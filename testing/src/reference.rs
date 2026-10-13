@@ -56,6 +56,9 @@ struct Placed {
     document_ports: Vec<Option<usize>>,
     output_ports: Vec<Option<usize>>,
     per_voice: bool,
+    /// The group of voices it has, per voice, or whose notes it is told of: a module of two
+    /// halves' own, and any other global body's the patch's, 0.
+    group: usize,
     /// Whether it is where the voices are summed.
     sums: bool,
     voices: usize,
@@ -88,16 +91,15 @@ pub fn render_one_sample_at_a_time(
     samples: usize,
     played: &[Event],
 ) -> [Vec<f32>; 2] {
-    let hold = (document.release_hold() * config.sample_rate).round() as usize;
     let up_at_presses = up_at_presses(played);
-    let played = &pedalled(&hold_back(played, hold));
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
-    let settled = document.per_voice();
-    let polyphony = document.polyphony();
-    let running = document.running_voices();
-    let fade_length = calmsynth_engine::polyphony::fade_samples(document.fade_time(), config.sample_rate);
-    let old_notes = document.old_notes();
+    let settled = document.voice_groups();
+    // The groups of voices, the patch's own first, each with what is played as it hears it,
+    // its own release hold and the pedal between.
+    let group_keys = document.groups();
+    let group_place = |key| group_keys.iter().position(|&other| other == key).unwrap_or(0);
+    let settings: Vec<_> = group_keys.iter().map(|&key| document.group_settings(key)).collect();
     // Where the notes' random values begin: a seed by time is the engine's until a plugin gives
     // it the clock, 0.
     let seed = match document.note_seed() {
@@ -111,17 +113,23 @@ pub fn render_one_sample_at_a_time(
         let halves: &[(Half, bool)] = if spec.link_channels() > 0 {
             &[(Half::Voice, true), (Half::Whole, false)]
         } else {
-            &[(Half::Voice, settled.contains(id))]
+            &[(Half::Voice, settled.contains_key(id))]
+        };
+        let group = match settled.get(id) {
+            Some(&key) => group_place(key),
+            None if spec.link_channels() > 0 => group_place(document.group_of(*id)),
+            None => 0,
         };
         for &(half, per_voice) in halves {
             let ports = half_ports(*spec, half);
-            let voices = if per_voice { running } else { 1 };
+            let voices = if per_voice { settings[group].running() } else { 1 };
             let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
             let outputs: Vec<usize> = ports.outputs.iter().map(|output| output.signal.channels()).collect();
             placed.push(Placed {
                 module,
                 half,
                 per_voice,
+                group,
                 sums: spec.sums_voices(),
                 voices,
                 rests: ports
@@ -172,9 +180,13 @@ pub fn render_one_sample_at_a_time(
                 delayed: connection.delayed,
                 delay: 0,
                 combines: connection.combines,
-                voiced: placed[from.0].gives_voices() && placed[to.0].per_voice,
+                // Voice for voice within a group; from one group's voices into another's, as into
+                // a global module, and heard by every voice.
+                voiced: placed[from.0].gives_voices()
+                    && placed[to.0].per_voice
+                    && placed[from.0].group == placed[to.0].group,
                 newest: placed[from.0].gives_voices()
-                    && !placed[to.0].per_voice
+                    && (!placed[to.0].per_voice || placed[from.0].group != placed[to.0].group)
                     && specs[placed[from.0].module].is_modulation(),
                 on_the_way: Vec::new(),
             }
@@ -238,7 +250,7 @@ pub fn render_one_sample_at_a_time(
         };
         if wire.delay > 0 {
             let channels = placed[wire.to.0].inputs[wire.to.1];
-            let voices = if wire.voiced { running } else { 1 };
+            let voices = if wire.voiced { placed[wire.to.0].voices } else { 1 };
             wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); channels * voices];
         }
     }
@@ -396,39 +408,50 @@ pub fn render_one_sample_at_a_time(
     let chunked: Vec<usize> = (0..placed.len()).filter(|&body| specs[placed[body].module].chunked()).collect();
     let mut still = vec![false; placed.len()];
 
-    // What is being played.
-    let mut sounding: Vec<usize> = Vec::new();
-    let mut notes = vec![Note::NONE; running];
-    let mut keys = vec![0u8; running];
-    let mut began = vec![0usize; running];
-    // How far into its fade each taken voice is.
-    let mut fades: Vec<Option<u32>> = vec![None; running];
-    let mut pressed = 0usize;
-    let mut global = [Note::NONE];
+    // What is being played, in each group.
+    let mut groups: Vec<Played_> = settings
+        .iter()
+        .map(|settings| {
+            let running = settings.running();
+            let hold = (settings.release_hold() * config.sample_rate).round() as usize;
+            let poly_glide = settings.poly_glide();
+            Played_ {
+                played: pedalled(&hold_back(played, hold)),
+                polyphony: settings.polyphony,
+                running,
+                limit: settings.voices(),
+                held: settings.held,
+                spares: settings.spares,
+                fade_length: calmsynth_engine::polyphony::fade_samples(settings.fade_time(), config.sample_rate),
+                old_notes: settings.old_notes(),
+                glide: settings.glide,
+                legato: (settings.polyphony == Polyphony::MonoGlide).then_some(settings.glide),
+                gliding: !settings.polyphony.is_mono() && poly_glide.mode != SmartGlide::Off,
+                rules: ChordRules {
+                    window: (poly_glide.window * config.sample_rate).round() as u64,
+                    mode: poly_glide.mode,
+                    glide: settings.glide,
+                    sample_rate: config.sample_rate,
+                },
+                sounding: Vec::new(),
+                notes: vec![Note::NONE; running],
+                keys: vec![0u8; running],
+                began: vec![0usize; running],
+                fades: vec![None; running],
+                pressed: 0,
+                global: [Note::NONE],
+                mono: Mono::new(),
+                mono_voice: 0,
+                gliders: vec![Glider::new(); running],
+                chords: Chords::new(),
+                heard_up: [false; 256],
+                presses: 0,
+            }
+        })
+        .collect();
     let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
     let mut pace = 1.0f32;
-    let legato = (polyphony == Polyphony::MonoGlide).then_some(document.glide());
-    let mut mono = Mono::new();
-    // The voice a mono note is in: each begun or retriggered takes its own.
-    let mut mono_voice = 0;
-    // Smart poly glide: each voice's pitch, and the chords, played through the one Chords of
-    // polyphony.rs as the engine plays them.
-    let poly_glide = document.poly_glide();
-    let gliding = !polyphony.is_mono() && poly_glide.mode != SmartGlide::Off;
-    let rules = ChordRules {
-        window: (poly_glide.window * config.sample_rate).round() as u64,
-        mode: poly_glide.mode,
-        glide: document.glide(),
-        sample_rate: config.sample_rate,
-    };
-    let mut gliders = vec![Glider::new(); running];
-    let mut chords = Chords::new();
-    // For each key, whether the patch has heard its release since it was last pressed; and how
-    // many keys have been pressed, for `up_at_presses`. A key let go and not yet heard so is one
-    // up at the press and not heard.
-    let mut heard_up = [false; 256];
-    let mut presses = 0;
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -481,321 +504,345 @@ pub fn render_one_sample_at_a_time(
                 }
             }
             still = now;
-            let before = sounding.clone();
-            sounding.retain(|&voice| {
-                if let Some(done) = fades[voice] {
-                    return done < fade_length;
-                }
-                notes[voice].gate
-                    || (0..placed.len()).any(|module| {
-                        placed[module].per_voice && !still[module] && modules[module].holds(voice)
-                    })
-            });
-            // A voice let go has its modules told, so that what rings in them is stilled.
-            for voice in before.into_iter().filter(|voice| !sounding.contains(voice)) {
-                for module in (0..placed.len()).filter(|&module| placed[module].per_voice) {
-                    modules[module].voice_ended(voice);
-                }
-            }
-            for voice in 0..running {
-                if !sounding.contains(&voice) {
-                    fades[voice] = None;
-                }
-            }
-            if polyphony.is_mono() {
-                mono.advance();
-                notes[mono_voice].frequency = mono.frequency();
-                global[0].frequency = notes[mono_voice].frequency;
-            }
-        }
-        // What is to be done at this sample, in order: where a chunk begins, what the chord
-        // asks once the voices have moved on; then what was played.
-        let mut work: VecDeque<Work> = VecDeque::new();
-        if time % CHUNK == 0 && gliding {
-            for &voice in &sounding {
-                gliders[voice].advance();
-                notes[voice].frequency = gliders[voice].frequency();
-            }
-            let view = View {
-                sounding: &sounding,
-                fades: &fades,
-                notes: &notes,
-                keys: &keys,
-                gliders: &gliders,
-                let_go: &[false; 256],
-            };
-            work.extend(chords.tick(&view).iter().map(Work::from));
-        }
-        work.extend(
-            played
-                .iter()
-                .filter(|event| event.at == time)
-                .map(|event| Work::Played(event.played)),
-        );
-        while let Some(item) = work.pop_front() {
-            // A note begun from a pitch: where it sets out, and the place the chord is told of.
-            let mut begun = None;
-            let (played, through_chord) = match item {
-                Work::Played(played) => {
-                    match played {
-                        Played::Pressed { key, .. } => heard_up[usize::from(key)] = false,
-                        Played::Released { key } => heard_up[usize::from(key)] = true,
-                        _ => {}
+            for (group, here) in groups.iter_mut().enumerate() {
+                let before = here.sounding.clone();
+                let (fades, notes, fade_length) = (&here.fades, &here.notes, here.fade_length);
+                here.sounding.retain(|&voice| {
+                    if let Some(done) = fades[voice] {
+                        return done < fade_length;
                     }
-                    (played, gliding)
+                    notes[voice].gate
+                        || (0..placed.len()).any(|module| {
+                            placed[module].per_voice
+                                && placed[module].group == group
+                                && !still[module]
+                                && modules[module].holds(voice)
+                        })
+                });
+                // A voice let go has its modules told, so that what rings in them is stilled.
+                for voice in before.into_iter().filter(|voice| !here.sounding.contains(voice)) {
+                    for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
+                        modules[module].voice_ended(voice);
+                    }
                 }
-                Work::Start { key, velocity } => (Played::Pressed { key, velocity }, false),
-                Work::Begin {
-                    key,
-                    velocity,
-                    glider,
-                    slot,
-                } => {
-                    begun = Some((glider, slot));
-                    (Played::Pressed { key, velocity }, false)
+                for voice in 0..here.running {
+                    if !here.sounding.contains(&voice) {
+                        here.fades[voice] = None;
+                    }
                 }
-                Work::Take { voice, key, fresh } => {
-                    gliders[voice].glide_to(key, &document.glide(), config.sample_rate);
-                    keys[voice] = key;
-                    notes[voice].key = key;
-                    notes[voice].frequency = gliders[voice].frequency();
-                    global[0] = Note {
-                        frequency: frequency_of_key(key),
+                if here.polyphony.is_mono() {
+                    here.mono.advance();
+                    here.notes[here.mono_voice].frequency = here.mono.frequency();
+                    here.global[0].frequency = here.notes[here.mono_voice].frequency;
+                }
+            }
+        }
+        for (group, here) in groups.iter_mut().enumerate() {
+            // What is to be done at this sample, in order: where a chunk begins, what the chord
+            // asks once the voices have moved on; then what was played.
+            let mut work: VecDeque<Work> = VecDeque::new();
+            if time % CHUNK == 0 && here.gliding {
+                for &voice in &here.sounding {
+                    here.gliders[voice].advance();
+                    here.notes[voice].frequency = here.gliders[voice].frequency();
+                }
+                let view = View {
+                    sounding: &here.sounding,
+                    fades: &here.fades,
+                    notes: &here.notes,
+                    keys: &here.keys,
+                    gliders: &here.gliders,
+                    let_go: &[false; 256],
+                };
+                work.extend(here.chords.tick(&view).iter().map(Work::from));
+            }
+            work.extend(
+                here.played
+                    .iter()
+                    .filter(|event| event.at == time)
+                    .map(|event| Work::Played(event.played)),
+            );
+            // What on the way to a voice of this group is to be forgotten, and the bodies told
+            // of a note, are told below for its own bodies and, for the patch's own group, the
+            // global ones.
+            let told: Vec<bool> = (0..placed.len())
+                .map(|module| if placed[module].per_voice { placed[module].group == group } else { group == 0 })
+                .collect();
+            while let Some(item) = work.pop_front() {
+                // A note begun from a pitch: where it sets out, and the place the chord is told of.
+                let mut begun = None;
+                let (played, through_chord) = match item {
+                    Work::Played(played) => {
+                        match played {
+                            Played::Pressed { key, .. } => here.heard_up[usize::from(key)] = false,
+                            Played::Released { key } => here.heard_up[usize::from(key)] = true,
+                            _ => {}
+                        }
+                        (played, here.gliding)
+                    }
+                    Work::Start { key, velocity } => (Played::Pressed { key, velocity }, false),
+                    Work::Begin {
                         key,
-                        velocity: notes[voice].velocity,
-                        gate: true,
-                        pedal,
-                        wheel: document.wheel_start(),
-                        ..Note::NONE
-                    };
-                    if fresh {
-                        for module in 0..placed.len() {
-                            let voice = if placed[module].per_voice { voice } else { 0 };
-                            modules[module].note_moved(voice);
-                        }
+                        velocity,
+                        glider,
+                        slot,
+                    } => {
+                        begun = Some((glider, slot));
+                        (Played::Pressed { key, velocity }, false)
                     }
-                    continue;
-                }
-            };
-            if through_chord {
-                match played {
-                    Played::Pressed { key, velocity } => {
-                        let mut let_go = up_at_presses[presses];
-                        presses += 1;
-                        for (up, heard) in let_go.iter_mut().zip(heard_up) {
-                            *up &= !heard;
-                        }
-                        let view = View {
-                            sounding: &sounding,
-                            fades: &fades,
-                            notes: &notes,
-                            keys: &keys,
-                            gliders: &gliders,
-                            let_go: &let_go,
+                    Work::Take { voice, key, fresh } => {
+                        here.gliders[voice].glide_to(key, &here.glide, config.sample_rate);
+                        here.keys[voice] = key;
+                        here.notes[voice].key = key;
+                        here.notes[voice].frequency = here.gliders[voice].frequency();
+                        here.global[0] = Note {
+                            frequency: frequency_of_key(key),
+                            key,
+                            velocity: here.notes[voice].velocity,
+                            gate: true,
+                            pedal,
+                            wheel: document.wheel_start(),
+                            ..Note::NONE
                         };
-                        let moves = chords.press(time as u64, key, velocity, &rules, &view);
-                        for (at, change) in moves.iter().enumerate() {
-                            work.insert(at, Work::from(change));
+                        if fresh {
+                            for module in (0..placed.len()).filter(|&module| told[module]) {
+                                let voice = if placed[module].per_voice { voice } else { 0 };
+                                modules[module].note_moved(voice);
+                            }
                         }
                         continue;
                     }
-                    Played::Released { key } => chords.release(key),
+                };
+                if through_chord {
+                    match played {
+                        Played::Pressed { key, velocity } => {
+                            let mut let_go = up_at_presses[here.presses];
+                            here.presses += 1;
+                            for (up, heard) in let_go.iter_mut().zip(here.heard_up) {
+                                *up &= !heard;
+                            }
+                            let view = View {
+                                sounding: &here.sounding,
+                                fades: &here.fades,
+                                notes: &here.notes,
+                                keys: &here.keys,
+                                gliders: &here.gliders,
+                                let_go: &let_go,
+                            };
+                            let moves = here.chords.press(time as u64, key, velocity, &here.rules, &view);
+                            for (at, change) in moves.iter().enumerate() {
+                                work.insert(at, Work::from(change));
+                            }
+                            continue;
+                        }
+                        Played::Released { key } => here.chords.release(key),
+                        Played::Macro { .. }
+                        | Played::Rest { .. }
+                        | Played::Pedal { .. }
+                        | Played::Tempo { .. }
+                        | Played::Controller { .. }
+                        | Played::Bend { .. }
+                        | Played::Aftertouch { .. }
+                        | Played::KeyPressure { .. } => {}
+                    }
+                }
+                let event = Event { at: time, played };
+                // A mono group: a note begun or ended is played as poly plays it; a move is played
+                // here.
+                let change = match event.played {
+                    Played::Pressed { key, velocity } if here.polyphony.is_mono() => {
+                        Some(here.mono.press(key, velocity, here.legato.as_ref(), config.sample_rate))
+                    }
+                    Played::Released { key } if here.polyphony.is_mono() => {
+                        Some(here.mono.release(key, here.legato.as_ref(), config.sample_rate))
+                    }
+                    _ => None,
+                };
+                let played = match change {
+                    None => event.played,
+                    Some(MonoChange::Begin { key, velocity }) => Played::Pressed { key, velocity },
+                    Some(MonoChange::End) => Played::Released { key: here.keys[here.mono_voice] },
+                    Some(MonoChange::Nothing) => continue,
+                    Some(MonoChange::Move {
+                        key,
+                        velocity,
+                        retrigger: true,
+                    }) => Played::Pressed { key, velocity },
+                    Some(MonoChange::Move { key, .. }) => {
+                        let voice = here.mono_voice;
+                        here.keys[voice] = key;
+                        here.notes[voice].key = key;
+                        here.notes[voice].frequency = here.mono.frequency();
+                        for module in (0..placed.len()).filter(|&module| told[module]) {
+                            let voice = if placed[module].per_voice { voice } else { 0 };
+                            modules[module].note_moved(voice);
+                        }
+                        here.global[0] = here.notes[voice];
+                        continue;
+                    }
+                };
+                match played {
+                    Played::Pressed { key, velocity } => {
+                        let Played_ { sounding, notes, keys, began, fades, .. } = here;
+                        let first = !sounding.iter().any(|&voice| notes[voice].gate);
+                        let is_held = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && notes[voice].gate;
+                        let is_ringing = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && !notes[voice].gate;
+                        // Its place among the notes, before any is let go or taken for it.
+                        let held_order = (sounding.iter().filter(|&&v| is_held(v, fades, notes)).count() + 1) as f32;
+                        let sounding_order = (sounding.iter().filter(|&&v| fades[v].is_none()).count() + 1) as f32;
+                        if let Some(most) = here.held {
+                            loop {
+                                let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
+                                if held.len() < most {
+                                    break;
+                                }
+                                let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                notes[oldest].gate = false;
+                            }
+                        }
+                        let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
+                        if held.len() >= here.limit {
+                            let taken = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                            notes[taken].gate = false;
+                            if here.old_notes == OldNotes::FadeOut {
+                                fades[taken] = Some(0);
+                            }
+                        }
+                        match here.old_notes {
+                            OldNotes::FadeOut => {
+                                for &voice in sounding.iter() {
+                                    if is_ringing(voice, fades, notes) {
+                                        fades[voice] = Some(0);
+                                    }
+                                }
+                            }
+                            OldNotes::RingOut => loop {
+                                let ringing: Vec<usize> = sounding.iter().copied().filter(|&v| is_ringing(v, fades, notes)).collect();
+                                if ringing.len() < here.spares {
+                                    break;
+                                }
+                                let oldest = *ringing.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                fades[oldest] = Some(0);
+                            },
+                        }
+                        let voice = (0..here.running)
+                            .find(|voice| !sounding.contains(voice))
+                            .unwrap_or_else(|| {
+                                let fading = sounding.iter().filter(|&&voice| fades[voice].is_some());
+                                match fading.min_by_key(|&&voice| began[voice]) {
+                                    Some(&voice) => voice,
+                                    None => *sounding
+                                        .iter()
+                                        .min_by_key(|&&voice| began[voice])
+                                        .expect("a patch has at least one voice"),
+                                }
+                            });
+                        fades[voice] = None;
+                        if !sounding.contains(&voice) {
+                            sounding.push(voice);
+                            sounding.sort_unstable();
+                        }
+                        notes[voice] = Note {
+                            frequency: frequency_of_key(key),
+                            key,
+                            velocity,
+                            gate: true,
+                            pedal,
+                            random: random_of(random_place(seed, here.pressed as u64)),
+                            random_2: random_of(random_place(seed, here.pressed as u64) ^ SECOND_RANDOM),
+                            held_order,
+                            sounding_order,
+                            wheel: document.wheel_start(),
+                            ..Note::NONE
+                        };
+                        here.gliders[voice].jump(key);
+                        keys[voice] = key;
+                        began[voice] = here.pressed;
+                        here.pressed += 1;
+                        if here.polyphony.is_mono() {
+                            here.mono_voice = voice;
+                            here.notes[voice].frequency = here.mono.frequency();
+                        }
+                        here.global[0] = here.notes[voice];
+                        if let Some((glider, slot)) = begun {
+                            here.gliders[voice] = glider;
+                            here.notes[voice].frequency = glider.frequency();
+                            if let Some(slot) = slot {
+                                here.chords.began(slot, voice);
+                            }
+                        }
+                        for module in (0..placed.len()).filter(|&module| told[module]) {
+                            let voice = if placed[module].per_voice { voice } else { 0 };
+                            modules[module].note_on_at(voice, first, time as u64, 0);
+                        }
+                        // What was on its way to the voice belonged to the note before.
+                        for wire in wires.iter_mut().filter(|wire| wire.voiced && placed[wire.to.0].group == group) {
+                            let voices = here.running;
+                            for queue in wire.on_the_way.iter_mut().skip(voice).step_by(voices) {
+                                *queue = VecDeque::from(vec![0.0; wire.delay]);
+                            }
+                        }
+                    }
+                    Played::Released { key } => {
+                        for &voice in &here.sounding {
+                            if here.keys[voice] == key {
+                                here.notes[voice].gate = false;
+                            }
+                        }
+                    }
+                    // What is the patch's, and not a group's, is heard once, from the patch's own
+                    // group's stream, which has it where every other has.
+                    Played::Macro { index, value } if group == 0 => {
+                        if index < MACROS {
+                            macros[index] = value.clamp(0.0, 1.0);
+                        }
+                    }
+                    Played::Rest { input, value } if group == 0 => {
+                        if let Some(module) = ids.iter().position(|&id| id == input.module) {
+                            if let Some((body, port)) = input_at(&placed, module, input.port) {
+                                let length = if placed[body].steps[port] { 1 } else { rest_glide_samples(config.sample_rate) };
+                                placed[body].rests[port].set(value, length);
+                                for other in 0..placed.len() {
+                                    if placed[other].module == module && !placed[other].per_voice {
+                                        modules[other].rest_moved(input.port, value);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Played::Pedal { down } => {
+                        pedal = down;
+                        for note in here.notes.iter_mut().chain(here.global.iter_mut()) {
+                            note.pedal = down;
+                        }
+                    }
+                    Played::Tempo { bpm } if group == 0 => {
+                        if let Some(now) = pace_of(bpm) {
+                            pace = now;
+                        }
+                    }
                     Played::Macro { .. }
                     | Played::Rest { .. }
-                    | Played::Pedal { .. }
                     | Played::Tempo { .. }
                     | Played::Controller { .. }
                     | Played::Bend { .. }
                     | Played::Aftertouch { .. }
                     | Played::KeyPressure { .. } => {}
                 }
+                here.global[0].gate = here.sounding.iter().any(|&voice| here.notes[voice].gate);
             }
-            let event = Event { at: time, played };
-            // A mono patch: a note begun or ended is played as poly plays it; a move is played
-            // here.
-            let change = match event.played {
-                Played::Pressed { key, velocity } if polyphony.is_mono() => {
-                    Some(mono.press(key, velocity, legato.as_ref(), config.sample_rate))
-                }
-                Played::Released { key } if polyphony.is_mono() => {
-                    Some(mono.release(key, legato.as_ref(), config.sample_rate))
-                }
-                _ => None,
-            };
-            let played = match change {
-                None => event.played,
-                Some(MonoChange::Begin { key, velocity }) => Played::Pressed { key, velocity },
-                Some(MonoChange::End) => Played::Released { key: keys[mono_voice] },
-                Some(MonoChange::Nothing) => continue,
-                Some(MonoChange::Move {
-                    key,
-                    velocity,
-                    retrigger: true,
-                }) => Played::Pressed { key, velocity },
-                Some(MonoChange::Move { key, .. }) => {
-                    keys[mono_voice] = key;
-                    notes[mono_voice].key = key;
-                    notes[mono_voice].frequency = mono.frequency();
-                    for module in 0..placed.len() {
-                        let voice = if placed[module].per_voice { mono_voice } else { 0 };
-                        modules[module].note_moved(voice);
-                    }
-                    global[0] = notes[mono_voice];
-                    continue;
-                }
-            };
-            match played {
-                Played::Pressed { key, velocity } => {
-                    let first = !sounding.iter().any(|&voice| notes[voice].gate);
-                    let is_held = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && notes[voice].gate;
-                    let is_ringing = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && !notes[voice].gate;
-                    // Its place among the notes, before any is let go or taken for it.
-                    let held_order = (sounding.iter().filter(|&&v| is_held(v, &fades, &notes)).count() + 1) as f32;
-                    let sounding_order = (sounding.iter().filter(|&&v| fades[v].is_none()).count() + 1) as f32;
-                    if let Some(most) = document.held() {
-                        loop {
-                            let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, &fades, &notes)).collect();
-                            if held.len() < most {
-                                break;
-                            }
-                            let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                            notes[oldest].gate = false;
-                        }
-                    }
-                    let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, &fades, &notes)).collect();
-                    if held.len() >= document.voices() {
-                        let taken = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                        notes[taken].gate = false;
-                        if old_notes == OldNotes::FadeOut {
-                            fades[taken] = Some(0);
-                        }
-                    }
-                    match old_notes {
-                        OldNotes::FadeOut => {
-                            for &voice in &sounding {
-                                if is_ringing(voice, &fades, &notes) {
-                                    fades[voice] = Some(0);
-                                }
-                            }
-                        }
-                        OldNotes::RingOut => loop {
-                            let ringing: Vec<usize> = sounding.iter().copied().filter(|&v| is_ringing(v, &fades, &notes)).collect();
-                            if ringing.len() < document.spares() {
-                                break;
-                            }
-                            let oldest = *ringing.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                            fades[oldest] = Some(0);
-                        },
-                    }
-                    let voice = (0..running)
-                        .find(|voice| !sounding.contains(voice))
-                        .unwrap_or_else(|| {
-                            let fading = sounding.iter().filter(|&&voice| fades[voice].is_some());
-                            match fading.min_by_key(|&&voice| began[voice]) {
-                                Some(&voice) => voice,
-                                None => *sounding
-                                    .iter()
-                                    .min_by_key(|&&voice| began[voice])
-                                    .expect("a patch has at least one voice"),
-                            }
-                        });
-                    fades[voice] = None;
-                    if !sounding.contains(&voice) {
-                        sounding.push(voice);
-                        sounding.sort_unstable();
-                    }
-                    notes[voice] = Note {
-                        frequency: frequency_of_key(key),
-                        key,
-                        velocity,
-                        gate: true,
-                        pedal,
-                        random: random_of(random_place(seed, pressed as u64)),
-                        random_2: random_of(random_place(seed, pressed as u64) ^ SECOND_RANDOM),
-                        held_order,
-                        sounding_order,
-                        wheel: document.wheel_start(),
-                        ..Note::NONE
-                    };
-                    gliders[voice].jump(key);
-                    keys[voice] = key;
-                    began[voice] = pressed;
-                    pressed += 1;
-                    if polyphony.is_mono() {
-                        mono_voice = voice;
-                        notes[voice].frequency = mono.frequency();
-                    }
-                    global[0] = notes[voice];
-                    if let Some((glider, slot)) = begun {
-                        gliders[voice] = glider;
-                        notes[voice].frequency = glider.frequency();
-                        if let Some(slot) = slot {
-                            chords.began(slot, voice);
-                        }
-                    }
-                    for module in 0..placed.len() {
-                        let voice = if placed[module].per_voice { voice } else { 0 };
-                        modules[module].note_on_at(voice, first, time as u64, 0);
-                    }
-                    // What was on its way to the voice belonged to the note before.
-                    for wire in wires.iter_mut().filter(|wire| wire.voiced) {
-                        let voices = running;
-                        for queue in wire.on_the_way.iter_mut().skip(voice).step_by(voices) {
-                            *queue = VecDeque::from(vec![0.0; wire.delay]);
-                        }
-                    }
-                }
-                Played::Released { key } => {
-                    for &voice in &sounding {
-                        if keys[voice] == key {
-                            notes[voice].gate = false;
-                        }
-                    }
-                }
-                Played::Macro { index, value } => {
-                    if index < MACROS {
-                        macros[index] = value.clamp(0.0, 1.0);
-                    }
-                }
-                Played::Rest { input, value } => {
-                    if let Some(module) = ids.iter().position(|&id| id == input.module) {
-                        if let Some((body, port)) = input_at(&placed, module, input.port) {
-                            let length = if placed[body].steps[port] { 1 } else { rest_glide_samples(config.sample_rate) };
-                            placed[body].rests[port].set(value, length);
-                            for other in 0..placed.len() {
-                                if placed[other].module == module && !placed[other].per_voice {
-                                    modules[other].rest_moved(input.port, value);
-                                }
-                            }
-                        }
-                    }
-                }
-                Played::Pedal { down } => {
-                    pedal = down;
-                    for note in notes.iter_mut().chain(global.iter_mut()) {
-                        note.pedal = down;
-                    }
-                }
-                Played::Tempo { bpm } => {
-                    if let Some(now) = pace_of(bpm) {
-                        pace = now;
-                    }
-                }
-                Played::Controller { .. }
-                | Played::Bend { .. }
-                | Played::Aftertouch { .. }
-                | Played::KeyPressure { .. } => {}
-            }
-            global[0].gate = sounding.iter().any(|&voice| notes[voice].gate);
         }
 
-        // The sounding voice whose note began last.
-        let newest = sounding.iter().copied().max_by_key(|&voice| began[voice]);
-        let newest: &[usize] = newest.as_ref().map_or(&[], std::slice::from_ref);
+        // The sounding voice of each group whose note began last.
+        let newest: Vec<Vec<usize>> = groups
+            .iter()
+            .map(|here| here.sounding.iter().copied().max_by_key(|&voice| here.began[voice]).into_iter().collect())
+            .collect();
         for &module in &order {
             let here = &placed[module];
-            let advancing: &[usize] = if here.per_voice { &sounding } else { &[0] };
-            let heard: &[Note] = if here.per_voice { &notes } else { &global };
+            let group = &groups[here.group];
+            let advancing: &[usize] = if here.per_voice { &group.sounding } else { &[0] };
+            let heard: &[Note] = if here.per_voice { &group.notes } else { &groups[0].global };
             for (port, &channels) in here.inputs.iter().enumerate() {
                 for channel in 0..channels {
                     let first = here.input_firsts[port] + channel * here.voices;
@@ -847,8 +894,9 @@ pub fn render_one_sample_at_a_time(
                                     .pop_front()
                                     .expect("a sample on the way")
                             } else if from.per_voice {
-                                let voices = if wire.newest { newest } else { &sounding };
-                                all_voices(from, made, wire.from.1, of, voices, &fades, fade_length)
+                                let source = &groups[from.group];
+                                let voices = if wire.newest { &newest[from.group][..] } else { &source.sounding };
+                                all_voices(from, made, wire.from.1, of, voices, &source.fades, source.fade_length)
                             } else {
                                 one_voice(from, made, wire.from.1, of, 0)
                             };
@@ -875,7 +923,7 @@ pub fn render_one_sample_at_a_time(
             }
             for &voice in advancing.iter().filter(|_| !still[module]) {
                 modules[module].process(
-                    &Voices::of_patch(&[voice], heard, &macros, &sounding, &notes),
+                    &Voices::of_patch(&[voice], heard, &macros, &group.sounding, &group.notes),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),
@@ -905,8 +953,8 @@ pub fn render_one_sample_at_a_time(
                             wire.on_the_way[channel * here.voices + voice].push_back(sample);
                         }
                     } else if here.per_voice {
-                        let voices = if wire.newest { newest } else { &sounding };
-                        let sample = all_voices(here, made, wire.from.1, of, voices, &fades, fade_length);
+                        let voices = if wire.newest { &newest[here.group][..] } else { &group.sounding };
+                        let sample = all_voices(here, made, wire.from.1, of, voices, &group.fades, group.fade_length);
                         wire.on_the_way[channel].push_back(sample);
                     } else {
                         let sample = one_voice(here, made, wire.from.1, of, 0);
@@ -918,9 +966,11 @@ pub fn render_one_sample_at_a_time(
         for (channel, rendered) in rendered.iter_mut().enumerate() {
             rendered.push(inputs[output][channel][0]);
         }
-        for &voice in &sounding {
-            if let Some(done) = &mut fades[voice] {
-                *done += 1;
+        for here in &mut groups {
+            for &voice in &here.sounding {
+                if let Some(done) = &mut here.fades[voice] {
+                    *done += 1;
+                }
             }
         }
         for rest in placed.iter_mut().flat_map(|here| &mut here.rests) {
@@ -1106,6 +1156,42 @@ fn pedalled(played: &[Event]) -> Vec<Event> {
         }
     }
     heard
+}
+
+/// One group of voices as the reference plays it: what is played as it hears it, its settings,
+/// and its voices.
+struct Played_ {
+    played: Vec<Event>,
+    polyphony: Polyphony,
+    running: usize,
+    limit: usize,
+    held: Option<usize>,
+    spares: usize,
+    fade_length: u32,
+    old_notes: OldNotes,
+    glide: calmsynth_engine::polyphony::Glide,
+    legato: Option<calmsynth_engine::polyphony::Glide>,
+    gliding: bool,
+    rules: ChordRules,
+    sounding: Vec<usize>,
+    notes: Vec<Note>,
+    keys: Vec<u8>,
+    began: Vec<usize>,
+    /// How far into its fade each taken voice is.
+    fades: Vec<Option<u32>>,
+    pressed: usize,
+    global: [Note; 1],
+    mono: Mono,
+    /// The voice a mono note is in: each begun or retriggered takes its own.
+    mono_voice: usize,
+    /// Smart poly glide: each voice's pitch, and the chords, played through the one Chords of
+    /// polyphony.rs as the engine plays them.
+    gliders: Vec<Glider>,
+    chords: Chords,
+    /// For each key, whether the group has heard its release since it was last pressed; and how
+    /// many keys have been pressed, for `up_at_presses`.
+    heard_up: [bool; 256],
+    presses: usize,
 }
 
 /// Something to be done at a sample: what was played, or what a chord asks.

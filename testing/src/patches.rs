@@ -102,6 +102,17 @@ pub enum Edit {
         decay: f32,
     },
     AddNote,
+    /// A flow with voices of its own (docs/ideas.md, section 2.6), and its note: mono gliding,
+    /// mono retriggering, or poly with so many voices, and a few spares.
+    AddGroup {
+        polyphony: usize,
+        spares: usize,
+    },
+    /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
+    IntoGroup {
+        module: usize,
+        group: usize,
+    },
     SetRest {
         module: usize,
         port: usize,
@@ -414,6 +425,25 @@ impl Edit {
             }
             Self::AddNote => {
                 document.add(NoteSignals::default());
+            }
+            Self::AddGroup { polyphony, spares } => {
+                let flow = document.add(calmsynth_engine::modules::Flow { own_voices: true, ..Default::default() });
+                let mut voices = calmsynth_engine::polyphony::VoiceSettings::default();
+                let polyphony = match polyphony {
+                    0 => calmsynth_engine::polyphony::Polyphony::MonoGlide,
+                    1 => calmsynth_engine::polyphony::Polyphony::MonoRetrigger,
+                    voices => calmsynth_engine::polyphony::Polyphony::Poly(voices - 1),
+                };
+                voices.set_polyphony(polyphony).expect("a polyphony there can be");
+                voices.set_spares(spares).expect("spares there can be");
+                let note = document.add(NoteSignals { voices, ..NoteSignals::default() });
+                let _ = document.set_flow(note, Some(flow));
+            }
+            Self::IntoGroup { module: position, group } => {
+                let groups: Vec<ModuleId> = document.groups().into_iter().flatten().collect();
+                if let Some(&flow) = groups.get(group % groups.len().max(1)) {
+                    let _ = document.set_flow(module(position), Some(flow));
+                }
             }
             Self::SetRest {
                 module: position,
@@ -867,6 +897,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             |(unison, strike, pickup, decay)| Edit::AddString { unison, strike, pickup, decay }
         ),
         1 => Just(Edit::AddNote),
+        1 => (0usize..6, 1usize..4).prop_map(|(polyphony, spares)| Edit::AddGroup { polyphony, spares }),
+        2 => any::<(usize, usize)>().prop_map(|(module, group)| Edit::IntoGroup { module, group }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),

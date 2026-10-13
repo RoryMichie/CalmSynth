@@ -44,6 +44,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * fm.rs: the classic FM kit.
 * forgetting.rs: every kind that takes sound in, told to forget, holds nothing of the sound before (docs/engine/planning.md, section 9).
 * gestures.rs: the controller's gestures on the document.
+* groups.rs: groups of voices (docs/ideas.md, section 2.6): a flow with voices of its own is a group, its modules its voices and a follower in it made per voice only by its own; each group playing by its own polyphony as it would alone, added, to the bit; groups the same in any blocks, as the reference has them, and split among shards, a per-voice LFO of the patch's own voices moving a group's pitch. The random patches add groups and put modules into them.
 * glide.rs: smart poly glide, and its glide bent.
 * glitch.rs: the buffer glitch against Buffr Glitch.
 * flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).

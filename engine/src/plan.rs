@@ -1679,8 +1679,10 @@ fn ring_of(rings: &mut [Option<DelayRing>], ring: usize) -> &mut DelayRing {
 struct SlotBefore {
     slot: usize,
     per_voice: bool,
-    /// The group whose voices it had.
+    /// The group whose voices it had, and how many shards they were split among, which, with
+    /// several groups, the largest sets.
     group: Option<ModuleId>,
+    shards: usize,
     /// How many voices it had, in each shard if it was per voice, and how many the patch had.
     voices: usize,
     patch_voices: usize,
@@ -1706,9 +1708,11 @@ struct RingsBefore {
     count: usize,
     delay: usize,
     across: Across,
-    /// Whether they are every shard's, for every voice, and how many voices the patch had.
+    /// Whether they are every shard's, for every voice, how many voices their group had, and
+    /// how many shards.
     voiced: bool,
     patch_voices: usize,
+    shards: usize,
 }
 
 /// Builds plans from a document, on the editing side.
@@ -2018,6 +2022,7 @@ impl Planner {
                 (before.voices == voices
                     && before.patch_voices == patch_voices
                     && before.group == group.key
+                    && before.shards == shards
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation
                     && !self.renewing.contains(&ids[module]))
@@ -2031,6 +2036,7 @@ impl Planner {
                     slot,
                     per_voice: voiced,
                     group: group.key,
+                    shards,
                     voices,
                     patch_voices,
                     generation,
@@ -2200,12 +2206,13 @@ impl Planner {
                     across,
                     voiced,
                     patch_voices: voice_groups[source.group].running,
+                    shards,
                 };
                 let renewed = self.renewing.contains(&ids[bodies[from].module])
                     || self.renewing.contains(&ids[bodies[to].module]);
                 let before = self.rings.get(&connection.key).filter(|before| {
-                    (before.count, before.delay, before.voiced, before.patch_voices)
-                        == (now.count, now.delay, now.voiced, now.patch_voices)
+                    (before.count, before.delay, before.voiced, before.patch_voices, before.shards)
+                        == (now.count, now.delay, now.voiced, now.patch_voices, now.shards)
                         && before.across == now.across
                         && !renewed
                 });
