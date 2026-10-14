@@ -144,8 +144,8 @@ fn a_wavetable_oscillator_saved_without_a_rebuild_time_rebuilds_every_7_ms() {
     assert_eq!(rebuild(loaded.module(old).unwrap()), Some(7.0));
 }
 
-/// A glide saved before it could bend or glide always loads straight and not always, and a file
-/// with neither changed says neither; one bent and always keeps both.
+/// A glide saved before it could bend or glide always loads straight and not always; one bent
+/// and always keeps both.
 #[test]
 fn a_glide_saved_without_a_curve_or_always_loads_straight() {
     use calmsynth_engine::polyphony::{Glide, STRAIGHT};
@@ -155,8 +155,6 @@ fn a_glide_saved_without_a_curve_or_always_loads_straight() {
         "connections": []}"#;
     let loaded = calmsynth_patchfile::load(&from_text(text).unwrap()).unwrap();
     assert_eq!((loaded.glide().time, loaded.glide().halfway, loaded.glide().always), (0.2, STRAIGHT, false));
-    let written = to_text(&save(&loaded, None));
-    assert!(!written.contains("halfway") && !written.contains("always"), "{written}");
     let mut bent = loaded.clone();
     bent.set_glide(Glide { halfway: 0.25, always: true, ..loaded.glide() }).unwrap();
     let again = calmsynth_patchfile::load(&from_text(&to_text(&save(&bent, None))).unwrap()).unwrap();

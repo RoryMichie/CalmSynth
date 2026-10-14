@@ -25,39 +25,12 @@ internal enum Part
     /// <summary>One side of an input with two channels, inside the
     /// input: what is connected to it moves that side alone.</summary>
     Side,
-    /// <summary>The patch's polyphony, last of the roots: poly with so many
-    /// voices, or mono, with glide or retriggering.</summary>
-    Polyphony,
     /// <summary>What the instance adds to the velocity of every note its
     /// host plays, first of the roots: from -127 to 127.</summary>
     VelocityAdd,
-    /// <summary>Whether a mono patch's glide is by time or by rate.</summary>
-    GlideBy,
-    /// <summary>The glide's time or rate, as it is by.</summary>
-    Glide,
-    /// <summary>How far of the way the glide has gone halfway through, 0
-    /// to 1.</summary>
-    GlideHalfway,
-    /// <summary>Whether a mono note after a gap glides from the last.</summary>
-    GlideAlways,
-    /// <summary>The most notes of a poly patch held at once, or all.</summary>
-    Held,
     /// <summary>Where the host has a macro module's macro, as the module
     /// gives it out: from 0 to 1, or -1 to 1 where its range says.</summary>
     MacroValue,
-    /// <summary>How long a key's release is held back, in milliseconds.</summary>
-    ReleaseHold,
-    /// <summary>What becomes of the notes before when one begins: ring out
-    /// or fade out.</summary>
-    OldNotes,
-    /// <summary>The voices beyond the patch's own, 1 to 32.</summary>
-    Spares,
-    /// <summary>How long a note faded out takes, in milliseconds.</summary>
-    FadeTime,
-    /// <summary>Smart poly glide: off, retargeting, or nearest.</summary>
-    SmartGlide,
-    /// <summary>How long a chord stays open to notes, in milliseconds.</summary>
-    ChordWindow,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to

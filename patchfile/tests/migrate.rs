@@ -181,8 +181,11 @@ const FORMAT_2: &str = r#"{
   "tables": []
 }"#;
 
+/// The modules' names, but for the note the step to format 7 makes for a patch of 8 voices with
+/// none, and the MIDI notes the step to format 8 gives every patch, which are beside the point of
+/// the tests that ask.
 fn names(patch: &calmsynth_patchfile::SavedPatch) -> Vec<&str> {
-    patch.modules.iter().map(|m| m.name.as_str()).collect()
+    patch.modules.iter().filter(|m| m.kind != "note" && m.kind != "MIDI notes").map(|m| m.name.as_str()).collect()
 }
 
 #[test]
@@ -323,10 +326,90 @@ fn a_detune_or_blend_law_named_for_vital_or_serum_takes_the_name_of_what_it_does
     ))
     .unwrap();
     let now = migrated(&then);
-    let named: Vec<&str> = now.modules[1..].iter().map(|m| m.settings["detune law"].as_str().unwrap()).collect();
+    let wavetables = || now.modules.iter().filter(|m| m.kind == "wavetable oscillator");
+    let named: Vec<&str> = wavetables().map(|m| m.settings["detune law"].as_str().unwrap()).collect();
     assert_eq!(named, ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"]);
-    let blends: Vec<&str> = now.modules[1..].iter().map(|m| m.settings["blend law"].as_str().unwrap()).collect();
+    let blends: Vec<&str> = wavetables().map(|m| m.settings["blend law"].as_str().unwrap()).collect();
     assert_eq!(blends, ["even", "rising", "even", "rising", "even"]);
     let loaded = load(&then).unwrap();
-    assert_eq!(save(&loaded, None).modules[1..].iter().map(|m| m.settings["detune law"].as_str().unwrap()).collect::<Vec<_>>(), named);
+    let saved = save(&loaded, None);
+    let laws: Vec<&str> = saved
+        .modules
+        .iter()
+        .filter(|m| m.kind == "wavetable oscillator")
+        .map(|m| m.settings["detune law"].as_str().unwrap())
+        .collect();
+    assert_eq!(laws, named);
+}
+
+/// A patch as format 6 kept how its notes became voices, on the patch, with and without a note.
+fn format_6(note: bool, voicing: &str) -> String {
+    let note = if note {
+        r#"{ "kind": "note", "name": "note", "voicing": "per_voice", "settings": { "bend range": 12.0 }, "rests": {} },"#
+    } else {
+        ""
+    };
+    format!(
+        r#"{{ "calmsynth": 6, {voicing} "modules": [
+    {{ "kind": "output", "name": "master", "voicing": "global", "settings": {{}}, "rests": {{}} }},
+    {note}
+    {{ "kind": "summed voices", "name": "voice sum", "voicing": "per_voice", "settings": {{}}, "rests": {{}} }}
+  ], "connections": [], "tables": [] }}"#
+    )
+}
+
+#[test]
+fn how_the_notes_became_voices_moves_onto_the_note_module() {
+    // Mono with glide by rate, held back 12.5 ms, fading in 4 ms, with smart glide's window and
+    // two spares: every part of it onto the note, which keeps its own bend range.
+    let voicing = r#""voices": 6, "mono": "glide", "glide": { "by": "rate", "time": 0.2, "rate": 30.0,
+        "halfway": 0.25, "always": true }, "held": 3, "release_hold": 0.0125, "old_notes": "ring out",
+        "spares": 2, "fade_time": 0.004, "poly_glide": { "mode": "nearest", "window": 0.04 },"#;
+    let then = from_text(&format_6(true, voicing)).unwrap();
+    let loaded = load(&then).unwrap();
+    assert_eq!(loaded.polyphony(), calmsynth_engine::polyphony::Polyphony::MonoGlide);
+    let glide = loaded.glide();
+    assert_eq!((glide.by, glide.time, glide.rate, glide.halfway, glide.always), (calmsynth_engine::polyphony::GlideBy::Rate, 0.2, 30.0, 0.25, true));
+    assert_eq!(loaded.held(), Some(3));
+    assert!((loaded.release_hold() - 0.0125).abs() < 1e-15);
+    assert_eq!(loaded.old_notes_chosen(), Some(calmsynth_engine::polyphony::OldNotes::RingOut));
+    assert_eq!(loaded.spares(), 2);
+    assert!((loaded.fade_time() - 0.004).abs() < 1e-15);
+    let smart = loaded.poly_glide();
+    assert_eq!(smart.mode, calmsynth_engine::polyphony::SmartGlide::Nearest);
+    assert!((smart.window - 0.04).abs() < 1e-15);
+    assert_eq!(loaded.bend_range(), 12.0);
+    let notes: Vec<_> = loaded.modules().filter(|(_, spec)| spec.name() == "note").collect();
+    assert_eq!(notes.len(), 1);
+    // Saved again, it is on the note and nowhere else, and loads the same.
+    let saved = save(&loaded, None);
+    let text = serde_json::to_string(&saved).unwrap();
+    assert!(!text.contains("\"release_hold\"") && !text.contains("\"voices\""), "{text}");
+    let note = saved.modules.iter().find(|m| m.kind == "note").unwrap();
+    assert_eq!(note.settings["polyphony"], Value::from("mono with glide"));
+    assert_eq!(note.settings["release hold"], Value::from(12.5));
+    let again = load(&from_text(&text).unwrap()).unwrap();
+    assert_eq!(save(&again, None), saved);
+}
+
+#[test]
+fn a_patch_with_no_note_is_given_one_only_where_it_said_anything() {
+    // A patch of the usual 16 voices and nothing else said is left with no note; one of 8 is
+    // given a note holding them.
+    let usual = migrated(&from_text(&format_6(false, r#""voices": 16,"#)).unwrap()).into_owned();
+    assert!(usual.modules.iter().all(|m| m.kind != "note"));
+    let eight = from_text(&format_6(false, r#""voices": 8,"#)).unwrap();
+    let now = migrated(&eight);
+    let note = now.modules.iter().find(|m| m.kind == "note").unwrap();
+    assert_eq!(note.settings["polyphony"], Value::from("8 voices"));
+    assert_eq!(load(&eight).unwrap().voices(), 8);
+}
+
+#[test]
+fn every_patch_comes_to_have_midi_notes() {
+    let then = from_text(&format_6(true, r#""voices": 16,"#)).unwrap();
+    let now = migrated(&then);
+    assert_eq!(now.modules.iter().filter(|m| m.kind == "MIDI notes").count(), 1);
+    let loaded = load(&then).unwrap();
+    assert!(loaded.modules().any(|(_, spec)| spec.name() == "MIDI notes"));
 }

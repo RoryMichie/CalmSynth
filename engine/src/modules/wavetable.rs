@@ -1270,7 +1270,7 @@ impl ModuleSpec for WavetableOscillator {
             sync: self.sync,
             smoothing: self.sync_smoothing,
         });
-        self.retrigger.wrap(module, WavetableOscillator::TRIGGER, voices)
+        self.retrigger.wrap(module, WavetableOscillator::TRIGGER, numbering)
     }
 }
 

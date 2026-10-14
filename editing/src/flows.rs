@@ -25,7 +25,7 @@ pub fn flow_document(document: &Document, flow: ModuleId) -> Result<Document, St
     kept.push(flow);
     // A modulation from the note into the flow belongs to the patch, which holds both its ends,
     // and comes with the flow: every module it joins is kept or core.
-    let core = |id: ModuleId| document.module(id).is_some_and(|s| s.is_core());
+    let core = |id: ModuleId| document.is_core(id);
     let joins_only_kept = |id: ModuleId| {
         document
             .connections()
@@ -43,7 +43,7 @@ pub fn flow_document(document: &Document, flow: ModuleId) -> Result<Document, St
     let mut alone = document.clone();
     let gone: Vec<ModuleId> = document
         .modules()
-        .filter(|&(id, spec)| !kept.contains(&id) && !spec.is_core())
+        .filter(|&(id, _)| !kept.contains(&id) && !document.is_core(id))
         .map(|(id, _)| id)
         .collect();
     for id in gone {
@@ -139,7 +139,7 @@ pub fn insert_flow_at(
 /// came in and is left unconnected, for a flow with no sound in.
 pub fn replace_with_flow(document: &mut Document, path: &str, module: ModuleId) -> Result<Grafted, String> {
     let spec = document.module(module).ok_or("there is no such module")?;
-    if spec.is_core() {
+    if document.is_core(module) {
         return Err("a module every patch has is not replaced".into());
     }
     let word = |e: calmsynth_engine::EditError| e.to_string();
@@ -156,7 +156,7 @@ pub fn replace_with_flow(document: &mut Document, path: &str, module: ModuleId) 
     let faces = flows::interface(document, flow);
     let starts: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::SoundIn).map(Face::outside).collect();
     let ends: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::Out).map(Face::outside).collect();
-    let is_core = |document: &Document, module: ModuleId| document.module(module).is_some_and(|s| s.is_core());
+    let is_core = |document: &Document, module: ModuleId| document.is_core(module);
     let standing: Vec<calmsynth_engine::ConnectionId> = document
         .connections()
         .filter(|(_, c)| {
@@ -199,7 +199,7 @@ fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(
     let faces = flows::interface(document, flow);
     let starts: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::SoundIn).map(Face::outside).collect();
     let ends: Vec<End> = faces.iter().filter(|f| f.kind == ControlType::Out).map(Face::outside).collect();
-    let is_core = |document: &Document, module: ModuleId| document.module(module).is_some_and(|s| s.is_core());
+    let is_core = |document: &Document, module: ModuleId| document.is_core(module);
     let standing: Vec<calmsynth_engine::ConnectionId> = document
         .connections()
         .filter(|(_, c)| {
@@ -289,7 +289,7 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
     };
     let chosen: Vec<ModuleId> = from
         .modules()
-        .filter(|(_, spec)| !spec.is_core() && !spec.is_modulation())
+        .filter(|&(id, spec)| !from.is_core(id) && !spec.is_modulation())
         .map(|(id, _)| id)
         .collect();
     let fed = fed_by_voices(document);
@@ -312,7 +312,7 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
 fn voice_sum(document: &Document) -> Option<ModuleId> {
     document
         .modules()
-        .find(|(_, spec)| spec.is_core() && spec.short_name() == "voice sum")
+        .find(|&(id, spec)| document.is_core(id) && spec.short_name() == "voice sum")
         .map(|(id, _)| id)
 }
 
@@ -510,8 +510,8 @@ pub fn make_flow(document: &mut Document, modules: &[ModuleId]) -> Result<Module
     };
     let around = document.flow(first);
     for &module in modules {
-        let spec = document.module(module).ok_or("there is no such module")?;
-        if spec.is_core() {
+        document.module(module).ok_or("there is no such module")?;
+        if document.is_core(module) {
             return Err(format!("{} is in every patch, and stays outside every flow", document.name(module).unwrap_or_default()));
         }
         if document.flow(module) != around {

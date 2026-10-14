@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Lightspeed.Core;
 using Lightspeed.Files;
 using Srui;
@@ -86,6 +86,9 @@ internal sealed partial class PatchView(
     internal static string? TestPresetPath;
     /// <summary>The DX7 sysex the browser gives, for tests.</summary>
     internal static string? TestSysexPath;
+    /// <summary>The MIDI file Import MIDI clip takes, in place of asking, for
+    /// tests.</summary>
+    internal static string? TestClipPath;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -977,6 +980,9 @@ internal sealed partial class PatchView(
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
             foreach (var setting in module.Settings)
             {
+                // Kept, but not in use as the module's other settings stand: not shown.
+                if (setting.Unused)
+                    continue;
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
                     $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
                 node.Setting = setting.Name;
@@ -991,80 +997,9 @@ internal sealed partial class PatchView(
         foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
                      ShownLinks(links, modules), through))
             _roots.Add(ModuleNode(module));
-        // The polyphony, after the modules, and belonging to none of them; a flow opened
-        // has none of its own.
+        // A flow opened has its own settings after its modules.
         if (InFlow is not null)
-        {
             FlowSettingLines(patch, Node);
-            _nodes = kept;
-            _tree?.Refresh();
-            return;
-        }
-        var polyphony = Node("poly", Part.Polyphony, NoModule, $"polyphony {Spoken(patch)}");
-        var smart = patch.Mono is null && patch.PolyGlide.Mode != SmartGlide.Off;
-        if (patch.Mono is null)
-        {
-            polyphony.Children.Add(Node("poly-held", Part.Held, NoModule,
-                $"notes held {(patch.Held is { } held ? held.ToString(CultureInfo.InvariantCulture) : "all")}"));
-            polyphony.Children.Add(Node("poly-smart", Part.SmartGlide, NoModule,
-                $"smart glide {SmartGlides[(int)patch.PolyGlide.Mode]}"));
-        }
-        // The chord window, for the modes that make chords.
-        if (smart && patch.PolyGlide.Mode != SmartGlide.FromLast)
-        {
-            var window = Math.Round(patch.PolyGlide.Window * 1000, 3);
-            var node = Node("poly-window", Part.ChordWindow, NoModule,
-                $"chord window {WithUnit(window, "milliseconds")}");
-            node.Said = WithUnit(window, "milliseconds");
-            Arrived(node.Key, window);
-            polyphony.Children.Add(node);
-        }
-        // The glide, for a mono patch with glide, and a poly patch with smart glide.
-        if (patch.Mono == Mono.Glide || smart)
-        {
-            var glide = patch.Glide;
-            polyphony.Children.Add(Node("poly-by", Part.GlideBy, NoModule,
-                glide.By == GlideBy.Time ? "glide by time" : "glide by rate"));
-            var (amount, unit) = glide.By == GlideBy.Time ? (glide.Time, "seconds") : (glide.Rate, "semitones per second");
-            var node = Node("poly-glide", Part.Glide, NoModule,
-                $"glide {(glide.By == GlideBy.Time ? "time" : "rate")} {WithUnit(amount, unit)}");
-            node.Said = WithUnit(amount, unit);
-            Arrived(node.Key, amount);
-            polyphony.Children.Add(node);
-            var halfway = Node("poly-halfway", Part.GlideHalfway, NoModule,
-                $"glide halfway {Number(glide.Halfway)}");
-            halfway.Said = Number(glide.Halfway);
-            Arrived(halfway.Key, glide.Halfway);
-            polyphony.Children.Add(halfway);
-            polyphony.Children.Add(Node("poly-always", Part.GlideAlways, NoModule,
-                    glide.Always ? "glide always on" : "glide always off"));
-        }
-        // Last, for every polyphony: how long a key's release is held back.
-        {
-            var milliseconds = Math.Round(patch.ReleaseHold * 1000, 3);
-            var hold = Node("poly-release-hold", Part.ReleaseHold, NoModule,
-                $"release hold {WithUnit(milliseconds, "milliseconds")}");
-            hold.Said = WithUnit(milliseconds, "milliseconds");
-            Arrived(hold.Key, milliseconds);
-            polyphony.Children.Add(hold);
-        }
-        // What becomes of the notes before, the spares they ring and fade in, and the fade.
-        {
-            var old = patch.OldNotes == OldNotes.RingOut ? "ring out" : "fade out";
-            polyphony.Children.Add(Node("poly-old-notes", Part.OldNotes, NoModule, $"old notes {old}"));
-            var spares = Node("poly-spares", Part.Spares, NoModule,
-                $"spares {patch.Spares.ToString(CultureInfo.InvariantCulture)}");
-            spares.Said = patch.Spares.ToString(CultureInfo.InvariantCulture);
-            Arrived(spares.Key, patch.Spares);
-            polyphony.Children.Add(spares);
-            var milliseconds = Math.Round(patch.FadeTime * 1000, 3);
-            var fade = Node("poly-fade-time", Part.FadeTime, NoModule,
-                $"fade time {WithUnit(milliseconds, "milliseconds")}");
-            fade.Said = WithUnit(milliseconds, "milliseconds");
-            Arrived(fade.Key, milliseconds);
-            polyphony.Children.Add(fade);
-        }
-        _roots.Add(polyphony);
         _nodes = kept;
         _tree?.Refresh();
     }
@@ -1130,6 +1065,9 @@ internal sealed partial class PatchView(
         }
 
         var order = new List<uint>();
+        // MIDI notes first, the keys as they come, above the note.
+        if (shown.FirstOrDefault(module => module is { Core: true, Kind: "MIDI notes" }) is { } keys)
+            Walk(keys.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "note" }) is { } note)
             Walk(note.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "output" }) is { } output)
@@ -1169,25 +1107,11 @@ internal sealed partial class PatchView(
     /// module, which is no module's number.</summary>
     private const uint NoModule = uint.MaxValue;
 
-    /// <summary>The polyphony's list, in Rory's order: mono with glide,
-    /// mono retriggering, then 2 voices and more.</summary>
-    private static readonly string[] Polyphonies =
-        ["mono with glide", "mono retriggering", .. Enumerable.Range(2, 63).Select(n => $"{n} voices")];
-
-    /// <summary>Smart glide's list, in the order of its modes.</summary>
-    private static readonly string[] SmartGlides = ["off", "retargeting", "nearest", "from the last note"];
-
-    private static string Spoken(Patch patch) => patch.Mono switch
-    {
-        Mono.Glide => Polyphonies[0],
-        Mono.Retrigger => Polyphonies[1],
-        _ => patch.Voices == 1 ? "1 voice" : $"{patch.Voices} voices",
-    };
-
     private static string Spoken(Voicing voicing) => voicing switch
     {
         Voicing.PerVoice => "per voice",
         Voicing.Global => "all voices",
+        Voicing.PerInputNote => "per input note",
         _ => "follows its inputs",
     };
 
@@ -1400,12 +1324,12 @@ internal sealed partial class PatchView(
                 var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
-            case Part.Category when PointOf(node) is var (module, point):
+            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix):
                 // The points after it take its number and those that follow, so the node the
                 // cursor is on is the next point's, or, of the last, gone: said, as the line
                 // may be the same.
                 if (Send(new RemovePoint(module.Id, point), node.Key))
-                    _removing = (_requests, $"Point {point} removed.");
+                    _removing = (_requests, prefix == "step " ? $"Step {point} removed." : $"Point {point} removed.");
                 break;
         }
     }
@@ -1419,7 +1343,12 @@ internal sealed partial class PatchView(
     /// category of its module, with its start, length, and curve inside it,
     /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
     /// remap curve.</summary>
-    private (Module Module, uint Point)? PointOf(PatchNode node)
+    private (Module Module, uint Point)? PointOf(PatchNode node) =>
+        PointAndPrefixOf(node) is var (module, point, _) ? (module, point) : null;
+
+    /// <summary>As <see cref="PointOf"/>, with the prefix its category is
+    /// named by: "point ", "remap point ", or a step sequencer's "step ".</summary>
+    private (Module Module, uint Point, string Prefix)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
         if (category?.Value is not { } named || ModuleOf(category) is not { } module)
@@ -1428,147 +1357,31 @@ internal sealed partial class PatchView(
         {
             "MSEG" => "point ",
             "wavetable oscillator" => "remap point ",
+            "step sequencer" => "step ",
             _ => null,
         };
         if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
             || !uint.TryParse(named[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
             return null;
-        return (module, point);
+        return (module, point, prefix);
     }
 
     public void Edit(PatchNode node)
     {
-        if (_patch is { } patch)
-            switch (node.Part)
+        if (node.Part == Part.VelocityAdd && _patch is { } patch)
+        {
+            AskNumber(patch.VelocityAdd, value =>
             {
-                case Part.Polyphony:
-                    var chosen = patch.Mono switch
-                    {
-                        Mono.Glide => 0,
-                        Mono.Retrigger => 1,
-                        // Poly of 1 voice is in no place in the list.
-                        _ => patch.Voices >= 2 ? (int)patch.Voices : -1,
-                    };
-                    AskChoice("", Polyphonies, chosen, picked => SendAndGo(picked switch
-                    {
-                        0 => new SetMono(Mono.Glide),
-                        1 => new SetMono(Mono.Retrigger),
-                        _ => new SetVoices((uint)picked),
-                    }));
-                    return;
-                case Part.Held:
-                    // All, or from 1 to one short of the voices: as many as the voices is all.
-                    var counts = Enumerable.Range(1, Math.Max(0, (int)patch.Voices - 1)).ToList();
-                    string[] options = ["all", .. counts.Select(n => n.ToString(CultureInfo.InvariantCulture))];
-                    var standing = patch.Held is { } held && held < patch.Voices ? (int)held : 0;
-                    AskChoice("", options, standing, picked =>
-                        SendAndGo(new SetHeld(picked == 0 ? null : (uint)picked)));
-                    return;
-                case Part.SmartGlide:
-                    AskChoice("", SmartGlides, (int)patch.PolyGlide.Mode, picked =>
-                        SendAndGo(new SetPolyGlide(patch.PolyGlide with { Mode = (SmartGlide)picked })));
-                    return;
-                case Part.ChordWindow:
-                    AskNumber(Math.Round(patch.PolyGlide.Window * 1000, 3), value =>
-                    {
-                        if (value < 0)
-                        {
-                            app.Announce("Not below 0.");
-                            return false;
-                        }
-                        SendAndGo(new SetPolyGlide(patch.PolyGlide with { Window = value / 1000 }));
-                        return true;
-                    });
-                    return;
-                case Part.VelocityAdd:
-                    AskNumber(patch.VelocityAdd, value =>
-                    {
-                        if (value < -127 || value > 127 || value != Math.Round(value))
-                        {
-                            app.Announce("A whole number from -127 to 127.");
-                            return false;
-                        }
-                        SendAndGo(new SetVelocityAdd((int)value));
-                        return true;
-                    });
-                    return;
-                case Part.ReleaseHold:
-                    AskNumber(Math.Round(patch.ReleaseHold * 1000, 3), value =>
-                    {
-                        if (value < 0)
-                        {
-                            app.Announce("Not below 0.");
-                            return false;
-                        }
-                        SendAndGo(new SetReleaseHold(value / 1000));
-                        return true;
-                    });
-                    return;
-                case Part.OldNotes:
-                    // No dialog: heard changing where the player is, as a switch is.
-                    Send(new SetOldNotes(patch.OldNotes == OldNotes.RingOut ? OldNotes.FadeOut : OldNotes.RingOut));
-                    return;
-                case Part.Spares:
-                    AskNumber(patch.Spares, value =>
-                    {
-                        if (value < 1 || value > 32 || value != Math.Round(value))
-                        {
-                            app.Announce("A whole number from 1 to 32.");
-                            return false;
-                        }
-                        SendAndGo(new SetSpares((uint)value));
-                        return true;
-                    });
-                    return;
-                case Part.FadeTime:
-                    AskNumber(Math.Round(patch.FadeTime * 1000, 3), value =>
-                    {
-                        if (value < 0.1 || value > 50)
-                        {
-                            app.Announce("From 0.1 to 50.");
-                            return false;
-                        }
-                        SendAndGo(new SetFadeTime(value / 1000));
-                        return true;
-                    });
-                    return;
-                case Part.GlideBy:
-                    // No dialog: heard changing where the player is, as a switch is.
-                    Send(new SetGlide(patch.Glide with
-                    {
-                        By = patch.Glide.By == GlideBy.Time ? GlideBy.Rate : GlideBy.Time,
-                    }));
-                    return;
-                case Part.GlideAlways:
-                    // No dialog: heard changing where the player is, as a switch is.
-                    Send(new SetGlide(patch.Glide with { Always = !patch.Glide.Always }));
-                    return;
-                case Part.GlideHalfway:
-                    AskNumber(patch.Glide.Halfway, value =>
-                    {
-                        if (value < 0 || value > 1)
-                        {
-                            app.Announce("From 0 to 1.");
-                            return false;
-                        }
-                        SendAndGo(new SetGlide(patch.Glide with { Halfway = value }));
-                        return true;
-                    });
-                    return;
-                case Part.Glide:
-                    var byTime = patch.Glide.By == GlideBy.Time;
-                    AskNumber(byTime ? patch.Glide.Time : patch.Glide.Rate, value =>
-                    {
-                        if (value < 0)
-                        {
-                            app.Announce("Not below 0.");
-                            return false;
-                        }
-                        SendAndGo(new SetGlide(byTime ? patch.Glide with { Time = value } : patch.Glide with { Rate = value }));
-                        return true;
-                    });
-                    return;
-            }
+                if (value < -127 || value > 127 || value != Math.Round(value))
+                {
+                    app.Announce("A whole number from -127 to 127.");
+                    return false;
+                }
+                SendAndGo(new SetVelocityAdd((int)value));
+                return true;
+            });
+            return;
+        }
         if (ModuleOf(node) is not { } module)
             return;
         switch (node.Part)
@@ -1839,39 +1652,10 @@ internal sealed partial class PatchView(
     /// number by one.</summary>
     private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
     {
-        // The chord window: by a millisecond, and not below nothing.
-        if (node.Part == Part.ChordWindow && _patch is { } windowed)
-            return (_nudged.GetValueOrDefault(node.Key, Math.Round(windowed.PolyGlide.Window * 1000, 3)), 1,
-                value => new SetPolyGlide(windowed.PolyGlide with { Window = value / 1000 }),
-                new WholeValue(0, 0, long.MaxValue));
         // The velocity add: by one, from -127 to 127.
         if (node.Part == Part.VelocityAdd && _patch is { } added)
             return (_nudged.GetValueOrDefault(node.Key, added.VelocityAdd), 1,
                 value => new SetVelocityAdd((int)value), new WholeValue(0, -127, 127));
-        // The release hold: by a millisecond, and not below nothing.
-        if (node.Part == Part.ReleaseHold && _patch is { } held)
-            return (_nudged.GetValueOrDefault(node.Key, Math.Round(held.ReleaseHold * 1000, 3)), 1,
-                value => new SetReleaseHold(value / 1000), new WholeValue(0, 0, long.MaxValue));
-        // The spares: by one, from 1 to 32.
-        if (node.Part == Part.Spares && _patch is { } spared)
-            return (_nudged.GetValueOrDefault(node.Key, spared.Spares), 1,
-                value => new SetSpares((uint)value), new WholeValue(0, 1, 32));
-        // The fade time: by half a millisecond, from 1 to 50; finer by typing it.
-        if (node.Part == Part.FadeTime && _patch is { } faded)
-            return (_nudged.GetValueOrDefault(node.Key, Math.Round(faded.FadeTime * 1000, 3)), 0.5,
-                value => new SetFadeTime(value / 1000), new WholeValue(0, 1, 50));
-        // The glide: by a hundredth of a second, or a semitone a second, and not below nothing.
-        if (node.Part == Part.Glide && _patch?.Glide is { } glide)
-        {
-            var byTime = glide.By == GlideBy.Time;
-            return (_nudged.GetValueOrDefault(node.Key, byTime ? glide.Time : glide.Rate), byTime ? 0.01 : 1,
-                value => new SetGlide(byTime ? glide with { Time = value } : glide with { Rate = value }),
-                new WholeValue(0, 0, long.MaxValue));
-        }
-        // The glide's halfway: by a twentieth, from 0 to 1.
-        if (node.Part == Part.GlideHalfway && _patch?.Glide is { } bent)
-            return (_nudged.GetValueOrDefault(node.Key, bent.Halfway), 0.05,
-                value => new SetGlide(bent with { Halfway = value }), new WholeValue(0, 0, 1));
         if (ModuleOf(node) is not { } module)
             return null;
         // A macro: by a twentieth, within its range.
@@ -1885,6 +1669,12 @@ internal sealed partial class PatchView(
             { Value: WholeValue whole } setting)
             return (_nudged.GetValueOrDefault(node.Key, whole.Value), 1,
                 value => new SetSetting(module.Id, setting.Name, new WholeChange((long)value)), whole);
+        // A number setting that says how far: by so much, and not below nothing.
+        if (node.Part == Part.Setting && module.Settings.FirstOrDefault(s => s.Name == node.Setting) is
+            { Value: NumberValue amount, Nudge: > 0 } nudged)
+            return (_nudged.GetValueOrDefault(node.Key, amount.Value), nudged.Nudge,
+                value => new SetSetting(module.Id, nudged.Name, new NumberChange(value)),
+                new WholeValue(0, 0, long.MaxValue));
         return null;
     }
 
@@ -2391,10 +2181,10 @@ internal sealed partial class PatchView(
             {
                 // On a point of an MSEG, or anything in it: a new point halfway along its
                 // segment, which takes the next number, and the cursor goes to it.
-                if (Cursor is { } node && PointOf(node) is var (module, point))
-                    Send(new SplitPoint(module.Id, point), $"m{module.Id}gpoint {point + 1}");
+                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix))
+                    Send(new SplitPoint(module.Id, point), $"m{module.Id}g{prefix}{point + 1}");
                 else
-                    app.Announce("Can only split a point of an MSEG or a remap curve.");
+                    app.Announce("Can only split a point of an MSEG or a remap curve, or a step.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -2407,7 +2197,7 @@ internal sealed partial class PatchView(
                     && (node.Part == Part.Category ? node : node.Parent) is { } category)
                     Delete(category);
                 else
-                    app.Announce("Can only remove a point of an MSEG or a remap curve.");
+                    app.Announce("Can only remove a point of an MSEG or a remap curve, or a step.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -2586,6 +2376,12 @@ internal sealed partial class PatchView(
             Name = "Import DX7 sysex",
             Category = "Patch",
             Execute = ImportDx7Sysex,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Import MIDI clip",
+            Category = "Patch",
+            Execute = ImportMidiClip,
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -2937,6 +2733,36 @@ internal sealed partial class PatchView(
             if (path is null)
                 return;
             settings.Dx7Folder = Path.GetDirectoryName(path);
+            Import(path);
+        });
+    }
+
+    /// <summary>Fills the polyphonic sequencer the cursor is on, or in, with
+    /// a MIDI file's notes, chosen in the file dialog; the plugin says what
+    /// it took.</summary>
+    private void ImportMidiClip()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "polyphonic sequencer" } module)
+        {
+            app.Announce("Only a polyphonic sequencer takes a MIDI clip.");
+            return;
+        }
+        void Import(string path) => AfterClosing(() => Send(new ImportMidiClip(module.Id, path), node.Key));
+        if (TestClipPath is { } chosen)
+        {
+            Import(chosen);
+            return;
+        }
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(Folder(settings.ClipFolder), path =>
+        {
+            if (path is null)
+                return;
+            settings.ClipFolder = Path.GetDirectoryName(path);
             Import(path);
         });
     }

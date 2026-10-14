@@ -1643,7 +1643,10 @@ mod tests {
 
     fn imported(patch: &Patch) -> Vec<Step> {
         let embedded = Embedded { tables: [None, None], noise: None, tuning: None };
-        let scratch = std::env::temp_dir().join(format!("calmsynth-reject-{}", std::process::id()));
+        // A folder of its own for each call, as the tests run side by side.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let scratch = std::env::temp_dir().join(format!("calmsynth-reject-{}-{call}", std::process::id()));
         std::fs::create_dir_all(&scratch).unwrap();
         let steps = import(patch, &embedded, &Places { tables: scratch.clone(), noises: scratch.clone(), scratch: scratch.clone() }).steps;
         let _ = std::fs::remove_dir_all(&scratch);

@@ -709,13 +709,32 @@ mod tests {
         let FromPlugin::Patch(first) = first else {
             unreachable!()
         };
-        assert_eq!((first.revision, first.patch.voices), (0, 16));
+        // How many voices, as the patch's note says (docs/ideas.md, section 2.6).
+        let polyphony = |patch: &protocol::Patch| {
+            let note = patch.modules.iter().find(|m| m.kind == "note").expect("a note");
+            let setting = note.settings.iter().find(|s| s.name == "polyphony").expect("its polyphony");
+            match &setting.value {
+                protocol::SettingValue::Choice { chosen, options } => options[*chosen as usize].clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!((first.revision, polyphony(&first.patch).as_str()), (0, "16 voices"));
+        let note = first.patch.modules.iter().find(|m| m.kind == "note").unwrap().id;
 
         let ask = |stream: &mut UnixStream, id, command| {
             let request = FromController::Request(Request { id, command });
             stream.write_all(&protocol::frame(&request)).unwrap();
         };
-        ask(&mut stream, 1, Command::SetVoices { voices: 8 });
+        // Choice 9 of mono with glide, mono retriggering, 1 voice, and on: 8 voices.
+        ask(
+            &mut stream,
+            1,
+            Command::SetSetting {
+                module: note,
+                setting: "polyphony".into(),
+                value: protocol::SettingChange::Choice { chosen: 9 },
+            },
+        );
         let reply = until(&mut stream, &mut frames, |m| {
             matches!(m, FromPlugin::Reply(_))
         });
@@ -737,7 +756,7 @@ mod tests {
         let FromPlugin::Patch(changed) = changed else {
             unreachable!()
         };
-        assert_eq!((changed.revision, changed.patch.voices), (1, 8));
+        assert_eq!((changed.revision, polyphony(&changed.patch).as_str()), (1, "8 voices"));
         assert!(
             matches!(plans.pop(), Ok(crate::editing::ToAudio::Plan(_))),
             "a new plan went to the audio thread"

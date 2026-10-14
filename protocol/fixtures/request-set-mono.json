@@ -1,8 +1,0 @@
-{
-  "type": "request",
-  "id": 14,
-  "command": {
-    "kind": "set_mono",
-    "mono": "retrigger"
-  }
-}

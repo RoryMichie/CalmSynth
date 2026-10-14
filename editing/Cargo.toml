@@ -15,3 +15,4 @@ calmsynth-render.workspace = true
 calmsynth-wavetables.workspace = true
 base64 = "0.22"
 libm.workspace = true
+midly = "0.5"

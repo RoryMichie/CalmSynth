@@ -311,6 +311,9 @@ enum Action {
     },
     /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
     Sample { module: String, file: PathBuf },
+    /// Fills a polyphonic sequencer with the notes of a MIDI file, every track and channel, from
+    /// a fixed root of middle C, its loop the whole bars that hold them; says what it took.
+    Clip { module: String, file: PathBuf },
     /// Whether a connection adds or multiplies, by its number or its modulation's name.
     Combines { connection: String, how: CombinesArg },
     /// Whether a connection carries a sample of latency, by its number or its modulation's name.
@@ -1435,8 +1438,8 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 made(session, Command::LoadSample { module, path: absolute(Path::new(file)) })?;
             }
             Step::Mono { glide } => {
-                let mono = if *glide { protocol::Mono::Glide } else { protocol::Mono::Retrigger };
-                made(session, Command::SetMono { mono })?;
+                let mono = if *glide { "mono with glide" } else { "mono retriggering" };
+                made(session, note_setting(&session.patch(), "polyphony", mono)?)?;
             }
             Step::Mute(module) => {
                 let module = find(&names, module).map_err(failed)?;
@@ -1447,25 +1450,19 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 made(session, Command::SetBypassed { module, bypassed: true })?;
             }
             Step::GlideTime(seconds) => {
-                let mut glide = session.patch().glide;
-                glide.by = protocol::GlideBy::Time;
-                glide.time = calmsynth_serum::import::number(*seconds).parse().unwrap_or(*seconds);
-                made(session, Command::SetGlide { glide })?;
+                made(session, note_setting(&session.patch(), "glide by", "time")?)?;
+                let time = calmsynth_serum::import::number(*seconds);
+                made(session, note_setting(&session.patch(), "glide time", &time)?)?;
             }
             Step::GlideHalfway(halfway) => {
-                let mut glide = session.patch().glide;
-                glide.halfway = calmsynth_serum::import::number(*halfway).parse().unwrap_or(*halfway);
-                made(session, Command::SetGlide { glide })?;
+                let halfway = calmsynth_serum::import::number(*halfway);
+                made(session, note_setting(&session.patch(), "glide halfway", &halfway)?)?;
             }
             Step::GlideAlways => {
-                let mut glide = session.patch().glide;
-                glide.always = true;
-                made(session, Command::SetGlide { glide })?;
+                made(session, note_setting(&session.patch(), "glide always", "on")?)?;
             }
             Step::GlideFromLast => {
-                let window = session.patch().poly_glide.window;
-                let poly_glide = protocol::PolyGlide { mode: protocol::SmartGlide::FromLast, window };
-                made(session, Command::SetPolyGlide { poly_glide })?;
+                made(session, note_setting(&session.patch(), "smart glide", "from the last note")?)?;
             }
             Step::InsertFlow { file } => {
                 made(session, Command::InsertFlow { path: absolute(Path::new(file)), flow: None, place: None, replace: None })?;
@@ -2420,6 +2417,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 path: absolute(&file),
             }
         }
+        Action::Clip { module: name, file } => Command::ImportMidiClip {
+            module: module(&name)?.id,
+            path: absolute(&file),
+        },
         Action::Load { file } => {
             loaded = Some(file.display().to_string());
             Command::LoadPatch {
@@ -2459,66 +2460,57 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 VoicingArg::Follow => protocol::Voicing::Follow,
             },
         },
-        Action::Voices { voices } => Command::SetVoices { voices },
-        Action::Mono { how } => Command::SetMono {
-            mono: match how {
-                MonoArg::Glide => protocol::Mono::Glide,
-                MonoArg::Retrigger => protocol::Mono::Retrigger,
-            },
-        },
-        Action::Glide { by, amount: text } => {
-            let mut glide = patch.glide;
-            let amount = || -> Result<f64, String> {
-                text.parse().map_err(|_| format!("\"{text}\" is not a number"))
-            };
-            match by {
-                GlideByArg::Time => {
-                    glide.by = protocol::GlideBy::Time;
-                    glide.time = amount()?;
-                }
-                GlideByArg::Rate => {
-                    glide.by = protocol::GlideBy::Rate;
-                    glide.rate = amount()?;
-                }
-                GlideByArg::Halfway => glide.halfway = amount()?,
-                GlideByArg::Always => {
-                    glide.always = match text.to_ascii_lowercase().as_str() {
-                        "on" | "true" | "yes" | "1" => true,
-                        "off" | "false" | "no" | "0" => false,
-                        _ => return Err(format!("\"{text}\" is not on or off").into()),
-                    }
-                }
-            }
-            Command::SetGlide { glide }
+        // How the notes become voices is the patch's note's settings (docs/ideas.md, section
+        // 2.6); the times are typed in seconds and kept in milliseconds.
+        Action::Voices { voices } => {
+            note_setting(&patch, "polyphony", &if voices == 1 { "1 voice".to_string() } else { format!("{voices} voices") })?
         }
-        Action::Held { held } => Command::SetHeld {
-            held: if held.eq_ignore_ascii_case("all") {
-                None
-            } else {
-                Some(held.parse().map_err(|_| "held is a whole number, or all")?)
+        Action::Mono { how } => note_setting(
+            &patch,
+            "polyphony",
+            match how {
+                MonoArg::Glide => "mono with glide",
+                MonoArg::Retrigger => "mono retriggering",
             },
+        )?,
+        Action::Glide { by, amount: text } => match by {
+            GlideByArg::Time | GlideByArg::Rate => {
+                let (by, setting) = if matches!(by, GlideByArg::Time) { ("time", "glide time") } else { ("rate", "glide rate") };
+                text.parse::<f64>().map_err(|_| format!("\"{text}\" is not a number"))?;
+                session.apply(note_setting(&patch, "glide by", by)?)?;
+                note_setting(&session.patch(), setting, &text)?
+            }
+            GlideByArg::Halfway => note_setting(&patch, "glide halfway", &text)?,
+            GlideByArg::Always => note_setting(&patch, "glide always", &text)?,
         },
-        Action::ReleaseHold { seconds } => Command::SetReleaseHold { seconds },
-        Action::OldNotes { old_notes } => Command::SetOldNotes {
-            old_notes: match old_notes {
-                OldNotesArg::RingOut => protocol::OldNotes::RingOut,
-                OldNotesArg::FadeOut => protocol::OldNotes::FadeOut,
+        Action::Held { held } => note_setting(&patch, "notes held", held.trim())?,
+        Action::ReleaseHold { seconds } => note_setting(&patch, "release hold", &(seconds * 1000.0).to_string())?,
+        Action::OldNotes { old_notes } => note_setting(
+            &patch,
+            "old notes",
+            match old_notes {
+                OldNotesArg::RingOut => "ring out",
+                OldNotesArg::FadeOut => "fade out",
             },
-        },
-        Action::Spares { spares } => Command::SetSpares { spares },
-        Action::FadeTime { seconds } => Command::SetFadeTime { seconds },
+        )?,
+        Action::Spares { spares } => note_setting(&patch, "spares", &spares.to_string())?,
+        Action::FadeTime { seconds } => note_setting(&patch, "fade time", &(seconds * 1000.0).to_string())?,
         Action::VelocityAdd { add } => Command::SetVelocityAdd { add },
-        Action::SmartGlide { mode, window } => Command::SetPolyGlide {
-            poly_glide: protocol::PolyGlide {
-                mode: match mode {
-                    SmartGlideArg::Off => protocol::SmartGlide::Off,
-                    SmartGlideArg::Retarget => protocol::SmartGlide::Retarget,
-                    SmartGlideArg::Nearest => protocol::SmartGlide::Nearest,
-                    SmartGlideArg::FromLast => protocol::SmartGlide::FromLast,
+        Action::SmartGlide { mode, window } => {
+            if let Some(window) = window {
+                session.apply(note_setting(&patch, "chord window", &(window * 1000.0).to_string())?)?;
+            }
+            note_setting(
+                &session.patch(),
+                "smart glide",
+                match mode {
+                    SmartGlideArg::Off => "off",
+                    SmartGlideArg::Retarget => "retargeting",
+                    SmartGlideArg::Nearest => "nearest",
+                    SmartGlideArg::FromLast => "from the last note",
                 },
-                window: window.unwrap_or(patch.poly_glide.window),
-            },
-        },
+            )?
+        }
         _ => unreachable!("only edits come here"),
     };
     let before: Vec<u32> = patch.modules.iter().map(|m| m.id).collect();
@@ -2613,6 +2605,26 @@ fn kind_key(name: &str) -> Result<String, String> {
                 .map(|entry| entry.key().to_string())
         })
         .ok_or_else(|| format!("there is no kind called \"{name}\"; `calmsynth kinds` lists them"))
+}
+
+/// A change to one of the patch's own note's settings, by name, its value typed: how the notes
+/// become voices is the note's (docs/ideas.md, section 2.6).
+fn note_setting(patch: &protocol::Patch, name: &str, value: &str) -> Result<Command, String> {
+    let note = patch
+        .modules
+        .iter()
+        .find(|module| module.kind == "note")
+        .ok_or("the patch has no note, whose settings say how its notes become voices")?;
+    let found = note
+        .settings
+        .iter()
+        .find(|setting| setting.name == name)
+        .ok_or_else(|| format!("the note has no setting called \"{name}\""))?;
+    Ok(Command::SetSetting {
+        module: note.id,
+        setting: name.to_string(),
+        value: setting_change(&found.value, value)?,
+    })
 }
 
 fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, String> {

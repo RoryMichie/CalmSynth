@@ -26,7 +26,7 @@ public sealed class SaveTests
     }
 
     private static PatchMessage Patch(string? name, string? author, string? tag) => new(0, new Patch(
-        name, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        name, 0,
         [
             new Module(1, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),

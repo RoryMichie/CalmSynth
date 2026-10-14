@@ -59,7 +59,7 @@ pub fn connect_side(
         .ok_or(EditError::NoSuchPort)?;
     if output.in_units && !input.audio {
         take_up(document, from, to, side)
-    } else if (output.audio && input.audio) || input.straight {
+    } else if (output.audio && input.audio) || input.straight || output.numbers {
         document.connect_side(from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
@@ -208,7 +208,7 @@ fn is_idle_modulation(document: &Document, module: ModuleId) -> bool {
 /// one of the kinds every patch has is not deleted at all.
 pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), EditError> {
     let spec = spec(document, module)?;
-    if spec.is_core() {
+    if document.is_core(module) {
         return Err(EditError::Core);
     }
     if spec.is_modulation() {
@@ -460,7 +460,8 @@ pub fn insert(
 /// player's listening and are not copied. The copy is named as the original with the next free
 /// number, "VA1" making "VA2", or a name with no number "Bass 2". A core module is not copied.
 pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, EditError> {
-    if spec(document, module)?.is_core() {
+    spec(document, module)?;
+    if document.is_core(module) {
         return Err(EditError::Core);
     }
     let name = document.name(module).unwrap_or_default();
@@ -632,7 +633,7 @@ pub fn replace(
     new: Arc<dyn ModuleSpec>,
 ) -> Result<ModuleId, EditError> {
     let old = spec(document, module)?;
-    if old.is_core() || new.is_core() {
+    if document.is_core(module) || new.is_core() {
         return Err(EditError::Core);
     }
     if document.is_flow(module) || new.name() == "flow" {

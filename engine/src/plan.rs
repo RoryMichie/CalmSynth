@@ -59,13 +59,13 @@ use std::ops::Range;
 
 use calmsynth_dsp::delay::DelayRing;
 
-use crate::document::{ConnectionId, Document, End, ModuleId, Side};
+use crate::document::{ConnectionId, Copies, Document, End, ModuleId, Side};
 use crate::modules::Modulation;
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Map,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_LANES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
-use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, fade_gain};
+use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings, fade_gain};
 
 /// Runs work on each of a handover's shards side by side: in a plugin, the host's thread pool.
 pub trait Parallel {
@@ -90,6 +90,10 @@ struct Slot {
     /// The module, as the document names it.
     module: ModuleId,
     per_voice: bool,
+    /// The group of voices it has, by its place among the plan's, where it is per voice; for a
+    /// global body, the group whose notes it is told of: a module of two halves', its voice
+    /// half's, and every other's the patch's own, 0.
+    group: usize,
     /// For each of its ports, the module's own index for it, or nothing for the hidden link of a
     /// module of two halves (module::Half), whose two bodies are two slots of the one module.
     document_ports: Vec<Option<usize>>,
@@ -174,6 +178,7 @@ pub enum Tapped {
 #[derive(Clone, Copy)]
 pub(crate) struct TapPlace {
     pub(crate) per_voice: bool,
+    pub(crate) group: usize,
     input: bool,
     first: usize,
     pub(crate) channels: usize,
@@ -210,14 +215,28 @@ enum Across {
     /// From a modulation for every voice to a global module: the newest sounding voice's, as
     /// what moves one thing is one value and not a sum that grows with the notes held.
     Newest,
-    /// From where the voices are summed to a per-voice module: the sum, heard by every voice.
+    /// From where the voices are summed to a per-voice module, or from one group's voices to
+    /// another's: the sum, heard by every voice.
     SummedAndSpread,
+    /// From a modulation for one group's voices to another's: the newest sounding voice's, heard
+    /// by every voice.
+    NewestAndSpread,
+    /// From what is copied for a source's notes to a group's voices (docs/engine/voices.md,
+    /// section 2.3): each voice hears the channel its note came by while that channel still
+    /// carries its note, and after, what it last heard.
+    ByNote,
+    /// From what is copied for a source's notes into a stack's block of inputs for that source
+    /// (docs/modules/notes/stack.md): each of the stack's channels carrying a note of the source
+    /// hears the source's channel it carries, and every other channel nothing.
+    Block,
 }
 
 impl Across {
-    /// The voices a connection brings together: the newest alone, or every one sounding.
-    fn voices<'a>(self, playing: &Playing<'a>) -> &'a [usize] {
-        if self == Self::Newest { playing.newest } else { playing.sounding }
+    /// The voices of `group` a connection brings together: the newest alone, or every one
+    /// sounding.
+    fn voices<'a>(self, playing: &Playing<'a>, group: usize) -> &'a [usize] {
+        let group = &playing.groups[group];
+        if matches!(self, Self::Newest | Self::NewestAndSpread) { group.newest } else { group.sounding }
     }
 
     /// Whether the connection carries a signal for every voice along its length, and so has a
@@ -228,13 +247,14 @@ impl Across {
 }
 
 /// The output port a connection starts from.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tap {
     /// The first of the port's buffers, among all the output buffers of the module's side.
     first: usize,
     channels: usize,
-    /// How many voices the module has: in each shard, if it is per voice.
+    /// How many voices the module has: in each shard, if it is per voice; and their group.
     voices: usize,
+    group: usize,
 }
 
 /// A connection, seen from the input port it arrives at.
@@ -250,6 +270,44 @@ struct Source {
     combines: Combines,
     /// Which channels of the input hear it.
     side: Side,
+    /// By note: what each voice hears, and what it last heard.
+    by_note: Option<ByNote>,
+    /// Into a stack's block: which block, and what each of the stack's channels hears.
+    block: Option<StackBlock>,
+}
+
+/// A connection into a stack's block of inputs (`Across::Block`): the block, the stack's group
+/// and how many channels it runs, and the first of the buffers each of its channels hears in, a
+/// channel of the input's at a time, among the prepared.
+#[derive(Clone, Copy)]
+struct StackBlock {
+    block: u8,
+    group: usize,
+    running: usize,
+    prepared: usize,
+}
+
+/// A connection by note (`Across::ByNote`): the group whose voices hear it, how many it runs,
+/// and for each channel of the input and each of those voices in turn, the first of the
+/// buffers it is made ready in, among the prepared after one per source and channel, and the
+/// first of the values each voice last heard. A delayed one's rings are likewise a channel's
+/// voices in turn. `early` where it runs from before a group that plays its cables' notes into
+/// after it (docs/engine/planning.md, section 4.1): what is on its way to a voice is then put in
+/// its ring as the voice takes it up, a voice begun within the span having had none of the span
+/// before it.
+#[derive(Clone, Copy)]
+struct ByNote {
+    group: usize,
+    running: usize,
+    prepared: usize,
+    held: usize,
+    early: bool,
+}
+
+impl ByNote {
+    fn at(self, channel: usize, voice: usize) -> usize {
+        channel * self.running + voice
+    }
 }
 
 /// A connection with a delay on it, seen from the module it starts from.
@@ -261,6 +319,7 @@ struct Feed {
     side: Side,
     ring: usize,
     across: Across,
+    by_note: Option<ByNote>,
 }
 
 /// A level that may silence sound for a whole chunk (docs/engine/planning.md, section 9): an
@@ -314,6 +373,8 @@ struct VoicedRings {
     first: usize,
     channels: usize,
     voices: usize,
+    /// The group whose voices they carry.
+    group: usize,
 }
 
 /// The schedule. It holds no state.
@@ -334,6 +395,8 @@ pub struct Plan {
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
     voiced_rings: Vec<VoicedRings>,
+    /// Every connection by note, with its rings where it has a delay, and how many channels.
+    by_notes: Vec<(ByNote, Option<usize>, usize)>,
     /// The slots of the modules that report, asked after every span.
     reporters: Vec<usize>,
     /// The slots told where every chunk begins.
@@ -346,56 +409,105 @@ pub struct Plan {
     gated: Vec<usize>,
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
-    /// The patch's voices, and those the engine runs, with the spares for fading notes.
-    voices: usize,
-    running: usize,
-    held: Option<usize>,
-    release_hold: f64,
-    old_notes: OldNotes,
-    fade_time: f64,
-    poly_glide: PolyGlide,
+    /// The groups of voices, the patch's own first (docs/ideas.md, section 2.6).
+    voice_groups: Vec<VoiceGroup>,
+    /// The groups that play the notes their cables bring, and the first phase of what runs
+    /// after their notes are found; every phase where there are none.
+    cabled: Vec<Cabled>,
+    split_phase: usize,
     /// The semitones the pitch wheel bends at its ends.
     bend_range: f32,
     wheel_start: f32,
     note_seed: crate::module::NoteSeed,
     shards: usize,
-    polyphony: Polyphony,
-    glide: Glide,
     sample_rate: f64,
     latency: usize,
     memory: usize,
 }
 
+/// A group that plays the notes its cables bring (docs/ideas.md, section 2.4): the group, the
+/// group of channels its notes come from, and the outputs that bring their pitch, gate, velocity,
+/// and pressure, the gate's always.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Cabled {
+    pub(crate) group: usize,
+    pub(crate) lanes: usize,
+    taps: [Option<Tap>; 4],
+}
+
+/// A group of voices as a plan has it (docs/ideas.md, section 2.6), or a source's notes, whose
+/// channels the modules copied for them have as a group has voices (section 2.3).
+#[derive(Clone, Debug)]
+pub struct VoiceGroup {
+    /// The flow that has them, or none for the patch's own.
+    pub key: Option<ModuleId>,
+    /// The source, where these are notes and not voices, and whether it plays the keys.
+    pub notes: Option<ModuleId>,
+    pub keys: bool,
+    /// How its notes become voices.
+    pub settings: VoiceSettings,
+    /// How many voices the engine runs for it, its own and its spares, and how many each shard
+    /// has.
+    pub running: usize,
+    in_a_shard: usize,
+    /// For a stack, the group of the source each block of its inputs carries, where a source
+    /// feeds it (docs/modules/notes/stack.md).
+    pub blocks: Vec<Option<usize>>,
+}
+
 impl Plan {
-    /// The most notes the patch can sound at once.
-    pub fn voices(&self) -> usize {
-        self.voices
+    /// The groups of voices, the patch's own first.
+    pub fn voice_groups(&self) -> &[VoiceGroup] {
+        &self.voice_groups
     }
 
-    /// How many voices the engine runs: the patch's, and in a poly patch the spares its taken
-    /// notes fade out in.
+    /// How many connections are by note, for tests.
+    #[doc(hidden)]
+    pub fn by_note_connections(&self) -> usize {
+        self.by_notes.len()
+    }
+
+    /// How many groups play the notes their cables bring, for tests.
+    #[doc(hidden)]
+    pub fn cabled_groups(&self) -> usize {
+        self.cabled.len()
+    }
+
+    /// Whether the patch's own group plays the notes its cables bring, so that the global
+    /// modules hear the keys in place of its notes.
+    pub(crate) fn root_cabled(&self) -> bool {
+        self.cabled.iter().any(|cabled| cabled.group == 0)
+    }
+
+    /// The most notes the patch's own group can sound at once.
+    pub fn voices(&self) -> usize {
+        self.voice_groups[0].settings.voices()
+    }
+
+    /// How many voices the engine runs for the patch's own group: its own, and in a poly patch
+    /// the spares its taken notes fade out in.
     pub fn running_voices(&self) -> usize {
-        self.running
+        self.voice_groups[0].running
     }
 
     /// The most notes held at once, or none for as many as there are voices.
     pub fn held(&self) -> Option<usize> {
-        self.held
+        self.voice_groups[0].settings.held
     }
 
     /// Seconds a key's release is held back.
     pub fn release_hold(&self) -> f64 {
-        self.release_hold
+        self.voice_groups[0].settings.release_hold()
     }
 
     /// What becomes of the notes before when one begins.
     pub fn old_notes(&self) -> OldNotes {
-        self.old_notes
+        self.voice_groups[0].settings.old_notes()
     }
 
     /// Seconds a note faded out takes.
     pub fn fade_time(&self) -> f64 {
-        self.fade_time
+        self.voice_groups[0].settings.fade_time()
     }
 
     /// The semitones the pitch wheel bends at its ends.
@@ -414,7 +526,7 @@ impl Plan {
 
     /// Smart poly glide, and its window.
     pub fn poly_glide(&self) -> PolyGlide {
-        self.poly_glide
+        self.voice_groups[0].settings.poly_glide()
     }
 
     /// How many shards the voices are split among, to be run side by side.
@@ -424,7 +536,8 @@ impl Plan {
 
     /// Poly or mono, and how; and how a mono patch with glide glides.
     pub fn polyphony(&self) -> (Polyphony, Glide) {
-        (self.polyphony, self.glide)
+        let settings = &self.voice_groups[0].settings;
+        (settings.polyphony, settings.glide)
     }
 
     pub fn sample_rate(&self) -> f64 {
@@ -459,6 +572,8 @@ struct Main {
     /// For each source that arrives at a per-voice module from beyond its voice, and each
     /// channel of the input, what it brings.
     prepared: Vec<Buffer>,
+    /// For each connection by note, each channel, and each voice, what it last heard.
+    held: Vec<f32>,
     /// For each slot, whether a global module there gave out a sample that is not finite this
     /// span (section [`Handover::unsound`]).
     unsound: Vec<bool>,
@@ -477,30 +592,38 @@ pub struct Shard {
     inputs: Vec<Buffer>,
     outputs: Vec<Buffer>,
     brought: Buffer,
-    /// The shard's own numbers for its sounding voices, rising, in the first `count` places, and
-    /// the note of each of its voices.
-    sounding: [usize; MOST_RUNNING_VOICES],
-    count: usize,
-    notes: [Note; MOST_RUNNING_VOICES],
+    /// For each group, the shard's own numbers for its sounding voices, rising, in the first
+    /// `counts` places, and the note of each of its voices.
+    sounding: Vec<[usize; MOST_LANES]>,
+    counts: Vec<usize>,
+    notes: Vec<[Note; MOST_LANES]>,
     /// For each slot, whether a per-voice module there gave out a sample that is not finite
     /// this span, for a voice sounding.
     unsound: Vec<bool>,
 }
 
 impl Shard {
-    /// Takes up which of its voices are sounding, and their notes, from the patch's.
+    /// Takes up which of its voices are sounding, and their notes, from each group's.
     fn hear(&mut self, playing: &Playing<'_>, shards: usize) {
-        self.count = 0;
-        for &voice in playing.sounding {
-            if voice % shards == self.number {
-                self.sounding[self.count] = voice / shards;
-                self.count += 1;
+        for (group, heard) in playing.groups.iter().enumerate().take(self.counts.len()) {
+            let count = &mut self.counts[group];
+            *count = 0;
+            for &voice in heard.sounding {
+                if voice % shards == self.number {
+                    self.sounding[group][*count] = voice / shards;
+                    *count += 1;
+                }
+            }
+            for (own, note) in self.notes[group].iter_mut().enumerate() {
+                let voice = self.number + own * shards;
+                *note = heard.notes.get(voice).copied().unwrap_or(Note::NONE);
             }
         }
-        for (own, note) in self.notes.iter_mut().enumerate() {
-            let voice = self.number + own * shards;
-            *note = playing.notes.get(voice).copied().unwrap_or(Note::NONE);
-        }
+    }
+
+    /// How many voices it has sounding, in every group.
+    fn busy(&self) -> bool {
+        self.counts.iter().any(|&count| count > 0)
     }
 }
 
@@ -518,24 +641,40 @@ pub(crate) struct Carried {
     told: Vec<Option<usize>>,
 }
 
-/// What is being played, as the engine tells it to a handover.
+/// What is being played, as the engine tells it to a handover: each group's voices, in the
+/// plan's order of the groups, and what is the patch's.
 pub(crate) struct Playing<'a> {
-    /// The numbers of the voices that are sounding, rising.
-    pub(crate) sounding: &'a [usize],
-    /// The sounding voice whose note began last, or nothing where none sounds.
-    pub(crate) newest: &'a [usize],
-    /// The note of every voice, sounding or not.
-    pub(crate) notes: &'a [Note],
+    pub(crate) groups: &'a [GroupPlaying<'a>],
     /// The note of a global module's one voice.
     pub(crate) global: &'a [Note; 1],
     pub(crate) macros: &'a [f32; MACROS],
     pub(crate) midi: &'a [f32; MIDI_CONTROLS],
     /// The host's tempo over [`SYNC_TEMPO`](crate::module::SYNC_TEMPO), which synced inputs follow.
     pub(crate) pace: f32,
+    /// Where the host's song is, and the sample of the stream the span begins at.
+    pub(crate) transport: crate::module::Transport,
+    pub(crate) now: u64,
+}
+
+/// What one group's voices are playing.
+#[derive(Clone, Copy)]
+pub(crate) struct GroupPlaying<'a> {
+    /// The numbers of the voices that are sounding, rising.
+    pub(crate) sounding: &'a [usize],
+    /// The sounding voice whose note began last, or nothing where none sounds.
+    pub(crate) newest: &'a [usize],
+    /// The note of every voice, sounding or not.
+    pub(crate) notes: &'a [Note],
     /// For every voice, how many samples into its fade it was at the span's start, if it is
     /// fading; and how long a fade is.
     pub(crate) fades: &'a [Option<u32>],
     pub(crate) fade_length: u32,
+    /// For every voice, whether its note still holds the channel it came by, at the source of
+    /// its notes (docs/engine/voices.md, section 2.3).
+    pub(crate) owns: &'a [bool],
+    /// For a stack's channels, the source's channel each carries, its block being its note's
+    /// lane (docs/modules/notes/stack.md).
+    pub(crate) stacked: &'a [u16],
 }
 
 /// What the editing side gives the audio side after an edit.
@@ -668,6 +807,7 @@ impl Handover {
             };
             Some(TapPlace {
                 per_voice: slot.per_voice,
+                group: slot.group,
                 input,
                 first,
                 channels,
@@ -676,7 +816,7 @@ impl Handover {
         })
     }
 
-    /// One channel of a tapped port over the span just run, for a voice of the patch, or for a
+    /// One channel of a tapped port over the span just run, for a voice of its group, or for a
     /// global module its one voice, whatever `voice` is.
     pub(crate) fn tapped(&self, place: TapPlace, voice: usize, channel: usize, span: usize) -> &[f32] {
         let (inputs, outputs, own) = if place.per_voice {
@@ -690,45 +830,74 @@ impl Handover {
         &buffers[place.first + channel * place.voices + own][..span]
     }
 
-    /// A key has been pressed at sample `now`, and the voice is to play it; `time_seed` is the
-    /// engine's, for what draws by time.
-    pub(crate) fn note_on(&mut self, voice: usize, first: bool, now: u64, time_seed: u64) {
+    /// A key has been pressed at sample `now`, and the voice of `group` is to play it;
+    /// `time_seed` is the engine's, for what draws by time. The global modules are told of the
+    /// notes of the patch's own group, 0, alone.
+    pub(crate) fn note_on(&mut self, group: usize, voice: usize, first: bool, now: u64, time_seed: u64) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        let globals = group == 0 && !self.plan.root_cabled();
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
-                installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
-            } else {
+                if slot.group == group {
+                    installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
+                }
+            } else if globals {
                 installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
             }
         }
-        for rings in &self.plan.voiced_rings {
+        for rings in self.plan.voiced_rings.iter().filter(|rings| rings.group == group) {
             for channel in 0..rings.channels {
                 let ring = rings.first + channel * rings.voices + own;
                 ring_of(&mut shard.rings, ring).restart();
             }
         }
+        // What a voice heard by note, and what was on its way to it, was its note before's.
+        for &(by_note, ring, channels) in self.plan.by_notes.iter().filter(|(by_note, ..)| by_note.group == group) {
+            for channel in 0..channels {
+                self.main.held[by_note.held + by_note.at(channel, voice)] = 0.0;
+                if let Some(ring) = ring {
+                    ring_of(&mut self.main.rings, ring + by_note.at(channel, voice)).restart();
+                }
+            }
+        }
+    }
+
+    /// A key has been pressed, where the patch's own group plays its cables' notes: the global
+    /// modules are told of the keys, as they come, in place of its notes.
+    pub(crate) fn key_on(&mut self, first: bool, now: u64, time_seed: u64) {
+        if !self.plan.root_cabled() {
+            return;
+        }
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if !slot.per_voice {
+                installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
+            }
+        }
     }
 
     /// The voice's note has moved to another key, legato, without a new note.
-    pub(crate) fn note_moved(&mut self, voice: usize) {
+    pub(crate) fn note_moved(&mut self, group: usize, voice: usize) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        let globals = group == 0 && !self.plan.root_cabled();
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
-                installed(&mut shard.modules[place]).note_moved(own);
-            } else {
+                if slot.group == group {
+                    installed(&mut shard.modules[place]).note_moved(own);
+                }
+            } else if globals {
                 installed(&mut self.main.modules[place]).note_moved(0);
             }
         }
     }
 
     /// The voice has been let go, and what rings in its modules is to be stilled.
-    pub(crate) fn voice_ended(&mut self, voice: usize) {
+    pub(crate) fn voice_ended(&mut self, group: usize, voice: usize) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
         for (place, slot) in self.plan.slots.iter().enumerate() {
-            if slot.per_voice {
+            if slot.per_voice && slot.group == group {
                 installed(&mut shard.modules[place]).voice_ended(own);
             }
         }
@@ -837,13 +1006,13 @@ impl Handover {
         }
     }
 
-    /// Hands every module's reports to `out`, with the module each is from and whether it is per
-    /// voice; a per-voice module's are asked for shard by shard.
-    pub(crate) fn report(&mut self, out: &mut dyn FnMut(ModuleId, bool, Report)) {
+    /// Hands every module's reports to `out`, with the module each is from, whether it is per
+    /// voice, and its group; a per-voice module's are asked for shard by shard.
+    pub(crate) fn report(&mut self, out: &mut dyn FnMut(ModuleId, bool, usize, Report)) {
         for &place in &self.plan.reporters {
             let slot = &self.plan.slots[place];
-            let (module, per_voice) = (slot.module, slot.per_voice);
-            let mut hand_on = |report| out(module, per_voice, report);
+            let (module, per_voice, group) = (slot.module, slot.per_voice, slot.group);
+            let mut hand_on = |report| out(module, per_voice, group, report);
             if per_voice {
                 for shard in &mut self.shards {
                     installed(&mut shard.modules[place]).report(&mut hand_on);
@@ -879,14 +1048,15 @@ impl Handover {
         }
     }
 
-    /// Whether any module has more to say for the voice.
-    pub(crate) fn holds(&self, voice: usize) -> bool {
+    /// Whether any module has more to say for the voice of `group`.
+    pub(crate) fn holds(&self, group: usize, voice: usize) -> bool {
         let shards = self.plan.shards;
         let (shard, own) = (&self.shards[voice % shards], voice / shards);
         let modules = self.plan.slots.iter().zip(&shard.modules).zip(&self.main.still);
         // A module standing still holds no voice: nothing hears it.
         modules.into_iter().any(|((slot, module), &still)| {
             slot.per_voice
+                && slot.group == group
                 && !still
                 && module
                     .as_ref()
@@ -948,6 +1118,50 @@ impl Handover {
     /// may be run side by side by `parallel`.
     pub(crate) fn run(&mut self, span: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
         self.settle();
+        let phases = 0..self.plan.phases.len();
+        self.run_phases(phases, 0, span, playing, parallel);
+        self.advance_rests(span);
+    }
+
+    /// The groups that play the notes their cables bring (docs/ideas.md, section 2.4).
+    pub(crate) fn cabled(&self) -> &[Cabled] {
+        &self.plan.cabled
+    }
+
+    /// Advances what runs before any group that plays its cables' notes finds them, over the
+    /// whole span: the first of the three parts of a span of such a plan, the second being what
+    /// runs after, in pieces, and the third [`Handover::end_span`].
+    pub(crate) fn run_before(&mut self, span: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
+        self.settle();
+        let phases = 0..self.plan.split_phase;
+        self.run_phases(phases, 0, span, playing, parallel);
+    }
+
+    /// Advances what runs after the groups that play their cables' notes have found them, over
+    /// the samples `from..to` of the span.
+    pub(crate) fn run_after(&mut self, from: usize, to: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
+        let phases = self.plan.split_phase..self.plan.phases.len();
+        self.run_phases(phases, from, to, playing, parallel);
+    }
+
+    /// Ends a span run in parts.
+    pub(crate) fn end_span(&mut self, span: usize) {
+        self.advance_rests(span);
+    }
+
+    /// What a cabled group's cable `part` (pitch, gate, velocity, pressure) brings on channel
+    /// `lane` at sample `at` of the span; none where that part is not connected.
+    /// A stereo output brings both its channels, halved, as into any input of one channel.
+    pub(crate) fn cable(&self, cabled: usize, part: usize, lane: usize, at: usize) -> Option<f32> {
+        let tap = self.plan.cabled[cabled].taps[part]?;
+        let shards = self.plan.shards;
+        let (shard, own) = (&self.shards[lane % shards], lane / shards);
+        let of = |channel: usize| shard.outputs[tap.first + channel * tap.voices + own][at];
+        Some(if tap.channels == 1 { of(0) } else { (of(0) + of(1)) * 0.5 })
+    }
+
+    /// Runs the phases `phases` over the samples `from..to` of the span.
+    fn run_phases(&mut self, phases: Range<usize>, from: usize, to: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
         let Self {
             plan,
             main,
@@ -959,21 +1173,21 @@ impl Handover {
         for shard in shards.iter_mut() {
             shard.hear(playing, plan.shards);
         }
-        for phase in &plan.phases {
+        for phase in &plan.phases[phases] {
             if !phase.side_by_side {
                 for group in &plan.groups[phase.groups.clone()] {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::FromOutside);
+                            step_here(plan, slot, from, to, main, shards, playing, rests, Step::FromOutside);
                         }
-                        for sample in 0..span {
+                        for sample in from..to {
                             for slot in group.slots.clone() {
                                 step_here(plan, slot, sample, sample + 1, main, shards, playing, rests, Step::WithinCycle);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::Whole);
+                            step_here(plan, slot, from, to, main, shards, playing, rests, Step::Whole);
                         }
                     }
                 }
@@ -982,38 +1196,37 @@ impl Handover {
             let groups = &plan.groups[phase.groups.clone()];
             let slots = groups[0].slots.start..groups[groups.len() - 1].slots.end;
             for slot in slots.clone() {
-                prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
+                prepare(plan, slot, from, to, main, shards, playing, Step::Whole);
             }
             let (prepared, given, still) = (&main.prepared[..], Given::of(playing), &main.still[..]);
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
             // a block and more, four times over now and then (docs/engine/performance.md, section 5). Each shard is
             // worked alike either way, so the samples are the same.
-            let busy = shards.iter().filter(|shard| shard.count > 0).count();
+            let busy = shards.iter().filter(|shard| shard.busy()).count();
             let parallel: &dyn Parallel = if busy > 1 { parallel } else { &Serial };
             parallel.each(shards, &|shard| {
                 for group in groups {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::FromOutside, still[slot]);
+                            step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::FromOutside, still[slot]);
                         }
-                        for sample in 0..span {
+                        for sample in from..to {
                             for slot in group.slots.clone() {
                                 step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle, still[slot]);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::Whole, still[slot]);
+                            step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::Whole, still[slot]);
                         }
                     }
                 }
             });
             for slot in slots {
-                finish(plan, slot, 0, span, main, shards, playing);
+                finish(plan, slot, from, to, main, shards, playing);
             }
         }
-        self.advance_rests(span);
     }
 }
 
@@ -1083,6 +1296,7 @@ fn prepare(
         outputs,
         one,
         prepared,
+        held,
         ..
     } = main;
     let one = &mut one[from..to];
@@ -1095,6 +1309,47 @@ fn prepare(
             if source.across == Across::Level {
                 continue;
             }
+            if let Some(block) = source.block {
+                // Each of the stack's channels carrying a note of this block hears the source's
+                // channel it carries; every other, nothing.
+                let voices = &playing.groups[block.group];
+                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                    for &voice in voices.sounding {
+                        let ready = &mut prepared[block.prepared + channel * block.running + voice][from..to];
+                        if voices.notes[voice].lane == block.block {
+                            let lane = usize::from(voices.stacked[voice]);
+                            source.tap.voice(ready, &shards[lane % plan.shards].outputs, (channel, port.channels), lane / plan.shards, from);
+                        } else {
+                            ready.fill(0.0);
+                        }
+                    }
+                }
+                continue;
+            }
+            if let Some(by_note) = source.by_note {
+                let voices = &playing.groups[by_note.group];
+                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                    for &voice in voices.sounding {
+                        let at = by_note.at(channel, voice);
+                        let ready = &mut prepared[by_note.prepared + at][from..to];
+                        match source.ring {
+                            Some(ring) if by_note.early => {
+                                let last = &mut held[by_note.held + at];
+                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                                let ring = ring_of(rings, ring + at);
+                                ring.write(ready);
+                                ring.read(ready);
+                            }
+                            Some(ring) => ring_of(rings, ring + at).read(ready),
+                            None => {
+                                let last = &mut held[by_note.held + at];
+                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             let at = port.sources.start + index;
             for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
                 let ready = &mut prepared[2 * at + channel][from..to];
@@ -1102,10 +1357,37 @@ fn prepare(
                 match (source.ring, source.across) {
                     (Some(ring), _) => ring_of(rings, ring + channel).read(ready),
                     (None, Across::Spread) => source.tap.voice(ready, outputs, channels, 0, from),
-                    (None, across) => source.tap.sum_across(ready, one, shards, channels, playing, across.voices(playing), from),
+                    (None, across) => {
+                        let voices = across.voices(playing, source.tap.group);
+                        source.tap.sum_across(ready, one, shards, channels, playing, voices, from)
+                    }
                 }
             }
         }
+    }
+}
+
+/// What one voice of a group hears by note over `from..to`, into `ready`: the channel its note
+/// came by, where its note still holds it, `last` then becoming the last of it; or `last`
+/// throughout.
+#[allow(clippy::too_many_arguments)]
+fn by_note_voice(
+    tap: Tap,
+    ready: &mut [f32],
+    last: &mut f32,
+    shards: &[Shard],
+    shard_count: usize,
+    voices: &GroupPlaying<'_>,
+    voice: usize,
+    channels: (usize, usize),
+    from: usize,
+) {
+    if voices.owns[voice] {
+        let lane = usize::from(voices.notes[voice].lane);
+        tap.voice(ready, &shards[lane % shard_count].outputs, channels, lane / shard_count, from);
+        *last = ready[ready.len() - 1];
+    } else {
+        ready.fill(*last);
     }
 }
 
@@ -1121,17 +1403,32 @@ fn finish(
     playing: &Playing<'_>,
 ) {
     let Main {
-        rings, brought, one, ..
+        rings, brought, one, held, ..
     } = main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
     for feed in &plan.feeds[plan.slots[slot].feeds.clone()] {
         if feed.across == Across::Level {
             continue;
         }
+        if let Some(by_note) = feed.by_note {
+            if by_note.early {
+                continue;
+            }
+            let voices = &playing.groups[by_note.group];
+            for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+                for &voice in voices.sounding {
+                    let at = by_note.at(channel, voice);
+                    let last = &mut held[by_note.held + at];
+                    by_note_voice(feed.tap, brought, last, shards, plan.shards, voices, voice, (channel, feed.channels), from);
+                    ring_of(rings, feed.ring + at).write(brought);
+                }
+            }
+            continue;
+        }
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
-            feed.tap
-                .sum_across(brought, one, shards, channels, playing, feed.across.voices(playing), from);
+            let voices = feed.across.voices(playing, feed.tap.group);
+            feed.tap.sum_across(brought, one, shards, channels, playing, voices, from);
             ring_of(rings, feed.ring + channel).write(brought);
         }
     }
@@ -1143,6 +1440,8 @@ struct Given<'a> {
     macros: &'a [f32; MACROS],
     midi: &'a [f32; MIDI_CONTROLS],
     pace: f32,
+    transport: crate::module::Transport,
+    now: u64,
 }
 
 impl<'a> Given<'a> {
@@ -1151,6 +1450,8 @@ impl<'a> Given<'a> {
             macros: playing.macros,
             midi: playing.midi,
             pace: playing.pace,
+            transport: playing.transport,
+            now: playing.now,
         }
     }
 }
@@ -1170,19 +1471,21 @@ fn step_voices(
     still: bool,
 ) {
     let Shard {
+        number,
         modules,
         rings,
         inputs,
         outputs,
         brought,
         sounding,
-        count,
+        counts,
         notes,
         unsound,
         ..
     } = shard;
-    let (sounding, brought) = (&sounding[..*count], &mut brought[from..to]);
     let place = &plan.slots[slot];
+    let (sounding, brought) = (&sounding[place.group][..counts[place.group]], &mut brought[from..to]);
+    let notes = &notes[place.group];
 
     for &live in &plan.live[place.live.clone()] {
         let (port, rest) = (&plan.ports[live], &rests[live]);
@@ -1202,6 +1505,20 @@ fn step_voices(
                     mapped = true;
                 }
                 if !source.side.reaches(channel) {
+                    continue;
+                }
+                if let Some(by_note) = source.by_note {
+                    for &voice in sounding {
+                        let ready = &prepared[by_note.prepared + by_note.at(channel, voice * plan.shards + *number)][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
+                    continue;
+                }
+                if let Some(block) = source.block {
+                    for &voice in sounding {
+                        let ready = &prepared[block.prepared + channel * block.running + voice * plan.shards + *number][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
                     continue;
                 }
                 if source.across != Across::Level {
@@ -1248,7 +1565,10 @@ fn step_voices(
         }
     } else {
         installed(&mut modules[slot]).process(
-            &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi),
+            &Voices::new(sounding, &notes[..], given.macros)
+                .with_midi(given.midi)
+                .with_pace(given.pace)
+                .with_transport(given.transport, given.now + from as u64),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1345,7 +1665,10 @@ fn step_global(
                             .take_up_voice(source.combines, heard, outputs, channels, 0, from);
                         continue;
                     }
-                    (None, across) => source.tap.sum_across(brought, one, shards, channels, playing, across.voices(playing), from),
+                    (None, across) => {
+                        let voices = across.voices(playing, source.tap.group);
+                        source.tap.sum_across(brought, one, shards, channels, playing, voices, from)
+                    }
                 }
                 source.take_up(&mut inputs[first][from..to], brought);
             }
@@ -1366,8 +1689,16 @@ fn step_global(
         }
     } else {
         installed(&mut modules[slot]).process(
-            &Voices::of_patch(sounding, notes, playing.macros, playing.sounding, playing.notes)
-                .with_midi(playing.midi),
+            &Voices::of_patch(
+                sounding,
+                notes,
+                playing.macros,
+                playing.groups[place.group].sounding,
+                playing.groups[place.group].notes,
+            )
+            .with_midi(playing.midi)
+            .with_pace(playing.pace)
+            .with_transport(playing.transport, playing.now + from as u64),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1494,7 +1825,7 @@ impl Tap {
         }
     }
 
-    /// The same for a per-voice port, whose voices are the shards': `voices`, the patch's
+    /// The same for a per-voice port, whose voices are the shards': `voices`, its group's
     /// sounding voices or the newest of them, added in the order of their numbers, each fading
     /// voice first brought down its line.
     #[allow(clippy::too_many_arguments)]
@@ -1509,13 +1840,14 @@ impl Tap {
         from: usize,
     ) {
         let count = shards.len();
+        let group = &playing.groups[self.group];
         brought.fill(0.0);
         for &voice in voices {
             let (shard, own) = (&shards[voice % count], voice / count);
             self.voice(one, &shard.outputs, channels, own, from);
-            if let Some(done) = playing.fades[voice] {
+            if let Some(done) = group.fades[voice] {
                 for (at, one) in one.iter_mut().enumerate() {
-                    *one *= fade_gain(done + (from + at) as u32, playing.fade_length);
+                    *one *= fade_gain(done.wrapping_add((from + at) as u32), group.fade_length);
                 }
             }
             for (brought, &one) in brought.iter_mut().zip(one.iter()) {
@@ -1618,8 +1950,14 @@ fn ring_of(rings: &mut [Option<DelayRing>], ring: usize) -> &mut DelayRing {
 struct SlotBefore {
     slot: usize,
     per_voice: bool,
+    /// The group whose voices it had, and how many shards they were split among, which, with
+    /// several groups, the largest sets.
+    group: (Option<ModuleId>, Option<ModuleId>),
+    shards: usize,
     /// How many voices it had, in each shard if it was per voice, and how many the patch had.
     voices: usize,
+    /// Which of its inputs heard note numbers.
+    numbers: u64,
     patch_voices: usize,
     /// How many times the module's spec had been replaced.
     generation: u32,
@@ -1643,9 +1981,11 @@ struct RingsBefore {
     count: usize,
     delay: usize,
     across: Across,
-    /// Whether they are every shard's, for every voice, and how many voices the patch had.
+    /// Whether they are every shard's, for every voice, how many voices their group had, and
+    /// how many shards.
     voiced: bool,
     patch_voices: usize,
+    shards: usize,
 }
 
 /// Builds plans from a document, on the editing side.
@@ -1742,8 +2082,27 @@ impl Planner {
         }
         let ids: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
-        let settled = document.per_voice();
-        let per_voice: Vec<bool> = ids.iter().map(|id| settled.contains(id)).collect();
+        let settled = document.voice_groups();
+        let per_voice: Vec<bool> = ids.iter().map(|id| settled.contains_key(id)).collect();
+        // The groups of voices (docs/ideas.md, section 2.6), the patch's own first, and each
+        // module's: per voice, the group it has the voices of; a module of two halves, its own;
+        // and any other, the patch's.
+        // The sources of notes come after, each a group of its channels.
+        let group_keys = document.groups();
+        let sources = document.note_sources();
+        let group_place = |copies: Copies| match copies {
+            Copies::Voices(key) => group_keys.iter().position(|&other| other == key).unwrap_or(0),
+            Copies::Notes(source) => group_keys.len() + sources.iter().position(|&other| other == source).unwrap_or(0),
+        };
+        let module_group: Vec<usize> = ids
+            .iter()
+            .zip(&specs)
+            .map(|(id, spec)| match settled.get(id) {
+                Some(&copies) => group_place(copies),
+                None if spec.link_channels() > 0 => group_place(Copies::Voices(document.group_of(*id))),
+                None => 0,
+            })
+            .collect();
         let index_of: HashMap<ModuleId, usize> = ids
             .iter()
             .enumerate()
@@ -1759,6 +2118,7 @@ impl Planner {
             module: usize,
             half: Half,
             per_voice: bool,
+            group: usize,
             ports: HalfPorts,
         }
         let mut bodies: Vec<Body> = Vec::new();
@@ -1775,6 +2135,7 @@ impl Planner {
                     module,
                     half,
                     per_voice: voiced,
+                    group: module_group[module],
                     ports: half_ports(*spec, half),
                 });
             }
@@ -1833,10 +2194,50 @@ impl Planner {
                 });
             }
         }
-        // Voices are numbered, split, and built for as many as the engine runs, spares and all.
-        let patch_voices = document.running_voices();
-        let shards = self.tasks.min(patch_voices).max(1);
-        let in_a_shard = patch_voices.div_ceil(shards);
+        // Voices are numbered within their group, and split and built for as many as the engine
+        // runs, spares and all; each group's voice v to shard v mod n.
+        let channels = |source: ModuleId| {
+            document
+                .module(source)
+                .and_then(|spec| spec.note_channels())
+                .unwrap_or(1)
+                .min(crate::module::MOST_LANES)
+        };
+        let most_running = group_keys
+            .iter()
+            .map(|&key| document.group_settings(key).running())
+            .chain(sources.iter().map(|&source| channels(source)))
+            .max()
+            .unwrap_or(1);
+        let shards = self.tasks.min(most_running).max(1);
+        let mut voice_groups: Vec<VoiceGroup> = group_keys
+            .iter()
+            .map(|&key| {
+                let settings = document.group_settings(key);
+                let running = settings.running();
+                VoiceGroup {
+                    key,
+                    notes: None,
+                    keys: false,
+                    settings,
+                    running,
+                    in_a_shard: running.div_ceil(shards),
+                    blocks: Vec::new(),
+                }
+            })
+            .chain(sources.iter().map(|&source| {
+                let running = channels(source);
+                VoiceGroup {
+                    key: None,
+                    notes: Some(source),
+                    keys: document.module(source).is_some_and(|spec| spec.plays_keys()),
+                    settings: VoiceSettings::default(),
+                    running,
+                    in_a_shard: running.div_ceil(shards),
+                    blocks: Vec::new(),
+                }
+            }))
+            .collect();
 
         // The patch as a graph of bodies, with and without its delayed connections.
         let mut to_all = vec![Vec::new(); bodies.len()];
@@ -1853,11 +2254,107 @@ impl Planner {
             feeds_itself[from] |= from == to;
         }
 
+        // The groups that play the notes their cables bring (docs/ideas.md, section 2.4): a group
+        // whose note has its gate in connected from something copied for a source's notes, and
+        // its pitch, velocity, and pressure in, where connected, from the same; each the body and
+        // output that brings it.
+        let lanes_of = |body: usize| (bodies[body].per_voice && bodies[body].group >= group_keys.len()).then_some(bodies[body].group);
+        let mut found: Vec<(usize, usize, [Option<(usize, usize)>; 4])> = Vec::new();
+        for (place, &key) in group_keys.iter().enumerate() {
+            let Some(note) = document.group_note(key) else { continue };
+            let Some(Some(body)) = body_of.get(index_of[&note]).map(|halves| halves[0]) else { continue };
+            if !bodies[body].per_voice || bodies[body].group != place {
+                continue;
+            }
+            let ins = [
+                crate::modules::NoteSignals::PITCH_IN,
+                crate::modules::NoteSignals::GATE_IN,
+                crate::modules::NoteSignals::VELOCITY_IN,
+                crate::modules::NoteSignals::PRESSURE_IN,
+            ];
+            let from = |input: usize, lanes: Option<usize>| {
+                let (to, port) = *input_body[index_of[&note]].get(input)?;
+                joined
+                    .iter()
+                    .filter(|connection| connection.to == (to, port) && !connection.delayed)
+                    .find(|connection| lanes_of(connection.from.0).is_some_and(|of| lanes.is_none_or(|lanes| lanes == of)))
+                    .map(|connection| connection.from)
+            };
+            let Some(gate) = from(ins[1], None) else { continue };
+            let lanes = lanes_of(gate.0).expect("found among the copies for notes");
+            let ports = ins.map(|input| from(input, Some(lanes)));
+            found.push((place, lanes, ports));
+        }
+        // Each stack's sources, block by block (docs/modules/notes/stack.md): the source whose
+        // copies feed the block's gate, without a delay, itself not a stack.
+        let is_stack = |group: usize| {
+            voice_groups[group].notes.and_then(|source| document.module(source)).is_some_and(|spec| spec.stacked_sources() > 0)
+        };
+        let stacks: Vec<(usize, Vec<Option<usize>>)> = (0..voice_groups.len())
+            .filter(|&group| is_stack(group))
+            .map(|group| {
+                let source = voice_groups[group].notes.expect("a stack is a source");
+                let count = document.module(source).map_or(0, |spec| spec.stacked_sources());
+                let blocks = (0..count)
+                    .map(|k| {
+                        let &(to, port) = input_body[index_of[&source]].get(crate::modules::Stack::gate(k))?;
+                        joined
+                            .iter()
+                            .filter(|connection| connection.to == (to, port) && !connection.delayed)
+                            .find_map(|connection| lanes_of(connection.from.0).filter(|&of| of != group && !is_stack(of)))
+                    })
+                    .collect();
+                (group, blocks)
+            })
+            .collect();
+        for (group, blocks) in stacks {
+            voice_groups[group].blocks = blocks;
+        }
+        // What comes after a group that plays its cables' notes runs after its notes are found,
+        // in pieces cut where they begin and end: its voices and everything they reach. A group
+        // whose cables come from after itself, or another such, cannot have them, and hears the
+        // keys.
+        let after = loop {
+            let mut after = vec![false; bodies.len()];
+            for (body, placed) in bodies.iter().enumerate() {
+                after[body] = placed.per_voice && found.iter().any(|&(group, ..)| group == placed.group);
+            }
+            loop {
+                let mut moved = false;
+                for connection in &joined {
+                    if after[connection.from.0] && !after[connection.to.0] {
+                        after[connection.to.0] = true;
+                        moved = true;
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
+            let before = found.len();
+            found.retain(|(_, _, ports)| ports.iter().flatten().all(|&(body, _)| !after[body]));
+            if found.len() == before {
+                break after;
+            }
+        };
+
+        // The channels each group's voices play: its cables', or the keys'.
+        let keys_group = voice_groups.iter().position(|group| group.keys);
+        let plays_from: Vec<Option<usize>> = (0..voice_groups.len())
+            .map(|group| found.iter().find(|&&(cabled, ..)| cabled == group).map(|&(_, lanes, _)| lanes).or(keys_group))
+            .collect();
+
         // The run order. Modules that can each reach the other are on a cycle together and form
-        // one group; the groups come out of the search last first.
+        // one group; the groups come out of the search last first. What comes after a group that
+        // plays its cables' notes is put after everything else, which a cycle never crosses, as
+        // nothing before reaches what is after.
         let mut order = Vec::with_capacity(ids.len());
         let mut groups = Vec::new();
-        for mut members in strongly_connected(&to_all).into_iter().rev() {
+        let components: Vec<Vec<usize>> = strongly_connected(&to_all).into_iter().rev().collect();
+        let (first, last): (Vec<Vec<usize>>, Vec<Vec<usize>>) =
+            components.into_iter().partition(|members| !members.iter().any(|&body| after[body]));
+        let split_group = first.len();
+        for mut members in first.into_iter().chain(last) {
             let one_sample_at_a_time = members.len() > 1 || feeds_itself[members[0]];
             order_within(&mut members, &to_undelayed);
             groups.push(Group {
@@ -1909,6 +2406,8 @@ impl Planner {
             let built = spec_to_build(document, ids[module], specs[module]);
             let spec: &dyn crate::ModuleSpec = &*built;
             let voiced = placed.per_voice;
+            let group = &voice_groups[placed.group];
+            let (patch_voices, in_a_shard) = (group.running, group.in_a_shard);
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a
             // new module.
@@ -1916,9 +2415,13 @@ impl Planner {
                 .generation(ids[module])
                 .expect("the document's own module");
             let before = self.slots.get(&(ids[module], placed.half));
+            let numbers = document.numbered_inputs(ids[module], &settled);
             let carried_from = before.and_then(|before| {
                 (before.voices == voices
+                    && before.numbers == numbers
                     && before.patch_voices == patch_voices
+                    && before.group == (group.key, group.notes)
+                    && before.shards == shards
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation
                     && !self.renewing.contains(&ids[module]))
@@ -1931,9 +2434,12 @@ impl Planner {
                 SlotBefore {
                     slot,
                     per_voice: voiced,
+                    group: (group.key, group.notes),
+                    shards,
                     voices,
                     patch_voices,
                     generation,
+                    numbers,
                 },
             );
             let new = carried_from.is_none();
@@ -1945,6 +2451,7 @@ impl Planner {
                         first: number,
                         stride: shards,
                         patch: patch_voices,
+                        numbers,
                     };
                     modules.push(new.then(|| spec.build(&self.config, numbering)));
                 }
@@ -1955,7 +2462,7 @@ impl Planner {
                     if whole {
                         spec.build_whole(&self.config)
                     } else {
-                        spec.build(&self.config, Numbering::all(1))
+                        spec.build(&self.config, Numbering::all(1).hearing(numbers))
                     }
                 }));
                 for modules in &mut shard_modules {
@@ -1999,6 +2506,7 @@ impl Planner {
                         first: *output_count + first,
                         channels: output.signal.channels(),
                         voices,
+                        group: placed.group,
                     })
                     .collect(),
             );
@@ -2008,6 +2516,7 @@ impl Planner {
             slots.push(Slot {
                 module: ids[module],
                 per_voice: voiced,
+                group: placed.group,
                 document_ports: placed.ports.input_index.clone(),
                 document_outputs: placed.ports.output_index.clone(),
                 voices,
@@ -2034,6 +2543,7 @@ impl Planner {
                     steps: input.steps,
                     map: input.map,
                     pace: match placed.ports.input_index[index] {
+                        Some(_) if input.pace() == Pace::Beats => Pace::Beats,
                         Some(_) if document.tempo_synced(ids[module]) == Some(true) => input.pace(),
                         _ => Pace::Free,
                     },
@@ -2057,6 +2567,7 @@ impl Planner {
         let mut shard_rings: Vec<Vec<Option<DelayRing>>> = (0..shards).map(|_| Vec::new()).collect();
         let mut carried_voiced = Vec::new();
         let mut arriving_at: Vec<Vec<Source>> = ports.iter().map(|_| Vec::new()).collect();
+        let (mut by_notes, mut by_note_prepared, mut by_note_held) = (Vec::new(), 0, 0);
         let mut fed_by: Vec<Vec<Feed>> = slots.iter().map(|_| Vec::new()).collect();
         for connection in &joined {
             let ((from, from_port), (to, to_port)) = (connection.from, connection.to);
@@ -2065,23 +2576,65 @@ impl Planner {
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
             let summed = source.per_voice && specs[bodies[from].module].sums_voices();
+            let modulation = specs[bodies[from].module].is_modulation();
+            // By note only from the source the group's voices play: its cables', or the keys.
+            let by_note = voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
+            let delay = if connection.delayed {
+                1
+            } else {
+                arrival[to] - departure[from]
+            };
+            // Into a stack's block for the source it comes from, at once.
+            let into_block = (delay == 0
+                && voice_groups[destination.group].blocks.get(to_port / 4).copied().flatten() == Some(source.group))
+            .then_some(to_port / 4);
             let across = match (source.per_voice && !summed, destination.per_voice) {
+                (true, true) if source.group != destination.group && into_block.is_some() => Across::Block,
+                // From a source's notes into a group's voices, each voice its note's channel.
+                (true, true) if source.group != destination.group && by_note => Across::ByNote,
+                // From one group's voices into another's, as from beyond the voices.
+                (true, true) if source.group != destination.group && modulation => Across::NewestAndSpread,
+                (true, true) if source.group != destination.group => Across::SummedAndSpread,
                 (true, true) => Across::Level,
-                (true, false) if specs[bodies[from].module].is_modulation() => Across::Newest,
+                (true, false) if modulation => Across::Newest,
                 (true, false) => Across::Summed,
                 (false, true) if summed => Across::SummedAndSpread,
                 (false, true) => Across::Spread,
                 (false, false) if summed => Across::Summed,
                 (false, false) => Across::Level,
             };
-            let delay = if connection.delayed {
-                1
-            } else {
-                arrival[to] - departure[from]
-            };
+            let block = into_block.filter(|_| across == Across::Block).map(|block| {
+                let running = voice_groups[destination.group].running;
+                let made = StackBlock {
+                    block: block as u8,
+                    group: destination.group,
+                    running,
+                    prepared: by_note_prepared,
+                };
+                by_note_prepared += channels * running;
+                made
+            });
+            let by_note = (across == Across::ByNote).then(|| {
+                let running = voice_groups[destination.group].running;
+                let made = ByNote {
+                    group: destination.group,
+                    running,
+                    prepared: by_note_prepared,
+                    held: by_note_held,
+                    early: !after[from] && after[to],
+                };
+                by_note_prepared += channels * running;
+                by_note_held += channels * running;
+                made
+            });
             let ring = (delay > 0).then(|| {
                 let voiced = across.is_voiced(source);
-                let voices = if voiced { source.voices } else { 1 };
+                // By note, a ring for each voice that hears it, on the audio thread.
+                let voices = match by_note {
+                    Some(by_note) => by_note.running,
+                    None if voiced => source.voices,
+                    None => 1,
+                };
                 let first = if voiced {
                     shard_rings[0].len()
                 } else {
@@ -2093,13 +2646,14 @@ impl Planner {
                     delay,
                     across,
                     voiced,
-                    patch_voices,
+                    patch_voices: by_note.map_or(voice_groups[source.group].running, |by_note| by_note.running),
+                    shards,
                 };
                 let renewed = self.renewing.contains(&ids[bodies[from].module])
                     || self.renewing.contains(&ids[bodies[to].module]);
                 let before = self.rings.get(&connection.key).filter(|before| {
-                    (before.count, before.delay, before.voiced, before.patch_voices)
-                        == (now.count, now.delay, now.voiced, now.patch_voices)
+                    (before.count, before.delay, before.voiced, before.patch_voices, before.shards)
+                        == (now.count, now.delay, now.voiced, now.patch_voices, now.shards)
                         && before.across == now.across
                         && !renewed
                 });
@@ -2124,6 +2678,7 @@ impl Planner {
                         first,
                         channels,
                         voices,
+                        group: source.group,
                     });
                 }
                 rings_now.insert(connection.key, now);
@@ -2133,9 +2688,13 @@ impl Planner {
                     side: connection.side,
                     ring: first,
                     across,
+                    by_note,
                 });
                 first
             });
+            if let Some(by_note) = by_note {
+                by_notes.push((by_note, ring, channels));
+            }
             arriving_at[port].push(Source {
                 tap,
                 from: slot_of[from],
@@ -2143,7 +2702,19 @@ impl Planner {
                 across,
                 combines: connection.combines,
                 side: connection.side,
+                by_note,
+                block,
             });
+        }
+        // The buffers made ready by note come after one for each source and channel.
+        let sources_count: usize = arriving_at.iter().map(Vec::len).sum();
+        for source in arriving_at.iter_mut().flatten() {
+            if let Some(by_note) = &mut source.by_note {
+                by_note.prepared += 2 * sources_count;
+            }
+            if let Some(block) = &mut source.block {
+                block.prepared += 2 * sources_count;
+            }
         }
 
         let mut sources = Vec::new();
@@ -2334,8 +2905,12 @@ impl Planner {
             });
         }
         let mut phases: Vec<Phase> = Vec::new();
+        let mut split_phase = None;
         for (index, group) in groups.iter().enumerate() {
-            let joins = phases.last().is_some_and(|phase| {
+            if index == split_group {
+                split_phase = Some(phases.len());
+            }
+            let joins = index != split_group && phases.last().is_some_and(|phase| {
                 phase.side_by_side == group.within_voices
                     && (!group.within_voices || {
                         let begun = groups[phase.groups.start].slots.start;
@@ -2354,8 +2929,17 @@ impl Planner {
             }
         }
 
-        let prepared = 2 * sources.len();
-        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>()
+        let split_phase = split_phase.unwrap_or(phases.len());
+        let cabled: Vec<Cabled> = found
+            .iter()
+            .map(|&(group, lanes, ports)| Cabled {
+                group,
+                lanes,
+                taps: ports.map(|port| port.map(|(body, output)| taps[slot_of[body]][output])),
+            })
+            .collect();
+        let prepared = 2 * sources.len() + by_note_prepared;
+        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>() + by_note_held * size_of::<f32>()
             + shards * (voiced_inputs + voiced_outputs + 1) * size_of::<Buffer>();
 
         self.slots = slots_now;
@@ -2391,9 +2975,9 @@ impl Planner {
                 inputs: voiced_scratch.clone(),
                 outputs: vec![[0.0; CHUNK]; voiced_outputs],
                 brought: [0.0; CHUNK],
-                sounding: [0; MOST_RUNNING_VOICES],
-                count: 0,
-                notes: [Note::NONE; MOST_RUNNING_VOICES],
+                sounding: vec![[0; MOST_LANES]; voice_groups.len()],
+                counts: vec![0; voice_groups.len()],
+                notes: vec![[Note::NONE; MOST_LANES]; voice_groups.len()],
                 unsound: vec![false; slot_count],
             })
             .collect();
@@ -2404,19 +2988,13 @@ impl Planner {
         Box::new(Handover {
             plan: Plan {
                 heard: output.inputs.start,
-                voices: document.voices(),
-                running: patch_voices,
-                held: document.held(),
-                release_hold: document.release_hold(),
-                old_notes: document.old_notes(),
-                fade_time: document.fade_time(),
-                poly_glide: document.poly_glide(),
+                voice_groups,
+                cabled,
+                split_phase,
                 bend_range: document.bend_range(),
                 wheel_start: document.wheel_start(),
                 note_seed: document.note_seed(),
                 shards,
-                polyphony: document.polyphony(),
-                glide: document.glide(),
                 sample_rate: self.config.sample_rate,
                 latency: arrival[output_body],
                 slots,
@@ -2430,6 +3008,7 @@ impl Planner {
                 feeds,
                 firsts,
                 voiced_rings,
+                by_notes,
                 reporters,
                 chunked,
                 gates,
@@ -2446,6 +3025,7 @@ impl Planner {
                 brought: [0.0; CHUNK],
                 one: [0.0; CHUNK],
                 prepared: vec![[0.0; CHUNK]; prepared],
+                held: vec![0.0; by_note_held],
                 unsound: vec![false; slot_count],
                 still: vec![false; slot_count],
                 closed: vec![false; gate_count],

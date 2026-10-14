@@ -32,6 +32,12 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 6 {
         to_format_6(&mut patch);
     }
+    if patch.calmsynth < 7 {
+        to_format_7(&mut patch);
+    }
+    if patch.calmsynth < 8 {
+        to_format_8(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -62,6 +68,120 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// From format 7 to format 8, the change of 14 October 2026: every patch has MIDI notes, the keys
+/// as they come (docs/ideas.md, section 2), given to one that has none, connected to nothing.
+fn to_format_8(patch: &mut SavedPatch) {
+    if patch.modules.iter().any(|module| module.kind == "MIDI notes") {
+        return;
+    }
+    let mut name = "MIDI notes".to_string();
+    let mut n = 1;
+    while patch.modules.iter().any(|module| module.name == name) {
+        n += 1;
+        name = format!("MIDI notes{n}");
+    }
+    patch.modules.push(crate::SavedModule {
+        kind: "MIDI notes".into(),
+        name,
+        voicing: crate::SavedVoicing::PerInputNote,
+        settings: serde_json::Map::new(),
+        rests: serde_json::Map::new(),
+        muted: false,
+        soloed: false,
+        bypassed: false,
+        pinned: false,
+        pins: serde_json::Map::new(),
+        tempo_sync: false,
+        flow: None,
+    });
+}
+
+/// From format 6 to format 7, the change of 14 October 2026: how the notes become voices, the
+/// polyphony, glide, notes held, smart glide, release hold, old notes, spares, and fade time,
+/// moves from the patch's own fields onto its note module's settings (docs/ideas.md, section
+/// 2.6), the release hold, fade time, and chord window in milliseconds. A patch with no note
+/// module is given one, where it said anything but what a new note has.
+fn to_format_7(patch: &mut SavedPatch) {
+    let polyphony = match patch.mono {
+        Some(crate::SavedMono::Glide) => "mono with glide".to_string(),
+        Some(crate::SavedMono::Retrigger) => "mono retriggering".to_string(),
+        None if patch.voices == 1 => "1 voice".to_string(),
+        None => format!("{} voices", patch.voices),
+    };
+    let smart = match patch.poly_glide.as_ref().map(|glide| glide.mode.as_str()) {
+        Some("retarget") => "retargeting",
+        Some("nearest") => "nearest",
+        Some("from last") => "from the last note",
+        _ => "off",
+    };
+    let window = patch.poly_glide.as_ref().map_or(
+        calmsynth_engine::polyphony::PolyGlide::default().window,
+        |glide| glide.window,
+    );
+    let settings: [(&str, Value); 13] = [
+        ("polyphony", Value::from(polyphony)),
+        ("notes held", Value::from(patch.held.map_or("all".to_string(), |held| held.to_string()))),
+        ("smart glide", Value::from(smart)),
+        ("chord window", Value::from(window * 1000.0)),
+        ("glide by", Value::from(patch.glide.by.clone())),
+        ("glide time", Value::from(patch.glide.time)),
+        ("glide rate", Value::from(patch.glide.rate)),
+        ("glide halfway", Value::from(patch.glide.halfway)),
+        ("glide always", Value::from(patch.glide.always)),
+        ("release hold", Value::from(patch.release_hold * 1000.0)),
+        ("old notes", Value::from(patch.old_notes.clone().unwrap_or("as the polyphony suits".to_string()))),
+        ("spares", Value::from(patch.spares)),
+        ("fade time", Value::from(patch.fade_time * 1000.0)),
+    ];
+    let note = match patch.modules.iter().position(|module| module.kind == "note") {
+        Some(place) => place,
+        None => {
+            let said = crate::SavedPatch {
+                calmsynth: 6,
+                ..patch.clone()
+            };
+            let usual = |saved: &crate::SavedPatch| {
+                saved.voices == calmsynth_engine::Document::USUAL_VOICES
+                    && saved.mono.is_none()
+                    && saved.held.is_none()
+                    && saved.release_hold == 0.0
+                    && saved.old_notes.is_none()
+                    && saved.spares == calmsynth_engine::SPARE_VOICES
+                    && saved.fade_time == calmsynth_engine::polyphony::FADE_TIME
+                    && saved.poly_glide.is_none()
+                    && saved.glide == crate::SavedGlide::default()
+            };
+            if usual(&said) {
+                return;
+            }
+            let mut name = "note".to_string();
+            let mut n = 1;
+            while patch.modules.iter().any(|module| module.name == name) {
+                n += 1;
+                name = format!("note{n}");
+            }
+            patch.modules.push(crate::SavedModule {
+                kind: "note".into(),
+                name,
+                voicing: crate::SavedVoicing::PerVoice,
+                settings: serde_json::Map::new(),
+                rests: serde_json::Map::new(),
+                muted: false,
+                soloed: false,
+                bypassed: false,
+                pinned: false,
+                pins: serde_json::Map::new(),
+                tempo_sync: false,
+                flow: None,
+            });
+            patch.modules.len() - 1
+        }
+    };
+    for (name, value) in settings {
+        patch.modules[note].settings.insert(name.into(), value);
+    }
 }
 
 /// From format 5 to format 6, the change of 10 October 2026 (Rory): the wavetable

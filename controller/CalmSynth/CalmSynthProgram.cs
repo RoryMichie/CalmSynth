@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using Lightspeed.Core;
 using Lightspeed.Files;
 using Srui;
@@ -408,6 +408,9 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where DX7 sysex was last imported from.</summary>
     public string? Dx7Folder { get; set; }
+
+    /// <summary>Where a MIDI clip was last imported from.</summary>
+    public string? ClipFolder { get; set; }
 
     /// <summary>The patch, Serum preset, or DX7 sysex last opened,
     /// imported, or stepped to, which the next and previous patch step on

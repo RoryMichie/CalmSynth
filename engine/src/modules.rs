@@ -87,6 +87,9 @@ pub use unison::SpreadMode;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
+pub use sequencer::{PolySequencer, Root, SequencedNote, Step, StepKind, StepSequencer};
+pub use stack::Stack;
+pub use transport::TransportSignals;
 pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
@@ -103,6 +106,9 @@ pub mod dx7;
 mod instrument;
 mod logic;
 mod mseg;
+pub mod sequencer;
+pub mod stack;
+mod transport;
 mod noise;
 mod probe;
 mod splitter;
@@ -308,7 +314,7 @@ impl ModuleSpec for Oscillator {
                 Oscillator::PITCH
             },
         });
-        self.retrigger.wrap(module, Oscillator::TRIGGER, voices)
+        self.retrigger.wrap(module, Oscillator::TRIGGER, numbering)
     }
 }
 
@@ -871,9 +877,9 @@ impl Retrigger {
 
     /// `module`, of `voices` voices, begun again by its trigger at its input `port`, where it is
     /// retriggered so; otherwise as it is.
-    pub(crate) fn wrap(self, module: Box<dyn Module>, port: usize, voices: usize) -> Box<dyn Module> {
+    pub(crate) fn wrap(self, module: Box<dyn Module>, port: usize, numbering: Numbering) -> Box<dyn Module> {
         if self == Self::Trigger {
-            crate::module::Triggered::wrap(module, port, voices)
+            crate::module::Triggered::wrap(module, port, numbering.count, numbering.hears_numbers(port))
         } else {
             module
         }
@@ -1032,6 +1038,10 @@ struct EnvelopeVoice {
     on_glide: bool,
     /// Whether closing the gate is ignored, as a one-shot envelope ignores it.
     one_shot: bool,
+    /// Whether the gate input hears note numbers, and the number it last heard: a change to
+    /// another that is not 0 begins the envelope again.
+    numbered: bool,
+    number: f32,
 }
 
 impl ModuleSpec for Envelope {
@@ -1205,6 +1215,8 @@ impl ModuleSpec for Envelope {
             retrigger: self.retrigger,
             on_glide: self.retrigger_on_glide,
             one_shot: self.mode == EnvelopeMode::OneShot,
+            numbered: numbering.hears_numbers(Envelope::GATE),
+            number: 0.0,
         })
     }
 }
@@ -1282,6 +1294,10 @@ impl Voice for EnvelopeVoice {
                 .with_mode(self.mode);
             }
             self.heard.hear(input);
+            if self.numbered {
+                self.again |= input != self.number && input != 0.0 && self.number != 0.0;
+                self.number = input;
+            }
             let gate = note.gate && self.heard.open;
             if gate && (!self.gate_was || self.again) {
                 self.envelope.open();
@@ -1336,6 +1352,8 @@ pub struct NoteSignals {
     /// clock when the instance is made.
     pub seed_by_time: bool,
     pub seed: u32,
+    /// How its group's notes become voices (docs/ideas.md, section 2.6).
+    pub voices: crate::polyphony::VoiceSettings,
 }
 
 impl Default for NoteSignals {
@@ -1346,6 +1364,7 @@ impl Default for NoteSignals {
             order_sounding: false,
             seed_by_time: false,
             seed: 0,
+            voices: crate::polyphony::VoiceSettings::default(),
         }
     }
 }
@@ -1378,6 +1397,104 @@ impl NoteSignals {
     pub const ORDER: usize = 10;
     /// A second random value drawn when the note began, -1 to 1, apart from the first.
     pub const RANDOM_2: usize = 11;
+
+    /// The notes in (docs/ideas.md, section 2.4): where its gate is connected from something
+    /// copied for a source's notes, its group plays the notes those cables bring, and not the
+    /// keys; their pitch, in semitones from the A above middle C, their gate, their velocity, and
+    /// their pressure, each of the channel the gate's note came by.
+    pub const PITCH_IN: usize = 0;
+    pub const GATE_IN: usize = 1;
+    pub const VELOCITY_IN: usize = 2;
+    pub const PRESSURE_IN: usize = 3;
+}
+
+/// The keys the host plays, as notes (docs/ideas.md, section 2): a channel for each key, its
+/// pitch, its gate, its velocity, and its pressure, each module after it copied once for every
+/// key held ("per input note"). The gate carries the note's number, counted over every key from
+/// 1, while the key is held, and 0 once it is let go; a new number is a new note. It is the
+/// patch's, one, and every patch may have it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MidiNotes;
+
+impl MidiNotes {
+    /// The pitch, in semitones from the A above middle C.
+    pub const PITCH: usize = 0;
+    /// The gate: the note's number while its key is held, and 0 after.
+    pub const GATE: usize = 1;
+    /// The velocity, 0 to 1.
+    pub const VELOCITY: usize = 2;
+    /// The pressure on the key, 0 to 1.
+    pub const PRESSURE: usize = 3;
+    /// How many channels it has: one for every key.
+    pub const CHANNELS: usize = 128;
+}
+
+struct MidiNotesVoice;
+
+impl ModuleSpec for MidiNotes {
+    fn name(&self) -> &'static str {
+        "MIDI notes"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "MIDI notes"
+    }
+
+    fn is_core(&self) -> bool {
+        true
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        Vec::new()
+    }
+
+    fn outputs(&self) -> Vec<OutputPort> {
+        vec![
+            OutputPort::mono("pitch", -69.0, 58.0).sound(),
+            OutputPort::mono("gate", 0.0, 1.0).sound().giving_numbers(),
+            OutputPort::mono("velocity", 0.0, 1.0).sound(),
+            OutputPort::mono("pressure", 0.0, 1.0).sound(),
+        ]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::PerInputNote
+    }
+
+    fn note_channels(&self) -> Option<usize> {
+        Some(Self::CHANNELS)
+    }
+
+    fn plays_keys(&self) -> bool {
+        true
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<MidiNotesVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || MidiNotesVoice)
+    }
+}
+
+impl Voice for MidiNotesVoice {
+    fn process(&mut self, note: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        outputs.mono(MidiNotes::PITCH).fill(f32::from(note.key) - 69.0);
+        // A note's number as the float it is held in: every whole number to 2^24 exactly.
+        let gate = if note.gate { note.number as f32 } else { 0.0 };
+        outputs.mono(MidiNotes::GATE).fill(gate);
+        outputs.mono(MidiNotes::VELOCITY).fill(note.velocity);
+        outputs.mono(MidiNotes::PRESSURE).fill(note.pressure);
+    }
 }
 
 /// A voice of the note: where its mod wheel, channel pressure, and key pressure are on their way,
@@ -1414,8 +1531,24 @@ impl ModuleSpec for NoteSignals {
         Some(if self.seed_by_time { crate::module::NoteSeed::ByTime } else { crate::module::NoteSeed::Fixed(self.seed) })
     }
 
+    fn voice_settings(&self) -> Option<crate::polyphony::VoiceSettings> {
+        Some(self.voices)
+    }
+
+    fn unused_settings(&self) -> Vec<&'static str> {
+        self.voices.unused()
+    }
+
+    fn setting_nudge(&self, name: &str) -> Option<f64> {
+        crate::polyphony::VoiceSettings::nudge(name)
+    }
+
+    fn with_voice_settings(&self, voices: crate::polyphony::VoiceSettings) -> Option<Arc<dyn ModuleSpec>> {
+        Some(Arc::new(Self { voices, ..*self }))
+    }
+
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let own = vec![
             Setting {
                 category: "",
                 name: "bend range",
@@ -1456,7 +1589,8 @@ impl ModuleSpec for NoteSignals {
                     unit: "",
                 },
             },
-        ]
+        ];
+        own.into_iter().chain(self.voices.settings()).collect()
     }
 
     fn with_setting(
@@ -1465,6 +1599,10 @@ impl ModuleSpec for NoteSignals {
         change: &SettingChange,
     ) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
+        if let Some(voices) = self.voices.with_setting(name, change) {
+            changed.voices = voices?;
+            return Ok(Arc::new(changed));
+        }
         match name {
             "bend range" => {
                 changed.bend_range = match change.number()? {
@@ -1492,7 +1630,14 @@ impl ModuleSpec for NoteSignals {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        Vec::new()
+        // Cables: what is connected arrives as it is, never by way of a modulation.
+        let notes_in = |name| Input { straight: true, ..Input::parameter(name, 0.0, Combines::Adds) }.in_category("notes in");
+        vec![
+            notes_in("pitch in").unit("semitones"),
+            notes_in("gate in"),
+            notes_in("velocity in"),
+            notes_in("pressure in"),
+        ]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {

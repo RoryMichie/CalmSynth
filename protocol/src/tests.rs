@@ -54,24 +54,6 @@ fn sample_patch() -> Patch {
         author_tag: Some("CC".into()),
         description: Some("A bass for drops.\nIts wobble is macro 1.".into()),
         velocity_add: 20,
-        voices: 1,
-        mono: Some(Mono::Glide),
-        glide: Glide {
-            by: GlideBy::Time,
-            time: 0.1,
-            rate: 24.0,
-            halfway: 0.3,
-            always: true,
-        },
-        held: Some(1),
-        release_hold: 0.05,
-        old_notes: OldNotes::FadeOut,
-        spares: 8,
-        fade_time: 0.003,
-        poly_glide: PolyGlide {
-            mode: SmartGlide::Retarget,
-            window: 0.05,
-        },
         modules: vec![
             Module {
                 id: 0,
@@ -139,6 +121,8 @@ fn sample_patch() -> Patch {
                         category: String::new(),
                         randomized: true,
                         pinned: false,
+                        unused: false,
+                        nudge: 0.0,
                     },
                     Setting {
                         name: "key tracking".into(),
@@ -150,6 +134,8 @@ fn sample_patch() -> Patch {
                         category: String::new(),
                         randomized: true,
                         pinned: true,
+                        unused: false,
+                        nudge: 0.1,
                     },
                     Setting {
                         name: "runs free".into(),
@@ -158,6 +144,8 @@ fn sample_patch() -> Patch {
                         category: String::new(),
                         randomized: false,
                         pinned: false,
+                        unused: true,
+                        nudge: 0.0,
                     },
                     Setting {
                         name: "unison copies".into(),
@@ -166,6 +154,8 @@ fn sample_patch() -> Patch {
                         category: "unison".into(),
                         randomized: false,
                         pinned: false,
+                        unused: false,
+                        nudge: 0.0,
                     },
                 ],
             },
@@ -200,6 +190,8 @@ fn sample_patch() -> Patch {
                     description: "The recording.".into(),
                     randomized: false,
                     pinned: false,
+                    unused: false,
+                    nudge: 0.0,
                 }, Setting {
                     category: String::new(),
                     name: "root key".into(),
@@ -207,6 +199,8 @@ fn sample_patch() -> Patch {
                     description: "The key it plays as recorded.".into(),
                     randomized: false,
                     pinned: false,
+                    unused: false,
+                    nudge: 0.0,
                 }, Setting {
                     category: "point 1".into(),
                     name: "point 1 formula".into(),
@@ -214,6 +208,8 @@ fn sample_patch() -> Patch {
                     description: "The curve, as a formula of t.".into(),
                     randomized: false,
                     pinned: false,
+                    unused: false,
+                    nudge: 0.0,
                 }],
             },
             Module {
@@ -241,6 +237,8 @@ fn sample_patch() -> Patch {
                     description: "What the flow is.".into(),
                     randomized: false,
                     pinned: false,
+                    unused: false,
+                    nudge: 0.0,
                 }],
             },
             Module {
@@ -724,6 +722,10 @@ fn requests() {
         request(4, Command::SplitPoint { module: 2, point: 3 }),
     );
     check(
+        "request-import-midi-clip",
+        request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }),
+    );
+    check(
         "request-remove-point",
         request(4, Command::RemovePoint { module: 2, point: 3 }),
     );
@@ -973,58 +975,6 @@ fn requests() {
             Command::SetVoicing {
                 module: 1,
                 voicing: Voicing::Global,
-            },
-        ),
-    );
-    check(
-        "request-set-voices",
-        request(13, Command::SetVoices { voices: 8 }),
-    );
-    check(
-        "request-set-mono",
-        request(14, Command::SetMono { mono: Mono::Retrigger }),
-    );
-    check(
-        "request-set-glide",
-        request(
-            15,
-            Command::SetGlide {
-                glide: Glide {
-                    by: GlideBy::Rate,
-                    time: 0.1,
-                    rate: 12.0,
-                    halfway: 0.5,
-                    always: false,
-                },
-            },
-        ),
-    );
-    check(
-        "request-set-held",
-        request(16, Command::SetHeld { held: Some(1) }),
-    );
-    check(
-        "request-set-release-hold",
-        request(17, Command::SetReleaseHold { seconds: 0.05 }),
-    );
-    check(
-        "request-set-old-notes",
-        request(17, Command::SetOldNotes { old_notes: OldNotes::RingOut }),
-    );
-    check("request-set-spares", request(17, Command::SetSpares { spares: 12 }));
-    check(
-        "request-set-fade-time",
-        request(17, Command::SetFadeTime { seconds: 0.002 }),
-    );
-    check(
-        "request-set-poly-glide",
-        request(
-            18,
-            Command::SetPolyGlide {
-                poly_glide: PolyGlide {
-                    mode: SmartGlide::Nearest,
-                    window: 0.03,
-                },
             },
         ),
     );

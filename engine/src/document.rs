@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, Half, MOST_SPARES, MOST_VOICES, ModuleSpec, Pace, SPARE_VOICES, Signal, Voicing};
-use crate::polyphony::{FADE_TIME, Glide, LONGEST_FADE, OldNotes, PolyGlide, Polyphony, SHORTEST_FADE};
+use crate::module::{Combines, Half, ModuleSpec, Pace, Signal, Voicing};
+use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings};
 use crate::modules::{Modulation, Output};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
 pub fn offers_tempo_sync(spec: &dyn ModuleSpec) -> bool {
-    spec.inputs().iter().any(|input| input.pace() != Pace::Free)
+    spec.inputs().iter().any(|input| !matches!(input.pace(), Pace::Free | Pace::Beats))
 }
 
 /// Names a module for the life of the document. Never reused.
@@ -206,6 +206,14 @@ impl fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
+/// Whose copies a module copied has (docs/ideas.md, section 2): a group's voices, by the flow that
+/// has them or none for the patch's own; or a source's notes, by the source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Copies {
+    Voices(Option<ModuleId>),
+    Notes(ModuleId),
+}
+
 /// A patch.
 ///
 /// The patch is a free graph, and one rule is kept through every edit: with its delayed
@@ -224,19 +232,6 @@ pub struct Document {
     /// Inputs whose resting value the patch sets, in place of what their module's spec says.
     rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
-    polyphony: Polyphony,
-    glide: Glide,
-    /// The most notes of a poly patch that are held at once, or none for as many as it has.
-    held: Option<usize>,
-    /// Seconds a key's release is held back for.
-    release_hold: f64,
-    /// What becomes of the notes before when one begins, or none for as the polyphony suits.
-    old_notes: Option<OldNotes>,
-    /// The voices beyond the patch's own, for notes ringing out and fading.
-    spares: usize,
-    /// Seconds a note faded out takes.
-    fade_time: f64,
-    poly_glide: PolyGlide,
     next_module: u32,
     next_connection: u32,
     /// Which patch this is: a number no other patch made in this process has, and that every
@@ -321,14 +316,6 @@ impl Document {
             connections: BTreeMap::new(),
             rests: BTreeMap::new(),
             output: ModuleId(0),
-            polyphony: Polyphony::Poly(Self::USUAL_VOICES),
-            glide: Glide::default(),
-            held: None,
-            release_hold: 0.0,
-            old_notes: None,
-            spares: SPARE_VOICES,
-            fade_time: FADE_TIME,
-            poly_glide: PolyGlide::default(),
             next_module: 0,
             next_connection: 0,
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -350,9 +337,81 @@ impl Document {
         self.output
     }
 
+    /// The patch's own note module, which holds how its notes become voices: the first of its
+    /// own group (docs/ideas.md, section 2.6).
+    fn own_note(&self) -> Option<ModuleId> {
+        self.group_note(None)
+    }
+
+    /// The group a module is in (docs/ideas.md, section 2.6): the nearest flow around it that has
+    /// voices of its own, or none for the patch's own voices.
+    pub fn group_of(&self, id: ModuleId) -> Option<ModuleId> {
+        self.flows_around(id).into_iter().find(|&flow| self.is_group(flow))
+    }
+
+    /// Whether a flow has voices of its own and is among the first so many that do, the patch's
+    /// own group with them ([`MOST_VOICE_GROUPS`](crate::module::MOST_VOICE_GROUPS)).
+    fn is_group(&self, flow: ModuleId) -> bool {
+        let owns = |placed: &Placed| placed.spec.owns_voices();
+        self.modules.get(&flow).is_some_and(owns)
+            && self.modules.range(..flow).filter(|(_, placed)| owns(placed)).count() + 1 < crate::module::MOST_VOICE_GROUPS
+    }
+
+    /// The patch's groups: its own, none, first, and then each flow with voices of its own, in
+    /// the order they were added.
+    pub fn groups(&self) -> Vec<Option<ModuleId>> {
+        std::iter::once(None)
+            .chain(
+                self.modules
+                    .iter()
+                    .filter(|(_, placed)| placed.spec.owns_voices())
+                    .map(|(&id, _)| Some(id))
+                    .take(crate::module::MOST_VOICE_GROUPS - 1),
+            )
+            .collect()
+    }
+
+    /// A group's note: the first note module in it, and not in a group within it.
+    pub fn group_note(&self, group: Option<ModuleId>) -> Option<ModuleId> {
+        self.modules
+            .iter()
+            .find(|&(&id, placed)| placed.spec.voice_settings().is_some() && self.group_of(id) == group)
+            .map(|(&id, _)| id)
+    }
+
+    /// How a group's notes become voices, as its note holds it; as a new note has it where it
+    /// has none.
+    pub fn group_settings(&self, group: Option<ModuleId>) -> VoiceSettings {
+        self.group_note(group)
+            .and_then(|id| self.modules[&id].spec.voice_settings())
+            .unwrap_or_default()
+    }
+
+    /// How the patch's own notes become voices, as its note module holds it; as a new note
+    /// module has it where there is none.
+    pub fn voice_settings(&self) -> VoiceSettings {
+        self.group_settings(None)
+    }
+
+    /// Changes how the patch's notes become voices, on its note module, which is made where
+    /// there is none.
+    fn change_voices(&mut self, change: impl FnOnce(&mut VoiceSettings) -> Result<(), EditError>) -> Result<(), EditError> {
+        let mut voices = self.voice_settings();
+        change(&mut voices)?;
+        let id = match self.own_note() {
+            Some(id) => id,
+            None => self.add(crate::modules::NoteSignals::default()),
+        };
+        let spec = self.modules[&id]
+            .spec
+            .with_voice_settings(voices)
+            .expect("a note holds voice settings");
+        self.replace(id, spec)
+    }
+
     /// The most notes the patch can sound at once.
     pub fn voices(&self) -> usize {
-        self.polyphony.voices()
+        self.voice_settings().voices()
     }
 
     /// Makes the patch poly, with so many voices.
@@ -362,48 +421,34 @@ impl Document {
 
     /// Poly or mono, and how.
     pub fn polyphony(&self) -> Polyphony {
-        self.polyphony
+        self.voice_settings().polyphony
     }
 
     pub fn set_polyphony(&mut self, polyphony: Polyphony) -> Result<(), EditError> {
-        if !(1..=MOST_VOICES).contains(&polyphony.voices()) {
-            return Err(EditError::NoSuchNumberOfVoices);
-        }
-        self.polyphony = polyphony;
-        Ok(())
+        self.change_voices(|voices| voices.set_polyphony(polyphony))
     }
 
     /// How a mono patch with glide glides.
     pub fn glide(&self) -> Glide {
-        self.glide
+        self.voice_settings().glide
     }
 
     /// Sets the glide; a time or rate below nothing, a halfway outside 0 to 1, or any not a
     /// number, is refused.
     pub fn set_glide(&mut self, glide: Glide) -> Result<(), EditError> {
-        if !(glide.time >= 0.0 && glide.rate >= 0.0 && glide.time.is_finite() && glide.rate.is_finite())
-            || !(0.0..=1.0).contains(&glide.halfway)
-        {
-            return Err(EditError::OutOfRange);
-        }
-        self.glide = glide;
-        Ok(())
+        self.change_voices(|voices| voices.set_glide(glide))
     }
 
     /// The most notes of a poly patch that are held at once, or none for as many as it has
     /// voices. A note beyond them releases the oldest held, as its key coming up would, so that
     /// it rings out as the patch has it: for plucks, one held and the rest ringing.
     pub fn held(&self) -> Option<usize> {
-        self.held
+        self.voice_settings().held
     }
 
     /// Sets the most notes held at once; none held is refused.
     pub fn set_held(&mut self, held: Option<usize>) -> Result<(), EditError> {
-        if held == Some(0) {
-            return Err(EditError::OutOfRange);
-        }
-        self.held = held;
-        Ok(())
+        self.change_voices(|voices| voices.set_held(held))
     }
 
     /// How long a key's release is held back, in seconds, before the patch hears it: a note
@@ -412,71 +457,63 @@ impl Document {
     /// whatever the patch is, mono or poly. A key pressed again while its release is held back
     /// has the release at once, before it is pressed.
     pub fn release_hold(&self) -> f64 {
-        self.release_hold
+        self.voice_settings().release_hold()
     }
 
     /// Sets how long a key's release is held back; below nothing, or not a number, is refused.
     pub fn set_release_hold(&mut self, seconds: f64) -> Result<(), EditError> {
-        if !(seconds >= 0.0 && seconds.is_finite()) {
-            return Err(EditError::OutOfRange);
-        }
-        self.release_hold = seconds;
-        Ok(())
+        self.change_voices(|voices| voices.set_release_hold_ms(seconds * 1000.0))
     }
 
     /// What becomes of the notes before when a note begins: ring out through their release, or
     /// fade out in the fade time. A patch that has not said takes what its polyphony suits
     /// ([`OldNotes::for_polyphony`]).
     pub fn old_notes(&self) -> OldNotes {
-        self.old_notes.unwrap_or(OldNotes::for_polyphony(self.polyphony))
+        self.voice_settings().old_notes()
     }
 
     /// What the patch has said of its old notes, or none where it follows its polyphony.
     pub fn old_notes_chosen(&self) -> Option<OldNotes> {
-        self.old_notes
+        self.voice_settings().old_notes
     }
 
     pub fn set_old_notes(&mut self, old_notes: Option<OldNotes>) {
-        self.old_notes = old_notes;
+        self.change_voices(|voices| {
+            voices.old_notes = old_notes;
+            Ok(())
+        })
+        .expect("any old notes may be chosen");
     }
 
-    /// The voices beyond the patch's own, 1 to [`MOST_SPARES`]: notes let go ring out in them and
+    /// The voices beyond the patch's own, 1 to [`MOST_SPARES`](crate::module::MOST_SPARES): notes let go ring out in them and
     /// taken notes fade out in them. With more ringing out than there are, the oldest fades.
     pub fn spares(&self) -> usize {
-        self.spares
+        self.voice_settings().spares
     }
 
     pub fn set_spares(&mut self, spares: usize) -> Result<(), EditError> {
-        if !(1..=MOST_SPARES).contains(&spares) {
-            return Err(EditError::OutOfRange);
-        }
-        self.spares = spares;
-        Ok(())
+        self.change_voices(|voices| voices.set_spares(spares))
     }
 
     /// How many voices the engine runs: the patch's and its spares.
     pub fn running_voices(&self) -> usize {
-        self.polyphony.voices() + self.spares
+        self.voice_settings().running()
     }
 
     /// Seconds a note faded out takes, down half a cosine.
     pub fn fade_time(&self) -> f64 {
-        self.fade_time
+        self.voice_settings().fade_time()
     }
 
     /// Sets the fade time; outside 0.1 to 50 ms, or not a number, is refused.
     pub fn set_fade_time(&mut self, seconds: f64) -> Result<(), EditError> {
-        if !(SHORTEST_FADE..=LONGEST_FADE).contains(&seconds) {
-            return Err(EditError::OutOfRange);
-        }
-        self.fade_time = seconds;
-        Ok(())
+        self.change_voices(|voices| voices.set_fade_ms(seconds * 1000.0))
     }
 
     /// Smart poly glide: whether a poly patch's notes take the voices of the chord before and
     /// glide them, by the patch's glide, and how long a chord stays open to notes.
     pub fn poly_glide(&self) -> PolyGlide {
-        self.poly_glide
+        self.voice_settings().poly_glide()
     }
 
     /// The semitones the pitch wheel bends every note at its ends, as the note module says; 2
@@ -506,11 +543,11 @@ impl Document {
 
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
     pub fn set_poly_glide(&mut self, poly_glide: PolyGlide) -> Result<(), EditError> {
-        if !(poly_glide.window >= 0.0 && poly_glide.window.is_finite()) {
-            return Err(EditError::OutOfRange);
-        }
-        self.poly_glide = poly_glide;
-        Ok(())
+        self.change_voices(|voices| {
+            voices.set_window_ms(poly_glide.window * 1000.0)?;
+            voices.smart_glide = poly_glide.mode;
+            Ok(())
+        })
     }
 
     pub fn module(&self, id: ModuleId) -> Option<&dyn ModuleSpec> {
@@ -545,6 +582,31 @@ impl Document {
     /// one another in a ring are global. A module within a flow for all voices is global, and
     /// neither starts per voice nor is made so.
     pub fn per_voice(&self) -> BTreeSet<ModuleId> {
+        self.voice_groups().into_keys().collect()
+    }
+
+    /// The sources of notes whose notes something is copied for, in the order they were added.
+    pub fn note_sources(&self) -> Vec<ModuleId> {
+        let mut sources: Vec<ModuleId> = self
+            .voice_groups()
+            .into_values()
+            .filter_map(|copies| match copies {
+                Copies::Notes(source) => Some(source),
+                Copies::Voices(_) => None,
+            })
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        sources
+    }
+
+    /// The modules that are copied, each with whose copies it has: a group's voices, or a source's
+    /// notes (docs/ideas.md, sections 2.3 and 2.6). The voices are settled first, as
+    /// [`Document::per_voice`] says, a follower made per voice only by a module per voice of its
+    /// own group: what comes from another group's voices arrives summed, as at a global module.
+    /// Then the notes: a source of notes, MIDI notes, is copied for its own, and a follower not
+    /// made per voice is copied for a source's notes where a module copied for them feeds it.
+    pub fn voice_groups(&self) -> BTreeMap<ModuleId, Copies> {
         // Everything within a flow for all voices is global, whatever it says itself.
         let for_all_voices: BTreeSet<ModuleId> = self
             .modules
@@ -552,38 +614,74 @@ impl Document {
             .copied()
             .filter(|&id| self.for_all_voices(id))
             .collect();
-        let mut per_voice: BTreeSet<ModuleId> = self
+        let group: BTreeMap<ModuleId, Option<ModuleId>> =
+            self.modules.keys().map(|&id| (id, self.group_of(id))).collect();
+        // A signal for every copy goes along a connection from a module that is copied, unless it
+        // is where the voices are summed or the whole half of a module of two halves.
+        let gives_copies = |connection: &Connection| {
+            let from = &self.modules[&connection.from.module];
+            !from.spec.sums_voices()
+                && from
+                    .spec
+                    .outputs()
+                    .get(connection.from.port)
+                    .is_none_or(|output| output.half == Half::Voice)
+        };
+        let mut copied: BTreeMap<ModuleId, Copies> = self
             .modules
             .iter()
-            .filter(|(id, placed)| placed.voicing == Voicing::PerVoice && !for_all_voices.contains(id))
-            .map(|(&id, _)| id)
+            .filter(|(id, _)| !for_all_voices.contains(id))
+            .filter_map(|(&id, placed)| match placed.voicing {
+                Voicing::PerVoice => Some((id, Copies::Voices(group[&id]))),
+                // A source among the first so many; past them, it plays as a global module.
+                Voicing::PerInputNote
+                    if self.modules.range(..id).filter(|(_, other)| other.voicing == Voicing::PerInputNote).count()
+                        < crate::module::MOST_NOTE_SOURCES =>
+                {
+                    Some((id, Copies::Notes(id)))
+                }
+                _ => None,
+            })
             .collect();
+        let follows = |id: &ModuleId, copied: &BTreeMap<ModuleId, Copies>| {
+            self.modules[id].voicing == Voicing::Follow && !copied.contains_key(id) && !for_all_voices.contains(id)
+        };
+        // The voices, each group's.
         loop {
             let joining: Vec<ModuleId> = self
                 .connections
                 .values()
                 .filter(|connection| {
-                    let from = &self.modules[&connection.from.module];
-                    let to = &self.modules[&connection.to.module];
-                    to.voicing == Voicing::Follow
-                        && !per_voice.contains(&connection.to.module)
-                        && !for_all_voices.contains(&connection.to.module)
-                        && per_voice.contains(&connection.from.module)
-                        && !from.spec.sums_voices()
-                        // The whole half of a module of two halves gives one signal, as the
-                        // summed voices do.
-                        && from
-                            .spec
-                            .outputs()
-                            .get(connection.from.port)
-                            .is_none_or(|output| output.half == Half::Voice)
+                    follows(&connection.to.module, &copied)
+                        && copied.get(&connection.from.module) == Some(&Copies::Voices(group[&connection.to.module]))
+                        && gives_copies(connection)
                 })
                 .map(|connection| connection.to.module)
                 .collect();
             if joining.is_empty() {
-                return per_voice;
+                break;
             }
-            per_voice.extend(joining);
+            for id in joining {
+                copied.insert(id, Copies::Voices(group[&id]));
+            }
+        }
+        // The notes, each source's, for what the voices have not taken.
+        loop {
+            let joining: Vec<(ModuleId, Copies)> = self
+                .connections
+                .values()
+                .filter(|connection| follows(&connection.to.module, &copied) && gives_copies(connection))
+                .filter_map(|connection| match copied.get(&connection.from.module) {
+                    Some(&notes @ Copies::Notes(_)) => Some((connection.to.module, notes)),
+                    _ => None,
+                })
+                .collect();
+            if joining.is_empty() {
+                return copied;
+            }
+            for (id, notes) in joining {
+                copied.entry(id).or_insert(notes);
+            }
         }
     }
 
@@ -937,6 +1035,12 @@ impl Document {
             if !self.is_flow(flow) {
                 return Err(EditError::NotAFlow);
             }
+            // The modules every patch has stay the patch's; only a note goes within a flow, as
+            // a group's (docs/ideas.md, section 2.6).
+            let spec = &self.modules[&id].spec;
+            if spec.is_core() && spec.voice_settings().is_none() {
+                return Err(EditError::Core);
+            }
             if self.flows_around(flow).contains(&id) || flow == id {
                 return Err(EditError::FlowInItself);
             }
@@ -951,6 +1055,49 @@ impl Document {
         }
         self.modules.get_mut(&id).expect("looked for above").flow = flow;
         Ok(())
+    }
+
+    /// Whether a module is one every patch has, the patch's own and outside every flow: its
+    /// note, voice sum, or output. A note within a flow is a group's (docs/ideas.md, section
+    /// 2.6), and is not.
+    /// Which inputs of a module hear note numbers, a bit for each from the first
+    /// (`Numbering::numbers`): each reached by one connection alone, from an output that gives
+    /// them, adding to a rest of 0 or multiplying one of 1, both ends copied for one source's
+    /// notes, so that each copy hears its own channel's numbers and not their sum
+    /// (docs/ideas.md, section 2.2). `copies` is [`Document::voice_groups`].
+    pub fn numbered_inputs(&self, id: ModuleId, copies: &BTreeMap<ModuleId, Copies>) -> u64 {
+        let Some(&Copies::Notes(source)) = copies.get(&id) else { return 0 };
+        let mut numbered = 0;
+        let mut reached = 0u64;
+        for connection in self.connections.values().filter(|connection| connection.to.module == id) {
+            let port = connection.to.port;
+            if port >= 64 {
+                continue;
+            }
+            // Added to a rest of 0, or multiplying a rest of 1, the number arrives as it was.
+            let rest = self.rest(id.port(port)).unwrap_or(f32::NAN);
+            let unchanged = match connection.combines {
+                crate::module::Combines::Adds => rest == 0.0,
+                crate::module::Combines::Multiplies => rest == 1.0,
+            };
+            let gives = unchanged
+                && copies.get(&connection.from.module) == Some(&Copies::Notes(source))
+                && self
+                    .module(connection.from.module)
+                    .and_then(|spec| spec.outputs().get(connection.from.port).map(|output| output.numbers))
+                    .unwrap_or(false);
+            if reached & (1 << port) != 0 {
+                numbered &= !(1u64 << port);
+            } else if gives {
+                numbered |= 1 << port;
+            }
+            reached |= 1 << port;
+        }
+        numbered
+    }
+
+    pub fn is_core(&self, id: ModuleId) -> bool {
+        self.modules.get(&id).is_some_and(|placed| placed.spec.is_core() && placed.flow.is_none())
     }
 
     /// Whether a module is a flow set to play everything within it for all voices.

@@ -466,7 +466,7 @@ impl ModuleSpec for Sampler {
             playing: false,
             begin: false,
         });
-        self.retrigger.wrap(module, Sampler::TRIGGER, numbering.count)
+        self.retrigger.wrap(module, Sampler::TRIGGER, numbering)
     }
 }
 

@@ -14,7 +14,8 @@ const CONFIG: EngineConfig = EngineConfig {
 
 #[test]
 fn the_counting_allocator_counts() {
-    let (boxed, counted) = measure(|| Box::new([0u8; 100]));
+    // Kept from the optimizer, which may otherwise take an allocation it can see through away.
+    let (boxed, counted) = measure(|| std::hint::black_box(Box::new([0u8; 100])));
     assert_eq!(
         counted,
         Counted {
@@ -23,7 +24,7 @@ fn the_counting_allocator_counts() {
             bytes: 100
         }
     );
-    let ((), counted) = measure(|| drop(boxed));
+    let ((), counted) = measure(|| drop(std::hint::black_box(boxed)));
     assert_eq!(
         counted,
         Counted {

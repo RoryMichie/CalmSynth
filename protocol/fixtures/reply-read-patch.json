@@ -10,24 +10,6 @@
     "author_tag": "CC",
     "description": "A bass for drops.\nIts wobble is macro 1.",
     "velocity_add": 20,
-    "voices": 1,
-    "mono": "glide",
-    "glide": {
-      "by": "time",
-      "time": 0.1,
-      "rate": 24.0,
-      "halfway": 0.3,
-      "always": true
-    },
-    "held": 1,
-    "release_hold": 0.05,
-    "old_notes": "fade_out",
-    "spares": 8,
-    "fade_time": 0.003,
-    "poly_glide": {
-      "mode": "retarget",
-      "window": 0.05
-    },
     "modules": [
       {
         "id": 0,
@@ -152,7 +134,8 @@
             "description": "How far the pitch follows the keyboard.",
             "category": "",
             "randomized": true,
-            "pinned": true
+            "pinned": true,
+            "nudge": 0.1
           },
           {
             "name": "runs free",
@@ -161,7 +144,8 @@
               "on": false
             },
             "description": "",
-            "category": ""
+            "category": "",
+            "unused": true
           },
           {
             "name": "unison copies",

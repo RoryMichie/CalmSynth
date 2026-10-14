@@ -8,6 +8,7 @@ mod graft;
 mod tables;
 
 pub use graft::{Graft, Grafted, graft, graft_into};
+pub mod clip;
 pub mod flows;
 pub mod randomize;
 
@@ -19,7 +20,6 @@ use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::about::Part;
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
-use calmsynth_engine::polyphony::{Glide, GlideBy, OldNotes, PolyGlide, Polyphony, SmartGlide};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
 use calmsynth_patchfile::formula_table;
@@ -53,6 +53,8 @@ pub fn saw_patch() -> Document {
 fn bare(oscillator: Arc<dyn ModuleSpec>) -> Document {
     let mut patch = Document::new();
     let output = patch.output();
+    // The keys as they come, for what works on notes before they become voices.
+    patch.add(calmsynth_engine::modules::MidiNotes);
     // The notes' random values differ each time the instance is made, as a player expects.
     patch.add(NoteSignals { seed_by_time: true, ..NoteSignals::default() });
     let name = patch.first_free_name(oscillator.short_name());
@@ -168,7 +170,7 @@ fn message(
             } else {
                 String::new()
             },
-            core: spec.is_core(),
+            core: document.is_core(id),
             modulation: spec.is_modulation(),
             flow: document.flow(id).map(ModuleId::number),
             face: document.flow(id).and_then(|flow| flows::face(document, flow, id)).map(|mut face| {
@@ -179,20 +181,26 @@ fn message(
             }),
             // Within a flow for all voices, the flow says the voicing, and the module cannot.
             voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
-            settings: document
-                .settings(id)
-                .into_iter()
-                .map(|each| {
-                    let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
-                    let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
-                    protocol::Setting { randomized, pinned, ..setting(spec.name(), each, described) }
-                })
-                .collect(),
+            settings: {
+                let unused = spec.unused_settings();
+                document
+                    .settings(id)
+                    .into_iter()
+                    .map(|each| {
+                        let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
+                        let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
+                        let nudge = spec.setting_nudge(each.name).unwrap_or(0.0);
+                        let unused = unused.contains(&each.name);
+                        protocol::Setting { randomized, pinned, unused, nudge, ..setting(spec.name(), each, described) }
+                    })
+                    .collect()
+            },
             voicing: match document.voicing(id).expect("the document's own module") {
                 _ if document.for_all_voices(id) => protocol::Voicing::Global,
                 Voicing::PerVoice => protocol::Voicing::PerVoice,
                 Voicing::Global => protocol::Voicing::Global,
                 Voicing::Follow => protocol::Voicing::Follow,
+                Voicing::PerInputNote => protocol::Voicing::PerInputNote,
             },
             inputs: spec
                 .inputs()
@@ -256,45 +264,6 @@ fn message(
             author_tag: None,
             description: None,
             velocity_add,
-            voices: document.voices() as u32,
-            mono: match document.polyphony() {
-                Polyphony::Poly(_) => None,
-                Polyphony::MonoGlide => Some(protocol::Mono::Glide),
-                Polyphony::MonoRetrigger => Some(protocol::Mono::Retrigger),
-            },
-            glide: {
-                let glide = document.glide();
-                protocol::Glide {
-                    by: match glide.by {
-                        GlideBy::Time => protocol::GlideBy::Time,
-                        GlideBy::Rate => protocol::GlideBy::Rate,
-                    },
-                    time: glide.time,
-                    rate: glide.rate,
-                    halfway: glide.halfway,
-                    always: glide.always,
-                }
-            },
-            held: document.held().map(|held| held as u32),
-            release_hold: document.release_hold(),
-            old_notes: match document.old_notes() {
-                OldNotes::RingOut => protocol::OldNotes::RingOut,
-                OldNotes::FadeOut => protocol::OldNotes::FadeOut,
-            },
-            spares: document.spares() as u32,
-            fade_time: document.fade_time(),
-            poly_glide: {
-                let glide = document.poly_glide();
-                protocol::PolyGlide {
-                    mode: match glide.mode {
-                        SmartGlide::Off => protocol::SmartGlide::Off,
-                        SmartGlide::Retarget => protocol::SmartGlide::Retarget,
-                        SmartGlide::Nearest => protocol::SmartGlide::Nearest,
-                        SmartGlide::FromLast => protocol::SmartGlide::FromLast,
-                    },
-                    window: glide.window,
-                }
-            },
             modules,
             connections,
         },
@@ -350,6 +319,8 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
         category: setting.category.to_string(),
         randomized: false,
         pinned: false,
+        unused: false,
+        nudge: 0.0,
         value: match setting.value {
             SettingValue::Number { value, unit } => protocol::SettingValue::Number {
                 value,
@@ -411,6 +382,23 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
     calmsynth_patchfile::load(&read_saved(path)?)
 }
 
+/// Fills a polyphonic sequencer with a MIDI file's notes (clip.rs), and says what it took.
+fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result<String, String> {
+    if document.module(id).map(|spec| spec.name()) != Some("polyphonic sequencer") {
+        return Err("only a polyphonic sequencer takes a MIDI clip".into());
+    }
+    let bytes = std::fs::read(path).map_err(|error| format!("could not read {path}: {error}"))?;
+    let (mut made, said) = clip::sequencer_from_midi(&bytes)?;
+    // Its timing is kept.
+    made.with_host = document.module(id).is_some_and(|spec| {
+        spec.settings()
+            .iter()
+            .any(|setting| setting.name == "timing" && matches!(setting.value, calmsynth_engine::settings::SettingValue::Choice { chosen: 1, .. }))
+    });
+    document.replace(id, std::sync::Arc::new(made)).map_err(|error| error.to_string())?;
+    Ok(said)
+}
+
 /// What an edit did: the module an insert made, and what is to be said of it; and of a patch
 /// loaded, who made it, what it is, and where its macros were, as its file says, which the caller keeps
 /// beside the patch, the macros numbered from 1 and from 0 to 1 as the host has them.
@@ -464,6 +452,10 @@ pub fn edit_saying(
             *document = trial;
             Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, ..Edited::default() })
         }
+        Command::ImportMidiClip { module, path } => Ok(Edited {
+            said: vec![import_midi_clip(document, ModuleId::from_number(module), &path)?],
+            ..Edited::default()
+        }),
         Command::UpdateFlow { module } => Ok(Edited {
             said: flows::update_flow(document, ModuleId::from_number(module))?,
             ..Edited::default()
@@ -823,6 +815,7 @@ pub fn edit_with(
         Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),
         Command::ImportSerum { .. } => Err("a Serum preset is imported elsewhere".into()),
         Command::ImportDx7 { .. } => Err("DX7 sysex is imported elsewhere".into()),
+        Command::ImportMidiClip { module: id, path } => import_midi_clip(document, module(id), &path).map(|_| None),
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
             Ok(insert_from(document, command)?.made.first().copied())
         }
@@ -859,43 +852,9 @@ pub fn edit_with(
                 protocol::Voicing::PerVoice => Voicing::PerVoice,
                 protocol::Voicing::Global => Voicing::Global,
                 protocol::Voicing::Follow => Voicing::Follow,
+                protocol::Voicing::PerInputNote => Voicing::PerInputNote,
             },
         )),
-        Command::SetVoices { voices } => done(document.set_voices(voices as usize)),
-        Command::SetMono { mono } => done(document.set_polyphony(match mono {
-            protocol::Mono::Glide => Polyphony::MonoGlide,
-            protocol::Mono::Retrigger => Polyphony::MonoRetrigger,
-        })),
-        Command::SetHeld { held } => done(document.set_held(held.map(|held| held as usize))),
-        Command::SetReleaseHold { seconds } => done(document.set_release_hold(seconds)),
-        Command::SetOldNotes { old_notes } => {
-            document.set_old_notes(Some(match old_notes {
-                protocol::OldNotes::RingOut => OldNotes::RingOut,
-                protocol::OldNotes::FadeOut => OldNotes::FadeOut,
-            }));
-            done(Ok(()))
-        }
-        Command::SetSpares { spares } => done(document.set_spares(spares as usize)),
-        Command::SetFadeTime { seconds } => done(document.set_fade_time(seconds)),
-        Command::SetPolyGlide { poly_glide } => done(document.set_poly_glide(PolyGlide {
-            mode: match poly_glide.mode {
-                protocol::SmartGlide::Off => SmartGlide::Off,
-                protocol::SmartGlide::Retarget => SmartGlide::Retarget,
-                protocol::SmartGlide::Nearest => SmartGlide::Nearest,
-                protocol::SmartGlide::FromLast => SmartGlide::FromLast,
-            },
-            window: poly_glide.window,
-        })),
-        Command::SetGlide { glide } => done(document.set_glide(Glide {
-            by: match glide.by {
-                protocol::GlideBy::Time => GlideBy::Time,
-                protocol::GlideBy::Rate => GlideBy::Rate,
-            },
-            time: glide.time,
-            rate: glide.rate,
-            halfway: glide.halfway,
-            always: glide.always,
-        })),
     }
 }
 
@@ -925,9 +884,16 @@ pub(crate) fn change_setting(
         .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
     let changed = spec.with_setting(name, change).map_err(words)?;
     let forgotten = spec.forgets_rests(name, change);
+    let owns_voices = changed.owns_voices();
     document.replace(module, changed).map_err(words)?;
     for port in forgotten {
         document.forget_rest(module.port(port));
+    }
+    // A flow given voices of its own is a group (docs/ideas.md, section 2.6), whose notes become
+    // voices as a note within it says: one is made where it has none.
+    if owns_voices && document.group_note(Some(module)).is_none() {
+        let note = document.add(calmsynth_engine::modules::NoteSignals::default());
+        document.set_flow(note, Some(module)).map_err(words)?;
     }
     // A flow's wavetable control puts what it chooses into its oscillator.
     flows::apply_wavetable_choice(document, module)?;

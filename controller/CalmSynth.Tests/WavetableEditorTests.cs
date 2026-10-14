@@ -35,7 +35,7 @@ public sealed class WavetableEditorTests
         [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []);
 
     private static PatchMessage Patch(ulong revision, params Module[] modules) => new(revision, new Patch(
-        null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05), modules, []));
+        null, 0, modules, []));
 
     private static FrameMeasure Sine => new(1, 0.7071f, 0, 1, 1, 1, 1);
     private static FrameMeasure Square => new(0.9f, 0.8f, 0, 3.325f, 500, 999, 1);

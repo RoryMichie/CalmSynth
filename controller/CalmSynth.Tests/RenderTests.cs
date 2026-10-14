@@ -23,7 +23,7 @@ public sealed class RenderTests
     }
 
     private static PatchMessage Patch() => new(0, new Patch(
-        null, 0, 16, null, new Glide(GlideBy.Time, 0.1, 24), null, 0, new PolyGlide(SmartGlide.Off, 0.05),
+        null, 0,
         [
             new Module(1, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
