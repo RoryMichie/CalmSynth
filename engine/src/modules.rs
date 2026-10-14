@@ -475,6 +475,10 @@ impl ModuleSpec for Modulation {
         true
     }
 
+    fn ticks(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -514,6 +518,13 @@ impl Voice for ModulationVoice {
             let [left, right] = outputs.stereo(0);
             right.copy_from_slice(left);
         }
+    }
+
+    /// Signal left and right, minimum, maximum.
+    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        let (minimum, maximum) = (inputs[2], inputs[3]);
+        outputs[0] = Modulation::gives(self.lowest, self.scale, inputs[0], minimum, maximum);
+        outputs[1] = Modulation::gives(self.lowest, self.scale, inputs[1], minimum, maximum);
     }
 }
 
@@ -582,6 +593,10 @@ impl ModuleSpec for Gain {
         true
     }
 
+    fn ticks(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -613,6 +628,12 @@ impl Voice for GainVoice {
                 *sample = heard * amplitude * trim;
             }
         }
+    }
+
+    /// Sound left and right, amplitude, dB as the gain they are.
+    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        outputs[0] = inputs[0] * inputs[2] * inputs[3];
+        outputs[1] = inputs[1] * inputs[2] * inputs[3];
     }
 }
 
@@ -662,6 +683,10 @@ impl ModuleSpec for DryWet {
         true
     }
 
+    fn ticks(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -688,6 +713,13 @@ impl Voice for DryWetVoice {
                 *sample = dry[at] * dry_level[at] + wet[at] * wet_level[at];
             }
         }
+    }
+
+    /// Dry left and right, wet left and right, dry level, wet level.
+    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        let (dry_level, wet_level) = (inputs[4], inputs[5]);
+        outputs[0] = inputs[0] * dry_level + inputs[2] * wet_level;
+        outputs[1] = inputs[1] * dry_level + inputs[3] * wet_level;
     }
 }
 
@@ -2116,4 +2148,60 @@ impl ModuleSpec for Output {
 
 impl Voice for OutputVoice {
     fn process(&mut self, _: &Note, _: VoiceInputs<'_>, _: VoiceOutputs<'_>) {}
+}
+
+#[cfg(test)]
+mod ticks {
+    use super::*;
+    use crate::module::{Buffer, Inputs, Layout, MACROS, Numbering, Outputs, Voices};
+
+    /// Each kind that ticks gives, a sample at a time by its tick, the same bits as by its process
+    /// over spans of one sample, over inputs that wander and leap, with its state carried on.
+    fn ticks_as_it_processes(spec: &dyn ModuleSpec) {
+        assert!(spec.ticks(), "{}", spec.name());
+        let config = EngineConfig { sample_rate: 48_000.0 };
+        let (inputs, outputs) = (spec.inputs(), spec.outputs());
+        let in_channels: Vec<usize> = inputs.iter().map(|input| input.signal.channels()).collect();
+        let out_channels: Vec<usize> = outputs.iter().map(|output| output.signal.channels()).collect();
+        let (in_firsts, out_firsts) = (Layout::firsts(in_channels.iter().copied(), 1), Layout::firsts(out_channels.iter().copied(), 1));
+        let (in_count, out_count) = (in_channels.iter().sum::<usize>(), out_channels.iter().sum::<usize>());
+        let mut processed = spec.build(&config, Numbering::all(1));
+        let mut ticked = spec.build(&config, Numbering::all(1));
+        let mut in_buffers: Vec<Buffer> = vec![[0.0; crate::module::CHUNK]; in_count];
+        let mut out_buffers: Vec<Buffer> = vec![[0.0; crate::module::CHUNK]; out_count];
+        let (notes, macros) = ([Note::NONE], [0.0f32; MACROS]);
+        let mut seed = 12345u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32
+        };
+        for sample in 0..2000 {
+            let at = sample % crate::module::CHUNK;
+            // Inputs near their rests, now and then far off, as a loop hears them.
+            let values: Vec<f32> = (0..in_count)
+                .map(|n| if next() < 0.05 { next() * 40.0 - 20.0 } else { next() * 0.01 + 0.001 * n as f32 })
+                .collect();
+            for (buffer, &value) in in_buffers.iter_mut().zip(&values) {
+                buffer[at] = value;
+            }
+            processed.process(
+                &Voices::new(&[0], &notes, &macros),
+                Inputs::new(&in_buffers, Layout::new(&in_firsts, 1), at, at + 1),
+                Outputs::new(&mut out_buffers, Layout::new(&out_firsts, 1), at, at + 1),
+            );
+            let mut out = vec![0.0f32; out_count];
+            ticked.tick(0, &notes[0], &values, &mut out);
+            for (channel, value) in out.iter().enumerate() {
+                assert_eq!(value.to_bits(), out_buffers[channel][at].to_bits(), "{} sample {sample} output {channel}", spec.name());
+            }
+        }
+    }
+
+    #[test]
+    fn the_kinds_that_tick_tick_as_they_process() {
+        ticks_as_it_processes(&Gain { amplitude: 1.0 });
+        ticks_as_it_processes(&DryWet { dry: 1.0, wet: 0.5 });
+        ticks_as_it_processes(&Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 0.5 });
+        ticks_as_it_processes(&crate::modules::delays::Delay { time: 0.01, longest: 0.2 });
+    }
 }

@@ -106,6 +106,16 @@ A group on a cycle advances a sample at a time, as it must: each member's input 
 
 The same bits as taking every port every sample. For the piano's hammer and string, two inputs of about twenty were marked. What is left of a cycle's cost is calling each module a voice and a sample at a time (docs/engine/performance.md, section 4).
 
+### 6.1. Programs
+
+The general step, for a span of one sample, costs some 80 nanoseconds a module however little the module does: it goes through the ports, the kinds of connection, the layout of buffers, and the checks after, every sample. A gain's own work is a multiply. So a cycle whose every member ticks (`ModuleSpec::ticks`: advanced a sample at a time by `Module::tick`, from and into plain values, the same bits as `process` over one sample; the gain, the dry wet, the modulation, and the delay) is made, when the plan is made, into a program (`Tick`, `program_member`): for each member in order, for each channel of each input in the module's order, where its value comes from, every place found then, and then the member advanced and its delayed connections written.
+
+* An input taken over the span from outside the cycle, or constant, is its buffer at the sample (`Tick::Taken`).
+* An input taken within the cycle is made as section 5.2 has it, a step at a time: its rest; each connection in order, straight from an output on the same side (`Tick::Straight`, one buffer or two halved), through a ring (`Tick::Ring`), or, into a member for all voices, from the voices added together, added up over the span before the program runs (`Tick::Ready`, `ready_sums`), the same sum sample by sample; its map and its pace where it has them.
+* A member hearing from another voice within the cycle, or by note or from a stack's block, has no program, nor its cycle; a delayed connection from a per-voice member into another voice or the voices added is written after the span, as ever (`finish`).
+
+Running it (`run_ticks`): for each sounding voice, for each sample, the steps in order. A cycle is within voices (section 7) or all for all voices, else it has no program. One a tap listens at runs the general step, which writes what a tap reads. The cycle's ports are still taken from outside over the span first, and its outputs said to hold nothing (section 5.4); after, each member's outputs are checked for soundness at the span's end. The reference, a general step a sample at a time, keeps it honest (testing/tests/programs.rs; the random patches).
+
 ## 7. Voices side by side
 
 A planner made with `Planner::with_tasks(config, n)` splits the voices among n shards, never more than the patch runs voices: voice v is shard (v mod n)'s voice (v div n). The plugin runs every voice on the audio thread unless `CALMSYNTH_THREADS` asks for more tasks and the host offers a thread pool (docs/plugin/clap.md).

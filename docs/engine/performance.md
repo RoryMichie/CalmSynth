@@ -106,6 +106,8 @@ CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2
 
 Where the whole flow's time goes, 16 notes held, each kind's share with the taking of its inputs (timed by kind, which slows it): the wavetable oscillators 16 percent; the envelopes 10, eight a voice; per-voice gains 10, delays 9, and dry wets 5, nearly all of them layer 2's string, a loop of two delays, a mix, and a gain run a sample at a time in every voice; the global gains 10, the reverbs' echoes 7 and the pitch shifters 6; modulations and functions 10 between them; the arpeggiator 3. Without its cycles (their delayed connections taken out of a copy, not the sound), the pad was at 66 against 88: the string 14 points of it, layer 1's filters made of gains 2.6.
 
+* **Cycles run by the general step a sample at a time,** some 80 nanoseconds a module a sample whatever the module: a gain on SynthEdit's filters cost 86 nanoseconds a sample for one multiply. Cycles of modules that tick now run as programs (docs/engine/planning.md, section 6.1): a cycle of twenty gains in every voice 37 to 24, the same for all voices hearing the voices' sum 7.2 to 3.0; the pad 85 to 72, the whole flow 84 to 70, SimpleARP 46 to 36.5; the piano and the stress patches, whose cycles are of modules that do not tick, as they were.
+
 What was left, on the pad at 91 before these: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 
 ## 10. Tried, measured, and taken out

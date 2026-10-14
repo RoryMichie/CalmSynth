@@ -1521,6 +1521,17 @@ pub trait Module: Send {
     /// * Nothing is allocated, freed, locked, or waited for.
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>);
 
+    /// Advances one voice by one sample, for a module whose spec says it ticks
+    /// ([`ModuleSpec::ticks`]): `inputs` holds what each input hears, a value for each channel
+    /// of each port in the module's order, and `outputs` is to be given likewise. The same bits
+    /// as [`Module::process`] over a span of that one sample. Only a loop's program calls it
+    /// (docs/engine/planning.md, section 6.1), and the planner makes one only of modules that
+    /// tick.
+    fn tick(&mut self, voice: usize, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        let _ = (voice, note, inputs);
+        outputs.fill(0.0);
+    }
+
     /// A key has been pressed, and this voice is to play it. For a global module the voice is
     /// always 0 and every key pressed is reported. `first` is true where no key was held
     /// beforehand. What the module makes of it is its own affair: an oscillator may go back to
@@ -1611,6 +1622,12 @@ pub trait Voice: Send {
     /// As [`Module::process`], for the one voice.
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, outputs: VoiceOutputs<'_>);
 
+    /// As [`Module::tick`], for the one voice.
+    fn tick(&mut self, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        let _ = (note, inputs);
+        outputs.fill(0.0);
+    }
+
     /// As [`Module::note_on`].
     fn note_on(&mut self, first: bool) {
         let _ = first;
@@ -1677,6 +1694,10 @@ impl<V: Voice> Module for Each<V> {
                 outputs.voice(voice),
             );
         }
+    }
+
+    fn tick(&mut self, voice: usize, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        self.voices[voice].tick(note, inputs, outputs);
     }
 
     fn note_on(&mut self, voice: usize, first: bool) {
@@ -2104,6 +2125,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// first sample alone and takes that sample for the span (docs/engine/planning.md, section
     /// 5.4).
     fn pure(&self) -> bool {
+        false
+    }
+
+    /// Whether a module of this kind may be advanced a sample at a time by [`Module::tick`],
+    /// which a loop it is on then does, without the general step (docs/engine/planning.md,
+    /// section 6.1).
+    fn ticks(&self) -> bool {
         false
     }
 

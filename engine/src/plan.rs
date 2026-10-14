@@ -122,6 +122,8 @@ struct Slot {
     settles: bool,
     /// Whether a pure module hears it, and so is told whether its outputs stand still.
     watched: bool,
+    /// Whether its spec says it may be advanced a sample at a time ([`ModuleSpec::ticks`]).
+    ticks: bool,
 }
 
 /// An input port.
@@ -202,7 +204,44 @@ struct Group {
     /// True where every member is per voice and no connection between members crosses from
     /// voice to voice, so that each shard can run the group for its own voices.
     within_voices: bool,
+    /// For a cycle whose members all tick, its program among `ticks` (section [`Tick`]).
+    program: Option<Range<usize>>,
 }
+
+/// One step of a cycle's program (docs/engine/planning.md, section 6.1): a value made for one
+/// channel of a member's input, the member advanced a sample, or a delayed connection from it
+/// written. Every place is found when the plan is made, for a voice's own as the place plus the
+/// voice, so that nothing is looked up or asked while it runs.
+#[derive(Clone, Copy)]
+enum Tick {
+    /// The channel was taken over the span, from outside the cycle, or is constant: its buffer
+    /// at the sample.
+    Taken { buffer: usize },
+    /// The rest of a channel taken here, at the sample.
+    Rest { port: usize },
+    /// What a connection brings straight from an output on the same side: one buffer, or two
+    /// halved together.
+    Straight { combines: Combines, one: usize, other: Option<usize> },
+    /// What a connection brings through a ring.
+    Ring { combines: Combines, ring: usize },
+    /// What a connection brings from the voices added together, made ready over the span in
+    /// this prepared buffer of the audio thread's before the program runs (`ready_sums`).
+    Ready { combines: Combines, buffer: usize },
+    /// The input's map, once what adds has been added.
+    Map { port: usize },
+    /// The input brought to the host's tempo.
+    Pace { port: usize },
+    /// The value made is the member's next input.
+    Push,
+    /// The member advanced by a sample, its outputs' buffers `places` of the plan's `places`.
+    Advance { slot: usize, places: (u32, u32) },
+    /// A delayed connection from it written: from one buffer or two halved, into a ring.
+    Feed { one: usize, other: Option<usize>, ring: usize },
+}
+
+/// The most input channels, and output channels, a member of a cycle's program has.
+const TICK_INPUTS: usize = 64;
+const TICK_OUTPUTS: usize = 16;
 
 /// A run of groups: either run by every shard side by side, or on the audio thread.
 #[derive(Clone)]
@@ -404,6 +443,9 @@ pub struct Plan {
     tapped: Vec<bool>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
+    /// The cycles' programs, and the places of their members' outputs.
+    ticks: Vec<Tick>,
+    places: Vec<usize>,
     firsts: Vec<usize>,
     voiced_rings: Vec<VoicedRings>,
     /// Every connection by note, with its rings where it has a delay, and how many channels.
@@ -636,6 +678,15 @@ pub struct Shard {
 }
 
 impl Shard {
+    /// Runs a cycle's program for the shard's sounding voices (`run_ticks`).
+    fn run_ticks(&mut self, plan: &Plan, program: &[Tick], members: Range<usize>, span: (usize, usize), rests: &[Rest], pace: f32) {
+        let group = plan.slots[members.start].group;
+        let Self { modules, rings, inputs, outputs, steady, changed, sounding, counts, notes, unsound, .. } = self;
+        let voices = &sounding[group][..counts[group]];
+        run_ticks(plan, program, voices, span, modules, inputs, outputs, rings, rests, &notes[group][..], pace, &[]);
+        ticked_soundly(plan, members, outputs, steady, changed, voices, span, unsound);
+    }
+
     fn made(&self) -> Made<'_> {
         Made {
             buffers: &self.outputs,
@@ -1241,6 +1292,14 @@ impl Handover {
                         for slot in group.slots.clone() {
                             step_here(plan, slot, from, to, main, shards, playing, rests, Step::FromOutside);
                         }
+                        // A program here is of modules for all voices (`Planner`).
+                        if let Some(program) = program_of(plan, group) {
+                            ready_sums(plan, group.slots.clone(), (from, to), main, shards, playing);
+                            let Main { modules, rings, inputs, outputs, steady, changed, unsound, prepared, .. } = &mut *main;
+                            run_ticks(plan, program, &[0], (from, to), modules, inputs, outputs, rings, rests, playing.global, playing.pace, prepared);
+                            ticked_soundly(plan, group.slots.clone(), outputs, steady, changed, &[0], (from, to), unsound);
+                            continue;
+                        }
                         for sample in from..to {
                             for slot in group.slots.clone() {
                                 step_here(plan, slot, sample, sample + 1, main, shards, playing, rests, Step::WithinCycle);
@@ -1276,6 +1335,10 @@ impl Handover {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
                             step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::FromOutside, still[slot]);
+                        }
+                        if let Some(program) = program_of(plan, group) {
+                            shard.run_ticks(plan, program, group.slots.clone(), (from, to), rests, given.pace);
+                            continue;
                         }
                         for sample in from..to {
                             for slot in group.slots.clone() {
@@ -2468,6 +2531,237 @@ fn take_global_input(
     value
 }
 
+/// Runs a cycle's program over the samples `from..to` for the voices `voices`, a voice at a time,
+/// as docs/engine/planning.md, section 6.1, has it: the same arithmetic in the same order as the
+/// cycle's general step a sample at a time, without it.
+#[allow(clippy::too_many_arguments)]
+fn run_ticks(
+    plan: &Plan,
+    program: &[Tick],
+    voices: &[usize],
+    (from, to): (usize, usize),
+    modules: &mut [Option<Box<dyn Module>>],
+    inputs: &[Buffer],
+    outputs: &mut [Buffer],
+    rings: &mut [Option<DelayRing>],
+    rests: &[Rest],
+    notes: &[Note],
+    pace: f32,
+    ready: &[Buffer],
+) {
+    let combine = |combines: Combines, heard: f32, brought: f32| match combines {
+        Combines::Adds => heard + brought,
+        Combines::Multiplies => heard * brought,
+    };
+    let (mut taken, mut made) = ([0.0f32; TICK_INPUTS], [0.0f32; TICK_OUTPUTS]);
+    for &voice in voices {
+        let note = &notes[voice];
+        for sample in from..to {
+            let (mut value, mut count) = (0.0f32, 0);
+            for &tick in program {
+                match tick {
+                    Tick::Taken { buffer } => value = inputs[buffer + voice][sample],
+                    Tick::Rest { port } => {
+                        let rest = &rests[port];
+                        value = if rest.moving() { rest.ahead(sample) } else { rest.target() };
+                    }
+                    Tick::Straight { combines, one, other } => {
+                        let brought = match other {
+                            None => outputs[one + voice][sample],
+                            Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
+                        };
+                        value = combine(combines, value, brought);
+                    }
+                    Tick::Ring { combines, ring } => {
+                        let mut brought = [0.0];
+                        ring_of(rings, ring + voice).read(&mut brought);
+                        value = combine(combines, value, brought[0]);
+                    }
+                    Tick::Ready { combines, buffer } => value = combine(combines, value, ready[buffer][sample]),
+                    Tick::Map { port } => {
+                        let mut one = [value];
+                        plan.ports[port].map.apply(&mut one, note);
+                        value = one[0];
+                    }
+                    Tick::Pace { port } => value *= plan.ports[port].pace.factor(pace),
+                    Tick::Push => {
+                        taken[count] = value;
+                        count += 1;
+                    }
+                    Tick::Advance { slot, places } => {
+                        let places = &plan.places[places.0 as usize..places.1 as usize];
+                        installed(&mut modules[slot]).tick(voice, note, &taken[..count], &mut made[..places.len()]);
+                        for (&place, &made) in places.iter().zip(&made) {
+                            outputs[place + voice][sample] = made;
+                        }
+                        count = 0;
+                    }
+                    Tick::Feed { one, other, ring } => {
+                        let brought = match other {
+                            None => outputs[one + voice][sample],
+                            Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
+                        };
+                        ring_of(rings, ring + voice).write(&[brought]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Adds up over the span, for the members of a cycle for all voices about to run its program,
+/// what each connection from the voices into an input taken within the cycle brings, into the
+/// prepared buffer its `Tick::Ready` reads: the same sum, sample by sample, as the general step
+/// makes a sample at a time.
+fn ready_sums(plan: &Plan, members: Range<usize>, (from, to): (usize, usize), main: &mut Main, shards: &[Shard], playing: &Playing<'_>) {
+    let Main { prepared, one, .. } = main;
+    let one = &mut one[from..to];
+    for slot in members {
+        for port in &plan.ports[plan.slots[slot].ports.clone()] {
+            if !port.inside {
+                continue;
+            }
+            for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+                if source.ring.is_some() || source.across == Across::Level {
+                    continue;
+                }
+                let at = port.sources.start + index;
+                let voices = source.across.voices(playing, source.tap.group);
+                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                    let ready = &mut prepared[2 * at + channel][from..to];
+                    source.tap.sum_across(ready, one, shards, (channel, port.channels), playing, voices, from);
+                }
+            }
+        }
+    }
+}
+
+/// Says, for the members of a cycle just run by its program, whether every output they give is
+/// finite at the span's end.
+fn ticked_soundly(plan: &Plan, members: Range<usize>, outputs: &mut [Buffer], steady: &mut [Option<f32>], changed: &mut [bool], voices: &[usize], span: (usize, usize), unsound: &mut [bool]) {
+    for slot in members {
+        let place = &plan.slots[slot];
+        let (sound, _) = settle(
+            &mut outputs[place.outputs.clone()],
+            &mut steady[place.outputs.clone()],
+            &mut changed[place.outputs.clone()],
+            &plan.firsts[place.output_firsts.clone()],
+            &plan.listened[place.heard.clone()],
+            place.voices,
+            voices,
+            span,
+            Ran::Left,
+        );
+        if !sound {
+            unsound[slot] = true;
+        }
+    }
+}
+
+/// A cycle's program, where it has one and no tap listens at any of its members, which reads
+/// what the general step writes.
+fn program_of<'p>(plan: &'p Plan, group: &Group) -> Option<&'p [Tick]> {
+    let program = group.program.clone()?;
+    group.slots.clone().all(|slot| !plan.tapped[slot]).then(|| &plan.ticks[program])
+}
+
+/// Writes into `ticks` one member's part of a cycle's program: each channel of each input, in
+/// the order the module takes them, then the member advanced, then its delayed connections that
+/// stay within its voices. Says whether it could: a member that does not tick, or hears from or
+/// gives to another voice within the cycle, has none.
+#[allow(clippy::too_many_arguments)]
+fn program_member(
+    slot: usize,
+    place: &Slot,
+    ports: &[Port],
+    sources: &[Source],
+    feeds: &[Feed],
+    firsts: &[usize],
+    ticks: &mut Vec<Tick>,
+    places: &mut Vec<usize>,
+) -> bool {
+    if !place.ticks {
+        return false;
+    }
+    let voices = place.voices;
+    let mut channels = 0;
+    for index in place.ports.clone() {
+        let port = &ports[index];
+        channels += port.channels;
+        for channel in 0..port.channels {
+            let buffer = port.first + channel * voices;
+            if !port.inside {
+                ticks.push(Tick::Taken { buffer });
+                ticks.push(Tick::Push);
+                continue;
+            }
+            ticks.push(Tick::Rest { port: index });
+            let mut mapped = false;
+            for (at, source) in sources[port.sources.clone()].iter().enumerate() {
+                if !mapped && port.sources.start + at == port.multiplying {
+                    if port.map != Map::Nothing {
+                        ticks.push(Tick::Map { port: index });
+                    }
+                    mapped = true;
+                }
+                if !source.side.reaches(channel) {
+                    continue;
+                }
+                let combines = source.combines;
+                ticks.push(match (source.ring, source.across, place.per_voice) {
+                    (_, _, true) if source.by_note.is_some() || source.block.is_some() => return false,
+                    (Some(ring), Across::Level, true) => Tick::Ring { combines, ring: ring + channel * voices },
+                    (Some(ring), _, false) => Tick::Ring { combines, ring: ring + channel },
+                    (None, Across::Level, _) => {
+                        let (one, other) = source.tap.bringing((channel, port.channels), 0);
+                        Tick::Straight { combines, one, other }
+                    }
+                    (None, _, false) => Tick::Ready { combines, buffer: 2 * (port.sources.start + at) + channel },
+                    _ => return false,
+                });
+            }
+            if !mapped && port.map != Map::Nothing {
+                ticks.push(Tick::Map { port: index });
+            }
+            if port.pace != Pace::Free {
+                ticks.push(Tick::Pace { port: index });
+            }
+            ticks.push(Tick::Push);
+        }
+    }
+    let outputs_firsts = &firsts[place.output_firsts.clone()];
+    let start = places.len();
+    for (port, &first) in outputs_firsts.iter().enumerate() {
+        let end = outputs_firsts.get(port + 1).copied().unwrap_or(place.outputs.len());
+        for channel in 0..(end - first) / voices {
+            places.push(place.outputs.start + first + channel * voices);
+        }
+    }
+    if channels > TICK_INPUTS || places.len() - start > TICK_OUTPUTS {
+        return false;
+    }
+    ticks.push(Tick::Advance {
+        slot,
+        places: (start as u32, places.len() as u32),
+    });
+    for feed in &feeds[place.feeds.clone()] {
+        let reaches = (0..feed.channels).filter(|&channel| feed.side.reaches(channel));
+        match (feed.across, place.per_voice) {
+            // From a voice into another's, or into the voices added: after the span, as ever.
+            (across, true) if across != Across::Level => continue,
+            (Across::Level | Across::Spread, _) => {
+                for channel in reaches {
+                    let (one, other) = feed.tap.bringing((channel, feed.channels), 0);
+                    let ring = if place.per_voice { feed.ring + channel * voices } else { feed.ring + channel };
+                    ticks.push(Tick::Feed { one, other, ring });
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// A module's output buffers, and beside each the one value it holds through the span, where
 /// it holds one (docs/engine/planning.md, section 5.4). A buffer said to stand still holds its
 /// value in every sample of the chunk, so that it may be kept and read as any other.
@@ -3166,6 +3460,7 @@ impl Planner {
                 slots: order.len()..order.len() + members.len(),
                 one_sample_at_a_time,
                 within_voices: false,
+                program: None,
             });
             order.extend(members);
         }
@@ -3337,6 +3632,7 @@ impl Planner {
                 pure: spec.pure() && placed.half != Half::Whole,
                 settles: false,
                 watched: false,
+                ticks: spec.ticks() && placed.half != Half::Whole,
             });
             for (index, (input, &first)) in inputs.iter().zip(&input_firsts).enumerate() {
                 ports.push(Port {
@@ -3727,6 +4023,24 @@ impl Planner {
                     && crosses_from(slot).all(|from| !group.slots.contains(&from))
             });
         }
+        // A program for each cycle whose members all tick, within voices or all for all voices
+        // (docs/engine/planning.md, section 6.1).
+        let (mut ticks, mut places) = (Vec::new(), Vec::new());
+        for group in groups.iter_mut().filter(|group| group.one_sample_at_a_time) {
+            let global = group.slots.clone().all(|slot| !slots[slot].per_voice);
+            if !(group.within_voices || global) {
+                continue;
+            }
+            let start = ticks.len();
+            let made = group.slots.clone().all(|slot| {
+                program_member(slot, &slots[slot], &ports, &sources, &feeds, &firsts, &mut ticks, &mut places)
+            });
+            if made {
+                group.program = Some(start..ticks.len());
+            } else {
+                ticks.truncate(start);
+            }
+        }
         let mut phases: Vec<Phase> = Vec::new();
         let mut split_phase = None;
         for (index, group) in groups.iter().enumerate() {
@@ -3836,6 +4150,8 @@ impl Planner {
                 ports,
                 sources,
                 feeds,
+                ticks,
+                places,
                 firsts,
                 voiced_rings,
                 by_notes,

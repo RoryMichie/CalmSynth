@@ -125,6 +125,10 @@ impl ModuleSpec for Delay {
         vec![Output::audio("audio")]
     }
 
+    fn ticks(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -159,6 +163,15 @@ impl Voice for DelayVoice {
                 // one sample.
                 *out = line.read(seconds * self.rate);
             }
+        }
+    }
+
+    /// Sound left and right, time left and right.
+    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
+        for (channel, out) in outputs.iter_mut().enumerate() {
+            let line = &mut self.lines[channel];
+            line.push(inputs[channel]);
+            *out = line.read(inputs[2 + channel] * self.rate);
         }
     }
 
