@@ -469,11 +469,16 @@ impl ArpModule {
                         let (key, velocity, number) = keys[place];
                         let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0) * self.sample_rate) as u64;
                         let ends = sample + length.max(1);
-                        // A note still sounding is held on; otherwise the lowest channel free.
+                        // A note still sounding begins again on its channel, a new number; otherwise
+                        // the lowest channel free.
                         if let Some(carried) =
                             self.carried.iter_mut().find(|carried| carried.sounds && carried.key == key && usize::from(carried.octave) == octave)
                         {
+                            self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
+                            carried.number = self.number;
                             carried.ends = ends;
+                            carried.source = number;
+                            carried.velocity = velocity;
                         } else if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
                             self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
                             *carried = Carried {

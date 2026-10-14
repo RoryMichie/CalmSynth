@@ -545,7 +545,7 @@ fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
 }
 
 #[test]
-fn a_group_plays_the_arpeggiator_s_notes_as_the_same_keys_played_and_a_note_returned_to_holds_on() {
+fn a_group_plays_the_arpeggiator_s_notes_as_the_same_keys_played_and_a_note_returned_to_begins_again() {
     use calmsynth_engine::modules::Arpeggiator;
     use calmsynth_engine::polyphony::Polyphony;
     let group = |note_length: f32| {
@@ -584,10 +584,19 @@ fn a_group_plays_the_arpeggiator_s_notes_as_the_same_keys_played_and_a_note_retu
     let heard = the_same_everywhere(&patch, &held, 5 * STEP);
     assert!(heard.iter().any(|s| s.abs() > 0.1));
     assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
-    // Notes longer than two steps: the C and the E, returned to while they sound, hold on, to
-    // the keys' release.
+    // Notes longer than two steps: the C and the E, returned to while they sound, begin again,
+    // as their keys let go and pressed at once would.
     let (patch, plain) = group(0.3);
-    let keys = [pressed(0, 60), pressed(STEP, 64), released(4 * STEP, 60), released(4 * STEP, 64)];
+    let keys = [
+        pressed(0, 60),
+        pressed(STEP, 64),
+        released(2 * STEP, 60),
+        pressed(2 * STEP, 60),
+        released(3 * STEP, 64),
+        pressed(3 * STEP, 64),
+        released(4 * STEP, 60),
+        released(4 * STEP, 64),
+    ];
     let heard = the_same_everywhere(&patch, &held, 5 * STEP);
     assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
 }
@@ -647,7 +656,7 @@ fn off_or_with_a_pattern_of_no_step_the_arpeggiator_plays_the_keys_as_they_are_h
 }
 
 #[test]
-fn keys_that_sound_until_played_sound_from_their_press_until_their_first_step() {
+fn keys_that_sound_until_played_sound_from_their_press_and_begin_again_at_their_first_step() {
     use calmsynth_engine::modules::Arpeggiator;
     use calmsynth_engine::polyphony::Polyphony;
     let mut patch = Document::new();
@@ -668,12 +677,14 @@ fn keys_that_sound_until_played_sound_from_their_press_until_their_first_step() 
         patch.connect(arp.port(from), note.port(to)).unwrap();
     }
     let held = [pressed(0, 60), pressed(0, 64), released(4 * STEP, 60), released(4 * STEP, 64)];
-    // C and E both from their press; the C played at once and held on to 4800, the E played at
-    // its step and held on to 10_800; then each as a note of its own at its steps.
+    // C and E both from their press; the C played at once, its note begun as it sounds; the E
+    // sounding until its step, where it begins again; then each a note of its own at its steps.
     let keys = [
         pressed(0, 60),
         pressed(0, 64),
         released(4800, 60),
+        released(STEP, 64),
+        pressed(STEP, 64),
         released(STEP + 4800, 64),
         pressed(2 * STEP, 60),
         released(2 * STEP + 4800, 60),

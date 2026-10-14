@@ -432,7 +432,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "arpeggiator",
-        text: "Plays the keys you hold one at a time, a step each, by the host's tempo, in the order you pressed them, every key at each octave before the next octave up. Each note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding holds it on. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes in place of the keys. It starts again when a key goes down with none held.",
+        text: "Plays the keys you hold one at a time, a step each, by the host's tempo, in the order you pressed them, every key at each octave before the next octave up. Each note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding begins it again on its channel. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes in place of the keys. It starts again when a key goes down with none held.",
         inputs: &[
             ("step length", "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with."),
             ("note length", "How long each note sounds, in seconds, unless its key is let go first."),
@@ -450,7 +450,7 @@ static ABOUT: &[About] = &[
         settings: &[
             ("mode", "The order of the steps. Off plays the keys as you hold them, each its own note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then again; back plays them the other way. Forward and back goes up and down, turning at the ends without playing them twice; back and forward starts from the top. The ends twice modes play each end twice as they turn."),
             ("timing", "When it plays. From the first key starts its steps when a key goes down with none held. With the host lays them on the host's song from its start while it plays, so they fall on the host's beats."),
-            ("keys sound until played", "On, a key you press sounds as itself from the moment you press it until the arpeggiator first plays it at its own octave, which then holds it on for its note length, as RMPx's arpeggiator does; off, a key sounds only when it is played."),
+            ("keys sound until played", "On, a key you press sounds as itself from the moment you press it until the arpeggiator first plays it at its own octave, where it begins again for its note length, as RMPx's arpeggiator does; off, a key sounds only when it is played."),
             ("notes at once", "How many notes it carries at once, 1 to 32, its channels: a step that comes when every channel is taken plays nothing."),
         ],
     },
