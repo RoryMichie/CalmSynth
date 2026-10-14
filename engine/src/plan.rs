@@ -654,6 +654,9 @@ pub(crate) struct Playing<'a> {
     /// Where the host's song is, and the sample of the stream the span begins at.
     pub(crate) transport: crate::module::Transport,
     pub(crate) now: u64,
+    /// The keys held, by MIDI notes' channels, and every key's note.
+    pub(crate) keys_held: &'a [usize],
+    pub(crate) keys: &'a [Note],
 }
 
 /// What one group's voices are playing.
@@ -1442,6 +1445,8 @@ struct Given<'a> {
     pace: f32,
     transport: crate::module::Transport,
     now: u64,
+    keys_held: &'a [usize],
+    keys: &'a [Note],
 }
 
 impl<'a> Given<'a> {
@@ -1452,6 +1457,8 @@ impl<'a> Given<'a> {
             pace: playing.pace,
             transport: playing.transport,
             now: playing.now,
+            keys_held: playing.keys_held,
+            keys: playing.keys,
         }
     }
 }
@@ -1568,7 +1575,8 @@ fn step_voices(
             &Voices::new(sounding, &notes[..], given.macros)
                 .with_midi(given.midi)
                 .with_pace(given.pace)
-                .with_transport(given.transport, given.now + from as u64),
+                .with_transport(given.transport, given.now + from as u64)
+                .with_keys(given.keys_held, given.keys),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1698,7 +1706,8 @@ fn step_global(
             )
             .with_midi(playing.midi)
             .with_pace(playing.pace)
-            .with_transport(playing.transport, playing.now + from as u64),
+            .with_transport(playing.transport, playing.now + from as u64)
+            .with_keys(playing.keys_held, playing.keys),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),

@@ -1438,6 +1438,8 @@ fn with_host<'a>(groups: &'a [GroupPlaying<'a>], boards: &'a [VoiceBoard], keys:
         pace: host.pace,
         transport: host.transport,
         now,
+        keys_held: keys.sounding(),
+        keys: &keys.heard,
     }
 }
 

@@ -1432,7 +1432,8 @@ pub fn render_one_sample_at_a_time(
                 modules[module].process(
                     &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes)
                         .with_pace(pace)
-                        .with_transport(transport, time as u64),
+                        .with_transport(transport, time as u64)
+                        .with_keys(&keys.sounding, &keys.notes),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),

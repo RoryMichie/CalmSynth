@@ -1,0 +1,28 @@
+# Arpeggiator
+
+## 1. What it is
+
+Plays the keys held one at a time, a step each, by the host's tempo (docs/ideas.md, section 2.5): a source of notes, each note on a channel of its own for its note length, so notes may overlap, and a step that comes back to a note still sounding holds it on, as RMPx's arpeggiator holds its voice's gate open (CalmSynth-Factory's RMPx CL). Into a note's inputs a group plays its notes in place of the keys (docs/engine/voices.md, section 2.2). Code: `Arpeggiator` in engine/src/modules/arpeggiator.rs. Voicing: per input note, fixed.
+
+## 2. Ports and settings
+
+* Inputs: step length, in beats, 1/64 to 16, resting at 0.25, following the tempo always (`Pace::Beats`); note length, seconds, resting at 0.5; lowest key and highest key, MIDI numbers, resting at 0 and 127, the keys it plays.
+* Outputs, each mono and sound: pitch, the key and 12 semitones an octave; gate, the note's number while it sounds, declared as giving note numbers; velocity, the key's.
+* Settings: mode (forward, back, forward and back, back and forward, forward and back with the ends twice, back and forward with the ends twice); octaves, 1 to 4; timing, from the first key or with the host (docs/modules/notes/transport.md, section 4); notes at once, 1 to 32, 8 to begin with, its channels; in the category "pattern", pattern, on or off, and step 1 to step 16, each on or off, unused while the pattern is off.
+
+## 3. How it works
+
+* **The keys.** The keys held (`Voices::keys_held`, MIDI notes' channels), from the lowest key to the highest, in the order they were pressed, by their notes' numbers. With none held, it stops, and begins again from its start when one goes down.
+* **Steps.** Its beats count from when it begins, as the polyphonic sequencer counts them (docs/modules/notes/polyphonic-sequencer.md, section 3), or, with the host while the song plays, are the song's; a step falls wherever the beats over the step length pass a whole number. With the pattern on, each step takes the next of its sixteen places, from the first when it begins, and a place that is off plays nothing.
+* **Order.** Its places are every key held at each octave, the first octave's keys first: with n keys and o octaves, n times o places, a place's key its place modulo n and its octave its place over n. Forward begins at the first place and goes up, round to the first after the last; back begins at the last and goes down, round to the last. Forward and back begins at the first, back and forward at the last, each turning at the ends without playing them twice; with the ends twice, each end is played twice as it turns. A step goes on from the key it last played, its place among however many keys are held now, so a key pressed or let go between steps changes the walk where it is, as RMPx's does.
+* **Notes.** A step's note sounds for its note length, its key let go ending it sooner. A step that comes to the same key and octave while it sounds holds it on to the new length, the same note; otherwise it takes the lowest channel free and the next number, and with none free plays nothing.
+* **Every shard alike.** Each module of it works out all its channels, the same in every shard, a span once however many times its voices are asked for, and gives out its own.
+
+## 4. Tests
+
+testing/tests/sequencers.rs: every mode's order, at two octaves, keys pressed out of order; a pattern's off place; a group playing its notes as the same keys played, to the bit, notes overlapping, and notes returned to holding on; each the same in any blocks, as the reference, and split. The random patches add arpeggiators of quick steps, often cabled. The reference scheduler, asking one voice at a time, found it stepping once for each channel, which working a span out once mended.
+
+## 5. Open
+
+* Orders by pitch, up and down, and at random, beside the order pressed.
+* Notes held by the pedal are not held keys to it.

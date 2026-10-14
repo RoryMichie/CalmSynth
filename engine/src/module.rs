@@ -987,6 +987,10 @@ pub struct Voices<'a> {
     /// Where the host's song is, and the sample of the stream the span's first sample is.
     transport: Transport,
     now: u64,
+    /// The keys held, by MIDI notes' channels, rising, and every key's note: for an
+    /// arpeggiator, which plays them (docs/modules/notes/arpeggiator.md).
+    keys_held: &'a [usize],
+    keys: &'a [Note],
 }
 
 /// Where the host's song is (docs/modules/notes/transport.md): the beat it was at at sample
@@ -1081,6 +1085,16 @@ impl<'a> Voices<'a> {
         (&self.transport, self.now)
     }
 
+    /// The same, the keys held, by their channels, rising, and every key's note.
+    pub fn with_keys(self, keys_held: &'a [usize], keys: &'a [Note]) -> Self {
+        Self { keys_held, keys, ..self }
+    }
+
+    /// The notes of the keys held, by their channels, rising.
+    pub fn keys_held(&self) -> impl Iterator<Item = &'a Note> + '_ {
+        self.keys_held.iter().map(|&key| &self.keys[key])
+    }
+
     /// Controller `number` of `channel`, or of any channel for none, 0 to 1.
     pub fn midi_value(&self, channel: Option<u8>, number: u8) -> f32 {
         self.midi[midi_place(channel, number)]
@@ -1104,6 +1118,8 @@ impl<'a> Voices<'a> {
             pace: 1.0,
             transport: Transport::START,
             now: 0,
+            keys_held: &[],
+            keys: &[],
         }
     }
 
@@ -1126,6 +1142,8 @@ impl<'a> Voices<'a> {
             pace: 1.0,
             transport: Transport::START,
             now: 0,
+            keys_held: &[],
+            keys: &[],
         }
     }
 

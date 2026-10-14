@@ -143,6 +143,13 @@ pub enum Edit {
         channels: usize,
         cable: Option<usize>,
     },
+    /// An arpeggiator of the shortest steps and short notes, so that its notes come quickly: its
+    /// mode, octaves, channels, pattern, and timing by `shape`'s bits; and, by `cable`, a
+    /// group's note, wrapping round, given its pitch, gate, and velocity.
+    AddArpeggiator {
+        shape: u32,
+        cable: Option<usize>,
+    },
     /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
     IntoGroup {
         module: usize,
@@ -583,6 +590,43 @@ impl Edit {
                             (Stack::VELOCITY, NoteSignals::VELOCITY_IN),
                         ] {
                             let _ = document.connect(stack.port(from), note.port(to));
+                        }
+                    }
+                }
+            }
+            Self::AddArpeggiator { shape, cable } => {
+                use calmsynth_engine::modules::{ArpMode, Arpeggiator};
+                let modes = [
+                    ArpMode::Forward,
+                    ArpMode::Back,
+                    ArpMode::ForwardAndBack,
+                    ArpMode::BackAndForward,
+                    ArpMode::ForwardAndBackEndsTwice,
+                    ArpMode::BackAndForwardEndsTwice,
+                ];
+                let mut pattern = [true; 16];
+                for (k, step) in pattern.iter_mut().enumerate() {
+                    *step = shape >> (k + 8) & 1 != 0;
+                }
+                let arp = document.add(Arpeggiator {
+                    mode: modes[(shape % 6) as usize],
+                    octaves: (shape >> 3 & 3) as u8 + 1,
+                    channels: (shape >> 5 & 3) as usize + 1,
+                    patterned: shape >> 7 & 1 != 0,
+                    pattern,
+                    with_host: shape >> 24 & 1 != 0,
+                });
+                let _ = document.set_rest(arp.port(Arpeggiator::STEP_LENGTH), 1.0 / 64.0);
+                let _ = document.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.004 + f32::from((shape >> 25) as u8 & 7) * 0.002);
+                if let Some(group) = cable {
+                    let groups = document.groups();
+                    if let Some(note) = document.group_note(groups[group % groups.len()]) {
+                        for (from, to) in [
+                            (Arpeggiator::PITCH, NoteSignals::PITCH_IN),
+                            (Arpeggiator::GATE, NoteSignals::GATE_IN),
+                            (Arpeggiator::VELOCITY, NoteSignals::VELOCITY_IN),
+                        ] {
+                            let _ = document.connect(arp.port(from), note.port(to));
                         }
                     }
                 }
@@ -1059,6 +1103,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             .prop_map(|(notes, cable)| Edit::AddPolySequencer { notes, cable }),
         1 => (prop::collection::vec((any::<usize>(), -12i8..12), 2..4), 1usize..6, prop::option::of(any::<usize>()))
             .prop_map(|(blocks, channels, cable)| Edit::AddStack { blocks, channels, cable }),
+        1 => (any::<u32>(), prop::option::of(any::<usize>())).prop_map(|(shape, cable)| Edit::AddArpeggiator { shape, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),

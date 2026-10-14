@@ -431,6 +431,29 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "arpeggiator",
+        text: "Plays the keys you hold one at a time, a step each, by the host's tempo, in the order you pressed them, every key at each octave before the next octave up. Each note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding holds it on. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes in place of the keys. It starts again when a key goes down with none held.",
+        inputs: &[
+            ("step length", "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with."),
+            ("note length", "How long each note sounds, in seconds, unless its key is let go first."),
+            ("lowest key", "The lowest key it plays, as a MIDI key number; keys below are left alone."),
+            ("highest key", "The highest key it plays, as a MIDI key number; keys above are left alone."),
+        ],
+        outputs: &[
+            ("pitch", "The note's pitch, in semitones from the A at 440 Hz: its key and its octave."),
+            ("gate", "While a note sounds, its number: 1 for the first, 2 for the next, and so on. 0 between."),
+            ("velocity", "The velocity its key was struck with."),
+        ],
+        settings: &[
+            ("mode", "The order of the steps. Forward plays the keys in the order you pressed them, then again; back plays them the other way. Forward and back goes up and down, turning at the ends without playing them twice; back and forward starts from the top. The ends twice modes play each end twice as they turn."),
+            ("octaves", "How many octaves it climbs, 1 to 4: every key at the first octave, then every key an octave up, and so on."),
+            ("timing", "When it plays. From the first key starts its steps when a key goes down with none held. With the host lays them on the host's song from its start while it plays, so they fall on the host's beats."),
+            ("notes at once", "How many notes it carries at once, 1 to 32, its channels: a step that comes when every channel is taken plays nothing."),
+            ("pattern", "Whether the steps follow the pattern: on, a step whose place in the sixteen is off plays nothing, the pattern going round with the steps."),
+            ("step #", "Whether this place in the pattern plays."),
+        ],
+    },
+    About {
         name: "stack",
         text: "Joins sources of notes into one. Each source, the keys from MIDI notes or a sequencer, has a block of inputs: connect its pitch, gate, and velocity there. Every note that begins in any block takes the stack's lowest free channel and keeps it until it ends, its pitch moved by its block's semitones, so what follows the stack is copied for each of its channels and a note's voices play them all. Three blocks of the keys at 0, 4, and 7 semitones play every key you hold as a major chord; a sequencer's block beside the keys' plays both together.",
         inputs: &[

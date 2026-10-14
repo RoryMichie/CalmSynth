@@ -490,3 +490,97 @@ fn with_the_host_a_sequencer_s_steps_and_loop_fall_on_the_song_s_beats() {
     assert_eq!(gate[3 * BEAT / 2], 2.0);
     assert_eq!(gate[2 * BEAT], 2.0 + 3.0);
 }
+
+/// An arpeggiator of short notes, one channel, its pitch into the output, the keys pressed in
+/// the order given at the start; the key it plays at each of `steps` steps.
+fn arpeggiated(arp: calmsynth_engine::modules::Arpeggiator, keys: &[u8], steps: usize) -> Vec<f32> {
+    use calmsynth_engine::modules::Arpeggiator;
+    let mut patch = Document::new();
+    let module = patch.add(Arpeggiator { channels: 1, ..arp });
+    patch.set_rest(module.port(Arpeggiator::NOTE_LENGTH), 0.05).unwrap();
+    let output = patch.output();
+    patch.connect(module.port(Arpeggiator::PITCH), output.port(0)).unwrap();
+    let played: Vec<Event> = keys.iter().map(|&key| pressed(0, key)).collect();
+    let heard = the_same_everywhere(&patch, &played, steps * STEP);
+    (0..steps).map(|k| heard[k * STEP + 10] + 69.0).collect()
+}
+
+#[test]
+fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
+    use calmsynth_engine::modules::{ArpMode, Arpeggiator};
+    // Pressed E, C, G: forward is the order pressed, at each octave in turn.
+    let keys = [64, 60, 67];
+    let mode = |mode| Arpeggiator { mode, octaves: 2, ..Arpeggiator::default() };
+    assert_eq!(arpeggiated(mode(ArpMode::Forward), &keys, 7), [64.0, 60.0, 67.0, 76.0, 72.0, 79.0, 64.0]);
+    assert_eq!(arpeggiated(mode(ArpMode::Back), &keys, 7), [79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 79.0]);
+    assert_eq!(
+        arpeggiated(mode(ArpMode::ForwardAndBack), &keys, 12),
+        [64.0, 60.0, 67.0, 76.0, 72.0, 79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 60.0]
+    );
+    assert_eq!(
+        arpeggiated(mode(ArpMode::BackAndForward), &keys, 8),
+        [79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 60.0, 67.0]
+    );
+    assert_eq!(
+        arpeggiated(mode(ArpMode::ForwardAndBackEndsTwice), &keys, 14),
+        [64.0, 60.0, 67.0, 76.0, 72.0, 79.0, 79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 64.0, 60.0]
+    );
+    assert_eq!(
+        arpeggiated(mode(ArpMode::BackAndForwardEndsTwice), &keys, 8),
+        [79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 64.0, 60.0]
+    );
+    // With a pattern, a step whose place is off plays nothing; the next goes on from the last.
+    let mut pattern = [true; 16];
+    pattern[1] = false;
+    let patterned = Arpeggiator { patterned: true, pattern, ..Arpeggiator::default() };
+    let heard = arpeggiated(patterned, &keys, 4);
+    assert_eq!([heard[0], heard[2], heard[3]], [64.0, 60.0, 67.0]);
+}
+
+#[test]
+fn a_group_plays_the_arpeggiator_s_notes_as_the_same_keys_played_and_a_note_returned_to_holds_on() {
+    use calmsynth_engine::modules::Arpeggiator;
+    use calmsynth_engine::polyphony::Polyphony;
+    let group = |note_length: f32| {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let output = patch.output();
+        patch.connect(saw.port(0), output.port(0)).unwrap();
+        patch.set_polyphony(Polyphony::Poly(8)).unwrap();
+        let plain = patch.clone();
+        let note = patch.group_note(None).unwrap();
+        let arp = patch.add(Arpeggiator::default());
+        patch.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), note_length).unwrap();
+        for (from, to) in [
+            (Arpeggiator::PITCH, NoteSignals::PITCH_IN),
+            (Arpeggiator::GATE, NoteSignals::GATE_IN),
+            (Arpeggiator::VELOCITY, NoteSignals::VELOCITY_IN),
+        ] {
+            patch.connect(arp.port(from), note.port(to)).unwrap();
+        }
+        (patch, plain)
+    };
+    // C and E held for four steps.
+    let held = [pressed(0, 60), pressed(0, 64), released(4 * STEP, 60), released(4 * STEP, 64)];
+    // Notes a step and a half long: C, E, C, E, each its own note, overlapping the next.
+    let (patch, plain) = group(0.1875);
+    let keys = [
+        pressed(0, 60),
+        pressed(STEP, 64),
+        released(STEP + STEP / 2, 60),
+        pressed(2 * STEP, 60),
+        released(2 * STEP + STEP / 2, 64),
+        pressed(3 * STEP, 64),
+        released(3 * STEP + STEP / 2, 60),
+        released(4 * STEP, 64),
+    ];
+    let heard = the_same_everywhere(&patch, &held, 5 * STEP);
+    assert!(heard.iter().any(|s| s.abs() > 0.1));
+    assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
+    // Notes longer than two steps: the C and the E, returned to while they sound, hold on, to
+    // the keys' release.
+    let (patch, plain) = group(0.3);
+    let keys = [pressed(0, 60), pressed(STEP, 64), released(4 * STEP, 60), released(4 * STEP, 64)];
+    let heard = the_same_everywhere(&patch, &held, 5 * STEP);
+    assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
+}
