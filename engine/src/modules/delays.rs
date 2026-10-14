@@ -181,6 +181,20 @@ impl Voice for DelayVoice {
     }
 }
 
+/// A number from -1 to 2 brought into 0 to 1 by adding or taking away a whole turn: exactly what
+/// `rem_euclid(1.0)` gives there, as x - 1 is exact for x from 1 to 2 and x + 1 for x from -1 to
+/// 0, without the remainder's division.
+#[inline]
+fn wrap_once(x: f64) -> f64 {
+    if x >= 1.0 {
+        x - 1.0
+    } else if x < 0.0 {
+        x + 1.0
+    } else {
+        x
+    }
+}
+
 // ── The echo ──
 
 /// Echoes: the sound, and again after the time, each repeat so many dB quieter than the one
@@ -1774,18 +1788,24 @@ impl Voice for PitchShifterVoice {
         let window = inputs.mono(PitchShifter::WINDOW);
         let mix = inputs.mono(PitchShifter::MIX);
         let heard = outputs.stereo(0);
+        let width_of = |window: f32| (window.clamp(5.0, PitchShifter::LONGEST_MS - 5.0) * 0.001 * self.rate) as f64;
+        let ratio_of = |shift: f32| f64::from(libm::exp2f(shift.clamp(-36.0, 36.0) / 12.0));
+        // A window and a shift that stand still through the span are worked out once.
+        let steady_width = crate::module::steady(window).map(width_of);
         for (channel, heard) in heard.into_iter().enumerate() {
             let line = &mut self.lines[channel];
             let place = &mut self.places[channel];
+            let steady_ratio = crate::module::steady(shift[channel]).map(ratio_of);
             for (at, out) in heard.iter_mut().enumerate() {
                 let x = sound[channel][at];
                 line.push(x);
-                let width = (window[at].clamp(5.0, PitchShifter::LONGEST_MS - 5.0) * 0.001
-                    * self.rate) as f64;
+                let width = steady_width.unwrap_or_else(|| width_of(window[at]));
                 // Reading at the ratio, the delay grows by 1 - ratio a sample.
-                let ratio = f64::from(libm::exp2f(shift[channel][at].clamp(-36.0, 36.0) / 12.0));
-                *place = (*place + (1.0 - ratio) / width).rem_euclid(1.0);
-                let other = (*place + 0.5).rem_euclid(1.0);
+                let ratio = steady_ratio.unwrap_or_else(|| ratio_of(shift[channel][at]));
+                // Brought back into 0 to 1 by a whole turn, which is exact for a place within a
+                // turn of it, as each step is far less than one: what rem_euclid gives.
+                *place = wrap_once(*place + (1.0 - ratio) / width);
+                let other = wrap_once(*place + 0.5);
                 let tap = |p: f64| line.read((1.0 + p * width) as f32);
                 let fade = |p: f64| {
                     let s = (std::f64::consts::PI * p).sin();

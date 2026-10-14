@@ -110,6 +110,8 @@ Where the whole flow's time goes, 16 notes held, each kind's share with the taki
 
 * **The envelope worked out every sample while it held its sustain.** It now fills the span once it holds (docs/modules/modulators/envelope.md, section 3.7): the pad 67 to 64, the whole flow 67 to 63.
 
+* **The pitch shifter worked out 2 to the power of its shift every sample,** and wrapped its places by a remainder. Once a span where the shift stands still, and wrapped by a whole turn, the same bits (docs/modules/effects/pitch-shifter.md, section 3): the whole flow 63 to 58.
+
 What was left, on the pad at 91 before these: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 
 ## 10. Tried, measured, and taken out

@@ -32,7 +32,7 @@ wet    = tap(p) fade(p) + tap(q) fade(q)        fade(p) + fade(q) = sin^2 + cos^
 out    = x (1 - m) + wet m
 ```
 
-Each tap fades out as it wraps from one end of the window to the other, where the other is at its loudest. The cubic is not band-limited, so a large shift up aliases.
+Each tap fades out as it wraps from one end of the window to the other, where the other is at its loudest. The cubic is not band-limited, so a large shift up aliases. The ratio and the window's width are worked out once a span where the shift and the window stand still through it, and the places wrapped by adding or taking away a whole turn, exactly what the remainder gives for a place within a turn of the window: the same bits, 2 to the power of a twelfth worked out every sample having been most of what a shifter cost.
 
 ## 4. Tests
 
