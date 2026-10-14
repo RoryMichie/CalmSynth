@@ -511,6 +511,7 @@ fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
     // Pressed E, C, G: forward is the order pressed, at each octave in turn.
     let keys = [64, 60, 67];
     let mode = |mode| Arpeggiator { mode, octaves: 2, ..Arpeggiator::default() };
+    assert_eq!(Arpeggiator::default().mode, ArpMode::Forward);
     assert_eq!(arpeggiated(mode(ArpMode::Forward), &keys, 7), [64.0, 60.0, 67.0, 76.0, 72.0, 79.0, 64.0]);
     assert_eq!(arpeggiated(mode(ArpMode::Back), &keys, 7), [79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 79.0]);
     assert_eq!(
@@ -583,4 +584,52 @@ fn a_group_plays_the_arpeggiator_s_notes_as_the_same_keys_played_and_a_note_retu
     let keys = [pressed(0, 60), pressed(STEP, 64), released(4 * STEP, 60), released(4 * STEP, 64)];
     let heard = the_same_everywhere(&patch, &held, 5 * STEP);
     assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
+}
+
+#[test]
+fn off_or_with_a_pattern_of_no_step_the_arpeggiator_plays_the_keys_as_they_are_held() {
+    use calmsynth_engine::modules::{ArpMode, Arpeggiator};
+    use calmsynth_engine::polyphony::Polyphony;
+    let group = |arp: Arpeggiator| {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let output = patch.output();
+        patch.connect(saw.port(0), output.port(0)).unwrap();
+        patch.set_polyphony(Polyphony::Poly(8)).unwrap();
+        let plain = patch.clone();
+        let note = patch.group_note(None).unwrap();
+        let arp = patch.add(arp);
+        // Only the keys from middle C up.
+        patch.set_rest(arp.port(Arpeggiator::LOWEST_KEY), 60.0).unwrap();
+        for (from, to) in [
+            (Arpeggiator::PITCH, NoteSignals::PITCH_IN),
+            (Arpeggiator::GATE, NoteSignals::GATE_IN),
+            (Arpeggiator::VELOCITY, NoteSignals::VELOCITY_IN),
+        ] {
+            patch.connect(arp.port(from), note.port(to)).unwrap();
+        }
+        (patch, plain)
+    };
+    // A chord, a key below the range, a key let go and pressed again at once, and keys let go.
+    let played = [
+        pressed(0, 60),
+        pressed(0, 64),
+        pressed(100, 55),
+        pressed(2000, 67),
+        released(3000, 64),
+        pressed(3000, 64),
+        released(5000, 60),
+        released(7000, 64),
+        released(8000, 67),
+        released(8000, 55),
+    ];
+    let in_range: Vec<Event> = played.iter().copied().filter(|event| !matches!(event.played, Played::Pressed { key: 55, .. } | Played::Released { key: 55 })).collect();
+    for arp in [
+        Arpeggiator { mode: ArpMode::Off, ..Arpeggiator::default() },
+        Arpeggiator { patterned: true, pattern: [false; 16], ..Arpeggiator::default() },
+    ] {
+        let (patch, plain) = group(arp);
+        let heard = the_same_everywhere(&patch, &played, 9000);
+        assert_same_bits(&heard, &render(&plain, CONFIG, &[9000], &in_range).both());
+    }
 }

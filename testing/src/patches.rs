@@ -597,6 +597,7 @@ impl Edit {
             Self::AddArpeggiator { shape, cable } => {
                 use calmsynth_engine::modules::{ArpMode, Arpeggiator};
                 let modes = [
+                    ArpMode::Off,
                     ArpMode::Forward,
                     ArpMode::Back,
                     ArpMode::ForwardAndBack,
@@ -609,7 +610,7 @@ impl Edit {
                     *step = shape >> (k + 8) & 1 != 0;
                 }
                 let arp = document.add(Arpeggiator {
-                    mode: modes[(shape % 6) as usize],
+                    mode: modes[(shape % 7) as usize],
                     octaves: (shape >> 3 & 3) as u8 + 1,
                     channels: (shape >> 5 & 3) as usize + 1,
                     patterned: shape >> 7 & 1 != 0,
