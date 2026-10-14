@@ -401,6 +401,7 @@ static ABOUT: &[About] = &[
         ],
         settings: &[
             ("steps", "How many steps the loop has, 1 to 64. A step added is the last one again."),
+            ("timing", "When it plays. From the first key starts it from its beginning whenever a key goes down with none held. With the host lays it on the host's song from its start while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key."),
             ("root", "Where the steps' semitones count from: the key held most lately, so the pattern follows your hand, or a fixed key."),
             ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
             ("step # kind", "What the step does. A note begins a new note. A rest is silent. A glide holds the note before it on into this step at this step's pitch, as a tie; after a rest, it begins a note."),
@@ -420,6 +421,7 @@ static ABOUT: &[About] = &[
         settings: &[
             ("loop length", "How long the loop is, in beats of the host's tempo, from a quarter to 1024. A note that runs past the end carries on into the start of the next time round."),
             ("notes", "How many notes there are, 1 to 1024. A note added is the last one again, a beat later."),
+            ("timing", "When it plays. From the first key starts it from its beginning whenever a key goes down with none held. With the host lays it on the host's song from its start while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key."),
             ("root", "Where the notes' semitones count from: the key held most lately, so the pattern follows your hand, or a fixed key, as an imported clip has."),
             ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
             ("note # start", "Where the note starts in the loop, in beats from its start."),
@@ -448,6 +450,19 @@ static ABOUT: &[About] = &[
             ("notes at once", "How many notes it carries at once, 1 to 128: its channels. A note beginning when every channel is taken is not carried. A sequencer's channels are taken from the start, for good."),
             ("source # semitones", "How far the block's notes are moved, in semitones, -48 to 48."),
         ],
+    },
+    About {
+        name: "transport",
+        text: "Where the host's song is, as signals: its position, how far through the bar and the beat it is, whether it is playing, and its tempo. Use it to lock an LFO or a sequence to the song, or to change a sound as the song plays.",
+        inputs: &[],
+        outputs: &[
+            ("position", "The song's position in beats, counted from its start: crotchets, as hosts count them. It stands still while the song is stopped."),
+            ("bar phase", "How far through its bar the song is, from 0 at the bar's start to just below 1 at its end, by the host's time signature."),
+            ("beat phase", "How far through its beat the song is, from 0 to just below 1."),
+            ("playing", "1 while the song plays, and 0 while it is stopped."),
+            ("tempo", "The host's tempo, in beats a minute."),
+        ],
+        settings: &[],
     },
     About {
         name: "MIDI notes",

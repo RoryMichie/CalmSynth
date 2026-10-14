@@ -114,6 +114,24 @@ fn tempo_of(transport: &TransportEvent) -> Option<f32> {
         .then_some(transport.tempo as f32)
 }
 
+/// Where the host's song is, where it says so in beats: its beat, the beat its bar began on, how
+/// many beats a bar is by its time signature (four without one), and whether it plays.
+fn position_of(transport: &TransportEvent) -> Option<Played> {
+    transport.flags.contains(TransportFlags::HAS_BEATS_TIMELINE).then(|| {
+        let bar_length = if transport.flags.contains(TransportFlags::HAS_TIME_SIGNATURE) && transport.time_signature_denominator > 0 {
+            f64::from(transport.time_signature_numerator) * 4.0 / f64::from(transport.time_signature_denominator)
+        } else {
+            4.0
+        };
+        Played::Position {
+            beats: transport.song_pos_beats.to_float(),
+            bar_start: transport.bar_start.to_float(),
+            bar_length,
+            playing: transport.flags.contains(TransportFlags::IS_PLAYING),
+        }
+    })
+}
+
 /// A host's velocity, from 0 to 1, with what the instance adds to every one, from -127 to 127
 /// as MIDI counts velocity, kept within 0 and 1: a note pressed stays pressed, at 0 if the add
 /// takes it there, so that the whole range is reachable from any key.
@@ -624,6 +642,11 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     played: Played::Tempo { bpm: tempo },
                 });
             }
+        }
+        // Where the host's song is at the block's start, every block: the engine takes it only
+        // where it is not where the song had got to (Transport::told).
+        if let Some(position) = process.transport.and_then(position_of) {
+            self.played.push(Event { at: 0, played: position });
         }
         // What the instance adds to the velocity of every note the host plays, for the block.
         let velocity_add = self.instance.link.velocity_add.load(Ordering::Relaxed);

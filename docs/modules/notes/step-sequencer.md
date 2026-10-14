@@ -9,7 +9,7 @@ A loop of steps that plays notes of its own while a key is held, by the host's t
 * Input: step length, in beats, 1/64 to 16, resting at 0.25, a sixteenth. Its unit "beats" follows the host's tempo always, heard as seconds at 60 over the tempo (`Pace::Beats`); the module offers no tempo sync of its own.
 * Input: gate length, the share of a step its note's gate is open, 0 to 1, resting at 0.5.
 * Outputs, each mono and sound: pitch, in semitones from the A at 440 Hz; gate, the note's number while it sounds and 0 between, declared as giving note numbers (`Output::numbers`); velocity, the held key's times the step's.
-* Settings: steps, 1 to 64, a step added being the last one again; root, held key or fixed; root key, 0 to 127, 60 to begin with, unused with the held key.
+* Settings: steps, 1 to 64, a step added being the last one again; timing, from the first key or with the host (docs/modules/notes/transport.md, section 4); root, held key or fixed; root key, 0 to 127, 60 to begin with, unused with the held key.
 * Each step is a category, "step 3", holding step 3 kind (note, rest, glide), step 3 semitones (-48 to 48, whole), and step 3 velocity (0 to 1); a rest's semitones and velocity are unused. A step is split in two and taken out as an MSEG's point is (`ModuleSpec::reshaped`): split, the same step again after it.
 * A new one has four notes: 0, 3, 7, and 12 semitones.
 
@@ -30,5 +30,4 @@ testing/tests/sequencers.rs: each step a note numbered after the last, open for 
 
 ## 5. Open
 
-* Starting on the host's bar, which needs the host's song position (the transport, docs/ideas.md, section 2.5).
 * A step's semitones as inputs, so that they may be modulated.

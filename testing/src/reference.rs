@@ -560,7 +560,7 @@ pub fn render_one_sample_at_a_time(
                 played: if is_cabled {
                     played
                         .iter()
-                        .filter(|event| matches!(event.played, Played::Macro { .. } | Played::Rest { .. } | Played::Tempo { .. }))
+                        .filter(|event| matches!(event.played, Played::Macro { .. } | Played::Rest { .. } | Played::Tempo { .. } | Played::Position { .. }))
                         .copied()
                         .collect()
                 } else {
@@ -607,6 +607,7 @@ pub fn render_one_sample_at_a_time(
     let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
     let mut pace = 1.0f32;
+    let mut transport = calmsynth_engine::Transport::START;
     // The keys held, as MIDI notes gives them: a channel for each key, played as played, before
     // any group's release hold or the pedal; their notes numbered over every key from 1.
     // Every other source's channels all sound, each hearing the latest key's note as its root.
@@ -1029,6 +1030,7 @@ pub fn render_one_sample_at_a_time(
                         | Played::Rest { .. }
                         | Played::Pedal { .. }
                         | Played::Tempo { .. }
+                        | Played::Position { .. }
                         | Played::Controller { .. }
                         | Played::Bend { .. }
                         | Played::Aftertouch { .. }
@@ -1238,11 +1240,16 @@ pub fn render_one_sample_at_a_time(
                     Played::Tempo { bpm } if group == 0 => {
                         if let Some(now) = pace_of(bpm) {
                             pace = now;
+                            transport.retime(time as u64, now, config.sample_rate);
                         }
+                    }
+                    Played::Position { beats, bar_start, bar_length, playing } if group == 0 => {
+                        transport.told(time as u64, beats, bar_start, bar_length, playing, config.sample_rate);
                     }
                     Played::Macro { .. }
                     | Played::Rest { .. }
                     | Played::Tempo { .. }
+                    | Played::Position { .. }
                     | Played::Controller { .. }
                     | Played::Bend { .. }
                     | Played::Aftertouch { .. }
@@ -1423,7 +1430,9 @@ pub fn render_one_sample_at_a_time(
             }
             for &voice in advancing.iter().filter(|_| !still[module]) {
                 modules[module].process(
-                    &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes).with_pace(pace),
+                    &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes)
+                        .with_pace(pace)
+                        .with_transport(transport, time as u64),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),
@@ -1629,7 +1638,7 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
                 }
                 heard.push(*event);
             }
-            Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } | Played::Tempo { .. } => {
+            Played::Macro { .. } | Played::Rest { .. } | Played::Pedal { .. } | Played::Tempo { .. } | Played::Position { .. } => {
                 heard.push(*event)
             }
             // The wheels and pressures do not change the graph's consequences, and are held by

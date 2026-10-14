@@ -415,3 +415,78 @@ fn past_the_most_sources_and_groups_a_source_plays_as_a_global_module_and_a_flow
     let heard = the_same_everywhere(&patch, &[pressed(0, 60)], 4000);
     assert!(heard.iter().any(|s| s.abs() > 0.1));
 }
+
+fn position(at: usize, beats: f64, playing: bool) -> Event {
+    Event {
+        at,
+        played: Played::Position { beats, bar_start: 8.0, bar_length: 3.0, playing },
+    }
+}
+
+/// The transport's output `port` into the output.
+fn transport_heard(port: usize, played: &[Event], length: usize) -> Vec<f32> {
+    use calmsynth_engine::modules::TransportSignals;
+    let mut patch = Document::new();
+    let transport = patch.add(TransportSignals);
+    let output = patch.output();
+    patch.connect(transport.port(port), output.port(0)).unwrap();
+    the_same_everywhere(&patch, played, length)[..length].to_vec()
+}
+
+#[test]
+fn the_transport_follows_the_host_s_song_from_where_it_last_said_and_at_its_tempo() {
+    use calmsynth_engine::modules::TransportSignals;
+    // Stopped at beat 9 of a bar of three from beat 8; playing from sample 100; at 60 a minute
+    // from sample 24_100, a beat in 48_000 samples; told again where it already is, which
+    // changes nothing; then moved back to beat 0.
+    let played = [
+        position(0, 9.0, false),
+        position(100, 9.0, true),
+        Event { at: 24_100, played: Played::Tempo { bpm: 60.0 } },
+        position(30_100, 9.0 + 1.0 + 6000.0 / 48_000.0, true),
+        position(40_000, 0.0, true),
+    ];
+    let position_heard = transport_heard(TransportSignals::POSITION, &played, 41_000);
+    assert_eq!(position_heard[50], 9.0);
+    assert_eq!(position_heard[100], 9.0);
+    assert_eq!(position_heard[100 + 12_000], 9.5);
+    assert_eq!(position_heard[24_100], 10.0);
+    assert_eq!(position_heard[24_100 + 12_000], 10.25);
+    assert_eq!(position_heard[40_000], 0.0);
+    let bar = transport_heard(TransportSignals::BAR_PHASE, &played, 41_000);
+    assert_eq!(bar[100], 1.0 / 3.0);
+    let playing = transport_heard(TransportSignals::PLAYING, &played, 41_000);
+    assert_eq!((playing[50], playing[150]), (0.0, 1.0));
+    let tempo = transport_heard(TransportSignals::TEMPO, &played, 41_000);
+    assert_eq!((tempo[100], tempo[30_000]), (120.0, 60.0));
+}
+
+#[test]
+fn with_the_host_a_sequencer_s_steps_and_loop_fall_on_the_song_s_beats() {
+    // The song playing from beat 0; the key pressed a step and a half in: the step sequencer
+    // joins at its second step, its gate already past its half, and goes on with the song.
+    let played = [position(0, 0.0, true), pressed(STEP + STEP / 2, 60)];
+    let mut patch = Document::new();
+    let sequencer = patch.add(StepSequencer { with_host: true, ..StepSequencer::default() });
+    let output = patch.output();
+    patch.connect(sequencer.port(StepSequencer::GATE), output.port(0)).unwrap();
+    let gate = the_same_everywhere(&patch, &played, 4 * STEP)[..4 * STEP].to_vec();
+    assert_eq!(gate[STEP + STEP / 2], 0.0);
+    assert_eq!(gate[2 * STEP], 2.0);
+    assert_eq!(gate[3 * STEP], 3.0);
+    let mut patch = Document::new();
+    let sequencer = patch.add(StepSequencer { with_host: true, ..StepSequencer::default() });
+    let output = patch.output();
+    patch.connect(sequencer.port(StepSequencer::PITCH), output.port(0)).unwrap();
+    let pitch = render(&patch, CONFIG, &[4 * STEP], &played).left;
+    assert_eq!(pitch[2 * STEP + 10], 60.0 - 69.0 + 7.0);
+    // The polyphonic sequencer, joined a beat and a half in, plays the second note's last half.
+    let mut patch = Document::new();
+    let sequencer = patch.add(PolySequencer { with_host: true, ..PolySequencer::default() });
+    let output = patch.output();
+    patch.connect(sequencer.port(PolySequencer::GATE), output.port(0)).unwrap();
+    let played = [position(0, 0.0, true), pressed(3 * BEAT / 2, 60)];
+    let gate = the_same_everywhere(&patch, &played, 3 * BEAT)[..3 * BEAT].to_vec();
+    assert_eq!(gate[3 * BEAT / 2], 2.0);
+    assert_eq!(gate[2 * BEAT], 2.0 + 3.0);
+}

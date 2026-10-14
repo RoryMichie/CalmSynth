@@ -32,7 +32,7 @@ pub use document::{
 pub use engine::{Engine, Event, MOST_READINGS, Played, Reading, TapHeard, TapVoice, UNSOUND, pace_of, random_of, random_place, SECOND_RANDOM};
 pub use module::{
     rest_glide_samples,
-    Buffer, CHUNK, Combines, Each, EngineConfig, Half, HalfPorts, Input, Inputs, Layout, MACROS, lasting, lasting_options, MIDI_CONTROLS, MOST_GROUPS, MOST_NOTE_SOURCES, MOST_RUNNING_VOICES, MOST_VOICE_GROUPS, MOST_VOICES, Map, SPARE_VOICES, half_ports, midi_place,
+    Buffer, CHUNK, Combines, Each, EngineConfig, Half, HalfPorts, Input, Inputs, Layout, MACROS, lasting, lasting_options, MIDI_CONTROLS, MOST_GROUPS, MOST_NOTE_SOURCES, Transport, MOST_RUNNING_VOICES, MOST_VOICE_GROUPS, MOST_VOICES, Map, SPARE_VOICES, half_ports, midi_place,
     Module, ModuleSpec, Note, NoteSeed, Numbering, Output, Outputs, Pace, RandomRange, REST_GLIDE_SECONDS, Report, Rest, SYNC_TEMPO, Signal, Voice, VoiceInputs, VoiceOutputs,
     Voices, Voicing,
 };

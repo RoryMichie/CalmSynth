@@ -89,6 +89,7 @@ pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
 pub use sequencer::{PolySequencer, Root, SequencedNote, Step, StepKind, StepSequencer};
 pub use stack::Stack;
+pub use transport::TransportSignals;
 pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
@@ -107,6 +108,7 @@ mod logic;
 mod mseg;
 pub mod sequencer;
 pub mod stack;
+mod transport;
 mod noise;
 mod probe;
 mod splitter;

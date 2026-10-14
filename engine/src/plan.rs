@@ -651,6 +651,9 @@ pub(crate) struct Playing<'a> {
     pub(crate) midi: &'a [f32; MIDI_CONTROLS],
     /// The host's tempo over [`SYNC_TEMPO`](crate::module::SYNC_TEMPO), which synced inputs follow.
     pub(crate) pace: f32,
+    /// Where the host's song is, and the sample of the stream the span begins at.
+    pub(crate) transport: crate::module::Transport,
+    pub(crate) now: u64,
 }
 
 /// What one group's voices are playing.
@@ -1437,6 +1440,8 @@ struct Given<'a> {
     macros: &'a [f32; MACROS],
     midi: &'a [f32; MIDI_CONTROLS],
     pace: f32,
+    transport: crate::module::Transport,
+    now: u64,
 }
 
 impl<'a> Given<'a> {
@@ -1445,6 +1450,8 @@ impl<'a> Given<'a> {
             macros: playing.macros,
             midi: playing.midi,
             pace: playing.pace,
+            transport: playing.transport,
+            now: playing.now,
         }
     }
 }
@@ -1558,7 +1565,10 @@ fn step_voices(
         }
     } else {
         installed(&mut modules[slot]).process(
-            &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi).with_pace(given.pace),
+            &Voices::new(sounding, &notes[..], given.macros)
+                .with_midi(given.midi)
+                .with_pace(given.pace)
+                .with_transport(given.transport, given.now + from as u64),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1687,7 +1697,8 @@ fn step_global(
                 playing.groups[place.group].notes,
             )
             .with_midi(playing.midi)
-            .with_pace(playing.pace),
+            .with_pace(playing.pace)
+            .with_transport(playing.transport, playing.now + from as u64),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),

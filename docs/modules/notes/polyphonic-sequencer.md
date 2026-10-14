@@ -8,7 +8,7 @@ Notes placed in a loop of beats, each with its own start, length, pitch, and vel
 
 * No inputs.
 * Outputs, each mono and sound: pitch, in semitones from the A at 440 Hz; gate, the note's number while it sounds and 0 between, declared as giving note numbers; velocity, the held key's times the note's.
-* Settings: loop length, in beats, 0.25 to 1024, 4 to begin with; notes, 1 to 1024, a note added being the last one again a beat later round the loop; root, held key or fixed; root key, 0 to 127, 60 to begin with, unused with the held key.
+* Settings: loop length, in beats, 0.25 to 1024, 4 to begin with; notes, 1 to 1024, a note added being the last one again a beat later round the loop; timing, from the first key or with the host (docs/modules/notes/transport.md, section 4); root, held key or fixed; root key, 0 to 127, 60 to begin with, unused with the held key.
 * Each note is a category, "note 3", holding note 3 start (beats from the loop's start), note 3 length (beats, from a sixty-fourth to the loop), note 3 semitones (-127 to 127, whole), and note 3 velocity (0 to 1). A note is split in two and taken out as an MSEG's point is: split, two halves, the second starting where the first ends.
 * A new one has four notes a beat apart, 0, 4, 7, and 12 semitones, each a beat and a half long but the last, a beat: two channels.
 
@@ -30,4 +30,3 @@ testing/tests/sequencers.rs: each note on the lowest channel free for the whole 
 
 * The notes' list is long to walk in the tree for a clip of many notes; a view of them by bars, or reading one bar at a time, would help.
 * Quantizing, transposing, and stretching the notes as a whole, and saving them back to a MIDI file.
-* Starting on the host's bar (the transport, docs/ideas.md, section 2.5).

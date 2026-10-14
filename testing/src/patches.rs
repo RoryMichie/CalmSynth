@@ -102,6 +102,8 @@ pub enum Edit {
         decay: f32,
     },
     AddNote,
+    /// The host's song, as signals.
+    AddTransport,
     /// A flow with voices of its own (docs/ideas.md, section 2.6), and its note: mono gliding,
     /// mono retriggering, or poly with so many voices, and a few spares.
     AddGroup {
@@ -459,6 +461,9 @@ impl Edit {
             Self::AddNote => {
                 document.add(NoteSignals::default());
             }
+            Self::AddTransport => {
+                document.add(calmsynth_engine::modules::TransportSignals);
+            }
             Self::AddGroup { polyphony, spares } => {
                 let flow = document.add(calmsynth_engine::modules::Flow { own_voices: true, ..Default::default() });
                 let mut voices = calmsynth_engine::polyphony::VoiceSettings::default();
@@ -510,7 +515,9 @@ impl Edit {
                         ..Step::note(k as i32 * 5 - 7)
                     })
                     .collect();
-                let sequencer = document.add(StepSequencer { steps: steps.into(), ..StepSequencer::default() });
+                // Keeping time with the host by the top bit.
+                let with_host = kinds & (1 << 31) != 0;
+                let sequencer = document.add(StepSequencer { steps: steps.into(), with_host, ..StepSequencer::default() });
                 let _ = document.set_rest(sequencer.port(StepSequencer::STEP_LENGTH), 1.0 / 64.0);
                 let _ = document.set_rest(sequencer.port(StepSequencer::GATE_LENGTH), gate);
                 if let Some(group) = cable {
@@ -534,7 +541,9 @@ impl Edit {
                         SequencedNote::new(f64::from(start % 16) / 64.0, f64::from(length % 16 + 1) / 64.0, i32::from(semitones))
                     })
                     .collect();
-                let sequencer = document.add(PolySequencer { notes: notes.into(), loop_length: 0.25, ..PolySequencer::default() });
+                // Keeping time with the host where the first note's start has its top bit.
+                let with_host = notes.first().is_some_and(|note| note.start >= 0.125);
+                let sequencer = document.add(PolySequencer { notes: notes.into(), loop_length: 0.25, with_host, ..PolySequencer::default() });
                 if let Some(group) = cable {
                     let groups = document.groups();
                     if let Some(note) = document.group_note(groups[group % groups.len()]) {
@@ -1040,6 +1049,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             |(unison, strike, pickup, decay)| Edit::AddString { unison, strike, pickup, decay }
         ),
         1 => Just(Edit::AddNote),
+        1 => Just(Edit::AddTransport),
         1 => (0usize..6, 1usize..4).prop_map(|(polyphony, spares)| Edit::AddGroup { polyphony, spares }),
         2 => any::<(usize, usize)>().prop_map(|(module, group)| Edit::IntoGroup { module, group }),
         1 => (any::<usize>(), 0u8..8, 0u8..16).prop_map(|(group, parts, through)| Edit::CableGroup { group, parts, through }),
@@ -1168,6 +1178,10 @@ pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
             input: ModuleId::from_number(module).port(port),
             value,
         }),
+        1 => (0.0f64..16.0, 0.0f64..4.0, 1.0f64..7.0, any::<bool>()).prop_map(|(beats, bar_start, bar_length, playing)| {
+            Played::Position { beats, bar_start, bar_length, playing }
+        }),
+        1 => (60.0f32..200.0).prop_map(|bpm| Played::Tempo { bpm }),
     ];
     prop::collection::vec((0..samples, played), 0..24).prop_map(|mut events| {
         events.sort_by_key(|&(at, _)| at);

@@ -388,7 +388,13 @@ fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result
         return Err("only a polyphonic sequencer takes a MIDI clip".into());
     }
     let bytes = std::fs::read(path).map_err(|error| format!("could not read {path}: {error}"))?;
-    let (made, said) = clip::sequencer_from_midi(&bytes)?;
+    let (mut made, said) = clip::sequencer_from_midi(&bytes)?;
+    // Its timing is kept.
+    made.with_host = document.module(id).is_some_and(|spec| {
+        spec.settings()
+            .iter()
+            .any(|setting| setting.name == "timing" && matches!(setting.value, calmsynth_engine::settings::SettingValue::Choice { chosen: 1, .. }))
+    });
     document.replace(id, std::sync::Arc::new(made)).map_err(|error| error.to_string())?;
     Ok(said)
 }

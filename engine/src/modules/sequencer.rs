@@ -4,10 +4,7 @@
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{
-    Combines, Each, EngineConfig, Input, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing, lasting,
-};
+use crate::module::{Combines, EngineConfig, Input, ModuleSpec, Note, Numbering, Output, Voicing, lasting};
 use crate::settings::{Reshape, Setting, SettingChange, SettingValue};
 
 /// What a step does: begins a note, rests, or glides, the note before held on into it at the
@@ -30,6 +27,11 @@ pub enum Root {
 }
 
 const ROOTS: &[&str] = &["held key", "fixed"];
+
+/// When a sequencer plays: from the first key, begun again whenever a key goes down with none
+/// held; or with the host, its steps or its loop laid on the host's song from its start, so that
+/// they fall on the host's beats and bars, while the song plays.
+const TIMINGS: &[&str] = &["from the first key", "with the host"];
 
 /// One step: what it does, its pitch in semitones from the root, and its velocity, which the
 /// held key's multiplies.
@@ -64,6 +66,8 @@ pub const MOST_SEMITONES: i32 = 48;
 pub struct StepSequencer {
     pub steps: Arc<[Step]>,
     pub root: Root,
+    /// Whether it keeps time with the host's song.
+    pub with_host: bool,
 }
 
 impl Default for StepSequencer {
@@ -71,6 +75,7 @@ impl Default for StepSequencer {
         Self {
             steps: Arc::from(vec![Step::note(0), Step::note(3), Step::note(7), Step::note(12)]),
             root: Root::HeldKey,
+            with_host: false,
         }
     }
 }
@@ -120,6 +125,14 @@ impl ModuleSpec for StepSequencer {
                     value: self.steps.len() as i64,
                     least: FEWEST_STEPS as i64,
                     most: MOST_STEPS as i64,
+                },
+            },
+            Setting {
+                category: "",
+                name: "timing",
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.with_host),
+                    options: TIMINGS,
                 },
             },
             Setting {
@@ -193,6 +206,7 @@ impl ModuleSpec for StepSequencer {
         let mut changed = self.clone();
         let mut steps = self.steps.to_vec();
         match name {
+            "timing" => changed.with_host = change.choice(TIMINGS)? == 1,
             "steps" => {
                 let count = change.whole(FEWEST_STEPS as i64, MOST_STEPS as i64)? as usize;
                 // A step that is new is the last one again.
@@ -285,16 +299,21 @@ impl ModuleSpec for StepSequencer {
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         // The steps are shared, not copied.
-        Each::<StepVoice>::memory(voices)
+        size_of::<StepModule>() + voices * size_of::<StepVoice>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || StepVoice {
-            steps: Arc::clone(&self.steps),
-            root: self.root,
-            sample_rate: config.sample_rate,
-            playing: Playing::new(),
-        })
+        let voices = (0..numbering.count)
+            .map(|_| StepVoice {
+                steps: Arc::clone(&self.steps),
+                root: self.root,
+                with_host: self.with_host,
+                sample_rate: config.sample_rate,
+                playing: Playing::new(),
+                whole: 0,
+            })
+            .collect();
+        Box::new(StepModule { voices })
     }
 }
 
@@ -334,11 +353,41 @@ impl Playing {
     }
 }
 
+/// A step sequencer's channels, each told where the host's song is.
+struct StepModule {
+    voices: Vec<StepVoice>,
+}
+
+impl Module for StepModule {
+    fn process(&mut self, voices: &crate::module::Voices<'_>, inputs: crate::module::Inputs<'_>, mut outputs: crate::module::Outputs<'_>) {
+        let (transport, now) = voices.transport();
+        let (transport, pace) = (*transport, voices.pace());
+        for &voice in voices.sounding() {
+            let (lengths, gates) = (inputs.mono(StepSequencer::STEP_LENGTH, voice), inputs.mono(StepSequencer::GATE_LENGTH, voice));
+            let span = lengths.len();
+            let (mut pitch, mut gate, mut velocity) = ([0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK]);
+            let channel = &mut self.voices[voice];
+            for at in 0..span {
+                let host = channel.with_host && transport.playing;
+                let beats = host.then(|| (transport.beats_at(now + at as u64, channel.sample_rate), pace));
+                let (p, g, v) = channel.sample(voices.note(voice), lengths[at], gates[at], beats);
+                (pitch[at], gate[at], velocity[at]) = (p, g, v);
+            }
+            outputs.mono(StepSequencer::PITCH, voice).copy_from_slice(&pitch[..span]);
+            outputs.mono(StepSequencer::GATE, voice).copy_from_slice(&gate[..span]);
+            outputs.mono(StepSequencer::VELOCITY, voice).copy_from_slice(&velocity[..span]);
+        }
+    }
+}
+
 struct StepVoice {
     steps: Arc<[Step]>,
     root: Root,
+    with_host: bool,
     sample_rate: f64,
     playing: Playing,
+    /// With the host, the step counted from the song's start that it plays.
+    whole: i64,
 }
 
 impl StepVoice {
@@ -373,45 +422,53 @@ impl StepVoice {
     }
 }
 
-impl Voice for StepVoice {
-    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (lengths, gates) = (inputs.mono(StepSequencer::STEP_LENGTH), inputs.mono(StepSequencer::GATE_LENGTH));
-        let span = lengths.len();
-        let (mut pitch, mut gate, mut velocity) = ([0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK]);
+impl StepVoice {
+    /// One sample: its pitch, gate, and velocity, with the step length heard there, in seconds,
+    /// and the gate length; and, keeping time with the host's playing song, the beat it is at
+    /// and the pace.
+    fn sample(&mut self, note: &Note, length: f32, share: f32, host: Option<(f64, f32)>) -> (f32, f32, f32) {
         let count = self.steps.len();
-        for at in 0..span {
-            if !note.gate {
-                self.playing.running = false;
+        // The step length is heard in seconds, the host's tempo having made it so.
+        let length = (f64::from(length).max(1e-4) * self.sample_rate).max(1.0);
+        let share = f64::from(share).clamp(0.0, 1.0);
+        if !note.gate {
+            self.playing.running = false;
+            self.playing.open = false;
+        } else if let Some((beats, pace)) = host {
+            // Laid on the song from its start: the step is the song's beats over the step's.
+            let step_beats = length / self.sample_rate * 2.0 * f64::from(pace);
+            let steps = beats / step_beats;
+            let whole = libm::floor(steps) as i64;
+            if !self.playing.running || whole != self.whole {
+                self.playing.running = true;
+                self.whole = whole;
+                self.begin(whole.rem_euclid(count as i64) as usize, note);
+            }
+            let tied = self.steps[(self.playing.step + 1) % count].kind == StepKind::Glide;
+            if self.playing.open && !tied && steps - libm::floor(steps) >= share {
                 self.playing.open = false;
-            } else if !self.playing.running {
+            }
+        } else {
+            if !self.playing.running {
                 // Begun from its first step when a key goes down with none held.
                 self.playing.running = true;
                 self.playing.into = 0.0;
                 self.begin(0, note);
             }
-            if self.playing.running {
-                // The step length is heard in seconds, the host's tempo having made it so.
-                let length = (f64::from(lengths[at]).max(1e-4) * self.sample_rate).max(1.0);
-                while self.playing.into >= length {
-                    self.playing.into -= length;
-                    let next = (self.playing.step + 1) % count;
-                    self.begin(next, note);
-                }
-                // Past its gate length the gate closes, unless the next step glides on from it.
-                let tied = self.steps[(self.playing.step + 1) % count].kind == StepKind::Glide;
-                let share = f64::from(gates[at]).clamp(0.0, 1.0);
-                if self.playing.open && !tied && self.playing.into >= share * length {
-                    self.playing.open = false;
-                }
-                self.playing.into += 1.0;
+            while self.playing.into >= length {
+                self.playing.into -= length;
+                let next = (self.playing.step + 1) % count;
+                self.begin(next, note);
             }
-            pitch[at] = self.playing.pitch;
-            gate[at] = if self.playing.open { self.playing.number as f32 } else { 0.0 };
-            velocity[at] = self.playing.velocity;
+            // Past its gate length the gate closes, unless the next step glides on from it.
+            let tied = self.steps[(self.playing.step + 1) % count].kind == StepKind::Glide;
+            if self.playing.open && !tied && self.playing.into >= share * length {
+                self.playing.open = false;
+            }
+            self.playing.into += 1.0;
         }
-        outputs.mono(StepSequencer::PITCH).copy_from_slice(&pitch[..span]);
-        outputs.mono(StepSequencer::GATE).copy_from_slice(&gate[..span]);
-        outputs.mono(StepSequencer::VELOCITY).copy_from_slice(&velocity[..span]);
+        let gate = if self.playing.open { self.playing.number as f32 } else { 0.0 };
+        (self.playing.pitch, gate, self.playing.velocity)
     }
 }
 
@@ -459,6 +516,8 @@ pub struct PolySequencer {
     /// How long the loop is, in beats.
     pub loop_length: f64,
     pub root: Root,
+    /// Whether it keeps time with the host's song.
+    pub with_host: bool,
 }
 
 impl Default for PolySequencer {
@@ -472,6 +531,7 @@ impl Default for PolySequencer {
             ]),
             loop_length: 4.0,
             root: Root::HeldKey,
+            with_host: false,
         }
     }
 }
@@ -609,6 +669,14 @@ impl ModuleSpec for PolySequencer {
             },
             Setting {
                 category: "",
+                name: "timing",
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.with_host),
+                    options: TIMINGS,
+                },
+            },
+            Setting {
+                category: "",
                 name: "root",
                 value: SettingValue::Choice {
                     chosen: usize::from(self.root != Root::HeldKey),
@@ -666,6 +734,7 @@ impl ModuleSpec for PolySequencer {
                 }
                 changed.loop_length = length;
             }
+            "timing" => changed.with_host = change.choice(TIMINGS)? == 1,
             "notes" => {
                 let count = change.whole(1, MOST_NOTES as i64)? as usize;
                 // A note that is new is the last one again, a beat on, round the loop.
@@ -802,6 +871,7 @@ impl ModuleSpec for PolySequencer {
         Box::new(PolyModule {
             schedule,
             root: self.root,
+            with_host: self.with_host,
             sample_rate: config.sample_rate,
             channels,
         })
@@ -812,6 +882,7 @@ impl ModuleSpec for PolySequencer {
 struct PolyModule {
     schedule: Arc<Schedule>,
     root: Root,
+    with_host: bool,
     sample_rate: f64,
     channels: Vec<PolyChannel>,
 }
@@ -836,6 +907,8 @@ impl Module for PolyModule {
     fn process(&mut self, voices: &crate::module::Voices<'_>, _: crate::module::Inputs<'_>, mut outputs: crate::module::Outputs<'_>) {
         // Samples a beat: the sample rate times 60 over the tempo.
         let beat = self.sample_rate / (2.0 * f64::from(voices.pace()));
+        let (transport, now) = voices.transport();
+        let transport = *transport;
         let schedule = &*self.schedule;
         let length = schedule.loop_length;
         for &voice in voices.sounding() {
@@ -864,7 +937,12 @@ impl Module for PolyModule {
                         channel.samples = 0;
                         channel.beat = beat;
                     }
-                    let beats = channel.beats + channel.samples as f64 / beat;
+                    // With the host's playing song, its loop laid on the song from its start.
+                    let beats = if self.with_host && transport.playing {
+                        transport.beats_at(now + at as u64, self.sample_rate)
+                    } else {
+                        channel.beats + channel.samples as f64 / beat
+                    };
                     let round = libm::floor(beats / length);
                     let into = beats - round * length;
                     // The note sounding here, begun this time round or, running on past the

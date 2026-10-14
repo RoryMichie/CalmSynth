@@ -35,6 +35,10 @@ pub enum Played {
     /// ([`Pace`](crate::module::Pace)). Until it is told, the tempo is
     /// [`SYNC_TEMPO`](crate::module::SYNC_TEMPO); a tempo that is not above nothing is passed over.
     Tempo { bpm: f32 },
+    /// Where the host's song is at this sample: its beat, the beat its bar began on, how many
+    /// beats a bar is, and whether it plays ([`Transport::told`](crate::module::Transport::told)).
+    /// Until it is told, it is stopped at the start, four beats a bar.
+    Position { beats: f64, bar_start: f64, bar_length: f64, playing: bool },
     /// A MIDI controller moved: its channel, 1 to 16, its number, and its value, 0 to 127. A
     /// controller from 0 to 31 is the coarse part of a fine one, and 32 more its fine part, as
     /// MIDI has them.
@@ -161,6 +165,8 @@ struct Host {
     key_pressure: [f32; 128],
     /// The host's tempo over [`SYNC_TEMPO`], at which synced modules play.
     pace: f32,
+    /// Where the host's song is.
+    transport: crate::module::Transport,
     /// Where the notes' random values begin, as the patch's note says; and the number drawn from
     /// the clock for a patch that says by time, which whoever makes the engine gives.
     note_seed: crate::module::NoteSeed,
@@ -180,6 +186,7 @@ impl Host {
             aftertouch: 0.0,
             key_pressure: [0.0; 128],
             pace: 1.0,
+            transport: crate::module::Transport::START,
             note_seed: crate::module::NoteSeed::Fixed(0),
             time_seed: 0,
         }
@@ -214,7 +221,7 @@ impl Host {
 
     /// What was played that is the patch's and not a key's: a macro, a rest, the tempo, a
     /// controller, the wheels, or the pressures.
-    fn play(&mut self, running: &mut Handover, played: Played) {
+    fn play(&mut self, running: &mut Handover, played: Played, now: u64, sample_rate: f64) {
         match played {
             Played::Macro { index, value } => {
                 if let Some(macro_value) = self.macros.get_mut(index) {
@@ -227,7 +234,11 @@ impl Host {
             Played::Tempo { bpm } => {
                 if let Some(pace) = pace_of(bpm) {
                     self.pace = pace;
+                    self.transport.retime(now, pace, sample_rate);
                 }
+            }
+            Played::Position { beats, bar_start, bar_length, playing } => {
+                self.transport.told(now, beats, bar_start, bar_length, playing, sample_rate);
             }
             Played::Controller { channel, number, value } => self.controller(channel, number, value),
             Played::Bend { value } => {
@@ -1297,7 +1308,7 @@ impl Engine {
                     board.hear(&self.host, &self.keys);
                 }
                 let playing = playing_of(&self.boards, &self.keys, self.sources, groups);
-                running.run(span, &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false), parallel);
+                running.run(span, &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false, self.now), parallel);
             } else {
                 run_cabled(&mut self.boards[..groups], &self.keys, self.sources, &mut self.host, running, span, chunk_begins, self.now, parallel);
             }
@@ -1418,13 +1429,15 @@ impl Sources {
 
 /// What is played, as a plan is told it: the groups', and what is the patch's, the note global
 /// modules hear being the keys' where the patch's own group plays its cables' notes.
-fn with_host<'a>(groups: &'a [GroupPlaying<'a>], boards: &'a [VoiceBoard], keys: &'a Keys, host: &'a Host, keyed: bool) -> Playing<'a> {
+fn with_host<'a>(groups: &'a [GroupPlaying<'a>], boards: &'a [VoiceBoard], keys: &'a Keys, host: &'a Host, keyed: bool, now: u64) -> Playing<'a> {
     Playing {
         groups,
         global: if keyed { &keys.heard_global } else { &boards[0].heard_global },
         macros: &host.macros,
         midi: &host.midi,
         pace: host.pace,
+        transport: host.transport,
+        now,
     }
 }
 
@@ -1458,7 +1471,7 @@ fn run_cabled(
     }
     {
         let playing = playing_of(boards, keys, sources, groups);
-        running.run_before(span, &with_host(&playing[..groups], boards, keys, host, keyed), parallel);
+        running.run_before(span, &with_host(&playing[..groups], boards, keys, host, keyed, now), parallel);
     }
     let cabled_count = running.cabled().len();
     // What a channel's cable brings at a sample: a part connected, or its source's own note's.
@@ -1566,7 +1579,7 @@ fn run_cabled(
                 board.hear(host, keys);
             }
             let playing = playing_of(boards, keys, sources, groups);
-            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed), parallel);
+            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed, now), parallel);
         }
         if next == span {
             break;
@@ -1672,7 +1685,10 @@ fn hear(
                 }
             }
         }
-        played => host.play(running, played),
+        played => {
+            let sample_rate = boards.first().map_or(48_000.0, |board| board.sample_rate);
+            host.play(running, played, now, sample_rate)
+        }
     }
 }
 

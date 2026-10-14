@@ -10,11 +10,12 @@ What a player does reaches the engine as `Played` events, each at a sample of it
 * **Macro:** the host set one of 1024 macros (`MACROS`) to a value, clamped to 0 to 1. The engine keeps the latest value of each, four bytes apiece; a macro module reads one (docs/modules/modulators/macro.md).
 * **Rest:** where an input rests was set (docs/engine/state.md, section 4).
 * **Pedal:** the sustain pedal down or up (section 6.2).
+* **Position:** where the host's song is: its beat, its bar's start and length, and whether it plays (docs/modules/notes/transport.md, section 3).
 * **Controller:** a MIDI controller's channel, number, and 7-bit value. The engine keeps every controller of every channel and the latest of any channel (`MIDI_CONTROLS`, `midi_place`), a coarse part 0 to 31 and its fine part 32 more as one value, (coarse + fine / 128) / 127 held to 1, a coarse part setting its fine part to nothing. The MIDI controller module reads one (docs/modules/modulators/midi-controller.md); controller 1 on any channel is the note's mod wheel.
 * **Bend:** the pitch wheel, -1 to 1. Every voice's frequency, as the modules hear it, is bent by 2^(bend * range / 12), the range the note module's bend range (docs/modules/core/note.md); the engine keeps notes unbent and bends a copy of each sounding voice's and the global note before every span, so that a glide, a chord, and a mono patch need know nothing of it.
 * **Aftertouch:** channel pressure, 0 to 1; **KeyPressure:** one key's, 0 to 1, set to nothing when the key goes down.
 
-There is no other MIDI, and no host transport beyond the tempo.
+There is no other MIDI.
 
 A module is told of notes without connections. Each voice has a `Note`: its frequency in hertz, gliding or not; its key; its velocity; its gate, true while its key is held; and the pedal, which is the patch's and not the voice's. A module is told:
 

@@ -984,6 +984,71 @@ pub struct Voices<'a> {
     midi: &'a [f32; MIDI_CONTROLS],
     /// The host's tempo over [`SYNC_TEMPO`], 1 until [`Voices::with_pace`] gives it.
     pace: f32,
+    /// Where the host's song is, and the sample of the stream the span's first sample is.
+    transport: Transport,
+    now: u64,
+}
+
+/// Where the host's song is (docs/modules/notes/transport.md): the beat it was at at sample
+/// `at` of the stream, from which, while it plays, it goes on at the host's pace, so that the
+/// beat at any sample is worked out afresh and comes out the same whatever the host's blocks;
+/// the beat its current bar began on, and how many beats a bar is; and whether it plays. A
+/// beat is a crotchet, as hosts count them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Transport {
+    pub anchor: f64,
+    pub at: u64,
+    pub pace: f32,
+    pub bar_start: f64,
+    pub bar_length: f64,
+    pub playing: bool,
+}
+
+impl Transport {
+    /// Stopped at the song's start, four beats a bar, at 120 a minute.
+    pub const START: Self = Self {
+        anchor: 0.0,
+        at: 0,
+        pace: 1.0,
+        bar_start: 0.0,
+        bar_length: 4.0,
+        playing: false,
+    };
+
+    /// The beat at sample `sample` of the stream, at `sample_rate`.
+    pub fn beats_at(&self, sample: u64, sample_rate: f64) -> f64 {
+        if self.playing {
+            // Two beats a second at the pace of 1, 120 a minute.
+            self.anchor + sample.saturating_sub(self.at) as f64 * 2.0 * f64::from(self.pace) / sample_rate
+        } else {
+            self.anchor
+        }
+    }
+
+    /// The tempo changes at sample `now`: the song goes on from where it is at the new pace.
+    pub fn retime(&mut self, now: u64, pace: f32, sample_rate: f64) {
+        self.anchor = self.beats_at(now, sample_rate);
+        self.at = now;
+        self.pace = pace;
+    }
+
+    /// The host says where its song is at sample `now`. Where that is where the song had got to,
+    /// within a thousandth of a beat, and it plays as it did, the song goes on as it was, so that
+    /// a host telling it every block changes nothing; otherwise it is taken.
+    pub fn told(&mut self, now: u64, beats: f64, bar_start: f64, bar_length: f64, playing: bool, sample_rate: f64) {
+        if !beats.is_finite() || !bar_start.is_finite() {
+            return;
+        }
+        if playing != self.playing || (beats - self.beats_at(now, sample_rate)).abs() > 1e-3 {
+            self.anchor = beats;
+            self.at = now;
+        }
+        self.playing = playing;
+        self.bar_start = bar_start;
+        if bar_length.is_finite() && bar_length > 0.0 {
+            self.bar_length = bar_length;
+        }
+    }
 }
 
 /// No MIDI controller moved.
@@ -1003,6 +1068,17 @@ impl<'a> Voices<'a> {
     /// The host's tempo over [`SYNC_TEMPO`]: a sequencer's beats are so much shorter.
     pub fn pace(&self) -> f32 {
         self.pace
+    }
+
+    /// The same, the host's song where `transport` has it, the span's first sample being
+    /// sample `now` of the stream.
+    pub fn with_transport(self, transport: Transport, now: u64) -> Self {
+        Self { transport, now, ..self }
+    }
+
+    /// Where the host's song is, and the sample of the stream the span's first sample is.
+    pub fn transport(&self) -> (&Transport, u64) {
+        (&self.transport, self.now)
     }
 
     /// Controller `number` of `channel`, or of any channel for none, 0 to 1.
@@ -1026,6 +1102,8 @@ impl<'a> Voices<'a> {
             patch_notes: notes,
             midi: &NO_MIDI,
             pace: 1.0,
+            transport: Transport::START,
+            now: 0,
         }
     }
 
@@ -1046,6 +1124,8 @@ impl<'a> Voices<'a> {
             patch_notes,
             midi: &NO_MIDI,
             pace: 1.0,
+            transport: Transport::START,
+            now: 0,
         }
     }
 

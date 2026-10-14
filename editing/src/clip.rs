@@ -86,6 +86,7 @@ pub fn sequencer_from_midi(bytes: &[u8]) -> Result<(PolySequencer, String), Stri
         notes: Arc::from(sequenced),
         loop_length,
         root: Root::Fixed(CLIP_ROOT),
+        with_host: false,
     };
     let beats = if loop_length == 1.0 { "1 beat".to_string() } else { format!("{loop_length} beats") };
     let mut said = format!("{count} notes over {beats}, on {} channels.", sequencer.channels());
