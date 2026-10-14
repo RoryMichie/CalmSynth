@@ -4,6 +4,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
 use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
+use crate::modules::stack::{MOST_SOURCES, MOST_STACKED};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
@@ -277,6 +278,140 @@ struct Keys {
     root: [Note; MOST_LANES],
     root_count: usize,
     unfaded: [Option<u32>; MOST_LANES],
+    /// A board for each group that may be a stack's channels (docs/modules/notes/stack.md),
+    /// made with the engine.
+    stacks: Vec<StackBoard>,
+}
+
+/// A stack's channels as the engine gives them out (docs/modules/notes/stack.md): the group of
+/// the source each block carries; for each channel, whether it carries a note, of which block,
+/// and which of the source's channels; and the channels that do, rising, each with its source's
+/// note, its lane its block.
+struct StackBoard {
+    blocks: [Option<usize>; MOST_SOURCES],
+    count_blocks: usize,
+    channels: usize,
+    used: [bool; MOST_STACKED],
+    block_of: [u8; MOST_STACKED],
+    lane_of: [u16; MOST_STACKED],
+    sounding: [usize; MOST_STACKED],
+    count: usize,
+    notes: [Note; MOST_STACKED],
+    unfaded: [Option<u32>; MOST_STACKED],
+}
+
+impl StackBoard {
+    fn new() -> Self {
+        Self {
+            blocks: [None; MOST_SOURCES],
+            count_blocks: 0,
+            channels: 0,
+            used: [false; MOST_STACKED],
+            block_of: [0; MOST_STACKED],
+            lane_of: [0; MOST_STACKED],
+            sounding: [0; MOST_STACKED],
+            count: 0,
+            notes: [Note::NONE; MOST_STACKED],
+            unfaded: [None; MOST_STACKED],
+        }
+    }
+
+    /// Takes a plan's blocks and channels; where they differ from what it had, it starts
+    /// afresh, giving every channel of a source that plays always a channel of its own, block by
+    /// block, and every key held one for each block of the keys.
+    fn configure(&mut self, blocks: &[Option<usize>], channels: usize, sources: &Sources, keys: &[usize]) {
+        let count = blocks.len().min(MOST_SOURCES);
+        if self.blocks[..self.count_blocks] == blocks[..count] && self.count_blocks == count && self.channels == channels {
+            return;
+        }
+        *self = Self::new();
+        self.blocks[..count].copy_from_slice(&blocks[..count]);
+        self.count_blocks = count;
+        self.channels = channels.min(MOST_STACKED);
+        for k in 0..count {
+            match self.blocks[k] {
+                Some(group) if sources.channels[group] > 0 => {
+                    for lane in 0..sources.channels[group] {
+                        self.give(k, lane);
+                    }
+                }
+                Some(group) if Some(group) == sources.keys => {
+                    for &lane in keys {
+                        self.give(k, lane);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The lowest channel free, given to the source's channel `lane` of block `k`.
+    fn give(&mut self, k: usize, lane: usize) -> Option<usize> {
+        let channel = (0..self.channels).find(|&channel| !self.used[channel])?;
+        self.used[channel] = true;
+        self.block_of[channel] = k as u8;
+        self.lane_of[channel] = lane as u16;
+        Some(channel)
+    }
+
+    /// A key went down: a channel for it in each block of the keys that has none, said by
+    /// `told`.
+    fn press(&mut self, keys_group: usize, lane: usize, told: &mut dyn FnMut(usize, bool)) {
+        for k in 0..self.count_blocks {
+            if self.blocks[k] != Some(keys_group) {
+                continue;
+            }
+            let carried = (0..self.channels).any(|channel| self.used[channel] && usize::from(self.block_of[channel]) == k && usize::from(self.lane_of[channel]) == lane);
+            if !carried {
+                let first = !self.used[..self.channels].iter().any(|&used| used);
+                if let Some(channel) = self.give(k, lane) {
+                    told(channel, first);
+                }
+            }
+        }
+    }
+
+    /// A key came up: its channels let go, said by `told`.
+    fn release(&mut self, keys_group: usize, lane: usize, told: &mut dyn FnMut(usize)) {
+        for channel in 0..self.channels {
+            if self.used[channel]
+                && usize::from(self.lane_of[channel]) == lane
+                && self.blocks[usize::from(self.block_of[channel])] == Some(keys_group)
+            {
+                self.used[channel] = false;
+                told(channel);
+            }
+        }
+    }
+
+    /// The channels carrying notes, rising, each with its source's note as the modules hear it,
+    /// its lane its block.
+    fn hear(&mut self, sources: &Sources, keys_heard: &[Note], root: &Note) {
+        self.count = 0;
+        for channel in 0..self.channels {
+            if !self.used[channel] {
+                continue;
+            }
+            self.sounding[self.count] = channel;
+            self.count += 1;
+            let lane = usize::from(self.lane_of[channel]);
+            let source = self.blocks[usize::from(self.block_of[channel])];
+            let note = if source.is_some() && source == sources.keys { keys_heard[lane] } else { *root };
+            self.notes[channel] = Note { lane: self.block_of[channel], ..note };
+        }
+    }
+
+    fn playing(&self) -> GroupPlaying<'_> {
+        GroupPlaying {
+            sounding: &self.sounding[..self.count],
+            newest: &self.sounding[..self.count.min(1)],
+            notes: &self.notes,
+            fades: &self.unfaded,
+            fade_length: 1,
+            owns: &[],
+            stacked: &self.lane_of,
+        }
+    }
 }
 
 /// The most a note's number is before it goes back to 1: every whole number to it is a float
@@ -301,6 +436,7 @@ impl Keys {
             root: [Note::NONE; MOST_LANES],
             root_count: 0,
             unfaded: [None; MOST_LANES],
+            stacks: (0..MOST_GROUPS).map(|_| StackBoard::new()).collect(),
         }
     }
 
@@ -314,6 +450,7 @@ impl Keys {
             fades: &self.unfaded,
             fade_length: 1,
             owns: &[],
+            stacked: &[],
         }
     }
 
@@ -364,8 +501,8 @@ impl Keys {
         true
     }
 
-    /// The notes as the modules hear them, as a group's are heard.
-    fn hear(&mut self, host: &Host) {
+    /// The notes as the modules hear them, as a group's are heard; and every stack's channels.
+    fn hear(&mut self, host: &Host, sources: &Sources) {
         let bent = if host.bend == 0.0 {
             1.0
         } else {
@@ -386,6 +523,11 @@ impl Keys {
         }
         self.heard_global[0] = heard(&self.global[0]);
         self.root[..self.root_count].fill(self.heard_global[0]);
+        for (stack, board) in self.stacks.iter_mut().enumerate() {
+            if sources.stack[stack] {
+                board.hear(sources, &self.heard, &self.heard_global[0]);
+            }
+        }
     }
 
     fn playing(&self) -> GroupPlaying<'_> {
@@ -399,6 +541,7 @@ impl Keys {
             fades: &self.fades,
             fade_length: 1,
             owns: &[],
+            stacked: &[],
         }
     }
 }
@@ -618,6 +761,7 @@ impl VoiceBoard {
             fades: &self.fades,
             fade_length: self.fade_length,
             owns: &self.owns,
+            stacked: &[],
         }
     }
 
@@ -941,6 +1085,12 @@ impl Engine {
         self.groups = groups;
         self.sources = Sources::of(plan, groups);
         self.keys.root_count = self.sources.channels.iter().copied().max().unwrap_or(0);
+        let (held, count) = (self.keys.sounding, self.keys.count);
+        for (place, group) in plan.voice_groups().iter().enumerate().take(groups) {
+            if self.sources.stack[place] {
+                self.keys.stacks[place].configure(&group.blocks, group.running, &self.sources, &held[..count]);
+            }
+        }
         for (place, board) in self.boards.iter_mut().enumerate().take(groups) {
             let cabled = handover.cabled().iter().any(|cabled| cabled.group == place);
             if cabled != board.cabled {
@@ -1141,7 +1291,7 @@ impl Engine {
                 .min(block - done)
                 .min(to_event)
                 .min(to_held_back);
-            self.keys.hear(&self.host);
+            self.keys.hear(&self.host, &self.sources);
             if running.cabled().is_empty() {
                 for board in &mut self.boards[..groups] {
                     board.hear(&self.host, &self.keys);
@@ -1220,7 +1370,9 @@ impl Default for Pedal {
 /// groups.
 fn playing_of<'a>(boards: &'a [VoiceBoard], keys: &'a Keys, sources: Sources, groups: usize) -> [GroupPlaying<'a>; MOST_GROUPS] {
     std::array::from_fn(|group| {
-        if sources.channels[group] > 0 {
+        if sources.stack[group] {
+            keys.stacks[group].playing()
+        } else if sources.channels[group] > 0 {
             keys.root_playing(sources.channels[group])
         } else if Some(group) == sources.keys || group >= groups {
             keys.playing()
@@ -1236,12 +1388,15 @@ fn playing_of<'a>(boards: &'a [VoiceBoard], keys: &'a Keys, sources: Sources, gr
 struct Sources {
     keys: Option<usize>,
     channels: [usize; MOST_GROUPS],
+    /// The stacks, whose channels their boards give out.
+    stack: [bool; MOST_GROUPS],
 }
 
 impl Sources {
     const NONE: Self = Self {
         keys: None,
         channels: [0; MOST_GROUPS],
+        stack: [false; MOST_GROUPS],
     };
 
     fn of(plan: &crate::plan::Plan, groups: usize) -> Self {
@@ -1250,6 +1405,8 @@ impl Sources {
             if group.notes.is_some() {
                 if group.keys {
                     sources.keys = sources.keys.or(Some(place));
+                } else if !group.blocks.is_empty() {
+                    sources.stack[place] = true;
                 } else {
                     sources.channels[place] = group.running.min(MOST_LANES);
                 }
@@ -1311,7 +1468,13 @@ fn run_cabled(
     }
     // A channel of the keys is held while its key is; a channel of another source always is.
     let held = |_: &Handover, lanes: usize, lane: usize| -> bool {
-        if Some(lanes) == notes_group { sounding[lane] } else { lane < sources.channels[lanes] }
+        if Some(lanes) == notes_group {
+            sounding[lane]
+        } else if sources.stack[lanes] {
+            lane < MOST_STACKED && keys.stacks[lanes].used[lane]
+        } else {
+            lane < sources.channels[lanes]
+        }
     };
     let part = |running: &Handover, cabled: usize, which: usize, lane: usize, at: usize| -> f32 {
         let lanes = running.cabled()[cabled].lanes;
@@ -1321,7 +1484,13 @@ fn run_cabled(
         match running.cable(cabled, which, lane, at) {
             Some(value) => value,
             None => {
-                let note = if Some(lanes) == notes_group { &keys.notes[lane] } else { &keys.global[0] };
+                let note = if Some(lanes) == notes_group {
+                    &keys.notes[lane]
+                } else if sources.stack[lanes] {
+                    &keys.stacks[lanes].notes[lane]
+                } else {
+                    &keys.global[0]
+                };
                 match which {
                     0 => f32::from(note.key) - 69.0,
                     2 => note.velocity,
@@ -1465,6 +1634,12 @@ fn hear(
                     let first = keys.press(key, velocity, host);
                     if let Some(group) = notes_group {
                         running.note_on(group, usize::from(key & 0x7F), first, now, host.time_seed);
+                        // Each stack gives the key a channel in each block of the keys.
+                        for (stack, board) in keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack]) {
+                            board.press(group, usize::from(key & 0x7F), &mut |channel, first| {
+                                running.note_on(stack, channel, first, now, host.time_seed)
+                            });
+                        }
                     }
                     running.key_on(first, now, host.time_seed);
                     for board in boards.iter_mut() {
@@ -1475,6 +1650,9 @@ fn hear(
                     if keys.release(key) {
                         if let Some(group) = notes_group {
                             running.voice_ended(group, usize::from(key & 0x7F));
+                            for (stack, board) in keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack]) {
+                                board.release(group, usize::from(key & 0x7F), &mut |channel| running.voice_ended(stack, channel));
+                            }
                         }
                     }
                 }
@@ -1488,7 +1666,7 @@ fn hear(
             }
             // A group that plays its cables' notes hears the pedal, and not the keys.
             let pedal = matches!(played, Played::Pedal { .. });
-            for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| Some(group) != notes_group && sources.channels[group] == 0) {
+            for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| Some(group) != notes_group && sources.channels[group] == 0 && !sources.stack[group]) {
                 if pedal || !board.cabled {
                     hold_back(board, group, host, running, played, now);
                 }

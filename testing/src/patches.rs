@@ -133,6 +133,14 @@ pub enum Edit {
         notes: Vec<(u8, u8, i8)>,
         cable: Option<usize>,
     },
+    /// A stack of a few blocks, each fed by a source of notes the patch has, wrapping round, or
+    /// MIDI notes where it has none, at so many semitones; with so many channels; and, by
+    /// `cable`, a group's note, wrapping round, given its pitch, gate, and velocity.
+    AddStack {
+        blocks: Vec<(usize, i8)>,
+        channels: usize,
+        cable: Option<usize>,
+    },
     /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
     IntoGroup {
         module: usize,
@@ -536,6 +544,36 @@ impl Edit {
                             (PolySequencer::VELOCITY, NoteSignals::VELOCITY_IN),
                         ] {
                             let _ = document.connect(sequencer.port(from), note.port(to));
+                        }
+                    }
+                }
+            }
+            Self::AddStack { ref blocks, channels, cable } => {
+                use calmsynth_engine::modules::{MidiNotes, Stack};
+                let mut sources: Vec<ModuleId> = document
+                    .note_sources()
+                    .into_iter()
+                    .filter(|&source| document.module(source).is_some_and(|spec| spec.stacked_sources() == 0))
+                    .collect();
+                if sources.is_empty() {
+                    sources.push(document.add(MidiNotes));
+                }
+                let stack = document.add(Stack { semitones: blocks.iter().map(|&(_, semitones)| i32::from(semitones)).collect(), channels });
+                for (k, &(source, _)) in blocks.iter().enumerate() {
+                    let source = sources[source % sources.len()];
+                    for (from, to) in [(0, Stack::pitch(k)), (1, Stack::gate(k)), (2, Stack::velocity(k))] {
+                        let _ = document.connect(source.port(from), stack.port(to));
+                    }
+                }
+                if let Some(group) = cable {
+                    let groups = document.groups();
+                    if let Some(note) = document.group_note(groups[group % groups.len()]) {
+                        for (from, to) in [
+                            (Stack::PITCH, NoteSignals::PITCH_IN),
+                            (Stack::GATE, NoteSignals::GATE_IN),
+                            (Stack::VELOCITY, NoteSignals::VELOCITY_IN),
+                        ] {
+                            let _ = document.connect(stack.port(from), note.port(to));
                         }
                     }
                 }
@@ -1009,6 +1047,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
             .prop_map(|(count, kinds, gate, cable)| Edit::AddStepSequencer { count, kinds, gate, cable }),
         1 => (prop::collection::vec((any::<u8>(), any::<u8>(), -12i8..12), 1..5), prop::option::of(any::<usize>()))
             .prop_map(|(notes, cable)| Edit::AddPolySequencer { notes, cable }),
+        1 => (prop::collection::vec((any::<usize>(), -12i8..12), 2..4), 1usize..6, prop::option::of(any::<usize>()))
+            .prop_map(|(blocks, channels, cable)| Edit::AddStack { blocks, channels, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),

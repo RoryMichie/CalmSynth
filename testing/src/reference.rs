@@ -53,6 +53,9 @@ struct Wire {
     /// Whether, by note, it runs from before a group that plays its cables' notes into after it,
     /// so that what goes on its way to a voice is put there as the voice takes it up.
     early: bool,
+    /// Into a stack's block of inputs for the source it comes from, at once: the block, each of
+    /// the stack's channels carrying a note of it hearing the source's channel it carries.
+    block: Option<usize>,
 }
 
 /// A body as the reference sees it: a module, or one half of a module of two halves.
@@ -221,6 +224,7 @@ pub fn render_one_sample_at_a_time(
                     && placed[to.0].group < group_keys.len(),
                 held: Vec::new(),
                 early: false,
+                block: None,
             }
         })
         .collect();
@@ -240,6 +244,7 @@ pub fn render_one_sample_at_a_time(
                 by_note: false,
                 held: Vec::new(),
                 early: false,
+                block: None,
             });
         }
     }
@@ -349,6 +354,41 @@ pub fn render_one_sample_at_a_time(
         if wire.delay > 0 {
             let voices = if wire.voiced || wire.by_note { placed[wire.to.0].voices } else { 1 };
             wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); channels * voices];
+        }
+    }
+
+    // Each stack's sources, block by block, as the planner finds them: the source whose copies
+    // feed the block's gate, without a delay, itself not a stack; and a wire into a block from
+    // its source, at once, heard channel by channel (docs/modules/notes/stack.md).
+    let group_count = group_keys.len() + sources.len();
+    let is_stack = |group: usize| {
+        group >= group_keys.len() && document.module(sources[group - group_keys.len()]).is_some_and(|spec| spec.stacked_sources() > 0)
+    };
+    let mut stack_blocks: Vec<Vec<Option<usize>>> = vec![Vec::new(); group_count];
+    for (place, &source) in sources.iter().enumerate() {
+        let group = group_keys.len() + place;
+        let count = document.module(source).map_or(0, |spec| spec.stacked_sources());
+        stack_blocks[group] = (0..count)
+            .map(|k| {
+                let to = input_at(&placed, index_of(source), calmsynth_engine::modules::Stack::gate(k))?;
+                wires
+                    .iter()
+                    .filter(|wire| wire.to == to && !wire.delayed)
+                    .find_map(|wire| lanes_of(wire.from.0).filter(|&of| of != group && !is_stack(of)))
+            })
+            .collect();
+    }
+    for wire in &mut wires {
+        let (from, to) = (&placed[wire.from.0], &placed[wire.to.0]);
+        let k = wire.to.1 / 4;
+        if wire.delay == 0
+            && from.gives_voices()
+            && to.per_voice
+            && from.group != to.group
+            && stack_blocks[to.group].get(k).copied().flatten() == Some(from.group)
+        {
+            wire.block = Some(k);
+            wire.newest = false;
         }
     }
 
@@ -573,7 +613,29 @@ pub fn render_one_sample_at_a_time(
     let most_channels = (0..sources.len()).map(|place| channels(group_keys.len() + place)).max().unwrap_or(0);
     let every: Vec<usize> = (0..most_channels).collect();
     let unfaded: Vec<Option<u32>> = vec![None; most_channels];
+    let unfaded_stack: Vec<Option<u32>> = vec![None; calmsynth_engine::modules::stack::MOST_STACKED];
     let mut root: Vec<Note> = vec![Note::NONE; most_channels];
+    // Each stack's channels, given out as the engine gives them: every channel of a source that
+    // plays always its own from the start, block by block.
+    let mut stacks: Vec<RefStack> = (0..group_count)
+        .map(|group| {
+            let count = if stack_blocks[group].is_empty() { 0 } else { channels(group).min(calmsynth_engine::modules::stack::MOST_STACKED) };
+            let mut stack = RefStack {
+                blocks: stack_blocks[group].clone(),
+                used: vec![false; count],
+                block_of: vec![0; count],
+                lane_of: vec![0; count],
+            };
+            for k in 0..stack.blocks.len() {
+                if let Some(source) = stack.blocks[k].filter(|&source| Some(source) != notes_group) {
+                    for lane in 0..channels(source) {
+                        stack.give(k, lane);
+                    }
+                }
+            }
+            stack
+        })
+        .collect();
     let mut keys = Lanes {
         sounding: Vec::new(),
         notes: vec![Note::NONE; 128],
@@ -703,6 +765,20 @@ pub fn render_one_sample_at_a_time(
                                 *queue = VecDeque::from(vec![0.0; wire.delay]);
                             }
                         }
+                        // Each stack gives the key a channel in each block of the keys.
+                        for (stack_group, stack) in stacks.iter_mut().enumerate() {
+                            for (channel, first) in stack.press(group, lane) {
+                                for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == stack_group) {
+                                    modules[module].note_on_at(channel, first, time as u64, 0);
+                                }
+                                for wire in wires.iter_mut().filter(|wire| wire.voiced && placed[wire.to.0].group == stack_group) {
+                                    let voices = placed[wire.to.0].voices;
+                                    for queue in wire.on_the_way.iter_mut().skip(channel).step_by(voices) {
+                                        *queue = VecDeque::from(vec![0.0; wire.delay]);
+                                    }
+                                }
+                            }
+                        }
                     }
                     // Where the patch's own group plays its cables' notes, the global modules are
                     // told of the keys as they come.
@@ -721,6 +797,13 @@ pub fn render_one_sample_at_a_time(
                         if let Some(group) = notes_group {
                             for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
                                 modules[module].voice_ended(lane);
+                            }
+                            for (stack_group, stack) in stacks.iter_mut().enumerate() {
+                                for channel in stack.release(group, lane) {
+                                    for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == stack_group) {
+                                        modules[module].voice_ended(channel);
+                                    }
+                                }
                             }
                         }
                     }
@@ -750,9 +833,23 @@ pub fn render_one_sample_at_a_time(
                 let &(_, lanes, parts) = cabled.iter().find(|&&(cabled, ..)| cabled == group).expect("a cabled group");
                 // A channel of the keys is held while its key is; a channel of another source always is.
                 let held = |lane: usize| {
-                    if Some(lanes) == notes_group { keys.sounding.contains(&lane) } else { lane < channels(lanes) }
+                    if Some(lanes) == notes_group {
+                        keys.sounding.contains(&lane)
+                    } else if !stacks[lanes].blocks.is_empty() {
+                        stacks[lanes].used.get(lane).copied().unwrap_or(false)
+                    } else {
+                        lane < channels(lanes)
+                    }
                 };
-                let source_note = |lane: usize| if Some(lanes) == notes_group { keys.notes[lane] } else { keys.global };
+                let source_note = |lane: usize| {
+                    if Some(lanes) == notes_group {
+                        keys.notes[lane]
+                    } else if !stacks[lanes].blocks.is_empty() {
+                        stacks[lanes].note(lane, &keys, notes_group)
+                    } else {
+                        keys.global
+                    }
+                };
                 let part = |which: usize, lane: usize| -> f32 {
                     if !held(lane) {
                         return 0.0;
@@ -1156,6 +1253,19 @@ pub fn render_one_sample_at_a_time(
         }
 
         root.fill(keys.global);
+        // Each stack's channels carrying notes, rising, each with its source's note, its lane its
+        // block.
+        let stack_views: Vec<(Vec<usize>, Vec<Note>)> = stacks
+            .iter()
+            .map(|stack| {
+                let sounding: Vec<usize> = (0..stack.used.len()).filter(|&channel| stack.used[channel]).collect();
+                let mut notes = vec![Note::NONE; stack.used.len()];
+                for &channel in &sounding {
+                    notes[channel] = stack.note(channel, &keys, notes_group);
+                }
+                (sounding, notes)
+            })
+            .collect();
         // The sounding voice of each group whose note began last.
         // Each group's voices, and then the keys' channels, as the bodies hear them: sounding,
         // their notes, their fades, and the newest.
@@ -1170,7 +1280,16 @@ pub fn render_one_sample_at_a_time(
             })
             .chain((0..sources.len()).map(|place| {
                 let group = group_keys.len() + place;
-                if Some(group) == notes_group {
+                if !stacks[group].blocks.is_empty() {
+                    let (sounding, notes) = &stack_views[group];
+                    View_ {
+                        sounding,
+                        notes,
+                        fades: &unfaded_stack,
+                        fade_length: 1,
+                        newest: sounding.first().copied().into_iter().collect(),
+                    }
+                } else if Some(group) == notes_group {
                     View_ {
                         sounding: &keys.sounding,
                         notes: &keys.notes,
@@ -1227,6 +1346,18 @@ pub fn render_one_sample_at_a_time(
                                     Combines::Multiplies => *heard *= brought,
                                 }
                             };
+                            if let Some(k) = wire.block {
+                                let stack = &stacks[here.group];
+                                for &voice in advancing {
+                                    let brought = if stack.block_of[voice] == k {
+                                        one_voice(from, made, wire.from.1, of, stack.lane_of[voice])
+                                    } else {
+                                        0.0
+                                    };
+                                    take_up(voice, brought);
+                                }
+                                continue;
+                            }
                             if wire.by_note {
                                 for &voice in advancing {
                                     let at = channel * here.voices + voice;
@@ -1635,6 +1766,64 @@ impl Gatekeeper {
 fn key_of_pitch(pitch: f64) -> u8 {
     let key = libm::round(pitch) + 69.0;
     if key.is_nan() { 69 } else { key.clamp(0.0, 127.0) as u8 }
+}
+
+/// A stack's channels as the reference gives them out, as the engine's board does: the group of
+/// the source each block carries, and for each channel whether it carries a note, of which
+/// block, and which of the source's channels.
+struct RefStack {
+    blocks: Vec<Option<usize>>,
+    used: Vec<bool>,
+    block_of: Vec<usize>,
+    lane_of: Vec<usize>,
+}
+
+impl RefStack {
+    fn give(&mut self, k: usize, lane: usize) -> Option<usize> {
+        let channel = (0..self.used.len()).find(|&channel| !self.used[channel])?;
+        self.used[channel] = true;
+        self.block_of[channel] = k;
+        self.lane_of[channel] = lane;
+        Some(channel)
+    }
+
+    /// A key went down: a channel for it in each block of the keys that has none, with whether
+    /// no channel carried a note before.
+    fn press(&mut self, keys: usize, lane: usize) -> Vec<(usize, bool)> {
+        let mut given = Vec::new();
+        for k in 0..self.blocks.len() {
+            if self.blocks[k] != Some(keys) {
+                continue;
+            }
+            let carried = (0..self.used.len()).any(|channel| self.used[channel] && self.block_of[channel] == k && self.lane_of[channel] == lane);
+            if !carried {
+                let first = !self.used.iter().any(|&used| used);
+                if let Some(channel) = self.give(k, lane) {
+                    given.push((channel, first));
+                }
+            }
+        }
+        given
+    }
+
+    /// A key came up: its channels let go.
+    fn release(&mut self, keys: usize, lane: usize) -> Vec<usize> {
+        let mut freed = Vec::new();
+        for channel in 0..self.used.len() {
+            if self.used[channel] && self.lane_of[channel] == lane && self.blocks[self.block_of[channel]] == Some(keys) {
+                self.used[channel] = false;
+                freed.push(channel);
+            }
+        }
+        freed
+    }
+
+    /// A channel's note: its source's, its lane its block.
+    fn note(&self, channel: usize, keys: &Lanes, notes_group: Option<usize>) -> Note {
+        let source = self.blocks[self.block_of[channel]];
+        let note = if source.is_some() && source == notes_group { keys.notes[self.lane_of[channel]] } else { keys.global };
+        Note { lane: self.block_of[channel] as u8, ..note }
+    }
 }
 
 /// What a body hears of its group's voices or the keys' channels at a sample.

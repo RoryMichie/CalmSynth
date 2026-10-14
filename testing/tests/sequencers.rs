@@ -311,3 +311,107 @@ fn split_and_removed_a_note_is_two_halves_or_gone() {
     let (removed, _) = calmsynth_engine::ModuleSpec::reshaped(&spec, Reshape::Remove(0), &[]).unwrap();
     assert!(!removed.settings().iter().any(|setting| setting.name == "note 4 start"));
 }
+
+/// A saw played by the patch's own voices, its note cabled from a stack of the keys three times
+/// over, at 0, 4, and 7 semitones.
+fn stacked_chords() -> Document {
+    use calmsynth_engine::modules::{MidiNotes, Stack};
+    let mut patch = Document::new();
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = patch.output();
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    patch.set_polyphony(calmsynth_engine::polyphony::Polyphony::Poly(16)).unwrap();
+    let note = patch.group_note(None).unwrap();
+    let notes = patch.add(MidiNotes);
+    let stack = patch.add(Stack { semitones: vec![0, 4, 7].into(), channels: 16 });
+    for k in 0..3 {
+        patch.connect(notes.port(MidiNotes::PITCH), stack.port(Stack::pitch(k))).unwrap();
+        patch.connect(notes.port(MidiNotes::GATE), stack.port(Stack::gate(k))).unwrap();
+        patch.connect(notes.port(MidiNotes::VELOCITY), stack.port(Stack::velocity(k))).unwrap();
+    }
+    patch.connect(stack.port(Stack::PITCH), note.port(NoteSignals::PITCH_IN)).unwrap();
+    patch.connect(stack.port(Stack::GATE), note.port(NoteSignals::GATE_IN)).unwrap();
+    patch.connect(stack.port(Stack::VELOCITY), note.port(NoteSignals::VELOCITY_IN)).unwrap();
+    patch
+}
+
+#[test]
+fn a_stack_of_the_keys_at_0_4_and_7_plays_every_key_held_as_a_major_chord() {
+    let chords = [pressed(0, 60), pressed(2000, 62), released(5000, 60), pressed(7000, 61), released(9000, 62), released(11_000, 61)];
+    // As the three keys of each chord, pressed together and in that order.
+    let mut keys = Vec::new();
+    for event in chords {
+        for third in [0u8, 4, 7] {
+            keys.push(Event {
+                played: match event.played {
+                    Played::Pressed { key, velocity } => Played::Pressed { key: key + third, velocity },
+                    Played::Released { key } => Played::Released { key: key + third },
+                    other => other,
+                },
+                ..event
+            });
+        }
+    }
+    let mut plain = Document::new();
+    let saw = plain.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = plain.output();
+    plain.connect(saw.port(0), output.port(0)).unwrap();
+    let heard = the_same_everywhere(&stacked_chords(), &chords, 12_000);
+    assert!(heard.iter().any(|s| s.abs() > 0.1));
+    assert_same_bits(&heard, &render(&plain, CONFIG, &[12_000], &keys).both());
+}
+
+#[test]
+fn a_stack_of_a_step_sequencer_and_the_keys_plays_both_as_the_reference_has_it() {
+    use calmsynth_engine::modules::{MidiNotes, Stack};
+    let mut patch = Document::new();
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = patch.output();
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    patch.set_polyphony(calmsynth_engine::polyphony::Polyphony::Poly(8)).unwrap();
+    let note = patch.group_note(None).unwrap();
+    let notes = patch.add(MidiNotes);
+    let steps = patch.add(StepSequencer::default());
+    patch.set_rest(steps.port(StepSequencer::STEP_LENGTH), 1.0 / 32.0).unwrap();
+    let stack = patch.add(Stack { semitones: vec![12, 0].into(), channels: 4 });
+    for (k, (pitch, gate, velocity)) in [
+        (steps.port(StepSequencer::PITCH), steps.port(StepSequencer::GATE), steps.port(StepSequencer::VELOCITY)),
+        (notes.port(MidiNotes::PITCH), notes.port(MidiNotes::GATE), notes.port(MidiNotes::VELOCITY)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        patch.connect(pitch, stack.port(Stack::pitch(k))).unwrap();
+        patch.connect(gate, stack.port(Stack::gate(k))).unwrap();
+        patch.connect(velocity, stack.port(Stack::velocity(k))).unwrap();
+    }
+    patch.connect(stack.port(Stack::PITCH), note.port(NoteSignals::PITCH_IN)).unwrap();
+    patch.connect(stack.port(Stack::GATE), note.port(NoteSignals::GATE_IN)).unwrap();
+    patch.connect(stack.port(Stack::VELOCITY), note.port(NoteSignals::VELOCITY_IN)).unwrap();
+    // More keys than the stack has channels for: those past them are not carried.
+    let played = [pressed(0, 60), pressed(1000, 64), pressed(1500, 67), pressed(1600, 71), pressed(1700, 72), released(3000, 64), pressed(3500, 74), released(6000, 60)];
+    let heard = the_same_everywhere(&patch, &played, 8000);
+    assert!(heard.iter().any(|s| s.abs() > 0.1));
+}
+
+#[test]
+fn past_the_most_sources_and_groups_a_source_plays_as_a_global_module_and_a_flow_s_voices_are_the_patch_s() {
+    use calmsynth_engine::modules::Flow;
+    use calmsynth_engine::{MOST_NOTE_SOURCES, MOST_VOICE_GROUPS};
+    let mut patch = Document::new();
+    let output = patch.output();
+    let sequencers: Vec<ModuleId> = (0..MOST_NOTE_SOURCES + 2).map(|_| patch.add(StepSequencer::default())).collect();
+    for &sequencer in &sequencers {
+        patch.connect(sequencer.port(StepSequencer::PITCH), output.port(0)).unwrap();
+    }
+    let flows: Vec<ModuleId> = (0..MOST_VOICE_GROUPS + 1).map(|_| patch.add(Flow { own_voices: true, ..Flow::default() })).collect();
+    assert_eq!(patch.note_sources().len(), MOST_NOTE_SOURCES);
+    assert_eq!(patch.groups().len(), MOST_VOICE_GROUPS);
+    let last = *flows.last().unwrap();
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    patch.set_flow(saw, Some(last)).unwrap();
+    assert_eq!(patch.group_of(saw), None);
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    let heard = the_same_everywhere(&patch, &[pressed(0, 60)], 4000);
+    assert!(heard.iter().any(|s| s.abs() > 0.1));
+}

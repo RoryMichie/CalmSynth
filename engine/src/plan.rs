@@ -225,6 +225,10 @@ enum Across {
     /// section 2.3): each voice hears the channel its note came by while that channel still
     /// carries its note, and after, what it last heard.
     ByNote,
+    /// From what is copied for a source's notes into a stack's block of inputs for that source
+    /// (docs/modules/notes/stack.md): each of the stack's channels carrying a note of the source
+    /// hears the source's channel it carries, and every other channel nothing.
+    Block,
 }
 
 impl Across {
@@ -268,6 +272,19 @@ struct Source {
     side: Side,
     /// By note: what each voice hears, and what it last heard.
     by_note: Option<ByNote>,
+    /// Into a stack's block: which block, and what each of the stack's channels hears.
+    block: Option<StackBlock>,
+}
+
+/// A connection into a stack's block of inputs (`Across::Block`): the block, the stack's group
+/// and how many channels it runs, and the first of the buffers each of its channels hears in, a
+/// channel of the input's at a time, among the prepared.
+#[derive(Clone, Copy)]
+struct StackBlock {
+    block: u8,
+    group: usize,
+    running: usize,
+    prepared: usize,
 }
 
 /// A connection by note (`Across::ByNote`): the group whose voices hear it, how many it runs,
@@ -420,7 +437,7 @@ pub(crate) struct Cabled {
 
 /// A group of voices as a plan has it (docs/ideas.md, section 2.6), or a source's notes, whose
 /// channels the modules copied for them have as a group has voices (section 2.3).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct VoiceGroup {
     /// The flow that has them, or none for the patch's own.
     pub key: Option<ModuleId>,
@@ -433,6 +450,9 @@ pub struct VoiceGroup {
     /// has.
     pub running: usize,
     in_a_shard: usize,
+    /// For a stack, the group of the source each block of its inputs carries, where a source
+    /// feeds it (docs/modules/notes/stack.md).
+    pub blocks: Vec<Option<usize>>,
 }
 
 impl Plan {
@@ -649,6 +669,9 @@ pub(crate) struct GroupPlaying<'a> {
     /// For every voice, whether its note still holds the channel it came by, at the source of
     /// its notes (docs/engine/voices.md, section 2.3).
     pub(crate) owns: &'a [bool],
+    /// For a stack's channels, the source's channel each carries, its block being its note's
+    /// lane (docs/modules/notes/stack.md).
+    pub(crate) stacked: &'a [u16],
 }
 
 /// What the editing side gives the audio side after an edit.
@@ -1283,6 +1306,23 @@ fn prepare(
             if source.across == Across::Level {
                 continue;
             }
+            if let Some(block) = source.block {
+                // Each of the stack's channels carrying a note of this block hears the source's
+                // channel it carries; every other, nothing.
+                let voices = &playing.groups[block.group];
+                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                    for &voice in voices.sounding {
+                        let ready = &mut prepared[block.prepared + channel * block.running + voice][from..to];
+                        if voices.notes[voice].lane == block.block {
+                            let lane = usize::from(voices.stacked[voice]);
+                            source.tap.voice(ready, &shards[lane % plan.shards].outputs, (channel, port.channels), lane / plan.shards, from);
+                        } else {
+                            ready.fill(0.0);
+                        }
+                    }
+                }
+                continue;
+            }
             if let Some(by_note) = source.by_note {
                 let voices = &playing.groups[by_note.group];
                 for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
@@ -1463,6 +1503,13 @@ fn step_voices(
                 if let Some(by_note) = source.by_note {
                     for &voice in sounding {
                         let ready = &prepared[by_note.prepared + by_note.at(channel, voice * plan.shards + *number)][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
+                    continue;
+                }
+                if let Some(block) = source.block {
+                    for &voice in sounding {
+                        let ready = &prepared[block.prepared + channel * block.running + voice * plan.shards + *number][from..to];
                         source.take_up(&mut inputs[first + voice][from..to], ready);
                     }
                     continue;
@@ -2152,7 +2199,7 @@ impl Planner {
             .max()
             .unwrap_or(1);
         let shards = self.tasks.min(most_running).max(1);
-        let voice_groups: Vec<VoiceGroup> = group_keys
+        let mut voice_groups: Vec<VoiceGroup> = group_keys
             .iter()
             .map(|&key| {
                 let settings = document.group_settings(key);
@@ -2164,6 +2211,7 @@ impl Planner {
                     settings,
                     running,
                     in_a_shard: running.div_ceil(shards),
+                    blocks: Vec::new(),
                 }
             })
             .chain(sources.iter().map(|&source| {
@@ -2175,6 +2223,7 @@ impl Planner {
                     settings: VoiceSettings::default(),
                     running,
                     in_a_shard: running.div_ceil(shards),
+                    blocks: Vec::new(),
                 }
             }))
             .collect();
@@ -2224,6 +2273,31 @@ impl Planner {
             let lanes = lanes_of(gate.0).expect("found among the copies for notes");
             let ports = ins.map(|input| from(input, Some(lanes)));
             found.push((place, lanes, ports));
+        }
+        // Each stack's sources, block by block (docs/modules/notes/stack.md): the source whose
+        // copies feed the block's gate, without a delay, itself not a stack.
+        let is_stack = |group: usize| {
+            voice_groups[group].notes.and_then(|source| document.module(source)).is_some_and(|spec| spec.stacked_sources() > 0)
+        };
+        let stacks: Vec<(usize, Vec<Option<usize>>)> = (0..voice_groups.len())
+            .filter(|&group| is_stack(group))
+            .map(|group| {
+                let source = voice_groups[group].notes.expect("a stack is a source");
+                let count = document.module(source).map_or(0, |spec| spec.stacked_sources());
+                let blocks = (0..count)
+                    .map(|k| {
+                        let &(to, port) = input_body[index_of[&source]].get(crate::modules::Stack::gate(k))?;
+                        joined
+                            .iter()
+                            .filter(|connection| connection.to == (to, port) && !connection.delayed)
+                            .find_map(|connection| lanes_of(connection.from.0).filter(|&of| of != group && !is_stack(of)))
+                    })
+                    .collect();
+                (group, blocks)
+            })
+            .collect();
+        for (group, blocks) in stacks {
+            voice_groups[group].blocks = blocks;
         }
         // What comes after a group that plays its cables' notes runs after its notes are found,
         // in pieces cut where they begin and end: its voices and everything they reach. A group
@@ -2494,7 +2568,17 @@ impl Planner {
             let modulation = specs[bodies[from].module].is_modulation();
             // By note only from the source the group's voices play: its cables', or the keys.
             let by_note = voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
+            let delay = if connection.delayed {
+                1
+            } else {
+                arrival[to] - departure[from]
+            };
+            // Into a stack's block for the source it comes from, at once.
+            let into_block = (delay == 0
+                && voice_groups[destination.group].blocks.get(to_port / 4).copied().flatten() == Some(source.group))
+            .then_some(to_port / 4);
             let across = match (source.per_voice && !summed, destination.per_voice) {
+                (true, true) if source.group != destination.group && into_block.is_some() => Across::Block,
                 // From a source's notes into a group's voices, each voice its note's channel.
                 (true, true) if source.group != destination.group && by_note => Across::ByNote,
                 // From one group's voices into another's, as from beyond the voices.
@@ -2508,11 +2592,17 @@ impl Planner {
                 (false, false) if summed => Across::Summed,
                 (false, false) => Across::Level,
             };
-            let delay = if connection.delayed {
-                1
-            } else {
-                arrival[to] - departure[from]
-            };
+            let block = into_block.filter(|_| across == Across::Block).map(|block| {
+                let running = voice_groups[destination.group].running;
+                let made = StackBlock {
+                    block: block as u8,
+                    group: destination.group,
+                    running,
+                    prepared: by_note_prepared,
+                };
+                by_note_prepared += channels * running;
+                made
+            });
             let by_note = (across == Across::ByNote).then(|| {
                 let running = voice_groups[destination.group].running;
                 let made = ByNote {
@@ -2602,6 +2692,7 @@ impl Planner {
                 combines: connection.combines,
                 side: connection.side,
                 by_note,
+                block,
             });
         }
         // The buffers made ready by note come after one for each source and channel.
@@ -2609,6 +2700,9 @@ impl Planner {
         for source in arriving_at.iter_mut().flatten() {
             if let Some(by_note) = &mut source.by_note {
                 by_note.prepared += 2 * sources_count;
+            }
+            if let Some(block) = &mut source.block {
+                block.prepared += 2 * sources_count;
             }
         }
 

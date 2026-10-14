@@ -429,6 +429,27 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "stack",
+        text: "Joins sources of notes into one. Each source, the keys from MIDI notes or a sequencer, has a block of inputs: connect its pitch, gate, and velocity there. Every note that begins in any block takes the stack's lowest free channel and keeps it until it ends, its pitch moved by its block's semitones, so what follows the stack is copied for each of its channels and a note's voices play them all. Three blocks of the keys at 0, 4, and 7 semitones play every key you hold as a major chord; a sequencer's block beside the keys' plays both together.",
+        inputs: &[
+            ("source # pitch", "The pitch of the block's source, in semitones from the A at 440 Hz."),
+            ("source # gate", "The gate of the block's source, its notes' numbers. What is connected here says which source the block carries."),
+            ("source # velocity", "The velocity of the block's source, from 0 to 1."),
+            ("source # pressure", "The pressure of the block's source, from 0 to 1."),
+        ],
+        outputs: &[
+            ("pitch", "The pitch of each note it carries, its block's semitones added."),
+            ("gate", "Each note's number, as its source gives it, while it sounds."),
+            ("velocity", "Each note's velocity."),
+            ("pressure", "Each note's pressure."),
+        ],
+        settings: &[
+            ("sources", "How many sources it joins, 2 to 8, each a block of inputs."),
+            ("notes at once", "How many notes it carries at once, 1 to 128: its channels. A note beginning when every channel is taken is not carried. A sequencer's channels are taken from the start, for good."),
+            ("source # semitones", "How far the block's notes are moved, in semitones, -48 to 48."),
+        ],
+    },
+    About {
         name: "MIDI notes",
         text: "The keys the host plays, as notes you can work on before they become voices. It has a channel for every key, and whatever you connect after it is copied once for every key held, which is its voicing, per input note. So a function of x + 4 on its pitch transposes every key you hold by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Every patch has one, and it cannot be removed.",
         inputs: &[],

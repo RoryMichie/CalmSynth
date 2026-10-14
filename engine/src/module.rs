@@ -25,9 +25,14 @@ pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + MOST_SPARES;
 /// MIDI notes has one for every key.
 pub const MOST_LANES: usize = 128;
 
-/// The most groups of voices a patch may have (docs/ideas.md, section 2.6): its own and each
-/// flow with voices of its own. The engine keeps a voice board for each, made with it.
-pub const MOST_GROUPS: usize = 8;
+/// The most groups a plan has (docs/ideas.md, section 2.6), each with a board the engine makes
+/// with it: of voices, the patch's own and each flow with voices of its own, at most
+/// [`MOST_VOICE_GROUPS`]; and of a source's notes, at most [`MOST_NOTE_SOURCES`]. Past them, a
+/// flow's voices are its group's around it, and a source plays as a global module
+/// (`Document::groups`, `Document::voice_groups`).
+pub const MOST_GROUPS: usize = 16;
+pub const MOST_VOICE_GROUPS: usize = 8;
+pub const MOST_NOTE_SOURCES: usize = MOST_GROUPS - MOST_VOICE_GROUPS;
 
 /// How many macros there are: values the host sets, which a patch reads by macro modules. So
 /// many that no patch runs short (Rory, 30 September 2026); each costs the engine four bytes.
@@ -1831,6 +1836,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// latest note as its root (docs/engine/voices.md, section 2.4).
     fn plays_keys(&self) -> bool {
         false
+    }
+
+    /// How many sources of notes it joins, where it is a stack (docs/modules/notes/stack.md):
+    /// source k's block of inputs is its pitch, gate, velocity, and pressure, 4k to 4k + 3, and
+    /// each of its channels carries one note of one source, given out as notes begin.
+    fn stacked_sources(&self) -> usize {
+        0
     }
 
     /// How its group's notes become voices, where this is the note, which holds it; nothing for

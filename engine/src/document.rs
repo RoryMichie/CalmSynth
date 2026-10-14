@@ -346,9 +346,15 @@ impl Document {
     /// The group a module is in (docs/ideas.md, section 2.6): the nearest flow around it that has
     /// voices of its own, or none for the patch's own voices.
     pub fn group_of(&self, id: ModuleId) -> Option<ModuleId> {
-        self.flows_around(id)
-            .into_iter()
-            .find(|&flow| self.modules.get(&flow).is_some_and(|placed| placed.spec.owns_voices()))
+        self.flows_around(id).into_iter().find(|&flow| self.is_group(flow))
+    }
+
+    /// Whether a flow has voices of its own and is among the first so many that do, the patch's
+    /// own group with them ([`MOST_VOICE_GROUPS`](crate::module::MOST_VOICE_GROUPS)).
+    fn is_group(&self, flow: ModuleId) -> bool {
+        let owns = |placed: &Placed| placed.spec.owns_voices();
+        self.modules.get(&flow).is_some_and(owns)
+            && self.modules.range(..flow).filter(|(_, placed)| owns(placed)).count() + 1 < crate::module::MOST_VOICE_GROUPS
     }
 
     /// The patch's groups: its own, none, first, and then each flow with voices of its own, in
@@ -359,7 +365,8 @@ impl Document {
                 self.modules
                     .iter()
                     .filter(|(_, placed)| placed.spec.owns_voices())
-                    .map(|(&id, _)| Some(id)),
+                    .map(|(&id, _)| Some(id))
+                    .take(crate::module::MOST_VOICE_GROUPS - 1),
             )
             .collect()
     }
@@ -626,7 +633,13 @@ impl Document {
             .filter(|(id, _)| !for_all_voices.contains(id))
             .filter_map(|(&id, placed)| match placed.voicing {
                 Voicing::PerVoice => Some((id, Copies::Voices(group[&id]))),
-                Voicing::PerInputNote => Some((id, Copies::Notes(id))),
+                // A source among the first so many; past them, it plays as a global module.
+                Voicing::PerInputNote
+                    if self.modules.range(..id).filter(|(_, other)| other.voicing == Voicing::PerInputNote).count()
+                        < crate::module::MOST_NOTE_SOURCES =>
+                {
+                    Some((id, Copies::Notes(id)))
+                }
                 _ => None,
             })
             .collect();
