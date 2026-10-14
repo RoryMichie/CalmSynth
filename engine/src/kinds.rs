@@ -13,7 +13,7 @@ use crate::modules::{DryWet, BinauralPan, Imager,
     Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
     Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
     NoiseColour, MidiNotes, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
-    SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
+    StepSequencer, SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
     Constant, Control, Flow, Function, Map, Morph, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
 };
 
@@ -44,13 +44,15 @@ const MODULATORS: &str = "modulators";
 const LOGIC: &str = "logic";
 /// Flows, their controls, and the morph: docs/engine/flows.md.
 const FLOWS: &str = "flows";
+/// Sources of notes and what works on notes before they are voices: docs/modules/notes.
+const NOTES: &str = "notes";
 const DEBUGGING: &str = "debugging";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, FLOWS, DEBUGGING];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, DEBUGGING];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -875,6 +877,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: DEBUGGING,
             make: || Arc::new(Probe::default()),
+        },
+        Kind {
+            key: "step sequencer",
+            name: "step sequencer",
+            title: "step sequencer",
+            insertable: true,
+            category: NOTES,
+            make: || Arc::new(StepSequencer::default()),
         },
         Kind {
             key: "MIDI notes",

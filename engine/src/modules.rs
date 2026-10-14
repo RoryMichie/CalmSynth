@@ -87,6 +87,7 @@ pub use unison::SpreadMode;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
+pub use sequencer::{Root, Step, StepKind, StepSequencer};
 pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
@@ -103,6 +104,7 @@ pub mod dx7;
 mod instrument;
 mod logic;
 mod mseg;
+mod sequencer;
 mod noise;
 mod probe;
 mod splitter;
@@ -308,7 +310,7 @@ impl ModuleSpec for Oscillator {
                 Oscillator::PITCH
             },
         });
-        self.retrigger.wrap(module, Oscillator::TRIGGER, voices)
+        self.retrigger.wrap(module, Oscillator::TRIGGER, numbering)
     }
 }
 
@@ -871,9 +873,9 @@ impl Retrigger {
 
     /// `module`, of `voices` voices, begun again by its trigger at its input `port`, where it is
     /// retriggered so; otherwise as it is.
-    pub(crate) fn wrap(self, module: Box<dyn Module>, port: usize, voices: usize) -> Box<dyn Module> {
+    pub(crate) fn wrap(self, module: Box<dyn Module>, port: usize, numbering: Numbering) -> Box<dyn Module> {
         if self == Self::Trigger {
-            crate::module::Triggered::wrap(module, port, voices)
+            crate::module::Triggered::wrap(module, port, numbering.count, numbering.hears_numbers(port))
         } else {
             module
         }
@@ -1032,6 +1034,10 @@ struct EnvelopeVoice {
     on_glide: bool,
     /// Whether closing the gate is ignored, as a one-shot envelope ignores it.
     one_shot: bool,
+    /// Whether the gate input hears note numbers, and the number it last heard: a change to
+    /// another that is not 0 begins the envelope again.
+    numbered: bool,
+    number: f32,
 }
 
 impl ModuleSpec for Envelope {
@@ -1205,6 +1211,8 @@ impl ModuleSpec for Envelope {
             retrigger: self.retrigger,
             on_glide: self.retrigger_on_glide,
             one_shot: self.mode == EnvelopeMode::OneShot,
+            numbered: numbering.hears_numbers(Envelope::GATE),
+            number: 0.0,
         })
     }
 }
@@ -1282,6 +1290,10 @@ impl Voice for EnvelopeVoice {
                 .with_mode(self.mode);
             }
             self.heard.hear(input);
+            if self.numbered {
+                self.again |= input != self.number && input != 0.0 && self.number != 0.0;
+                self.number = input;
+            }
             let gate = note.gate && self.heard.open;
             if gate && (!self.gate_was || self.again) {
                 self.envelope.open();
@@ -1435,7 +1447,7 @@ impl ModuleSpec for MidiNotes {
     fn outputs(&self) -> Vec<OutputPort> {
         vec![
             OutputPort::mono("pitch", -69.0, 58.0).sound(),
-            OutputPort::mono("gate", 0.0, 1.0).sound(),
+            OutputPort::mono("gate", 0.0, 1.0).sound().giving_numbers(),
             OutputPort::mono("velocity", 0.0, 1.0).sound(),
             OutputPort::mono("pressure", 0.0, 1.0).sound(),
         ]
@@ -1447,6 +1459,10 @@ impl ModuleSpec for MidiNotes {
 
     fn note_channels(&self) -> Option<usize> {
         Some(Self::CHANNELS)
+    }
+
+    fn plays_keys(&self) -> bool {
+        true
     }
 
     fn voicing_is_fixed(&self) -> bool {

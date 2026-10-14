@@ -493,7 +493,7 @@ impl ModuleSpec for GranularOscillator {
             playing: false,
             begin: false,
         });
-        self.retrigger.wrap(module, GranularOscillator::TRIGGER, numbering.count)
+        self.retrigger.wrap(module, GranularOscillator::TRIGGER, numbering)
     }
 }
 

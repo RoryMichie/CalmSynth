@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Lightspeed.Core;
 using Lightspeed.Files;
 using Srui;
@@ -1321,12 +1321,12 @@ internal sealed partial class PatchView(
                 var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
-            case Part.Category when PointOf(node) is var (module, point):
+            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix):
                 // The points after it take its number and those that follow, so the node the
                 // cursor is on is the next point's, or, of the last, gone: said, as the line
                 // may be the same.
                 if (Send(new RemovePoint(module.Id, point), node.Key))
-                    _removing = (_requests, $"Point {point} removed.");
+                    _removing = (_requests, prefix == "step " ? $"Step {point} removed." : $"Point {point} removed.");
                 break;
         }
     }
@@ -1340,7 +1340,12 @@ internal sealed partial class PatchView(
     /// category of its module, with its start, length, and curve inside it,
     /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
     /// remap curve.</summary>
-    private (Module Module, uint Point)? PointOf(PatchNode node)
+    private (Module Module, uint Point)? PointOf(PatchNode node) =>
+        PointAndPrefixOf(node) is var (module, point, _) ? (module, point) : null;
+
+    /// <summary>As <see cref="PointOf"/>, with the prefix its category is
+    /// named by: "point ", "remap point ", or a step sequencer's "step ".</summary>
+    private (Module Module, uint Point, string Prefix)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
         if (category?.Value is not { } named || ModuleOf(category) is not { } module)
@@ -1349,12 +1354,13 @@ internal sealed partial class PatchView(
         {
             "MSEG" => "point ",
             "wavetable oscillator" => "remap point ",
+            "step sequencer" => "step ",
             _ => null,
         };
         if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
             || !uint.TryParse(named[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
             return null;
-        return (module, point);
+        return (module, point, prefix);
     }
 
     public void Edit(PatchNode node)
@@ -2172,10 +2178,10 @@ internal sealed partial class PatchView(
             {
                 // On a point of an MSEG, or anything in it: a new point halfway along its
                 // segment, which takes the next number, and the cursor goes to it.
-                if (Cursor is { } node && PointOf(node) is var (module, point))
-                    Send(new SplitPoint(module.Id, point), $"m{module.Id}gpoint {point + 1}");
+                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix))
+                    Send(new SplitPoint(module.Id, point), $"m{module.Id}g{prefix}{point + 1}");
                 else
-                    app.Announce("Can only split a point of an MSEG or a remap curve.");
+                    app.Announce("Can only split a point of an MSEG or a remap curve, or a step.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -2188,7 +2194,7 @@ internal sealed partial class PatchView(
                     && (node.Part == Part.Category ? node : node.Parent) is { } category)
                     Delete(category);
                 else
-                    app.Announce("Can only remove a point of an MSEG or a remap curve.");
+                    app.Announce("Can only remove a point of an MSEG or a remap curve, or a step.");
             },
         });
         commands.Add(new Lightspeed.Core.Command

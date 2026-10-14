@@ -388,6 +388,27 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "step sequencer",
+        text: "A loop of steps that plays notes of its own while a key is held, by the host's tempo: one note at a time, each step a note, a rest, or a glide, from the key you hold or from a key of its own. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes in place of the keys; or use them anywhere a signal goes. It starts again from its first step when a key goes down with none held, and stops when the last key comes up.",
+        inputs: &[
+            ("step length", "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with."),
+            ("gate length", "How much of its step a note sounds, from 0 to 1: a half to begin with. At 1 the notes join with no gap, each still a note of its own."),
+        ],
+        outputs: &[
+            ("pitch", "The note's pitch, in semitones from the A at 440 Hz: the root and the step's semitones. It stays where it was through a rest."),
+            ("gate", "While a note sounds, its number: 1 for the first, 2 for the next, and so on, a glide keeping the number of the note it ties on from. 0 between notes."),
+            ("velocity", "The held key's velocity, times the step's."),
+        ],
+        settings: &[
+            ("steps", "How many steps the loop has, 1 to 64. A step added is the last one again."),
+            ("root", "Where the steps' semitones count from: the key held most lately, so the pattern follows your hand, or a fixed key."),
+            ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
+            ("step # kind", "What the step does. A note begins a new note. A rest is silent. A glide holds the note before it on into this step at this step's pitch, as a tie; after a rest, it begins a note."),
+            ("step # semitones", "The step's pitch, in semitones from the root, -48 to 48."),
+            ("step # velocity", "The step's velocity, from 0 to 1, which the held key's multiplies: for accents."),
+        ],
+    },
+    About {
         name: "MIDI notes",
         text: "The keys the host plays, as notes you can work on before they become voices. It has a channel for every key, and whatever you connect after it is copied once for every key held, which is its voicing, per input note. So a function of x + 4 on its pitch transposes every key you hold by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Every patch has one, and it cannot be removed.",
         inputs: &[],

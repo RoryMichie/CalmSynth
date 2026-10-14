@@ -2323,7 +2323,7 @@ public sealed partial class PatchTreeTests
         ui.Press("left");
         ui.Expect("MSEG1 (7)");
         ui.Press("ctrl+l");
-        ui.Expect("Can only split a point of an MSEG or a remap curve.");
+        ui.Expect("Can only split a point of an MSEG or a remap curve, or a step.");
         Assert.Single(link.Sent);
     }
 

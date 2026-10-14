@@ -424,8 +424,9 @@ pub(crate) struct Cabled {
 pub struct VoiceGroup {
     /// The flow that has them, or none for the patch's own.
     pub key: Option<ModuleId>,
-    /// The source, where these are notes and not voices.
+    /// The source, where these are notes and not voices, and whether it plays the keys.
     pub notes: Option<ModuleId>,
+    pub keys: bool,
     /// How its notes become voices.
     pub settings: VoiceSettings,
     /// How many voices the engine runs for it, its own and its spares, and how many each shard
@@ -1896,6 +1897,8 @@ struct SlotBefore {
     shards: usize,
     /// How many voices it had, in each shard if it was per voice, and how many the patch had.
     voices: usize,
+    /// Which of its inputs heard note numbers.
+    numbers: u64,
     patch_voices: usize,
     /// How many times the module's spec had been replaced.
     generation: u32,
@@ -2156,6 +2159,7 @@ impl Planner {
                 VoiceGroup {
                     key,
                     notes: None,
+                    keys: false,
                     settings,
                     running,
                     in_a_shard: running.div_ceil(shards),
@@ -2166,6 +2170,7 @@ impl Planner {
                 VoiceGroup {
                     key: None,
                     notes: Some(source),
+                    keys: document.module(source).is_some_and(|spec| spec.plays_keys()),
                     settings: VoiceSettings::default(),
                     running,
                     in_a_shard: running.div_ceil(shards),
@@ -2247,6 +2252,12 @@ impl Planner {
             }
         };
 
+        // The channels each group's voices play: its cables', or the keys'.
+        let keys_group = voice_groups.iter().position(|group| group.keys);
+        let plays_from: Vec<Option<usize>> = (0..voice_groups.len())
+            .map(|group| found.iter().find(|&&(cabled, ..)| cabled == group).map(|&(_, lanes, _)| lanes).or(keys_group))
+            .collect();
+
         // The run order. Modules that can each reach the other are on a cycle together and form
         // one group; the groups come out of the search last first. What comes after a group that
         // plays its cables' notes is put after everything else, which a cycle never crosses, as
@@ -2318,8 +2329,10 @@ impl Planner {
                 .generation(ids[module])
                 .expect("the document's own module");
             let before = self.slots.get(&(ids[module], placed.half));
+            let numbers = document.numbered_inputs(ids[module], &settled);
             let carried_from = before.and_then(|before| {
                 (before.voices == voices
+                    && before.numbers == numbers
                     && before.patch_voices == patch_voices
                     && before.group == (group.key, group.notes)
                     && before.shards == shards
@@ -2340,6 +2353,7 @@ impl Planner {
                     voices,
                     patch_voices,
                     generation,
+                    numbers,
                 },
             );
             let new = carried_from.is_none();
@@ -2351,6 +2365,7 @@ impl Planner {
                         first: number,
                         stride: shards,
                         patch: patch_voices,
+                        numbers,
                     };
                     modules.push(new.then(|| spec.build(&self.config, numbering)));
                 }
@@ -2361,7 +2376,7 @@ impl Planner {
                     if whole {
                         spec.build_whole(&self.config)
                     } else {
-                        spec.build(&self.config, Numbering::all(1))
+                        spec.build(&self.config, Numbering::all(1).hearing(numbers))
                     }
                 }));
                 for modules in &mut shard_modules {
@@ -2442,6 +2457,7 @@ impl Planner {
                     steps: input.steps,
                     map: input.map,
                     pace: match placed.ports.input_index[index] {
+                        Some(_) if input.pace() == Pace::Beats => Pace::Beats,
                         Some(_) if document.tempo_synced(ids[module]) == Some(true) => input.pace(),
                         _ => Pace::Free,
                     },
@@ -2475,7 +2491,8 @@ impl Planner {
             let channels = ports[port].channels;
             let summed = source.per_voice && specs[bodies[from].module].sums_voices();
             let modulation = specs[bodies[from].module].is_modulation();
-            let by_note = voice_groups[source.group].notes.is_some() && voice_groups[destination.group].notes.is_none();
+            // By note only from the source the group's voices play: its cables', or the keys.
+            let by_note = voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
             let across = match (source.per_voice && !summed, destination.per_voice) {
                 // From a source's notes into a group's voices, each voice its note's channel.
                 (true, true) if source.group != destination.group && by_note => Across::ByNote,

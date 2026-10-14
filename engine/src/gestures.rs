@@ -59,7 +59,7 @@ pub fn connect_side(
         .ok_or(EditError::NoSuchPort)?;
     if output.in_units && !input.audio {
         take_up(document, from, to, side)
-    } else if (output.audio && input.audio) || input.straight {
+    } else if (output.audio && input.audio) || input.straight || output.numbers {
         document.connect_side(from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;

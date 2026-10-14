@@ -11,7 +11,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
 pub fn offers_tempo_sync(spec: &dyn ModuleSpec) -> bool {
-    spec.inputs().iter().any(|input| input.pace() != Pace::Free)
+    spec.inputs().iter().any(|input| !matches!(input.pace(), Pace::Free | Pace::Beats))
 }
 
 /// Names a module for the life of the document. Never reused.
@@ -1047,6 +1047,42 @@ impl Document {
     /// Whether a module is one every patch has, the patch's own and outside every flow: its
     /// note, voice sum, or output. A note within a flow is a group's (docs/ideas.md, section
     /// 2.6), and is not.
+    /// Which inputs of a module hear note numbers, a bit for each from the first
+    /// (`Numbering::numbers`): each reached by one connection alone, from an output that gives
+    /// them, adding to a rest of 0 or multiplying one of 1, both ends copied for one source's
+    /// notes, so that each copy hears its own channel's numbers and not their sum
+    /// (docs/ideas.md, section 2.2). `copies` is [`Document::voice_groups`].
+    pub fn numbered_inputs(&self, id: ModuleId, copies: &BTreeMap<ModuleId, Copies>) -> u64 {
+        let Some(&Copies::Notes(source)) = copies.get(&id) else { return 0 };
+        let mut numbered = 0;
+        let mut reached = 0u64;
+        for connection in self.connections.values().filter(|connection| connection.to.module == id) {
+            let port = connection.to.port;
+            if port >= 64 {
+                continue;
+            }
+            // Added to a rest of 0, or multiplying a rest of 1, the number arrives as it was.
+            let rest = self.rest(id.port(port)).unwrap_or(f32::NAN);
+            let unchanged = match connection.combines {
+                crate::module::Combines::Adds => rest == 0.0,
+                crate::module::Combines::Multiplies => rest == 1.0,
+            };
+            let gives = unchanged
+                && copies.get(&connection.from.module) == Some(&Copies::Notes(source))
+                && self
+                    .module(connection.from.module)
+                    .and_then(|spec| spec.outputs().get(connection.from.port).map(|output| output.numbers))
+                    .unwrap_or(false);
+            if reached & (1 << port) != 0 {
+                numbered &= !(1u64 << port);
+            } else if gives {
+                numbered |= 1 << port;
+            }
+            reached |= 1 << port;
+        }
+        numbered
+    }
+
     pub fn is_core(&self, id: ModuleId) -> bool {
         self.modules.get(&id).is_some_and(|placed| placed.spec.is_core() && placed.flow.is_none())
     }

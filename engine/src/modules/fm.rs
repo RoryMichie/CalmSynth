@@ -807,7 +807,7 @@ impl ModuleSpec for FmKit {
             scratch: vec![0.0; scratch].into_boxed_slice(),
             dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate, self.grit))),
         });
-        self.retrigger.wrap(module, FmKit::TRIGGER, numbering.count)
+        self.retrigger.wrap(module, FmKit::TRIGGER, numbering)
     }
 }
 

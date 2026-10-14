@@ -127,6 +127,10 @@ pub fn render_one_sample_at_a_time(
         NoteSeed::Fixed(seed) => u64::from(seed),
         NoteSeed::ByTime => 0,
     };
+    let notes_group = sources
+        .iter()
+        .position(|&source| document.module(source).is_some_and(|spec| spec.plays_keys()))
+        .map(|place| group_keys.len() + place);
     // Bodies, as the planner has them: a module of one half is one body, and a module of two
     // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
     let mut placed: Vec<Placed> = Vec::new();
@@ -172,6 +176,7 @@ pub fn render_one_sample_at_a_time(
                     .iter()
                     .zip(&ports.input_index)
                     .map(|(input, index)| match index {
+                        Some(_) if input.pace() == Pace::Beats => Pace::Beats,
                         Some(_) if document.tempo_synced(*id) == Some(true) => input.pace(),
                         _ => Pace::Free,
                     })
@@ -208,8 +213,7 @@ pub fn render_one_sample_at_a_time(
                     && placed[from.0].group == placed[to.0].group,
                 newest: placed[from.0].gives_voices()
                     && (!placed[to.0].per_voice || placed[from.0].group != placed[to.0].group)
-                    && specs[placed[from.0].module].is_modulation()
-                    && !(placed[to.0].per_voice && placed[from.0].group >= group_keys.len() && placed[to.0].group < group_keys.len()),
+                    && specs[placed[from.0].module].is_modulation(),
                 on_the_way: Vec::new(),
                 by_note: placed[from.0].gives_voices()
                     && placed[to.0].per_voice
@@ -307,7 +311,13 @@ pub fn render_one_sample_at_a_time(
         }
     };
     let root_cabled = cabled.iter().any(|&(group, ..)| group == 0);
+    // By note only from the source a group's voices play: its cables', or the keys; what is by
+    // note is not the newest voice's.
     for wire in &mut wires {
+        let to_group = placed[wire.to.0].group;
+        let plays_from = cabled.iter().find(|&&(group, ..)| group == to_group).map(|&(_, lanes, _)| lanes).or(notes_group);
+        wire.by_note &= Some(placed[wire.from.0].group) == plays_from;
+        wire.newest &= !wire.by_note;
         wire.early = wire.by_note && !after[wire.from.0] && after[wire.to.0];
     }
 
@@ -348,7 +358,7 @@ pub fn render_one_sample_at_a_time(
             // Built from what the planner builds from.
             let spec = calmsynth_engine::spec_to_build(document, ids[here.module], specs[here.module]);
             match here.half {
-                Half::Voice => spec.build(&config, Numbering::all(here.voices)),
+                Half::Voice => spec.build(&config, Numbering::all(here.voices).hearing(document.numbered_inputs(ids[here.module], &settled))),
                 Half::Whole => spec.build_whole(&config),
             }
         })
@@ -559,7 +569,11 @@ pub fn render_one_sample_at_a_time(
     let mut pace = 1.0f32;
     // The keys held, as MIDI notes gives them: a channel for each key, played as played, before
     // any group's release hold or the pedal; their notes numbered over every key from 1.
-    let notes_group = (!sources.is_empty()).then_some(group_keys.len());
+    // Every other source's channels all sound, each hearing the latest key's note as its root.
+    let most_channels = (0..sources.len()).map(|place| channels(group_keys.len() + place)).max().unwrap_or(0);
+    let every: Vec<usize> = (0..most_channels).collect();
+    let unfaded: Vec<Option<u32>> = vec![None; most_channels];
+    let mut root: Vec<Note> = vec![Note::NONE; most_channels];
     let mut keys = Lanes {
         sounding: Vec::new(),
         notes: vec![Note::NONE; 128],
@@ -734,7 +748,11 @@ pub fn render_one_sample_at_a_time(
             let mut work: VecDeque<Work> = VecDeque::new();
             if pass == 1 {
                 let &(_, lanes, parts) = cabled.iter().find(|&&(cabled, ..)| cabled == group).expect("a cabled group");
-                let held = |lane: usize| Some(lanes) == notes_group && keys.sounding.contains(&lane);
+                // A channel of the keys is held while its key is; a channel of another source always is.
+                let held = |lane: usize| {
+                    if Some(lanes) == notes_group { keys.sounding.contains(&lane) } else { lane < channels(lanes) }
+                };
+                let source_note = |lane: usize| if Some(lanes) == notes_group { keys.notes[lane] } else { keys.global };
                 let part = |which: usize, lane: usize| -> f32 {
                     if !held(lane) {
                         return 0.0;
@@ -742,9 +760,9 @@ pub fn render_one_sample_at_a_time(
                     match parts[which] {
                         Some((body, port)) => one_voice(&placed[body], &outputs[body], port, (0, 1), lane),
                         None => match which {
-                            0 => f32::from(keys.notes[lane].key) - 69.0,
-                            2 => keys.notes[lane].velocity,
-                            _ => keys.notes[lane].pressure,
+                            0 => f32::from(source_note(lane).key) - 69.0,
+                            2 => source_note(lane).velocity,
+                            _ => source_note(lane).pressure,
                         },
                     }
                 };
@@ -1137,6 +1155,7 @@ pub fn render_one_sample_at_a_time(
             }
         }
 
+        root.fill(keys.global);
         // The sounding voice of each group whose note began last.
         // Each group's voices, and then the keys' channels, as the bodies hear them: sounding,
         // their notes, their fades, and the newest.
@@ -1149,12 +1168,26 @@ pub fn render_one_sample_at_a_time(
                 fade_length: here.fade_length,
                 newest: here.sounding.iter().copied().max_by_key(|&voice| here.began[voice]).into_iter().collect(),
             })
-            .chain(notes_group.map(|_| View_ {
-                sounding: &keys.sounding,
-                notes: &keys.notes,
-                fades: &keys.fades,
-                fade_length: 1,
-                newest: keys.sounding.iter().copied().max_by_key(|&lane| keys.began[lane]).into_iter().collect(),
+            .chain((0..sources.len()).map(|place| {
+                let group = group_keys.len() + place;
+                if Some(group) == notes_group {
+                    View_ {
+                        sounding: &keys.sounding,
+                        notes: &keys.notes,
+                        fades: &keys.fades,
+                        fade_length: 1,
+                        newest: keys.sounding.iter().copied().max_by_key(|&lane| keys.began[lane]).into_iter().collect(),
+                    }
+                } else {
+                    let count = channels(group);
+                    View_ {
+                        sounding: &every[..count],
+                        notes: &root,
+                        fades: &unfaded,
+                        fade_length: 1,
+                        newest: every[..count.min(1)].to_vec(),
+                    }
+                }
             }))
             .collect();
         let global = if root_cabled { [keys.global] } else { groups[0].global };

@@ -117,6 +117,15 @@ pub enum Edit {
         parts: u8,
         through: u8,
     },
+    /// A step sequencer of a few steps, each a note, a rest, or a glide by two bits of `kinds`,
+    /// at the shortest step and a gate length of `gate`, so that its notes come quickly; and, by
+    /// `cable`, a group's note, wrapping round, given its pitch, gate, and velocity.
+    AddStepSequencer {
+        count: usize,
+        kinds: u32,
+        gate: f32,
+        cable: Option<usize>,
+    },
     /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
     IntoGroup {
         module: usize,
@@ -474,6 +483,30 @@ impl Edit {
                             let _ = document.connect(gain.port(0), note.port(to));
                         } else {
                             let _ = document.connect(notes.port(from), note.port(to));
+                        }
+                    }
+                }
+            }
+            Self::AddStepSequencer { count, kinds, gate, cable } => {
+                use calmsynth_engine::modules::{Step, StepKind, StepSequencer};
+                let steps: Vec<Step> = (0..count)
+                    .map(|k| Step {
+                        kind: [StepKind::Note, StepKind::Rest, StepKind::Glide, StepKind::Note][(kinds >> (2 * k) & 3) as usize],
+                        ..Step::note(k as i32 * 5 - 7)
+                    })
+                    .collect();
+                let sequencer = document.add(StepSequencer { steps: steps.into(), ..StepSequencer::default() });
+                let _ = document.set_rest(sequencer.port(StepSequencer::STEP_LENGTH), 1.0 / 64.0);
+                let _ = document.set_rest(sequencer.port(StepSequencer::GATE_LENGTH), gate);
+                if let Some(group) = cable {
+                    let groups = document.groups();
+                    if let Some(note) = document.group_note(groups[group % groups.len()]) {
+                        for (from, to) in [
+                            (StepSequencer::PITCH, NoteSignals::PITCH_IN),
+                            (StepSequencer::GATE, NoteSignals::GATE_IN),
+                            (StepSequencer::VELOCITY, NoteSignals::VELOCITY_IN),
+                        ] {
+                            let _ = document.connect(sequencer.port(from), note.port(to));
                         }
                     }
                 }
@@ -943,6 +976,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (0usize..6, 1usize..4).prop_map(|(polyphony, spares)| Edit::AddGroup { polyphony, spares }),
         2 => any::<(usize, usize)>().prop_map(|(module, group)| Edit::IntoGroup { module, group }),
         1 => (any::<usize>(), 0u8..8, 0u8..16).prop_map(|(group, parts, through)| Edit::CableGroup { group, parts, through }),
+        1 => (1usize..6, any::<u32>(), 0.0f32..1.0, prop::option::of(any::<usize>()))
+            .prop_map(|(count, kinds, gate, cable)| Edit::AddStepSequencer { count, kinds, gate, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),

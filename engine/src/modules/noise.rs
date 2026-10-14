@@ -422,7 +422,7 @@ impl ModuleSpec for SampleAndHold {
             made.draw_both();
             made
         });
-        self.retrigger.wrap(module, SampleAndHold::TRIGGER, voices)
+        self.retrigger.wrap(module, SampleAndHold::TRIGGER, numbering)
     }
 }
 

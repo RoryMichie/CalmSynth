@@ -158,6 +158,8 @@ pub enum Pace {
     Rate,
     /// Seconds or milliseconds.
     Duration,
+    /// Beats of the host's tempo, heard as seconds whether the module is synced or not.
+    Beats,
 }
 
 impl Pace {
@@ -168,6 +170,8 @@ impl Pace {
             Self::Free => 1.0,
             Self::Rate => pace,
             Self::Duration => 1.0 / pace,
+            // A beat is half a second at SYNC_TEMPO, 120 a minute.
+            Self::Beats => 0.5 / pace,
         }
     }
 }
@@ -506,6 +510,7 @@ impl Input {
         match self.unit {
             "Hz" => Pace::Rate,
             "seconds" | "milliseconds" => Pace::Duration,
+            "beats" => Pace::Beats,
             _ => Pace::Free,
         }
     }
@@ -655,6 +660,10 @@ pub struct Output {
     /// targets do, so that a connection from it to a parameter is made straight, never by way
     /// of a modulation.
     pub in_units: bool,
+    /// Whether it gives note numbers, as a gate does that carries them (docs/ideas.md, section
+    /// 2.2): connected straight, never by way of a modulation, and heard as numbers by an input
+    /// it alone reaches ([`Numbering::numbers`]).
+    pub numbers: bool,
 }
 
 impl Output {
@@ -685,12 +694,18 @@ impl Output {
             category: "",
             half: Half::Voice,
             in_units: false,
+            numbers: false,
         }
     }
 
     /// The same output, shown under a category in the controller's tree.
     pub const fn in_category(self, category: &'static str) -> Self {
         Self { category, ..self }
+    }
+
+    /// The same output, giving note numbers.
+    pub const fn giving_numbers(self) -> Self {
+        Self { numbers: true, ..self }
     }
 
     /// The same output, given out as sound: connected to an input for sound it goes straight in,
@@ -715,6 +730,7 @@ impl Output {
             category: "",
             half: Half::Voice,
             in_units: false,
+            numbers: false,
         }
     }
 }
@@ -914,6 +930,10 @@ pub struct Numbering {
     pub stride: usize,
     /// How many voices the patch has.
     pub patch: usize,
+    /// Which of the module's inputs, a bit for each from the first, hear note numbers: each
+    /// reached by one connection alone, from an output that gives them (`Output::numbers`), so
+    /// that a change from one number to another is a new note (docs/ideas.md, section 2.2).
+    pub numbers: u64,
 }
 
 impl Numbering {
@@ -924,7 +944,18 @@ impl Numbering {
             first: 0,
             stride: 1,
             patch: count,
+            numbers: 0,
         }
+    }
+
+    /// The same, its inputs `numbers` hearing note numbers.
+    pub fn hearing(self, numbers: u64) -> Self {
+        Self { numbers, ..self }
+    }
+
+    /// Whether input `port` hears note numbers.
+    pub fn hears_numbers(&self, port: usize) -> bool {
+        port < 64 && self.numbers & (1 << port) != 0
     }
 
     /// The patch's number for the module's voice `voice`.
@@ -1586,23 +1617,39 @@ pub struct Triggered {
     inner: Box<dyn Module>,
     /// The trigger's input, by the module's own number.
     port: usize,
-    /// Each voice's trigger, as heard.
+    /// Each voice's trigger, as heard, and the note number it last heard where it hears them.
     heard: Box<[Gate]>,
+    numbers: Option<Box<[f32]>>,
 }
 
 impl Triggered {
     /// How many bytes [`Triggered::wrap`] allocates, beyond what the module it wraps does.
     pub const fn memory(voices: usize) -> usize {
-        size_of::<Self>() + voices * size_of::<Gate>()
+        size_of::<Self>() + voices * (size_of::<Gate>() + size_of::<f32>())
     }
 
-    /// `inner`, of `voices` voices, begun again by its input `port`.
-    pub fn wrap(inner: Box<dyn Module>, port: usize, voices: usize) -> Box<dyn Module> {
+    /// `inner`, of `voices` voices, begun again by its input `port`, which hears note numbers
+    /// where `numbered` says, a change from one to another beginning it again as an opening does.
+    pub fn wrap(inner: Box<dyn Module>, port: usize, voices: usize, numbered: bool) -> Box<dyn Module> {
         Box::new(Self {
             inner,
             port,
             heard: vec![Gate::default(); voices].into_boxed_slice(),
+            numbers: numbered.then(|| vec![0.0; voices].into_boxed_slice()),
         })
+    }
+
+    /// Hears a voice's next sample, and says whether it begins the voice again.
+    fn hear(gate: &mut Gate, number: Option<&mut f32>, sample: f32) -> bool {
+        let opened = gate.hear(sample);
+        match number {
+            Some(number) => {
+                let changed = sample != *number && sample != 0.0 && *number != 0.0;
+                *number = sample;
+                opened || changed
+            }
+            None => opened,
+        }
     }
 
     /// Whether no voice's trigger can open within the span: each holds one value, on the side of
@@ -1611,7 +1658,8 @@ impl Triggered {
         voices.sounding().iter().all(|&voice| {
             let gate = self.heard[voice];
             steady(inputs.mono(self.port, voice)).is_some_and(|value| {
-                if gate.open { value >= GATE_CLOSES } else { value < GATE_OPENS }
+                let same = self.numbers.as_ref().is_none_or(|numbers| numbers[voice] == value || value == 0.0 || numbers[voice] == 0.0);
+                same && if gate.open { value >= GATE_CLOSES } else { value < GATE_OPENS }
             })
         })
     }
@@ -1631,14 +1679,15 @@ impl Module for Triggered {
             let mut cut = span;
             for &voice in voices.sounding() {
                 let (mut gate, trigger) = (self.heard[voice], inputs.mono(self.port, voice));
-                if let Some(at) = (listened..cut).find(|&n| gate.hear(trigger[n])) {
+                let mut number = self.numbers.as_ref().map(|numbers| numbers[voice]);
+                if let Some(at) = (listened..cut).find(|&n| Self::hear(&mut gate, number.as_mut(), trigger[n])) {
                     cut = at;
                 }
             }
             for &voice in voices.sounding() {
                 let trigger = inputs.mono(self.port, voice);
                 for &sample in &trigger[listened..cut] {
-                    self.heard[voice].hear(sample);
+                    Self::hear(&mut self.heard[voice], self.numbers.as_mut().map(|numbers| &mut numbers[voice]), sample);
                 }
             }
             if cut > played {
@@ -1649,7 +1698,8 @@ impl Module for Triggered {
                 return;
             }
             for &voice in voices.sounding() {
-                if self.heard[voice].hear(inputs.mono(self.port, voice)[cut]) {
+                let number = self.numbers.as_mut().map(|numbers| &mut numbers[voice]);
+                if Self::hear(&mut self.heard[voice], number, inputs.mono(self.port, voice)[cut]) {
                     self.inner.restart(voice);
                 }
             }
@@ -1680,6 +1730,9 @@ impl Module for Triggered {
     /// The voice's trigger is forgotten with it, so that its next note hears the trigger afresh.
     fn voice_ended(&mut self, voice: usize) {
         self.heard[voice] = Gate::default();
+        if let Some(numbers) = &mut self.numbers {
+            numbers[voice] = 0.0;
+        }
         self.inner.voice_ended(voice);
     }
 
@@ -1757,6 +1810,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// 2.3), each module after it copied once for each; nothing for every other kind.
     fn note_channels(&self) -> Option<usize> {
         None
+    }
+
+    /// Whether, as a source of notes, it gives the keys the host plays, a channel each, as MIDI
+    /// notes does; a source that does not plays every channel always, each hearing the keys'
+    /// latest note as its root (docs/engine/voices.md, section 2.4).
+    fn plays_keys(&self) -> bool {
+        false
     }
 
     /// How its group's notes become voices, where this is the note, which holds it; nothing for

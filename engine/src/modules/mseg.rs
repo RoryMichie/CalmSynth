@@ -601,7 +601,7 @@ impl ModuleSpec for Mseg {
             segment: 0,
             within: 0.0,
         });
-        self.retrigger.wrap(module, Mseg::TRIGGER, numbering.count)
+        self.retrigger.wrap(module, Mseg::TRIGGER, numbering)
     }
 }
 
