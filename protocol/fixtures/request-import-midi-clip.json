@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 4,
+  "command": {
+    "kind": "import_midi_clip",
+    "module": 2,
+    "path": "clip.mid"
+  }
+}

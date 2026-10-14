@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 41;
+pub const PROTOCOL: u32 = 42;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -875,6 +875,14 @@ pub enum Command {
     SplitPoint {
         module: u32,
         point: u32,
+    },
+    /// Fills a polyphonic sequencer with the notes of a MIDI file (.mid), every track and channel
+    /// together, from a fixed root of middle C, its loop the whole bars that hold them
+    /// (docs/modules/notes/polyphonic-sequencer.md, section 4). The reply's `said` says how many
+    /// notes, over how many beats, on how many channels. Since version 42.
+    ImportMidiClip {
+        module: u32,
+        path: String,
     },
     /// Takes a point of an MSEG out, its length going to the segment before it. What was
     /// connected to it goes with it, and what was connected to the points after it moves with

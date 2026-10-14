@@ -149,6 +149,7 @@ dependencies = [
  "calmsynth-render",
  "calmsynth-wavetables",
  "libm",
+ "midly",
 ]
 
 [[package]]

@@ -8,6 +8,7 @@ mod graft;
 mod tables;
 
 pub use graft::{Graft, Grafted, graft, graft_into};
+pub mod clip;
 pub mod flows;
 pub mod randomize;
 
@@ -381,6 +382,17 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
     calmsynth_patchfile::load(&read_saved(path)?)
 }
 
+/// Fills a polyphonic sequencer with a MIDI file's notes (clip.rs), and says what it took.
+fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result<String, String> {
+    if document.module(id).map(|spec| spec.name()) != Some("polyphonic sequencer") {
+        return Err("only a polyphonic sequencer takes a MIDI clip".into());
+    }
+    let bytes = std::fs::read(path).map_err(|error| format!("could not read {path}: {error}"))?;
+    let (made, said) = clip::sequencer_from_midi(&bytes)?;
+    document.replace(id, std::sync::Arc::new(made)).map_err(|error| error.to_string())?;
+    Ok(said)
+}
+
 /// What an edit did: the module an insert made, and what is to be said of it; and of a patch
 /// loaded, who made it, what it is, and where its macros were, as its file says, which the caller keeps
 /// beside the patch, the macros numbered from 1 and from 0 to 1 as the host has them.
@@ -434,6 +446,10 @@ pub fn edit_saying(
             *document = trial;
             Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, ..Edited::default() })
         }
+        Command::ImportMidiClip { module, path } => Ok(Edited {
+            said: vec![import_midi_clip(document, ModuleId::from_number(module), &path)?],
+            ..Edited::default()
+        }),
         Command::UpdateFlow { module } => Ok(Edited {
             said: flows::update_flow(document, ModuleId::from_number(module))?,
             ..Edited::default()
@@ -793,6 +809,7 @@ pub fn edit_with(
         Command::ReadPatch { .. } => Err("a patch is read elsewhere".into()),
         Command::ImportSerum { .. } => Err("a Serum preset is imported elsewhere".into()),
         Command::ImportDx7 { .. } => Err("DX7 sysex is imported elsewhere".into()),
+        Command::ImportMidiClip { module: id, path } => import_midi_clip(document, module(id), &path).map(|_| None),
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
             Ok(insert_from(document, command)?.made.first().copied())
         }

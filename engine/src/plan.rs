@@ -1511,7 +1511,7 @@ fn step_voices(
         }
     } else {
         installed(&mut modules[slot]).process(
-            &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi),
+            &Voices::new(sounding, &notes[..], given.macros).with_midi(given.midi).with_pace(given.pace),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -1639,7 +1639,8 @@ fn step_global(
                 playing.groups[place.group].sounding,
                 playing.groups[place.group].notes,
             )
-            .with_midi(playing.midi),
+            .with_midi(playing.midi)
+            .with_pace(playing.pace),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),

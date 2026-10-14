@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -2302,6 +2302,67 @@ public sealed partial class PatchTreeTests
         ui.Expect("halfway 0.5");
         ui.Press("up");
         ui.Expect("length 0.5 seconds");
+    }
+
+    /// <summary>A step sequencer of two steps, or a polyphonic sequencer,
+    /// named Zed.</summary>
+    private static Module Sequencer(bool polyphonic) => polyphonic
+        ? new(7, "Zed", "polyphonic sequencer", "", false, false, Voicing.Global, true, [],
+            [Out("pitch"), Out("gate"), Out("velocity")],
+            [new Setting("loop length", new NumberValue(4, "beats"))])
+        : new(7, "Zed", "step sequencer", "", false, false, Voicing.Global, true,
+            [Parameter("step length", 0.25f, "beats")],
+            [Out("pitch"), Out("gate"), Out("velocity")],
+            [
+                new Setting("steps", new WholeValue(2, 1, 64)),
+                .. Enumerable.Range(1, 2).Select(n =>
+                    new Setting($"step {n} kind", new ChoiceValue(0, ["note", "rest", "glide"])) with { Category = $"step {n}" }),
+            ]);
+
+    [Fact]
+    public void ControlLSplitsAStep()
+    {
+        var (ui, link) = Start(Sequencer(false));
+        using var _ui = ui;
+        ui.Type("Z");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("step 1 (1)");
+        ui.Press("ctrl+l");
+        Assert.Equal(new SplitPoint(7, 1), Assert.Single(link.Sent));
+    }
+
+    [Fact]
+    public void ImportMidiClipFillsThePolyphonicSequencerTheCursorIsOn()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "clip.mid");
+        PatchView.TestClipPath = path;
+        try
+        {
+            var (ui, link) = Start(Sequencer(true));
+            using var _ui = ui;
+            ui.Press("ctrl+shift+p");
+            ui.Type("import midi");
+            ui.Press("enter");
+            ui.Expect("Only a polyphonic sequencer takes a MIDI clip.", "Bass tree view osc 1 (5)");
+            Assert.Empty(link.Sent);
+            ui.Type("Z");
+            ui.Expect("Zed (4)");
+            ui.Press("ctrl+shift+p");
+            ui.Type("import midi");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new ImportMidiClip(7, path), Assert.Single(link.Sent));
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null, Said: ["8 notes over 4 beats, on 2 channels."])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Sequencer(true)))));
+            ui.Wait(50);
+            ui.Expect("8 notes over 4 beats, on 2 channels.");
+        }
+        finally
+        {
+            PatchView.TestClipPath = null;
+        }
     }
 
     [Fact]

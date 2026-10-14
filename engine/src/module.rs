@@ -977,6 +977,8 @@ pub struct Voices<'a> {
     patch_notes: &'a [Note],
     /// The MIDI controllers, nothing until [`Voices::with_midi`] gives them.
     midi: &'a [f32; MIDI_CONTROLS],
+    /// The host's tempo over [`SYNC_TEMPO`], 1 until [`Voices::with_pace`] gives it.
+    pace: f32,
 }
 
 /// No MIDI controller moved.
@@ -986,6 +988,16 @@ impl<'a> Voices<'a> {
     /// The same, with the MIDI controllers as they are.
     pub fn with_midi(self, midi: &'a [f32; MIDI_CONTROLS]) -> Self {
         Self { midi, ..self }
+    }
+
+    /// The same, at the host's pace, its tempo over [`SYNC_TEMPO`].
+    pub fn with_pace(self, pace: f32) -> Self {
+        Self { pace, ..self }
+    }
+
+    /// The host's tempo over [`SYNC_TEMPO`]: a sequencer's beats are so much shorter.
+    pub fn pace(&self) -> f32 {
+        self.pace
     }
 
     /// Controller `number` of `channel`, or of any channel for none, 0 to 1.
@@ -1008,6 +1020,7 @@ impl<'a> Voices<'a> {
             patch_sounding: sounding,
             patch_notes: notes,
             midi: &NO_MIDI,
+            pace: 1.0,
         }
     }
 
@@ -1027,6 +1040,7 @@ impl<'a> Voices<'a> {
             patch_sounding,
             patch_notes,
             midi: &NO_MIDI,
+            pace: 1.0,
         }
     }
 

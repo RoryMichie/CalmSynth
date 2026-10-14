@@ -14,7 +14,7 @@ where the tempo is the host's, in beats a minute: every one of its inputs in her
 * Only hertz and seconds. A pitch in semitones that follows the key is left in tune: an oscillator with key tracking plays its note at any tempo, and one with key tracking 0, an LFO, plays its frequency at the pace. A filter's cutoff in hertz is a time by this rule, and moves with the tempo.
 * Only inputs. A setting in seconds or hertz, a delay's longest time, a granulator's memory, a splitter's latency, the lowest pitch a buffer is sized for, sizes memory made once with the module, and stays as it is set; a synced delay at a slow tempo is held to its longest.
 * Until the host says a tempo, it is 120. A tempo that is not above nothing is passed over.
-* An input in beats, a sequencer's step length, follows the tempo always, synced or not, and does not make its module offer the setting: it is heard as so many seconds, beats times 60 over the tempo, 0.5 over the pace (`Pace::Beats`).
+* An input in beats, a sequencer's step length, follows the tempo always, synced or not, and does not make its module offer the setting: it is heard as so many seconds, beats times 60 over the tempo, 0.5 over the pace (`Pace::Beats`). A module that counts beats itself, the polyphonic sequencer, is given the pace by `Voices::pace`.
 
 ## 2. How the engine does it
 

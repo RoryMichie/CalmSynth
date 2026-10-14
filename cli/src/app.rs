@@ -311,6 +311,9 @@ enum Action {
     },
     /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
     Sample { module: String, file: PathBuf },
+    /// Fills a polyphonic sequencer with the notes of a MIDI file, every track and channel, from
+    /// a fixed root of middle C, its loop the whole bars that hold them; says what it took.
+    Clip { module: String, file: PathBuf },
     /// Whether a connection adds or multiplies, by its number or its modulation's name.
     Combines { connection: String, how: CombinesArg },
     /// Whether a connection carries a sample of latency, by its number or its modulation's name.
@@ -2414,6 +2417,10 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 path: absolute(&file),
             }
         }
+        Action::Clip { module: name, file } => Command::ImportMidiClip {
+            module: module(&name)?.id,
+            path: absolute(&file),
+        },
         Action::Load { file } => {
             loaded = Some(file.display().to_string());
             Command::LoadPatch {

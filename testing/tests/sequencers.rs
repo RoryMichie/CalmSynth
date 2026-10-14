@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, Root, Shape, Step, StepKind,
-    StepSequencer,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, PolySequencer, Retrigger, Root, SequencedNote,
+    Shape, Step, StepKind, StepSequencer,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
@@ -211,4 +211,103 @@ fn a_new_note_number_at_a_gate_that_hears_numbers_begins_an_envelope_again() {
     assert_same_bits(&numbered[..STEP], &plain[..STEP]);
     assert_eq!(plain[STEP + 240], 0.5);
     assert!(numbered[STEP + 240] > 0.7, "{}", numbered[STEP + 240]);
+}
+
+/// A beat at 120 a minute, in samples.
+const BEAT: usize = 24_000;
+
+fn poly(notes: Vec<SequencedNote>, loop_length: f64) -> PolySequencer {
+    PolySequencer { notes: notes.into(), loop_length, ..PolySequencer::default() }
+}
+
+/// A polyphonic sequencer, one of its outputs into the output, every channel's added.
+fn heard_poly(sequencer: PolySequencer, port: usize, played: &[Event], length: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let module = patch.add(sequencer);
+    let output = patch.output();
+    patch.connect(module.port(port), output.port(0)).unwrap();
+    the_same_everywhere(&patch, played, length)[..length].to_vec()
+}
+
+#[test]
+fn each_note_takes_the_lowest_channel_free_for_the_whole_of_it_round_the_loop() {
+    // 0 to 1.5 on the first, 1 to 2.5 on the second, 2 to 3.5 on the first again, 3 to 4 on the
+    // second: two channels.
+    assert_eq!(PolySequencer::default().channels(), 2);
+    // Running past the loop's end, into a note at its start: they overlap.
+    assert_eq!(poly(vec![SequencedNote::new(0.0, 1.0, 0), SequencedNote::new(1.5, 1.0, 0)], 2.0).channels(), 2);
+    assert_eq!(poly(vec![SequencedNote::new(0.0, 1.0, 0), SequencedNote::new(1.0, 1.0, 0)], 2.0).channels(), 1);
+}
+
+#[test]
+fn the_notes_are_numbered_in_the_order_they_start_every_time_round() {
+    let played = [pressed(0, 60)];
+    let gate = heard_poly(PolySequencer::default(), PolySequencer::GATE, &played, 6 * BEAT);
+    // Both channels' numbers added: the first note, 1; with the second, 1 + 2.
+    assert_eq!(gate[BEAT - 1], 1.0);
+    assert_eq!(gate[BEAT], 1.0 + 2.0);
+    assert_eq!(gate[3 * BEAT / 2], 2.0);
+    assert_eq!(gate[2 * BEAT], 2.0 + 3.0);
+    assert_eq!(gate[3 * BEAT], 3.0 + 4.0);
+    // Round again: 5, then with the sixth.
+    assert_eq!(gate[4 * BEAT], 5.0);
+    assert_eq!(gate[5 * BEAT], 5.0 + 6.0);
+    let pitch = heard_poly(PolySequencer::default(), PolySequencer::PITCH, &played, 2 * BEAT);
+    assert_eq!(pitch[BEAT + 10], (60.0 - 69.0) * 2.0 + 4.0);
+}
+
+#[test]
+fn a_note_running_past_the_loop_s_end_carries_on_into_the_next_time_round_but_not_before_the_first() {
+    let sequencer = poly(vec![SequencedNote::new(1.5, 1.0, 0)], 2.0);
+    let gate = heard_poly(sequencer, PolySequencer::GATE, &[pressed(0, 60)], 5 * BEAT);
+    assert_eq!(gate[BEAT / 4], 0.0);
+    assert_eq!(gate[3 * BEAT / 2], 1.0);
+    assert_eq!(gate[2 * BEAT + BEAT / 4], 1.0);
+    assert_eq!(gate[2 * BEAT + BEAT / 2], 0.0);
+    assert_eq!(gate[3 * BEAT + BEAT / 2], 2.0);
+}
+
+#[test]
+fn a_group_plays_a_polyphonic_sequencer_s_notes_as_it_plays_the_same_from_the_keys() {
+    use calmsynth_engine::polyphony::Polyphony;
+    let mut patch = Document::new();
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = patch.output();
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    patch.set_polyphony(Polyphony::Poly(4)).unwrap();
+    let plain = patch.clone();
+    let note = patch.group_note(None).unwrap();
+    let sequencer = patch.add(PolySequencer::default());
+    for (from, to) in [
+        (PolySequencer::PITCH, NoteSignals::PITCH_IN),
+        (PolySequencer::GATE, NoteSignals::GATE_IN),
+        (PolySequencer::VELOCITY, NoteSignals::VELOCITY_IN),
+    ] {
+        patch.connect(sequencer.port(from), note.port(to)).unwrap();
+    }
+    let held = [pressed(0, 60), released(4 * BEAT, 60)];
+    let keys = vec![
+        pressed(0, 60),
+        pressed(BEAT, 64),
+        released(3 * BEAT / 2, 60),
+        pressed(2 * BEAT, 67),
+        released(5 * BEAT / 2, 64),
+        pressed(3 * BEAT, 72),
+        released(7 * BEAT / 2, 67),
+        released(4 * BEAT, 72),
+    ];
+    let heard = the_same_everywhere(&patch, &held, 5 * BEAT);
+    assert!(heard.iter().any(|s| s.abs() > 0.1));
+    assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * BEAT], &keys).both());
+}
+
+#[test]
+fn split_and_removed_a_note_is_two_halves_or_gone() {
+    use calmsynth_engine::settings::Reshape;
+    let spec = PolySequencer::default();
+    let (split, _) = calmsynth_engine::ModuleSpec::reshaped(&spec, Reshape::Split(0), &[]).unwrap();
+    let names: Vec<String> = split.settings().iter().map(|setting| setting.name.to_string()).collect();
+    assert!(names.contains(&"note 5 start".to_string()));
+    let (removed, _) = calmsynth_engine::ModuleSpec::reshaped(&spec, Reshape::Remove(0), &[]).unwrap();
+    assert!(!removed.settings().iter().any(|setting| setting.name == "note 4 start"));
 }

@@ -87,7 +87,7 @@ pub use unison::SpreadMode;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
-pub use sequencer::{Root, Step, StepKind, StepSequencer};
+pub use sequencer::{PolySequencer, Root, SequencedNote, Step, StepKind, StepSequencer};
 pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
 
@@ -104,7 +104,7 @@ pub mod dx7;
 mod instrument;
 mod logic;
 mod mseg;
-mod sequencer;
+pub mod sequencer;
 mod noise;
 mod probe;
 mod splitter;
@@ -1626,7 +1626,8 @@ impl ModuleSpec for NoteSignals {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let notes_in = |name| Input::parameter(name, 0.0, Combines::Adds).in_category("notes in");
+        // Cables: what is connected arrives as it is, never by way of a modulation.
+        let notes_in = |name| Input { straight: true, ..Input::parameter(name, 0.0, Combines::Adds) }.in_category("notes in");
         vec![
             notes_in("pitch in").unit("semitones"),
             notes_in("gate in"),

@@ -1292,7 +1292,7 @@ pub fn render_one_sample_at_a_time(
             }
             for &voice in advancing.iter().filter(|_| !still[module]) {
                 modules[module].process(
-                    &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes),
+                    &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes).with_pace(pace),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),

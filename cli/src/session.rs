@@ -173,7 +173,7 @@ impl Session for FileSession {
     }
 
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
-        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) {
+        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. }) {
             return self.apply(command).map(|made| (made, Vec::new()));
         }
         let mut edited = self.document.clone();

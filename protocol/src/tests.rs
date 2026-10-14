@@ -722,6 +722,10 @@ fn requests() {
         request(4, Command::SplitPoint { module: 2, point: 3 }),
     );
     check(
+        "request-import-midi-clip",
+        request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }),
+    );
+    check(
         "request-remove-point",
         request(4, Command::RemovePoint { module: 2, point: 3 }),
     );

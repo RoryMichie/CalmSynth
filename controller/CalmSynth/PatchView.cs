@@ -86,6 +86,9 @@ internal sealed partial class PatchView(
     internal static string? TestPresetPath;
     /// <summary>The DX7 sysex the browser gives, for tests.</summary>
     internal static string? TestSysexPath;
+    /// <summary>The MIDI file Import MIDI clip takes, in place of asking, for
+    /// tests.</summary>
+    internal static string? TestClipPath;
     /// <summary>The links as last built.</summary>
     private List<PatchLink> _links = [];
     private Patch? _patch;
@@ -2376,6 +2379,12 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Import MIDI clip",
+            Category = "Patch",
+            Execute = ImportMidiClip,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Render patch",
             Category = "Patch",
             Binding = KeyCombo.CtrlShift(Key.Char('r')),
@@ -2724,6 +2733,36 @@ internal sealed partial class PatchView(
             if (path is null)
                 return;
             settings.Dx7Folder = Path.GetDirectoryName(path);
+            Import(path);
+        });
+    }
+
+    /// <summary>Fills the polyphonic sequencer the cursor is on, or in, with
+    /// a MIDI file's notes, chosen in the file dialog; the plugin says what
+    /// it took.</summary>
+    private void ImportMidiClip()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "polyphonic sequencer" } module)
+        {
+            app.Announce("Only a polyphonic sequencer takes a MIDI clip.");
+            return;
+        }
+        void Import(string path) => AfterClosing(() => Send(new ImportMidiClip(module.Id, path), node.Key));
+        if (TestClipPath is { } chosen)
+        {
+            Import(chosen);
+            return;
+        }
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(Folder(settings.ClipFolder), path =>
+        {
+            if (path is null)
+                return;
+            settings.ClipFolder = Path.GetDirectoryName(path);
             Import(path);
         });
     }

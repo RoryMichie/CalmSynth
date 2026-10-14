@@ -8,7 +8,7 @@ Every module is told its note without connections: an oscillator takes its frequ
 
 ## 2. Inputs, outputs, and settings
 
-Four inputs, in the category "notes in", each resting at 0, what is connected adding (docs/engine/voices.md, section 2.2): pitch in, in semitones from the A at 440 Hz; gate in; velocity in; pressure in. With the gate in connected from something copied for MIDI notes' channels, the note's group plays the notes they bring in place of the keys; with it not, the inputs are not heard.
+Four inputs, in the category "notes in", each resting at 0, what is connected adding, straight and never by way of a modulation, as a cable (docs/engine/voices.md, section 2.2): pitch in, in semitones from the A at 440 Hz; gate in; velocity in; pressure in. With the gate in connected from something copied for MIDI notes' channels, the note's group plays the notes they bring in place of the keys; with it not, the inputs are not heard.
 
 Every output is mono and declared as sound, with the range a modulation made from it takes:
 

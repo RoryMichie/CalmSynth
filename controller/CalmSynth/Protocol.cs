@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -355,6 +355,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(ResetInitPatch), "reset_init_patch")]
 [JsonDerivedType(typeof(ImportSerum), "import_serum")]
 [JsonDerivedType(typeof(ImportDx7), "import_dx7")]
+[JsonDerivedType(typeof(ImportMidiClip), "import_midi_clip")]
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
@@ -496,6 +497,9 @@ public sealed record ImportSerum(string Path) : Command;
 /// file of DX7 sysex, by its number from 1, the import's report its
 /// description.</summary>
 public sealed record ImportDx7(string Path, uint Voice) : Command;
+/// <summary>Fills a polyphonic sequencer with the notes of a MIDI file, the
+/// reply's said saying what it took.</summary>
+public sealed record ImportMidiClip(uint Module, string Path) : Command;
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
 /// feeds nothing chosen joined there.</summary>
@@ -681,7 +685,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 41;
+    public const uint Version = 42;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -409,6 +409,26 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "polyphonic sequencer",
+        text: "Notes placed in a loop, each with its own start, length, pitch, and velocity, as many sounding at once as overlap, played while a key is held, by the host's tempo, from the key you hold or from a key of its own. Each note sounds on a channel of its own, the lowest free for the whole of it, so whatever you connect after it is copied for each channel, as for each key held. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes in place of the keys. Import MIDI clip fills it from a MIDI file. It starts again from the loop's start when a key goes down with none held, and stops when the last key comes up.",
+        inputs: &[],
+        outputs: &[
+            ("pitch", "The note's pitch, in semitones from the A at 440 Hz: the root and the note's semitones."),
+            ("gate", "While a note sounds, its number, counted over every channel in the order the notes start, every time round the loop. 0 between notes."),
+            ("velocity", "The held key's velocity, times the note's."),
+        ],
+        settings: &[
+            ("loop length", "How long the loop is, in beats of the host's tempo, from a quarter to 1024. A note that runs past the end carries on into the start of the next time round."),
+            ("notes", "How many notes there are, 1 to 1024. A note added is the last one again, a beat later."),
+            ("root", "Where the notes' semitones count from: the key held most lately, so the pattern follows your hand, or a fixed key, as an imported clip has."),
+            ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
+            ("note # start", "Where the note starts in the loop, in beats from its start."),
+            ("note # length", "How long the note sounds, in beats."),
+            ("note # semitones", "The note's pitch, in semitones from the root."),
+            ("note # velocity", "The note's velocity, from 0 to 1, which the held key's multiplies."),
+        ],
+    },
+    About {
         name: "MIDI notes",
         text: "The keys the host plays, as notes you can work on before they become voices. It has a channel for every key, and whatever you connect after it is copied once for every key held, which is its voicing, per input note. So a function of x + 4 on its pitch transposes every key you hold by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Every patch has one, and it cannot be removed.",
         inputs: &[],

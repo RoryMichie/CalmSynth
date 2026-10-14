@@ -126,6 +126,13 @@ pub enum Edit {
         gate: f32,
         cable: Option<usize>,
     },
+    /// A polyphonic sequencer of a loop of a quarter of a beat, so that its notes come quickly:
+    /// each note a start and a length in sixty-fourths of a beat and a pitch; and, by `cable`, a
+    /// group's note, wrapping round, given its pitch, gate, and velocity.
+    AddPolySequencer {
+        notes: Vec<(u8, u8, i8)>,
+        cable: Option<usize>,
+    },
     /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
     IntoGroup {
         module: usize,
@@ -505,6 +512,28 @@ impl Edit {
                             (StepSequencer::PITCH, NoteSignals::PITCH_IN),
                             (StepSequencer::GATE, NoteSignals::GATE_IN),
                             (StepSequencer::VELOCITY, NoteSignals::VELOCITY_IN),
+                        ] {
+                            let _ = document.connect(sequencer.port(from), note.port(to));
+                        }
+                    }
+                }
+            }
+            Self::AddPolySequencer { ref notes, cable } => {
+                use calmsynth_engine::modules::{PolySequencer, SequencedNote};
+                let notes: Vec<SequencedNote> = notes
+                    .iter()
+                    .map(|&(start, length, semitones)| {
+                        SequencedNote::new(f64::from(start % 16) / 64.0, f64::from(length % 16 + 1) / 64.0, i32::from(semitones))
+                    })
+                    .collect();
+                let sequencer = document.add(PolySequencer { notes: notes.into(), loop_length: 0.25, ..PolySequencer::default() });
+                if let Some(group) = cable {
+                    let groups = document.groups();
+                    if let Some(note) = document.group_note(groups[group % groups.len()]) {
+                        for (from, to) in [
+                            (PolySequencer::PITCH, NoteSignals::PITCH_IN),
+                            (PolySequencer::GATE, NoteSignals::GATE_IN),
+                            (PolySequencer::VELOCITY, NoteSignals::VELOCITY_IN),
                         ] {
                             let _ = document.connect(sequencer.port(from), note.port(to));
                         }
@@ -978,6 +1007,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (any::<usize>(), 0u8..8, 0u8..16).prop_map(|(group, parts, through)| Edit::CableGroup { group, parts, through }),
         1 => (1usize..6, any::<u32>(), 0.0f32..1.0, prop::option::of(any::<usize>()))
             .prop_map(|(count, kinds, gate, cable)| Edit::AddStepSequencer { count, kinds, gate, cable }),
+        1 => (prop::collection::vec((any::<u8>(), any::<u8>(), -12i8..12), 1..5), prop::option::of(any::<usize>()))
+            .prop_map(|(notes, cable)| Edit::AddPolySequencer { notes, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),
