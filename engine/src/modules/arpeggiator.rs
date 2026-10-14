@@ -50,16 +50,16 @@ pub const MOST_ARPEGGIATED: usize = 32;
 /// Plays the keys held one at a time, a step each, by the host's tempo (docs/ideas.md, section
 /// 2.5): a source of notes, each note on a channel of its own for its note length, a step that
 /// comes to a note still sounding holding it on. The keys are those held from the lowest key to
-/// the highest; with a pattern, a step whose place in the pattern is off plays nothing.
+/// the highest; with a pattern, a step whose place in the pattern is off plays nothing. Its
+/// octaves, its pattern, and the pattern's places are inputs, so that a flow's controls drive
+/// them and anything may move them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arpeggiator {
     pub mode: ArpMode,
-    /// How many octaves it climbs, 1 to 4.
-    pub octaves: u8,
-    /// Whether steps follow the pattern, and the pattern.
-    pub patterned: bool,
-    pub pattern: [bool; PATTERN_STEPS],
     pub with_host: bool,
+    /// Whether a key pressed sounds, as itself, from its press until the arpeggiator first plays
+    /// it at its own octave, as RMPx's arpeggiator lets it.
+    pub until_played: bool,
     /// How many notes it carries at once: its channels.
     pub channels: usize,
 }
@@ -68,10 +68,8 @@ impl Default for Arpeggiator {
     fn default() -> Self {
         Self {
             mode: ArpMode::Forward,
-            octaves: 1,
-            patterned: false,
-            pattern: [true; PATTERN_STEPS],
             with_host: false,
+            until_played: false,
             channels: 8,
         }
     }
@@ -85,6 +83,14 @@ impl Arpeggiator {
     /// The lowest and highest keys it plays, by MIDI number.
     pub const LOWEST_KEY: usize = 2;
     pub const HIGHEST_KEY: usize = 3;
+    /// How many octaves it climbs, 1 to 4, a whole number.
+    pub const OCTAVES: usize = 4;
+    /// Whether it follows the pattern, open at a half and above.
+    pub const PATTERN: usize = 5;
+    /// The pattern's sixteen places, each on at a half and above.
+    pub const fn step(k: usize) -> usize {
+        6 + k
+    }
     pub const PITCH: usize = 0;
     pub const GATE: usize = 1;
     pub const VELOCITY: usize = 2;
@@ -104,22 +110,13 @@ impl ModuleSpec for Arpeggiator {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let mut settings = vec![
+        let settings = vec![
             Setting {
                 category: "",
                 name: "mode",
                 value: SettingValue::Choice {
                     chosen: MODES.iter().position(|&mode| mode == self.mode).unwrap_or(0),
                     options: MODE_NAMES,
-                },
-            },
-            Setting {
-                category: "",
-                name: "octaves",
-                value: SettingValue::Whole {
-                    value: i64::from(self.octaves),
-                    least: 1,
-                    most: 4,
                 },
             },
             Setting {
@@ -132,6 +129,11 @@ impl ModuleSpec for Arpeggiator {
             },
             Setting {
                 category: "",
+                name: "keys sound until played",
+                value: SettingValue::Switch(self.until_played),
+            },
+            Setting {
+                category: "",
                 name: "notes at once",
                 value: SettingValue::Whole {
                     value: self.channels as i64,
@@ -139,43 +141,18 @@ impl ModuleSpec for Arpeggiator {
                     most: MOST_ARPEGGIATED as i64,
                 },
             },
-            Setting {
-                category: "pattern",
-                name: "pattern",
-                value: SettingValue::Switch(self.patterned),
-            },
         ];
-        for (k, &on) in self.pattern.iter().enumerate() {
-            settings.push(Setting {
-                category: "pattern",
-                name: Self::step_name(k),
-                value: SettingValue::Switch(on),
-            });
-        }
         settings
-    }
-
-    fn unused_settings(&self) -> Vec<&'static str> {
-        if self.patterned { Vec::new() } else { (0..PATTERN_STEPS).map(Self::step_name).collect() }
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "mode" => changed.mode = MODES[change.choice(MODE_NAMES)?],
-            "octaves" => changed.octaves = change.whole(1, 4)? as u8,
             "timing" => changed.with_host = change.choice(TIMINGS)? == 1,
+            "keys sound until played" => changed.until_played = change.switch()?,
             "notes at once" => changed.channels = change.whole(1, MOST_ARPEGGIATED as i64)? as usize,
-            "pattern" => changed.patterned = change.switch()?,
-            _ => {
-                let k = name
-                    .strip_prefix("step ")
-                    .and_then(|number| number.parse::<usize>().ok())
-                    .and_then(|number| number.checked_sub(1))
-                    .filter(|&k| k < PATTERN_STEPS)
-                    .ok_or(EditError::NoSuchSetting)?;
-                changed.pattern[k] = change.switch()?;
-            }
+            _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
     }
@@ -186,7 +163,12 @@ impl ModuleSpec for Arpeggiator {
             Input::parameter("note length", 0.5, Combines::Adds).unit("seconds").range(0.001, 30.0),
             Input::parameter("lowest key", 0.0, Combines::Adds).range(0.0, 127.0),
             Input::parameter("highest key", 127.0, Combines::Adds).range(0.0, 127.0),
+            Input { steps: true, ..Input::parameter("octaves", 1.0, Combines::Adds).range(1.0, 4.0) },
+            Input::gate("pattern", 0.0, Combines::Adds).in_category("pattern"),
         ]
+        .into_iter()
+        .chain((0..PATTERN_STEPS).map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern")))
+        .collect()
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -234,6 +216,7 @@ impl ModuleSpec for Arpeggiator {
             up: true,
             step: 0,
             number: 0,
+            newest: 0,
         })
     }
 }
@@ -293,6 +276,8 @@ struct ArpModule {
     up: bool,
     step: usize,
     number: u32,
+    /// The number of the newest key's note it has seen, by which a key is known to be new.
+    newest: u32,
 }
 
 impl ArpModule {
@@ -377,7 +362,7 @@ impl ArpModule {
     /// velocity) in the order pressed, and the inputs heard as voice `first` hears them.
     #[allow(clippy::too_many_arguments)]
     fn work_out(&mut self, held: &[(u32, u8, f32)], first: usize, inputs: &Inputs<'_>, transport: crate::module::Transport, now: u64, pace: f32, span: usize) {
-        let octaves = usize::from(self.spec.octaves.clamp(1, 4));
+
         let beat = self.sample_rate / (2.0 * f64::from(pace));
         for at in 0..span {
             let sample = now + at as u64;
@@ -391,7 +376,9 @@ impl ArpModule {
                 }
             }
             // Off, or by a pattern with no place on, the keys are played as they are held.
-            let as_held = self.spec.mode == ArpMode::Off || (self.spec.patterned && !self.spec.pattern.iter().any(|&on| on));
+            let open = |port: usize| inputs.mono(port, first)[at] >= 0.5;
+            let patterned = open(Arpeggiator::PATTERN);
+            let as_held = self.spec.mode == ArpMode::Off || (patterned && !(0..PATTERN_STEPS).any(|k| open(Arpeggiator::step(k))));
             // A note whose key is let go ends with it, or, played as held, pressed again; one
             // whose time is up ends.
             for carried in self.carried.iter_mut().filter(|carried| carried.sounds) {
@@ -425,11 +412,34 @@ impl ArpModule {
                 self.tick = None;
                 self.step = 0;
             } else if count == 0 {
+                self.newest = 0;
                 self.running = false;
                 self.place = None;
                 self.tick = None;
                 self.step = 0;
             } else {
+                // A key new since the last sample sounds as itself until it is played.
+                if self.spec.until_played {
+                    for &(key, velocity, number) in &keys[..count] {
+                        if number <= self.newest {
+                            continue;
+                        }
+                        if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
+                            self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
+                            *carried = Carried {
+                                key,
+                                source: number,
+                                octave: 0,
+                                number: self.number,
+                                ends: u64::MAX,
+                                sounds: true,
+                                pitch: f32::from(key) - 69.0,
+                                velocity,
+                            };
+                        }
+                    }
+                }
+                self.newest = keys[..count].iter().map(|&(.., number)| number).max().unwrap_or(0).max(self.newest);
                 if !self.running {
                     self.running = true;
                     self.beats = 0.0;
@@ -451,9 +461,10 @@ impl ArpModule {
                 let tick = libm::floor(beats / step_beats) as i64;
                 if self.tick != Some(tick) {
                     self.tick = Some(tick);
-                    let passes = !self.spec.patterned || self.spec.pattern[self.step];
+                    let passes = !patterned || open(Arpeggiator::step(self.step));
                     self.step = (self.step + 1) % PATTERN_STEPS;
                     if passes {
+                        let octaves = libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
                         let (place, octave) = self.next(count, octaves);
                         let (key, velocity, number) = keys[place];
                         let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0) * self.sample_rate) as u64;

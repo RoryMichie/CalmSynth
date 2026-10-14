@@ -438,6 +438,9 @@ static ABOUT: &[About] = &[
             ("note length", "How long each note sounds, in seconds, unless its key is let go first."),
             ("lowest key", "The lowest key it plays, as a MIDI key number; keys below are left alone."),
             ("highest key", "The highest key it plays, as a MIDI key number; keys above are left alone."),
+            ("octaves", "How many octaves it climbs, 1 to 4: every key at the first octave, then every key an octave up, and so on."),
+            ("pattern", "Whether the steps follow the pattern: open, a step whose place in the sixteen is off plays nothing, the pattern going round with the steps; with no place on, it plays the keys as they are held."),
+            ("step #", "Whether this place in the pattern plays: on at a half and above."),
         ],
         outputs: &[
             ("pitch", "The note's pitch, in semitones from the A at 440 Hz: its key and its octave."),
@@ -446,11 +449,9 @@ static ABOUT: &[About] = &[
         ],
         settings: &[
             ("mode", "The order of the steps. Off plays the keys as you hold them, each its own note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then again; back plays them the other way. Forward and back goes up and down, turning at the ends without playing them twice; back and forward starts from the top. The ends twice modes play each end twice as they turn."),
-            ("octaves", "How many octaves it climbs, 1 to 4: every key at the first octave, then every key an octave up, and so on."),
             ("timing", "When it plays. From the first key starts its steps when a key goes down with none held. With the host lays them on the host's song from its start while it plays, so they fall on the host's beats."),
+            ("keys sound until played", "On, a key you press sounds as itself from the moment you press it until the arpeggiator first plays it at its own octave, which then holds it on for its note length, as RMPx's arpeggiator does; off, a key sounds only when it is played."),
             ("notes at once", "How many notes it carries at once, 1 to 32, its channels: a step that comes when every channel is taken plays nothing."),
-            ("pattern", "Whether the steps follow the pattern: on, a step whose place in the sixteen is off plays nothing, the pattern going round with the steps."),
-            ("step #", "Whether this place in the pattern plays."),
         ],
     },
     About {

@@ -605,18 +605,17 @@ impl Edit {
                     ArpMode::ForwardAndBackEndsTwice,
                     ArpMode::BackAndForwardEndsTwice,
                 ];
-                let mut pattern = [true; 16];
-                for (k, step) in pattern.iter_mut().enumerate() {
-                    *step = shape >> (k + 8) & 1 != 0;
-                }
                 let arp = document.add(Arpeggiator {
                     mode: modes[(shape % 7) as usize],
-                    octaves: (shape >> 3 & 3) as u8 + 1,
                     channels: (shape >> 5 & 3) as usize + 1,
-                    patterned: shape >> 7 & 1 != 0,
-                    pattern,
                     with_host: shape >> 24 & 1 != 0,
+                    until_played: shape >> 28 & 1 != 0,
                 });
+                let _ = document.set_rest(arp.port(Arpeggiator::OCTAVES), (shape >> 3 & 3) as f32 + 1.0);
+                let _ = document.set_rest(arp.port(Arpeggiator::PATTERN), (shape >> 7 & 1) as f32);
+                for k in 0..16 {
+                    let _ = document.set_rest(arp.port(Arpeggiator::step(k)), (shape >> (k + 8) & 1) as f32);
+                }
                 let _ = document.set_rest(arp.port(Arpeggiator::STEP_LENGTH), 1.0 / 64.0);
                 let _ = document.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.004 + f32::from((shape >> 25) as u8 & 7) * 0.002);
                 if let Some(group) = cable {
