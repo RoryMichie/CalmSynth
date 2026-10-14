@@ -2098,6 +2098,15 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// Whether every output, at every sample, is worked out from the inputs at that sample and
+    /// the note alone, whatever came before and whenever it is: a modulation, a gain. Where every
+    /// input of such a module stands still through a span, the engine runs it for the span's
+    /// first sample alone and takes that sample for the span (docs/engine/planning.md, section
+    /// 5.4).
+    fn pure(&self) -> bool {
+        false
+    }
+
     /// The modulation it is, where it is one, for the planner to read its lowest.
     fn as_modulation(&self) -> Option<&crate::modules::Modulation> {
         None

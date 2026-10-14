@@ -98,7 +98,15 @@ CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2
 
 * **Every envelope's release on a cycle.** The flow fed each envelope's level, a sample late, through a gain into its release, so that a release lasts its share of a full swing, as RMPx's does. That put every envelope on a cycle, run a sample at a time, its shape made again every sample as its release input moved. An envelope's release may now be timed from full (docs/modules/modulators/envelope.md, section 3.4), and the flow and its programs, as version 1, use it, the same samples to the bit: the flow 206 to 176, the pad 103 to 91.
 
-What is left, on the pad at 91: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
+* **Building each layer three times.** Version 2 of the flow (CalmSynth-Factory's tools/rmpx2.py) builds each layer once, a flow with voices of its own played by the arpeggiator: the whole flow, 16 notes held, 177 to 93; an arpeggiated program about 91 to 33 to 51; the others, already pruned, as they were.
+
+* **Working out every span what stood still for the note.** Seven spans in ten of a pure module's voice are now kept, and many of the rest run for one sample (docs/engine/planning.md, section 5.4): the pad 93 to 85, the whole flow 94 to 85, SimpleARP 52 to 47, the piano 29 to 27.5. The stress patches came out within a few points of before, a little slower: sprawl 105 to 108 or so, the FM ring 121 to 124, as the asking costs where nothing stands still.
+
+* **The envelope's eight stage inputs compared every sample** for whether its shape must be made again: looked at once a span where all eight stand still, about a point of the pad.
+
+Where the whole flow's time goes, 16 notes held, each kind's share with the taking of its inputs (timed by kind, which slows it): the wavetable oscillators 16 percent; the envelopes 10, eight a voice; per-voice gains 10, delays 9, and dry wets 5, nearly all of them layer 2's string, a loop of two delays, a mix, and a gain run a sample at a time in every voice; the global gains 10, the reverbs' echoes 7 and the pitch shifters 6; modulations and functions 10 between them; the arpeggiator 3. Without its cycles (their delayed connections taken out of a copy, not the sound), the pad was at 66 against 88: the string 14 points of it, layer 1's filters made of gains 2.6.
+
+What was left, on the pad at 91 before these: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 
 ## 10. Tried, measured, and taken out
 
@@ -108,10 +116,15 @@ What is left, on the pad at 91: the engine's taking of inputs, filling every liv
 * **Working a gain's dB out once a span:** dearer than keeping the gain of the dB last heard; and that keeping, moved into the engine's map, cost nothing either way and is less code.
 * **The allpass chains as lanes through memory:** each stage waited on a store and a load as well, and the piano came out at 39.5 percent against 34.3 with the strings in turn. In registers they pay (section 6).
 
+* **Taking every input a voice at a time,** each input's one value found as it was taken: slower than a port at a time, the pad 92 to 109, as a port's voices lie side by side; a pure module's voices that stand still are taken so, and every other a port at a time.
+* **Reading every buffer by its mark of standing still,** the marks in an array beside the buffers: every connection taken up read a mark first, and sprawl went 105 to 113. A buffer standing still is now filled whole, and read as any other.
+* **One shard a voice on one thread,** so that a voice's buffers fit the second cache: slower with every shard more, 92 at one, 166 at sixteen. The plumbing's cost is not the cache.
+
 ## 11. Open
 
+* A cycle with a delay of at least a chunk on it could run a chunk at a time: RMPx's string is about a sixth of the pad.
 * A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).
 * A modulation fused into the input it feeds, saving a module and a buffer.
 * Several voices of one module computed together where their work is alike, such as the strings of several voices, which would hide the chain's wait across voices.
-* A steady input known to the engine, as SynthEdit marks a stream static, so that a module whose inputs all stand still for a span may work out one sample; the function and the map ask `steady` themselves.
+* What stands still is known to the engine for pure modules alone (docs/engine/planning.md, section 5.4); a module that is not pure but settles, an envelope at its sustain, could be kept too, and the function and the map still ask `steady` themselves.
 * An engine that told a module which of its inputs are at rest, so `steady` need not compare.

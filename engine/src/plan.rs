@@ -114,6 +114,14 @@ struct Slot {
     inputs: Range<usize>,
     outputs: Range<usize>,
     feeds: Range<usize>,
+    /// Whether its spec says it is pure ([`ModuleSpec::pure`]): where all its inputs stand
+    /// still, a span of it is its first sample.
+    pure: bool,
+    /// Whether, pure, it may keep its outputs from the span before where it hears nothing new:
+    /// none of its inputs follows the pitch or the tempo, which move unseen.
+    settles: bool,
+    /// Whether a pure module hears it, and so is told whether its outputs stand still.
+    watched: bool,
 }
 
 /// An input port.
@@ -391,6 +399,9 @@ pub struct Plan {
     connected: Vec<bool>,
     /// The same, and whether a tap hears it: what a module is told is heard.
     listened: Vec<bool>,
+    /// For each slot, whether a tap listens at any of its ports, which reads its buffers whole:
+    /// it is never run for a span's first sample alone.
+    tapped: Vec<bool>,
     sources: Vec<Source>,
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
@@ -565,13 +576,23 @@ struct Main {
     rings: Vec<Option<DelayRing>>,
     inputs: Vec<Buffer>,
     outputs: Vec<Buffer>,
+    /// For each output buffer, the one value it holds through the span, where it holds one, and
+    /// whether that is not what it held the span before.
+    steady: Vec<Option<f32>>,
+    changed: Vec<bool>,
+    /// For each slot, how its outputs are asked whether they stand still, and, for a pure one,
+    /// whether all it hears does.
+    asking: Vec<Asking>,
+    trying: Vec<Asking>,
     /// What a connection brings, while it is being made.
     brought: Buffer,
     /// One voice of it, while the voices are being added.
     one: Buffer,
     /// For each source that arrives at a per-voice module from beyond its voice, and each
-    /// channel of the input, what it brings.
+    /// channel of the input, what it brings, and the one value that is where it is one.
     prepared: Vec<Buffer>,
+    prepared_steady: Vec<Option<f32>>,
+    prepared_changed: Vec<bool>,
     /// For each connection by note, each channel, and each voice, what it last heard.
     held: Vec<f32>,
     /// For each slot, whether a global module there gave out a sample that is not finite this
@@ -591,6 +612,18 @@ pub struct Shard {
     rings: Vec<Option<DelayRing>>,
     inputs: Vec<Buffer>,
     outputs: Vec<Buffer>,
+    /// For each output buffer, the one value it holds through the span, where it holds one, and
+    /// whether that is not what it held the span before.
+    steady: Vec<Option<f32>>,
+    changed: Vec<bool>,
+    /// For each slot, how its outputs are asked whether they stand still, and, for a pure one,
+    /// how its voices are asked whether all they hear does.
+    asking: Vec<Asking>,
+    trying: Vec<Asking>,
+    /// The voices of a pure module run for a span's first sample, and those run whole, while
+    /// they are being found.
+    once: [usize; MOST_LANES],
+    whole: [usize; MOST_LANES],
     brought: Buffer,
     /// For each group, the shard's own numbers for its sounding voices, rising, in the first
     /// `counts` places, and the note of each of its voices.
@@ -603,6 +636,14 @@ pub struct Shard {
 }
 
 impl Shard {
+    fn made(&self) -> Made<'_> {
+        Made {
+            buffers: &self.outputs,
+            steady: &self.steady,
+            changed: &self.changed,
+        }
+    }
+
     /// Takes up which of its voices are sounding, and their notes, from each group's.
     fn hear(&mut self, playing: &Playing<'_>, shards: usize) {
         for (group, heard) in playing.groups.iter().enumerate().take(self.counts.len()) {
@@ -614,9 +655,10 @@ impl Shard {
                     *count += 1;
                 }
             }
-            for (own, note) in self.notes[group].iter_mut().enumerate() {
-                let voice = self.number + own * shards;
-                *note = heard.notes.get(voice).copied().unwrap_or(Note::NONE);
+            // Only as many as the group has: the rest are never read.
+            let own_count = heard.notes.len().saturating_sub(self.number).div_ceil(shards);
+            for (own, note) in self.notes[group].iter_mut().enumerate().take(own_count) {
+                *note = heard.notes[self.number + own * shards];
             }
         }
     }
@@ -717,9 +759,14 @@ impl Handover {
     pub fn listen(&mut self, taps: &[Tapped]) {
         let plan = &mut self.plan;
         plan.listened.copy_from_slice(&plan.connected);
+        plan.tapped.fill(false);
         for &tapped in taps {
-            let Tapped::Output(end) = tapped else { continue };
-            for slot in plan.slots.iter().filter(|slot| slot.module == end.module) {
+            let module = match tapped {
+                Tapped::Input(end) | Tapped::Output(end) => end.module,
+            };
+            for (place, slot) in plan.slots.iter().enumerate().filter(|(_, slot)| slot.module == module) {
+                plan.tapped[place] = true;
+                let Tapped::Output(end) = tapped else { continue };
                 if let Some(at) = slot.document_outputs.iter().position(|&index| index == Some(end.port)) {
                     plan.listened[slot.heard.start + at] = true;
                 }
@@ -844,6 +891,14 @@ impl Handover {
             if slot.per_voice {
                 if slot.group == group {
                     installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
+                    // What the voice's modules held through the spans before was the last note's.
+                    forget_steady(
+                        &mut shard.steady[slot.outputs.clone()],
+                        &mut shard.changed[slot.outputs.clone()],
+                        &self.plan.firsts[slot.output_firsts.clone()],
+                        slot.voices,
+                        own,
+                    );
                 }
             } else if globals {
                 installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
@@ -1159,7 +1214,10 @@ impl Handover {
         let tap = self.plan.cabled[cabled].taps[part]?;
         let shards = self.plan.shards;
         let (shard, own) = (&self.shards[lane % shards], lane / shards);
-        let of = |channel: usize| shard.outputs[tap.first + channel * tap.voices + own][at];
+        let of = |channel: usize| {
+            let buffer = tap.first + channel * tap.voices + own;
+            shard.steady[buffer].unwrap_or(shard.outputs[buffer][at])
+        };
         Some(if tap.channels == 1 { of(0) } else { (of(0) + of(1)) * 0.5 })
     }
 
@@ -1201,7 +1259,12 @@ impl Handover {
             for slot in slots.clone() {
                 prepare(plan, slot, from, to, main, shards, playing, Step::Whole);
             }
-            let (prepared, given, still) = (&main.prepared[..], Given::of(playing), &main.still[..]);
+            let prepared = Made {
+                buffers: &main.prepared,
+                steady: &main.prepared_steady,
+                changed: &main.prepared_changed,
+            };
+            let (given, still) = (Given::of(playing), &main.still[..]);
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
             // a block and more, four times over now and then (docs/engine/performance.md, section 5). Each shard is
@@ -1233,27 +1296,6 @@ impl Handover {
     }
 }
 
-/// Whether every output of a module is finite at sample `at`, for the voices `sounding`: the
-/// buffers of the module's outputs, laid out as `firsts` says, a buffer for each voice of each
-/// channel of each port. One sample a buffer, as a state that is not a number stays so.
-fn sound_at(outputs: &[Buffer], firsts: &[usize], heard: &[bool], voices: usize, sounding: &[usize], at: usize) -> bool {
-    for (port, &first) in firsts.iter().enumerate() {
-        // What nothing hears may not have been written.
-        if !heard[port] {
-            continue;
-        }
-        let end = firsts.get(port + 1).copied().unwrap_or(outputs.len());
-        for channel in 0..(end - first) / voices {
-            for &voice in sounding {
-                if !outputs[first + channel * voices + voice][at].is_finite() {
-                    return false;
-                }
-            }
-        }
-    }
-    true
-}
-
 /// Advances one module over the samples `from..to` of the span on the audio thread: a global
 /// one, or a per-voice one in every shard in turn, with what it hears from beyond its voices
 /// made ready before and what it gives beyond them added up after.
@@ -1272,7 +1314,12 @@ fn step_here(
         prepare(plan, slot, from, to, main, shards, playing, step);
         let still = main.still[slot];
         for shard in shards.iter_mut() {
-            step_voices(plan, slot, from, to, shard, &main.prepared, Given::of(playing), rests, step, still);
+            let prepared = Made {
+                buffers: &main.prepared,
+                steady: &main.prepared_steady,
+                changed: &main.prepared_changed,
+            };
+            step_voices(plan, slot, from, to, shard, prepared, Given::of(playing), rests, step, still);
         }
         if step.advances() {
             finish(plan, slot, from, to, main, shards, playing);
@@ -1297,11 +1344,25 @@ fn prepare(
     let Main {
         rings,
         outputs,
+        steady,
         one,
+        changed,
         prepared,
+        prepared_steady,
+        prepared_changed,
         held,
         ..
     } = main;
+    let made = Made {
+        buffers: outputs,
+        steady,
+        changed,
+    };
+    // What a prepared buffer holds now, and whether that is new.
+    let mut settle_ready = |at: usize, now: Option<f32>| {
+        prepared_changed[at] = now.is_none() || prepared_steady[at].map(f32::to_bits) != now.map(f32::to_bits);
+        prepared_steady[at] = now;
+    };
     let one = &mut one[from..to];
     for &live in &plan.live[plan.slots[slot].live.clone()] {
         let port = &plan.ports[live];
@@ -1318,13 +1379,18 @@ fn prepare(
                 let voices = &playing.groups[block.group];
                 for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
                     for &voice in voices.sounding {
-                        let ready = &mut prepared[block.prepared + channel * block.running + voice][from..to];
-                        if voices.notes[voice].lane == block.block {
+                        let at = block.prepared + channel * block.running + voice;
+                        let ready = &mut prepared[at][from..to];
+                        let now = if voices.notes[voice].lane == block.block {
                             let lane = usize::from(voices.stacked[voice]);
-                            source.tap.voice(ready, &shards[lane % plan.shards].outputs, (channel, port.channels), lane / plan.shards, from);
+                            let (shard, own) = (&shards[lane % plan.shards], lane / plan.shards);
+                            source.tap.voice(ready, &shard.outputs, (channel, port.channels), own, from);
+                            source.tap.steady(shard.made(), (channel, port.channels), own)
                         } else {
                             ready.fill(0.0);
-                        }
+                            Some(0.0)
+                        };
+                        settle_ready(at, now);
                     }
                 }
                 continue;
@@ -1335,20 +1401,25 @@ fn prepare(
                     for &voice in voices.sounding {
                         let at = by_note.at(channel, voice);
                         let ready = &mut prepared[by_note.prepared + at][from..to];
-                        match source.ring {
+                        let now = match source.ring {
                             Some(ring) if by_note.early => {
                                 let last = &mut held[by_note.held + at];
                                 by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
                                 let ring = ring_of(rings, ring + at);
                                 ring.write(ready);
                                 ring.read(ready);
+                                None
                             }
-                            Some(ring) => ring_of(rings, ring + at).read(ready),
+                            Some(ring) => {
+                                ring_of(rings, ring + at).read(ready);
+                                None
+                            }
                             None => {
                                 let last = &mut held[by_note.held + at];
-                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from)
                             }
-                        }
+                        };
+                        settle_ready(by_note.prepared + at, now);
                     }
                 }
                 continue;
@@ -1357,14 +1428,22 @@ fn prepare(
             for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
                 let ready = &mut prepared[2 * at + channel][from..to];
                 let channels = (channel, port.channels);
-                match (source.ring, source.across) {
-                    (Some(ring), _) => ring_of(rings, ring + channel).read(ready),
-                    (None, Across::Spread) => source.tap.voice(ready, outputs, channels, 0, from),
+                let now = match (source.ring, source.across) {
+                    (Some(ring), _) => {
+                        ring_of(rings, ring + channel).read(ready);
+                        None
+                    }
+                    (None, Across::Spread) => {
+                        source.tap.voice(ready, outputs, channels, 0, from);
+                        source.tap.steady(made, channels, 0)
+                    }
                     (None, across) => {
                         let voices = across.voices(playing, source.tap.group);
-                        source.tap.sum_across(ready, one, shards, channels, playing, voices, from)
+                        source.tap.sum_across(ready, one, shards, channels, playing, voices, from);
+                        source.tap.steady_across(shards, channels, playing, voices)
                     }
-                }
+                };
+                settle_ready(2 * at + channel, now);
             }
         }
     }
@@ -1372,7 +1451,7 @@ fn prepare(
 
 /// What one voice of a group hears by note over `from..to`, into `ready`: the channel its note
 /// came by, where its note still holds it, `last` then becoming the last of it; or `last`
-/// throughout.
+/// throughout; and the one value it is, where it stands still through the span.
 #[allow(clippy::too_many_arguments)]
 fn by_note_voice(
     tap: Tap,
@@ -1384,13 +1463,16 @@ fn by_note_voice(
     voice: usize,
     channels: (usize, usize),
     from: usize,
-) {
+) -> Option<f32> {
     if voices.owns[voice] {
         let lane = usize::from(voices.notes[voice].lane);
-        tap.voice(ready, &shards[lane % shard_count].outputs, channels, lane / shard_count, from);
+        let (shard, own) = (&shards[lane % shard_count], lane / shard_count);
+        tap.voice(ready, &shard.outputs, channels, own, from);
         *last = ready[ready.len() - 1];
+        tap.steady(shard.made(), channels, own)
     } else {
         ready.fill(*last);
+        Some(*last)
     }
 }
 
@@ -1463,15 +1545,400 @@ impl<'a> Given<'a> {
     }
 }
 
+/// Where one connection into one channel of an input comes from, for one voice.
+#[derive(Clone, Copy)]
+enum Arriving {
+    /// Made ready on the audio thread, in this prepared buffer.
+    Prepared(usize),
+    /// Through this ring.
+    Ring(usize),
+    /// Straight from an output on the same side.
+    Straight,
+}
+
+impl Arriving {
+    /// For a per-voice module's voice `voice`, of the shard `number`, which has `voices`.
+    fn of(plan: &Plan, source: &Source, at: usize, channel: usize, voice: usize, number: usize, voices: usize) -> Self {
+        if let Some(by_note) = source.by_note {
+            Self::Prepared(by_note.prepared + by_note.at(channel, voice * plan.shards + number))
+        } else if let Some(block) = source.block {
+            Self::Prepared(block.prepared + channel * block.running + voice * plan.shards + number)
+        } else if source.across != Across::Level {
+            Self::Prepared(2 * at + channel)
+        } else if let Some(ring) = source.ring {
+            Self::Ring(ring + channel * voices + voice)
+        } else {
+            Self::Straight
+        }
+    }
+}
+
+/// How a module's outputs were made over a span, for [`settle`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ran {
+    /// For the span's first sample alone, which each output holds through the span.
+    Once,
+    /// Over the span, each output then compared for whether it holds one value throughout.
+    Compared,
+    /// Over the span, and not compared: none is said to stand still.
+    Whole,
+    /// Over the span or a sample of a cycle, its outputs already said to hold nothing, and
+    /// left: those of a module that is not pure and no pure module hears, which are never said
+    /// to stand still; and those of one on a cycle, said so once as the span began, when what
+    /// the cycle hears from outside it was taken.
+    Left,
+}
+
+/// Settles, for the voices `voices` of a module just run as `ran` says over `span`, the one
+/// value each output buffer holds through the span, where it holds one, and whether that is not
+/// what it held the span before; and says whether every output is finite at the span's end. The
+/// buffers are the module's outputs, laid out as `firsts` says, a buffer for each voice of each
+/// channel of each port. One sample a buffer for soundness, as a state that is not a number
+/// stays so. What nothing hears may not have been written, and is said to hold nothing. Says
+/// too whether any output stands still.
+#[allow(clippy::too_many_arguments)]
+fn settle(
+    outputs: &mut [Buffer],
+    steady: &mut [Option<f32>],
+    changed: &mut [bool],
+    firsts: &[usize],
+    heard: &[bool],
+    voices: usize,
+    sounding: &[usize],
+    (from, to): (usize, usize),
+    ran: Ran,
+) -> (bool, bool) {
+    let (mut sound, mut any) = (true, false);
+    for (port, &first) in firsts.iter().enumerate() {
+        let end = firsts.get(port + 1).copied().unwrap_or(outputs.len());
+        for channel in 0..(end - first) / voices {
+            for &voice in sounding {
+                let buffer = first + channel * voices + voice;
+                if !heard[port] {
+                    if ran != Ran::Left && steady[buffer].is_some() {
+                        steady[buffer] = None;
+                    }
+                    continue;
+                }
+                let samples = &outputs[buffer][from..to];
+                sound &= samples[samples.len() - 1].is_finite();
+                let now = match ran {
+                    Ran::Left => continue,
+                    Ran::Once => Some(samples[0]),
+                    Ran::Compared if samples.iter().all(|sample| sample.to_bits() == samples[0].to_bits()) => Some(samples[0]),
+                    Ran::Compared | Ran::Whole => None,
+                };
+                // What stands still is held in every sample of the chunk, so that, kept in a
+                // span cut elsewhere, it is there to be read.
+                if let Some(value) = now {
+                    outputs[buffer].fill(value);
+                }
+                // Whether a buffer that holds nothing has changed is never asked.
+                match now {
+                    Some(value) => {
+                        any = true;
+                        changed[buffer] = steady[buffer].map(f32::to_bits) != Some(value.to_bits());
+                        steady[buffer] = now;
+                    }
+                    None if steady[buffer].is_some() => steady[buffer] = None,
+                    None => {}
+                }
+            }
+        }
+    }
+    (sound, any)
+}
+
+/// Whether every output a voice of a module gives that something hears stands still through
+/// the span before, so that, hearing nothing new, a pure module may keep it; and if so, says of
+/// each that it has not changed.
+fn keep(steady: &[Option<f32>], changed: &mut [bool], firsts: &[usize], heard: &[bool], voices: usize, voice: usize) -> bool {
+    let buffers = |port: usize| {
+        let first = firsts[port];
+        let end = firsts.get(port + 1).copied().unwrap_or(steady.len());
+        (0..(end - first) / voices).map(move |channel| first + channel * voices + voice)
+    };
+    let kept = (0..firsts.len())
+        .filter(|&port| heard[port])
+        .all(|port| buffers(port).all(|buffer| steady[buffer].is_some()));
+    if kept {
+        for port in (0..firsts.len()).filter(|&port| heard[port]) {
+            for buffer in buffers(port) {
+                changed[buffer] = false;
+            }
+        }
+    }
+    kept
+}
+
+/// Says that a voice of a module's outputs hold nothing they held, as a new note begins in it.
+fn forget_steady(steady: &mut [Option<f32>], changed: &mut [bool], firsts: &[usize], voices: usize, voice: usize) {
+    for (port, &first) in firsts.iter().enumerate() {
+        let end = firsts.get(port + 1).copied().unwrap_or(steady.len());
+        for channel in 0..(end - first) / voices {
+            steady[first + channel * voices + voice] = None;
+            changed[first + channel * voices + voice] = true;
+        }
+    }
+}
+
+/// Takes one channel of an input for one voice over the span, as docs/engine/planning.md,
+/// section 5.2, has it: the rest, every connection that adds in the order made, the map, every
+/// connection that multiplies, and the pace. Where everything it hears stands still through the
+/// span, the one value it holds is worked out once, by the same arithmetic in the same order as
+/// each sample, and given back, `heard` left unwritten; otherwise `heard` is filled, and nothing
+/// is given back. A ring is always read, so that it keeps in step.
+#[allow(clippy::too_many_arguments)]
+fn take_input(
+    plan: &Plan,
+    port: &Port,
+    rest: &Rest,
+    channel: usize,
+    (voice, number, voices): (usize, usize, usize),
+    heard: &mut [f32],
+    from: usize,
+    note: &Note,
+    pace: f32,
+    made: Made<'_>,
+    prepared: Made<'_>,
+    rings: &mut [Option<DelayRing>],
+    brought: &mut [f32],
+) -> Option<f32> {
+    let to = from + heard.len();
+    let mut value = (!rest.moving()).then(|| rest.target());
+    if value.is_none() {
+        fill_rest(heard, rest, from);
+    }
+    let mut mapped = false;
+    for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+        let at = port.sources.start + index;
+        if !mapped && at == port.multiplying {
+            take_map(port, &mut value, heard, note);
+            mapped = true;
+        }
+        if !source.side.reaches(channel) {
+            continue;
+        }
+        let arriving = Arriving::of(plan, source, at, channel, voice, number, voices);
+        let steady = match arriving {
+            Arriving::Prepared(ready) => prepared.steady[ready],
+            Arriving::Ring(_) => None,
+            Arriving::Straight => source.tap.steady(made, (channel, port.channels), voice),
+        };
+        match (value, steady) {
+            (Some(was), Some(brought)) => value = Some(source.combine(was, brought)),
+            (None, Some(brought)) => source.take_up_steady(heard, brought),
+            (_, None) => {
+                if let Some(was) = value.take() {
+                    heard.fill(was);
+                }
+                match arriving {
+                    Arriving::Prepared(ready) => source.take_up(heard, &prepared.buffers[ready][from..to]),
+                    Arriving::Ring(ring) => {
+                        ring_of(rings, ring).read(brought);
+                        source.take_up(heard, brought);
+                    }
+                    Arriving::Straight => {
+                        source
+                            .tap
+                            .take_up_voice(source.combines, heard, made.buffers, (channel, port.channels), voice, from)
+                    }
+                }
+            }
+        }
+    }
+    if !mapped {
+        take_map(port, &mut value, heard, note);
+    }
+    take_pace(port, &mut value, heard, pace);
+    value
+}
+
+/// Whether everything a voice of a pure module hears stands still through the span, every
+/// connection into it bringing one value, but one through a ring, which may change unseen; and
+/// whether, besides, each brings what it brought the span before. Rests are not looked at here.
+fn standing(plan: &Plan, place: &Slot, (voice, number): (usize, usize), made: Made<'_>, prepared: Made<'_>) -> (bool, bool) {
+    let mut unchanged = true;
+    for &live in &plan.live[place.live.clone()] {
+        let port = &plan.ports[live];
+        for channel in 0..port.channels {
+            for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+                if !source.side.reaches(channel) {
+                    continue;
+                }
+                let (still, same) = match Arriving::of(plan, source, port.sources.start + index, channel, voice, number, place.voices) {
+                    Arriving::Prepared(ready) => (prepared.steady[ready].is_some(), !prepared.changed[ready]),
+                    Arriving::Ring(_) => (false, false),
+                    Arriving::Straight => {
+                        let channels = (channel, port.channels);
+                        (source.tap.steady(made, channels, voice).is_some(), source.tap.unchanged(made, channels, voice))
+                    }
+                };
+                if !still {
+                    return (false, false);
+                }
+                unchanged &= same;
+            }
+        }
+    }
+    (true, unchanged)
+}
+
+/// Takes one channel of an input for one voice through the input's map, once what adds has been
+/// added: the one value it holds, or its samples.
+fn take_map(port: &Port, value: &mut Option<f32>, heard: &mut [f32], note: &Note) {
+    if port.map == Map::Nothing {
+        return;
+    }
+    match value {
+        Some(value) => {
+            let mut one = [*value];
+            port.map.apply(&mut one, note);
+            *value = one[0];
+        }
+        None => port.map.apply(heard, note),
+    }
+}
+
+/// Brings one channel of an input for one voice to the host's tempo, once it has heard
+/// everything else: the one value it holds, or its samples.
+fn take_pace(port: &Port, value: &mut Option<f32>, heard: &mut [f32], pace: f32) {
+    if port.pace == Pace::Free {
+        return;
+    }
+    let factor = port.pace.factor(pace);
+    match value {
+        Some(value) => *value *= factor,
+        None => {
+            for sample in heard {
+                *sample *= factor;
+            }
+        }
+    }
+}
+
+/// Takes the inputs of a per-voice module a port at a time for the voices `voices`, as section
+/// 5.2 of docs/engine/planning.md has it, every sample: the way for voices that do not stand
+/// still, the buffers of a port's voices lying side by side.
+#[allow(clippy::too_many_arguments)]
+fn take_ports(
+    plan: &Plan,
+    place: &Slot,
+    voices: &[usize],
+    (from, to): (usize, usize),
+    step: Step,
+    rests: &[Rest],
+    inputs: &mut [Buffer],
+    made: Made<'_>,
+    prepared: Made<'_>,
+    rings: &mut [Option<DelayRing>],
+    brought: &mut [f32],
+    notes: &[Note],
+    (number, pace): (usize, f32),
+) {
+    for &live in &plan.live[place.live.clone()] {
+        let (port, rest) = (&plan.ports[live], &rests[live]);
+        if !step.takes(port) {
+            continue;
+        }
+        for channel in 0..port.channels {
+            let first = port.first + channel * place.voices;
+            for &voice in voices {
+                fill_rest(&mut inputs[first + voice][from..to], rest, from);
+            }
+            let mut mapped = false;
+            for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+                let at = port.sources.start + index;
+                if !mapped && at == port.multiplying {
+                    port.take_through_map(inputs, first, voices, notes, from..to, rest);
+                    mapped = true;
+                }
+                if !source.side.reaches(channel) {
+                    continue;
+                }
+                if let Some(by_note) = source.by_note {
+                    for &voice in voices {
+                        let ready = &prepared.buffers[by_note.prepared + by_note.at(channel, voice * plan.shards + number)][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
+                    continue;
+                }
+                if let Some(block) = source.block {
+                    for &voice in voices {
+                        let ready = &prepared.buffers[block.prepared + channel * block.running + voice * plan.shards + number][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
+                    continue;
+                }
+                if source.across != Across::Level {
+                    let ready = &prepared.buffers[2 * at + channel][from..to];
+                    for &voice in voices {
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
+                    continue;
+                }
+                for &voice in voices {
+                    let heard = &mut inputs[first + voice][from..to];
+                    match source.ring {
+                        Some(ring) => {
+                            let ring = ring + channel * place.voices + voice;
+                            ring_of(rings, ring).read(brought);
+                            source.take_up(heard, brought);
+                        }
+                        // Straight from where it was made into where it is heard.
+                        None => source.tap.take_up_voice(source.combines, heard, made.buffers, (channel, port.channels), voice, from),
+                    }
+                }
+            }
+            if !mapped {
+                port.take_through_map(inputs, first, voices, notes, from..to, rest);
+            }
+            port.take_pace(inputs, first, voices, from..to, pace);
+        }
+    }
+}
+
+/// How a module that is heard by a pure one is asked whether its outputs stand still: after
+/// each span, unless the last asking found nothing standing still, after which it waits 1, 3,
+/// 7, and at most 15 spans before asking again. Not asking says nothing stands still, which
+/// costs speed and never a sample.
+#[derive(Clone, Copy, Default)]
+struct Asking {
+    wait: u8,
+    misses: u8,
+}
+
+impl Asking {
+    /// Whether to ask after this span.
+    fn now(&mut self) -> bool {
+        if self.wait > 0 {
+            self.wait -= 1;
+            return false;
+        }
+        true
+    }
+
+    /// What the asking found.
+    fn found(&mut self, any: bool) {
+        if any {
+            self.misses = 0;
+        } else {
+            self.misses = (self.misses + 1).min(4);
+            self.wait = (1u8 << self.misses) - 1;
+        }
+    }
+}
+
 /// Advances a per-voice module over the samples `from..to` of the span, for a shard's sounding
 /// voices.
+#[allow(clippy::too_many_arguments)]
 fn step_voices(
     plan: &Plan,
     slot: usize,
     from: usize,
     to: usize,
     shard: &mut Shard,
-    prepared: &[Buffer],
+    prepared: Made<'_>,
     given: Given<'_>,
     rests: &[Rest],
     step: Step,
@@ -1483,6 +1950,12 @@ fn step_voices(
         rings,
         inputs,
         outputs,
+        steady,
+        changed,
+        asking,
+        trying,
+        once,
+        whole,
         brought,
         sounding,
         counts,
@@ -1490,75 +1963,109 @@ fn step_voices(
         unsound,
         ..
     } = shard;
+    let number = *number;
     let place = &plan.slots[slot];
     let (sounding, brought) = (&sounding[place.group][..counts[place.group]], &mut brought[from..to]);
     let notes = &notes[place.group];
+    let outputs_here = place.outputs.clone();
+    let firsts = &plan.firsts[place.output_firsts.clone()];
+    let heard = &plan.listened[place.heard.clone()];
 
-    for &live in &plan.live[place.live.clone()] {
-        let (port, rest) = (&plan.ports[live], &rests[live]);
-        if !step.takes(port) {
-            continue;
+    // A pure module whose every input stands still through a whole span is run for its first
+    // sample alone, and one hearing nothing new since the span before is not run at all
+    // (docs/engine/planning.md, section 5.4). A rest moving where nothing is connected is
+    // filled apart (`Handover::settle`).
+    // Where no voice's inputs all stood still when last asked, a while passes before asking again.
+    let trial = place.pure
+        && step == Step::Whole
+        && to - from > 1
+        && !still
+        && !plan.tapped[slot]
+        && trying[slot].now()
+        && place.ports.clone().all(|port| !rests[port].moving());
+    let mut stood = false;
+    let (mut once_count, mut whole_count) = (0, 0);
+    if trial {
+        for &voice in sounding {
+            let made = Made {
+                buffers: outputs,
+                steady,
+                changed,
+            };
+            let (stands, unchanged) = standing(plan, place, (voice, number), made, prepared);
+            if !stands {
+                whole[whole_count] = voice;
+                whole_count += 1;
+                continue;
+            }
+            stood = true;
+            if place.settles
+                && unchanged
+                && keep(&steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, heard, place.voices, voice)
+            {
+                continue;
+            }
+            // Every input stands still: each is worked out once, and written at the first sample.
+            for &live in &plan.live[place.live.clone()] {
+                let (port, rest) = (&plan.ports[live], &rests[live]);
+                for channel in 0..port.channels {
+                    let buffer = port.first + channel * place.voices + voice;
+                    let made = Made {
+                        buffers: outputs,
+                        steady,
+                        changed,
+                    };
+                    let taken = take_input(
+                        plan,
+                        port,
+                        rest,
+                        channel,
+                        (voice, number, place.voices),
+                        &mut inputs[buffer][from..to],
+                        from,
+                        &notes[voice],
+                        given.pace,
+                        made,
+                        prepared,
+                        rings,
+                        brought,
+                    );
+                    if let Some(value) = taken {
+                        inputs[buffer][from] = value;
+                    }
+                }
+            }
+            once[once_count] = voice;
+            once_count += 1;
         }
-        for channel in 0..port.channels {
-            let first = port.first + channel * place.voices;
-            for &voice in sounding {
-                fill_rest(&mut inputs[first + voice][from..to], rest, from);
-            }
-            let mut mapped = false;
-            for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
-                let at = port.sources.start + index;
-                if !mapped && at == port.multiplying {
-                    port.take_through_map(inputs, first, sounding, notes, from..to, rest);
-                    mapped = true;
-                }
-                if !source.side.reaches(channel) {
-                    continue;
-                }
-                if let Some(by_note) = source.by_note {
-                    for &voice in sounding {
-                        let ready = &prepared[by_note.prepared + by_note.at(channel, voice * plan.shards + *number)][from..to];
-                        source.take_up(&mut inputs[first + voice][from..to], ready);
-                    }
-                    continue;
-                }
-                if let Some(block) = source.block {
-                    for &voice in sounding {
-                        let ready = &prepared[block.prepared + channel * block.running + voice * plan.shards + *number][from..to];
-                        source.take_up(&mut inputs[first + voice][from..to], ready);
-                    }
-                    continue;
-                }
-                if source.across != Across::Level {
-                    let ready = &prepared[2 * at + channel][from..to];
-                    for &voice in sounding {
-                        source.take_up(&mut inputs[first + voice][from..to], ready);
-                    }
-                    continue;
-                }
-                for &voice in sounding {
-                    let heard = &mut inputs[first + voice][from..to];
-                    match source.ring {
-                        Some(ring) => {
-                            let ring = ring + channel * place.voices + voice;
-                            ring_of(rings, ring).read(brought);
-                            source.take_up(heard, brought);
-                        }
-                        // Straight from where it was made into where it is heard.
-                        None => source.tap.take_up_voice(
-                            source.combines,
-                            heard,
-                            outputs,
-                            (channel, port.channels),
-                            voice,
-                            from,
-                        ),
-                    }
-                }
-            }
-            if !mapped {
-                port.take_through_map(inputs, first, sounding, notes, from..to, rest);
-            }
-            port.take_pace(inputs, first, sounding, from..to, given.pace);
+        trying[slot].found(stood || sounding.is_empty());
+    }
+    // The voices run whole: those found so, or every one sounding.
+    let whole: &[usize] = if trial { &whole[..whole_count] } else { sounding };
+    let made = Made {
+        buffers: outputs,
+        steady,
+        changed,
+    };
+    take_ports(
+        plan,
+        place,
+        whole,
+        (from, to),
+        step,
+        rests,
+        inputs,
+        made,
+        prepared,
+        rings,
+        brought,
+        notes,
+        (number, given.pace),
+    );
+    if step == Step::FromOutside {
+        // On a cycle, nothing it gives stands still.
+        for &voice in sounding {
+            forget_steady(&mut steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, place.voices, voice);
         }
     }
     if !step.advances() {
@@ -1567,50 +2074,74 @@ fn step_voices(
 
     // Standing still, it gives out nothing, which its feeds carry on.
     if still {
-        for buffer in &mut outputs[place.outputs.clone()] {
+        for buffer in &mut outputs[outputs_here.clone()] {
             buffer[from..to].fill(0.0);
         }
+        steady[outputs_here.clone()].fill(None);
+        changed[outputs_here].fill(true);
     } else {
-        installed(&mut modules[slot]).process(
-            &Voices::new(sounding, &notes[..], given.macros)
-                .with_midi(given.midi)
-                .with_pace(given.pace)
-                .with_transport(given.transport, given.now + from as u64)
-                .with_keys(given.keys_held, given.keys),
-            Inputs::new(
-                &inputs[place.inputs.clone()],
-                Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
-                from,
-                to,
-            ),
-            Outputs::new(
-                &mut outputs[place.outputs.clone()],
-                Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
-                from,
-                to,
-            )
-            .hearing(&plan.listened[place.heard.clone()]),
-        );
-        if !sound_at(
-            &outputs[place.outputs.clone()],
-            &plan.firsts[place.output_firsts.clone()],
-            &plan.listened[place.heard.clone()],
-            place.voices,
-            sounding,
-            to - 1,
-        ) {
-            unsound[slot] = true;
+        // A pure module, and one a pure module hears, is asked whether what it gives stands
+        // still, as it may whatever it hears: an envelope at its sustain, a gain at nothing.
+        // One a tap listens at is not, as it reads the samples of the block before the span.
+        let ran = match step {
+            Step::WithinCycle => Ran::Left,
+            _ if !place.pure && !place.watched => Ran::Left,
+            _ if !plan.tapped[slot] && asking[slot].now() => Ran::Compared,
+            _ => Ran::Whole,
+        };
+        for (voices, span, ran) in [(&once[..once_count], (from, from + 1), Ran::Once), (whole, (from, to), ran)] {
+            // A module is run with no voice sounding as ever, as one may keep its own time; a
+            // pure one need not be.
+            if voices.is_empty() && (ran == Ran::Once || place.pure) {
+                continue;
+            }
+            installed(&mut modules[slot]).process(
+                &Voices::new(voices, &notes[..], given.macros)
+                    .with_midi(given.midi)
+                    .with_pace(given.pace)
+                    .with_transport(given.transport, given.now + from as u64)
+                    .with_keys(given.keys_held, given.keys),
+                Inputs::new(
+                    &inputs[place.inputs.clone()],
+                    Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
+                    span.0,
+                    span.1,
+                ),
+                Outputs::new(&mut outputs[outputs_here.clone()], Layout::new(firsts, place.voices), span.0, span.1)
+                    .hearing(heard),
+            );
+            let (sound, any) = settle(
+                &mut outputs[outputs_here.clone()],
+                &mut steady[outputs_here.clone()],
+                &mut changed[outputs_here.clone()],
+                firsts,
+                heard,
+                place.voices,
+                voices,
+                span,
+                ran,
+            );
+            if ran == Ran::Compared {
+                asking[slot].found(any);
+            }
+            if !sound {
+                unsound[slot] = true;
+            }
         }
     }
 
+    let made = Made {
+        buffers: outputs,
+        steady,
+        changed,
+    };
     for feed in &plan.feeds[place.feeds.clone()] {
         if feed.across != Across::Level {
             continue;
         }
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             for &voice in sounding {
-                feed.tap
-                    .voice(brought, outputs, (channel, feed.channels), voice, from);
+                feed.tap.voice(brought, made.buffers, (channel, feed.channels), voice, from);
                 let ring = feed.ring + channel * place.voices + voice;
                 ring_of(rings, ring).write(brought);
             }
@@ -1619,6 +2150,7 @@ fn step_voices(
 }
 
 /// Advances a global module over the samples `from..to` of the span, on the audio thread.
+#[allow(clippy::too_many_arguments)]
 fn step_global(
     plan: &Plan,
     slot: usize,
@@ -1635,6 +2167,10 @@ fn step_global(
         rings,
         inputs,
         outputs,
+        steady,
+        changed,
+        asking,
+        trying,
         brought,
         one,
         unsound,
@@ -1644,58 +2180,122 @@ fn step_global(
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
     let place = &plan.slots[slot];
     let (sounding, notes): (&[usize], &[Note]) = (&[0], playing.global);
+    let still = still[slot];
+    let outputs_here = place.outputs.clone();
+    let firsts = &plan.firsts[place.output_firsts.clone()];
+    let heard = &plan.listened[place.heard.clone()];
 
-    for &live in &plan.live[place.live.clone()] {
-        let (port, rest) = (&plan.ports[live], &rests[live]);
-        if !step.takes(port) {
-            continue;
+    // As a per-voice module (`step_voices`).
+    let trial = place.pure
+        && step == Step::Whole
+        && to - from > 1
+        && !still
+        && !plan.tapped[slot]
+        && trying[slot].now()
+        && place.ports.clone().all(|port| !rests[port].moving());
+    let made = Made {
+        buffers: outputs,
+        steady,
+        changed,
+    };
+    let (pure, unchanged) = if trial { standing_here(plan, place, made) } else { (false, false) };
+    if trial {
+        trying[slot].found(pure);
+    }
+    if pure {
+        if place.settles && unchanged && keep(&steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, heard, 1, 0) {
+            return feed_global(plan, place, from, rings, brought, one, outputs, steady, changed);
         }
-        for channel in 0..port.channels {
-            let first = port.first + channel;
-            fill_rest(&mut inputs[first][from..to], rest, from);
-            let mut mapped = false;
-            for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
-                if !mapped && port.sources.start + index == port.multiplying {
-                    port.take_through_map(inputs, first, sounding, notes, from..to, rest);
-                    mapped = true;
+        for &live in &plan.live[place.live.clone()] {
+            let (port, rest) = (&plan.ports[live], &rests[live]);
+            for channel in 0..port.channels {
+                let buffer = port.first + channel;
+                let made = Made {
+                    buffers: outputs,
+                    steady,
+                    changed,
+                };
+                let taken = take_global_input(
+                    plan, port, rest, channel, &mut inputs[buffer][from..to], from, notes, playing, made, shards, rings, brought, one,
+                );
+                if let Some(value) = taken {
+                    inputs[buffer][from] = value;
                 }
-                if !source.side.reaches(channel) {
-                    continue;
-                }
-                let channels = (channel, port.channels);
-                match (source.ring, source.across) {
-                    (Some(ring), _) => ring_of(rings, ring + channel).read(brought),
-                    (None, Across::Level) => {
-                        // Straight from where it was made into where it is heard.
-                        let heard = &mut inputs[first][from..to];
-                        source
-                            .tap
-                            .take_up_voice(source.combines, heard, outputs, channels, 0, from);
+            }
+        }
+    } else {
+        let made = Made {
+            buffers: outputs,
+            steady,
+            changed,
+        };
+        for &live in &plan.live[place.live.clone()] {
+            let (port, rest) = (&plan.ports[live], &rests[live]);
+            if !step.takes(port) {
+                continue;
+            }
+            for channel in 0..port.channels {
+                let first = port.first + channel;
+                fill_rest(&mut inputs[first][from..to], rest, from);
+                let mut mapped = false;
+                for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+                    if !mapped && port.sources.start + index == port.multiplying {
+                        port.take_through_map(inputs, first, sounding, notes, from..to, rest);
+                        mapped = true;
+                    }
+                    if !source.side.reaches(channel) {
                         continue;
                     }
-                    (None, across) => {
-                        let voices = across.voices(playing, source.tap.group);
-                        source.tap.sum_across(brought, one, shards, channels, playing, voices, from)
+                    let channels = (channel, port.channels);
+                    match (source.ring, source.across) {
+                        (Some(ring), _) => ring_of(rings, ring + channel).read(brought),
+                        (None, Across::Level) => {
+                            // Straight from where it was made into where it is heard.
+                            let heard = &mut inputs[first][from..to];
+                            source.tap.take_up_voice(source.combines, heard, made.buffers, channels, 0, from);
+                            continue;
+                        }
+                        (None, across) => {
+                            let voices = across.voices(playing, source.tap.group);
+                            source.tap.sum_across(brought, one, shards, channels, playing, voices, from);
+                        }
                     }
+                    source.take_up(&mut inputs[first][from..to], brought);
                 }
-                source.take_up(&mut inputs[first][from..to], brought);
+                if !mapped {
+                    port.take_through_map(inputs, first, sounding, notes, from..to, rest);
+                }
+                port.take_pace(inputs, first, sounding, from..to, playing.pace);
             }
-            if !mapped {
-                port.take_through_map(inputs, first, sounding, notes, from..to, rest);
-            }
-            port.take_pace(inputs, first, sounding, from..to, playing.pace);
         }
+    }
+    if step == Step::FromOutside {
+        // On a cycle, nothing it gives stands still.
+        forget_steady(&mut steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, 1, 0);
     }
     if !step.advances() {
         return;
     }
 
     // Standing still, it gives out nothing, which its feeds carry on.
-    if still[slot] {
-        for buffer in &mut outputs[place.outputs.clone()] {
+    if still {
+        for buffer in &mut outputs[outputs_here.clone()] {
             buffer[from..to].fill(0.0);
         }
+        steady[outputs_here.clone()].fill(None);
+        changed[outputs_here].fill(true);
     } else {
+        let (span, ran) = if pure {
+            ((from, from + 1), Ran::Once)
+        } else {
+            let ran = match step {
+                Step::WithinCycle => Ran::Left,
+                _ if !place.pure && !place.watched => Ran::Left,
+                _ if !plan.tapped[slot] && asking[slot].now() => Ran::Compared,
+                _ => Ran::Whole,
+            };
+            ((from, to), ran)
+        };
         installed(&mut modules[slot]).process(
             &Voices::of_patch(
                 sounding,
@@ -1711,44 +2311,224 @@ fn step_global(
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
-                from,
-                to,
+                span.0,
+                span.1,
             ),
-            Outputs::new(
-                &mut outputs[place.outputs.clone()],
-                Layout::new(&plan.firsts[place.output_firsts.clone()], place.voices),
-                from,
-                to,
-            )
-            .hearing(&plan.listened[place.heard.clone()]),
+            Outputs::new(&mut outputs[outputs_here.clone()], Layout::new(firsts, place.voices), span.0, span.1).hearing(heard),
         );
-        if !sound_at(
-            &outputs[place.outputs.clone()],
-            &plan.firsts[place.output_firsts.clone()],
-            &plan.listened[place.heard.clone()],
+        let (sound, any) = settle(
+            &mut outputs[outputs_here.clone()],
+            &mut steady[outputs_here.clone()],
+            &mut changed[outputs_here],
+            firsts,
+            heard,
             place.voices,
             sounding,
-            to - 1,
-        ) {
+            span,
+            ran,
+        );
+        if ran == Ran::Compared {
+            asking[slot].found(any);
+        }
+        if !sound {
             unsound[slot] = true;
         }
     }
+    feed_global(plan, place, from, rings, brought, one, outputs, steady, changed);
+}
 
+/// Writes into their rings what a global module gives over the span, which it may have kept
+/// from the span before.
+#[allow(clippy::too_many_arguments)]
+fn feed_global(
+    plan: &Plan,
+    place: &Slot,
+    from: usize,
+    rings: &mut [Option<DelayRing>],
+    brought: &mut [f32],
+    one: &mut [f32],
+    outputs: &[Buffer],
+    steady: &[Option<f32>],
+    changed: &[bool],
+) {
+    let made = Made {
+        buffers: outputs,
+        steady,
+        changed,
+    };
     for feed in &plan.feeds[place.feeds.clone()] {
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
             match feed.across {
                 Across::Level | Across::Spread => {
-                    feed.tap.voice(brought, outputs, channels, 0, from)
+                    feed.tap.voice(brought, made.buffers, channels, 0, from);
                 }
-                _ => feed.tap.sum(brought, one, outputs, channels, sounding, from),
+                _ => feed.tap.sum(brought, one, made.buffers, channels, &[0], from),
             }
             ring_of(rings, feed.ring + channel).write(brought);
         }
     }
 }
 
+/// [`standing`] for a global module: what comes straight from another global module; a sum
+/// across voices, or what comes through a ring, is not taken to stand still.
+fn standing_here(plan: &Plan, place: &Slot, made: Made<'_>) -> (bool, bool) {
+    let mut unchanged = true;
+    for &live in &plan.live[place.live.clone()] {
+        let port = &plan.ports[live];
+        for channel in 0..port.channels {
+            for source in &plan.sources[port.sources.clone()] {
+                if !source.side.reaches(channel) {
+                    continue;
+                }
+                if source.ring.is_some() || source.across != Across::Level {
+                    return (false, false);
+                }
+                let channels = (channel, port.channels);
+                if source.tap.steady(made, channels, 0).is_none() {
+                    return (false, false);
+                }
+                unchanged &= source.tap.unchanged(made, channels, 0);
+            }
+        }
+    }
+    (true, unchanged)
+}
+
+/// [`take_input`] for a global module, whose connections come straight from another global
+/// module, through a ring, or added up across voices.
+#[allow(clippy::too_many_arguments)]
+fn take_global_input(
+    plan: &Plan,
+    port: &Port,
+    rest: &Rest,
+    channel: usize,
+    heard: &mut [f32],
+    from: usize,
+    notes: &[Note],
+    playing: &Playing<'_>,
+    made: Made<'_>,
+    shards: &[Shard],
+    rings: &mut [Option<DelayRing>],
+    brought: &mut [f32],
+    one: &mut [f32],
+) -> Option<f32> {
+    let mut value = (!rest.moving()).then(|| rest.target());
+    if value.is_none() {
+        fill_rest(heard, rest, from);
+    }
+    let mut mapped = false;
+    for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
+        if !mapped && port.sources.start + index == port.multiplying {
+            take_map(port, &mut value, heard, &notes[0]);
+            mapped = true;
+        }
+        if !source.side.reaches(channel) {
+            continue;
+        }
+        let channels = (channel, port.channels);
+        // What it brings: one value, or its samples in `brought`; straight from a global module
+        // it is taken up without the buffer between.
+        let steady = match (source.ring, source.across) {
+            (Some(ring), _) => {
+                ring_of(rings, ring + channel).read(brought);
+                None
+            }
+            (None, Across::Level) => match source.tap.steady(made, channels, 0) {
+                Some(steady) => Some(steady),
+                None => {
+                    if let Some(was) = value.take() {
+                        heard.fill(was);
+                    }
+                    source.tap.take_up_voice(source.combines, heard, made.buffers, channels, 0, from);
+                    continue;
+                }
+            },
+            (None, across) => {
+                let voices = across.voices(playing, source.tap.group);
+                source.tap.sum_across(brought, one, shards, channels, playing, voices, from);
+                None
+            }
+        };
+        match (value, steady) {
+            (Some(was), Some(brought)) => value = Some(source.combine(was, brought)),
+            (None, Some(brought)) => source.take_up_steady(heard, brought),
+            (_, None) => {
+                if let Some(was) = value.take() {
+                    heard.fill(was);
+                }
+                source.take_up(heard, brought);
+            }
+        }
+    }
+    if !mapped {
+        take_map(port, &mut value, heard, &notes[0]);
+    }
+    take_pace(port, &mut value, heard, playing.pace);
+    value
+}
+
+/// A module's output buffers, and beside each the one value it holds through the span, where
+/// it holds one (docs/engine/planning.md, section 5.4). A buffer said to stand still holds its
+/// value in every sample of the chunk, so that it may be kept and read as any other.
+#[derive(Clone, Copy)]
+struct Made<'a> {
+    buffers: &'a [Buffer],
+    steady: &'a [Option<f32>],
+    /// For each buffer, whether what it holds is not what it held through the span before; asked
+    /// only of one that stands still.
+    changed: &'a [bool],
+}
+
 impl Tap {
+    /// The buffers of one voice of the port that bring to one channel of an input: one, or two
+    /// to be halved together where a stereo output meets an input of one channel, as
+    /// [`Tap::voice`] takes them. `channels` is the channel of the input and how many it has.
+    #[inline]
+    fn bringing(&self, channels: (usize, usize), voice: usize) -> (usize, Option<usize>) {
+        let of = |channel: usize| self.first + channel * self.voices + voice;
+        match (self.channels, channels) {
+            (1, _) => (of(0), None),
+            (_, (channel, 2)) => (of(channel), None),
+            (from, (channel, to)) if from == to => (of(channel), None),
+            _ => (of(0), Some(of(1))),
+        }
+    }
+
+    /// What one voice of the port brings to one channel of an input, where it stands still
+    /// through the span: worked out as each sample would be.
+    fn steady(&self, made: Made<'_>, channels: (usize, usize), voice: usize) -> Option<f32> {
+        match self.bringing(channels, voice) {
+            (one, None) => made.steady[one],
+            (left, Some(right)) => Some((made.steady[left]? + made.steady[right]?) * 0.5),
+        }
+    }
+
+    /// Whether what one voice of the port brings to one channel of an input stands still through
+    /// the span, as it stood through the span before.
+    fn unchanged(&self, made: Made<'_>, channels: (usize, usize), voice: usize) -> bool {
+        let still = |buffer: usize| made.steady[buffer].is_some() && !made.changed[buffer];
+        match self.bringing(channels, voice) {
+            (one, None) => still(one),
+            (left, Some(right)) => still(left) && still(right),
+        }
+    }
+
+    /// What the voices `voices` of a per-voice port bring together, where they stand still
+    /// through the span, as [`Tap::sum_across`] adds them: none fading, as a fade moves.
+    fn steady_across(&self, shards: &[Shard], channels: (usize, usize), playing: &Playing<'_>, voices: &[usize]) -> Option<f32> {
+        let count = shards.len();
+        let group = &playing.groups[self.group];
+        let mut sum = 0.0f32;
+        for &voice in voices {
+            if group.fades[voice].is_some() {
+                return None;
+            }
+            sum += self.steady(shards[voice % count].made(), channels, voice / count)?;
+        }
+        Some(sum)
+    }
+
     /// What one voice of the port brings to one channel of an input, the first of the three
     /// steps. `channels` is the channel of the input and how many it has.
     fn voice(
@@ -1932,6 +2712,22 @@ impl Source {
                     *heard *= brought;
                 }
             }
+        }
+    }
+
+    /// Takes up what the connection brought where it stands still through the span.
+    fn take_up_steady(&self, heard: &mut [f32], brought: f32) {
+        for heard in heard {
+            *heard = self.combine(*heard, brought);
+        }
+    }
+
+    /// One sample heard so far, and one the connection brought, taken together.
+    #[inline]
+    fn combine(&self, heard: f32, brought: f32) -> f32 {
+        match self.combines {
+            Combines::Adds => heard + brought,
+            Combines::Multiplies => heard * brought,
         }
     }
 }
@@ -2538,6 +3334,9 @@ impl Planner {
                 inputs: *input_count..inputs_end,
                 outputs: *output_count..outputs_end,
                 feeds: 0..0,
+                pure: spec.pure() && placed.half != Half::Whole,
+                settles: false,
+                watched: false,
             });
             for (index, (input, &first)) in inputs.iter().zip(&input_firsts).enumerate() {
                 ports.push(Port {
@@ -2762,6 +3561,21 @@ impl Planner {
             live.extend(slot.ports.clone().filter(|&port| !ports[port].is_constant()));
             slot.live = first..live.len();
         }
+        // What a pure module may keep, and whose outputs it asks after (section 5.4).
+        for slot in 0..slots.len() {
+            if !slots[slot].pure {
+                continue;
+            }
+            let ports_here = &ports[slots[slot].ports.clone()];
+            slots[slot].settles = ports_here
+                .iter()
+                .all(|port| !matches!(port.map, Map::Pitch { .. }) && port.pace == Pace::Free);
+            for port in ports_here {
+                for source in &sources[port.sources.clone()] {
+                    slots[source.from].watched = true;
+                }
+            }
+        }
         let mut feeds = Vec::new();
         for (slot, fed) in slots.iter_mut().zip(fed_by) {
             slot.feeds = feeds.len()..feeds.len() + fed.len();
@@ -2983,6 +3797,12 @@ impl Planner {
                 rings,
                 inputs: voiced_scratch.clone(),
                 outputs: vec![[0.0; CHUNK]; voiced_outputs],
+                steady: vec![None; voiced_outputs],
+                changed: vec![true; voiced_outputs],
+                asking: vec![Asking::default(); slot_count],
+                trying: vec![Asking::default(); slot_count],
+                once: [0; MOST_LANES],
+                whole: [0; MOST_LANES],
                 brought: [0.0; CHUNK],
                 sounding: vec![[0; MOST_LANES]; voice_groups.len()],
                 counts: vec![0; voice_groups.len()],
@@ -3010,6 +3830,7 @@ impl Planner {
                 live,
                 connected,
                 listened,
+                tapped: vec![false; slot_count],
                 groups,
                 phases,
                 ports,
@@ -3031,9 +3852,15 @@ impl Planner {
                 rings: main_rings,
                 inputs: main_scratch,
                 outputs: vec![[0.0; CHUNK]; main_outputs],
+                steady: vec![None; main_outputs],
+                changed: vec![true; main_outputs],
+                asking: vec![Asking::default(); slot_count],
+                trying: vec![Asking::default(); slot_count],
                 brought: [0.0; CHUNK],
                 one: [0.0; CHUNK],
                 prepared: vec![[0.0; CHUNK]; prepared],
+                prepared_steady: vec![None; prepared],
+                prepared_changed: vec![true; prepared],
                 held: vec![0.0; by_note_held],
                 unsound: vec![false; slot_count],
                 still: vec![false; slot_count],

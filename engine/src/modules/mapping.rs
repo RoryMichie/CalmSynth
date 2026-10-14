@@ -275,6 +275,12 @@ impl ModuleSpec for Function {
         vec![Output::stereo("out", lowest, highest).sound()]
     }
 
+    /// Without memory, and with a formula that does not hear it, each sample is the formula of
+    /// its x alone.
+    fn pure(&self) -> bool {
+        self.memory == FunctionMemory::Off && self.program.as_ref().is_none_or(|program| !program.hears_memory())
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -506,6 +512,10 @@ impl ModuleSpec for Constant {
 
     fn outputs(&self) -> Vec<Output> {
         vec![Output::stereo("out", -1.0, 1.0).sound()]
+    }
+
+    fn pure(&self) -> bool {
+        true
     }
 
     fn voicing(&self) -> Voicing {

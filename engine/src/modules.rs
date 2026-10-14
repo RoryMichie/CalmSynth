@@ -471,6 +471,10 @@ impl ModuleSpec for Modulation {
         )]
     }
 
+    fn pure(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -574,6 +578,10 @@ impl ModuleSpec for Gain {
         vec![(Gain::AMPLITUDE, Gain::AUDIO)]
     }
 
+    fn pure(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
@@ -648,6 +656,10 @@ impl ModuleSpec for DryWet {
 
     fn outputs(&self) -> Vec<OutputPort> {
         vec![OutputPort::audio("audio")]
+    }
+
+    fn pure(&self) -> bool {
+        true
     }
 
     fn voicing(&self) -> Voicing {
@@ -1281,12 +1293,14 @@ impl Voice for EnvelopeVoice {
             Envelope::HOLD,
         ]
         .map(|port| inputs.mono(port));
+        // Stages that stand still through the span are looked at once, at its first sample.
+        let still = stages.iter().all(|stage| crate::module::steady(stage).is_some());
         let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
         for (at, ((sample, ended), &input)) in
             level.iter_mut().zip(end.iter_mut()).zip(heard).enumerate()
         {
-            let now = stages.map(|stage| stage[at]);
-            if now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
+            let now = stages.map(|stage| stage[if still { 0 } else { at }]);
+            if (!still || at == 0) && now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
                 self.made_from = now;
                 self.shape = shape_of(
                     now,
