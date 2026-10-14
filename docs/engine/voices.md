@@ -89,7 +89,7 @@ A voice not fading is added as it was, to the bit. Cutting a taken note off with
 
 ### 3.1.1. Reusing old voices
 
-Where the note's "reuse old voice if key is played again" is on, a key played again while a voice not fading out still sounds it, held or ringing, takes that voice, the newest such: none is let go or taken for it, the voice's note begins again in it (`note_on`, its modules going on from where they are, as each takes a note), and its old ring goes into the new note rather than beside it, as on a synthesizer with a voice for each key (RMPx). A key is the note's played key: for a cable's note, the key nearest its pitch. Mono passes it by. testing/tests/mono.rs holds it to the reference and to any blocks.
+Where the note's "reuse old voice if key is played again" is on, a key played again while a voice not fading out still sounds it, held or ringing, takes that voice, the newest such: none is let go or taken for it, the voice's note begins again in it (`note_on`, its modules going on from where they are, as each takes a note), and its old ring goes into the new note rather than beside it, as on a synthesizer with a voice for each key (RMPx). A note so begun is never a first note, though no key was held, as a legato note is not: the voice still sounds, so a module that restarts only at a first note, such as an oscillator so set, runs on through it, as RMPx's oscillators do when it opens a voice again. A key is the note's played key: for a cable's note, the key nearest its pitch. Mono passes it by. testing/tests/mono.rs holds it to the reference and to any blocks.
 
 ### 3.2. Mono
 

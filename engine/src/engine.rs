@@ -877,7 +877,8 @@ impl VoiceBoard {
             .min_by_key(|&voice| self.began[voice])
     }
 
-    /// Gives a voice to a key, and says which voice and whether no key was held beforehand.
+    /// Gives a voice to a key, and says which voice and whether it is a first note: no key held
+    /// beforehand, and the voice not one reused, still sounding the key.
     ///
     /// In a poly patch, first, where as many notes are held as may be, the one held longest is
     /// released, as its key coming up would; then, where as many notes sound as the patch has
@@ -904,6 +905,8 @@ impl VoiceBoard {
             .reuse
             .then(|| self.newest_of(|board, voice| board.fades[voice].is_none() && board.notes[voice].key == played_key))
             .flatten();
+        // A voice reused carries its note on, as a legato note does: nothing first restarts.
+        let first = first && reused.is_none();
         let voice = if let Some(voice) = reused {
             voice
         } else {

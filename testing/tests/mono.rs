@@ -358,3 +358,45 @@ fn a_key_played_again_takes_the_voice_still_sounding_it_where_the_note_says() {
     let cut = render(&reusing, CONFIG, &[1, 31, 32, 33, 1999, 2904], &played).left;
     calmsynth_testing::assert_same_bits(&cut, &reused);
 }
+
+#[test]
+fn a_voice_reused_is_no_first_note_so_a_first_note_oscillator_runs_on() {
+    use calmsynth_engine::modules::{Oscillator, Shape};
+    use calmsynth_engine::settings::SettingChange;
+    // The C alone, let go, and played again while its voice rings: no key held, but its voice
+    // taken again, so an oscillator restarting at a first note runs on as one never restarting
+    // does, and not as one restarting at every note.
+    let played = [pressed(0, 60), released(1000, 60), pressed(2000, 60), released(4000, 60)];
+    let heard_with = |retrigger: Retrigger, reuse: bool| {
+        let mut patch = Document::new();
+        patch.set_polyphony(Polyphony::Poly(8)).unwrap();
+        let note = patch.group_note(None).unwrap();
+        let changed = patch.module(note).unwrap().with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse)).unwrap();
+        patch.replace(note, changed).unwrap();
+        let saw = patch.add(Oscillator { retrigger, ..Oscillator::ratio(1.0).shaped(Shape::Saw) });
+        let envelope = patch.add(Envelope {
+            attack: 0.001,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.5,
+            hold: 0.0,
+            retrigger: Retrigger::EveryNote,
+            mode: EnvelopeMode::Gated,
+            retrigger_on_glide: false,
+            curves: EnvelopeCurves::default(),
+        });
+        let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+        patch.connect(saw.port(0), gain.port(calmsynth_engine::modules::Gain::AUDIO)).unwrap();
+        patch.connect(envelope.port(Envelope::LEVEL), gain.port(calmsynth_engine::modules::Gain::AMPLITUDE)).unwrap();
+        let mut patch = patch;
+        let heard = heard(&mut patch, gain.port(0), &played, 5000);
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 1999, 2904], &played).left;
+        calmsynth_testing::assert_same_bits(&cut, &heard);
+        heard
+    };
+    let first = heard_with(Retrigger::FirstNote, true);
+    calmsynth_testing::assert_same_bits(&first, &heard_with(Retrigger::Never, true));
+    assert_ne!(first[2000..2400], heard_with(Retrigger::EveryNote, true)[2000..2400]);
+    // Not reusing, the C played again takes a voice of its own, a first note, and restarts.
+    calmsynth_testing::assert_same_bits(&heard_with(Retrigger::FirstNote, false), &heard_with(Retrigger::EveryNote, false));
+}

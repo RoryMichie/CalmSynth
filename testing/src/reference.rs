@@ -1114,6 +1114,7 @@ pub fn render_one_sample_at_a_time(
                                 sounding.iter().copied().filter(|&v| fades[v].is_none() && notes[v].key == played_key).max_by_key(|&v| began[v])
                             })
                             .flatten();
+                        let first = first && reused.is_none();
                         let voice = if let Some(voice) = reused {
                             voice
                         } else {

@@ -542,7 +542,7 @@ static ABOUT: &[About] = &[
             ("old notes", "What becomes of the notes before when one begins. Ring out lets them ring through their release. Fade out fades every one not held in the fade time, as most mono synthesizers do. As the polyphony suits fades a mono patch's and lets a poly patch's ring."),
             ("spares", "The voices beyond the polyphony, 1 to 32, for notes let go to ring out in and taken notes to fade out in: 8 to begin with. With more notes ringing than there are spares, the oldest fades."),
             ("fade time", "How long a taken note fades out, in milliseconds, from 0.1 to 50: 3 to begin with, down half a cosine, which is as clean as 5 down a straight line."),
-            ("reuse old voice if key is played again", "On, a key played again while its last note still sounds takes that note's voice, its sound going on from where it is, as on a synthesizer with a voice for each key; off, it begins in a voice of its own and the old note rings out beside it. Used only with more than one voice."),
+            ("reuse old voice if key is played again", "On, a key played again while its last note still sounds takes that note's voice, its sound going on from where it is, as on a synthesizer with a voice for each key, and is no first note, so what restarts only at a first note runs on; off, it begins in a voice of its own and the old note rings out beside it. Used only with more than one voice."),
         ],
     },
     About {
