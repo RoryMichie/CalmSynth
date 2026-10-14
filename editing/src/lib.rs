@@ -52,6 +52,8 @@ pub fn saw_patch() -> Document {
 fn bare(oscillator: Arc<dyn ModuleSpec>) -> Document {
     let mut patch = Document::new();
     let output = patch.output();
+    // The keys as they come, for what works on notes before they become voices.
+    patch.add(calmsynth_engine::modules::MidiNotes);
     // The notes' random values differ each time the instance is made, as a player expects.
     patch.add(NoteSignals { seed_by_time: true, ..NoteSignals::default() });
     let name = patch.first_free_name(oscillator.short_name());
@@ -197,6 +199,7 @@ fn message(
                 Voicing::PerVoice => protocol::Voicing::PerVoice,
                 Voicing::Global => protocol::Voicing::Global,
                 Voicing::Follow => protocol::Voicing::Follow,
+                Voicing::PerInputNote => protocol::Voicing::PerInputNote,
             },
             inputs: spec
                 .inputs()
@@ -826,6 +829,7 @@ pub fn edit_with(
                 protocol::Voicing::PerVoice => Voicing::PerVoice,
                 protocol::Voicing::Global => Voicing::Global,
                 protocol::Voicing::Follow => Voicing::Follow,
+                protocol::Voicing::PerInputNote => Voicing::PerInputNote,
             },
         )),
     }

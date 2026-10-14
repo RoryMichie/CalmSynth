@@ -61,6 +61,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
+* notes.rs: notes as signals (docs/modules/core/midi-notes.md).
 * noise.rs: noise colours and sample and hold.
 * probe.rs: the probe and its readings.
 * rendering.rs: a patch rendered to a file as an instance renders it.

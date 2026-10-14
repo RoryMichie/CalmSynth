@@ -110,6 +110,7 @@ pub fn voicing(voicing: Voicing) -> &'static str {
         Voicing::PerVoice => "per voice",
         Voicing::Global => "all voices",
         Voicing::Follow => "follows its inputs",
+        Voicing::PerInputNote => "per input note",
     }
 }
 

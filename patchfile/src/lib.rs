@@ -52,8 +52,9 @@ pub use migrate::{input_now, migrated, module_now};
 /// strings; and 5 since 5 October 2026, when the output came to be called "master"; and 6 since 10 October
 /// 2026, when the wavetable oscillator's detune and blend laws were named for what they do; and 7
 /// since 14 October 2026, when how the notes become voices, the polyphony and all with it, came to
-/// be the note module's settings (docs/ideas.md, section 2.6), where it had been the patch's own.
-pub const FORMAT: u32 = 7;
+/// be the note module's settings (docs/ideas.md, section 2.6), where it had been the patch's own;
+/// and 8 since the same day, when every patch came to have MIDI notes (section 2).
+pub const FORMAT: u32 = 8;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
@@ -311,6 +312,7 @@ pub enum SavedVoicing {
     PerVoice,
     Global,
     Follow,
+    PerInputNote,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -470,6 +472,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     Voicing::PerVoice => SavedVoicing::PerVoice,
                     Voicing::Global => SavedVoicing::Global,
                     Voicing::Follow => SavedVoicing::Follow,
+                    Voicing::PerInputNote => SavedVoicing::PerInputNote,
                 },
                 settings,
                 rests,
@@ -769,6 +772,7 @@ pub fn load_finding(
             SavedVoicing::PerVoice => Voicing::PerVoice,
             SavedVoicing::Global => Voicing::Global,
             SavedVoicing::Follow => Voicing::Follow,
+            SavedVoicing::PerInputNote => Voicing::PerInputNote,
         };
         if Some(voicing) != document.voicing(id) {
             document.set_voicing(id, voicing).map_err(|e| what(&e))?;

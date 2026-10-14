@@ -5,7 +5,7 @@
 
 use calmsynth_engine::modules::{Flow, Gain, NoteSignals, Oscillator, Shape};
 use calmsynth_engine::polyphony::{Polyphony, VoiceSettings};
-use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Serial};
+use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, Serial};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
@@ -84,11 +84,11 @@ fn a_flow_with_voices_of_its_own_is_a_group_and_its_modules_have_its_voices() {
     patch.set_flow(gain, Some(flow)).unwrap();
     patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
     let groups = patch.voice_groups();
-    assert_eq!(groups.get(&sine), Some(&None));
-    assert_eq!(groups.get(&saw), Some(&Some(flow)));
+    assert_eq!(groups.get(&sine), Some(&Copies::Voices(None)));
+    assert_eq!(groups.get(&saw), Some(&Copies::Voices(Some(flow))));
     assert_eq!(groups.get(&gain), None);
     patch.connect(saw.port(0), gain.port(Gain::AUDIO)).unwrap();
-    assert_eq!(patch.voice_groups().get(&gain), Some(&Some(flow)));
+    assert_eq!(patch.voice_groups().get(&gain), Some(&Copies::Voices(Some(flow))));
 }
 
 #[test]

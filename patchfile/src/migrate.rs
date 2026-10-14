@@ -35,6 +35,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 7 {
         to_format_7(&mut patch);
     }
+    if patch.calmsynth < 8 {
+        to_format_8(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -65,6 +68,34 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// From format 7 to format 8, the change of 14 October 2026: every patch has MIDI notes, the keys
+/// as they come (docs/ideas.md, section 2), given to one that has none, connected to nothing.
+fn to_format_8(patch: &mut SavedPatch) {
+    if patch.modules.iter().any(|module| module.kind == "MIDI notes") {
+        return;
+    }
+    let mut name = "MIDI notes".to_string();
+    let mut n = 1;
+    while patch.modules.iter().any(|module| module.name == name) {
+        n += 1;
+        name = format!("MIDI notes{n}");
+    }
+    patch.modules.push(crate::SavedModule {
+        kind: "MIDI notes".into(),
+        name,
+        voicing: crate::SavedVoicing::PerInputNote,
+        settings: serde_json::Map::new(),
+        rests: serde_json::Map::new(),
+        muted: false,
+        soloed: false,
+        bypassed: false,
+        pinned: false,
+        pins: serde_json::Map::new(),
+        tempo_sync: false,
+        flow: None,
+    });
 }
 
 /// From format 6 to format 7, the change of 14 October 2026: how the notes become voices, the

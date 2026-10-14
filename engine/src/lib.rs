@@ -26,7 +26,7 @@ pub mod settings;
 pub mod silence;
 
 pub use document::{
-    Connected, Connection, ConnectionId, Document, EditError, End, Modulated, ModuleId, PinPart, Side,
+    Connected, Connection, ConnectionId, Copies, Document, EditError, End, Modulated, ModuleId, PinPart, Side,
     TEMPO_SYNC, offers_tempo_sync,
 };
 pub use engine::{Engine, Event, MOST_READINGS, Played, Reading, TapHeard, TapVoice, UNSOUND, pace_of, random_of, random_place, SECOND_RANDOM};

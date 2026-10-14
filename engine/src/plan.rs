@@ -59,10 +59,10 @@ use std::ops::Range;
 
 use calmsynth_dsp::delay::DelayRing;
 
-use crate::document::{ConnectionId, Document, End, ModuleId, Side};
+use crate::document::{ConnectionId, Copies, Document, End, ModuleId, Side};
 use crate::modules::Modulation;
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_RUNNING_VOICES, Map,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_LANES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings, fade_gain};
@@ -372,11 +372,14 @@ pub struct Plan {
     memory: usize,
 }
 
-/// A group of voices as a plan has it (docs/ideas.md, section 2.6).
+/// A group of voices as a plan has it (docs/ideas.md, section 2.6), or a source's notes, whose
+/// channels the modules copied for them have as a group has voices (section 2.3).
 #[derive(Clone, Copy, Debug)]
 pub struct VoiceGroup {
     /// The flow that has them, or none for the patch's own.
     pub key: Option<ModuleId>,
+    /// The source, where these are notes and not voices.
+    pub notes: Option<ModuleId>,
     /// How its notes become voices.
     pub settings: VoiceSettings,
     /// How many voices the engine runs for it, its own and its spares, and how many each shard
@@ -504,9 +507,9 @@ pub struct Shard {
     brought: Buffer,
     /// For each group, the shard's own numbers for its sounding voices, rising, in the first
     /// `counts` places, and the note of each of its voices.
-    sounding: Vec<[usize; MOST_RUNNING_VOICES]>,
+    sounding: Vec<[usize; MOST_LANES]>,
     counts: Vec<usize>,
-    notes: Vec<[Note; MOST_RUNNING_VOICES]>,
+    notes: Vec<[Note; MOST_LANES]>,
     /// For each slot, whether a per-voice module there gave out a sample that is not finite
     /// this span, for a voice sounding.
     unsound: Vec<bool>,
@@ -1681,7 +1684,7 @@ struct SlotBefore {
     per_voice: bool,
     /// The group whose voices it had, and how many shards they were split among, which, with
     /// several groups, the largest sets.
-    group: Option<ModuleId>,
+    group: (Option<ModuleId>, Option<ModuleId>),
     shards: usize,
     /// How many voices it had, in each shard if it was per voice, and how many the patch had.
     voices: usize,
@@ -1814,14 +1817,19 @@ impl Planner {
         // The groups of voices (docs/ideas.md, section 2.6), the patch's own first, and each
         // module's: per voice, the group it has the voices of; a module of two halves, its own;
         // and any other, the patch's.
+        // The sources of notes come after, each a group of its channels.
         let group_keys = document.groups();
-        let group_place = |key: Option<ModuleId>| group_keys.iter().position(|&other| other == key).unwrap_or(0);
+        let sources = document.note_sources();
+        let group_place = |copies: Copies| match copies {
+            Copies::Voices(key) => group_keys.iter().position(|&other| other == key).unwrap_or(0),
+            Copies::Notes(source) => group_keys.len() + sources.iter().position(|&other| other == source).unwrap_or(0),
+        };
         let module_group: Vec<usize> = ids
             .iter()
             .zip(&specs)
             .map(|(id, spec)| match settled.get(id) {
-                Some(&key) => group_place(key),
-                None if spec.link_channels() > 0 => group_place(document.group_of(*id)),
+                Some(&copies) => group_place(copies),
+                None if spec.link_channels() > 0 => group_place(Copies::Voices(document.group_of(*id))),
                 None => 0,
             })
             .collect();
@@ -1918,9 +1926,17 @@ impl Planner {
         }
         // Voices are numbered within their group, and split and built for as many as the engine
         // runs, spares and all; each group's voice v to shard v mod n.
+        let channels = |source: ModuleId| {
+            document
+                .module(source)
+                .and_then(|spec| spec.note_channels())
+                .unwrap_or(1)
+                .min(crate::module::MOST_LANES)
+        };
         let most_running = group_keys
             .iter()
             .map(|&key| document.group_settings(key).running())
+            .chain(sources.iter().map(|&source| channels(source)))
             .max()
             .unwrap_or(1);
         let shards = self.tasks.min(most_running).max(1);
@@ -1931,11 +1947,22 @@ impl Planner {
                 let running = settings.running();
                 VoiceGroup {
                     key,
+                    notes: None,
                     settings,
                     running,
                     in_a_shard: running.div_ceil(shards),
                 }
             })
+            .chain(sources.iter().map(|&source| {
+                let running = channels(source);
+                VoiceGroup {
+                    key: None,
+                    notes: Some(source),
+                    settings: VoiceSettings::default(),
+                    running,
+                    in_a_shard: running.div_ceil(shards),
+                }
+            }))
             .collect();
 
         // The patch as a graph of bodies, with and without its delayed connections.
@@ -2021,7 +2048,7 @@ impl Planner {
             let carried_from = before.and_then(|before| {
                 (before.voices == voices
                     && before.patch_voices == patch_voices
-                    && before.group == group.key
+                    && before.group == (group.key, group.notes)
                     && before.shards == shards
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation
@@ -2035,7 +2062,7 @@ impl Planner {
                 SlotBefore {
                     slot,
                     per_voice: voiced,
-                    group: group.key,
+                    group: (group.key, group.notes),
                     shards,
                     voices,
                     patch_voices,
@@ -2505,9 +2532,9 @@ impl Planner {
                 inputs: voiced_scratch.clone(),
                 outputs: vec![[0.0; CHUNK]; voiced_outputs],
                 brought: [0.0; CHUNK],
-                sounding: vec![[0; MOST_RUNNING_VOICES]; voice_groups.len()],
+                sounding: vec![[0; MOST_LANES]; voice_groups.len()],
                 counts: vec![0; voice_groups.len()],
-                notes: vec![[Note::NONE; MOST_RUNNING_VOICES]; voice_groups.len()],
+                notes: vec![[Note::NONE; MOST_LANES]; voice_groups.len()],
                 unsound: vec![false; slot_count],
             })
             .collect();

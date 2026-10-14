@@ -206,6 +206,14 @@ impl fmt::Display for EditError {
 
 impl std::error::Error for EditError {}
 
+/// Whose copies a module copied has (docs/ideas.md, section 2): a group's voices, by the flow that
+/// has them or none for the patch's own; or a source's notes, by the source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Copies {
+    Voices(Option<ModuleId>),
+    Notes(ModuleId),
+}
+
 /// A patch.
 ///
 /// The patch is a free graph, and one rule is kept through every edit: with its delayed
@@ -570,11 +578,28 @@ impl Document {
         self.voice_groups().into_keys().collect()
     }
 
-    /// The modules that are per voice, each with the group whose voices it has (docs/ideas.md,
-    /// section 2.6), settled as [`Document::per_voice`] says, a follower made per voice only by
-    /// a module per voice of its own group: what comes from another group's voices arrives
-    /// summed, as at a global module.
-    pub fn voice_groups(&self) -> BTreeMap<ModuleId, Option<ModuleId>> {
+    /// The sources of notes whose notes something is copied for, in the order they were added.
+    pub fn note_sources(&self) -> Vec<ModuleId> {
+        let mut sources: Vec<ModuleId> = self
+            .voice_groups()
+            .into_values()
+            .filter_map(|copies| match copies {
+                Copies::Notes(source) => Some(source),
+                Copies::Voices(_) => None,
+            })
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        sources
+    }
+
+    /// The modules that are copied, each with whose copies it has: a group's voices, or a source's
+    /// notes (docs/ideas.md, sections 2.3 and 2.6). The voices are settled first, as
+    /// [`Document::per_voice`] says, a follower made per voice only by a module per voice of its
+    /// own group: what comes from another group's voices arrives summed, as at a global module.
+    /// Then the notes: a source of notes, MIDI notes, is copied for its own, and a follower not
+    /// made per voice is copied for a source's notes where a module copied for them feeds it.
+    pub fn voice_groups(&self) -> BTreeMap<ModuleId, Copies> {
         // Everything within a flow for all voices is global, whatever it says itself.
         let for_all_voices: BTreeSet<ModuleId> = self
             .modules
@@ -584,40 +609,65 @@ impl Document {
             .collect();
         let group: BTreeMap<ModuleId, Option<ModuleId>> =
             self.modules.keys().map(|&id| (id, self.group_of(id))).collect();
-        let mut per_voice: BTreeMap<ModuleId, Option<ModuleId>> = self
+        // A signal for every copy goes along a connection from a module that is copied, unless it
+        // is where the voices are summed or the whole half of a module of two halves.
+        let gives_copies = |connection: &Connection| {
+            let from = &self.modules[&connection.from.module];
+            !from.spec.sums_voices()
+                && from
+                    .spec
+                    .outputs()
+                    .get(connection.from.port)
+                    .is_none_or(|output| output.half == Half::Voice)
+        };
+        let mut copied: BTreeMap<ModuleId, Copies> = self
             .modules
             .iter()
-            .filter(|(id, placed)| placed.voicing == Voicing::PerVoice && !for_all_voices.contains(id))
-            .map(|(&id, _)| (id, group[&id]))
+            .filter(|(id, _)| !for_all_voices.contains(id))
+            .filter_map(|(&id, placed)| match placed.voicing {
+                Voicing::PerVoice => Some((id, Copies::Voices(group[&id]))),
+                Voicing::PerInputNote => Some((id, Copies::Notes(id))),
+                _ => None,
+            })
             .collect();
+        let follows = |id: &ModuleId, copied: &BTreeMap<ModuleId, Copies>| {
+            self.modules[id].voicing == Voicing::Follow && !copied.contains_key(id) && !for_all_voices.contains(id)
+        };
+        // The voices, each group's.
         loop {
             let joining: Vec<ModuleId> = self
                 .connections
                 .values()
                 .filter(|connection| {
-                    let from = &self.modules[&connection.from.module];
-                    let to = &self.modules[&connection.to.module];
-                    to.voicing == Voicing::Follow
-                        && !per_voice.contains_key(&connection.to.module)
-                        && !for_all_voices.contains(&connection.to.module)
-                        && per_voice.contains_key(&connection.from.module)
-                        && group[&connection.from.module] == group[&connection.to.module]
-                        && !from.spec.sums_voices()
-                        // The whole half of a module of two halves gives one signal, as the
-                        // summed voices do.
-                        && from
-                            .spec
-                            .outputs()
-                            .get(connection.from.port)
-                            .is_none_or(|output| output.half == Half::Voice)
+                    follows(&connection.to.module, &copied)
+                        && copied.get(&connection.from.module) == Some(&Copies::Voices(group[&connection.to.module]))
+                        && gives_copies(connection)
                 })
                 .map(|connection| connection.to.module)
                 .collect();
             if joining.is_empty() {
-                return per_voice;
+                break;
             }
             for id in joining {
-                per_voice.insert(id, group[&id]);
+                copied.insert(id, Copies::Voices(group[&id]));
+            }
+        }
+        // The notes, each source's, for what the voices have not taken.
+        loop {
+            let joining: Vec<(ModuleId, Copies)> = self
+                .connections
+                .values()
+                .filter(|connection| follows(&connection.to.module, &copied) && gives_copies(connection))
+                .filter_map(|connection| match copied.get(&connection.from.module) {
+                    Some(&notes @ Copies::Notes(_)) => Some((connection.to.module, notes)),
+                    _ => None,
+                })
+                .collect();
+            if joining.is_empty() {
+                return copied;
+            }
+            for (id, notes) in joining {
+                copied.entry(id).or_insert(notes);
             }
         }
     }
@@ -971,6 +1021,12 @@ impl Document {
         if let Some(flow) = flow {
             if !self.is_flow(flow) {
                 return Err(EditError::NotAFlow);
+            }
+            // The modules every patch has stay the patch's; only a note goes within a flow, as
+            // a group's (docs/ideas.md, section 2.6).
+            let spec = &self.modules[&id].spec;
+            if spec.is_core() && spec.voice_settings().is_none() {
+                return Err(EditError::Core);
             }
             if self.flows_around(flow).contains(&id) || flow == id {
                 return Err(EditError::FlowInItself);

@@ -3,7 +3,7 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
-use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
+use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
@@ -116,6 +116,11 @@ pub struct Engine {
     groups: usize,
     /// What the host plays that is the patch's and not a group's.
     host: Host,
+    /// The keys held, as MIDI notes gives them, a channel for each key (docs/ideas.md, section
+    /// 2.3); and the place among the plan's groups of the channels of MIDI notes, where anything
+    /// is copied for them, whose board is not used.
+    keys: Keys,
+    notes_group: Option<usize>,
     /// What modules have told the player and nobody has yet taken, in room made when the engine
     /// was; and how many were dropped for want of it.
     readings: Vec<Reading>,
@@ -240,6 +245,124 @@ impl Host {
             }
             // The keys and the pedal are each group's (Engine::play).
             Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {}
+        }
+    }
+}
+
+/// The keys held, a channel for each key, as MIDI notes gives them (docs/ideas.md, section 2.3):
+/// each held key's note, its number counted over every key from 1, and none of them ringing on,
+/// as a channel's note ends with its key.
+struct Keys {
+    notes: [Note; MOST_LANES],
+    /// As the modules hear them: bent by the wheel and told the controllers.
+    heard: [Note; MOST_LANES],
+    /// The keys held, rising, in the first `count` places; and the one pressed last of them.
+    sounding: [usize; MOST_LANES],
+    count: usize,
+    newest: Option<usize>,
+    /// The last note's number, and the place every key's note was pressed at, for the newest.
+    number: u32,
+    began: [u64; MOST_LANES],
+    pressed: u64,
+    fades: [Option<u32>; MOST_LANES],
+}
+
+/// The most a note's number is before it goes back to 1: every whole number to it is a float
+/// exactly.
+const MOST_NUMBER: u32 = 1 << 24;
+
+impl Keys {
+    fn new() -> Self {
+        Self {
+            notes: [Note::NONE; MOST_LANES],
+            heard: [Note::NONE; MOST_LANES],
+            sounding: [0; MOST_LANES],
+            count: 0,
+            newest: None,
+            number: 0,
+            began: [0; MOST_LANES],
+            pressed: 0,
+            fades: [None; MOST_LANES],
+        }
+    }
+
+    fn sounding(&self) -> &[usize] {
+        &self.sounding[..self.count]
+    }
+
+    /// A key went down: its note, numbered after the last. Says whether no key was held before.
+    fn press(&mut self, key: u8, velocity: f32, host: &Host) -> bool {
+        let lane = usize::from(key & 0x7F);
+        let first = self.count == 0;
+        self.number = if self.number >= MOST_NUMBER - 1 { 1 } else { self.number + 1 };
+        self.notes[lane] = Note {
+            frequency: frequency_of_key(key),
+            key,
+            velocity,
+            gate: true,
+            pedal: host.pedal,
+            lane: key,
+            number: self.number,
+            ..Note::NONE
+        };
+        if !self.sounding().contains(&lane) {
+            let place = self.sounding().partition_point(|&other| other < lane);
+            self.sounding.copy_within(place..self.count, place + 1);
+            self.sounding[place] = lane;
+            self.count += 1;
+        }
+        self.began[lane] = self.pressed;
+        self.pressed += 1;
+        self.newest = Some(lane);
+        first
+    }
+
+    /// A key came up: its note ends there. Says whether it was held.
+    fn release(&mut self, key: u8) -> bool {
+        let lane = usize::from(key & 0x7F);
+        let Some(place) = self.sounding().iter().position(|&other| other == lane) else {
+            return false;
+        };
+        self.notes[lane].gate = false;
+        self.sounding.copy_within(place + 1..self.count, place);
+        self.count -= 1;
+        let (sounding, began) = (&self.sounding[..self.count], &self.began);
+        self.newest = sounding.iter().copied().max_by_key(|&other| began[other]);
+        true
+    }
+
+    /// The notes as the modules hear them, as a group's are heard.
+    fn hear(&mut self, host: &Host) {
+        let bent = if host.bend == 0.0 {
+            1.0
+        } else {
+            libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
+        };
+        let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
+        for place in 0..self.count {
+            let lane = self.sounding[place];
+            let note = &self.notes[lane];
+            self.heard[lane] = Note {
+                frequency: note.frequency * bent,
+                bend,
+                wheel,
+                aftertouch,
+                pressure: host.key_pressure[lane],
+                ..*note
+            };
+        }
+    }
+
+    fn playing(&self) -> GroupPlaying<'_> {
+        GroupPlaying {
+            sounding: self.sounding(),
+            newest: match &self.newest {
+                Some(lane) => std::slice::from_ref(lane),
+                None => &[],
+            },
+            notes: &self.heard,
+            fades: &self.fades,
+            fade_length: 1,
         }
     }
 }
@@ -644,6 +767,8 @@ impl Engine {
             boards: (0..MOST_GROUPS).map(|_| VoiceBoard::new()).collect(),
             groups: 1,
             host: Host::new(),
+            keys: Keys::new(),
+            notes_group: None,
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
             unsound: Vec::with_capacity(MOST_UNSOUND),
@@ -712,6 +837,7 @@ impl Engine {
             }
         }
         self.groups = groups;
+        self.notes_group = plan.voice_groups().iter().take(groups).position(|group| group.notes.is_some());
         for (board, group) in self.boards.iter_mut().zip(plan.voice_groups()).take(groups) {
             let settings = &group.settings;
             if group.running != board.voices || settings.polyphony.is_mono() != board.polyphony.is_mono() {
@@ -889,7 +1015,7 @@ impl Engine {
                 }
             }
             while let Some(event) = events.next_if(|event| event.at <= done) {
-                hear(&mut self.boards[..groups], &mut self.host, running, event.played, self.now);
+                hear(&mut self.boards[..groups], &mut self.keys, self.notes_group, &mut self.host, running, event.played, self.now);
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
             let next_held_back = self.boards[..groups]
@@ -906,8 +1032,11 @@ impl Engine {
             for board in &mut self.boards[..groups] {
                 board.hear(&self.host);
             }
-            let boards = &self.boards;
-            let playing: [GroupPlaying<'_>; MOST_GROUPS] = std::array::from_fn(|group| boards[group].playing());
+            self.keys.hear(&self.host);
+            let (boards, keys, notes_group) = (&self.boards, &self.keys, self.notes_group);
+            let playing: [GroupPlaying<'_>; MOST_GROUPS] = std::array::from_fn(|group| {
+                if Some(group) == notes_group { keys.playing() } else { boards[group].playing() }
+            });
             running.run(
                 span,
                 &Playing {
@@ -920,9 +1049,9 @@ impl Engine {
                 parallel,
             );
             if let Some((taps, heard)) = listening.as_mut() {
-                tell_taps(taps, &mut **heard, &self.boards[..groups], running, span, self.now);
+                tell_taps(taps, &mut **heard, &self.boards[..groups], &self.keys, self.notes_group, running, span, self.now);
             }
-            gather(&mut self.readings, &mut self.dropped, &self.boards[..groups], running, self.now);
+            gather(&mut self.readings, &mut self.dropped, &self.boards[..groups], &self.keys, self.notes_group, running, self.now);
             let (unsound, readings, now) = (&mut self.unsound, &mut self.readings, self.now);
             running.unsound(now, &mut |module| {
                 if unsound.len() < unsound.capacity() {
@@ -958,7 +1087,7 @@ impl Engine {
         // is played late and not lost.
         for event in events {
             debug_assert!(block == 0, "an event falls on a sample of its block");
-            hear(&mut self.boards[..groups], &mut self.host, running, event.played, self.now);
+            hear(&mut self.boards[..groups], &mut self.keys, self.notes_group, &mut self.host, running, event.played, self.now);
         }
     }
 }
@@ -984,13 +1113,42 @@ impl Default for Pedal {
 
 /// What was played, as each group hears it, its release hold and then the pedal between it and
 /// the key, or as the patch hears what is not a key or the pedal.
-fn hear(boards: &mut [VoiceBoard], host: &mut Host, running: &mut Handover, played: Played, now: u64) {
+fn hear(
+    boards: &mut [VoiceBoard],
+    keys: &mut Keys,
+    notes_group: Option<usize>,
+    host: &mut Host,
+    running: &mut Handover,
+    played: Played,
+    now: u64,
+) {
     match played {
         Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {
-            if let Played::Pedal { down } = played {
-                host.pedal = down;
+            // The keys first, as MIDI notes gives them, before any group's release hold or the
+            // pedal: a key's channel ends as the key comes up.
+            match played {
+                Played::Pressed { key, velocity } => {
+                    let first = keys.press(key, velocity, host);
+                    if let Some(group) = notes_group {
+                        running.note_on(group, usize::from(key & 0x7F), first, now, host.time_seed);
+                    }
+                }
+                Played::Released { key } => {
+                    if keys.release(key) {
+                        if let Some(group) = notes_group {
+                            running.voice_ended(group, usize::from(key & 0x7F));
+                        }
+                    }
+                }
+                Played::Pedal { down } => {
+                    host.pedal = down;
+                    for note in &mut keys.notes {
+                        note.pedal = down;
+                    }
+                }
+                _ => {}
             }
-            for (group, board) in boards.iter_mut().enumerate() {
+            for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| Some(group) != notes_group) {
                 hold_back(board, group, host, running, played, now);
             }
         }
@@ -1067,10 +1225,13 @@ fn pedal_play(board: &mut VoiceBoard, group: usize, host: &mut Host, running: &m
 }
 
 /// Hands `heard` what each tap gave over a span that began at `now`.
+#[allow(clippy::too_many_arguments)]
 fn tell_taps(
     taps: &[Tapped],
     heard: &mut dyn FnMut(TapHeard<'_>),
     boards: &[VoiceBoard],
+    keys: &Keys,
+    notes_group: Option<usize>,
     running: &Handover,
     span: usize,
     now: u64,
@@ -1080,7 +1241,21 @@ fn tell_taps(
         let side = |voice: usize, channel: usize| {
             running.tapped(place, voice, channel.min(place.channels - 1), span)
         };
-        if place.per_voice {
+        if place.per_voice && Some(place.group) == notes_group {
+            for &lane in keys.sounding() {
+                heard(TapHeard {
+                    tap,
+                    at: now,
+                    voice: Some(TapVoice {
+                        voice: lane,
+                        key: keys.notes[lane].key,
+                        press: keys.began[lane],
+                    }),
+                    left: side(lane, 0),
+                    right: side(lane, 1),
+                });
+            }
+        } else if place.per_voice {
             let voices = &boards[place.group];
             for &voice in &voices.sounding[..voices.count] {
                 heard(TapHeard {
@@ -1114,6 +1289,8 @@ fn gather(
     readings: &mut Vec<Reading>,
     dropped: &mut u64,
     boards: &[VoiceBoard],
+    keys: &Keys,
+    notes_group: Option<usize>,
     running: &mut Handover,
     now: u64,
 ) {
@@ -1121,8 +1298,12 @@ fn gather(
         let voices = &boards[group];
         if per_voice {
             let voice = report.voice.unwrap_or(0);
-            let latest = voices.pressed.checked_sub(1);
-            if report.latest_only && Some(voices.began[voice]) != latest {
+            let (began, latest) = if Some(group) == notes_group {
+                (keys.began[voice], keys.pressed.checked_sub(1))
+            } else {
+                (voices.began[voice], voices.pressed.checked_sub(1))
+            };
+            if report.latest_only && Some(began) != latest {
                 return;
             }
         } else {

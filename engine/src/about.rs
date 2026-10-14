@@ -388,6 +388,18 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "MIDI notes",
+        text: "The keys the host plays, as notes you can work on before they become voices. It has a channel for every key, and whatever you connect after it is copied once for every key held, which is its voicing, per input note. So a function of x + 4 on its pitch transposes every key you hold by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Every patch has one, and it cannot be removed.",
+        inputs: &[],
+        outputs: &[
+            ("pitch", "The key's pitch, in semitones from the A at 440 Hz."),
+            ("gate", "While the key is held, the note's number: 1 for the first note played, 2 for the next, and so on over every key. It is 0 once the key is let go. A new number is a new note, so a key played again needs no gap, and the same number moving its pitch is one note gliding."),
+            ("velocity", "How hard the key was struck, from 0 to 1."),
+            ("pressure", "How hard the key is pressed after it is struck, from 0 to 1: polyphonic aftertouch."),
+        ],
+        settings: &[],
+    },
+    About {
         name: "note",
         text: "The note being played, given out as signals. Every patch has one, and it cannot be removed. You can use it to send velocity, the gate, or the pitch anywhere, such as velocity to a filter's cutoff or the pitch to an effect's time.",
         inputs: &[],

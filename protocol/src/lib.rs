@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 40;
+pub const PROTOCOL: u32 = 41;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +333,9 @@ pub enum Voicing {
     PerVoice,
     Global,
     Follow,
+    /// Once for every channel of the notes that feed it: a source of notes, MIDI notes. Since
+    /// version 41.
+    PerInputNote,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -182,9 +182,10 @@ const FORMAT_2: &str = r#"{
 }"#;
 
 /// The modules' names, but for the note the step to format 7 makes for a patch of 8 voices with
-/// none, which is beside the point of the tests that ask.
+/// none, and the MIDI notes the step to format 8 gives every patch, which are beside the point of
+/// the tests that ask.
 fn names(patch: &calmsynth_patchfile::SavedPatch) -> Vec<&str> {
-    patch.modules.iter().filter(|m| m.kind != "note").map(|m| m.name.as_str()).collect()
+    patch.modules.iter().filter(|m| m.kind != "note" && m.kind != "MIDI notes").map(|m| m.name.as_str()).collect()
 }
 
 #[test]
@@ -402,4 +403,13 @@ fn a_patch_with_no_note_is_given_one_only_where_it_said_anything() {
     let note = now.modules.iter().find(|m| m.kind == "note").unwrap();
     assert_eq!(note.settings["polyphony"], Value::from("8 voices"));
     assert_eq!(load(&eight).unwrap().voices(), 8);
+}
+
+#[test]
+fn every_patch_comes_to_have_midi_notes() {
+    let then = from_text(&format_6(true, r#""voices": 16,"#)).unwrap();
+    let now = migrated(&then);
+    assert_eq!(now.modules.iter().filter(|m| m.kind == "MIDI notes").count(), 1);
+    let loaded = load(&then).unwrap();
+    assert!(loaded.modules().any(|(_, spec)| spec.name() == "MIDI notes"));
 }

@@ -24,7 +24,7 @@ use calmsynth_engine::polyphony::{
 };
 use calmsynth_engine::modules::Modulation;
 use calmsynth_engine::{
-    Buffer, CHUNK, Combines, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
+    Buffer, CHUNK, Combines, Copies, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
     Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of, random_place, SECOND_RANDOM, NoteSeed,
     rest_glide_samples,
 };
@@ -98,8 +98,21 @@ pub fn render_one_sample_at_a_time(
     // The groups of voices, the patch's own first, each with what is played as it hears it,
     // its own release hold and the pedal between.
     let group_keys = document.groups();
-    let group_place = |key| group_keys.iter().position(|&other| other == key).unwrap_or(0);
+    // The sources of notes come after the groups, each its channels as a group has voices.
+    let sources = document.note_sources();
+    let group_place = |copies| match copies {
+        Copies::Voices(key) => group_keys.iter().position(|&other| other == key).unwrap_or(0),
+        Copies::Notes(source) => group_keys.len() + sources.iter().position(|&other| other == source).unwrap_or(0),
+    };
     let settings: Vec<_> = group_keys.iter().map(|&key| document.group_settings(key)).collect();
+    let channels = |group: usize| {
+        if group < group_keys.len() {
+            settings[group].running()
+        } else {
+            let source = sources[group - group_keys.len()];
+            document.module(source).and_then(|spec| spec.note_channels()).unwrap_or(1)
+        }
+    };
     // Where the notes' random values begin: a seed by time is the engine's until a plugin gives
     // it the clock, 0.
     let seed = match document.note_seed() {
@@ -116,13 +129,13 @@ pub fn render_one_sample_at_a_time(
             &[(Half::Voice, settled.contains_key(id))]
         };
         let group = match settled.get(id) {
-            Some(&key) => group_place(key),
-            None if spec.link_channels() > 0 => group_place(document.group_of(*id)),
+            Some(&copies) => group_place(copies),
+            None if spec.link_channels() > 0 => group_place(Copies::Voices(document.group_of(*id))),
             None => 0,
         };
         for &(half, per_voice) in halves {
             let ports = half_ports(*spec, half);
-            let voices = if per_voice { settings[group].running() } else { 1 };
+            let voices = if per_voice { channels(group) } else { 1 };
             let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
             let outputs: Vec<usize> = ports.outputs.iter().map(|output| output.signal.channels()).collect();
             placed.push(Placed {
@@ -452,6 +465,17 @@ pub fn render_one_sample_at_a_time(
     let mut pedal = false;
     let mut macros = [0.0f32; MACROS];
     let mut pace = 1.0f32;
+    // The keys held, as MIDI notes gives them: a channel for each key, played as played, before
+    // any group's release hold or the pedal; their notes numbered over every key from 1.
+    let notes_group = (!sources.is_empty()).then_some(group_keys.len());
+    let mut keys = Lanes {
+        sounding: Vec::new(),
+        notes: vec![Note::NONE; 128],
+        began: vec![0; 128],
+        fades: vec![None; 128],
+        number: 0,
+        pressed: 0,
+    };
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
     for time in 0..samples {
@@ -535,6 +559,55 @@ pub fn render_one_sample_at_a_time(
                     here.notes[here.mono_voice].frequency = here.mono.frequency();
                     here.global[0].frequency = here.notes[here.mono_voice].frequency;
                 }
+            }
+        }
+        for event in played.iter().filter(|event| event.at == time) {
+            match event.played {
+                Played::Pressed { key, velocity } => {
+                    let lane = usize::from(key & 0x7F);
+                    let first = keys.sounding.is_empty();
+                    keys.number = if keys.number >= (1 << 24) - 1 { 1 } else { keys.number + 1 };
+                    keys.notes[lane] = Note {
+                        frequency: frequency_of_key(key),
+                        key,
+                        velocity,
+                        gate: true,
+                        pedal,
+                        lane: key,
+                        number: keys.number,
+                        wheel: document.wheel_start(),
+                        ..Note::NONE
+                    };
+                    if !keys.sounding.contains(&lane) {
+                        keys.sounding.push(lane);
+                        keys.sounding.sort_unstable();
+                    }
+                    keys.began[lane] = keys.pressed;
+                    keys.pressed += 1;
+                    if let Some(group) = notes_group {
+                        for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
+                            modules[module].note_on_at(lane, first, time as u64, 0);
+                        }
+                    }
+                }
+                Played::Released { key } => {
+                    let lane = usize::from(key & 0x7F);
+                    if let Some(place) = keys.sounding.iter().position(|&other| other == lane) {
+                        keys.sounding.remove(place);
+                        keys.notes[lane].gate = false;
+                        if let Some(group) = notes_group {
+                            for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
+                                modules[module].voice_ended(lane);
+                            }
+                        }
+                    }
+                }
+                Played::Pedal { down } => {
+                    for note in &mut keys.notes {
+                        note.pedal = down;
+                    }
+                }
+                _ => {}
             }
         }
         for (group, here) in groups.iter_mut().enumerate() {
@@ -834,15 +907,31 @@ pub fn render_one_sample_at_a_time(
         }
 
         // The sounding voice of each group whose note began last.
-        let newest: Vec<Vec<usize>> = groups
+        // Each group's voices, and then the keys' channels, as the bodies hear them: sounding,
+        // their notes, their fades, and the newest.
+        let views: Vec<View_<'_>> = groups
             .iter()
-            .map(|here| here.sounding.iter().copied().max_by_key(|&voice| here.began[voice]).into_iter().collect())
+            .map(|here| View_ {
+                sounding: &here.sounding,
+                notes: &here.notes,
+                fades: &here.fades,
+                fade_length: here.fade_length,
+                newest: here.sounding.iter().copied().max_by_key(|&voice| here.began[voice]).into_iter().collect(),
+            })
+            .chain(notes_group.map(|_| View_ {
+                sounding: &keys.sounding,
+                notes: &keys.notes,
+                fades: &keys.fades,
+                fade_length: 1,
+                newest: keys.sounding.iter().copied().max_by_key(|&lane| keys.began[lane]).into_iter().collect(),
+            }))
             .collect();
+        let global = groups[0].global;
         for &module in &order {
             let here = &placed[module];
-            let group = &groups[here.group];
-            let advancing: &[usize] = if here.per_voice { &group.sounding } else { &[0] };
-            let heard: &[Note] = if here.per_voice { &group.notes } else { &groups[0].global };
+            let group = &views[here.group];
+            let advancing: &[usize] = if here.per_voice { group.sounding } else { &[0] };
+            let heard: &[Note] = if here.per_voice { group.notes } else { &global };
             for (port, &channels) in here.inputs.iter().enumerate() {
                 for channel in 0..channels {
                     let first = here.input_firsts[port] + channel * here.voices;
@@ -894,9 +983,9 @@ pub fn render_one_sample_at_a_time(
                                     .pop_front()
                                     .expect("a sample on the way")
                             } else if from.per_voice {
-                                let source = &groups[from.group];
-                                let voices = if wire.newest { &newest[from.group][..] } else { &source.sounding };
-                                all_voices(from, made, wire.from.1, of, voices, &source.fades, source.fade_length)
+                                let source = &views[from.group];
+                                let voices = if wire.newest { &source.newest[..] } else { source.sounding };
+                                all_voices(from, made, wire.from.1, of, voices, source.fades, source.fade_length)
                             } else {
                                 one_voice(from, made, wire.from.1, of, 0)
                             };
@@ -923,7 +1012,7 @@ pub fn render_one_sample_at_a_time(
             }
             for &voice in advancing.iter().filter(|_| !still[module]) {
                 modules[module].process(
-                    &Voices::of_patch(&[voice], heard, &macros, &group.sounding, &group.notes),
+                    &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes),
                     Inputs::new(
                         &inputs[module],
                         Layout::new(&here.input_firsts, here.voices),
@@ -953,8 +1042,8 @@ pub fn render_one_sample_at_a_time(
                             wire.on_the_way[channel * here.voices + voice].push_back(sample);
                         }
                     } else if here.per_voice {
-                        let voices = if wire.newest { &newest[here.group][..] } else { &group.sounding };
-                        let sample = all_voices(here, made, wire.from.1, of, voices, &group.fades, group.fade_length);
+                        let voices = if wire.newest { &group.newest[..] } else { group.sounding };
+                        let sample = all_voices(here, made, wire.from.1, of, voices, group.fades, group.fade_length);
                         wire.on_the_way[channel].push_back(sample);
                     } else {
                         let sample = one_voice(here, made, wire.from.1, of, 0);
@@ -1156,6 +1245,25 @@ fn pedalled(played: &[Event]) -> Vec<Event> {
         }
     }
     heard
+}
+
+/// The keys' channels as the reference plays them.
+struct Lanes {
+    sounding: Vec<usize>,
+    notes: Vec<Note>,
+    began: Vec<usize>,
+    fades: Vec<Option<u32>>,
+    number: u32,
+    pressed: usize,
+}
+
+/// What a body hears of its group's voices or the keys' channels at a sample.
+struct View_<'a> {
+    sounding: &'a [usize],
+    notes: &'a [Note],
+    fades: &'a [Option<u32>],
+    fade_length: u32,
+    newest: Vec<usize>,
 }
 
 /// One group of voices as the reference plays it: what is played as it hears it, its settings,

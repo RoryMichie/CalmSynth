@@ -6,7 +6,7 @@ A patch as a file, `.calmsynth`: the crate calmsynth-patchfile, patchfile/src/li
 
 JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
 
-* `calmsynth`: the format's number, `FORMAT`, now 7 (section 4).
+* `calmsynth`: the format's number, `FORMAT`, now 8 (section 4).
 * `name`: what the player called the instance, or null.
 * `author` and `author_tag`: who made the patch in full, "Rory A. Michie (CalmComputers)", and the short tag their patch files end with, "CC"; each left out where the patch has none, so they needed no new format, and an older CalmSynth passes over them. `save` credits no one; the plugin and the command line, which keep the author beside the instance's name, add it (`SavedPatch::with_about`). A patch file loaded brings its author.
 * `description`: what the patch is, its lines parted by newlines, written by the player or an import's report; left out where the patch has none, so it needed no new format. It travels with the author (`About`): saved with the patch, and brought by a patch file loaded, or cleared by one without. `About::kept_description` tidies it as it is set: newlines alone, no spaces at a line's end, no blank lines before or after.
@@ -40,7 +40,7 @@ Compression: at zlib's fastest, on the plugin's old starting table (64 frames of
 
 `load(saved)` (or `load_with` for tests' own kinds, `load_finding` with a way to find samples):
 
-1. A patch from a newer format is refused, "this patch is from a newer CalmSynth, format 8; this one reads format 7". One from an older format is migrated first (section 4), so the loader reads one format.
+1. A patch from a newer format is refused, "this patch is from a newer CalmSynth, format 9; this one reads format 8". One from an older format is migrated first (section 4), so the loader reads one format.
 2. Tables are decoded; samples are decoded where embedded, or found at their absolute path as WAV files (`sample_at_path`). A sample not found leaves its module silent, knowing where it was, for the controller to supply (docs/controller/tree.md, section 9).
 3. The polyphony is set.
 4. Each module in turn. Two modules of one name, or two outputs, are refused. The output is the document's own, renamed to the saved name. For any other module, settings are set in the order its kind lists them, not the file's alphabetical order, as that order makes sense of them (an instrument kit's "preset" first, which starts it afresh, then what the file changed). A setting the module does not offer yet, or a choice naming an option not yet offered, is put off to a second pass after the others: an FM kit's "operator 1 feedback from" naming operator 3 comes before "operators" alphabetically. Only in the second pass is one not offered an error; it goes in the order the module now lists them, choices last, as a choice may name what the others make (a flow's wavetable control's "chosen" names its tables). Then voicing, mute, solo, and every rest.
@@ -69,6 +69,7 @@ A patch's format number goes up whenever what a saved name or number means chang
 * **4 to 5.** The output is called "master" (typing m finds it, where too many kinds begin "out"). An output named "output" becomes "master", with its connections, unless another module is called "master", when it is left. Its kind is still "output".
 * **5 to 6.** The wavetable oscillator's detune laws are named for what they do: "Vital's" is "by the detune curve", "Serum's super" "super", "Serum's exp" "towards the middle", "Serum's inv" "towards the edges", and "Serum's random" "scattered"; and its blend laws, "Vital's" "even" and "Serum's" "rising". Whose each is lives in the settings' descriptions.
 * **6 to 7.** How the notes become voices moves from the patch onto its note module (docs/ideas.md, section 2.6), the first module of kind "note", as its settings: "polyphony" ("mono with glide", "mono retriggering", "1 voice", or "N voices"), "notes held" ("all" or a number), "smart glide" ("off", "retargeting", "nearest", "from the last note"), "chord window", "release hold", and "fade time" in milliseconds, the seconds they were times 1000, "glide by", "glide time", "glide rate", "glide halfway", "glide always", "old notes" ("as the polyphony suits", "ring out", "fade out"), and "spares". A patch with no note is given one, named "note" or the first "noteN" free, where it said anything but what a new note has; one that said nothing is left with none.
+* **7 to 8.** Every patch has MIDI notes (docs/modules/core/midi-notes.md): one is given to a patch that has none, named "MIDI notes" or the first "MIDI notesN" free, connected to nothing.
 
 What the host keeps by name beside a patch, the plugin's slots (docs/plugin/clap.md, section 4.7), is brought over by `input_now` (a format 1 gain's "gain" is "amplitude") and `module_now` (the format 3 renames and the master). A host's lane on a drive is not rescaled: a slot's place in its range is the host's, and the drive's range changed from a multiplier to dB. A host's lane on a renamed instrument kit input is not carried over.
 

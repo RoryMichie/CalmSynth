@@ -1062,6 +1062,9 @@ internal sealed partial class PatchView(
         }
 
         var order = new List<uint>();
+        // MIDI notes first, the keys as they come, above the note.
+        if (shown.FirstOrDefault(module => module is { Core: true, Kind: "MIDI notes" }) is { } keys)
+            Walk(keys.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "note" }) is { } note)
             Walk(note.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "output" }) is { } output)
@@ -1105,6 +1108,7 @@ internal sealed partial class PatchView(
     {
         Voicing.PerVoice => "per voice",
         Voicing.Global => "all voices",
+        Voicing.PerInputNote => "per input note",
         _ => "follows its inputs",
     };
 

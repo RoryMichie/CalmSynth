@@ -21,6 +21,10 @@ pub const MOST_SPARES: usize = 32;
 /// The most voices the engine runs at once: a patch's, and the spares.
 pub const MOST_RUNNING_VOICES: usize = MOST_VOICES + MOST_SPARES;
 
+/// The most channels a source of notes has, and the most copies of any kind a module may have:
+/// MIDI notes has one for every key.
+pub const MOST_LANES: usize = 128;
+
 /// The most groups of voices a patch may have (docs/ideas.md, section 2.6): its own and each
 /// flow with voices of its own. The engine keeps a voice board for each, made with it.
 pub const MOST_GROUPS: usize = 8;
@@ -797,8 +801,12 @@ pub enum Voicing {
     PerVoice,
     Global,
     /// Per voice if anything connected to the module's inputs gives it a signal for every
-    /// voice, and global if not.
+    /// voice, and global if not; or per input note where what feeds it is (docs/ideas.md,
+    /// section 2.3).
     Follow,
+    /// Once for every channel of the notes that feed it, before any group's voices: a source of
+    /// notes is so, MIDI notes, and what follows one (docs/ideas.md, section 2.3).
+    PerInputNote,
 }
 
 /// Where the notes' random values begin (the note module's "random seed" and "seed"): at a
@@ -847,6 +855,11 @@ pub struct Note {
     /// their tails among them, plus one.
     pub held_order: f32,
     pub sounding_order: f32,
+    /// The channel of its source the note came by, the key for MIDI notes, and its number there
+    /// (docs/ideas.md, section 2.2), counted from 1 over all the source's channels; 0 where it
+    /// is none.
+    pub lane: u8,
+    pub number: u32,
 }
 
 impl Note {
@@ -864,6 +877,8 @@ impl Note {
         random_2: 0.0,
         held_order: 1.0,
         sounding_order: 1.0,
+        lane: 0,
+        number: 0,
     };
 }
 
@@ -1735,6 +1750,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// Where the notes' random values begin, where this is the note, which says it; nothing for
     /// every other kind.
     fn note_seed(&self) -> Option<NoteSeed> {
+        None
+    }
+
+    /// How many channels of notes it gives, where it is a source of notes (docs/ideas.md, section
+    /// 2.3), each module after it copied once for each; nothing for every other kind.
+    fn note_channels(&self) -> Option<usize> {
         None
     }
 

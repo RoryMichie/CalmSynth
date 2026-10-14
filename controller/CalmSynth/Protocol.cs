@@ -170,6 +170,7 @@ public enum Voicing
     [JsonStringEnumMemberName("per_voice")] PerVoice,
     [JsonStringEnumMemberName("global")] Global,
     [JsonStringEnumMemberName("follow")] Follow,
+    [JsonStringEnumMemberName("per_input_note")] PerInputNote,
 }
 
 // Each part's description is what it is, for a player who asks; empty where
@@ -680,7 +681,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 40;
+    public const uint Version = 41;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
