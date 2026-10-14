@@ -205,9 +205,10 @@ impl Glider {
         self.gone < self.chunks
     }
 
-    /// The frequency the voice plays, in hertz: its key's exactly, unless it is on its way.
+    /// The frequency the voice plays, in hertz: its key's exactly, unless it is on its way or
+    /// at a pitch that is not its key's, a note's from a cable (docs/ideas.md, section 2).
     pub fn frequency(&self) -> f64 {
-        if self.pitch == self.target {
+        if self.pitch == self.target && self.target == Self::semitones(self.key) {
             frequency_of_key(self.key)
         } else {
             semitones_from(440.0, self.pitch)
@@ -216,9 +217,14 @@ impl Glider {
 
     /// Goes to the key at once.
     pub fn jump(&mut self, key: u8) {
+        self.jump_to(key, Self::semitones(key));
+    }
+
+    /// Goes at once to `pitch`, in semitones from the A at 440 Hz, as `key`.
+    pub fn jump_to(&mut self, key: u8, pitch: f64) {
         self.key = key;
-        self.pitch = Self::semitones(key);
-        self.target = self.pitch;
+        self.pitch = pitch;
+        self.target = pitch;
         self.chunks = 0;
         self.gone = 0;
     }
@@ -238,8 +244,13 @@ impl Glider {
 
     /// Sets out for the key from where the pitch is, as the glide says.
     pub fn glide_to(&mut self, key: u8, glide: &Glide, sample_rate: f64) {
+        self.glide_to_pitch(key, Self::semitones(key), glide, sample_rate);
+    }
+
+    /// Sets out for `pitch`, as `key`, from where the pitch is, as the glide says.
+    pub fn glide_to_pitch(&mut self, key: u8, pitch: f64, glide: &Glide, sample_rate: f64) {
         self.key = key;
-        self.target = Self::semitones(key);
+        self.target = pitch;
         let samples = match glide.by {
             GlideBy::Time => glide.time * sample_rate,
             GlideBy::Rate if glide.rate > 0.0 => {
@@ -825,6 +836,8 @@ impl Chords {
 pub struct Mono {
     held: [u8; MOST_HELD],
     velocities: [f32; MOST_HELD],
+    /// Each held key's pitch, in semitones from the A at 440 Hz: its own, or a cable's.
+    pitches: [f64; MOST_HELD],
     count: usize,
     glider: Glider,
     /// Whether a note has sounded since the patch started over, so that there is a pitch to
@@ -843,6 +856,7 @@ impl Mono {
         Self {
             held: [0; MOST_HELD],
             velocities: [0.0; MOST_HELD],
+            pitches: [0.0; MOST_HELD],
             count: 0,
             glider: Glider::new(),
             sounded: false,
@@ -854,12 +868,17 @@ impl Mono {
         self.glider.frequency()
     }
 
-    fn jump(&mut self, key: u8) {
-        self.glider.jump(key);
+    fn jump(&mut self, key: u8, pitch: f64) {
+        self.glider.jump_to(key, pitch);
     }
 
-    fn glide_to(&mut self, key: u8, glide: &Glide, sample_rate: f64) {
-        self.glider.glide_to(key, glide, sample_rate);
+    fn glide_to(&mut self, key: u8, pitch: f64, glide: &Glide, sample_rate: f64) {
+        self.glider.glide_to_pitch(key, pitch, glide, sample_rate);
+    }
+
+    /// The key it plays or is gliding to: for a cable's notes, the channel the note came by.
+    pub fn key(&self) -> u8 {
+        self.glider.key()
     }
 
     /// Moves the pitch on by a chunk's worth, where a chunk begins.
@@ -867,10 +886,10 @@ impl Mono {
         self.glider.advance();
     }
 
-    fn move_to(&mut self, key: u8, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
+    fn move_to(&mut self, key: u8, pitch: f64, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
         match glide {
             Some(glide) => {
-                self.glide_to(key, glide, sample_rate);
+                self.glide_to(key, pitch, glide, sample_rate);
                 MonoChange::Move {
                     key,
                     velocity,
@@ -878,7 +897,7 @@ impl Mono {
                 }
             }
             None => {
-                self.jump(key);
+                self.jump(key, pitch);
                 MonoChange::Move {
                     key,
                     velocity,
@@ -890,27 +909,35 @@ impl Mono {
 
     /// A key pressed; `glide` where the patch plays legato.
     pub fn press(&mut self, key: u8, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
+        self.press_at(key, Glider::semitones(key), velocity, glide, sample_rate)
+    }
+
+    /// A note pressed by `key`, at `pitch`, in semitones from the A at 440 Hz: for a cable's
+    /// notes, the key is the channel it came by, and the pitch the cable's.
+    pub fn press_at(&mut self, key: u8, pitch: f64, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
         self.forget(key);
         let begins = self.count == 0;
         if self.count == MOST_HELD {
             self.held.copy_within(1.., 0);
             self.velocities.copy_within(1.., 0);
+            self.pitches.copy_within(1.., 0);
             self.count -= 1;
         }
         self.held[self.count] = key;
         self.velocities[self.count] = velocity;
+        self.pitches[self.count] = pitch;
         self.count += 1;
         if begins {
             // Gliding always, a note begun sets out from where the note before has got to;
             // the first since the patch started over has nothing to set out from.
             match glide {
-                Some(glide) if glide.always && self.sounded => self.glide_to(key, glide, sample_rate),
-                _ => self.jump(key),
+                Some(glide) if glide.always && self.sounded => self.glide_to(key, pitch, glide, sample_rate),
+                _ => self.jump(key, pitch),
             }
             self.sounded = true;
             MonoChange::Begin { key, velocity }
         } else {
-            self.move_to(key, velocity, glide, sample_rate)
+            self.move_to(key, pitch, velocity, glide, sample_rate)
         }
     }
 
@@ -922,8 +949,8 @@ impl Mono {
             (false, _) => MonoChange::Nothing,
             (true, 0) => MonoChange::End,
             (true, count) => {
-                let (back, velocity) = (self.held[count - 1], self.velocities[count - 1]);
-                self.move_to(back, velocity, glide, sample_rate)
+                let (back, velocity, pitch) = (self.held[count - 1], self.velocities[count - 1], self.pitches[count - 1]);
+                self.move_to(back, pitch, velocity, glide, sample_rate)
             }
         }
     }
@@ -932,7 +959,19 @@ impl Mono {
         if let Some(at) = self.held[..self.count].iter().position(|&held| held == key) {
             self.held.copy_within(at + 1..self.count, at);
             self.velocities.copy_within(at + 1..self.count, at);
+            self.pitches.copy_within(at + 1..self.count, at);
             self.count -= 1;
+        }
+    }
+
+    /// A held note's pitch moved by its cable, the note the same: the voice follows it straight,
+    /// if it is the note playing.
+    pub fn retune(&mut self, key: u8, pitch: f64) {
+        if let Some(at) = self.held[..self.count].iter().position(|&held| held == key) {
+            self.pitches[at] = pitch;
+            if at + 1 == self.count {
+                self.jump(key, pitch);
+            }
         }
     }
 

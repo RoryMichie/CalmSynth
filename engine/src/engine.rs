@@ -265,6 +265,10 @@ struct Keys {
     began: [u64; MOST_LANES],
     pressed: u64,
     fades: [Option<u32>; MOST_LANES],
+    /// The note global modules hear where the patch's own group plays its cables' notes: the
+    /// key pressed last, with a gate open while any is held; and as they hear it.
+    global: [Note; 1],
+    heard_global: [Note; 1],
 }
 
 /// The most a note's number is before it goes back to 1: every whole number to it is a float
@@ -283,6 +287,8 @@ impl Keys {
             began: [0; MOST_LANES],
             pressed: 0,
             fades: [None; MOST_LANES],
+            global: [Note::NONE],
+            heard_global: [Note::NONE],
         }
     }
 
@@ -314,6 +320,7 @@ impl Keys {
         self.began[lane] = self.pressed;
         self.pressed += 1;
         self.newest = Some(lane);
+        self.global[0] = self.notes[lane];
         first
     }
 
@@ -326,6 +333,7 @@ impl Keys {
         self.notes[lane].gate = false;
         self.sounding.copy_within(place + 1..self.count, place);
         self.count -= 1;
+        self.global[0].gate = self.count > 0;
         let (sounding, began) = (&self.sounding[..self.count], &self.began);
         self.newest = sounding.iter().copied().max_by_key(|&other| began[other]);
         true
@@ -339,18 +347,19 @@ impl Keys {
             libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
         };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
+        let heard = |note: &Note| Note {
+            frequency: note.frequency * bent,
+            bend,
+            wheel,
+            aftertouch,
+            pressure: host.key_pressure[usize::from(note.key & 0x7F)],
+            ..*note
+        };
         for place in 0..self.count {
             let lane = self.sounding[place];
-            let note = &self.notes[lane];
-            self.heard[lane] = Note {
-                frequency: note.frequency * bent,
-                bend,
-                wheel,
-                aftertouch,
-                pressure: host.key_pressure[lane],
-                ..*note
-            };
+            self.heard[lane] = heard(&self.notes[lane]);
         }
+        self.heard_global[0] = heard(&self.global[0]);
     }
 
     fn playing(&self) -> GroupPlaying<'_> {
@@ -423,6 +432,20 @@ struct VoiceBoard {
     hold: u64,
     /// The keys whose releases the pedal keeps.
     pedal: Pedal,
+    /// Whether the group plays the notes its cables bring (docs/ideas.md, section 2.4), each known
+    /// by the channel it came by, which stands where a key stands for the keys: for each
+    /// channel, its note's pitch, number, and pressure as last brought; for each voice, its
+    /// note's pressure, held once its gate closes; and the sample of the span a note is played
+    /// at, from which a voice taken then fades.
+    cabled: bool,
+    pitch_of: [f64; 256],
+    number_of: [u32; 256],
+    pressure_of: [f32; 256],
+    pressure: [f32; MOST_RUNNING_VOICES],
+    offset: u32,
+    /// For each channel, the gate as last heard from its cable: the number of the note it
+    /// plays, or 0.
+    heard_gate: [f32; MOST_LANES],
 }
 
 impl VoiceBoard {
@@ -466,7 +489,26 @@ impl VoiceBoard {
             holding: 0,
             hold: 0,
             pedal: Pedal::default(),
+            cabled: false,
+            pitch_of: [0.0; 256],
+            number_of: [0; 256],
+            pressure_of: [0.0; 256],
+            pressure: [0.0; MOST_RUNNING_VOICES],
+            offset: 0,
+            heard_gate: [0.0; MOST_LANES],
         }
+    }
+
+    /// The key a note by `key` plays: the key itself, or, for a cable's note, the key nearest its
+    /// pitch.
+    fn key_of(&self, key: u8) -> u8 {
+        if self.cabled { key_of_pitch(self.pitch_of[usize::from(key)]) } else { key }
+    }
+
+    /// A fade begun at the sample a note is played at, so that it is so far into its fade at the
+    /// span's start as to be at its start there.
+    fn fade_begun(&self) -> Option<u32> {
+        Some(0u32.wrapping_sub(self.offset))
     }
 
     fn sounding(&self) -> &[usize] {
@@ -504,19 +546,22 @@ impl VoiceBoard {
             libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
         };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
-        let heard = |note: &Note, key_pressure: &[f32; 128]| Note {
+        let heard = |note: &Note, pressure: f32| Note {
             frequency: note.frequency * bent,
             bend,
             wheel,
             aftertouch,
-            pressure: key_pressure[usize::from(note.key & 0x7F)],
+            pressure,
             ..*note
         };
         for place in 0..self.count {
             let voice = self.sounding[place];
-            self.heard[voice] = heard(&self.notes[voice], &host.key_pressure);
+            let note = &self.notes[voice];
+            let pressure = if self.cabled { self.pressure[voice] } else { host.key_pressure[usize::from(note.key & 0x7F)] };
+            self.heard[voice] = heard(note, pressure);
         }
-        self.heard_global[0] = heard(&self.global[0], &host.key_pressure);
+        let global = &self.global[0];
+        self.heard_global[0] = heard(global, host.key_pressure[usize::from(global.key & 0x7F)]);
     }
 
     /// What the group's voices are playing, as a plan is told it.
@@ -534,7 +579,7 @@ impl VoiceBoard {
     fn fade_on(&mut self, span: usize) {
         for &voice in &self.sounding[..self.count] {
             if let Some(done) = &mut self.fades[voice] {
-                *done += span as u32;
+                *done = done.wrapping_add(span as u32);
             }
         }
     }
@@ -578,9 +623,10 @@ impl VoiceBoard {
         }
     }
 
-    /// Whether the patch glides its notes from chord to chord.
+    /// Whether the patch glides its notes from chord to chord. A group playing its cables' notes
+    /// does not yet (docs/ideas.md, section 2).
     fn gliding(&self) -> bool {
-        !self.polyphony.is_mono() && self.poly_glide.mode != SmartGlide::Off
+        !self.cabled && !self.polyphony.is_mono() && self.poly_glide.mode != SmartGlide::Off
     }
 
     /// The chords, and what they see of the voices, borrowed apart.
@@ -650,7 +696,7 @@ impl VoiceBoard {
             if let Some(taken) = self.oldest(|voice| held(self, voice)) {
                 self.notes[taken].gate = false;
                 if self.old_notes == OldNotes::FadeOut {
-                    self.fades[taken] = Some(0);
+                    self.fades[taken] = self.fade_begun();
                 }
             }
         }
@@ -661,7 +707,7 @@ impl VoiceBoard {
                 for place in 0..self.count {
                     let voice = self.sounding[place];
                     if ringing(self, voice) {
-                        self.fades[voice] = Some(0);
+                        self.fades[voice] = self.fade_begun();
                     }
                 }
             }
@@ -669,7 +715,7 @@ impl VoiceBoard {
                 let spares = self.voices - self.limit;
                 while count(self, &ringing) >= spares {
                     let Some(oldest) = self.oldest(|voice| ringing(self, voice)) else { break };
-                    self.fades[oldest] = Some(0);
+                    self.fades[oldest] = self.fade_begun();
                 }
             }
         }
@@ -687,10 +733,20 @@ impl VoiceBoard {
                 .expect("a patch has at least one voice"),
         };
         self.fades[voice] = None;
-        self.gliders[voice].jump(key);
+        // A cable's note: by the channel it came by, at its pitch and its key nearest it.
+        let (lane, pitch) = (usize::from(key), self.pitch_of[usize::from(key)]);
+        let played = self.key_of(key);
+        if self.cabled {
+            self.gliders[voice].jump_to(played, pitch);
+            self.pressure[voice] = self.pressure_of[lane];
+        } else {
+            self.gliders[voice].jump(key);
+        }
         let note = Note {
-            frequency: frequency_of_key(key),
-            key,
+            frequency: if self.cabled { self.gliders[voice].frequency() } else { frequency_of_key(key) },
+            key: played,
+            lane: key,
+            number: self.number_of[lane],
             velocity,
             gate: true,
             pedal: host.pedal,
@@ -838,6 +894,13 @@ impl Engine {
         }
         self.groups = groups;
         self.notes_group = plan.voice_groups().iter().take(groups).position(|group| group.notes.is_some());
+        for (place, board) in self.boards.iter_mut().enumerate().take(groups) {
+            let cabled = handover.cabled().iter().any(|cabled| cabled.group == place);
+            if cabled != board.cabled {
+                board.cabled = cabled;
+                board.heard_gate = [0.0; MOST_LANES];
+            }
+        }
         for (board, group) in self.boards.iter_mut().zip(plan.voice_groups()).take(groups) {
             let settings = &group.settings;
             if group.running != board.voices || settings.polyphony.is_mono() != board.polyphony.is_mono() {
@@ -1003,8 +1066,10 @@ impl Engine {
             }
             // Releases held back and due now, in the order of their keys, before what is played
             // now; under the pedal, each is kept instead.
+            // A group playing its cables' notes hears its releases held back where a chunk begins.
+            let chunk_begins = self.into_chunk == 0;
             for (group, board) in self.boards[..groups].iter_mut().enumerate() {
-                if board.holding > 0 {
+                if board.holding > 0 && (!board.cabled || chunk_begins) {
                     for key in 0..=u8::MAX {
                         if board.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
                             board.held_back[usize::from(key)] = None;
@@ -1020,7 +1085,7 @@ impl Engine {
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
             let next_held_back = self.boards[..groups]
                 .iter()
-                .filter(|board| board.holding > 0)
+                .filter(|board| board.holding > 0 && !board.cabled)
                 .flat_map(|board| board.held_back.iter().flatten())
                 .min()
                 .copied();
@@ -1029,25 +1094,16 @@ impl Engine {
                 .min(block - done)
                 .min(to_event)
                 .min(to_held_back);
-            for board in &mut self.boards[..groups] {
-                board.hear(&self.host);
-            }
             self.keys.hear(&self.host);
-            let (boards, keys, notes_group) = (&self.boards, &self.keys, self.notes_group);
-            let playing: [GroupPlaying<'_>; MOST_GROUPS] = std::array::from_fn(|group| {
-                if Some(group) == notes_group { keys.playing() } else { boards[group].playing() }
-            });
-            running.run(
-                span,
-                &Playing {
-                    groups: &playing[..groups],
-                    global: &boards[0].heard_global,
-                    macros: &self.host.macros,
-                    midi: &self.host.midi,
-                    pace: self.host.pace,
-                },
-                parallel,
-            );
+            if running.cabled().is_empty() {
+                for board in &mut self.boards[..groups] {
+                    board.hear(&self.host);
+                }
+                let playing = playing_of(&self.boards, &self.keys, self.notes_group, groups);
+                running.run(span, &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false), parallel);
+            } else {
+                run_cabled(&mut self.boards[..groups], &self.keys, self.notes_group, &mut self.host, running, span, chunk_begins, self.now, parallel);
+            }
             if let Some((taps, heard)) = listening.as_mut() {
                 tell_taps(taps, &mut **heard, &self.boards[..groups], &self.keys, self.notes_group, running, span, self.now);
             }
@@ -1113,6 +1169,197 @@ impl Default for Pedal {
 
 /// What was played, as each group hears it, its release hold and then the pedal between it and
 /// the key, or as the patch hears what is not a key or the pedal.
+/// What each group's voices, and the keys' channels, are playing, in the plan's order of the
+/// groups.
+fn playing_of<'a>(boards: &'a [VoiceBoard], keys: &'a Keys, notes_group: Option<usize>, groups: usize) -> [GroupPlaying<'a>; MOST_GROUPS] {
+    std::array::from_fn(|group| {
+        if Some(group) == notes_group || group >= groups { keys.playing() } else { boards[group].playing() }
+    })
+}
+
+/// What is played, as a plan is told it: the groups', and what is the patch's, the note global
+/// modules hear being the keys' where the patch's own group plays its cables' notes.
+fn with_host<'a>(groups: &'a [GroupPlaying<'a>], boards: &'a [VoiceBoard], keys: &'a Keys, host: &'a Host, keyed: bool) -> Playing<'a> {
+    Playing {
+        groups,
+        global: if keyed { &keys.heard_global } else { &boards[0].heard_global },
+        macros: &host.macros,
+        midi: &host.midi,
+        pace: host.pace,
+    }
+}
+
+/// The most notes the groups that play their cables' notes begin at one sample, together.
+const MOST_BEGUN: usize = 1024;
+
+/// Runs a span of a plan with groups that play the notes their cables bring (docs/ideas.md,
+/// section 2.4): what runs before them over the whole span; where a chunk begins, each note held
+/// on taking its cable's pitch and pressure there; then what runs after them, in pieces cut at
+/// every sample where a cable's gate changes, its notes heard there in between, the endings
+/// first, in the order of their channels, then the beginnings in the order of their numbers. A
+/// channel whose source no longer has it held is closed. Each goes through its group's release
+/// hold and pedal, as a key's would.
+#[allow(clippy::too_many_arguments)]
+fn run_cabled(
+    boards: &mut [VoiceBoard],
+    keys: &Keys,
+    notes_group: Option<usize>,
+    host: &mut Host,
+    running: &mut Handover,
+    span: usize,
+    chunk_begins: bool,
+    now: u64,
+    parallel: &dyn Parallel,
+) {
+    let groups = boards.len();
+    let keyed = running.plan().root_cabled();
+    for board in boards.iter_mut() {
+        board.hear(host);
+    }
+    {
+        let playing = playing_of(boards, keys, notes_group, groups);
+        running.run_before(span, &with_host(&playing[..groups], boards, keys, host, keyed), parallel);
+    }
+    let cabled_count = running.cabled().len();
+    // What a channel's cable brings at a sample: a part connected, or its source's own note's.
+    let mut sounding = [false; MOST_LANES];
+    for &lane in keys.sounding() {
+        sounding[lane] = true;
+    }
+    let held = |_: &Handover, lanes: usize, lane: usize| -> bool { Some(lanes) == notes_group && sounding[lane] };
+    let part = |running: &Handover, cabled: usize, which: usize, lane: usize, at: usize| -> f32 {
+        let lanes = running.cabled()[cabled].lanes;
+        if !held(running, lanes, lane) {
+            return 0.0;
+        }
+        match running.cable(cabled, which, lane, at) {
+            Some(value) => value,
+            None => {
+                let note = if Some(lanes) == notes_group { &keys.notes[lane] } else { &Note::NONE };
+                match which {
+                    0 => f32::from(note.key) - 69.0,
+                    2 => note.velocity,
+                    _ => note.pressure,
+                }
+            }
+        }
+    };
+    let gate_at = |running: &Handover, cabled: usize, lane: usize, at: usize| -> f32 {
+        if held(running, running.cabled()[cabled].lanes, lane) {
+            running.cable(cabled, 1, lane, at).unwrap_or(0.0)
+        } else {
+            0.0
+        }
+    };
+    // Where a chunk begins, each note held takes on its cable's pitch and pressure, as a glide
+    // moves only there.
+    if chunk_begins {
+        for cabled in 0..cabled_count {
+            let group = running.cabled()[cabled].group;
+            let board = &mut boards[group];
+            for place in 0..board.count {
+                let voice = board.sounding[place];
+                let lane = usize::from(board.keys[voice]);
+                let number = board.notes[voice].number;
+                if !board.notes[voice].gate
+                    || lane >= MOST_LANES
+                    || board.heard_gate[lane] != number as f32
+                    || number == 0
+                    || !held(running, running.cabled()[cabled].lanes, lane)
+                {
+                    continue;
+                }
+                let pitch = f64::from(part(running, cabled, 0, lane, 0));
+                board.pressure[voice] = part(running, cabled, 3, lane, 0);
+                board.pressure_of[lane] = board.pressure[voice];
+                if pitch != board.pitch_of[lane] {
+                    board.pitch_of[lane] = pitch;
+                    let key = key_of_pitch(pitch);
+                    if board.polyphony.is_mono() && voice == board.mono_voice {
+                        board.mono.retune(board.keys[voice], pitch);
+                        board.notes[voice].frequency = board.mono.frequency();
+                    } else {
+                        board.gliders[voice].jump_to(key, pitch);
+                        board.notes[voice].frequency = board.gliders[voice].frequency();
+                    }
+                    board.notes[voice].key = key;
+                }
+            }
+        }
+    }
+    let mut at = 0;
+    loop {
+        // The next sample at which any cable's gate is not as last heard.
+        let mut next = span;
+        for cabled in 0..cabled_count {
+            let group = running.cabled()[cabled].group;
+            for lane in 0..MOST_LANES {
+                let was = boards[group].heard_gate[lane];
+                if !held(running, running.cabled()[cabled].lanes, lane) {
+                    if was != 0.0 {
+                        next = at;
+                    }
+                    continue;
+                }
+                if let Some(changed) = (at..next).find(|&sample| gate_at(running, cabled, lane, sample).to_bits() != was.to_bits()) {
+                    next = changed;
+                }
+            }
+        }
+        if next > at {
+            for board in boards.iter_mut() {
+                board.hear(host);
+            }
+            let playing = playing_of(boards, keys, notes_group, groups);
+            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed), parallel);
+        }
+        if next == span {
+            break;
+        }
+        // The endings, channel by channel; then the beginnings, by their numbers.
+        let mut begun = [(0u32, 0u8, 0u8); MOST_BEGUN];
+        let mut count = 0;
+        for cabled in 0..cabled_count {
+            let group = running.cabled()[cabled].group;
+            for lane in 0..MOST_LANES {
+                let was = boards[group].heard_gate[lane];
+                let is = gate_at(running, cabled, lane, next);
+                if is.to_bits() == was.to_bits() {
+                    continue;
+                }
+                let board = &mut boards[group];
+                board.offset = next as u32;
+                if was != 0.0 {
+                    hold_back(board, group, host, running, Played::Released { key: lane as u8 }, now + next as u64);
+                }
+                board.heard_gate[lane] = is;
+                if is != 0.0 && count < MOST_BEGUN {
+                    begun[count] = (is as u32, cabled as u8, lane as u8);
+                    count += 1;
+                }
+            }
+        }
+        begun[..count].sort_unstable();
+        for &(number, cabled, lane) in &begun[..count] {
+            let (cabled, lane) = (usize::from(cabled), usize::from(lane));
+            let group = running.cabled()[cabled].group;
+            let (pitch, velocity, pressure) =
+                (part(running, cabled, 0, lane, next), part(running, cabled, 2, lane, next), part(running, cabled, 3, lane, next));
+            let board = &mut boards[group];
+            board.pitch_of[lane] = f64::from(pitch);
+            board.number_of[lane] = number;
+            board.pressure_of[lane] = pressure;
+            board.offset = next as u32;
+            hold_back(board, group, host, running, Played::Pressed { key: lane as u8, velocity }, now + next as u64);
+        }
+        for board in boards.iter_mut() {
+            board.offset = 0;
+        }
+        at = next;
+    }
+    running.end_span(span);
+}
+
 fn hear(
     boards: &mut [VoiceBoard],
     keys: &mut Keys,
@@ -1132,6 +1379,10 @@ fn hear(
                     if let Some(group) = notes_group {
                         running.note_on(group, usize::from(key & 0x7F), first, now, host.time_seed);
                     }
+                    running.key_on(first, now, host.time_seed);
+                    for board in boards.iter_mut() {
+                        board.number_of[usize::from(key)] = keys.notes[usize::from(key & 0x7F)].number;
+                    }
                 }
                 Played::Released { key } => {
                     if keys.release(key) {
@@ -1148,8 +1399,12 @@ fn hear(
                 }
                 _ => {}
             }
+            // A group that plays its cables' notes hears the pedal, and not the keys.
+            let pedal = matches!(played, Played::Pedal { .. });
             for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| Some(group) != notes_group) {
-                hold_back(board, group, host, running, played, now);
+                if pedal || !board.cabled {
+                    hold_back(board, group, host, running, played, now);
+                }
             }
         }
         played => host.play(running, played),
@@ -1338,7 +1593,12 @@ fn play(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Ha
     match played {
         Played::Pressed { key, velocity } if voices.polyphony.is_mono() => {
             let (legato, rate) = (voices.legato(), voices.sample_rate);
-            let change = voices.mono.press(key, velocity, legato.as_ref(), rate);
+            let change = if voices.cabled {
+                let pitch = voices.pitch_of[usize::from(key)];
+                voices.mono.press_at(key, pitch, velocity, legato.as_ref(), rate)
+            } else {
+                voices.mono.press(key, velocity, legato.as_ref(), rate)
+            };
             play_mono(voices, group, host, running, change, now);
         }
         Played::Released { key } if voices.polyphony.is_mono() => {
@@ -1369,6 +1629,12 @@ fn play(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Ha
         }
         _ => {}
     }
+}
+
+/// The key nearest a pitch in semitones from the A at 440 Hz, within the keyboard.
+fn key_of_pitch(pitch: f64) -> u8 {
+    let key = libm::round(pitch) + 69.0;
+    if key.is_nan() { 69 } else { key.clamp(0.0, 127.0) as u8 }
 }
 
 /// The random number of the note after `pressed` others, -1 to 1: splitmix64 of the count, so
@@ -1485,7 +1751,10 @@ fn play_mono(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &m
         MonoChange::Move { key, .. } => {
             let voice = voices.mono_voice;
             voices.keys[voice] = key;
-            voices.notes[voice].key = key;
+            voices.notes[voice].key = voices.key_of(key);
+            voices.notes[voice].lane = key;
+            voices.notes[voice].number = voices.number_of[usize::from(key)];
+            voices.pressure[voice] = voices.pressure_of[usize::from(key)];
             voices.notes[voice].frequency = voices.mono.frequency();
             running.note_moved(group, voice);
             voices.global[0] = voices.notes[voice];

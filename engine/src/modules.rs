@@ -1381,6 +1381,15 @@ impl NoteSignals {
     pub const ORDER: usize = 10;
     /// A second random value drawn when the note began, -1 to 1, apart from the first.
     pub const RANDOM_2: usize = 11;
+
+    /// The notes in (docs/ideas.md, section 2.4): where its gate is connected from something
+    /// copied for a source's notes, its group plays the notes those cables bring, and not the
+    /// keys; their pitch, in semitones from the A above middle C, their gate, their velocity, and
+    /// their pressure, each of the channel the gate's note came by.
+    pub const PITCH_IN: usize = 0;
+    pub const GATE_IN: usize = 1;
+    pub const VELOCITY_IN: usize = 2;
+    pub const PRESSURE_IN: usize = 3;
 }
 
 /// The keys the host plays, as notes (docs/ideas.md, section 2): a channel for each key, its
@@ -1601,7 +1610,13 @@ impl ModuleSpec for NoteSignals {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        Vec::new()
+        let notes_in = |name| Input::parameter(name, 0.0, Combines::Adds).in_category("notes in");
+        vec![
+            notes_in("pitch in").unit("semitones"),
+            notes_in("gate in"),
+            notes_in("velocity in"),
+            notes_in("pressure in"),
+        ]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {

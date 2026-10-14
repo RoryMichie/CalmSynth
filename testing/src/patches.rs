@@ -108,6 +108,15 @@ pub enum Edit {
         polyphony: usize,
         spares: usize,
     },
+    /// A group's note, the patch's own or a flow's, wrapping round, given MIDI notes' gate by
+    /// its input, and its pitch, velocity, and pressure as `parts` has bits for them, each
+    /// through a gain where `through` has its bit: so the group plays the notes its cables bring
+    /// (docs/ideas.md, section 2.4). MIDI notes is made if the patch has none.
+    CableGroup {
+        group: usize,
+        parts: u8,
+        through: u8,
+    },
     /// A module put into a group, the first, second, or so on of the patch's, wrapping round.
     IntoGroup {
         module: usize,
@@ -439,6 +448,36 @@ impl Edit {
                 let note = document.add(NoteSignals { voices, ..NoteSignals::default() });
                 let _ = document.set_flow(note, Some(flow));
             }
+            Self::CableGroup { group, parts, through } => {
+                use calmsynth_engine::modules::{Gain, MidiNotes};
+                let found = document.modules().find(|(_, spec)| spec.name() == MidiNotes.name()).map(|(id, _)| id);
+                let notes = match found {
+                    Some(notes) => notes,
+                    None => document.add(MidiNotes),
+                };
+                let groups = document.groups();
+                let key = groups[group % groups.len()];
+                if let Some(note) = document.group_note(key) {
+                    let wires = [
+                        (MidiNotes::GATE, NoteSignals::GATE_IN, true),
+                        (MidiNotes::PITCH, NoteSignals::PITCH_IN, parts & 1 != 0),
+                        (MidiNotes::VELOCITY, NoteSignals::VELOCITY_IN, parts & 2 != 0),
+                        (MidiNotes::PRESSURE, NoteSignals::PRESSURE_IN, parts & 4 != 0),
+                    ];
+                    for (place, (from, to, wired)) in wires.into_iter().enumerate() {
+                        if !wired {
+                            continue;
+                        }
+                        if through & (1 << place) != 0 {
+                            let gain = document.add(Gain { amplitude: 1.0 });
+                            let _ = document.connect(notes.port(from), gain.port(Gain::AUDIO));
+                            let _ = document.connect(gain.port(0), note.port(to));
+                        } else {
+                            let _ = document.connect(notes.port(from), note.port(to));
+                        }
+                    }
+                }
+            }
             Self::IntoGroup { module: position, group } => {
                 let groups: Vec<ModuleId> = document.groups().into_iter().flatten().collect();
                 if let Some(&flow) = groups.get(group % groups.len().max(1)) {
@@ -536,7 +575,11 @@ impl Edit {
                 document.add(TestOnlyDelay { samples });
             }
             Self::Remove { module: position } => {
-                let _ = document.remove(module(position));
+                // MIDI notes is every patch's, and the controller cannot remove it.
+                let module = module(position);
+                if document.module(module).is_none_or(|spec| spec.name() != calmsynth_engine::modules::MidiNotes.name()) {
+                    let _ = document.remove(module);
+                }
             }
             Self::Connect { from, to, port, side } => {
                 let to = module(to);
@@ -899,6 +942,7 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => Just(Edit::AddNote),
         1 => (0usize..6, 1usize..4).prop_map(|(polyphony, spares)| Edit::AddGroup { polyphony, spares }),
         2 => any::<(usize, usize)>().prop_map(|(module, group)| Edit::IntoGroup { module, group }),
+        1 => (any::<usize>(), 0u8..8, 0u8..16).prop_map(|(group, parts, through)| Edit::CableGroup { group, parts, through }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),

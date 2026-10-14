@@ -351,10 +351,10 @@ fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
     // nothing uses can.
     let source = patch.add(Oscillator::hertz(1.0));
     let made = patch.connect(source.port(0), listener.port(0)).unwrap();
-    let inputless = std::sync::Arc::new(calmsynth_engine::modules::NoteSignals::default());
+    let inputless = std::sync::Arc::new(calmsynth_engine::modules::MidiNotes);
     let refused = patch.replace(listener, inputless.clone());
     assert_eq!(refused, Err(calmsynth_engine::EditError::DifferentPorts));
     patch.disconnect(made.id).unwrap();
     patch.replace(listener, inputless).unwrap();
-    assert_eq!(patch.module(listener).unwrap().outputs().len(), 12);
+    assert_eq!(patch.module(listener).unwrap().outputs().len(), 4);
 }

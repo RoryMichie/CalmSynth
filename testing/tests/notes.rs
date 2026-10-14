@@ -1,9 +1,12 @@
 //! Notes as signals (docs/ideas.md, section 2): MIDI notes gives a channel for each key held, its
 //! pitch, its gate carrying the note's number, its velocity, and its pressure; what follows it is
-//! copied once for each key held; the same in any blocks, as the reference has it, and split.
+//! copied once for each key held; the same in any blocks, as the reference has it, and split. A
+//! group whose note hears them by its inputs plays them as it plays the keys, and as they are
+//! changed on the way: moved in pitch, or let through only above a key.
 
-use calmsynth_engine::modules::{Gain, MidiNotes, Oscillator, Shape};
-use calmsynth_engine::{Copies, Document, EngineConfig, Event, Played, Serial, Voicing};
+use calmsynth_engine::modules::{Comparator, Constant, Flow, Gain, MidiNotes, NoteSignals, Oscillator, Shape};
+use calmsynth_engine::polyphony::{Glide, Polyphony, VoiceSettings};
+use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
@@ -97,5 +100,195 @@ fn copies_for_notes_are_the_same_in_any_blocks_as_the_reference_and_split() {
     for tasks in [2, 5] {
         assert_same_bits(&render_split(&patch, CONFIG, &[500], &played, tasks, &Threads).both(), &whole);
         assert_same_bits(&render_split(&patch, CONFIG, &[500], &played, tasks, &Serial).both(), &whole);
+    }
+}
+
+/// A chord, a key let go and pressed again at once, and keys pressed together.
+fn chord() -> Vec<Event> {
+    vec![
+        pressed(0, 60, 0.8),
+        pressed(0, 64, 0.6),
+        pressed(40, 67, 0.7),
+        released(1000, 64),
+        pressed(1000, 64, 0.5),
+        pressed(1500, 72, 0.9),
+        released(2500, 60),
+        pressed(2600, 55, 0.4),
+        pressed(2600, 76, 0.3),
+        released(3000, 72),
+    ]
+}
+
+/// A saw into the output, in a group of `polyphony`: the patch's own, or a flow with voices of
+/// its own; with the group's note and the patch's MIDI notes.
+fn group(polyphony: Polyphony, in_flow: bool) -> (Document, ModuleId, ModuleId) {
+    let mut patch = Document::new();
+    let notes = patch.add(MidiNotes);
+    let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = patch.output();
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    let mut voices = VoiceSettings::default();
+    voices.set_polyphony(polyphony).unwrap();
+    if polyphony.is_mono() {
+        voices.set_glide(Glide { time: 0.01, ..Glide::default() }).unwrap();
+    }
+    let note = match (in_flow, patch.group_note(None)) {
+        (false, Some(note)) => {
+            let changed = NoteSignals { voices, ..NoteSignals::default() };
+            patch.replace(note, std::sync::Arc::new(changed)).unwrap();
+            note
+        }
+        (false, None) => patch.add(NoteSignals { voices, ..NoteSignals::default() }),
+        (true, _) => {
+            let flow = patch.add(Flow { own_voices: true, ..Flow::default() });
+            let note = patch.add(NoteSignals { voices, ..NoteSignals::default() });
+            patch.set_flow(note, Some(flow)).unwrap();
+            patch.set_flow(saw, Some(flow)).unwrap();
+            note
+        }
+    };
+    (patch, notes, note)
+}
+
+/// MIDI notes' pitch, gate, and velocity into the note's inputs, but for the input `but`.
+fn cable(patch: &mut Document, notes: ModuleId, note: ModuleId, but: Option<usize>) {
+    for (from, to) in [
+        (MidiNotes::PITCH, NoteSignals::PITCH_IN),
+        (MidiNotes::GATE, NoteSignals::GATE_IN),
+        (MidiNotes::VELOCITY, NoteSignals::VELOCITY_IN),
+    ] {
+        if Some(to) != but {
+            patch.connect(notes.port(from), note.port(to)).unwrap();
+        }
+    }
+}
+
+/// The same in any blocks, as the reference has it, and split.
+fn the_same_everywhere(patch: &Document, played: &[Event], length: usize) -> Vec<f32> {
+    let whole = render(patch, CONFIG, &[length], played).both();
+    let cut = render(patch, CONFIG, &[1, 31, 32, 33, 1000, 1601, length - 2698], played).both();
+    assert_same_bits(&whole, &cut);
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(patch, CONFIG, length, played).concat();
+    assert_same_bits(&whole, &reference);
+    for tasks in [2, 5] {
+        assert_same_bits(&render_split(patch, CONFIG, &[length], played, tasks, &Threads).both(), &whole);
+        assert_same_bits(&render_split(patch, CONFIG, &[length], played, tasks, &Serial).both(), &whole);
+    }
+    whole
+}
+
+const POLYPHONIES: [Polyphony; 4] = [Polyphony::Poly(16), Polyphony::Poly(2), Polyphony::MonoRetrigger, Polyphony::MonoGlide];
+
+#[test]
+fn a_group_cabled_straight_from_midi_notes_plays_as_one_that_hears_the_keys() {
+    for polyphony in POLYPHONIES {
+        for in_flow in [false, true] {
+            let (keyed, ..) = group(polyphony, in_flow);
+            let (mut cabled, notes, note) = group(polyphony, in_flow);
+            cable(&mut cabled, notes, note, None);
+            let heard = render(&keyed, CONFIG, &[4000], &chord()).both();
+            assert!(heard.iter().any(|s| s.abs() > 0.1));
+            let played = the_same_everywhere(&cabled, &chord(), 4000);
+            assert_same_bits(&played, &heard);
+        }
+    }
+}
+
+#[test]
+fn four_added_to_the_pitch_on_the_way_plays_every_key_a_third_up() {
+    for polyphony in POLYPHONIES {
+        let up = |key: u8| key + 4;
+        let moved: Vec<Event> = chord()
+            .into_iter()
+            .map(|event| Event {
+                played: match event.played {
+                    Played::Pressed { key, velocity } => Played::Pressed { key: up(key), velocity },
+                    Played::Released { key } => Played::Released { key: up(key) },
+                    other => other,
+                },
+                ..event
+            })
+            .collect();
+        let (keyed, ..) = group(polyphony, true);
+        let (mut cabled, notes, note) = group(polyphony, true);
+        cable(&mut cabled, notes, note, Some(NoteSignals::PITCH_IN));
+        let pitch = cabled.add(Gain { amplitude: 1.0 });
+        let four = cabled.add(Constant { value: 4.0, ..Constant::default() });
+        cabled.connect(notes.port(MidiNotes::PITCH), pitch.port(Gain::AUDIO)).unwrap();
+        cabled.connect(four.port(Constant::VALUE), pitch.port(Gain::AUDIO)).unwrap();
+        cabled.connect(pitch.port(0), note.port(NoteSignals::PITCH_IN)).unwrap();
+        let played = the_same_everywhere(&cabled, &chord(), 4000);
+        assert_same_bits(&played, &render(&keyed, CONFIG, &[4000], &moved).both());
+    }
+}
+
+#[test]
+fn a_gate_let_through_only_above_a_key_splits_the_keyboard() {
+    // The gate multiplied by whether the pitch is above the E above middle C: of the chord, only
+    // the G, the high C, and the high E sound.
+    let (keyed, ..) = group(Polyphony::Poly(16), true);
+    let (mut cabled, notes, note) = group(Polyphony::Poly(16), true);
+    cable(&mut cabled, notes, note, Some(NoteSignals::GATE_IN));
+    let above = cabled.add(Comparator { hysteresis: 0.0 });
+    cabled.set_rest(above.port(Comparator::B), 64.5 - 69.0).unwrap();
+    let gate = cabled.add(Gain { amplitude: 1.0 });
+    cabled.connect(notes.port(MidiNotes::PITCH), above.port(Comparator::A)).unwrap();
+    cabled.connect(notes.port(MidiNotes::GATE), gate.port(Gain::AUDIO)).unwrap();
+    cabled.connect(above.port(0), gate.port(Gain::AMPLITUDE)).unwrap();
+    cabled.connect(gate.port(0), note.port(NoteSignals::GATE_IN)).unwrap();
+    let high: Vec<Event> = chord()
+        .into_iter()
+        .filter(|event| matches!(event.played, Played::Pressed { key, .. } | Played::Released { key } if key > 64))
+        .collect();
+    let played = the_same_everywhere(&cabled, &chord(), 4000);
+    assert_same_bits(&played, &render(&keyed, CONFIG, &[4000], &high).both());
+}
+
+#[test]
+fn a_pitch_moving_under_held_notes_the_release_hold_the_pedal_and_the_global_modules_are_as_the_reference_has_them() {
+    // The keys' pitch with a slow sine added on the way, moving each note held where a chunk
+    // begins; releases held back 20 ms; the pedal down over a release and up again; and a global
+    // oscillator, which follows the keys as they come where the patch's own group plays cables.
+    let mut events = chord();
+    events.push(Event { at: 1200, played: Played::Pedal { down: true } });
+    events.push(released(1300, 67));
+    events.push(Event { at: 2400, played: Played::Pedal { down: false } });
+    events.push(released(2000, 55));
+    events.push(pressed(2005, 55, 0.6));
+    events.sort_by_key(|event| event.at);
+    let made = |polyphony: Polyphony, in_flow: bool, wobbling: bool| {
+        let (mut patch, notes, note) = group(polyphony, in_flow);
+        let mut voices = patch.group_settings(patch.flow(note)).clone();
+        voices.set_release_hold_ms(20.0).unwrap();
+        let changed = NoteSignals { voices, ..NoteSignals::default() };
+        patch.replace(note, std::sync::Arc::new(changed)).unwrap();
+        cable(&mut patch, notes, note, Some(NoteSignals::PITCH_IN));
+        let pitch = patch.add(Gain { amplitude: 1.0 });
+        patch.connect(notes.port(MidiNotes::PITCH), pitch.port(Gain::AUDIO)).unwrap();
+        if wobbling {
+            let wobble = patch.add(Oscillator { tracking: 0.0, ..Oscillator::hertz(3.0).shaped(Shape::Sine) });
+            patch.set_voicing(wobble, Voicing::Global).unwrap();
+            patch.connect(wobble.port(0), pitch.port(Gain::AUDIO)).unwrap();
+        }
+        patch.connect(pitch.port(0), note.port(NoteSignals::PITCH_IN)).unwrap();
+        let follows = patch.add(Oscillator::ratio(0.5).shaped(Shape::Triangle));
+        patch.set_voicing(follows, Voicing::Global).unwrap();
+        let output = patch.output();
+        patch.connect(follows.port(0), output.port(0)).unwrap();
+        patch
+    };
+    for polyphony in POLYPHONIES {
+        for in_flow in [false, true] {
+            let patch = made(polyphony, in_flow, true);
+            let heard = the_same_everywhere(&patch, &events, 4000);
+            assert!(heard.iter().any(|s| s.abs() > 0.1), "{polyphony:?} {in_flow}");
+            // Without the sine on the way it is not the same; nor, where the G let go under the
+            // pedal still sounds then, without the pedal.
+            assert_ne!(render(&made(polyphony, in_flow, false), CONFIG, &[4000], &events).both(), heard, "{polyphony:?} {in_flow}");
+            if polyphony == Polyphony::Poly(16) {
+                let unpedalled: Vec<Event> = events.iter().copied().filter(|event| !matches!(event.played, Played::Pedal { .. })).collect();
+                assert_ne!(render(&patch, CONFIG, &[4000], &unpedalled).both(), heard, "{in_flow}");
+            }
+        }
     }
 }

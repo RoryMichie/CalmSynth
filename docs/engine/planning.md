@@ -54,6 +54,10 @@ At any one sample, in order:
 
 An event timed past the end of its block is the caller's mistake; it is played at the end of the block, late, and not lost.
 
+### 4.1. Groups that play their cables' notes
+
+Where a group plays the notes its cables bring (docs/engine/voices.md, section 2.2), the plan is cut in two (`Plan::cabled`, `split_phase`): the run order puts every body its voices reach, by any connection, after every other, a cycle never crossing the cut, and a phase begins at it. A span is then run in parts: what is before the cut over the whole span (`Handover::run_before`); then, after the notes at step 3, each held note taking its cable's pitch where a chunk begins, what is after the cut in pieces (`run_after`), each ending at the next sample where a cable's gate is not as last heard, the notes heard there and the next piece begun; and last, the rests moved on (`end_span`). A module gives the same samples however its spans are cut, so the pieces cost nothing in sound. The span itself is not cut at gates: they are known only once what is before the cut has run.
+
 ## 5. What a connection brings, and what an input hears
 
 ### 5.1. Three steps

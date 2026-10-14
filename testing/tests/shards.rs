@@ -1,7 +1,8 @@
 //! Voices split among shards and run side by side sound the same, to the bit, as voices run
 //! together, whatever the patch, whatever is played, and through any run of edits.
 
-use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Serial};
+use calmsynth_engine::modules::MidiNotes;
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleSpec, Planner, Serial};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::patches;
 use calmsynth_testing::{Threads, assert_same_bits};
@@ -37,7 +38,11 @@ proptest! {
         played in patches::playing(SAMPLES),
         tasks in 2usize..9,
     ) {
+        // With MIDI notes from the start, as every patch has: its 128 channels are the largest
+        // group, so the shard count stays where it is through any edit. A change in it carries
+        // no state per voice, which whole, with one shard always, does.
         let mut document = Document::new();
+        document.add(MidiNotes);
         let (mut whole, mut split) = (Engine::new(), Engine::new());
         let (mut whole_planner, mut split_planner) =
             (Planner::new(CONFIG), Planner::with_tasks(CONFIG, tasks));
@@ -74,7 +79,10 @@ fn heard(document: &mut Document, edits_made: usize) {
         return;
     }
     let output = document.output();
-    let first = document.modules().map(|(id, _)| id).find(|&id| id != output);
+    let first = document
+        .modules()
+        .find(|&(id, spec)| id != output && spec.name() != MidiNotes.name())
+        .map(|(id, _)| id);
     if let Some(first) = first {
         let _ = document.connect(first.port(0), output.port(0));
     }

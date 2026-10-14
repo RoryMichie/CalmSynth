@@ -19,8 +19,8 @@ No inputs and no settings. Every patch has one, and it is not removed: a new pat
 
 Its voicing is per input note, fixed (`Voicing::PerInputNote`). A module that follows is copied for its notes where something copied for them feeds it, and the voices of a group feeding it first (`Document::voice_groups`, `Copies::Notes`). The planner makes its notes a group of their own after the groups of voices (`VoiceGroup::notes`), of as many channels as it says (`ModuleSpec::note_channels`, 128), split among the shards as voices are; the engine plays them from the keys as they come, before any group's release hold or the pedal: a key's channel begins with its key, its modules told of a note on it, and ends with it, its modules told it ended. A channel has no tail.
 
-What it gives to a global module is every key's added, or the newest key's from a modulation, as from a group's voices. Notes into a group's voices are the next step (docs/ideas.md, section 2.7).
+What it gives to a global module is every key's added, or the newest key's from a modulation, as from a group's voices. Into a note's gate in, through anything copied for its channels, it gives that note's group its notes in place of the keys (docs/engine/voices.md, section 2.2).
 
 ## 4. Tests
 
-testing/tests/notes.rs: each key held a channel, its gate its note's number, a key pressed again a new number; what follows it copied for its notes; copies for notes the same in any blocks, as the reference has them, and split among shards. patchfile/tests/migrate.rs: every patch comes to have it.
+testing/tests/notes.rs: each key held a channel, its gate its note's number, a key pressed again a new number; what follows it copied for its notes; copies for notes the same in any blocks, as the reference has them, and split among shards; a group playing them by its note's inputs (docs/engine/voices.md, section 8). patchfile/tests/migrate.rs: every patch comes to have it.

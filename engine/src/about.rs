@@ -401,8 +401,13 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "note",
-        text: "The note being played, given out as signals. Every patch has one, and it cannot be removed. You can use it to send velocity, the gate, or the pitch anywhere, such as velocity to a filter's cutoff or the pitch to an effect's time.",
-        inputs: &[],
+        text: "The note being played, given out as signals. Every patch has one, and it cannot be removed. You can use it to send velocity, the gate, or the pitch anywhere, such as velocity to a filter's cutoff or the pitch to an effect's time. With MIDI notes' gate connected to its gate in, by way of anything that follows MIDI notes, its voices play the notes that come in by its inputs in place of the keys, so you can change the notes on the way: move their pitch, or let only some through.",
+        inputs: &[
+            ("pitch in", "The pitch of each note coming in, in semitones from the A at 440 Hz. A note held follows it, at the start of every 32 samples, straight and without a glide. With nothing connected, each note plays at its key."),
+            ("gate in", "Where the notes come in. Each new whole number is a new note on its channel, and 0 lets it go, as MIDI notes' gate gives them; a note goes through the release hold and the sustain pedal as a key would. With nothing connected, the voices play the keys."),
+            ("velocity in", "How hard each note coming in was struck, from 0 to 1, taken when it begins. With nothing connected, the key's own."),
+            ("pressure in", "How hard each note coming in is pressed, from 0 to 1, which its pressure output gives. With nothing connected, the key's own."),
+        ],
         outputs: &[
             ("velocity", "How hard the key was struck, from 0 to 1."),
             ("gate", "1 while the key is held, and 0 once it is released."),

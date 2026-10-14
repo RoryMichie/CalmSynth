@@ -239,7 +239,7 @@ impl Across {
 }
 
 /// The output port a connection starts from.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tap {
     /// The first of the port's buffers, among all the output buffers of the module's side.
     first: usize,
@@ -362,6 +362,10 @@ pub struct Plan {
     heard: usize,
     /// The groups of voices, the patch's own first (docs/ideas.md, section 2.6).
     voice_groups: Vec<VoiceGroup>,
+    /// The groups that play the notes their cables bring, and the first phase of what runs
+    /// after their notes are found; every phase where there are none.
+    cabled: Vec<Cabled>,
+    split_phase: usize,
     /// The semitones the pitch wheel bends at its ends.
     bend_range: f32,
     wheel_start: f32,
@@ -370,6 +374,16 @@ pub struct Plan {
     sample_rate: f64,
     latency: usize,
     memory: usize,
+}
+
+/// A group that plays the notes its cables bring (docs/ideas.md, section 2.4): the group, the
+/// group of channels its notes come from, and the outputs that bring their pitch, gate, velocity,
+/// and pressure, the gate's always.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Cabled {
+    pub(crate) group: usize,
+    pub(crate) lanes: usize,
+    taps: [Option<Tap>; 4],
 }
 
 /// A group of voices as a plan has it (docs/ideas.md, section 2.6), or a source's notes, whose
@@ -392,6 +406,18 @@ impl Plan {
     /// The groups of voices, the patch's own first.
     pub fn voice_groups(&self) -> &[VoiceGroup] {
         &self.voice_groups
+    }
+
+    /// How many groups play the notes their cables bring, for tests.
+    #[doc(hidden)]
+    pub fn cabled_groups(&self) -> usize {
+        self.cabled.len()
+    }
+
+    /// Whether the patch's own group plays the notes its cables bring, so that the global
+    /// modules hear the keys in place of its notes.
+    pub(crate) fn root_cabled(&self) -> bool {
+        self.cabled.iter().any(|cabled| cabled.group == 0)
     }
 
     /// The most notes the patch's own group can sound at once.
@@ -740,12 +766,13 @@ impl Handover {
     pub(crate) fn note_on(&mut self, group: usize, voice: usize, first: bool, now: u64, time_seed: u64) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        let globals = group == 0 && !self.plan.root_cabled();
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
                 if slot.group == group {
                     installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
                 }
-            } else if group == 0 {
+            } else if globals {
                 installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
             }
         }
@@ -757,16 +784,30 @@ impl Handover {
         }
     }
 
+    /// A key has been pressed, where the patch's own group plays its cables' notes: the global
+    /// modules are told of the keys, as they come, in place of its notes.
+    pub(crate) fn key_on(&mut self, first: bool, now: u64, time_seed: u64) {
+        if !self.plan.root_cabled() {
+            return;
+        }
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if !slot.per_voice {
+                installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
+            }
+        }
+    }
+
     /// The voice's note has moved to another key, legato, without a new note.
     pub(crate) fn note_moved(&mut self, group: usize, voice: usize) {
         let shards = self.plan.shards;
         let (shard, own) = (&mut self.shards[voice % shards], voice / shards);
+        let globals = group == 0 && !self.plan.root_cabled();
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
                 if slot.group == group {
                     installed(&mut shard.modules[place]).note_moved(own);
                 }
-            } else if group == 0 {
+            } else if globals {
                 installed(&mut self.main.modules[place]).note_moved(0);
             }
         }
@@ -998,6 +1039,50 @@ impl Handover {
     /// may be run side by side by `parallel`.
     pub(crate) fn run(&mut self, span: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
         self.settle();
+        let phases = 0..self.plan.phases.len();
+        self.run_phases(phases, 0, span, playing, parallel);
+        self.advance_rests(span);
+    }
+
+    /// The groups that play the notes their cables bring (docs/ideas.md, section 2.4).
+    pub(crate) fn cabled(&self) -> &[Cabled] {
+        &self.plan.cabled
+    }
+
+    /// Advances what runs before any group that plays its cables' notes finds them, over the
+    /// whole span: the first of the three parts of a span of such a plan, the second being what
+    /// runs after, in pieces, and the third [`Handover::end_span`].
+    pub(crate) fn run_before(&mut self, span: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
+        self.settle();
+        let phases = 0..self.plan.split_phase;
+        self.run_phases(phases, 0, span, playing, parallel);
+    }
+
+    /// Advances what runs after the groups that play their cables' notes have found them, over
+    /// the samples `from..to` of the span.
+    pub(crate) fn run_after(&mut self, from: usize, to: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
+        let phases = self.plan.split_phase..self.plan.phases.len();
+        self.run_phases(phases, from, to, playing, parallel);
+    }
+
+    /// Ends a span run in parts.
+    pub(crate) fn end_span(&mut self, span: usize) {
+        self.advance_rests(span);
+    }
+
+    /// What a cabled group's cable `part` (pitch, gate, velocity, pressure) brings on channel
+    /// `lane` at sample `at` of the span; none where that part is not connected.
+    /// A stereo output brings both its channels, halved, as into any input of one channel.
+    pub(crate) fn cable(&self, cabled: usize, part: usize, lane: usize, at: usize) -> Option<f32> {
+        let tap = self.plan.cabled[cabled].taps[part]?;
+        let shards = self.plan.shards;
+        let (shard, own) = (&self.shards[lane % shards], lane / shards);
+        let of = |channel: usize| shard.outputs[tap.first + channel * tap.voices + own][at];
+        Some(if tap.channels == 1 { of(0) } else { (of(0) + of(1)) * 0.5 })
+    }
+
+    /// Runs the phases `phases` over the samples `from..to` of the span.
+    fn run_phases(&mut self, phases: Range<usize>, from: usize, to: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
         let Self {
             plan,
             main,
@@ -1009,21 +1094,21 @@ impl Handover {
         for shard in shards.iter_mut() {
             shard.hear(playing, plan.shards);
         }
-        for phase in &plan.phases {
+        for phase in &plan.phases[phases] {
             if !phase.side_by_side {
                 for group in &plan.groups[phase.groups.clone()] {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::FromOutside);
+                            step_here(plan, slot, from, to, main, shards, playing, rests, Step::FromOutside);
                         }
-                        for sample in 0..span {
+                        for sample in from..to {
                             for slot in group.slots.clone() {
                                 step_here(plan, slot, sample, sample + 1, main, shards, playing, rests, Step::WithinCycle);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_here(plan, slot, 0, span, main, shards, playing, rests, Step::Whole);
+                            step_here(plan, slot, from, to, main, shards, playing, rests, Step::Whole);
                         }
                     }
                 }
@@ -1032,7 +1117,7 @@ impl Handover {
             let groups = &plan.groups[phase.groups.clone()];
             let slots = groups[0].slots.start..groups[groups.len() - 1].slots.end;
             for slot in slots.clone() {
-                prepare(plan, slot, 0, span, main, shards, playing, Step::Whole);
+                prepare(plan, slot, from, to, main, shards, playing, Step::Whole);
             }
             let (prepared, given, still) = (&main.prepared[..], Given::of(playing), &main.still[..]);
             // Shards are worked side by side only where more than one has a voice sounding:
@@ -1045,25 +1130,24 @@ impl Handover {
                 for group in groups {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::FromOutside, still[slot]);
+                            step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::FromOutside, still[slot]);
                         }
-                        for sample in 0..span {
+                        for sample in from..to {
                             for slot in group.slots.clone() {
                                 step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle, still[slot]);
                             }
                         }
                     } else {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, 0, span, shard, prepared, given, rests, Step::Whole, still[slot]);
+                            step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::Whole, still[slot]);
                         }
                     }
                 }
             });
             for slot in slots {
-                finish(plan, slot, 0, span, main, shards, playing);
+                finish(plan, slot, from, to, main, shards, playing);
             }
         }
-        self.advance_rests(span);
     }
 }
 
@@ -1579,7 +1663,7 @@ impl Tap {
             self.voice(one, &shard.outputs, channels, own, from);
             if let Some(done) = group.fades[voice] {
                 for (at, one) in one.iter_mut().enumerate() {
-                    *one *= fade_gain(done + (from + at) as u32, group.fade_length);
+                    *one *= fade_gain(done.wrapping_add((from + at) as u32), group.fade_length);
                 }
             }
             for (brought, &one) in brought.iter_mut().zip(one.iter()) {
@@ -1980,11 +2064,76 @@ impl Planner {
             feeds_itself[from] |= from == to;
         }
 
+        // The groups that play the notes their cables bring (docs/ideas.md, section 2.4): a group
+        // whose note has its gate in connected from something copied for a source's notes, and
+        // its pitch, velocity, and pressure in, where connected, from the same; each the body and
+        // output that brings it.
+        let lanes_of = |body: usize| (bodies[body].per_voice && bodies[body].group >= group_keys.len()).then_some(bodies[body].group);
+        let mut found: Vec<(usize, usize, [Option<(usize, usize)>; 4])> = Vec::new();
+        for (place, &key) in group_keys.iter().enumerate() {
+            let Some(note) = document.group_note(key) else { continue };
+            let Some(Some(body)) = body_of.get(index_of[&note]).map(|halves| halves[0]) else { continue };
+            if !bodies[body].per_voice || bodies[body].group != place {
+                continue;
+            }
+            let ins = [
+                crate::modules::NoteSignals::PITCH_IN,
+                crate::modules::NoteSignals::GATE_IN,
+                crate::modules::NoteSignals::VELOCITY_IN,
+                crate::modules::NoteSignals::PRESSURE_IN,
+            ];
+            let from = |input: usize, lanes: Option<usize>| {
+                let (to, port) = *input_body[index_of[&note]].get(input)?;
+                joined
+                    .iter()
+                    .filter(|connection| connection.to == (to, port) && !connection.delayed)
+                    .find(|connection| lanes_of(connection.from.0).is_some_and(|of| lanes.is_none_or(|lanes| lanes == of)))
+                    .map(|connection| connection.from)
+            };
+            let Some(gate) = from(ins[1], None) else { continue };
+            let lanes = lanes_of(gate.0).expect("found among the copies for notes");
+            let ports = ins.map(|input| from(input, Some(lanes)));
+            found.push((place, lanes, ports));
+        }
+        // What comes after a group that plays its cables' notes runs after its notes are found,
+        // in pieces cut where they begin and end: its voices and everything they reach. A group
+        // whose cables come from after itself, or another such, cannot have them, and hears the
+        // keys.
+        let after = loop {
+            let mut after = vec![false; bodies.len()];
+            for (body, placed) in bodies.iter().enumerate() {
+                after[body] = placed.per_voice && found.iter().any(|&(group, ..)| group == placed.group);
+            }
+            loop {
+                let mut moved = false;
+                for connection in &joined {
+                    if after[connection.from.0] && !after[connection.to.0] {
+                        after[connection.to.0] = true;
+                        moved = true;
+                    }
+                }
+                if !moved {
+                    break;
+                }
+            }
+            let before = found.len();
+            found.retain(|(_, _, ports)| ports.iter().flatten().all(|&(body, _)| !after[body]));
+            if found.len() == before {
+                break after;
+            }
+        };
+
         // The run order. Modules that can each reach the other are on a cycle together and form
-        // one group; the groups come out of the search last first.
+        // one group; the groups come out of the search last first. What comes after a group that
+        // plays its cables' notes is put after everything else, which a cycle never crosses, as
+        // nothing before reaches what is after.
         let mut order = Vec::with_capacity(ids.len());
         let mut groups = Vec::new();
-        for mut members in strongly_connected(&to_all).into_iter().rev() {
+        let components: Vec<Vec<usize>> = strongly_connected(&to_all).into_iter().rev().collect();
+        let (first, last): (Vec<Vec<usize>>, Vec<Vec<usize>>) =
+            components.into_iter().partition(|members| !members.iter().any(|&body| after[body]));
+        let split_group = first.len();
+        for mut members in first.into_iter().chain(last) {
             let one_sample_at_a_time = members.len() > 1 || feeds_itself[members[0]];
             order_within(&mut members, &to_undelayed);
             groups.push(Group {
@@ -2475,8 +2624,12 @@ impl Planner {
             });
         }
         let mut phases: Vec<Phase> = Vec::new();
+        let mut split_phase = None;
         for (index, group) in groups.iter().enumerate() {
-            let joins = phases.last().is_some_and(|phase| {
+            if index == split_group {
+                split_phase = Some(phases.len());
+            }
+            let joins = index != split_group && phases.last().is_some_and(|phase| {
                 phase.side_by_side == group.within_voices
                     && (!group.within_voices || {
                         let begun = groups[phase.groups.start].slots.start;
@@ -2495,6 +2648,15 @@ impl Planner {
             }
         }
 
+        let split_phase = split_phase.unwrap_or(phases.len());
+        let cabled: Vec<Cabled> = found
+            .iter()
+            .map(|&(group, lanes, ports)| Cabled {
+                group,
+                lanes,
+                taps: ports.map(|port| port.map(|(body, output)| taps[slot_of[body]][output])),
+            })
+            .collect();
         let prepared = 2 * sources.len();
         memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>()
             + shards * (voiced_inputs + voiced_outputs + 1) * size_of::<Buffer>();
@@ -2546,6 +2708,8 @@ impl Planner {
             plan: Plan {
                 heard: output.inputs.start,
                 voice_groups,
+                cabled,
+                split_phase,
                 bend_range: document.bend_range(),
                 wheel_start: document.wheel_start(),
                 note_seed: document.note_seed(),

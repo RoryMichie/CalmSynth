@@ -22,7 +22,7 @@ use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_engine::polyphony::{
     ChordMove, ChordRules, ChordVoices, OldNotes, Chords, Glider, Mono, MonoChange, Polyphony, SmartGlide,
 };
-use calmsynth_engine::modules::Modulation;
+use calmsynth_engine::modules::{Modulation, NoteSignals};
 use calmsynth_engine::{
     Buffer, CHUNK, Combines, Copies, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map,
     Module, Note, Numbering, Outputs, Pace, Played, Rest, Side, Voices, half_ports, pace_of, random_of, random_place, SECOND_RANDOM, NoteSeed,
@@ -240,6 +240,56 @@ pub fn render_one_sample_at_a_time(
         order.push(ready);
     }
 
+    // The groups that play the notes their cables bring (docs/ideas.md, section 2.4), found as
+    // the planner finds them: a group whose note has its gate in wired, without a delay, from
+    // something copied for a source's notes, and its other note inputs, where so wired, from the
+    // same source's; so long as none of them comes after a group that plays its cables' notes,
+    // which is that group's voices and everything they reach. Each part is the body and output
+    // that brings it.
+    let lanes_of = |body: usize| (placed[body].per_voice && placed[body].group >= group_keys.len()).then_some(placed[body].group);
+    let mut cabled: Vec<(usize, usize, [Option<(usize, usize)>; 4])> = Vec::new();
+    for (place, &key) in group_keys.iter().enumerate() {
+        let Some(note) = document.group_note(key) else { continue };
+        let ins = [NoteSignals::PITCH_IN, NoteSignals::GATE_IN, NoteSignals::VELOCITY_IN, NoteSignals::PRESSURE_IN];
+        let Some((body, _)) = input_at(&placed, index_of(note), ins[1]) else { continue };
+        if !placed[body].per_voice || placed[body].group != place {
+            continue;
+        }
+        let from = |input: usize, lanes: Option<usize>| {
+            let to = input_at(&placed, index_of(note), input)?;
+            wires
+                .iter()
+                .filter(|wire| wire.to == to && !wire.delayed)
+                .find(|wire| lanes_of(wire.from.0).is_some_and(|of| lanes.is_none_or(|lanes| lanes == of)))
+                .map(|wire| wire.from)
+        };
+        let Some(gate) = from(ins[1], None) else { continue };
+        let lanes = lanes_of(gate.0).expect("a copy for notes");
+        cabled.push((place, lanes, ins.map(|input| from(input, Some(lanes)))));
+    }
+    let after = loop {
+        let mut after: Vec<bool> =
+            placed.iter().map(|here| here.per_voice && cabled.iter().any(|&(group, ..)| group == here.group)).collect();
+        loop {
+            let mut moved = false;
+            for wire in &wires {
+                if after[wire.from.0] && !after[wire.to.0] {
+                    after[wire.to.0] = true;
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let before = cabled.len();
+        cabled.retain(|(_, _, parts)| parts.iter().flatten().all(|&(body, _)| !after[body]));
+        if cabled.len() == before {
+            break after;
+        }
+    };
+    let root_cabled = cabled.iter().any(|&(group, ..)| group == 0);
+
     // Latency: push each module's lateness along its wires until nothing moves.
     let mut arrival = vec![0; placed.len()];
     loop {
@@ -424,12 +474,30 @@ pub fn render_one_sample_at_a_time(
     // What is being played, in each group.
     let mut groups: Vec<Played_> = settings
         .iter()
-        .map(|settings| {
+        .enumerate()
+        .map(|(group, settings)| {
             let running = settings.running();
             let hold = (settings.release_hold() * config.sample_rate).round() as usize;
             let poly_glide = settings.poly_glide();
+            let is_cabled = cabled.iter().any(|&(cabled, ..)| cabled == group);
             Played_ {
-                played: pedalled(&hold_back(played, hold)),
+                // A group that plays its cables' notes hears its keys, its release hold, and the
+                // pedal as it goes, below; of what is played, only what is the patch's.
+                played: if is_cabled {
+                    played
+                        .iter()
+                        .filter(|event| matches!(event.played, Played::Macro { .. } | Played::Rest { .. } | Played::Tempo { .. }))
+                        .copied()
+                        .collect()
+                } else {
+                    pedalled(&hold_back(played, hold))
+                },
+                cabled: is_cabled,
+                gate: Gatekeeper { hold, held_back: [None; 256], down: false, kept: [false; 256] },
+                pitch_of: [0.0; 256],
+                number_of: [0; 256],
+                pressure_of: [0.0; 256],
+                heard_gate: [0.0; 128],
                 polyphony: settings.polyphony,
                 running,
                 limit: settings.voices(),
@@ -439,7 +507,7 @@ pub fn render_one_sample_at_a_time(
                 old_notes: settings.old_notes(),
                 glide: settings.glide,
                 legato: (settings.polyphony == Polyphony::MonoGlide).then_some(settings.glide),
-                gliding: !settings.polyphony.is_mono() && poly_glide.mode != SmartGlide::Off,
+                gliding: !is_cabled && !settings.polyphony.is_mono() && poly_glide.mode != SmartGlide::Off,
                 rules: ChordRules {
                     window: (poly_glide.window * config.sample_rate).round() as u64,
                     mode: poly_glide.mode,
@@ -475,6 +543,7 @@ pub fn render_one_sample_at_a_time(
         fades: vec![None; 128],
         number: 0,
         pressed: 0,
+        global: Note::NONE,
     };
 
     let mut rendered = [Vec::with_capacity(samples), Vec::with_capacity(samples)];
@@ -584,9 +653,24 @@ pub fn render_one_sample_at_a_time(
                     }
                     keys.began[lane] = keys.pressed;
                     keys.pressed += 1;
+                    keys.global = keys.notes[lane];
                     if let Some(group) = notes_group {
                         for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
                             modules[module].note_on_at(lane, first, time as u64, 0);
+                        }
+                        // What was on its way to the channel belonged to the note before.
+                        for wire in wires.iter_mut().filter(|wire| wire.voiced && placed[wire.to.0].group == group) {
+                            let voices = placed[wire.to.0].voices;
+                            for queue in wire.on_the_way.iter_mut().skip(lane).step_by(voices) {
+                                *queue = VecDeque::from(vec![0.0; wire.delay]);
+                            }
+                        }
+                    }
+                    // Where the patch's own group plays its cables' notes, the global modules are
+                    // told of the keys as they come.
+                    if root_cabled {
+                        for module in (0..placed.len()).filter(|&module| !placed[module].per_voice) {
+                            modules[module].note_on_at(0, first, time as u64, 0);
                         }
                     }
                 }
@@ -595,6 +679,7 @@ pub fn render_one_sample_at_a_time(
                     if let Some(place) = keys.sounding.iter().position(|&other| other == lane) {
                         keys.sounding.remove(place);
                         keys.notes[lane].gate = false;
+                        keys.global.gate = !keys.sounding.is_empty();
                         if let Some(group) = notes_group {
                             for module in (0..placed.len()).filter(|&module| placed[module].per_voice && placed[module].group == group) {
                                 modules[module].voice_ended(lane);
@@ -610,11 +695,99 @@ pub fn render_one_sample_at_a_time(
                 _ => {}
             }
         }
+        // Twice: what comes before the groups that play their cables' notes, and then, those
+        // groups having heard their cables, what comes after.
+        for pass in 0..2 {
+        if pass == 1 && cabled.is_empty() {
+            break;
+        }
         for (group, here) in groups.iter_mut().enumerate() {
+            if pass == 1 && !here.cabled {
+                continue;
+            }
             // What is to be done at this sample, in order: where a chunk begins, what the chord
             // asks once the voices have moved on; then what was played.
             let mut work: VecDeque<Work> = VecDeque::new();
-            if time % CHUNK == 0 && here.gliding {
+            if pass == 1 {
+                let &(_, lanes, parts) = cabled.iter().find(|&&(cabled, ..)| cabled == group).expect("a cabled group");
+                let held = |lane: usize| Some(lanes) == notes_group && keys.sounding.contains(&lane);
+                let part = |which: usize, lane: usize| -> f32 {
+                    if !held(lane) {
+                        return 0.0;
+                    }
+                    match parts[which] {
+                        Some((body, port)) => one_voice(&placed[body], &outputs[body], port, (0, 1), lane),
+                        None => match which {
+                            0 => f32::from(keys.notes[lane].key) - 69.0,
+                            2 => keys.notes[lane].velocity,
+                            _ => keys.notes[lane].pressure,
+                        },
+                    }
+                };
+                // Where a chunk begins, each note held takes its cable's pitch and pressure.
+                if time % CHUNK == 0 {
+                    for &voice in &here.sounding {
+                        let lane = usize::from(here.keys[voice]);
+                        let number = here.notes[voice].number;
+                        if !here.notes[voice].gate || lane >= 128 || here.heard_gate[lane] != number as f32 || number == 0 || !held(lane) {
+                            continue;
+                        }
+                        let pitch = f64::from(part(0, lane));
+                        here.notes[voice].pressure = part(3, lane);
+                        here.pressure_of[lane] = here.notes[voice].pressure;
+                        if pitch != here.pitch_of[lane] {
+                            here.pitch_of[lane] = pitch;
+                            let key = key_of_pitch(pitch);
+                            if here.polyphony.is_mono() && voice == here.mono_voice {
+                                here.mono.retune(here.keys[voice], pitch);
+                                here.notes[voice].frequency = here.mono.frequency();
+                            } else {
+                                here.gliders[voice].jump_to(key, pitch);
+                                here.notes[voice].frequency = here.gliders[voice].frequency();
+                            }
+                            here.notes[voice].key = key;
+                        }
+                    }
+                }
+                // The gates' changes: the endings, by channel, then the beginnings, by number.
+                let mut heard = Vec::new();
+                let mut begun = Vec::new();
+                for lane in 0..128 {
+                    let was = here.heard_gate[lane];
+                    let is = if held(lane) { part(1, lane) } else { 0.0 };
+                    if is.to_bits() == was.to_bits() {
+                        continue;
+                    }
+                    if was != 0.0 {
+                        here.gate.release(lane as u8, time, &mut heard);
+                    }
+                    here.heard_gate[lane] = is;
+                    if is != 0.0 {
+                        begun.push((is as u32, lane));
+                    }
+                }
+                begun.sort_unstable();
+                for (number, lane) in begun {
+                    here.pitch_of[lane] = f64::from(part(0, lane));
+                    here.number_of[lane] = number;
+                    here.pressure_of[lane] = part(3, lane);
+                    here.gate.press(lane as u8, part(2, lane), &mut heard);
+                }
+                work.extend(heard.into_iter().map(Work::Played));
+            } else if here.cabled {
+                // Releases held back are heard where a chunk begins; the pedal as it goes.
+                let mut heard = Vec::new();
+                if time % CHUNK == 0 {
+                    here.gate.due(time, &mut heard);
+                }
+                for event in played.iter().filter(|event| event.at == time) {
+                    if let Played::Pedal { down } = event.played {
+                        here.gate.pedal(down, &mut heard);
+                    }
+                }
+                work.extend(heard.into_iter().map(Work::Played));
+            }
+            if pass == 0 && time % CHUNK == 0 && here.gliding {
                 for &voice in &here.sounding {
                     here.gliders[voice].advance();
                     here.notes[voice].frequency = here.gliders[voice].frequency();
@@ -629,17 +802,19 @@ pub fn render_one_sample_at_a_time(
                 };
                 work.extend(here.chords.tick(&view).iter().map(Work::from));
             }
-            work.extend(
-                here.played
-                    .iter()
-                    .filter(|event| event.at == time)
-                    .map(|event| Work::Played(event.played)),
-            );
+            if pass == 0 {
+                work.extend(
+                    here.played
+                        .iter()
+                        .filter(|event| event.at == time)
+                        .map(|event| Work::Played(event.played)),
+                );
+            }
             // What on the way to a voice of this group is to be forgotten, and the bodies told
             // of a note, are told below for its own bodies and, for the patch's own group, the
             // global ones.
             let told: Vec<bool> = (0..placed.len())
-                .map(|module| if placed[module].per_voice { placed[module].group == group } else { group == 0 })
+                .map(|module| if placed[module].per_voice { placed[module].group == group } else { group == 0 && !root_cabled })
                 .collect();
             while let Some(item) = work.pop_front() {
                 // A note begun from a pitch: where it sets out, and the place the chord is told of.
@@ -724,7 +899,8 @@ pub fn render_one_sample_at_a_time(
                 // here.
                 let change = match event.played {
                     Played::Pressed { key, velocity } if here.polyphony.is_mono() => {
-                        Some(here.mono.press(key, velocity, here.legato.as_ref(), config.sample_rate))
+                        let pitch = if here.cabled { here.pitch_of[usize::from(key)] } else { Glider::semitones(key) };
+                        Some(here.mono.press_at(key, pitch, velocity, here.legato.as_ref(), config.sample_rate))
                     }
                     Played::Released { key } if here.polyphony.is_mono() => {
                         Some(here.mono.release(key, here.legato.as_ref(), config.sample_rate))
@@ -745,6 +921,13 @@ pub fn render_one_sample_at_a_time(
                         let voice = here.mono_voice;
                         here.keys[voice] = key;
                         here.notes[voice].key = key;
+                        if here.cabled {
+                            let lane = usize::from(key);
+                            here.notes[voice].key = key_of_pitch(here.pitch_of[lane]);
+                            here.notes[voice].lane = key;
+                            here.notes[voice].number = here.number_of[lane];
+                            here.notes[voice].pressure = here.pressure_of[lane];
+                        }
                         here.notes[voice].frequency = here.mono.frequency();
                         for module in (0..placed.len()).filter(|&module| told[module]) {
                             let voice = if placed[module].per_voice { voice } else { 0 };
@@ -828,7 +1011,19 @@ pub fn render_one_sample_at_a_time(
                             wheel: document.wheel_start(),
                             ..Note::NONE
                         };
-                        here.gliders[voice].jump(key);
+                        // A cable's note: by the channel it came by, at its pitch and the key nearest.
+                        if here.cabled {
+                            let (lane, pitch) = (usize::from(key), here.pitch_of[usize::from(key)]);
+                            let nearest = key_of_pitch(pitch);
+                            here.gliders[voice].jump_to(nearest, pitch);
+                            notes[voice].key = nearest;
+                            notes[voice].lane = key;
+                            notes[voice].number = here.number_of[lane];
+                            notes[voice].pressure = here.pressure_of[lane];
+                            notes[voice].frequency = here.gliders[voice].frequency();
+                        } else {
+                            here.gliders[voice].jump(key);
+                        }
                         keys[voice] = key;
                         began[voice] = here.pressed;
                         here.pressed += 1;
@@ -926,8 +1121,8 @@ pub fn render_one_sample_at_a_time(
                 newest: keys.sounding.iter().copied().max_by_key(|&lane| keys.began[lane]).into_iter().collect(),
             }))
             .collect();
-        let global = groups[0].global;
-        for &module in &order {
+        let global = if root_cabled { [keys.global] } else { groups[0].global };
+        for &module in order.iter().filter(|&&module| after[module] == (pass == 1)) {
             let here = &placed[module];
             let group = &views[here.group];
             let advancing: &[usize] = if here.per_voice { group.sounding } else { &[0] };
@@ -1051,6 +1246,7 @@ pub fn render_one_sample_at_a_time(
                     }
                 }
             }
+        }
         }
         for (channel, rendered) in rendered.iter_mut().enumerate() {
             rendered.push(inputs[output][channel][0]);
@@ -1255,6 +1451,77 @@ struct Lanes {
     fades: Vec<Option<u32>>,
     number: u32,
     pressed: usize,
+    /// The note global modules hear where the patch's own group plays its cables' notes: the
+    /// key pressed last, its gate open while any is held.
+    global: Note,
+}
+
+/// The release hold and the pedal of a group that plays its cables' notes, as it goes, as the
+/// engine has them: a release held back is heard where a chunk begins once it is due; a note
+/// begun again on a channel whose release is held back or kept has the release first.
+struct Gatekeeper {
+    hold: usize,
+    held_back: [Option<usize>; 256],
+    down: bool,
+    kept: [bool; 256],
+}
+
+impl Gatekeeper {
+    fn release(&mut self, key: u8, time: usize, heard: &mut Vec<Played>) {
+        if self.hold > 0 {
+            self.held_back[usize::from(key)] = Some(time + self.hold);
+        } else {
+            self.let_go(key, heard);
+        }
+    }
+
+    fn let_go(&mut self, key: u8, heard: &mut Vec<Played>) {
+        if self.down {
+            self.kept[usize::from(key)] = true;
+        } else {
+            heard.push(Played::Released { key });
+        }
+    }
+
+    fn press(&mut self, key: u8, velocity: f32, heard: &mut Vec<Played>) {
+        if self.held_back[usize::from(key)].take().is_some() {
+            self.let_go(key, heard);
+        }
+        if std::mem::take(&mut self.kept[usize::from(key)]) {
+            heard.push(Played::Released { key });
+        }
+        heard.push(Played::Pressed { key, velocity });
+    }
+
+    fn due(&mut self, time: usize, heard: &mut Vec<Played>) {
+        for key in 0..=u8::MAX {
+            if self.held_back[usize::from(key)].is_some_and(|due| due <= time) {
+                self.held_back[usize::from(key)] = None;
+                self.let_go(key, heard);
+            }
+        }
+    }
+
+    fn pedal(&mut self, down: bool, heard: &mut Vec<Played>) {
+        if down == self.down {
+            return;
+        }
+        self.down = down;
+        heard.push(Played::Pedal { down });
+        if !down {
+            for key in 0..=u8::MAX {
+                if std::mem::take(&mut self.kept[usize::from(key)]) {
+                    heard.push(Played::Released { key });
+                }
+            }
+        }
+    }
+}
+
+/// The key nearest a pitch in semitones from the A at 440 Hz, within the keyboard.
+fn key_of_pitch(pitch: f64) -> u8 {
+    let key = libm::round(pitch) + 69.0;
+    if key.is_nan() { 69 } else { key.clamp(0.0, 127.0) as u8 }
 }
 
 /// What a body hears of its group's voices or the keys' channels at a sample.
@@ -1270,6 +1537,14 @@ struct View_<'a> {
 /// and its voices.
 struct Played_ {
     played: Vec<Event>,
+    /// Whether it plays the notes its cables bring; its release hold and pedal, as it goes, if
+    /// so; and each channel's pitch, number, and pressure as last heard, and its gate.
+    cabled: bool,
+    gate: Gatekeeper,
+    pitch_of: [f64; 256],
+    number_of: [u32; 256],
+    pressure_of: [f32; 256],
+    heard_gate: [f32; 128],
     polyphony: Polyphony,
     running: usize,
     limit: usize,

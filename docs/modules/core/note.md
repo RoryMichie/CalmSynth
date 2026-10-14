@@ -6,9 +6,11 @@ The note being played, given out as signals: velocity, gate, key, pitch, the sus
 
 Every module is told its note without connections: an oscillator takes its frequency, an envelope its gate. The note module is for sending the note where a connection can take it, such as velocity to a filter's cutoff or pitch to an effect's time.
 
-## 2. Outputs and settings
+## 2. Inputs, outputs, and settings
 
-No inputs. Every output is mono and declared as sound, with the range a modulation made from it takes:
+Four inputs, in the category "notes in", each resting at 0, what is connected adding (docs/engine/voices.md, section 2.2): pitch in, in semitones from the A at 440 Hz; gate in; velocity in; pressure in. With the gate in connected from something copied for MIDI notes' channels, the note's group plays the notes they bring in place of the keys; with it not, the inputs are not heard.
+
+Every output is mono and declared as sound, with the range a modulation made from it takes:
 
 * velocity: 0 to 1.
 * gate: 1 while the key is held, 0 after. While the sustain pedal is down the release is held back, so the gate stays open.
