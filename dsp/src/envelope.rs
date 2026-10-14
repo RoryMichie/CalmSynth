@@ -312,6 +312,24 @@ impl Envelope {
         self.decayed = 0;
     }
 
+    /// Whether every sample from the next on would be the level it is now, as long as nothing
+    /// else changes: gated, in its decay, a timed run over or none under way, at a level the
+    /// decay's next step leaves exactly where it is, its sustain.
+    pub fn holding(&self, shape: &Shape) -> bool {
+        self.stage == Stage::Decay
+            && shape.mode == Mode::Gated
+            && self.decayed >= 1
+            && self.run.is_none_or(|run| run.left == 0)
+            && (shape.sustain + (self.level - shape.sustain) * shape.decay).to_bits() == self.level.to_bits()
+    }
+
+    /// Moves on by so many samples of holding ([`Envelope::holding`]), the same as so many calls
+    /// of [`Envelope::next`] would.
+    pub fn hold(&mut self, samples: u32) {
+        self.decayed = self.decayed.saturating_add(samples);
+        self.ended = false;
+    }
+
     /// The level at the next sample.
     pub fn next(&mut self, shape: &Shape) -> f32 {
         self.ended = false;

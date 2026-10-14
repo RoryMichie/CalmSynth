@@ -1328,10 +1328,10 @@ impl Voice for EnvelopeVoice {
         .map(|port| inputs.mono(port));
         // Stages that stand still through the span are looked at once, at its first sample.
         let still = stages.iter().all(|stage| crate::module::steady(stage).is_some());
+        let gate_still = crate::module::steady(heard).is_some();
         let [level, end] = outputs.mono_pair(Envelope::LEVEL, Envelope::END);
-        for (at, ((sample, ended), &input)) in
-            level.iter_mut().zip(end.iter_mut()).zip(heard).enumerate()
-        {
+        for at in 0..level.len() {
+            let input = heard[at];
             let now = stages.map(|stage| stage[if still { 0 } else { at }]);
             if (!still || at == 0) && now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
                 self.made_from = now;
@@ -1357,8 +1357,18 @@ impl Voice for EnvelopeVoice {
             // A note that begins the envelope again does so where the gate is open: at once, or
             // when it opens.
             self.again &= !gate;
-            *sample = self.envelope.next(&self.shape);
-            *ended = if self.envelope.ended() { 1.0 } else { 0.0 };
+            level[at] = self.envelope.next(&self.shape);
+            end[at] = if self.envelope.ended() { 1.0 } else { 0.0 };
+            // Holding its sustain, with nothing it hears moving for the rest of the span, every
+            // sample after is this one: the same as working each out.
+            if still && gate_still && !self.again && self.envelope.holding(&self.shape) {
+                let rest = at + 1..level.len();
+                let held = level[at];
+                self.envelope.hold(rest.len() as u32);
+                level[rest.clone()].fill(held);
+                end[rest].fill(0.0);
+                break;
+            }
         }
     }
 

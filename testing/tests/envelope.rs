@@ -283,3 +283,38 @@ fn a_release_timed_from_full_plays_what_a_release_fed_its_own_level_plays() {
     };
     calmsynth_testing::assert_same_bits(&made(true), &made(false));
 }
+
+/// Holding its sustain, where the decay's next step leaves its level as it is, nothing it hears
+/// moving, an envelope fills the rest of a span with the sample it has
+/// (docs/modules/modulators/envelope.md): the same bits in any blocks and
+/// as the reference, through a sustain turned while it holds, the time it takes to arrive and
+/// settle, and the release.
+#[test]
+fn an_envelope_holding_its_sustain_sounds_as_one_working_every_sample() {
+    let (patch, envelope) = alone();
+    let played = [
+        pressed(0, 60, 1.0),
+        Event {
+            at: 20_000,
+            played: Played::Rest {
+                input: envelope.port(Envelope::SUSTAIN),
+                value: 0.25,
+            },
+        },
+        Event {
+            at: 40_000,
+            played: Played::Released { key: 60 },
+        },
+    ];
+    let samples = 48_000;
+    let whole = heard(&patch, &played, samples);
+    // It has stopped moving, where the decay's next step leaves it, at its sustain and at the new.
+    assert_eq!(whole[19_000], whole[19_999]);
+    assert!((whole[19_999] - 0.5).abs() < 1e-5);
+    assert_eq!(whole[39_000], whole[39_999]);
+    assert!((whole[39_999] - 0.25).abs() < 1e-5);
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 9000, 7, 19_000, 1000, 18_896], &played).left;
+    calmsynth_testing::assert_same_bits(&cut, &whole);
+    let [left, _] = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, samples, &played);
+    calmsynth_testing::assert_same_bits(&left, &whole);
+}

@@ -108,6 +108,8 @@ Where the whole flow's time goes, 16 notes held, each kind's share with the taki
 
 * **Cycles run by the general step a sample at a time,** some 80 nanoseconds a module a sample whatever the module: a gain on SynthEdit's filters cost 86 nanoseconds a sample for one multiply. Cycles of modules that tick now run as programs (docs/engine/planning.md, section 6.1): a cycle of twenty gains in every voice 37 to 24, and with voices eight side by side and each input made in its place, to about 10, some 6.5 nanoseconds a gain a voice a sample; the same for all voices hearing the voices' sum 7.2 to 2.9; the pad 85 to 67, the whole flow 84 to 67, SimpleARP 46 to 36.5 before the voices side by side; the piano and the stress patches, whose cycles are of modules that do not tick, as they were.
 
+* **The envelope worked out every sample while it held its sustain.** It now fills the span once it holds (docs/modules/modulators/envelope.md, section 3.7): the pad 67 to 64, the whole flow 67 to 63.
+
 What was left, on the pad at 91 before these: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 
 ## 10. Tried, measured, and taken out
