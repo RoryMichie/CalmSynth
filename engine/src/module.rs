@@ -1312,6 +1312,9 @@ pub fn steady(samples: &[f32]) -> Option<f32> {
         .then_some(first)
 }
 
+/// How many voices a cycle's program runs side by side ([`Module::tick_lanes`]).
+pub const LANES: usize = 8;
+
 /// The output ports of a module for one span, laid out as its inputs are.
 pub struct Outputs<'a> {
     buffers: &'a mut [Buffer],
@@ -1521,15 +1524,16 @@ pub trait Module: Send {
     /// * Nothing is allocated, freed, locked, or waited for.
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, outputs: Outputs<'_>);
 
-    /// Advances one voice by one sample, for a module whose spec says it ticks
-    /// ([`ModuleSpec::ticks`]): `inputs` holds what each input hears, a value for each channel
-    /// of each port in the module's order, and `outputs` is to be given likewise. The same bits
-    /// as [`Module::process`] over a span of that one sample. Only a loop's program calls it
-    /// (docs/engine/planning.md, section 6.1), and the planner makes one only of modules that
+    /// Advances the voices `voices` by one sample, side by side, for a module whose spec says it
+    /// ticks ([`ModuleSpec::ticks`]): `voices` are the lanes, at most [`LANES`], `notes` every
+    /// voice's by its number, `inputs` what each input hears, a value for each lane of each
+    /// channel of each port in the module's order, and `outputs` to be given likewise. The same
+    /// bits as [`Module::process`] over a span of that one sample. Only a cycle's program calls
+    /// it (docs/engine/planning.md, section 6.1), and the planner makes one only of modules that
     /// tick.
-    fn tick(&mut self, voice: usize, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        let _ = (voice, note, inputs);
-        outputs.fill(0.0);
+    fn tick_lanes(&mut self, voices: &[usize], notes: &[Note], inputs: &[[f32; LANES]], outputs: &mut [[f32; LANES]]) {
+        let _ = (voices, notes, inputs);
+        outputs.iter_mut().for_each(|output| output.fill(0.0));
     }
 
     /// A key has been pressed, and this voice is to play it. For a global module the voice is
@@ -1622,10 +1626,9 @@ pub trait Voice: Send {
     /// As [`Module::process`], for the one voice.
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, outputs: VoiceOutputs<'_>);
 
-    /// As [`Module::tick`], for the one voice.
-    fn tick(&mut self, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        let _ = (note, inputs);
-        outputs.fill(0.0);
+    /// As [`Module::tick_lanes`], for the one voice, in lane `lane` of the inputs and outputs.
+    fn tick(&mut self, note: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
+        let _ = (note, inputs, lane, outputs);
     }
 
     /// As [`Module::note_on`].
@@ -1696,8 +1699,10 @@ impl<V: Voice> Module for Each<V> {
         }
     }
 
-    fn tick(&mut self, voice: usize, note: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        self.voices[voice].tick(note, inputs, outputs);
+    fn tick_lanes(&mut self, voices: &[usize], notes: &[Note], inputs: &[[f32; LANES]], outputs: &mut [[f32; LANES]]) {
+        for (lane, &voice) in voices.iter().enumerate() {
+            self.voices[voice].tick(&notes[voice], inputs, lane, outputs);
+        }
     }
 
     fn note_on(&mut self, voice: usize, first: bool) {

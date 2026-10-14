@@ -12,7 +12,7 @@ use calmsynth_dsp::sweep_flanger::{FlangerSettings, SweepFlanger};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -167,11 +167,11 @@ impl Voice for DelayVoice {
     }
 
     /// Sound left and right, time left and right.
-    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        for (channel, out) in outputs.iter_mut().enumerate() {
+    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
+        for (channel, out) in outputs.iter_mut().enumerate().take(2) {
             let line = &mut self.lines[channel];
-            line.push(inputs[channel]);
-            *out = line.read(inputs[2 + channel] * self.rate);
+            line.push(inputs[channel][lane]);
+            out[lane] = line.read(inputs[2 + channel][lane] * self.rate);
         }
     }
 

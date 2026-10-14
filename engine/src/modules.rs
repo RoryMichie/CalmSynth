@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Inputs, Module, ModuleSpec, Note, Numbering,
+    Combines, Each, EngineConfig, Gate, Input, Inputs, LANES, Module, ModuleSpec, Note, Numbering,
     Output as OutputPort, Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -521,10 +521,10 @@ impl Voice for ModulationVoice {
     }
 
     /// Signal left and right, minimum, maximum.
-    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        let (minimum, maximum) = (inputs[2], inputs[3]);
-        outputs[0] = Modulation::gives(self.lowest, self.scale, inputs[0], minimum, maximum);
-        outputs[1] = Modulation::gives(self.lowest, self.scale, inputs[1], minimum, maximum);
+    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
+        let (minimum, maximum) = (inputs[2][lane], inputs[3][lane]);
+        outputs[0][lane] = Modulation::gives(self.lowest, self.scale, inputs[0][lane], minimum, maximum);
+        outputs[1][lane] = Modulation::gives(self.lowest, self.scale, inputs[1][lane], minimum, maximum);
     }
 }
 
@@ -631,9 +631,10 @@ impl Voice for GainVoice {
     }
 
     /// Sound left and right, amplitude, dB as the gain they are.
-    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        outputs[0] = inputs[0] * inputs[2] * inputs[3];
-        outputs[1] = inputs[1] * inputs[2] * inputs[3];
+    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
+        let (amplitude, trim) = (inputs[2][lane], inputs[3][lane]);
+        outputs[0][lane] = inputs[0][lane] * amplitude * trim;
+        outputs[1][lane] = inputs[1][lane] * amplitude * trim;
     }
 }
 
@@ -716,10 +717,10 @@ impl Voice for DryWetVoice {
     }
 
     /// Dry left and right, wet left and right, dry level, wet level.
-    fn tick(&mut self, _: &Note, inputs: &[f32], outputs: &mut [f32]) {
-        let (dry_level, wet_level) = (inputs[4], inputs[5]);
-        outputs[0] = inputs[0] * dry_level + inputs[2] * wet_level;
-        outputs[1] = inputs[1] * dry_level + inputs[3] * wet_level;
+    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
+        let (dry_level, wet_level) = (inputs[4][lane], inputs[5][lane]);
+        outputs[0][lane] = inputs[0][lane] * dry_level + inputs[2][lane] * wet_level;
+        outputs[1][lane] = inputs[1][lane] * dry_level + inputs[3][lane] * wet_level;
     }
 }
 
@@ -2153,7 +2154,7 @@ impl Voice for OutputVoice {
 #[cfg(test)]
 mod ticks {
     use super::*;
-    use crate::module::{Buffer, Inputs, Layout, MACROS, Numbering, Outputs, Voices};
+    use crate::module::{Buffer, Inputs, LANES, Layout, MACROS, Numbering, Outputs, Voices};
 
     /// Each kind that ticks gives, a sample at a time by its tick, the same bits as by its process
     /// over spans of one sample, over inputs that wander and leap, with its state carried on.
@@ -2189,10 +2190,11 @@ mod ticks {
                 Inputs::new(&in_buffers, Layout::new(&in_firsts, 1), at, at + 1),
                 Outputs::new(&mut out_buffers, Layout::new(&out_firsts, 1), at, at + 1),
             );
-            let mut out = vec![0.0f32; out_count];
-            ticked.tick(0, &notes[0], &values, &mut out);
+            let lanes: Vec<[f32; LANES]> = values.iter().map(|&value| [value; LANES]).collect();
+            let mut out = vec![[0.0f32; LANES]; out_count];
+            ticked.tick_lanes(&[0], &notes, &lanes, &mut out);
             for (channel, value) in out.iter().enumerate() {
-                assert_eq!(value.to_bits(), out_buffers[channel][at].to_bits(), "{} sample {sample} output {channel}", spec.name());
+                assert_eq!(value[0].to_bits(), out_buffers[channel][at].to_bits(), "{} sample {sample} output {channel}", spec.name());
             }
         }
     }

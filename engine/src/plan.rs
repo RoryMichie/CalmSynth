@@ -62,7 +62,7 @@ use calmsynth_dsp::delay::DelayRing;
 use crate::document::{ConnectionId, Copies, Document, End, ModuleId, Side};
 use crate::modules::Modulation;
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, Layout, MACROS, MIDI_CONTROLS, MOST_LANES, Map,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, LANES, Layout, MACROS, MIDI_CONTROLS, MOST_LANES, Map,
     Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings, fade_gain};
@@ -211,30 +211,30 @@ struct Group {
 /// One step of a cycle's program (docs/engine/planning.md, section 6.1): a value made for one
 /// channel of a member's input, the member advanced a sample, or a delayed connection from it
 /// written. Every place is found when the plan is made, for a voice's own as the place plus the
-/// voice, so that nothing is looked up or asked while it runs.
+/// voice, and a step making an input says which of the member's it makes, `into`, so that
+/// nothing is looked up or asked while it runs.
 #[derive(Clone, Copy)]
 enum Tick {
     /// The channel was taken over the span, from outside the cycle, or is constant: its buffer
     /// at the sample.
-    Taken { buffer: usize },
+    Taken { buffer: usize, into: u8 },
     /// The rest of a channel taken here, at the sample.
-    Rest { port: usize },
+    Rest { port: usize, into: u8 },
     /// What a connection brings straight from an output on the same side: one buffer, or two
     /// halved together.
-    Straight { combines: Combines, one: usize, other: Option<usize> },
+    Straight { combines: Combines, one: usize, other: Option<usize>, into: u8 },
     /// What a connection brings through a ring.
-    Ring { combines: Combines, ring: usize },
+    Ring { combines: Combines, ring: usize, into: u8 },
     /// What a connection brings from the voices added together, made ready over the span in
     /// this prepared buffer of the audio thread's before the program runs (`ready_sums`).
-    Ready { combines: Combines, buffer: usize },
+    Ready { combines: Combines, buffer: usize, into: u8 },
     /// The input's map, once what adds has been added.
-    Map { port: usize },
+    Map { port: usize, into: u8 },
     /// The input brought to the host's tempo.
-    Pace { port: usize },
-    /// The value made is the member's next input.
-    Push,
-    /// The member advanced by a sample, its outputs' buffers `places` of the plan's `places`.
-    Advance { slot: usize, places: (u32, u32) },
+    Pace { port: usize, into: u8 },
+    /// The member advanced by a sample, hearing its first `inputs`, its outputs' buffers
+    /// `places` of the plan's `places`.
+    Advance { slot: usize, inputs: u8, places: (u32, u32) },
     /// A delayed connection from it written: from one buffer or two halved, into a ring.
     Feed { one: usize, other: Option<usize>, ring: usize },
 }
@@ -2531,9 +2531,9 @@ fn take_global_input(
     value
 }
 
-/// Runs a cycle's program over the samples `from..to` for the voices `voices`, a voice at a time,
-/// as docs/engine/planning.md, section 6.1, has it: the same arithmetic in the same order as the
-/// cycle's general step a sample at a time, without it.
+/// Runs a cycle's program over the samples `from..to` for the voices `voices`, up to [`LANES`]
+/// side by side, as docs/engine/planning.md, section 6.1, has it: the same arithmetic in the
+/// same order as the cycle's general step a sample at a time, without it.
 #[allow(clippy::too_many_arguments)]
 fn run_ticks(
     plan: &Plan,
@@ -2549,59 +2549,78 @@ fn run_ticks(
     pace: f32,
     ready: &[Buffer],
 ) {
-    let combine = |combines: Combines, heard: f32, brought: f32| match combines {
-        Combines::Adds => heard + brought,
-        Combines::Multiplies => heard * brought,
+    let combine = |combines: Combines, heard: &mut f32, brought: f32| match combines {
+        Combines::Adds => *heard += brought,
+        Combines::Multiplies => *heard *= brought,
     };
-    let (mut taken, mut made) = ([0.0f32; TICK_INPUTS], [0.0f32; TICK_OUTPUTS]);
-    for &voice in voices {
-        let note = &notes[voice];
+    let (mut taken, mut made) = ([[0.0f32; LANES]; TICK_INPUTS], [[0.0f32; LANES]; TICK_OUTPUTS]);
+    for lanes in voices.chunks(LANES) {
         for sample in from..to {
-            let (mut value, mut count) = (0.0f32, 0);
             for &tick in program {
                 match tick {
-                    Tick::Taken { buffer } => value = inputs[buffer + voice][sample],
-                    Tick::Rest { port } => {
-                        let rest = &rests[port];
-                        value = if rest.moving() { rest.ahead(sample) } else { rest.target() };
-                    }
-                    Tick::Straight { combines, one, other } => {
-                        let brought = match other {
-                            None => outputs[one + voice][sample],
-                            Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
-                        };
-                        value = combine(combines, value, brought);
-                    }
-                    Tick::Ring { combines, ring } => {
-                        let mut brought = [0.0];
-                        ring_of(rings, ring + voice).read(&mut brought);
-                        value = combine(combines, value, brought[0]);
-                    }
-                    Tick::Ready { combines, buffer } => value = combine(combines, value, ready[buffer][sample]),
-                    Tick::Map { port } => {
-                        let mut one = [value];
-                        plan.ports[port].map.apply(&mut one, note);
-                        value = one[0];
-                    }
-                    Tick::Pace { port } => value *= plan.ports[port].pace.factor(pace),
-                    Tick::Push => {
-                        taken[count] = value;
-                        count += 1;
-                    }
-                    Tick::Advance { slot, places } => {
-                        let places = &plan.places[places.0 as usize..places.1 as usize];
-                        installed(&mut modules[slot]).tick(voice, note, &taken[..count], &mut made[..places.len()]);
-                        for (&place, &made) in places.iter().zip(&made) {
-                            outputs[place + voice][sample] = made;
+                    Tick::Taken { buffer, into } => {
+                        let heard = &mut taken[usize::from(into)];
+                        for (lane, &voice) in lanes.iter().enumerate() {
+                            heard[lane] = inputs[buffer + voice][sample];
                         }
-                        count = 0;
+                    }
+                    Tick::Rest { port, into } => {
+                        let rest = &rests[port];
+                        taken[usize::from(into)] = [if rest.moving() { rest.ahead(sample) } else { rest.target() }; LANES];
+                    }
+                    Tick::Straight { combines, one, other, into } => {
+                        let heard = &mut taken[usize::from(into)];
+                        for (lane, &voice) in lanes.iter().enumerate() {
+                            let brought = match other {
+                                None => outputs[one + voice][sample],
+                                Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
+                            };
+                            combine(combines, &mut heard[lane], brought);
+                        }
+                    }
+                    Tick::Ring { combines, ring, into } => {
+                        let heard = &mut taken[usize::from(into)];
+                        for (lane, &voice) in lanes.iter().enumerate() {
+                            let mut brought = [0.0];
+                            ring_of(rings, ring + voice).read(&mut brought);
+                            combine(combines, &mut heard[lane], brought[0]);
+                        }
+                    }
+                    Tick::Ready { combines, buffer, into } => {
+                        let brought = ready[buffer][sample];
+                        for heard in &mut taken[usize::from(into)][..lanes.len()] {
+                            combine(combines, heard, brought);
+                        }
+                    }
+                    Tick::Map { port, into } => {
+                        let heard = &mut taken[usize::from(into)];
+                        for (lane, &voice) in lanes.iter().enumerate() {
+                            plan.ports[port].map.apply(&mut heard[lane..=lane], &notes[voice]);
+                        }
+                    }
+                    Tick::Pace { port, into } => {
+                        let factor = plan.ports[port].pace.factor(pace);
+                        for heard in &mut taken[usize::from(into)] {
+                            *heard *= factor;
+                        }
+                    }
+                    Tick::Advance { slot, inputs, places } => {
+                        let places = &plan.places[places.0 as usize..places.1 as usize];
+                        installed(&mut modules[slot]).tick_lanes(lanes, notes, &taken[..usize::from(inputs)], &mut made[..places.len()]);
+                        for (&place, made) in places.iter().zip(&made) {
+                            for (lane, &voice) in lanes.iter().enumerate() {
+                                outputs[place + voice][sample] = made[lane];
+                            }
+                        }
                     }
                     Tick::Feed { one, other, ring } => {
-                        let brought = match other {
-                            None => outputs[one + voice][sample],
-                            Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
-                        };
-                        ring_of(rings, ring + voice).write(&[brought]);
+                        for &voice in lanes {
+                            let brought = match other {
+                                None => outputs[one + voice][sample],
+                                Some(other) => (outputs[one + voice][sample] + outputs[other + voice][sample]) * 0.5,
+                            };
+                            ring_of(rings, ring + voice).write(&[brought]);
+                        }
                     }
                 }
             }
@@ -2684,23 +2703,26 @@ fn program_member(
         return false;
     }
     let voices = place.voices;
-    let mut channels = 0;
+    let channels: usize = ports[place.ports.clone()].iter().map(|port| port.channels).sum();
+    if channels > TICK_INPUTS {
+        return false;
+    }
+    let mut into = 0u8;
     for index in place.ports.clone() {
         let port = &ports[index];
-        channels += port.channels;
         for channel in 0..port.channels {
             let buffer = port.first + channel * voices;
             if !port.inside {
-                ticks.push(Tick::Taken { buffer });
-                ticks.push(Tick::Push);
+                ticks.push(Tick::Taken { buffer, into });
+                into += 1;
                 continue;
             }
-            ticks.push(Tick::Rest { port: index });
+            ticks.push(Tick::Rest { port: index, into });
             let mut mapped = false;
             for (at, source) in sources[port.sources.clone()].iter().enumerate() {
                 if !mapped && port.sources.start + at == port.multiplying {
                     if port.map != Map::Nothing {
-                        ticks.push(Tick::Map { port: index });
+                        ticks.push(Tick::Map { port: index, into });
                     }
                     mapped = true;
                 }
@@ -2710,23 +2732,23 @@ fn program_member(
                 let combines = source.combines;
                 ticks.push(match (source.ring, source.across, place.per_voice) {
                     (_, _, true) if source.by_note.is_some() || source.block.is_some() => return false,
-                    (Some(ring), Across::Level, true) => Tick::Ring { combines, ring: ring + channel * voices },
-                    (Some(ring), _, false) => Tick::Ring { combines, ring: ring + channel },
+                    (Some(ring), Across::Level, true) => Tick::Ring { combines, ring: ring + channel * voices, into },
+                    (Some(ring), _, false) => Tick::Ring { combines, ring: ring + channel, into },
                     (None, Across::Level, _) => {
                         let (one, other) = source.tap.bringing((channel, port.channels), 0);
-                        Tick::Straight { combines, one, other }
+                        Tick::Straight { combines, one, other, into }
                     }
-                    (None, _, false) => Tick::Ready { combines, buffer: 2 * (port.sources.start + at) + channel },
+                    (None, _, false) => Tick::Ready { combines, buffer: 2 * (port.sources.start + at) + channel, into },
                     _ => return false,
                 });
             }
             if !mapped && port.map != Map::Nothing {
-                ticks.push(Tick::Map { port: index });
+                ticks.push(Tick::Map { port: index, into });
             }
             if port.pace != Pace::Free {
-                ticks.push(Tick::Pace { port: index });
+                ticks.push(Tick::Pace { port: index, into });
             }
-            ticks.push(Tick::Push);
+            into += 1;
         }
     }
     let outputs_firsts = &firsts[place.output_firsts.clone()];
@@ -2737,11 +2759,12 @@ fn program_member(
             places.push(place.outputs.start + first + channel * voices);
         }
     }
-    if channels > TICK_INPUTS || places.len() - start > TICK_OUTPUTS {
+    if places.len() - start > TICK_OUTPUTS {
         return false;
     }
     ticks.push(Tick::Advance {
         slot,
+        inputs: into,
         places: (start as u32, places.len() as u32),
     });
     for feed in &feeds[place.feeds.clone()] {
