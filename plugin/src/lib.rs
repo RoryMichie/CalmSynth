@@ -84,18 +84,18 @@ const READINGS_WAITING: usize = 1024;
 /// How many modules found unsound wait for the link to build them anew.
 const UNSOUND_WAITING: usize = 64;
 
-/// The most tasks the voices are split among, where the host has a thread pool: on Rory's
-/// i7-12700F, eight did best and twelve worse (docs/engine/performance.md, section 5), as its four efficient
-/// cores are slower than the rest and a phase waits for its slowest shard. Half the logical
-/// processors, which is about the cores, and never more than eight.
-/// CALMSYNTH_THREADS, where it is set to a whole number, is the most instead, 1 running every
-/// voice on the audio thread: for finding out whether the thread pool is behind a problem.
+/// How many tasks the voices are split among, where the host has a thread pool: one, every voice
+/// on the audio thread, unless CALMSYNTH_THREADS is set to a whole number, at most 64. Split,
+/// every side-by-side phase of every chunk waits for the host's slowest thread, and a thread the
+/// system puts aside for a while holds up the block: on the RMPx flow, eight tasks halved the
+/// median and put one block in a hundred at twenty times its time (docs/engine/performance.md,
+/// section 5).
 fn tasks_wanted() -> usize {
-    let logical = std::thread::available_parallelism().map_or(1, |count| count.get());
-    let chosen = std::env::var("CALMSYNTH_THREADS")
+    std::env::var("CALMSYNTH_THREADS")
         .ok()
-        .and_then(|threads| threads.trim().parse::<usize>().ok());
-    chosen.unwrap_or(logical / 2).clamp(1, 64).min(if chosen.is_some() { 64 } else { 8 })
+        .and_then(|threads| threads.trim().parse::<usize>().ok())
+        .unwrap_or(1)
+        .clamp(1, 64)
 }
 
 /// The ID of the parameter for macro `index`, from 0: NIH-plug's hash of "macro1" onwards, the

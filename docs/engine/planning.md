@@ -108,7 +108,7 @@ The same bits as taking every port every sample. For the piano's hammer and stri
 
 ## 7. Voices side by side
 
-A planner made with `Planner::with_tasks(config, n)` splits the voices among n shards, never more than the patch runs voices: voice v is shard (v mod n)'s voice (v div n). The plugin asks for half the logical processors, at most eight, where the host offers a thread pool (`CALMSYNTH_THREADS` overrides it; 1 runs every voice on the audio thread).
+A planner made with `Planner::with_tasks(config, n)` splits the voices among n shards, never more than the patch runs voices: voice v is shard (v mod n)'s voice (v div n). The plugin runs every voice on the audio thread unless `CALMSYNTH_THREADS` asks for more tasks and the host offers a thread pool (docs/plugin/clap.md).
 
 * Each shard has every per-voice module, built for as many voices as the fullest shard has, with their buffers and the rings that are for every voice. Global modules, and the other rings and buffers, are the audio thread's.
 * A group whose members are all per voice and none of which hears another across voices within the group can run within the shards. The run order is cut into phases: runs of such groups, run by every shard side by side through the `Parallel` the engine is given (`Engine::process_with`; `Serial`, one shard after another, for `Engine::process`), and runs of other groups, run on the audio thread, a per-voice module there being run shard by shard. A phase is cut where a member hears across voices from a module earlier in the same run, which has to be finished first.
