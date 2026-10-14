@@ -221,6 +221,10 @@ enum Across {
     /// From a modulation for one group's voices to another's: the newest sounding voice's, heard
     /// by every voice.
     NewestAndSpread,
+    /// From what is copied for a source's notes to a group's voices (docs/engine/voices.md,
+    /// section 2.3): each voice hears the channel its note came by while that channel still
+    /// carries its note, and after, what it last heard.
+    ByNote,
 }
 
 impl Across {
@@ -262,6 +266,31 @@ struct Source {
     combines: Combines,
     /// Which channels of the input hear it.
     side: Side,
+    /// By note: what each voice hears, and what it last heard.
+    by_note: Option<ByNote>,
+}
+
+/// A connection by note (`Across::ByNote`): the group whose voices hear it, how many it runs,
+/// and for each channel of the input and each of those voices in turn, the first of the
+/// buffers it is made ready in, among the prepared after one per source and channel, and the
+/// first of the values each voice last heard. A delayed one's rings are likewise a channel's
+/// voices in turn. `early` where it runs from before a group that plays its cables' notes into
+/// after it (docs/engine/planning.md, section 4.1): what is on its way to a voice is then put in
+/// its ring as the voice takes it up, a voice begun within the span having had none of the span
+/// before it.
+#[derive(Clone, Copy)]
+struct ByNote {
+    group: usize,
+    running: usize,
+    prepared: usize,
+    held: usize,
+    early: bool,
+}
+
+impl ByNote {
+    fn at(self, channel: usize, voice: usize) -> usize {
+        channel * self.running + voice
+    }
 }
 
 /// A connection with a delay on it, seen from the module it starts from.
@@ -273,6 +302,7 @@ struct Feed {
     side: Side,
     ring: usize,
     across: Across,
+    by_note: Option<ByNote>,
 }
 
 /// A level that may silence sound for a whole chunk (docs/engine/planning.md, section 9): an
@@ -348,6 +378,8 @@ pub struct Plan {
     feeds: Vec<Feed>,
     firsts: Vec<usize>,
     voiced_rings: Vec<VoicedRings>,
+    /// Every connection by note, with its rings where it has a delay, and how many channels.
+    by_notes: Vec<(ByNote, Option<usize>, usize)>,
     /// The slots of the modules that report, asked after every span.
     reporters: Vec<usize>,
     /// The slots told where every chunk begins.
@@ -406,6 +438,12 @@ impl Plan {
     /// The groups of voices, the patch's own first.
     pub fn voice_groups(&self) -> &[VoiceGroup] {
         &self.voice_groups
+    }
+
+    /// How many connections are by note, for tests.
+    #[doc(hidden)]
+    pub fn by_note_connections(&self) -> usize {
+        self.by_notes.len()
     }
 
     /// How many groups play the notes their cables bring, for tests.
@@ -513,6 +551,8 @@ struct Main {
     /// For each source that arrives at a per-voice module from beyond its voice, and each
     /// channel of the input, what it brings.
     prepared: Vec<Buffer>,
+    /// For each connection by note, each channel, and each voice, what it last heard.
+    held: Vec<f32>,
     /// For each slot, whether a global module there gave out a sample that is not finite this
     /// span (section [`Handover::unsound`]).
     unsound: Vec<bool>,
@@ -605,6 +645,9 @@ pub(crate) struct GroupPlaying<'a> {
     /// fading; and how long a fade is.
     pub(crate) fades: &'a [Option<u32>],
     pub(crate) fade_length: u32,
+    /// For every voice, whether its note still holds the channel it came by, at the source of
+    /// its notes (docs/engine/voices.md, section 2.3).
+    pub(crate) owns: &'a [bool],
 }
 
 /// What the editing side gives the audio side after an edit.
@@ -780,6 +823,15 @@ impl Handover {
             for channel in 0..rings.channels {
                 let ring = rings.first + channel * rings.voices + own;
                 ring_of(&mut shard.rings, ring).restart();
+            }
+        }
+        // What a voice heard by note, and what was on its way to it, was its note before's.
+        for &(by_note, ring, channels) in self.plan.by_notes.iter().filter(|(by_note, ..)| by_note.group == group) {
+            for channel in 0..channels {
+                self.main.held[by_note.held + by_note.at(channel, voice)] = 0.0;
+                if let Some(ring) = ring {
+                    ring_of(&mut self.main.rings, ring + by_note.at(channel, voice)).restart();
+                }
             }
         }
     }
@@ -1217,6 +1269,7 @@ fn prepare(
         outputs,
         one,
         prepared,
+        held,
         ..
     } = main;
     let one = &mut one[from..to];
@@ -1227,6 +1280,30 @@ fn prepare(
         }
         for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
             if source.across == Across::Level {
+                continue;
+            }
+            if let Some(by_note) = source.by_note {
+                let voices = &playing.groups[by_note.group];
+                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                    for &voice in voices.sounding {
+                        let at = by_note.at(channel, voice);
+                        let ready = &mut prepared[by_note.prepared + at][from..to];
+                        match source.ring {
+                            Some(ring) if by_note.early => {
+                                let last = &mut held[by_note.held + at];
+                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                                let ring = ring_of(rings, ring + at);
+                                ring.write(ready);
+                                ring.read(ready);
+                            }
+                            Some(ring) => ring_of(rings, ring + at).read(ready),
+                            None => {
+                                let last = &mut held[by_note.held + at];
+                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             let at = port.sources.start + index;
@@ -1246,6 +1323,30 @@ fn prepare(
     }
 }
 
+/// What one voice of a group hears by note over `from..to`, into `ready`: the channel its note
+/// came by, where its note still holds it, `last` then becoming the last of it; or `last`
+/// throughout.
+#[allow(clippy::too_many_arguments)]
+fn by_note_voice(
+    tap: Tap,
+    ready: &mut [f32],
+    last: &mut f32,
+    shards: &[Shard],
+    shard_count: usize,
+    voices: &GroupPlaying<'_>,
+    voice: usize,
+    channels: (usize, usize),
+    from: usize,
+) {
+    if voices.owns[voice] {
+        let lane = usize::from(voices.notes[voice].lane);
+        tap.voice(ready, &shards[lane % shard_count].outputs, channels, lane / shard_count, from);
+        *last = ready[ready.len() - 1];
+    } else {
+        ready.fill(*last);
+    }
+}
+
 /// Writes into their rings what a per-voice module gives beyond its voices over `from..to`: the
 /// voices added together.
 fn finish(
@@ -1258,11 +1359,26 @@ fn finish(
     playing: &Playing<'_>,
 ) {
     let Main {
-        rings, brought, one, ..
+        rings, brought, one, held, ..
     } = main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
     for feed in &plan.feeds[plan.slots[slot].feeds.clone()] {
         if feed.across == Across::Level {
+            continue;
+        }
+        if let Some(by_note) = feed.by_note {
+            if by_note.early {
+                continue;
+            }
+            let voices = &playing.groups[by_note.group];
+            for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+                for &voice in voices.sounding {
+                    let at = by_note.at(channel, voice);
+                    let last = &mut held[by_note.held + at];
+                    by_note_voice(feed.tap, brought, last, shards, plan.shards, voices, voice, (channel, feed.channels), from);
+                    ring_of(rings, feed.ring + at).write(brought);
+                }
+            }
             continue;
         }
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
@@ -1307,6 +1423,7 @@ fn step_voices(
     still: bool,
 ) {
     let Shard {
+        number,
         modules,
         rings,
         inputs,
@@ -1340,6 +1457,13 @@ fn step_voices(
                     mapped = true;
                 }
                 if !source.side.reaches(channel) {
+                    continue;
+                }
+                if let Some(by_note) = source.by_note {
+                    for &voice in sounding {
+                        let ready = &prepared[by_note.prepared + by_note.at(channel, voice * plan.shards + *number)][from..to];
+                        source.take_up(&mut inputs[first + voice][from..to], ready);
+                    }
                     continue;
                 }
                 if source.across != Across::Level {
@@ -2341,6 +2465,7 @@ impl Planner {
         let mut shard_rings: Vec<Vec<Option<DelayRing>>> = (0..shards).map(|_| Vec::new()).collect();
         let mut carried_voiced = Vec::new();
         let mut arriving_at: Vec<Vec<Source>> = ports.iter().map(|_| Vec::new()).collect();
+        let (mut by_notes, mut by_note_prepared, mut by_note_held) = (Vec::new(), 0, 0);
         let mut fed_by: Vec<Vec<Feed>> = slots.iter().map(|_| Vec::new()).collect();
         for connection in &joined {
             let ((from, from_port), (to, to_port)) = (connection.from, connection.to);
@@ -2350,7 +2475,10 @@ impl Planner {
             let channels = ports[port].channels;
             let summed = source.per_voice && specs[bodies[from].module].sums_voices();
             let modulation = specs[bodies[from].module].is_modulation();
+            let by_note = voice_groups[source.group].notes.is_some() && voice_groups[destination.group].notes.is_none();
             let across = match (source.per_voice && !summed, destination.per_voice) {
+                // From a source's notes into a group's voices, each voice its note's channel.
+                (true, true) if source.group != destination.group && by_note => Across::ByNote,
                 // From one group's voices into another's, as from beyond the voices.
                 (true, true) if source.group != destination.group && modulation => Across::NewestAndSpread,
                 (true, true) if source.group != destination.group => Across::SummedAndSpread,
@@ -2367,9 +2495,27 @@ impl Planner {
             } else {
                 arrival[to] - departure[from]
             };
+            let by_note = (across == Across::ByNote).then(|| {
+                let running = voice_groups[destination.group].running;
+                let made = ByNote {
+                    group: destination.group,
+                    running,
+                    prepared: by_note_prepared,
+                    held: by_note_held,
+                    early: !after[from] && after[to],
+                };
+                by_note_prepared += channels * running;
+                by_note_held += channels * running;
+                made
+            });
             let ring = (delay > 0).then(|| {
                 let voiced = across.is_voiced(source);
-                let voices = if voiced { source.voices } else { 1 };
+                // By note, a ring for each voice that hears it, on the audio thread.
+                let voices = match by_note {
+                    Some(by_note) => by_note.running,
+                    None if voiced => source.voices,
+                    None => 1,
+                };
                 let first = if voiced {
                     shard_rings[0].len()
                 } else {
@@ -2381,7 +2527,7 @@ impl Planner {
                     delay,
                     across,
                     voiced,
-                    patch_voices: voice_groups[source.group].running,
+                    patch_voices: by_note.map_or(voice_groups[source.group].running, |by_note| by_note.running),
                     shards,
                 };
                 let renewed = self.renewing.contains(&ids[bodies[from].module])
@@ -2423,9 +2569,13 @@ impl Planner {
                     side: connection.side,
                     ring: first,
                     across,
+                    by_note,
                 });
                 first
             });
+            if let Some(by_note) = by_note {
+                by_notes.push((by_note, ring, channels));
+            }
             arriving_at[port].push(Source {
                 tap,
                 from: slot_of[from],
@@ -2433,7 +2583,15 @@ impl Planner {
                 across,
                 combines: connection.combines,
                 side: connection.side,
+                by_note,
             });
+        }
+        // The buffers made ready by note come after one for each source and channel.
+        let sources_count: usize = arriving_at.iter().map(Vec::len).sum();
+        for source in arriving_at.iter_mut().flatten() {
+            if let Some(by_note) = &mut source.by_note {
+                by_note.prepared += 2 * sources_count;
+            }
         }
 
         let mut sources = Vec::new();
@@ -2657,8 +2815,8 @@ impl Planner {
                 taps: ports.map(|port| port.map(|(body, output)| taps[slot_of[body]][output])),
             })
             .collect();
-        let prepared = 2 * sources.len();
-        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>()
+        let prepared = 2 * sources.len() + by_note_prepared;
+        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>() + by_note_held * size_of::<f32>()
             + shards * (voiced_inputs + voiced_outputs + 1) * size_of::<Buffer>();
 
         self.slots = slots_now;
@@ -2727,6 +2885,7 @@ impl Planner {
                 feeds,
                 firsts,
                 voiced_rings,
+                by_notes,
                 reporters,
                 chunked,
                 gates,
@@ -2743,6 +2902,7 @@ impl Planner {
                 brought: [0.0; CHUNK],
                 one: [0.0; CHUNK],
                 prepared: vec![[0.0; CHUNK]; prepared],
+                held: vec![0.0; by_note_held],
                 unsound: vec![false; slot_count],
                 still: vec![false; slot_count],
                 closed: vec![false; gate_count],

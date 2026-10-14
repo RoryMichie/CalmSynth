@@ -79,6 +79,6 @@ The decisions that shape the code, settled before it is written.
 ### 2.7. In order
 
 1. Groups, built (docs/engine/voices.md, section 2.1): the note module's settings, groups as flows with voices of their own, voicing within a group, a voice board for each group, and the reference scheduler alike; every patch the same to the bit.
-2. Notes as cables: the MIDI input as a module, per input note, the group's note inputs and the tiers, built (docs/modules/core/midi-notes.md; docs/engine/voices.md, section 2.2); an output declaring it gives note numbers, and an envelope hearing a new number as a new note, not yet.
+2. Notes as cables: the MIDI input as a module, per input note, the group's note inputs and the tiers, and what is made for the notes heard by note in the voices, built (docs/modules/core/midi-notes.md; docs/engine/voices.md, sections 2.2 and 2.3); an output declaring it gives note numbers, and an envelope hearing a new number as a new note, not yet.
 3. The stack, the arpeggiator, the sequencer, the MIDI clip, and the transport.
 4. RMPx built again on them, a group a layer with its own arpeggiator.

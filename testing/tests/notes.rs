@@ -4,7 +4,7 @@
 //! group whose note hears them by its inputs plays them as it plays the keys, and as they are
 //! changed on the way: moved in pitch, or let through only above a key.
 
-use calmsynth_engine::modules::{Comparator, Constant, Flow, Gain, MidiNotes, NoteSignals, Oscillator, Shape};
+use calmsynth_engine::modules::{Comparator, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Flow, Gain, MidiNotes, NoteSignals, Oscillator, Retrigger, Shape};
 use calmsynth_engine::polyphony::{Glide, Polyphony, VoiceSettings};
 use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
@@ -289,6 +289,102 @@ fn a_pitch_moving_under_held_notes_the_release_hold_the_pedal_and_the_global_mod
                 let unpedalled: Vec<Event> = events.iter().copied().filter(|event| !matches!(event.played, Played::Pedal { .. })).collect();
                 assert_ne!(render(&patch, CONFIG, &[4000], &unpedalled).both(), heard, "{in_flow}");
             }
+        }
+    }
+}
+
+/// A group of sixteen voices in a flow, a saw whose pitch an LFO moves and whose level is the
+/// velocity: the LFO begun with each note, its rate moved by the velocity too. Made for the
+/// keys' channels and heard by note, or made in the group from its note; the group cabled from
+/// MIDI notes or hearing the keys; with an envelope that rings on after a key, and a release
+/// hold, or neither; the LFO arriving a sample late, or not.
+fn by_note(in_channels: bool, cabled: bool, ringing: bool, late: bool) -> Document {
+    let (mut patch, notes, note) = group(Polyphony::Poly(16), true);
+    let flow = patch.flow(note);
+    if cabled {
+        cable(&mut patch, notes, note, None);
+    }
+    if ringing {
+        let mut voices = patch.group_settings(flow).clone();
+        voices.set_release_hold_ms(10.0).unwrap();
+        patch.replace(note, std::sync::Arc::new(NoteSignals { voices, ..NoteSignals::default() })).unwrap();
+    }
+    let saw = patch
+        .modules()
+        .find(|(id, spec)| spec.name() == "VA oscillator" && patch.group_of(*id).is_some())
+        .map(|(id, _)| id)
+        .unwrap();
+    let output = patch.output();
+    let level = patch.add(Gain { amplitude: 1.0 });
+    patch.set_flow(level, flow).unwrap();
+    let straight = patch.connections().find(|(_, connection)| connection.from.module == saw).unwrap().0;
+    patch.disconnect(straight).unwrap();
+    patch.connect(saw.port(0), level.port(Gain::AUDIO)).unwrap();
+    patch.connect(level.port(0), output.port(0)).unwrap();
+    if ringing {
+        let envelope = patch.add(Envelope {
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.02,
+            hold: 0.0,
+            retrigger: Retrigger::EveryNote,
+            mode: EnvelopeMode::Gated,
+            retrigger_on_glide: false,
+            curves: EnvelopeCurves::default(),
+        });
+        patch.set_flow(envelope, flow).unwrap();
+        patch.connect(envelope.port(0), level.port(Gain::AMPLITUDE)).unwrap();
+    }
+    let lfo = patch.add(Oscillator { retrigger: Retrigger::EveryNote, ..Oscillator::hertz(4.0).shaped(Shape::Triangle) });
+    patch.set_voicing(lfo, Voicing::Follow).unwrap();
+    let (velocity, from) = if in_channels {
+        (notes.port(MidiNotes::VELOCITY), notes)
+    } else {
+        patch.set_flow(lfo, flow).unwrap();
+        (note.port(NoteSignals::VELOCITY), note)
+    };
+    let _ = from;
+    patch.modulate(velocity, lfo.port(Oscillator::FREQUENCY), 0.0, 40.0).unwrap();
+    let wobble = patch.modulate(lfo.port(0), saw.port(Oscillator::PITCH), -2.0, 2.0).unwrap();
+    if late {
+        let into = patch.connections().find(|(_, connection)| connection.to == saw.port(Oscillator::PITCH)).unwrap().0;
+        patch.set_delayed(into, true).unwrap();
+    }
+    let _ = wobble;
+    patch.connect(velocity, level.port(Gain::AMPLITUDE)).unwrap();
+    patch
+}
+
+#[test]
+fn a_group_s_voices_hear_what_is_made_for_the_keys_channels_by_note() {
+    // While every key is held, what is made for the key's channel is what is made in the voice
+    // that plays it, to the bit, whether the group hears the keys or its cables. (A voice let go,
+    // or its key pressed again, sounds to the next chunk, holding what it last heard.)
+    let held: Vec<Event> = chord().into_iter().filter(|event| matches!(event.played, Played::Pressed { .. }) && event.at != 1000).collect();
+    for cabled in [false, true] {
+        for late in [false, true] {
+            let in_group = render(&by_note(false, cabled, false, late), CONFIG, &[4000], &held).both();
+            assert!(in_group.iter().any(|s| s.abs() > 0.1));
+            let patch = by_note(true, cabled, false, late);
+            let heard = the_same_everywhere(&patch, &held, 4000);
+            assert_same_bits(&heard, &in_group);
+        }
+    }
+}
+
+#[test]
+fn a_voice_whose_key_is_gone_holds_what_it_last_heard_by_note() {
+    // Ringing on after its key, through a release hold and an envelope's release, and with its
+    // key pressed again under it, a voice holds the last of its channel: not the same as the LFO
+    // made in the voice, which runs on, and the same in any blocks, as the reference, and split.
+    for cabled in [false, true] {
+        for late in [false, true] {
+            let heard = the_same_everywhere(&by_note(true, cabled, true, late), &chord(), 4000);
+            let in_group = render(&by_note(false, cabled, true, late), CONFIG, &[4000], &chord()).both();
+            assert_ne!(heard, in_group);
+            // Up to the first key let go, they are the same.
+            assert_same_bits(&heard[..1000], &in_group[..1000]);
         }
     }
 }

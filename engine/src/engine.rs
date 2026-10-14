@@ -372,6 +372,7 @@ impl Keys {
             notes: &self.heard,
             fades: &self.fades,
             fade_length: 1,
+            owns: &[],
         }
     }
 }
@@ -446,6 +447,8 @@ struct VoiceBoard {
     /// For each channel, the gate as last heard from its cable: the number of the note it
     /// plays, or 0.
     heard_gate: [f32; MOST_LANES],
+    /// For each voice, whether its note still holds the channel it came by.
+    owns: [bool; MOST_RUNNING_VOICES],
 }
 
 impl VoiceBoard {
@@ -496,6 +499,7 @@ impl VoiceBoard {
             pressure: [0.0; MOST_RUNNING_VOICES],
             offset: 0,
             heard_gate: [0.0; MOST_LANES],
+            owns: [false; MOST_RUNNING_VOICES],
         }
     }
 
@@ -538,8 +542,23 @@ impl VoiceBoard {
     }
 
     /// The notes as the modules hear them, for the span to come: each sounding voice's and the
-    /// global note bent by the wheel and told the controllers.
-    fn hear(&mut self, host: &Host) {
+    /// global note bent by the wheel and told the controllers; and whether each voice's note
+    /// still holds its channel among the keys' (docs/engine/voices.md, section 2.3): for a group
+    /// that plays its cables' notes, whether the channel's gate is still its number; for one that
+    /// plays the keys, whether its key is held, pressed for this note.
+    fn hear(&mut self, host: &Host, keys: &Keys) {
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            let note = &self.notes[voice];
+            let lane = usize::from(note.lane);
+            self.owns[voice] = note.number != 0
+                && lane < MOST_LANES
+                && if self.cabled {
+                    self.heard_gate[lane] == note.number as f32
+                } else {
+                    keys.notes[lane].gate && keys.notes[lane].number == note.number
+                };
+        }
         let bent = if host.bend == 0.0 {
             1.0
         } else {
@@ -572,6 +591,7 @@ impl VoiceBoard {
             notes: &self.heard,
             fades: &self.fades,
             fade_length: self.fade_length,
+            owns: &self.owns,
         }
     }
 
@@ -1097,7 +1117,7 @@ impl Engine {
             self.keys.hear(&self.host);
             if running.cabled().is_empty() {
                 for board in &mut self.boards[..groups] {
-                    board.hear(&self.host);
+                    board.hear(&self.host, &self.keys);
                 }
                 let playing = playing_of(&self.boards, &self.keys, self.notes_group, groups);
                 running.run(span, &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false), parallel);
@@ -1214,7 +1234,7 @@ fn run_cabled(
     let groups = boards.len();
     let keyed = running.plan().root_cabled();
     for board in boards.iter_mut() {
-        board.hear(host);
+        board.hear(host, keys);
     }
     {
         let playing = playing_of(boards, keys, notes_group, groups);
@@ -1308,7 +1328,7 @@ fn run_cabled(
         }
         if next > at {
             for board in boards.iter_mut() {
-                board.hear(host);
+                board.hear(host, keys);
             }
             let playing = playing_of(boards, keys, notes_group, groups);
             running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed), parallel);
@@ -1697,6 +1717,8 @@ fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &
                 voices.gliders[voice].glide_to(key, &glide, rate);
                 voices.keys[voice] = key;
                 voices.notes[voice].key = key;
+                voices.notes[voice].lane = key;
+                voices.notes[voice].number = voices.number_of[usize::from(key)];
                 voices.notes[voice].frequency = voices.gliders[voice].frequency();
                 voices.global[0] = Note {
                     frequency: frequency_of_key(key),

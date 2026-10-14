@@ -43,8 +43,16 @@ struct Wire {
     /// sounding voice alone.
     newest: bool,
     /// The samples on their way along the wire, where it has a delay: for each channel of the
-    /// input in turn, a queue, or a queue for each voice where the wire is voiced.
+    /// input in turn, a queue, or a queue for each voice where the wire is voiced or by note.
     on_the_way: Vec<VecDeque<f32>>,
+    /// Whether it goes from what is copied for a source's notes into a group's voices, each
+    /// voice hearing its note's channel while its note holds it (docs/engine/voices.md, section
+    /// 2.3); and what each voice, of each channel in turn, last heard so.
+    by_note: bool,
+    held: Vec<f32>,
+    /// Whether, by note, it runs from before a group that plays its cables' notes into after it,
+    /// so that what goes on its way to a voice is put there as the voice takes it up.
+    early: bool,
 }
 
 /// A body as the reference sees it: a module, or one half of a module of two halves.
@@ -200,8 +208,15 @@ pub fn render_one_sample_at_a_time(
                     && placed[from.0].group == placed[to.0].group,
                 newest: placed[from.0].gives_voices()
                     && (!placed[to.0].per_voice || placed[from.0].group != placed[to.0].group)
-                    && specs[placed[from.0].module].is_modulation(),
+                    && specs[placed[from.0].module].is_modulation()
+                    && !(placed[to.0].per_voice && placed[from.0].group >= group_keys.len() && placed[to.0].group < group_keys.len()),
                 on_the_way: Vec::new(),
+                by_note: placed[from.0].gives_voices()
+                    && placed[to.0].per_voice
+                    && placed[from.0].group >= group_keys.len()
+                    && placed[to.0].group < group_keys.len(),
+                held: Vec::new(),
+                early: false,
             }
         })
         .collect();
@@ -218,6 +233,9 @@ pub fn render_one_sample_at_a_time(
                 voiced: false,
                 newest: false,
                 on_the_way: Vec::new(),
+                by_note: false,
+                held: Vec::new(),
+                early: false,
             });
         }
     }
@@ -289,6 +307,9 @@ pub fn render_one_sample_at_a_time(
         }
     };
     let root_cabled = cabled.iter().any(|&(group, ..)| group == 0);
+    for wire in &mut wires {
+        wire.early = wire.by_note && !after[wire.from.0] && after[wire.to.0];
+    }
 
     // Latency: push each module's lateness along its wires until nothing moves.
     let mut arrival = vec![0; placed.len()];
@@ -311,9 +332,12 @@ pub fn render_one_sample_at_a_time(
         } else {
             arrival[wire.to.0] - arrival[wire.from.0] - latency_of(wire.from.0)
         };
+        let channels = placed[wire.to.0].inputs[wire.to.1];
+        if wire.by_note {
+            wire.held = vec![0.0; channels * placed[wire.to.0].voices];
+        }
         if wire.delay > 0 {
-            let channels = placed[wire.to.0].inputs[wire.to.1];
-            let voices = if wire.voiced { placed[wire.to.0].voices } else { 1 };
+            let voices = if wire.voiced || wire.by_note { placed[wire.to.0].voices } else { 1 };
             wire.on_the_way = vec![VecDeque::from(vec![0.0; wire.delay]); channels * voices];
         }
     }
@@ -842,6 +866,8 @@ pub fn render_one_sample_at_a_time(
                         here.gliders[voice].glide_to(key, &here.glide, config.sample_rate);
                         here.keys[voice] = key;
                         here.notes[voice].key = key;
+                        here.notes[voice].lane = key;
+                        here.notes[voice].number = keys.notes[usize::from(key & 0x7F)].number;
                         here.notes[voice].frequency = here.gliders[voice].frequency();
                         here.global[0] = Note {
                             frequency: frequency_of_key(key),
@@ -921,12 +947,14 @@ pub fn render_one_sample_at_a_time(
                         let voice = here.mono_voice;
                         here.keys[voice] = key;
                         here.notes[voice].key = key;
+                        here.notes[voice].lane = key;
                         if here.cabled {
                             let lane = usize::from(key);
                             here.notes[voice].key = key_of_pitch(here.pitch_of[lane]);
-                            here.notes[voice].lane = key;
                             here.notes[voice].number = here.number_of[lane];
                             here.notes[voice].pressure = here.pressure_of[lane];
+                        } else {
+                            here.notes[voice].number = keys.notes[usize::from(key & 0x7F)].number;
                         }
                         here.notes[voice].frequency = here.mono.frequency();
                         for module in (0..placed.len()).filter(|&module| told[module]) {
@@ -939,6 +967,8 @@ pub fn render_one_sample_at_a_time(
                 };
                 match played {
                     Played::Pressed { key, velocity } => {
+                        // The number the key's note has among the keys, by which its voice holds its channel.
+                        let key_number = keys.notes[usize::from(key & 0x7F)].number;
                         let Played_ { sounding, notes, keys, began, fades, .. } = here;
                         let first = !sounding.iter().any(|&voice| notes[voice].gate);
                         let is_held = |voice: usize, fades: &[Option<u32>], notes: &[Note]| fades[voice].is_none() && notes[voice].gate;
@@ -1023,6 +1053,8 @@ pub fn render_one_sample_at_a_time(
                             notes[voice].frequency = here.gliders[voice].frequency();
                         } else {
                             here.gliders[voice].jump(key);
+                            notes[voice].lane = key;
+                            notes[voice].number = key_number;
                         }
                         keys[voice] = key;
                         began[voice] = here.pressed;
@@ -1043,11 +1075,15 @@ pub fn render_one_sample_at_a_time(
                             let voice = if placed[module].per_voice { voice } else { 0 };
                             modules[module].note_on_at(voice, first, time as u64, 0);
                         }
-                        // What was on its way to the voice belonged to the note before.
-                        for wire in wires.iter_mut().filter(|wire| wire.voiced && placed[wire.to.0].group == group) {
+                        // What was on its way to the voice, and what it heard by note, belonged to the
+                        // note before.
+                        for wire in wires.iter_mut().filter(|wire| (wire.voiced || wire.by_note) && placed[wire.to.0].group == group) {
                             let voices = here.running;
                             for queue in wire.on_the_way.iter_mut().skip(voice).step_by(voices) {
                                 *queue = VecDeque::from(vec![0.0; wire.delay]);
+                            }
+                            for held in wire.held.iter_mut().skip(voice).step_by(voices) {
+                                *held = 0.0;
                             }
                         }
                     }
@@ -1158,6 +1194,22 @@ pub fn render_one_sample_at_a_time(
                                     Combines::Multiplies => *heard *= brought,
                                 }
                             };
+                            if wire.by_note {
+                                for &voice in advancing {
+                                    let at = channel * here.voices + voice;
+                                    let brought = if wire.delay > 0 {
+                                        if wire.early {
+                                            let sample = by_note(from, made, wire.from.1, of, &groups[here.group], &keys, voice, &mut wire.held[at]);
+                                            wire.on_the_way[at].push_back(sample);
+                                        }
+                                        wire.on_the_way[at].pop_front().expect("a sample on the way")
+                                    } else {
+                                        by_note(from, made, wire.from.1, of, &groups[here.group], &keys, voice, &mut wire.held[at])
+                                    };
+                                    take_up(voice, brought);
+                                }
+                                continue;
+                            }
                             if wire.voiced {
                                 for &voice in advancing {
                                     let brought = if wire.delay > 0 {
@@ -1231,7 +1283,16 @@ pub fn render_one_sample_at_a_time(
                 let channels = placed[wire.to.0].inputs[wire.to.1];
                 for channel in (0..channels).filter(|&channel| wire.side.reaches(channel)) {
                     let of = (channel, channels);
-                    if wire.voiced {
+                    if wire.early {
+                    } else if wire.by_note {
+                        let to = &placed[wire.to.0];
+                        let heard = &groups[to.group];
+                        for &voice in &heard.sounding {
+                            let at = channel * to.voices + voice;
+                            let sample = by_note(here, made, wire.from.1, of, heard, &keys, voice, &mut wire.held[at]);
+                            wire.on_the_way[at].push_back(sample);
+                        }
+                    } else if wire.voiced {
                         for &voice in advancing {
                             let sample = one_voice(here, made, wire.from.1, of, voice);
                             wire.on_the_way[channel * here.voices + voice].push_back(sample);
@@ -1301,6 +1362,25 @@ fn one_voice(
         (made, (channel, heard)) if made == heard => of(channel),
         _ => (of(0) + of(1)) * 0.5,
     }
+}
+
+/// What a voice of a group hears by note from an output for every channel of a source's notes:
+/// its note's channel's, where its note still holds it, kept as `held`; or `held`.
+#[allow(clippy::too_many_arguments)]
+fn by_note(from: &Placed, made: &[Buffer], port: usize, channels: (usize, usize), group: &Played_, keys: &Lanes, voice: usize, held: &mut f32) -> f32 {
+    let note = &group.notes[voice];
+    let lane = usize::from(note.lane);
+    let owns = note.number != 0
+        && lane < 128
+        && if group.cabled {
+            group.heard_gate[lane] == note.number as f32
+        } else {
+            keys.notes[lane].gate && keys.notes[lane].number == note.number
+        };
+    if owns {
+        *held = one_voice(from, made, port, channels, lane);
+    }
+    *held
 }
 
 /// What the sounding voices of an output port bring together, added in the order of their
