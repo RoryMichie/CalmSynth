@@ -122,6 +122,7 @@ What was left, on the pad at 91 before these: the engine's taking of inputs, fil
 
 * **Taking every input a voice at a time,** each input's one value found as it was taken: slower than a port at a time, the pad 92 to 109, as a port's voices lie side by side; a pure module's voices that stand still are taken so, and every other a port at a time.
 * **Reading every buffer by its mark of standing still,** the marks in an array beside the buffers: every connection taken up read a mark first, and sprawl went 105 to 113. A buffer standing still is now filled whole, and read as any other.
+* **Keeping an input that stood still and heard nothing new,** its buffer filled whole once and left: asking each channel of each voice whether all it hears stands still cost more than the filling it saved, a fill of 32 samples being a few stores. Sprawl 105 to 132, the modulation tower 100 to 115, the pad a point or two worse. In a clean chain of gains the span's way costs about 1.3 nanoseconds a gain a voice a sample, the filling, taking up, and multiplying in three passes; a gain reading its sound straight from where it was made would need inputs that are not copied, and a rest of 0 that is not added, which is the sign of a zero.
 * **One shard a voice on one thread,** so that a voice's buffers fit the second cache: slower with every shard more, 92 at one, 166 at sixteen. The plumbing's cost is not the cache.
 
 ## 11. Open
