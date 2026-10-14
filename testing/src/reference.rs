@@ -567,6 +567,7 @@ pub fn render_one_sample_at_a_time(
                     pedalled(&hold_back(played, hold))
                 },
                 cabled: is_cabled,
+                reuse: settings.reuse,
                 gate: Gatekeeper { hold, held_back: [None; 256], down: false, kept: [false; 256] },
                 pitch_of: [0.0; 256],
                 number_of: [0; 256],
@@ -580,7 +581,11 @@ pub fn render_one_sample_at_a_time(
                 fade_length: calmsynth_engine::polyphony::fade_samples(settings.fade_time(), config.sample_rate),
                 old_notes: settings.old_notes(),
                 glide: settings.glide,
-                legato: (settings.polyphony == Polyphony::MonoGlide).then_some(settings.glide),
+                legato: match settings.polyphony {
+                    Polyphony::MonoGlide => Some(settings.glide),
+                    Polyphony::MonoRetrigger if settings.glide.always => Some(settings.glide),
+                    _ => None,
+                },
                 gliding: !is_cabled && !settings.polyphony.is_mono() && poly_glide.mode != SmartGlide::Off,
                 rules: ChordRules {
                     window: (poly_glide.window * config.sample_rate).round() as u64,
@@ -1050,6 +1055,13 @@ pub fn render_one_sample_at_a_time(
                     }
                     _ => None,
                 };
+                // Retriggering, a move is a note begun afresh, gliding from where the note before was.
+                let change = match change {
+                    Some(MonoChange::Move { key, velocity, .. }) if here.polyphony == Polyphony::MonoRetrigger => {
+                        Some(MonoChange::Move { key, velocity, retrigger: true })
+                    }
+                    change => change,
+                };
                 let played = match change {
                     None => event.played,
                     Some(MonoChange::Begin { key, velocity }) => Played::Pressed { key, velocity },
@@ -1093,53 +1105,66 @@ pub fn render_one_sample_at_a_time(
                         // Its place among the notes, before any is let go or taken for it.
                         let held_order = (sounding.iter().filter(|&&v| is_held(v, fades, notes)).count() + 1) as f32;
                         let sounding_order = (sounding.iter().filter(|&&v| fades[v].is_none()).count() + 1) as f32;
-                        if let Some(most) = here.held {
-                            loop {
-                                let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
-                                if held.len() < most {
-                                    break;
+                        // Reusing old voices, a key played again takes the voice still sounding it,
+                        // the newest such, unless it fades out.
+                        let played_key = if here.cabled { key_of_pitch(here.pitch_of[usize::from(key)]) } else { key };
+                        let reused = here
+                            .reuse
+                            .then(|| {
+                                sounding.iter().copied().filter(|&v| fades[v].is_none() && notes[v].key == played_key).max_by_key(|&v| began[v])
+                            })
+                            .flatten();
+                        let voice = if let Some(voice) = reused {
+                            voice
+                        } else {
+                            if let Some(most) = here.held {
+                                loop {
+                                    let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
+                                    if held.len() < most {
+                                        break;
+                                    }
+                                    let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                    notes[oldest].gate = false;
                                 }
-                                let oldest = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                                notes[oldest].gate = false;
                             }
-                        }
-                        let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
-                        if held.len() >= here.limit {
-                            let taken = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                            notes[taken].gate = false;
-                            if here.old_notes == OldNotes::FadeOut {
-                                fades[taken] = Some(0);
+                            let held: Vec<usize> = sounding.iter().copied().filter(|&v| is_held(v, fades, notes)).collect();
+                            if held.len() >= here.limit {
+                                let taken = *held.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                notes[taken].gate = false;
+                                if here.old_notes == OldNotes::FadeOut {
+                                    fades[taken] = Some(0);
+                                }
                             }
-                        }
-                        match here.old_notes {
-                            OldNotes::FadeOut => {
-                                for &voice in sounding.iter() {
-                                    if is_ringing(voice, fades, notes) {
-                                        fades[voice] = Some(0);
+                            match here.old_notes {
+                                OldNotes::FadeOut => {
+                                    for &voice in sounding.iter() {
+                                        if is_ringing(voice, fades, notes) {
+                                            fades[voice] = Some(0);
+                                        }
                                     }
                                 }
+                                OldNotes::RingOut => loop {
+                                    let ringing: Vec<usize> = sounding.iter().copied().filter(|&v| is_ringing(v, fades, notes)).collect();
+                                    if ringing.len() < here.spares {
+                                        break;
+                                    }
+                                    let oldest = *ringing.iter().min_by_key(|&&voice| began[voice]).unwrap();
+                                    fades[oldest] = Some(0);
+                                },
                             }
-                            OldNotes::RingOut => loop {
-                                let ringing: Vec<usize> = sounding.iter().copied().filter(|&v| is_ringing(v, fades, notes)).collect();
-                                if ringing.len() < here.spares {
-                                    break;
-                                }
-                                let oldest = *ringing.iter().min_by_key(|&&voice| began[voice]).unwrap();
-                                fades[oldest] = Some(0);
-                            },
-                        }
-                        let voice = (0..here.running)
-                            .find(|voice| !sounding.contains(voice))
-                            .unwrap_or_else(|| {
-                                let fading = sounding.iter().filter(|&&voice| fades[voice].is_some());
-                                match fading.min_by_key(|&&voice| began[voice]) {
-                                    Some(&voice) => voice,
-                                    None => *sounding
-                                        .iter()
-                                        .min_by_key(|&&voice| began[voice])
-                                        .expect("a patch has at least one voice"),
-                                }
-                            });
+                            (0..here.running)
+                                .find(|voice| !sounding.contains(voice))
+                                .unwrap_or_else(|| {
+                                    let fading = sounding.iter().filter(|&&voice| fades[voice].is_some());
+                                    match fading.min_by_key(|&&voice| began[voice]) {
+                                        Some(&voice) => voice,
+                                        None => *sounding
+                                            .iter()
+                                            .min_by_key(|&&voice| began[voice])
+                                            .expect("a patch has at least one voice"),
+                                    }
+                                })
+                        };
                         fades[voice] = None;
                         if !sounding.contains(&voice) {
                             sounding.push(voice);
@@ -1849,6 +1874,8 @@ struct View_<'a> {
 /// and its voices.
 struct Played_ {
     played: Vec<Event>,
+    /// Whether a key played again takes the voice still sounding it.
+    reuse: bool,
     /// Whether it plays the notes its cables bring; its release hold and pedal, as it goes, if
     /// so; and each channel's pitch, number, and pressure as last heard, and its gate.
     cabled: bool,

@@ -537,11 +537,12 @@ static ABOUT: &[About] = &[
             ("glide time", "How long a glide takes, in seconds, by time."),
             ("glide rate", "How fast a glide moves, in semitones a second, by rate."),
             ("glide halfway", "How far the pitch has gone halfway through a glide, from 0 to 1: 0.5 a straight line in semitones, less hanging back and then rushing into the key, more leaving at once and settling slowly."),
-            ("glide always", "On, a note begun with no key held still glides, from where the last note was; off, it begins at its key."),
+            ("glide always", "On, a note begun with no key held still glides, from where the last note was; off, it begins at its key. Mono retriggering glides only with this on: each note begun afresh, gliding from where the last one was."),
             ("release hold", "How long, in milliseconds, a key's release is held back before the notes hear it, so that a note stays held a little after its key comes up and a chord played soon after can take it up. 0, none, to begin with."),
             ("old notes", "What becomes of the notes before when one begins. Ring out lets them ring through their release. Fade out fades every one not held in the fade time, as most mono synthesizers do. As the polyphony suits fades a mono patch's and lets a poly patch's ring."),
             ("spares", "The voices beyond the polyphony, 1 to 32, for notes let go to ring out in and taken notes to fade out in: 8 to begin with. With more notes ringing than there are spares, the oldest fades."),
             ("fade time", "How long a taken note fades out, in milliseconds, from 0.1 to 50: 3 to begin with, down half a cosine, which is as clean as 5 down a straight line."),
+            ("reuse old voice if key is played again", "On, a key played again while its last note still sounds takes that note's voice, its sound going on from where it is, as on a synthesizer with a voice for each key; off, it begins in a voice of its own and the old note rings out beside it. Used only with more than one voice."),
         ],
     },
     About {

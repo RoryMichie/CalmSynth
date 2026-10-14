@@ -1308,6 +1308,9 @@ pub struct VoiceSettings {
     pub smart_glide: SmartGlide,
     /// Milliseconds a chord stays open to notes after its first.
     pub window_ms: f64,
+    /// Whether a key played again takes the voice that still sounds it, its modules going on
+    /// from where they are, as a synthesizer with a voice for each key does.
+    pub reuse: bool,
 }
 
 impl Default for VoiceSettings {
@@ -1322,6 +1325,7 @@ impl Default for VoiceSettings {
             fade_ms: FADE_TIME * 1000.0,
             smart_glide: SmartGlide::Off,
             window_ms: PolyGlide::default().window * 1000.0,
+            reuse: false,
         }
     }
 }
@@ -1388,7 +1392,9 @@ impl VoiceSettings {
     pub fn glides(&self) -> bool {
         match self.polyphony {
             Polyphony::MonoGlide => true,
-            Polyphony::MonoRetrigger => false,
+            // Retriggering glides only gliding always: from where the note before has got to,
+            // each note still begun afresh.
+            Polyphony::MonoRetrigger => self.glide.always,
             Polyphony::Poly(_) => self.smart_glide != SmartGlide::Off,
         }
     }
@@ -1513,6 +1519,11 @@ impl VoiceSettings {
                 category: VOICES_CATEGORY,
             },
             number("fade time", self.fade_ms, "milliseconds"),
+            Setting {
+                name: "reuse old voice if key is played again",
+                value: SettingValue::Switch(self.reuse),
+                category: VOICES_CATEGORY,
+            },
         ]
     }
 
@@ -1523,14 +1534,18 @@ impl VoiceSettings {
         let mut unused = Vec::new();
         let mono = self.polyphony.is_mono();
         if mono {
-            unused.extend(["notes held", "smart glide"]);
+            unused.extend(["notes held", "smart glide", "reuse old voice if key is played again"]);
         }
         let chords = !mono && matches!(self.smart_glide, SmartGlide::Retarget | SmartGlide::Nearest);
         if !chords {
             unused.push("chord window");
         }
         if !self.glides() {
-            unused.extend(["glide by", "glide time", "glide rate", "glide halfway", "glide always"]);
+            unused.extend(["glide by", "glide time", "glide rate", "glide halfway"]);
+            // Retriggering, gliding always is what makes it glide.
+            if self.polyphony != Polyphony::MonoRetrigger {
+                unused.push("glide always");
+            }
         } else {
             unused.push(if self.glide.by == GlideBy::Time { "glide rate" } else { "glide time" });
         }
@@ -1593,6 +1608,7 @@ impl VoiceSettings {
                 .whole(1, crate::module::MOST_SPARES as i64)
                 .and_then(|spares| changed.set_spares(spares as usize)),
             "fade time" => change.number().and_then(|ms| changed.set_fade_ms(ms)),
+            "reuse old voice if key is played again" => change.switch().map(|reuse| changed.reuse = reuse),
             _ => return None,
         };
         Some(done.map(|()| changed))

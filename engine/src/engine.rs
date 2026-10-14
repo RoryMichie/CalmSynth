@@ -600,6 +600,8 @@ struct VoiceBoard {
     mono_voice: usize,
     /// Smart poly glide: how, its window in samples, each voice's pitch, and the chords.
     poly_glide: PolyGlide,
+    /// Whether a key played again takes the voice still sounding it.
+    reuse: bool,
     window: u64,
     gliders: [Glider; MOST_RUNNING_VOICES],
     chords: Chords,
@@ -664,6 +666,7 @@ impl VoiceBoard {
             mono_voice: 0,
             old_notes: OldNotes::RingOut,
             poly_glide: PolyGlide::default(),
+            reuse: false,
             window: 0,
             let_go: [false; 256],
             gliders: [Glider::new(); MOST_RUNNING_VOICES],
@@ -804,9 +807,13 @@ impl VoiceBoard {
         self.global[0].pedal = down;
     }
 
-    /// The glide, where the patch is mono and glides.
+    /// The glide, where the patch is mono and glides: legato, or retriggering and gliding always.
     fn legato(&self) -> Option<Glide> {
-        (self.polyphony == Polyphony::MonoGlide).then_some(self.glide)
+        match self.polyphony {
+            Polyphony::MonoGlide => Some(self.glide),
+            Polyphony::MonoRetrigger if self.glide.always => Some(self.glide),
+            _ => None,
+        }
     }
 
     /// Where a chunk begins, moves a mono patch's pitch on.
@@ -857,6 +864,11 @@ impl VoiceBoard {
     }
 
     /// The sounding voice that has sounded longest of those `which` accepts.
+    /// The sounding voice whose note began last of those `which` says.
+    fn newest_of(&self, which: impl Fn(&Self, usize) -> bool) -> Option<usize> {
+        self.sounding().iter().copied().filter(|&voice| which(self, voice)).max_by_key(|&voice| self.began[voice])
+    }
+
     fn oldest(&self, which: impl Fn(usize) -> bool) -> Option<usize> {
         self.sounding()
             .iter()
@@ -885,53 +897,64 @@ impl VoiceBoard {
         let held_order = (count(self, &held) + 1) as f32;
         let sounding_order = (count(self, &|board, voice| !fading(board, voice)) + 1) as f32;
         host.key_pressure[usize::from(key & 0x7F)] = 0.0;
-        // At most so many held: the note held longest is let go, as its key coming up would.
-        if let Some(most) = self.held {
-            while count(self, &held) >= most {
-                let Some(oldest) = self.oldest(|voice| held(self, voice)) else { break };
-                self.notes[oldest].gate = false;
-            }
-        }
-        // The voices full of notes held: the oldest is taken, let go to ring out or faded.
-        if count(self, &held) >= self.limit {
-            if let Some(taken) = self.oldest(|voice| held(self, voice)) {
-                self.notes[taken].gate = false;
-                if self.old_notes == OldNotes::FadeOut {
-                    self.fades[taken] = self.fade_begun();
+        // Reusing old voices, a key played again takes the voice still sounding it, the newest
+        // such, unless it fades out: no note is let go or taken for it.
+        let played_key = self.key_of(key);
+        let reused = self
+            .reuse
+            .then(|| self.newest_of(|board, voice| board.fades[voice].is_none() && board.notes[voice].key == played_key))
+            .flatten();
+        let voice = if let Some(voice) = reused {
+            voice
+        } else {
+            // At most so many held: the note held longest is let go, as its key coming up would.
+            if let Some(most) = self.held {
+                while count(self, &held) >= most {
+                    let Some(oldest) = self.oldest(|voice| held(self, voice)) else { break };
+                    self.notes[oldest].gate = false;
                 }
             }
-        }
-        // The notes ringing out: every one faded, or as many as the spares hold, the oldest
-        // fading to make room.
-        match self.old_notes {
-            OldNotes::FadeOut => {
-                for place in 0..self.count {
-                    let voice = self.sounding[place];
-                    if ringing(self, voice) {
-                        self.fades[voice] = self.fade_begun();
+            // The voices full of notes held: the oldest is taken, let go to ring out or faded.
+            if count(self, &held) >= self.limit {
+                if let Some(taken) = self.oldest(|voice| held(self, voice)) {
+                    self.notes[taken].gate = false;
+                    if self.old_notes == OldNotes::FadeOut {
+                        self.fades[taken] = self.fade_begun();
                     }
                 }
             }
-            OldNotes::RingOut => {
-                let spares = self.voices - self.limit;
-                while count(self, &ringing) >= spares {
-                    let Some(oldest) = self.oldest(|voice| ringing(self, voice)) else { break };
-                    self.fades[oldest] = self.fade_begun();
+            // The notes ringing out: every one faded, or as many as the spares hold, the oldest
+            // fading to make room.
+            match self.old_notes {
+                OldNotes::FadeOut => {
+                    for place in 0..self.count {
+                        let voice = self.sounding[place];
+                        if ringing(self, voice) {
+                            self.fades[voice] = self.fade_begun();
+                        }
+                    }
+                }
+                OldNotes::RingOut => {
+                    let spares = self.voices - self.limit;
+                    while count(self, &ringing) >= spares {
+                        let Some(oldest) = self.oldest(|voice| ringing(self, voice)) else { break };
+                        self.fades[oldest] = self.fade_begun();
+                    }
                 }
             }
-        }
-        let voice = match (0..self.voices).find(|&voice| !self.is_sounding(voice)) {
-            Some(free) => {
-                let place = self.sounding().partition_point(|&voice| voice < free);
-                self.sounding.copy_within(place..self.count, place + 1);
-                self.sounding[place] = free;
-                self.count += 1;
-                free
+            match (0..self.voices).find(|&voice| !self.is_sounding(voice)) {
+                Some(free) => {
+                    let place = self.sounding().partition_point(|&voice| voice < free);
+                    self.sounding.copy_within(place..self.count, place + 1);
+                    self.sounding[place] = free;
+                    self.count += 1;
+                    free
+                }
+                None => self
+                    .oldest(|voice| self.fades[voice].is_some())
+                    .or_else(|| self.oldest(|_| true))
+                    .expect("a patch has at least one voice"),
             }
-            None => self
-                .oldest(|voice| self.fades[voice].is_some())
-                .or_else(|| self.oldest(|_| true))
-                .expect("a patch has at least one voice"),
         };
         self.fades[voice] = None;
         // A cable's note: by the channel it came by, at its pitch and its key nearest it.
@@ -1122,6 +1145,7 @@ impl Engine {
             board.fade_length = fade_samples(settings.fade_time(), sample_rate);
             board.old_notes = settings.old_notes();
             board.poly_glide = settings.poly_glide();
+            board.reuse = settings.reuse;
             board.window = (board.poly_glide.window * sample_rate).round() as u64;
             board.hold = (settings.release_hold() * sample_rate).round() as u64;
         }
@@ -2036,6 +2060,13 @@ fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &
 /// it; a move retriggered is the voice told of a note again, at the new key's pitch and
 /// velocity; a move legato changes only where the pitch is going, and tells nothing.
 fn play_mono(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, change: MonoChange, now: u64) {
+    // Retriggering, a move is a note begun afresh, gliding from where the note before was.
+    let change = match change {
+        MonoChange::Move { key, velocity, .. } if voices.polyphony == Polyphony::MonoRetrigger => {
+            MonoChange::Move { key, velocity, retrigger: true }
+        }
+        change => change,
+    };
     match change {
         MonoChange::Begin { key, velocity }
         | MonoChange::Move {

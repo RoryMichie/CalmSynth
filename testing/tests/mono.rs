@@ -181,9 +181,11 @@ fn always_jumps_on_the_first_note_and_glides_after_any_silence() {
     let key = key(Polyphony::MonoGlide, always(0.01), &played, 96_100);
     assert_eq!(key[0], -9.0, "the first note has nothing to set out from");
     assert_eq!(key[96_000], -9.0, "two seconds of silence later, it still glides");
-    // Retriggering has no glide, always or not.
+    // Retriggering glides gliding always, and only then.
     let played = [pressed(0, 60), released(100, 60), pressed(1000, 72)];
     let retriggered = self::key(Polyphony::MonoRetrigger, always(0.01), &played, 1100);
+    assert_eq!(retriggered[1000], -9.0);
+    let retriggered = self::key(Polyphony::MonoRetrigger, by_time(0.01), &played, 1100);
     assert_eq!(retriggered[1000], 3.0);
 }
 
@@ -301,4 +303,58 @@ fn a_retriggered_note_fades_the_one_before_out_and_does_not_cut_it() {
         assert!((at - (3.0 + fading)).abs() < 1e-3, "{done}: {at}");
     }
     assert!((key[1000 + length as usize] - 3.0).abs() < 1e-4);
+}
+
+#[test]
+fn retriggering_and_gliding_always_each_note_begins_afresh_and_glides_from_the_last() {
+    // C, then the C an octave up while it is held, then let go: gliding always, the new voice
+    // sets out from the C; without, it is at its key at once. The old voice has faded by 1200.
+    let played = [pressed(0, 60), pressed(1000, 72), released(3000, 72), released(3000, 60)];
+    let always = Glide { always: true, ..by_time(0.01) };
+    let gliding = key(Polyphony::MonoRetrigger, always, &played, 3500);
+    let jumping = key(Polyphony::MonoRetrigger, by_time(0.01), &played, 3500);
+    assert_eq!(jumping[1200], 3.0);
+    assert!(gliding[1200] > -9.0 && gliding[1200] < 3.0, "{}", gliding[1200]);
+    assert_eq!(gliding[2500], 3.0);
+}
+
+#[test]
+fn a_key_played_again_takes_the_voice_still_sounding_it_where_the_note_says() {
+    use calmsynth_engine::modules::{Oscillator, Shape};
+    use calmsynth_engine::settings::SettingChange;
+    // A saw under an envelope with a long release; the C let go and played again while it rings.
+    let played = [pressed(0, 60), released(1000, 60), pressed(2000, 60), pressed(2000, 64), released(4000, 60), released(4000, 64)];
+    let patch = |reuse: bool| {
+        let mut patch = Document::new();
+        patch.set_polyphony(Polyphony::Poly(8)).unwrap();
+        let note = patch.group_note(None).unwrap();
+        let changed = patch.module(note).unwrap().with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse)).unwrap();
+        patch.replace(note, changed).unwrap();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let envelope = patch.add(Envelope {
+            attack: 0.001,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.5,
+            hold: 0.0,
+            retrigger: Retrigger::EveryNote,
+            mode: EnvelopeMode::Gated,
+            retrigger_on_glide: false,
+            curves: EnvelopeCurves::default(),
+        });
+        let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+        patch.connect(saw.port(0), gain.port(calmsynth_engine::modules::Gain::AUDIO)).unwrap();
+        patch.connect(envelope.port(Envelope::LEVEL), gain.port(calmsynth_engine::modules::Gain::AMPLITUDE)).unwrap();
+        (patch, gain)
+    };
+    let (mut reusing, gain) = patch(true);
+    let reused = heard(&mut reusing, gain.port(0), &played, 5000);
+    let (mut fresh, gain) = patch(false);
+    let fresh = heard(&mut fresh, gain.port(0), &played, 5000);
+    // The same until the C is played again; then the old C's ring is gone into the new one.
+    calmsynth_testing::assert_same_bits(&reused[..2000], &fresh[..2000]);
+    assert_ne!(reused[2000..2400], fresh[2000..2400]);
+    // In any blocks alike.
+    let cut = render(&reusing, CONFIG, &[1, 31, 32, 33, 1999, 2904], &played).left;
+    calmsynth_testing::assert_same_bits(&cut, &reused);
 }
