@@ -1,6 +1,6 @@
 # Flows
 
-Flow files (docs/engine/flows.md): each is inserted with Insert flow in the controller's palette, or `calmsynth insert-flow <file>`. Each is made by a script beside it, so it can be made again after a change: `python flows/<name>.py` writes the batch, then
+Flow files (docs/engine/flows.md): each is inserted with the Flow button of an insert or replace in the controller, or `calmsynth insert-flow <file>`. Each is made by a script beside it, so it can be made again after a change: `python flows/<name>.py` writes the batch, then
 
     calmsynth new x.calmsynth
     calmsynth batch flows/<name>.batch.txt --patch x.calmsynth

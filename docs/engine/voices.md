@@ -117,7 +117,7 @@ Taking the place from the start each time, rather than adding a step, arrives ex
 * **The first note** since the patch started over (the plugin made, or every note cut off by a change of polyphony or voices, section 3.5) has nothing to set out from and plays at its key. Setting out from the A at 440 Hz, or from any pitch the patch did not play, would be a sound nobody asked for.
 * **After any silence**, however long, it glides. A time beyond which a note jumps would be a second, hidden setting; Serum glides after any gap too (measured: after 0.75 s of silence its next note glided from the last).
 * **Release hold and the pedal** come before it. A key pressed while the last key's release is held back or kept by the pedal is legato already, a move and not a new note (sections 6.1 and 6.2), whatever Always says; Always decides only what a note after the patch has heard every key let go does. So the rule is one: a note begun glides from the last note's pitch, and a move glides as it always has.
-* Retriggering mono has no glide, and Always changes nothing there.
+* Retriggering mono glides only with Always: each note starts afresh, its envelopes with it, and its pitch glides from where the note before had got to (`Engine`, the glide of `Polyphony::MonoRetrigger`). Without Always it plays every note at its key.
 
 ### 3.5. Changing polyphony
 
