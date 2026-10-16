@@ -1,4 +1,20 @@
-//! The arpeggiator (docs/modules/notes/arpeggiator.md): the keys held, played one at a time.
+//! The arpeggiator: the keys held, played one at a time, a step each, by the host's tempo.
+//!
+//! It is a source of notes (docs/engine/voices.md, section 2.4): each note it plays is on a
+//! channel of its own for its note length, so notes may overlap, and a group whose note's inputs
+//! are cabled from it plays its notes in place of the keys (section 2.2). Its voicing is per
+//! input note, and fixed.
+//!
+//! Its octaves, pattern, and the pattern's steps are inputs rather than settings, so that a
+//! flow's controls can drive them and anything can move them. Its walk through the keys follows
+//! RMPx's arpeggiator, which CalmSynth-Factory's RMPx CL needs note for note.
+//!
+//! Tested in testing/tests/sequencers.rs: every mode's order at two octaves, keys pressed out of
+//! order, a pattern's off step, and a group playing its notes as the same keys played, to the bit,
+//! in any blocks, as the reference, and split among shards.
+//!
+//! Open: orders by pitch (up, down, random) beside the order pressed; notes held by the pedal are
+//! not held keys to it.
 
 use std::sync::Arc;
 
@@ -242,7 +258,17 @@ struct Carried {
     velocity: f32,
 }
 
+/// The number after `number`, in the 24 bits a gate carries exactly, past 0, which is no note.
+fn following(number: u32) -> u32 {
+    if number >= (1 << 24) - 1 { 1 } else { number + 1 }
+}
+
 impl Carried {
+    /// A key sounding as itself, at its own octave, until let go.
+    fn held(key: u8, source: u32, number: u32, velocity: f32) -> Self {
+        Self { key, source, octave: 0, number, ends: u64::MAX, sounds: true, pitch: f32::from(key) - 69.0, velocity }
+    }
+
     const NONE: Self = Self {
         key: 0,
         source: 0,
@@ -287,9 +313,23 @@ struct ArpModule {
 }
 
 impl ArpModule {
+    /// Stopped, to begin again from its start: the first step, place, and beat.
+    fn stop(&mut self) {
+        self.running = false;
+        self.place = None;
+        self.tick = None;
+        self.step = 0;
+    }
+
     /// The place of the next key and octave, from the last, of `count` keys at `octaves`
     /// octaves, as RMPx's arpeggiator walks them: going on from the key it last played, by its
-    /// place among however many are held now.
+    /// place among however many are held now, so a key pressed or let go between steps changes
+    /// the walk where it is.
+    ///
+    /// There are `count * octaves` places, the first octave's keys first: a place's key is the
+    /// place modulo `count`, its octave the place over `count`. Forward goes up and round; back
+    /// down and round; there and back turns at the ends, playing each end once or, "ends twice",
+    /// twice.
     fn next(&mut self, count: usize, octaves: usize) -> (usize, usize) {
         let all = count * octaves;
         let (place, up) = match self.place {
@@ -347,6 +387,8 @@ impl Module for ArpModule {
             }
         }
         held[..count_held].sort_unstable_by_key(|&(number, ..)| number);
+        // Returning here lets a shard with nothing sounding fall behind the others:
+        // docs/bugs/arpeggiator-split-among-shards.md.
         let Some(&first) = voices.sounding().first() else { return };
         let span = inputs.mono(Arpeggiator::STEP_LENGTH, first).len();
         if self.made_for != Some((now, span)) {
@@ -400,29 +442,15 @@ impl ArpModule {
                         continue;
                     }
                     if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
-                        self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
-                        *carried = Carried {
-                            key,
-                            source: number,
-                            octave: 0,
-                            number: self.number,
-                            ends: u64::MAX,
-                            sounds: true,
-                            pitch: f32::from(key) - 69.0,
-                            velocity,
-                        };
+                        self.number = following(self.number);
+                        *carried = Carried::held(key, number, self.number, velocity);
                     }
                 }
-                self.running = false;
-                self.place = None;
-                self.tick = None;
-                self.step = 0;
+                self.stop();
             } else if count == 0 {
+                // With no key held it stops, and begins again from its start when one goes down.
                 self.newest = 0;
-                self.running = false;
-                self.place = None;
-                self.tick = None;
-                self.step = 0;
+                self.stop();
             } else {
                 // A key new since the last sample sounds as itself until it is played.
                 if self.spec.until_played {
@@ -431,17 +459,8 @@ impl ArpModule {
                             continue;
                         }
                         if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
-                            self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
-                            *carried = Carried {
-                                key,
-                                source: number,
-                                octave: 0,
-                                number: self.number,
-                                ends: u64::MAX,
-                                sounds: true,
-                                pitch: f32::from(key) - 69.0,
-                                velocity,
-                            };
+                            self.number = following(self.number);
+                            *carried = Carried::held(key, number, self.number, velocity);
                         }
                     }
                 }
@@ -480,13 +499,13 @@ impl ArpModule {
                         if let Some(carried) =
                             self.carried.iter_mut().find(|carried| carried.sounds && carried.key == key && usize::from(carried.octave) == octave)
                         {
-                            self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
+                            self.number = following(self.number);
                             carried.number = self.number;
                             carried.ends = ends;
                             carried.source = number;
                             carried.velocity = velocity;
                         } else if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
-                            self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
+                            self.number = following(self.number);
                             *carried = Carried {
                                 key,
                                 source: number,
