@@ -268,6 +268,15 @@ impl ModuleSpec for Function {
         vec![Output::stereo("out", lowest, highest).sound()]
     }
 
+    /// A formula changed keeps the ends of the modulations made from the function, so that the
+    /// new formula is heard through them; a range changed moves them, as what `x` runs over has.
+    fn keeps_modulation_ends(&self, before: &dyn ModuleSpec) -> bool {
+        let range = |spec: &dyn ModuleSpec| {
+            spec.settings().into_iter().find(|setting| setting.name == "range").map(|setting| setting.value)
+        };
+        before.name() == self.name() && range(before) == range(self)
+    }
+
     /// Without memory, and with a formula that does not hear it, each sample is the formula of
     /// its x alone.
     fn pure(&self) -> bool {

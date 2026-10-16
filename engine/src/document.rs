@@ -1198,6 +1198,7 @@ impl Document {
         self.rests
             .retain(|&(module, port), _| module != id || port < inputs);
         let follows = spec.modulations_follow_range();
+        let keeps_ends = spec.keeps_modulation_ends(&*self.modules[&id].spec);
         let before: Vec<(f32, f32)> = (0..outputs)
             .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
             .collect();
@@ -1212,7 +1213,9 @@ impl Document {
         }
         placed.spec = spec;
         placed.generation += 1;
-        self.ranges_moved(id, &before, follows);
+        if !keeps_ends {
+            self.ranges_moved(id, &before, follows);
+        }
         Ok(())
     }
 

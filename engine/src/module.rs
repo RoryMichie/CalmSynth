@@ -2092,6 +2092,16 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
+    /// Whether the modulations made from this module keep their ends when it replaces `before`,
+    /// though its outputs' ranges move: where the change is to what the signal is, not to what it
+    /// means, as a function's formula is, so that the change is heard through them rather than
+    /// mapped back onto the same minimum and maximum
+    /// ([`Document::replace`](crate::Document::replace)).
+    fn keeps_modulation_ends(&self, before: &dyn ModuleSpec) -> bool {
+        let _ = before;
+        false
+    }
+
     /// The lowest and highest an output reaches, given where each of the module's inputs rests
     /// in the patch, in the order of [`ModuleSpec::inputs`]: what the output declares, unless
     /// the range depends on the rests, as a map's does on its entries' outs. A modulation made

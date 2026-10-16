@@ -509,6 +509,42 @@ fn a_functions_range_changed_moves_the_ends_of_the_modulations_made_from_it() {
     assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(3.0));
 }
 
+/// A function's formula changed is heard through the modulations made from it: they keep their
+/// ends, so the formula `x / 2` gives half of what `x` did, where taking its new ends of 0 to 0.5
+/// would have mapped it back onto the same minimum and maximum and changed nothing heard.
+#[test]
+fn a_functions_formula_changed_keeps_the_ends_of_the_modulations_made_from_it() {
+    use calmsynth_engine::settings::FormulaAbout;
+    let mut patch = Document::new();
+    let function = patch.add(Function::identity());
+    let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+    let made = patch.modulate(function.port(0), gain.port(calmsynth_engine::modules::Gain::DB), 0.0, 6.0).unwrap();
+    let ends = |patch: &Document| {
+        let settings = patch.module(made.modulation).unwrap().settings();
+        let number = |name: &str| match settings.iter().find(|s| s.name == name).unwrap().value {
+            SettingValue::Number { value, .. } => value as f32,
+            _ => panic!("a number"),
+        };
+        (number("lowest"), number("highest"))
+    };
+    let formula = |patch: &mut Document, text: &str| {
+        let table = calmsynth_wavetables::function(text).unwrap();
+        let change = calmsynth_patchfile::formula_change(text, FormulaAbout::Function, table);
+        let changed = patch.spec(function).unwrap().with_setting("formula", &change).unwrap();
+        patch.replace(function, changed).unwrap();
+    };
+    formula(&mut patch, "x / 2");
+    assert_eq!(ends(&patch), (0.0, 1.0));
+    // The range changed still moves them, as what x runs over has.
+    let bipolar = patch.spec(function).unwrap().with_setting("range", &SettingChange::Choice(0)).unwrap();
+    patch.replace(function, bipolar).unwrap();
+    assert_eq!(ends(&patch), (-0.5, 0.5));
+    // A formula that is a number is heard as that number, not as the minimum.
+    formula(&mut patch, "0.25");
+    assert_eq!(ends(&patch), (-0.5, 0.5));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(6.0));
+}
+
 #[test]
 fn logic_gives_every_operator_its_truth_table() {
     // a is a square of 100 Hz and b one of 200 Hz: in each quarter of a's cycle the two are
