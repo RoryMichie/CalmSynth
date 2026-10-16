@@ -1,18 +1,28 @@
-//! The gain.
+//! The gain: the sound times an amplitude and a level in dB, out = sound * amplitude * 10^(dB / 20).
+//!
+//! The amplitude is a plain multiplier that can rest at 0, silence, which no number of dB can, so
+//! it is where an envelope goes: what is connected to it multiplies, so an envelope there shapes
+//! the sound. The dB are where a player says how loud: what is connected adds, in dB, so a
+//! modulation from -6 to 6 dB does what a player expects. The dB input is mapped (`Input::decibels`,
+//! docs/engine/modulation.md): as a pitch's sum is in semitones and its module is given hertz, the
+//! module is given the gain the dB are, by calmsynth_dsp::decibels::gain; so what multiplies the dB
+//! scales that gain, down to silence, as it would the amplitude. A new gain, amplitude 1 and 0 dB,
+//! leaves the sound as it is, to the bit. Its voicing follows its inputs.
+//!
+//! The summed voices, where every patch's voices end, have the same ports and the same arithmetic
+//! (`SummedVoices` in engine/src/modules.rs, through `ports` and `GainVoice`). Doing next to nothing,
+//! it costs about 1 ns a sample a voice (the sprawl stress patch, docs/engine/performance.md).
+//!
+//! Tested in testing/tests/signals.rs (envelopes multiplying the amplitude and the dB, a sine
+//! adding dB, to the bit) and testing/tests/rests.rs (dB heard on top of the amplitude; dB set
+//! while playing move evenly in dB, in any blocks and as the reference).
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering,
     Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// Multiplies sound by its two parameters, the amplitude and the dB: sound * amplitude *
-/// 10^(dB / 20) (Rory, 2 October 2026). The amplitude is a plain multiplier, which can rest at
-/// 0, silence, as no number of dB can, so it is where an envelope goes; what is connected to it
-/// multiplies it unless the patch says otherwise, so that an envelope connected there shapes the
-/// sound. The dB is where a player says how loud, and what is connected to it adds, in dB; the
-/// module is given the gain they are, by the input's map, as a pitch is given hertz. The
-/// amplitude was called the gain until the dB came, when Rory judged that name, and "level",
-/// to lead a player's mind the wrong way.
+/// Multiplies sound by its amplitude and its dB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gain {
     /// What the amplitude rests at: 1 leaves the sound as it is, and 0 is silence.
@@ -91,7 +101,7 @@ impl Voice for GainVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let amplitude = inputs.mono(Gain::AMPLITUDE);
         // The dB as the gain they are, by the input's map: at 0 dB exactly 1, which leaves every
-        // bit as it was before there were dB.
+        // bit of the sound as it is.
         let trim = inputs.mono(Gain::DB);
         let heard = inputs.stereo(Gain::AUDIO);
         for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {

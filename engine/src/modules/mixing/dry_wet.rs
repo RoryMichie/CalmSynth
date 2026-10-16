@@ -1,13 +1,21 @@
-//! The dry wet mix.
+//! The dry wet: a dry sound and a wet one mixed, each at its own level, out = dry * dry level +
+//! wet * wet level, side by side. The sound before an effect goes into the dry, the effect's into
+//! the wet; both levels rest at 1 when new, from 0 to 2, and what is connected adds. Its voicing
+//! follows its inputs.
+//!
+//! Bypassed (docs/engine/graph.md, section 6), the dry, its first sound input, goes past it
+//! unchanged, so an effect made of several modules ending in one is switched off whole by one
+//! bypass. The Serum import ends every effect with one, "<effect> mix", its levels on Serum's mix
+//! law, and bypasses it for an effect that is off in Serum (docs/cli/import.md).
+//!
+//! Tested in testing/tests/kinds.rs and allocation.rs, as every kind.
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering,
     Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// A dry sound and a wet one mixed, each at its own level: dry * dry level + wet * wet level.
-/// Bypassed, the dry alone goes past it unchanged, so an effect made as several modules ending
-/// in one is switched off whole by one bypass (an imported Serum effect that is off).
+/// A dry sound and a wet one mixed, each at its own level.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DryWet {
     pub dry: f32,

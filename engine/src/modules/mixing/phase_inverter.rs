@@ -1,4 +1,13 @@
-//! The phase inverter.
+//! The phase inverter: the sound times -1, on both sides, the left, or the right. Added to the sound
+//! it came from it cancels; on one side alone it makes a stereo sound whose middle is gone. Strictly
+//! it turns the polarity, which is not a phase shift, but "phase invert" is what players and DAWs
+//! call it. A new one turns both sides over. Its voicing follows its inputs.
+//!
+//! The sides are a setting and not an input: turning over is a switch, and an input would want a
+//! crossfade through silence.
+//!
+//! Tested in testing/tests/effects.rs: a saw with both, the left, and the right turned over is,
+//! side by side, exactly the saw or its negative.
 
 use std::sync::Arc;
 
@@ -12,9 +21,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 /// Which sides a phase inverter turns over, in the order its setting lists them.
 const INVERTED_SIDES: &[&str] = &["both", "left", "right"];
 
-/// A phase inverter (Rory, 5 October 2026): the sound times -1, on both sides, the left, or the
-/// right. Added to the sound it came from it cancels; on one side alone it is a stereo sound
-/// whose middle is gone.
+/// A phase inverter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhaseInverter {
     /// Whether each side, the left and the right, is turned over.

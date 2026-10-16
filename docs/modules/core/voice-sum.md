@@ -4,7 +4,7 @@
 
 Where each voice ends and all the voices are added together. Everything before it runs once for each note; everything after it runs once for the whole instrument, so shared effects such as a reverb go after it. Every patch has one (the starting patch adds it), and it cannot be inserted, deleted, or replaced. Its kind is "summed voices", as a patch file has it; its short name is "voice sum". Code: `SummedVoices` in engine/src/modules.rs.
 
-It is a gain for every voice: it has the gain module's ports and the same voice code (docs/modules/mixing/gain.md).
+It is a gain for every voice: it has the gain module's ports and the same voice code (engine/src/modules/mixing/gain.rs).
 
 ## 2. Ports
 

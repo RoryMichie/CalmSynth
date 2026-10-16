@@ -1,4 +1,30 @@
-//! The binaural pan.
+//! The binaural pan: a sound placed at an angle around a head as each ear hears it, by time and
+//! tone rather than by level. The far ear hears it later, by the time round the head, and duller,
+//! in the head's shadow; the near ear brighter. Brown and Duda's structural model in the
+//! horizontal plane, whose delay and shadow are calmsynth_dsp::binaural's, with the arithmetic
+//! there. Without the pinna a sound in front and its mirror behind reach the ears alike, so the
+//! angle stops at the sides, -90 to 90 degrees.
+//!
+//! Each side of the sound is heard by its own ear, the left by the left, so a mono sound is placed
+//! whole and a stereo one keeps its sides; each ear follows its own channel of the angle. Each
+//! ear's delay may drift, by a wander of its own (calmsynth_dsp::drift), so the placing meanders a
+//! little as it would through analog gear; each voice wanders apart, seeded by its number. Its
+//! voicing follows its inputs, and it offers tempo sync by its drift and drift rate.
+//!
+//! Summed to mono, the two ears' delays comb as any delay between the sides does: the binaural pan
+//! is for placing, and the imager (imager.rs) for widening that keeps mono.
+//!
+//! Tested in dsp/src/binaural.rs (Woodworth's time between the ears; the shelf against the analog
+//! one) and testing/tests/stereo.rs: in front with no drift, both sides alike to the bit; at 90
+//! degrees with no shadow, the left 31 or 32 samples behind the right at 48 kHz; the far ear's
+//! highs under 0.3 of no shadow's and the near ear's above 1.5 times; a drift of 0.5 ms moving the
+//! time between the ears within 25 samples.
+//!
+//! Open: elevation, by Brown and Duda's pinna echoes, and front from back with them; distance, by
+//! level, air's absorption, and the nearness of a sound close to the head; two binaural pans on one
+//! voice wander alike, as their wanders are seeded by the voice's number alone; whether the drift
+//! should rest at a little (0.1 ms, or 0.4 ms at 0.6 Hz), which keeps a still source from sounding
+//! fixed inside the head, is a matter of taste not yet settled.
 
 use calmsynth_dsp::binaural::{self, Shadow};
 use calmsynth_dsp::drift::Drift;
@@ -10,19 +36,20 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// A sound placed at an angle around a head, as each ear hears it (calmsynth_dsp::binaural): the
-/// far ear hears it later, by Woodworth's time round the head, and duller, in the head's shadow.
-/// The angle is in degrees, 0 in front and 90 to the right; the head's radius in centimetres;
-/// the shadow a multiplier of the model's, 1 as a head has it and 0 for none. Each ear's delay
-/// wanders by up to the drift, in milliseconds, at about the drift rate, by a wander of its own,
-/// so the sound meanders as it would through analog gear. Each side of the sound is heard by its
-/// own ear, and each ear follows its own channel of the angle.
+/// A sound placed at an angle around a head, as each ear hears it. A new one is in front, with an
+/// average head, the full shadow, and no drift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BinauralPan {
+    /// Degrees: -90 fully left, 0 in front, 90 fully right.
     pub angle: f32,
+    /// The head's radius, in centimetres.
     pub head: f32,
+    /// A multiplier of the model's shadow: 1 as a head has it, 0 for none, the placing by time
+    /// alone.
     pub shadow: f32,
+    /// How far each ear's delay wanders, in milliseconds.
     pub drift: f32,
+    /// About how often the wander turns, in hertz.
     pub drift_rate: f32,
 }
 
@@ -51,7 +78,8 @@ impl Default for BinauralPan {
     }
 }
 
-/// The longest either ear is delayed, in seconds: round the largest head, and the most drift.
+/// The longest either ear is delayed, in seconds: round the largest head, and the most drift;
+/// 3.75 ms and 1 ms.
 fn longest_ear() -> f64 {
     binaural::delay(180.0, f64::from(BinauralPan::LARGEST_HEAD) / 100.0)
         + f64::from(BinauralPan::MOST_DRIFT) / 1000.0
@@ -164,6 +192,10 @@ impl Voice for BinauralVoice {
                     self.delays[ear] = binaural::delay(incidence, radius);
                     self.set_for[ear] = bits;
                 }
+                // Each ear wanders from 0 to the drift, apart from the other, so a sound in front
+                // moves about the middle by up to the drift between the ears. The pitch it bends
+                // moves at most 3 times the drift times the rate: 0.16 cents at 0.1 ms and 0.3 Hz,
+                // too little to hear as pitch; what is heard is the place swimming.
                 let wander = self.drifts[ear].next(f64::from(drift_rate[at]) * self.period);
                 let drifted = f64::from(drift[at].clamp(0.0, BinauralPan::MOST_DRIFT)) / 1000.0
                     * 0.5

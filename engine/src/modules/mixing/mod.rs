@@ -1,4 +1,7 @@
-//! Mixing: levels, panning, stereo, and the mixing of a dry sound with a wet one.
+//! Mixing: each a module of its own, in a file of its own. Levels (the gain, the dry wet), placing
+//! (the pan, the binaural pan), the stereo field (the width, the imager, the mid side split and
+//! join), and clean-up (the DC blocker, the phase inverter). None keeps a line or a note of its own
+//! beyond what its arithmetic needs, and every one follows its inputs' voicing.
 
 mod binaural_pan;
 mod dc_blocker;

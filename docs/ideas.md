@@ -8,7 +8,7 @@ A survey of what the catalogue lacks, in a suggested order. None is built.
 
 ### 1.1. Early reflections from a shoebox room
 
-Allen and Berkley's image sources: the room's size and where the sound and the listener are, in metres; each image a tap of delay distance / c and gain reflectivity^bounces / distance, feeding the reverb's network. Each tap could be placed as the binaural pan places a sound (docs/modules/mixing/binaural-pan.md), so the room is heard with its shape.
+Allen and Berkley's image sources: the room's size and where the sound and the listener are, in metres; each image a tap of delay distance / c and gain reflectivity^bounces / distance, feeding the reverb's network. Each tap could be placed as the binaural pan places a sound (engine/src/modules/mixing/binaural_pan.rs), so the room is heard with its shape.
 
 ### 1.2. Filters
 

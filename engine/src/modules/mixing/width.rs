@@ -1,4 +1,14 @@
-//! Stereo width.
+//! The width: stereo width by mid and side. The side, half the difference of the two channels, is
+//! scaled by the width, 0 for mono, 1 as it was, 2 twice as wide; and below the mono-below
+//! frequency the bass is made mono by a high pass on the side. A new width is 1 with no mono below,
+//! which leaves the sound as it is. Its voicing follows its inputs.
+//!
+//! It scales the side there is, and does its own mid and side rather than the mid side split's. A
+//! widener whose mono sum is the sound is the imager (imager.rs).
+//!
+//! Tested in testing/tests/effects.rs: a width of 0 gives two identical sides, a width of 1 the
+//! sound within 1e-6; with mono below far above two saws a fifth apart, the sides differ by under
+//! 5 percent of the power they did.
 
 use calmsynth_dsp::crossover::{Section, warped};
 
@@ -7,10 +17,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// Stereo width by mid and side: the side, half the difference of the two channels, is scaled by
-/// the width, 0 for mono, 1 as it was, 2 twice as wide; and below the mono-below frequency, by a
-/// Butterworth high pass of 12 dB an octave on the side, the bass is made mono. A mono-below of
-/// nothing leaves the side whole.
+/// Stereo width by mid and side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Width {
     pub width: f32,
@@ -24,6 +31,9 @@ impl Width {
 }
 
 struct WidthVoice {
+    /// The mono below's high pass on the side: one two-pole section of Q 1 / sqrt 2, a
+    /// Butterworth of 12 dB an octave, the band splitter's. Not run while mono below is 0 or
+    /// below, and keeping the state it had.
     section: Section,
     period: f32,
 }

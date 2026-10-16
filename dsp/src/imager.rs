@@ -32,7 +32,9 @@
 //! Linkwitz-Riley pair are in phase with each other and with the allpass they add up to, and
 //! their sizes add up to 1, so with the mid put through that allpass too, the low half is exactly
 //! a quarter cycle from the mid, and the chain's own phase below f0 is cut off with the high
-//! half. Around f0 the side is quieter, as the two halves part in phase.
+//! half. Around f0 the side is quieter, as the two halves part in phase: at a width of 1, f0 at
+//! 1 kHz, and a density of 3, the two channels' powers are up to 2.5 dB under the 3 dB elsewhere,
+//! at 1.1 to 1.2 kHz, and the image narrower there (`print_around_the_spread`, ignored, prints it).
 //!
 //! ```text
 //! mid  = (l + r) / 2,  side = (l - r) / 2

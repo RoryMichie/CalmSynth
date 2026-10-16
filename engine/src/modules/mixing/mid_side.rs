@@ -1,13 +1,25 @@
-//! Mid and side: the split and the join.
+//! The mid side split and join: mid and side as routing. The split turns a stereo sound into its mid
+//! and its side, each a sound of one channel; the join turns a mid and a side back into left and
+//! right. Whatever is connected between the two works on the mid or the side alone: an EQ on the
+//! side, a compressor on the mid, a reverb on the side only. Both follow their inputs' voicing.
+//!
+//! They are two kinds and not one with a switch, so that each has the ports it means: a switch that
+//! swapped a module's ports would leave its connections on ports of another meaning, or cut them.
+//!
+//! The split's mid is exactly a mono sound, and its side exactly nothing. Split and joined again, a
+//! stereo sound comes back within a rounding of a float, not to the bit.
+//!
+//! Tested in testing/tests/effects.rs: two saws a fifth apart split and joined are the sound within
+//! 1e-6; the mid alone joined is half the sum on both sides, the side alone half the difference and
+//! its negative; one saw into the split has a side of exactly nothing and a mid that is the saw to
+//! the bit.
 
 use crate::module::{
     Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
     VoiceOutputs, Voicing,
 };
 
-/// Mid and side as routing: the split turns left and right into mid and side, each a sound of one
-/// channel, so that what is put between it and the join works on the mid or the side alone; the
-/// join turns them back.
+/// Left and right turned into mid and side, each a sound of one channel.
 ///
 /// ```text
 /// mid = (left + right) / 2,  side = (left - right) / 2
@@ -87,6 +99,7 @@ impl ModuleSpec for MidSideJoin {
     }
 
     fn inputs(&self) -> Vec<Input> {
+        // A sound of two channels connected to either is heard as the average of its sides.
         vec![Input::mono_audio("mid"), Input::mono_audio("side")]
     }
 

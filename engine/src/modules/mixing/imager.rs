@@ -1,4 +1,29 @@
-//! The imager.
+//! The imager: a stereo widener whose mono sum is the sound. It makes a side from the mid and adds
+//! it, and a side cancels when the channels are summed, so mono is neither combed nor quieter at
+//! any width. Below the spread frequency the made side is a quarter of a cycle from the mid, so
+//! both channels stay flat and as loud as each other; above it the side is turned further, so the
+//! highs lean left and right in turn, `density` corners an octave, as the ear hears level there and
+//! not phase. Why that is the one side to make, and how the two are joined, is
+//! calmsynth_dsp::imager's header.
+//!
+//! A stereo sound keeps its own side, turned in phase as its mid is, and the made side is added to
+//! it. Below the mono-below frequency the whole side is cut, by the width module's Butterworth high
+//! pass (width.rs). The drift wanders the made side's corners, so which highs lean which way moves
+//! and the mono sum does not; each voice's wanders are seeded by its number. Its voicing follows its
+//! inputs, and it offers tempo sync by its mono below and drift rate. Changing a setting rebuilds it.
+//!
+//! In stereo it is louder by 10 log10(1 + width^2) dB, 0.97 dB at 0.5 and 3 dB at 1, and in mono not
+//! at all. That is not made up: turning the sides down would turn mono down with them.
+//!
+//! Tested in dsp/src/imager.rs (the mono sum within 0.02 dB at ten frequencies; both channels flat
+//! below the spread and leaning above it; drift moving the channels and not their sum) and
+//! testing/tests/stereo.rs: a saw's mono sum within 0.05 dB of the saw's power, and at no width a
+//! mono sound the same on both sides to the bit.
+//!
+//! Open: the narrowing around the spread frequency could be lessened by a steeper crossover, or by
+//! starting the chain where its phase at the spread is a whole number of half cycles; a correlation
+//! readout beside it, for checking mono (docs/ideas.md, section 1.3); the spread above 1 kHz and the
+//! density of 3 are chosen, not settled by ear.
 
 use std::sync::Arc;
 
@@ -13,20 +38,21 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A stereo imager whose mono sum is the sound (calmsynth_dsp::imager): a side made from the mid
-/// and added to it, a quarter of a cycle from it below the spread frequency, and turned further
-/// above it so that the highs lean left and right in turn, `density` corners an octave. The
-/// width is the made side's size against the mid; below the mono-below frequency the side is cut,
-/// as the width module's is; the drift, in octaves, wanders the corners at about the drift rate.
-/// The sound's own side is kept.
+/// A stereo imager whose mono sum is the sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Imager {
+    /// The made side's size against the mid, 0 to 2.
     pub width: f32,
+    /// Hertz below which the side is cut; at 0 or below, none.
     pub mono_below: f32,
+    /// Octaves each corner wanders either way.
     pub drift: f32,
+    /// About how often each corner's wander turns, in hertz.
     pub drift_rate: f32,
-    /// Settings: where the turning begins, in hertz, and the corners an octave.
+    /// A setting: where the highs begin to lean, in hertz. At 20 kHz, or above 0.45 of the rate,
+    /// nothing leans and the whole side is the quarter cycle.
     pub spread: f32,
+    /// A setting: the corners an octave.
     pub density: usize,
 }
 
