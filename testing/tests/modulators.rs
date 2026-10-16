@@ -394,6 +394,38 @@ fn a_constants_spread_parts_its_sides() {
     assert_eq!((rendered.left[31], rendered.right[31]), (-1.0, 1.0));
 }
 
+/// A constant's range is the function's setting: over 0 to 1 it is held there, declares it, and a
+/// modulation from it maps it onto its minimum and maximum, so 0.3 is 0.3 of the way; over any,
+/// as a new one and one saved without the setting are, it holds nothing and declares -1 to 1.
+#[test]
+fn a_constants_range_holds_it_and_maps_its_modulations() {
+    let mut patch = Document::new();
+    let constant = patch.add(Constant::default());
+    assert_eq!(patch.output_range(constant.port(0)), Some((-1.0, 1.0)));
+    patch.set_rest(constant.port(Constant::VALUE), 4.0).unwrap();
+    assert_eq!(heard(&mut patch, constant.port(0), 32, &[])[31], 4.0);
+
+    let unipolar = |patch: &mut Document| {
+        let constant = patch.add(Constant::default());
+        let changed = patch.spec(constant).unwrap().with_setting("range", &SettingChange::Choice(1)).unwrap();
+        patch.replace(constant, changed).unwrap();
+        constant
+    };
+    let mut patch = Document::new();
+    let constant = unipolar(&mut patch);
+    assert_eq!(patch.output_range(constant.port(0)), Some((0.0, 1.0)));
+    patch.set_rest(constant.port(Constant::VALUE), 0.3).unwrap();
+    let gain = patch.add(calmsynth_engine::modules::Gain { amplitude: 1.0 });
+    let made = patch.modulate(constant.port(0), gain.port(calmsynth_engine::modules::Gain::DB), 0.0, 6.0).unwrap();
+    let mapped = heard(&mut patch, made.modulation.port(0), 32, &[])[31];
+    assert!((mapped - 1.8).abs() < 1e-5, "{mapped}");
+
+    let mut patch = Document::new();
+    let constant = unipolar(&mut patch);
+    patch.set_rest(constant.port(Constant::VALUE), 2.0).unwrap();
+    assert_eq!(heard(&mut patch, constant.port(0), 32, &[])[31], 1.0);
+}
+
 /// A map of `entries`, looked up by `lookup`, given `x` at rest.
 fn map(entries: &[(f32, f32)], lookup: Lookup, x: f32) -> f32 {
     let mut patch = Document::new();

@@ -186,7 +186,7 @@ fn blocked(frequency: f32, offset: f32) -> Vec<f32> {
     use calmsynth_engine::modules::{Constant, DcBlocker};
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::ratio(1.0).shaped(Shape::Sine));
-    let offset = patch.add(Constant { value: offset });
+    let offset = patch.add(Constant { value: offset, ..Constant::default() });
     let blocker = patch.add(DcBlocker { frequency });
     let output = patch.output();
     patch.connect(sine.port(0), blocker.port(DcBlocker::AUDIO)).unwrap();

@@ -54,7 +54,7 @@ fn patch() -> (Document, ModuleId, ModuleId) {
     patch.set_voicing(function, Voicing::PerVoice).unwrap();
     let key = patch.modulate(note.port(NoteSignals::KEY), function.port(Function::X), 0.0, 0.02).unwrap();
     patch.modulate(function.port(0), gain.port(Gain::AMPLITUDE), 0.2, 1.0).unwrap();
-    let constant = patch.add(Constant { value: 0.5 });
+    let constant = patch.add(Constant { value: 0.5, ..Constant::default() });
     patch.set_voicing(constant, Voicing::Global).unwrap();
     patch.connect(constant.port(0), function.port(Function::X)).unwrap();
     let sine = patch.add(Oscillator::hertz(3.0));

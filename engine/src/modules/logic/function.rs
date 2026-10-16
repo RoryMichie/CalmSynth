@@ -51,6 +51,49 @@ pub enum FunctionRange {
     Any,
 }
 
+/// The range is a setting of the function's and the constant's alike, named "range", its options
+/// [`options::FUNCTION_RANGES`].
+impl FunctionRange {
+    /// The lowest and highest of what runs over the range; any declares -1 to 1, there being no
+    /// other.
+    pub(crate) fn ends(self) -> (f32, f32) {
+        match self {
+            Self::Bipolar | Self::Any => (-1.0, 1.0),
+            Self::Unipolar => (0.0, 1.0),
+        }
+    }
+
+    /// Where the range holds what runs over it: at its ends, or nowhere for any.
+    pub(crate) fn held(self) -> Option<(f32, f32)> {
+        (self != Self::Any).then(|| self.ends())
+    }
+
+    /// The setting.
+    pub(crate) fn setting(self) -> Setting {
+        Setting {
+            category: "",
+            name: "range",
+            value: SettingValue::Choice {
+                chosen: match self {
+                    Self::Bipolar => 0,
+                    Self::Unipolar => 1,
+                    Self::Any => 2,
+                },
+                options: options::FUNCTION_RANGES,
+            },
+        }
+    }
+
+    /// The range a change to the setting chooses.
+    pub(crate) fn chosen(change: &SettingChange) -> Result<Self, EditError> {
+        Ok(match change.choice(options::FUNCTION_RANGES)? {
+            0 => Self::Bipolar,
+            1 => Self::Unipolar,
+            _ => Self::Any,
+        })
+    }
+}
+
 /// What a function remembers of what it has given: the memory is after the formula, so what is
 /// remembered is the formula's result. Max and min are kept beside the formula `max(x, m)` because
 /// they need no `m` to write and run by the table.
@@ -127,13 +170,6 @@ impl Function {
         }
     }
 
-    fn ends(&self) -> (f32, f32) {
-        match self.range {
-            FunctionRange::Bipolar | FunctionRange::Any => (-1.0, 1.0),
-            FunctionRange::Unipolar => (0.0, 1.0),
-        }
-    }
-
     /// Whether the formula is run as a program: where its input runs over any range, or its
     /// memory is its formula's to hear, and there is a program of it.
     fn runs(&self) -> bool {
@@ -145,7 +181,7 @@ impl Function {
     /// counted as the 0 they play as. Over any, the table's over -1 to 1, there being no other.
     fn reach(&self) -> (f32, f32) {
         let table = &self.formula.1;
-        let (low, high) = self.ends();
+        let (low, high) = self.range.ends();
         let from = ((low + 1.0) * TABLE as f32).round() as usize;
         let to = ((high + 1.0) * TABLE as f32).round() as usize;
         let mut lowest = f32::INFINITY;
@@ -197,18 +233,7 @@ impl ModuleSpec for Function {
                     about: FormulaAbout::Function,
                 },
             },
-            Setting {
-                category: "",
-                name: "range",
-                value: SettingValue::Choice {
-                    chosen: match self.range {
-                        FunctionRange::Bipolar => 0,
-                        FunctionRange::Unipolar => 1,
-                        FunctionRange::Any => 2,
-                    },
-                    options: options::FUNCTION_RANGES,
-                },
-            },
+            self.range.setting(),
             Setting {
                 category: "",
                 name: "memory",
@@ -260,13 +285,7 @@ impl ModuleSpec for Function {
                 SettingChange::Formula(..) | SettingChange::Program(..) => return Err(EditError::OutOfRange),
                 _ => return Err(EditError::WrongKindOfValue),
             },
-            "range" => {
-                changed.range = match change.choice(options::FUNCTION_RANGES)? {
-                    0 => FunctionRange::Bipolar,
-                    1 => FunctionRange::Unipolar,
-                    _ => FunctionRange::Any,
-                }
-            }
+            "range" => changed.range = FunctionRange::chosen(change)?,
             "memory" => {
                 changed.memory = match change.choice(options::FUNCTION_MEMORIES)? {
                     0 => FunctionMemory::Off,
@@ -334,7 +353,7 @@ impl ModuleSpec for Function {
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let (low, high) = self.ends();
+        let (low, high) = self.range.ends();
         let runs = self.runs();
         Each::build(numbering.count, || FunctionVoice {
             table: Arc::clone(&self.formula.1),

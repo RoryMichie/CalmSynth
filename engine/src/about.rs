@@ -337,13 +337,15 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "constant",
-        text: "A constant: a number given out, resting at 1. Its value is an input, so it is also an offset and a summing point: connect two modulators to its value and the output is their sum, or modulate it to move a number nothing else drives. The output declares -1 to 1.",
+        text: "A constant: a number given out, resting at 1. Its value is an input, so it is also an offset and a summing point: connect two modulators to its value and the output is their sum, or modulate it to move a number nothing else drives. A modulation from it maps its range onto its minimum and maximum, so a constant of 0.3 over 0 to 1 gives 0.3 of the way.",
         inputs: &[
             ("value", "The number given out, resting at 1. Whatever is connected adds to it."),
             ("spread", "How far the two sides part, resting at 0: taken from the left and added to the right. With the value at 0 and the spread at 1, the left gives -1 and the right 1, so a modulation from it reaches its minimum on the left and its maximum on the right, spreading whatever it moves across the stereo field."),
         ],
-        outputs: &[("out", "The value, less the spread on the left and plus it on the right.")],
-        settings: &[],
+        outputs: &[("out", "The value, less the spread on the left and plus it on the right, held to the range.")],
+        settings: &[
+            ("range", "What the value runs over: -1 to 1, or 0 to 1, with the ends held beyond them; or any, where nothing is held. A modulation from it maps the range onto its minimum and maximum, and any maps -1 to 1. A new constant's range is any."),
+        ],
     },
     About {
         name: "counter",
