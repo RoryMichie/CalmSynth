@@ -1,6 +1,6 @@
 # Commands
 
-Every command for working with CalmSynth outside a host: the `calmsynth` command line (section 1 to 9) and the cargo, script, and example commands for building, testing, benchmarking, and profiling (sections 10 to 13). `calmsynth help` and `calmsynth help <command>` say each command's own arguments; the skill in .claude/skills/calmsynth teaches Claude to use it. The measuring commands are in docs/cli/analysis.md.
+Every command for working with CalmSynth outside a host: the `calmsynth` command line (section 1 to 9) and the cargo, script, and example commands for building, testing, benchmarking, and profiling (sections 10 to 13). `calmsynth help` and `calmsynth help <command>` say each command's own arguments. The measuring commands are in docs/cli/analysis.md.
 
 ## 1. The command line
 
