@@ -1008,6 +1008,55 @@ fn pitch_near(piece: &[f32], hertz: f64) -> f64 {
     48_000.0 / (k as f64 + if shift.is_finite() { shift } else { 0.0 })
 }
 
+/// A kit held on `key` for a second: in each tenth of a second from `from`, the pitch in cents
+/// from the key's, by the partials, and the RMS in dB.
+fn held_tenths(kit: Arc<dyn ModuleSpec>, key: u8, from: usize) -> Vec<(f64, f32)> {
+    let mut patch = Document::new();
+    let module = patch.add_named(kit, "kit".into());
+    let output = patch.output();
+    patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+    let out = render(&patch, CONFIG, &[64; 750], &[pressed(0, key)]).left;
+    (from..10)
+        .map(|tenth| {
+            let piece = &out[tenth * 4800..(tenth + 1) * 4800];
+            let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
+            (1200.0 * (pitch_near(piece, hertz) / hertz).log2(), 20.0 * rms.log10())
+        })
+        .collect()
+}
+
+/// A jet on a bore closed at the mouth, and on a closed tube of modes, holds its note: from 0.3
+/// s on, every tenth of a second at the note and within 3 dB of the others. The
+/// closed bore spoke 1200 to 1560 cents flat, its trip taken as a whole period; the tube of
+/// modes found no pitch below C sharp 2 and hopped between the note, the twelfth, and a sixth
+/// above up to C sharp 4, what it gave back heard as a bore's. Below C3 a jet on a closed bore
+/// overblows to the twelfth, and up to G sharp 3 begins there for a tenth or two, as the
+/// flute's open bore does; a tube of modes ringing 0.3 s is broad enough below C3 to sit up to
+/// 20 cents sharp.
+#[test]
+fn a_jet_on_a_closed_bore_or_a_closed_tube_holds_its_note() {
+    use calmsynth_engine::modules::Instrument;
+    let flute = |name: &str, chosen: usize| {
+        InstrumentKit::of(Instrument::Flute).with_setting(name, &SettingChange::Choice(chosen)).unwrap()
+    };
+    for (what, kit, lowest) in [("closed bore", flute("mouth", 0), 48u8), ("closed tube", flute("part", 6), 28)] {
+        for key in (lowest..=100).step_by(6) {
+            let tenths = held_tenths(Arc::clone(&kit), key, 3);
+            let within = if key < 48 { 30.0 } else { 10.0 };
+            let mean = tenths.iter().map(|&(_, db)| db).sum::<f32>() / tenths.len() as f32;
+            for (tenth, &(cents, db)) in tenths.iter().enumerate() {
+                let at = tenth + 3;
+                assert!(cents.abs() < within, "{what}, key {key}, tenth {at}: {cents:.0} cents from the note");
+                assert!(
+                    (db - mean).abs() < 3.0,
+                    "{what}, key {key}, tenth {at}: {db:.1} dB where the mean is {mean:.1}"
+                );
+            }
+        }
+    }
+}
+
 /// A survey of a kit held on every key from E1 to E7 for two seconds: in each tenth of a second,
 /// its pitch in cents from the key's and its RMS in dB, by the audio output. KIT chooses the kit:
 /// bowed (the bowed string, the default), bowed bar (the marimba bowed), bowed string bar, jet tube
@@ -1029,6 +1078,7 @@ fn survey_held() {
         "jet tube" => set(Instrument::Flute, "part", 6),
         "jet closed bore" => set(Instrument::Flute, "mouth", 0),
         "clarinet" => Arc::new(InstrumentKit::of(Instrument::Clarinet)),
+        "flute" => Arc::new(InstrumentKit::of(Instrument::Flute)),
         _ => panic!("which kit"),
     };
     let mut patch = Document::new();
@@ -1045,13 +1095,15 @@ fn survey_held() {
             patch.set_rest(module.port(port), value.parse().unwrap()).unwrap();
         }
     }
-    for key in (28u8..=100).step_by(1) {
+    let env = |name: &str, otherwise: usize| std::env::var(name).map_or(otherwise, |v| v.parse().unwrap());
+    let (from, to, piece_len) = (env("FROM", 28), env("TO", 100), env("PIECE", 4800));
+    for key in (from as u8..=to as u8).step_by(1) {
         let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
         let played = [pressed(0, key), released(96_000, key)];
         let out = render(&patch, CONFIG, &[64; 1500], &played).left;
         let mut line = format!("{key:3}");
-        for tenth in 0..20 {
-            let piece = &out[tenth * 4800..(tenth + 1) * 4800];
+        for tenth in 0..96_000 / piece_len {
+            let piece = &out[tenth * piece_len..(tenth + 1) * piece_len];
             let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
             let cents = 1200.0 * (pitch_near(piece, hertz) / hertz).log2();
             line += &format!(" {:5.0}/{:3.0}", if cents.is_finite() { cents } else { 9999.0 }, 20.0 * rms.log10());

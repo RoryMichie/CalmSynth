@@ -37,7 +37,8 @@
 //! Tested in testing/tests/kit.rs: every preset, part, and exciter to the reference scheduler's
 //! bits, in any blocks and on eight shards; the board's sides and the spacing; the evening, its
 //! evenness over every preset, and the level pair's tilt; the felt hammer's evenness; the blown,
-//! bowed, and plucked kits in tune, and legato leaps without a click; the sympathetic strings; the
+//! bowed, and plucked kits in tune, and legato leaps without a click; a jet on a closed bore and
+//! on a closed tube of modes holding its note; the sympathetic strings; the
 //! settings offered; the outputs' sums; old names and levels loading. The random patches carry
 //! kits with every exciter on every part, so the scheduler, shard, saving, and allocation tests
 //! hold every pairing (docs/testing.md).
@@ -60,8 +61,9 @@
 //! bow is slow to settle and rough in its bottom octave (Guettler's matched attack, or a friction
 //! that grips), its high notes are a bare sawtooth before the body, and the bowed string and the
 //! pan flute are a few cents sharp, a low pass in the loop delaying the first harmonic more than
-//! those above; docs/bugs/bow-jumps-pitch.md, bowed-bars.md, and jet-on-closed-tube.md hold the
-//! bowed and blown kits' known faults. Not built: half-pedalling, a pluck as a displacement with
+//! those above; docs/bugs/bow-jumps-pitch.md and bowed-bars.md hold the bowed kits' known
+//! faults. A jet on a closed bore or a closed tube of modes overblows to the twelfth below C3,
+//! as the flute's open bore does. Not built: half-pedalling, a pluck as a displacement with
 //! a position and width, the duplex strings beyond the bridge, gating the sympathetic bank's
 //! damped strings, and the room in the whole half; the flutes' breath noise and bell are not yet
 //! listened to.
@@ -74,7 +76,7 @@ use calmsynth_dsp::mallet::{self, Blow, BlowShape};
 use calmsynth_dsp::modal::{self, Body, Heard as ModeHeard, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::pitch::exp2;
 use calmsynth_dsp::string::{KarplusStrong, Place, TOP_HERTZ};
-use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, jet_switch, jet_tuning, reed_reflection};
+use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, STOPPED_BLOCK, jet_switch, jet_tuning, reed_reflection};
 
 use crate::document::EditError;
 use crate::module::{
@@ -1472,9 +1474,10 @@ impl ModuleSpec for InstrumentKit {
                 // it, set the harmonics against the bore and flattened a pan flute's C3 by 12 cents.
                 block_pole: 1.0 - std::f32::consts::TAU * 2.0 / rate,
                 jet_filtered: 0.0,
-                jet_tuning: JetTuning { stretch: 1.0, pole: 0.0, lag: 0.0 },
+                jet_tuning: JetTuning { stretch: 1.0, pole: 0.0, lag: 0.0, lead: 0.0 },
                 jet_heard: [u32::MAX; 5],
                 jet_due: 0,
+                mouth: if self.part == Part::Bore { self.mouth } else { Mouth::Open },
                 random: seed(number),
                 evening: evening.clone(),
                 part,
@@ -1823,6 +1826,8 @@ struct KitVoice {
     jet_tuning: JetTuning,
     jet_heard: [u32; 5],
     jet_due: u32,
+    /// The bore's mouth, for the jet; open for any other part.
+    mouth: Mouth,
     random: u64,
     /// The dB that even the kit's keys, where it evens them.
     evening: Option<Arc<Evening>>,
@@ -2027,32 +2032,51 @@ impl KitVoice {
                     let difference = returned - blown;
                     return blown + difference * reed_reflection(difference);
                 }
-                // The jet: half of what returns reflected at the open mouth, and half bending
-                // the jet, which after its travel, low passed, is on one side of the edge or the
-                // other by where it rests and how far it is bent, as hard as it is blown. The
-                // travel is a share of the period at a pressure of 0.7, shorter as the breath is
-                // harder; the bore is as long as tunes the two together (tube::jet_tuning),
-                // looked at every 16 samples. So the jet input sets the tone, not the tuning: at
-                // 0.5 the bore is the note's own length; shorter, the bore is longer and its
-                // harmonics sit off the note's, which softens them; much below 0.35 the octave
-                // takes over, as on a flute. The travel still shortens with the square root of a
-                // harder breath, so the pitch rises a little with pressure, exact at 0.7. The low
-                // pass's lag comes off the travel.
+                // The jet: half of what returns reflected at the mouth, and half bending the jet,
+                // which after its travel, low passed, is on one side of the edge or the other by
+                // where it rests and how far it is bent, as hard as it is blown. The travel is a
+                // share of the period at a pressure of 0.7, shorter as the breath is harder; the
+                // bore is as long as tunes the two together (tube::jet_tuning), looked at every
+                // 16 samples. So the jet input sets the tone, not the tuning: at 0.5 the bore is
+                // the note's own length; shorter, the bore is longer and its harmonics sit off
+                // the note's, which softens them; much below 0.35 the octave takes over, as on a
+                // flute. The travel still shortens with the square root of a harder breath, so
+                // the pitch rises a little with pressure, exact at 0.7. The low pass's lag comes
+                // off the travel.
                 //
-                //   temp   = high pass (block_pole) of -returned
-                //   travel = jet * period * sqrt(JET_REST / breath) - lag
+                // What returns is heard as an open mouth hears it, turned over at the bell. On a
+                // bore closed at the mouth the jet is at the open end of a stopped pipe: what
+                // returns is turned over here, as the closed far end gives it back, and it speaks
+                // with the trip half the period, the odd harmonics alone (tube::jet_tuning). A
+                // stopped pipe takes no steady flow, where in the loop the flow a jet off the edge
+                // gives came back to bend it further, and the top keys cut in and out five times
+                // a second; the high pass on what returns is at a quarter of the note there
+                // (`tube::STOPPED_BLOCK`), and its lead is in the tuning. A part of modes gives
+                // back how it moves, which at a mode is in step with what drives it; turned over,
+                // a travel of half the period is in step with every mode at an odd multiple of the
+                // note, as an open bore's is, and the jet speaks on the first. Modes keep their own
+                // loss, which is the mouth's too, so nothing is reflected into them: the jet alone
+                // drives them, as a flow of air drives a pipe; and with no trip to take it, the
+                // high pass's lead goes on the travel.
+                //
+                //   back   = -returned where the mouth is closed or the part is modes
+                //   temp   = high pass (block_pole) of -back
+                //   travel = jet * period * sqrt(JET_REST / breath) - lag (+ lead on modes)
                 //   gives  = blown * JET_PRESSURE * jet_switch(lowpass(jet line at travel)
-                //            + offset + JET_STIR * turbulence) + temp / 2
+                //            + offset + JET_STIR * turbulence) + temp / 2 (but on modes)
                 //   the jet line takes -temp / 2
-                let (last_in, last_out) = self.block;
-                let temp = -returned - last_in + self.block_pole * last_out;
-                self.block = (-returned, temp);
+                let on_modes = matches!(self.part, KitPart::Modes(_));
+                let stopped = !on_modes && self.mouth == Mouth::Closed;
                 let hertz = if heard.hertz.is_finite() { heard.hertz.max(1.0) } else { 440.0 };
                 let share = finite(heard.jet).clamp(0.05, 1.0);
                 if self.jet_due == 0 {
                     let now = [hertz, share, heard.jet_cutoff, heard.decay, heard.bell].map(f32::to_bits);
                     if now != self.jet_heard {
                         self.jet_heard = now;
+                        if stopped {
+                            let corner = f64::from(STOPPED_BLOCK * hertz).min(0.45 * f64::from(self.rate));
+                            self.block_pole = libm::exp(-std::f64::consts::TAU * corner / f64::from(self.rate)) as f32;
+                        }
                         self.jet_tuning = jet_tuning(
                             hertz,
                             self.rate,
@@ -2061,13 +2085,21 @@ impl KitVoice {
                             heard.decay,
                             heard.bell,
                             self.block_pole,
+                            self.mouth,
                         );
                     }
                     self.jet_due = RETUNED_EVERY;
                 }
                 self.jet_due -= 1;
+                let back = if on_modes || stopped { -returned } else { returned };
+                let (last_in, last_out) = self.block;
+                let temp = -back - last_in + self.block_pole * last_out;
+                self.block = (-back, temp);
                 let breath = (finite(heard.pressure) * JET_PRESSURE).clamp(0.1, 4.0 * JET_PRESSURE);
-                let travel = share * (self.rate / hertz) * (JET_REST / breath).sqrt() - self.jet_tuning.lag;
+                let mut travel = share * (self.rate / hertz) * (JET_REST / breath).sqrt() - self.jet_tuning.lag;
+                if on_modes {
+                    travel += self.jet_tuning.lead;
+                }
                 let line = self.jet_line.as_mut().expect("a jet has its line");
                 let arrived = line.read((travel - 1.0).max(1.0));
                 line.push(-0.5 * temp);
@@ -2076,7 +2108,8 @@ impl KitVoice {
                 // A breath of turbulence on where the jet rests, so that one resting on the
                 // edge itself still has something to begin from.
                 let rests = finite(heard.jet_offset).clamp(0.0, 1.0) + JET_STIR * turbulence;
-                blown * JET_PRESSURE * jet_switch(self.jet_filtered + rests) + 0.5 * temp
+                let reflected = if on_modes { 0.0 } else { 0.5 * temp };
+                blown * JET_PRESSURE * jet_switch(self.jet_filtered + rests) + reflected
             }
             _ => 0.0,
         }
