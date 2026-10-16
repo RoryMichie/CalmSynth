@@ -1,6 +1,6 @@
 # Reports and taps
 
-How a module tells the player something as the patch plays (a probe's reading), and how a port is listened to offline (a tap). The probe module itself is docs/modules/debugging/probe.md; what the command line makes of taps is docs/cli/analysis.md.
+How a module tells the player something as the patch plays (a probe's reading), and how a port is listened to offline (a tap). The probe module itself is engine/src/modules/debugging/probe.rs; what the command line makes of taps is docs/cli/analysis.md.
 
 ## 1. Reports
 

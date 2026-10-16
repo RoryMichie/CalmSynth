@@ -1,5 +1,8 @@
-//! Flows (docs/engine/flows.md): the flow, the control, and the morph. Shared within: the units a
-//! control or a morph's target may be in.
+//! Flows: the flow, which holds modules as one behind controls its author names, ranges, and
+//! describes; the control, which is one of a flow's ports; and the morph, which moves between
+//! snapshots of whatever it is connected to. Each is a module of its own in a file of its own. How a
+//! patch holds flows, their gestures, files, and randomizing, are docs/engine/flows.md. Shared
+//! within: the units a control or a morph's target may be in.
 
 mod control;
 mod flow;

@@ -1,4 +1,4 @@
-//! Debugging: the probe.
+//! Debugging: the probe, which tells the player what a signal is doing.
 
 mod probe;
 

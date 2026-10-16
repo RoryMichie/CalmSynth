@@ -1,4 +1,26 @@
-//! The morph.
+//! The morph: one position that moves many things, each along a path of its own. Each target holds a
+//! value for each of several snapshots, spaced evenly along the position from the first at 0 to the
+//! last at 1, and the morph gives out each target's value at the position, straight into whatever
+//! the target is connected to, in that input's units (`Output::in_units`). Modulate the position to
+//! sweep the whole set at once: a growl's one knob moving a filter, a drive, and a warp, each as its
+//! maker drew it. Only the targets something hears are worked out. Its voicing follows its input.
+//!
+//! A target connected to a parameter is joined straight, adding, never by way of a modulation. The
+//! first connection from a target takes up the input as it stands: every snapshot is set to the
+//! input's rest, the unit to the input's, and the space to the one the unit suits; and the input
+//! then rests at 0, so the sum is what it was and nothing is heard to change until a snapshot is
+//! (`take_up` in engine/src/gestures.rs). A second connection from the same target takes nothing
+//! up, so one target can move two inputs alike.
+//!
+//! Tested in testing/tests/flows.rs: three snapshots at positions 0, 0.25, 0.5, 0.75, 1, and 1.5, a
+//! straight target 0, 5, 10, 7, 4, 4 and an exponential one 100, 400, 1600, 800, 400, 400; connected
+//! to a cutoff, every snapshot 800 Hz, exponential, the cutoff resting at 0, and the patch the same
+//! to the bit; the same bits in any blocks.
+//!
+//! Open: snapshots are evenly spaced, where places of the player's own would need a place setting
+//! for each; and a snapshot is typed number by number, where "Take snapshot", setting every target
+//! of one snapshot from where its input would be without the morph, would let a player tune the
+//! patch by ear and keep it.
 
 use std::sync::Arc;
 
@@ -17,7 +39,10 @@ pub enum MorphSpace {
     /// In equal steps: for dB, semitones, and plain numbers.
     Straight,
     /// In equal ratios, so that equal turns are equal steps heard: for hertz, times, and
-    /// multipliers. Between two values not both above 0 it goes straight.
+    /// multipliers. It is a straight line between the logarithms, exp(lerp(ln a, ln b, u)): from
+    /// 100 Hz to 1600 Hz, a quarter of the way is 200 Hz and halfway 400 Hz, where a straight line
+    /// would spend most of the turn in the top octave. Between two values not both above 0 it goes
+    /// straight.
     Exponential,
 }
 
@@ -76,7 +101,8 @@ impl Default for Morph {
 impl Morph {
     pub const POSITION: usize = 0;
 
-    /// The value of `target` at `position`, from 0 to 1, as the morph gives it out.
+    /// The value of `target` at `position`, from 0 to 1, as the morph gives it out: between the
+    /// two snapshots either side, in the target's space.
     pub fn value(&self, target: usize, position: f64) -> f64 {
         let target = &self.targets[target];
         let last = self.snapshots - 1;

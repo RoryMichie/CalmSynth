@@ -1,6 +1,6 @@
 # Flows
 
-A flow is a patch within the patch, played as one module: its modules are inside it, and outside it shows only its controls, each named, ranged, and described by its maker, in categories of its own. A whole synthesizer behind its own panel (a Minimoog, laid out as its panel is), or one knob that does the work of many (a growl), is a flow. The kinds are docs/modules/flows/flow.md, control.md, and morph.md; the controller's side is docs/controller/tree.md, section 12; this file is how the patch holds them.
+A flow is a patch within the patch, played as one module: its modules are inside it, and outside it shows only its controls, each named, ranged, and described by its maker, in categories of its own. A whole synthesizer behind its own panel (a Minimoog, laid out as its panel is), or one knob that does the work of many (a growl), is a flow. The kinds are engine/src/modules/flows/flow.rs, control.rs, and morph.rs; the controller's side is docs/controller/tree.md, section 12; this file is how the patch holds them.
 
 ## 1. Membership
 
@@ -8,9 +8,9 @@ A flow holds its modules by membership, not by containment: every module of a fl
 
 * A module is in one flow or none. A flow may hold a flow, to any depth; `set_flow` refuses a flow holding itself or a flow that holds it (`FlowInItself`), and anything but a flow as the holder (`NotAFlow`).
 * `members(flow)` are those it holds itself; `within(flow)` everything inside it, at any depth; `flows_around(module)` the flows a module is within, nearest first.
-* Names stay unique across the whole patch, flows or not, because a patch file and the command line name modules by them. A control's label (docs/modules/flows/control.md) is what the player meets outside, so two flows may each have a "cutoff".
+* Names stay unique across the whole patch, flows or not, because a patch file and the command line name modules by them. A control's label (engine/src/modules/flows/control.rs) is what the player meets outside, so two flows may each have a "cutoff".
 * The note, the voice sum, and the output are the patch's, never a flow's. A flow's modules connect to them directly.
-* A flow's voicing (docs/modules/flows/flow.md) is "as its modules", each playing as its own voicing says; "its own voices", which makes it a group of voices (docs/engine/voices.md, section 2.1), with a note of its own made within it when it is chosen; or "all voices": everything within it, at any depth, is global whatever its own voicing says (`Document::for_all_voices`, and `Document::per_voice` passing over it), so an effect made a flow plays once for the patch however its modules were set, and a module added later joins it. Each module keeps its own voicing, and has it again when the flow is "as its modules"; meanwhile it cannot be changed (`VoicingByFlow`), and the protocol gives the module as global with its voicing fixed, so the tree has no voicing line for it. A module per voice by its nature, as the instrument kit is, cannot be within a flow for all voices: the flow is not made so while it holds one, and one is not put into it, nor made by replacing a module within it (`PerVoiceInFlowForAllVoices`). Sound per voice into such a flow is the voices summed, and a modulation per voice into it the newest voice's, as into any global module (docs/engine/voices.md, section 5).
+* A flow's voicing (engine/src/modules/flows/flow.rs) is "as its modules", each playing as its own voicing says; "its own voices", which makes it a group of voices (docs/engine/voices.md, section 2.1), with a note of its own made within it when it is chosen; or "all voices": everything within it, at any depth, is global whatever its own voicing says (`Document::for_all_voices`, and `Document::per_voice` passing over it), so an effect made a flow plays once for the patch however its modules were set, and a module added later joins it. Each module keeps its own voicing, and has it again when the flow is "as its modules"; meanwhile it cannot be changed (`VoicingByFlow`), and the protocol gives the module as global with its voicing fixed, so the tree has no voicing line for it. A module per voice by its nature, as the instrument kit is, cannot be within a flow for all voices: the flow is not made so while it holds one, and one is not put into it, nor made by replacing a module within it (`PerVoiceInFlowForAllVoices`). Sound per voice into such a flow is the voices summed, and a modulation per voice into it the newest voice's, as into any global module (docs/engine/voices.md, section 5).
 
 Why membership and not a document within the module: the planner carries state by module number within one document (docs/engine/state.md, section 3), and a module that is a document would need its numbers mapped into the patch's at every plan, with every carried state keyed through the map; a document within a document would also be a second graph to keep the rule of cycles in, across its edge. Membership keeps one numbering, one graph, one rule.
 
@@ -27,7 +27,7 @@ engine/src/gestures.rs:
 * **Duplicating a flow** copies everything within it, each into the copy of its own flow, with every modulation that moves anything within it from outside, from the same modulator; the connections among them and to the rest of the patch are made again in their order. A module inside a flow, duplicated, stays in its flow.
 * **Replacing** keeps a module's flow; a flow is neither replaced nor made by replacing (`FlowReplaced`).
 * **Muting a flow** mutes everything within it. **Soloing a flow** solos everything within it whose sound goes outside it (engine/src/silence.rs). A flow cannot be bypassed: it has no ports.
-* **Connecting** a morph's target, an output in the units of what it goes to (`Output::in_units`), to a parameter is straight, adding, and takes up the input's rest the first time (docs/modules/flows/morph.md, section 3).
+* **Connecting** a morph's target, an output in the units of what it goes to (`Output::in_units`), to a parameter is straight, adding, and takes up the input's rest the first time (`take_up` in engine/src/gestures.rs).
 
 ## 4. Files and the flow gestures
 
@@ -77,6 +77,6 @@ testing/tests/flows.rs: a flow made of a patch's modules plays as they did, to t
 
 ## 9. Open
 
-* **Exposed parts, limited.** An exposed module (docs/modules/flows/control.md) shows all of itself; its maker cannot yet hold it to a count of points or to some fields of each.
+* **Exposed parts, limited.** An exposed module (engine/src/modules/flows/control.rs) shows all of itself; its maker cannot yet hold it to a count of points or to some fields of each.
 * **A choice per voice.** An option not chosen stands still where its level silences a gain and the choice plays for all voices (docs/engine/planning.md, section 9); a choice per voice runs every option.
 * **More flows.** flows/README.md has a Minimoog Model D, a Yamaha DX7, and nine analog classics on flows/analog.py: the Juno-106, Prophet-5, MS-20, TB-303, OB-Xa, Jupiter-8, CS-80, ARP Odyssey, and SH-101.

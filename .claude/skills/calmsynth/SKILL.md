@@ -60,7 +60,7 @@ A wavetable oscillator's table is frames, each one cycle of a wave kept as up to
 
 ## 5. How CalmSynth thinks
 
-Read the repository's docs/principles.md before designing anything; each module's file is in docs/modules. In brief:
+Read the repository's docs/principles.md before designing anything; each module documents itself in the header of its file in engine/src/modules/<category>/ (the kits' in docs/modules/kits). In brief:
 
 - **Units are natural.** Pitch is in semitones and everything else is in its own unit: hertz, seconds, gains. An adding connection adds in those units; a multiplying one scales.
 - **Two ways to modulate,** which carry most patches: the input rests at 0 and every modulation adds; or it rests at its top, a cutoff at 20 kHz, and the modulator multiplies from 0 to 1, which suits an MSEG, as its curve is then the input's shape. Both on one input only where a patch truly needs it. `combines <modulation> multiplies` after `modulate ... --name <modulation>`, as an input's connections start in its usual mode, a cutoff's adding; then tap the input.

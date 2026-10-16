@@ -1,5 +1,25 @@
-//! The probe: a module that passes its sound through unchanged and tells the player what it
-//! hears, for finding out what a patch is doing by ear-free means.
+//! The probe: passes its signal through untouched, to the bit, and tells the player what it heard,
+//! spoken by the controller: a value, a mean, a range, a peak or RMS level, a note, or a frequency,
+//! once, every interval, or at each opening of a trigger. It is for finding out what a patch is
+//! doing without having to hear it: how loud a sound is, how far an LFO reaches, what pitch a signal
+//! carries. It does not detect pitch: a note is the signal read as semitones from the A at 440 Hz, as
+//! the note module's pitch gives it. Its input is taken straight (docs/engine/graph.md), so a
+//! modulator connected to it is heard in its own units. Its voicing follows its input; inserted into
+//! a path of sound, a new probe reads peak.
+//!
+//! How the engine gathers a reporting module's readings, stamps them, keeps the latest note's, and
+//! carries them to the controller is docs/engine/reports.md; how the controller says them is
+//! controller/CalmSynth/Readings.cs.
+//!
+//! Tested in testing/tests/probe.rs: the sound through untouched; once at the windup after the note;
+//! every interval summing the interval before; the first window's mean counted back as far as the
+//! note; peak and RMS of a sine; a summary over what is not finite not a number; at a trigger from
+//! the windup on; latest note against every voice; a global probe without a voice and silent while
+//! none sounds; the same readings to the bit in any blocks and among 2 to 8 shards, on threads or in
+//! turn. controller/CalmSynth.Tests/CalmSynthTests.cs holds the speech.
+//!
+//! Open: a history of readings, to arrow through in the tree; and readings dropped for lack of room
+//! are counted by the engine, but the count does not reach the controller.
 
 use std::sync::Arc;
 
@@ -101,7 +121,7 @@ impl Default for Probe {
     }
 }
 
-/// What a channel has heard over the window.
+/// What a channel has heard over the window: the sums in 64 bits.
 #[derive(Clone, Copy)]
 struct Tally {
     count: u64,

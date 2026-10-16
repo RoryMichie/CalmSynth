@@ -1,4 +1,25 @@
-//! The control.
+//! The control: one of a flow's ports, a pass-through, one side of which is outside the flow and the
+//! other within. Outside, the flow shows it by its label, under its category, said by its
+//! description, whose formulas in braces are worked out as it is said (docs/engine/flows.md,
+//! section 6). A control in no flow is only a pass-through. Its type says what it carries and which
+//! way it faces ([`ControlType`]); changing the type or the count of options changes its ports, and
+//! is refused where something is connected to a port it would lose, as any setting is. Its settings
+//! are listed in the order a patch file sets them in. Its voicing follows its inputs.
+//!
+//! A number is held to its range, so a panel's knob stops at its ends however far a modulation
+//! pushes it, and every modulation made from it maps its lowest and highest. A choice gives each
+//! option a level, so that each option's modules are multiplied by its level: a variant, an
+//! arrangement of modules chosen whole. Its levels turn only where a chunk begins, so whether an
+//! option is silent is known for the whole of a chunk before it is run, and what only a silent
+//! option hears stands still (docs/engine/planning.md, section 9).
+//!
+//! Tested in testing/tests/flows.rs: held to its range at 12 and at -1; a choice from 1 to 3 fading
+//! three in a straight line to 1e-5 over 240 samples while one falls, the two summing to 1, option
+//! two 0 throughout, the choice 3 from the sample it is set; the same bits in any blocks, with an LFO
+//! through its choice.
+//!
+//! Open: an option's modules stand still only where the choice plays for all voices; a choice per
+//! voice, modulated by a voice's own modulator, runs every option.
 
 use std::sync::Arc;
 
@@ -25,12 +46,17 @@ pub enum ControlType {
     /// Sound, or any signal, from within the flow out of it.
     Out,
     /// A part of a module within the flow shown outside as it is, by the control's label: an
-    /// input, a setting, or with no part named the whole module, an MSEG's points and all. It
-    /// has no ports, and passes nothing.
+    /// input, with its own unit and range, nudges, and connections; a setting; or with no part
+    /// named the whole module, an MSEG's points and all, with the module's own gestures. It has no
+    /// ports and passes nothing: what is set on its line is set on the module. One that names no
+    /// module within the flow shows nothing.
     Exposed,
     /// A choice of whole wavetables its maker gave it, with custom last, for a wavetable
-    /// oscillator within the flow: choosing one puts that table into the oscillator, and custom
-    /// leaves it the player's own. It has no ports.
+    /// oscillator within the flow: choosing one puts that table into the oscillator, whole, so its
+    /// frames can be swept (`flows::apply_wavetable_choice` in the editing crate), and custom
+    /// leaves it the player's own, which choosing a table after it replaces. A table chosen
+    /// rebuilds the oscillator, so it can click on a held note, and it is a setting, not
+    /// modulated. It has no ports.
     Wavetable,
     /// A category of the flow's controls, named by its own category setting: its description,
     /// and the condition that shows or hides everything in it. It has no ports.
@@ -72,7 +98,7 @@ const CONTROL_TYPE_WORDS: &[&str] = &["number", "choice", "sound in", "out", "ex
 pub const MOST_OPTIONS: usize = 16;
 
 /// How long a choice takes to fade from one option to the next, in seconds: as long as a rest
-/// takes to glide, so that it does not click.
+/// takes to glide, so that it does not click; 5 ms, 240 samples at 48 kHz.
 pub const CHOICE_FADE_SECONDS: f64 = crate::module::REST_GLIDE_SECONDS;
 
 /// One of a flow's ports: a pass-through, one side of which is outside the flow and the other
@@ -90,7 +116,7 @@ pub struct Control {
     /// A number's unit, of [`UNITS`].
     pub unit: usize,
     /// A number's lowest and highest: what it is held to, and the range of everything
-    /// modulated from it.
+    /// modulated from it. A lowest above the highest is taken as the range between them.
     pub lowest: f64,
     pub highest: f64,
     /// A choice's options, separated by commas.
@@ -103,8 +129,9 @@ pub struct Control {
     pub tables: ControlTables,
     pub chosen: usize,
     /// The label of a choice control of the same flow that shows this one, or a section's
-    /// category, only while it is on one of `shown_on`, options separated by commas; empty,
-    /// always shown.
+    /// category, only while it is on one of `shown_on`, options separated by commas; empty, or
+    /// naming no choice, always shown. Hidden, it keeps its value, its connections, and its host
+    /// parameter, and is only left out of the tree.
     pub shown_by: String,
     pub shown_on: String,
     /// How Randomize rolls it (docs/engine/flows.md, section 7): whether at all, as its maker
@@ -607,6 +634,13 @@ impl Voice for ControlVoice {
                 }
             }
             ControlType::Choice => {
+                // The choice's number at once, from the sample it is set; each level a straight
+                // line towards the target, which turns only where a chunk begins, so a choice is
+                // heard to change up to a chunk late (0.7 ms at 48 kHz). A change while fading moves
+                // every level towards its new target from where it is, so they stay between 0 and 1
+                // and a single change keeps them summing to 1. Linear and not equal-power, because
+                // two options of a flow are often much the same sound, where equal power would bump
+                // by 3 dB; over the fade the dip of two different ones is not heard.
                 let heard = inputs.mono(Control::VALUE);
                 let count = self.options;
                 let span = heard.len();

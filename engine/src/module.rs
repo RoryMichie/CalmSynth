@@ -2009,7 +2009,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
-    /// The control it is, where it is a flow's control (docs/modules/flows/control.md), for the
+    /// The control it is, where it is a flow's control (engine/src/modules/flows/control.rs), for the
     /// editing side to read whole.
     fn as_control(&self) -> Option<&crate::modules::Control> {
         None

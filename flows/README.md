@@ -72,7 +72,7 @@ The descriptions say what each number is in natural units: a level in dB from th
 
 ### 2.2. How it is made
 
-* Every number is an exposed control (docs/modules/flows/control.md): the kit's or the LFO's own input, shown by its label, its rest the DX7's initial voice, its range and nudge the input's. It passes nothing, so the 126 of them cost nothing while the patch plays; made as number controls each into the kit by a modulation, the flow's 306 modules cost about 4.4 percent of a core before a note was played, and its 16 voices 7 percent more than the kit alone.
+* Every number is an exposed control (engine/src/modules/flows/control.rs): the kit's or the LFO's own input, shown by its label, its rest the DX7's initial voice, its range and nudge the input's. It passes nothing, so the 126 of them cost nothing while the patch plays; made as number controls each into the kit by a modulation, the flow's 306 modules cost about 4.4 percent of a core before a note was played, and its 16 voices 7 percent more than the kit alone.
 * Every choice is a choice control, its options the panel's words, into its input by a modulation from 0 to one less than its count: 27 of them.
 * The kit's sound goes through a gain of a half to the voice sum: the kit plays a carrier at full at full scale, Dexed an eighth of that, so through the voice sum's usual quarter the flow is as loud as Dexed.
 

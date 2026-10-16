@@ -141,7 +141,7 @@ A module is handed all its sounding voices at once so it may compute several tog
 
 ## 9. Standing still
 
-What nothing hears for a whole chunk is not run: an option of a flow's choice not chosen, which is the case it was made for (docs/modules/flows/control.md), so a choice of ten filters costs one.
+What nothing hears for a whole chunk is not run: an option of a flow's choice not chosen, which is the case it was made for (engine/src/modules/flows/control.rs), so a choice of ten filters costs one.
 
 ### 9.1. Gates
 
@@ -151,7 +151,7 @@ A module whose spec says so silences a sound with a level (`ModuleSpec::silences
 * from a modulation whose minimum and maximum nothing is connected to, and whose signal is one connection, adding with no delay;
 * from an option of a choice control that plays for all voices.
 
-A choice's levels turn towards the option chosen only where a chunk begins (docs/modules/flows/control.md, section 3), so the choice knows, as the chunk begins, which options hold for the whole of it and at what (`Module::held`): 0 where it is at 0 and not turned to, 1 where it is at 1 and turned to. Where the option holds, the modulation's minimum and maximum are not moving, and the modulation gives exactly 0 at the level held, worked out by the arithmetic it runs with (`Modulation::gives`), the gate is closed for the chunk; where it adds, the level must also rest at exactly 0 and not be moving. The level then hears 0 times whatever multiplies it. So an option from 0 to 1 shuts its sound when another is chosen, the same option from 1 to 0 shuts it when it is chosen itself, which is how "every option but this one" is written, and either may multiply the level or be added to a level resting at 0.
+A choice's levels turn towards the option chosen only where a chunk begins (engine/src/modules/flows/control.rs, `ControlVoice::process`), so the choice knows, as the chunk begins, which options hold for the whole of it and at what (`Module::held`): 0 where it is at 0 and not turned to, 1 where it is at 1 and turned to. Where the option holds, the modulation's minimum and maximum are not moving, and the modulation gives exactly 0 at the level held, worked out by the arithmetic it runs with (`Modulation::gives`), the gate is closed for the chunk; where it adds, the level must also rest at exactly 0 and not be moving. The level then hears 0 times whatever multiplies it. So an option from 0 to 1 shuts its sound when another is chosen, the same option from 1 to 0 shuts it when it is chosen itself, which is how "every option but this one" is written, and either may multiply the level or be added to a level resting at 0.
 
 ### 9.2. What stands still
 

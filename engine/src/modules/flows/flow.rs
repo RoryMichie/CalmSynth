@@ -1,4 +1,10 @@
-//! The flow.
+//! The flow: a patch within the patch, played as one module. The modules it holds are inside it, and
+//! outside it shows only its controls (engine/src/modules/flows/control.rs). It has no ports and
+//! does nothing itself: its modules play as any module of the patch does, and it builds a module of
+//! no state. Its voicing is global, and fixed. Its settings take no host slot. How the patch holds a
+//! flow's modules, and the gestures and files of flows, are docs/engine/flows.md.
+//!
+//! Tested in testing/tests/flows.rs, with the gestures and files of flows.
 
 use std::sync::Arc;
 
@@ -15,14 +21,16 @@ pub struct Flow {
     pub description: String,
     /// The file it was saved to or inserted from, which "Update flow" reads again.
     pub file: String,
-    /// Its version, counted up by its author each time it is saved as a new one.
+    /// Its version, counted up by its author each time it is saved as a new one; Update flow says
+    /// the version it came from and the one it goes to.
     pub version: i64,
     /// Whether everything within it plays for all voices, global whatever its own voicing says,
     /// as an effect does; otherwise each module plays as its own voicing says.
     pub for_all_voices: bool,
-    /// Whether it has voices of its own (docs/ideas.md, section 2): a group, its notes becoming
-    /// voices as the note module within it says, what is per voice within it per voice of its
-    /// own voices, what comes in reaching every one of them, and what goes out summed.
+    /// Whether it has voices of its own (docs/engine/voices.md, section 2.1): a group, its notes
+    /// becoming voices as the note module within it says, made when this is chosen
+    /// (`editing::change_setting`), what is per voice within it per voice of its own voices, what
+    /// comes in reaching every one of them, and what goes out summed.
     pub own_voices: bool,
 }
 
