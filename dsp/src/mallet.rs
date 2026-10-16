@@ -14,7 +14,7 @@
 //! click of wood, which reaches far above where the pulse itself has anything, and makes no two
 //! blows alike.
 //!
-//! The felt blow (3 October 2026) is the pulse a hammer of felt makes instead of the round hump:
+//! The felt blow is the pulse a hammer of felt makes instead of the round hump:
 //! felt is a hardening spring, its force the compression to the power [`FELT`], about 2.5, so
 //! the pulse rises steeply, peaks sharply, and its spectrum falls off at nearer 12 dB an octave
 //! above the hardness than the hump's 18; that is where a real treble's second and third partials
@@ -48,9 +48,9 @@ struct FeltShape {
 }
 
 impl FeltShape {
-    /// Found once for the whole program and kept: the integration takes about 2 ms, and when it
-    /// was done again for every felt blow made, which a voice let go did on the audio thread,
-    /// it cost a block of 150 percent each time (docs/modules/oscillators/mallet.md, section 3.2).
+    /// Found once for the whole program and kept: the integration takes about 2 ms, which done
+    /// again for every felt blow made, as a voice let go makes one on the audio thread, would
+    /// cost a block of 150 percent each time.
     fn find() -> Self {
         static FOUND: std::sync::OnceLock<FeltShape> = std::sync::OnceLock::new();
         *FOUND.get_or_init(Self::integrate)

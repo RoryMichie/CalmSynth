@@ -1,6 +1,6 @@
 //! The resonator: a part of an instrument as its modes, rung by the sound put into it. A bar, a
 //! tine, a membrane, a plate, a string, a closed tube, or modes placed by a formula; a mallet
-//! (docs/modules/oscillators/mallet.md) strikes it, a burst of noise scrapes it, and any sound at
+//! (oscillators/mallet.rs) strikes it, a burst of noise scrapes it, and any sound at
 //! all is heard through it as through a body. The modes and their arithmetic are
 //! calmsynth_dsp::modal; the instrument kit's parts of modes are the same arithmetic.
 //!

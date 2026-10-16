@@ -1,4 +1,31 @@
-//! The granular oscillator.
+//! The granular oscillator: grains of a sample, short stretches each faded in and out by a
+//! window, overlapped, read from about a playhead that moves through the sample. In the cloud,
+//! grains begin at a density, each its length long, read at the note's pitch as a sampler reads.
+//! Pitch synchronous, a grain begins once every period of the note, periods of the recording long,
+//! about the recording's own period marks: PSOLA, which plays a voice at any note with its
+//! formants where they were, for vocal leads and sampling alike.
+//!
+//! It is per voice, and does not hold its voice. Its sample is kept, found, and embedded as the
+//! sampler's is, and read through calmsynth_dsp::sample, so no grain aliases. The cloud, the
+//! births, the window, the marks, and PSOLA are calmsynth_dsp::grains; what it shares with the
+//! granulator, the effect that reads grains of live sound, is crate::modules::granular.
+//!
+//! A cloud repeats at its density whatever the key where every grain is the same stretch begun
+//! a fixed time after the last (a scan of 0 and a regularity of 1): a pitch of its own. A sub at
+//! a density of 640 so becomes a constant offset of about -0.56 with lines at 640 Hz, and grains
+//! dropped past the limit make a pattern that pulls the pitch. A constant offset is not taken
+//! out; a DC blocker after it does that.
+//!
+//! Tested in testing/tests/granular.rs: the cloud at the sample's pitch and level, nothing
+//! outside the points heard, the grain limit, an empty one silent, pitch synchronous moving the
+//! pitch and keeping the formant and loudness, the formant moving the formant alone, long grains
+//! keeping the note's harmonics near the recording's, both modes the same whatever the blocks with
+//! every spread and rests moved, to the bit, and an embedded sample saved and loaded whole; the
+//! grains themselves in dsp/src/grains.rs.
+//!
+//! Open: marks are looked for from 50 to 1500 Hz, so a sub below 50 Hz is unpitched and plays as
+//! noise grains. A grain output for logic to follow; the formant following the keys by a share,
+//! as a voice's does a little.
 
 use std::sync::{Arc, OnceLock};
 
@@ -25,18 +52,26 @@ pub(crate) struct Source {
     marks: Marks,
 }
 
-/// A granular oscillator (Rory, 4 October 2026): grains of a sample, overlapped.
+/// A granular oscillator: grains of a sample, overlapped.
 ///
 /// A playhead moves through the sample from the position, at the scan, 1 being as it was
-/// recorded and 0 standing still, between the start and end points, round from the end point to
-/// the start point and from the start back to the end (Rory, 4 October 2026). In the cloud, grains begin at the
-/// density, each its length long, read from the playhead at the pitch, the sample sounding as it
-/// was recorded at its root key as a sampler's does; the cloud is kept at the sample's level
-/// whatever the density and length ([`grains::cloud_gain`]). Pitch synchronous, a grain begins
-/// once for every period of the note, two periods of the recording about the mark nearest the
-/// playhead, read at the recording's own speed moved by the formant: PSOLA, which plays a voice at
-/// any note with its formants where they were, as loud on every key ([`grains::pulse_gain`]);
-/// where the recording has no pitch, grains of noise overlapping by half.
+/// recorded, 0 standing still, and below 0 backwards, between the start and end points, round
+/// from the end point to the start point and from the start back to the end; each grain's
+/// beginning, and every frame a grain reads, are brought round between them too, so nothing
+/// outside them is heard, and a grain running past the end goes on from the start at once with no
+/// crossfade but its own window.
+///
+/// In the cloud, grains begin at the density, each its length long, read from the playhead at
+/// the pitch, the sample sounding as it was recorded at its root key as a sampler's does; the
+/// cloud is kept at the sample's level whatever the density and length ([`grains::cloud_gain`]).
+/// Pitch synchronous, a grain begins once for every period of the note, the periods input's
+/// periods of the recording about the mark nearest the playhead, read at the recording's own
+/// speed moved by the formant: at 2, PSOLA, which plays a voice at any note with its formants
+/// where they were, as loud on every key ([`grains::pulse_gain`]); fewer, towards a buzzy pulse,
+/// and many, a sieve keeping the note's harmonics near the recording's own ([`grains::pulse`]).
+/// Where the recording has no pitch, grains of noise overlapping by half. Its window is always
+/// Hann's, as its gain and its giving the recording back rest on it, so the taper is the cloud's
+/// alone.
 ///
 /// Its sample is kept as a sampler's is. It does not hold its voice, which is the envelopes'
 /// affair, as a sampler does not.
@@ -444,6 +479,15 @@ impl Voice for GranularVoice {
                     let hop = self.sample_rate / note.max(1.0);
                     let step = rate_ratio * pitch::exp2(number(formant[n], 0.0) / 12.0);
                     let at = round(playhead + d.later * rate);
+                    // PSOLA's loudness holds a smooth spectrum's power; a narrow formant met by
+                    // fewer harmonics at a higher note is quieter, as from a voice: a buzz with a
+                    // formant at 880 Hz is within a dB from A1 to E3 and 4 dB down at A3 and A4.
+                    // Longer grains keep only the harmonics the note shares with the recording: a
+                    // 110 Hz buzz at E3 from 4 periods keeps 330, 660, and 990 Hz, an octave up,
+                    // 3 dB louder at each doubling of the periods, 7.4 over PSOLA at 32; at D#3
+                    // almost nothing is shared, 20 dB under PSOLA at 32. Past about 8 periods the
+                    // loudness follows the interval to the recording, which a compressor after
+                    // evens. At 0.5 periods the seventh harmonic is 23 dB louder against the whole.
                     let periods = number(periods[n], 2.0);
                     if let Some(mut grain) = grains::pulse(marks, at, step, hop, periods, jitter) {
                         let pan = grains::balance(d.pan);
@@ -478,7 +522,8 @@ impl Voice for GranularVoice {
                 }
             }
             // A grain reaching past a point goes round as the playhead does, so that nothing
-            // outside the points is heard.
+            // outside the points is heard. Each reads through the sampler's octave copies and
+            // sinc, so none aliases.
             let [l, r] = self.cloud.next(|at, step| prepared.read(round(at), step));
             left[n] = l;
             right[n] = r;

@@ -1,7 +1,7 @@
 //! The tube: a tube's bore as a waveguide, calmsynth_dsp::tube::Bore. What is put in at the mouth
 //! travels to the bell and back, and is given back at the mouth on the "back" output for whatever
 //! blows the tube; what the bell lets out is its sound. It is made to sit in a loop with a breath
-//! (docs/modules/oscillators/breath.md): the tube's back into the breath's back input, and the
+//! (oscillators/breath.rs): the tube's back into the breath's back input, and the
 //! breath's output into the tube's audio. The patch closes that cycle with one connection a
 //! sample late (docs/engine/graph.md), and the pair runs a sample at a time; blown harder, the
 //! tube overblows of itself. The instrument kit's bore part is the same arithmetic. Its voicing

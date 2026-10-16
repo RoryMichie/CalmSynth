@@ -7,8 +7,24 @@
 //! oscillator in the MSEG's place is measured first, and with nothing in its place, so that what
 //! the module itself costs is the difference.
 //!
-//! It is the grounds for what docs/modules/oscillators/mseg.md says of the MSEG's cost (section 4.2),
-//! with what was done to bring it down (section 3.1).
+//! It is the grounds for what engine/src/modules/oscillators/mseg.rs says of the MSEG's cost, and
+//! for the savings beside its code (a segment's inputs found once while the voice is in it, a
+//! halfway turned into its bend only when its bits change, the next point by a comparison).
+//! Nanoseconds a sample a voice, the empty voice taken off:
+//!
+//! * a triangle, square, and saw drawn: 4.2, 4.1, and 4.0, where the VA oscillator's are 6.8,
+//!   6.2, and 5.0;
+//! * 2, 8, 64, and 1024 linear points a second long with key tracking: 4.2, 4.9, 11.2, and 46.4,
+//!   and 1024 free of the keyboard 4.5, so about 20 ns a point passed, for the corrected sample
+//!   either side;
+//! * by curve, at 8 points: linear, square, slow start/end, fast start, and fast end about 5.0
+//!   to 5.3, curved 11.0 (an exponential a sample), steps 7.4, formula 8.1;
+//! * 8 points on keys from 24, 60, and 96: 4.4, 7.9, and 22.3; 64 points: 8.0, 23.3, and 37.7;
+//! * a point moved by a modulator: what any modulation costs, about 1.3 ns, and nothing in the
+//!   MSEG.
+//!
+//! Its memory is three inputs a point, 128 bytes each a voice: 1.4 KB a voice more than the empty
+//! voice with 2 points, 3.9 with 8, 27.5 with 64, and 432.5 with 1024.
 //!
 //! Each line gives the median, 99th percentile, and worst block as a share of the block's real
 //! time, and the median again as nanoseconds for one sample of one voice, less the empty

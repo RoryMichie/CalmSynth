@@ -1,4 +1,26 @@
-//! The VA oscillator.
+//! The VA oscillator: a sine, triangle, saw, or square, swinging from -1 to 1, as a sound and as
+//! an LFO alike. Inserted on its own it is a sound that follows the keys, per voice; inserted free
+//! of anything it is a 2 Hz LFO with no key tracking, running free, global. Its voicing is per
+//! voice with key tracking and global without.
+//!
+//! The phase, the shapes, and their polyBLEP and polyBLAMP corrections are
+//! calmsynth_dsp::oscillator, whose `Oscillator::fill` makes each run; this module chooses the
+//! input that sets the frequency, restarts the wave, and copies the left channel to the right
+//! where both are alike to the bit. Edge smoothing is on for a sound and off for a modulator,
+//! because the correction pulls the samples nearest a jump toward the middle, which anything that
+//! reads the value sees once a cycle (calmsynth_dsp::oscillator::Smoothing). The 64-bit phase
+//! costs about a tenth more than a 32-bit one in the sine benchmark, and is kept because the
+//! wavetable oscillator needs it.
+//!
+//! Tested in dsp/src/oscillator.rs: the sine within 2e-7 of libm's, runs the same as single
+//! samples, each shape plain away from its jumps and with no smoothing at every sample, backwards,
+//! phase modulation corrected, and less aliasing than a plain saw; in testing/tests/signals.rs,
+//! each channel following its own pitch, octaves, and running backwards; in
+//! testing/tests/gestures.rs, smoothing off for one inserted free and on for one as a sound.
+//!
+//! Open: a retrigger locked to the host's transport, which needs the host's position reaching
+//! modules; a once-through mode, one cycle and stop; a phase output and a sync input, as the
+//! wavetable oscillator has.
 
 use std::sync::Arc;
 
@@ -23,7 +45,8 @@ pub struct Oscillator {
     /// from 440 Hz with one of 0.
     pub pitch: f32,
     /// How far the pitch follows the keyboard, from 0 to 1. At 0 the pitch is not used, and the
-    /// frequency is.
+    /// frequency is; between, the note moves the pitch by that share of its distance from 440 Hz
+    /// (calmsynth_dsp::pitch::tracked).
     pub tracking: f64,
     /// Where the frequency rests, in hertz, for a key tracking of 0.
     pub frequency: f32,

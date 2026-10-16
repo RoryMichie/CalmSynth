@@ -1,8 +1,22 @@
-//! Noise, and sample and hold: modules that draw at random, each voice
-//! from streams of its own, so that what they give is the same whatever the host's blocks.
+//! Noise in three colours, white, pink, and brown, all as loud as white: for breath in a pad,
+//! the snap of a snare, wind and surf, or something to strike a string or resonator with. The
+//! list's "white noise", "pink noise", and "brown noise" each make it in that colour. It is per
+//! voice.
+//!
+//! Voice number v, from 1, draws its left channel from random stream 2v and its right from
+//! 2v + 1 (modules/random.rs), so the noise is the same whatever the host's blocks; with stereo
+//! off only the left is drawn, and copied. It costs 1.6 ns a sample a voice with both channels
+//! the same and 2.6 with each its own (render/benches/instrument.rs, 32 voices, blocks of 64 at
+//! 48 kHz).
+//!
+//! Tested in testing/tests/noise.rs: every colour within 5 percent of white's loudness and
+//! white's within 0.01 of 1 / sqrt(3), the colours darkening from white to brown, and stereo
+//! channels differing where mono ones do not.
+//!
+//! Open: Kellet's coefficients are for 44.1 kHz, so at other rates the pink bends a little from
+//! -3 dB an octave, and the brown's corner moves with the rate.
 
 use std::sync::Arc;
-
 
 use crate::modules::random::{draw, seed};
 use crate::document::EditError;
@@ -17,9 +31,11 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 pub enum NoiseColour {
     /// The same power at every frequency.
     White,
-    /// 3 dB less each octave up, by Paul Kellet's refined filter of white noise.
+    /// 3 dB less each octave up, by Paul Kellet's refined filter of white noise, the seven-term
+    /// version from the music-dsp archive.
     Pink,
-    /// 6 dB less each octave up, from white noise by a leaky integrator, flat below about 140 Hz.
+    /// 6 dB less each octave up, from white noise by a leaky integrator, flat below
+    /// fs ln(1.02) / (2 pi): about 140 Hz at 44.1 kHz, 151 Hz at 48 kHz.
     Brown,
 }
 

@@ -1,4 +1,11 @@
-//! The oscillators.
+//! The oscillators: each a module of its own, in a file of its own. Sounds (the VA, wavetable,
+//! and granular oscillators, the sampler, and noise), modulators that are oscillators too (the
+//! sample and hold and the MSEG), and parts of instruments that drive a resonator, string, or
+//! tube (the mallet, the breath, and the bow).
+//!
+//! Shared within: unison.rs, the copies and their spread that the wavetable oscillator and the
+//! sampler share; and breath.rs's tongue, over which the bow lands and lifts as the breath starts
+//! and stops.
 
 mod bow;
 mod breath;

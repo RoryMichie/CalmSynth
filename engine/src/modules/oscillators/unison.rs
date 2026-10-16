@@ -1,7 +1,7 @@
 //! What the wavetable oscillator's unison and the sampler's share: how the copies are placed
 //! between the channels.
 
-/// How a unison's copies are placed between the channels (Rory, 5 October 2026).
+/// How a unison's copies are placed between the channels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpreadMode {
     /// Vital's: every copy on its own side, and the spread narrowing the two sides together.

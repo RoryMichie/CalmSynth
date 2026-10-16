@@ -1,5 +1,5 @@
-//! Granular synthesis: the granular oscillator, which plays grains of a sample
-//! (docs/modules/oscillators/granular.md), and what it shares with the granulator
+//! Granular synthesis: what the granular oscillator, which plays grains of a sample
+//! (engine/src/modules/oscillators/granular.rs), shares with the granulator
 //! (engine/src/modules/effects/granulator.rs), which plays grains of the sound going through it.
 //! Both are a cloud of grains (calmsynth_dsp::grains) read from a sound of their own.
 
@@ -16,8 +16,10 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 /// How grains are begun: at a density, or once for every period of the note.
 pub(crate) const MODES: &[&str] = &["cloud", "pitch synchronous"];
 
-/// The most grains a cloud may sound at once, the grain limit (Rory, 5 October 2026: 64 unless
-/// set higher, as more grains cost more), as its options and as counts.
+/// The most grains a cloud may sound at once, the grain limit, as its options and as counts: 64
+/// unless set higher, as more grains cost more. A grain begun when the cloud is full is not
+/// played; it is not made to take the oldest's place, which would cut a grain off mid-window, a
+/// click at every birth.
 pub(crate) const GRAIN_LIMITS: &[&str] = &["64", "128", "256"];
 pub(crate) const GRAIN_LIMIT_COUNTS: [usize; 3] = [MOST_GRAINS, 128, 256];
 
@@ -65,8 +67,7 @@ pub(crate) fn grain_inputs(rests: &GrainRests, cloud: bool) -> [Input; 8] {
             .range(0.005, 1.0)
             .used(cloud),
         Input::parameter("regularity", rests.regularity, Combines::Adds).used(cloud),
-        // Pitch synchronous grains always have Hann's window, so the taper is hidden there (Rory,
-        // 4 October 2026).
+        // Pitch synchronous grains always have Hann's window, so the taper is hidden there.
         Input::parameter("taper", rests.taper, Combines::Adds).used(cloud),
         Input::parameter("position spread", rests.position_spread, Combines::Adds)
             .unit("seconds")

@@ -1,9 +1,33 @@
-//! Parts of instruments that push back: a breath that blows a tube
-//! (engine/src/modules/filters/tube.rs; docs/modules/oscillators/breath.md), and a bow. The breath sends a wave into the tube, and the tube sends back
-//! what returns from its bell; connected both ways they are a cycle, which the patch closes with
-//! one connection a sample late, and the tube is made a sample shorter for it. What blows is a
-//! reed or a jet, one nonlinear function in the loop with a linear tube (McIntyre, Schumacher,
-//! and Woodhouse, 1983): blown harder, the tube overblows of itself.
+//! The breath, which blows a tube (filters/tube.rs): it hears the wave that comes back from the
+//! tube at its "back" input and gives the wave that goes in. What blows is a reed, as a
+//! clarinet's, or a jet of air across an edge, as a flute's: one nonlinear function in a loop with
+//! a linear tube, after McIntyre, Schumacher, and Woodhouse (1983), as the Synthesis ToolKit has
+//! it, the curves in calmsynth_dsp::tube. Blown harder, the tube overblows of itself.
+//!
+//! It is per voice. It blows while the key is held, starting and stopping over its tongue as a
+//! player's does, so a breath and a tube sound with no envelope, and an envelope into the pressure
+//! shapes it further; it holds its voice while the breath is still stopping. The bow shares the
+//! tongue. The player wires the cycle: the breath's output into the tube's audio input, the tube's
+//! "back" output into the breath's "back" input; the patch delays the closing connection by a
+//! sample (docs/engine/graph.md), and the tube is made a sample shorter for it.
+//!
+//! On a tube at 220 Hz, a reed on a closed tube speaks from a pressure of about 0.4, plays from
+//! 0.5, and overblows and chokes beyond 1.5; patches/clarinet.calmsynth is in tune within a cent,
+//! its third harmonic 6 dB under the first and its second 35 dB under. A jet on an open tube
+//! speaks from 0.6, is 13 cents flat at 0.7 and 27 sharp at 0.85, chokes from about 0.9, and plays
+//! the octave with a jet of 0.3; its second harmonic is about 37 dB under the first, as the
+//! ToolKit's flute gives. patches/flute.calmsynth (bell 3000 Hz) is 10 cents flat, breathy, and
+//! odd in its harmonics.
+//!
+//! Tested in testing/tests/wind.rs: a jet with no tube giving no constant however many notes; a
+//! reed on a closed tube and a jet on an open one at the note with their harmonics, the jet's
+//! octave, and each choking; the tube ringing down and the voice let go; and the loop the same in
+//! any blocks and as the reference. Two ignored surveys, `print_the_jet` and `print_the_bow`,
+//! print them across their settings. Random patches include tubes and breaths.
+//!
+//! Open: the jet gives little of the even harmonics, where a real flute's are strong; Verge's jet
+//! (calmsynth_dsp::tube::jet_switch), or a jet with an offset of its own, would be fuller. A
+//! reed's stiffness as an input. A brass player's lips.
 
 use std::sync::Arc;
 
@@ -18,8 +42,6 @@ use crate::module::{
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-// ── The breath ──
-
 /// What blows: a reed, as a clarinet's, or a jet of air across an edge, as a flute's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BreathKind {
@@ -31,7 +53,7 @@ const KINDS: [BreathKind; 2] = [BreathKind::Reed, BreathKind::Jet];
 
 /// A breath, which blows a tube: it hears what comes back from the tube at its "back" input,
 /// and gives the wave that goes in. It blows while the key is held, at its pressure, rising and
-/// falling over 15 ms as a tongue starts and stops a note. A reed reflects the returning wave
+/// falling over its tongue. A reed reflects the returning wave
 /// by how far the pressure across it has it open (calmsynth_dsp::tube::reed_reflection); a jet
 /// is bent by the returning wave and switches sides across the edge after its travel time,
 /// which is a share of the tube's period, shorter as the breath is harder, so that a flute
@@ -39,14 +61,20 @@ const KINDS: [BreathKind; 2] = [BreathKind::Reed, BreathKind::Jet];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Breath {
     pub kind: BreathKind,
-    /// Where the pressure rests, as a share of what shuts the reed.
+    /// Where the pressure rests, as a share of what shuts the reed. The same number blows either
+    /// kind: a reed speaks from about 0.4, a jet from about 0.6.
     pub pressure: f32,
+    /// The turbulence, as a share of the pressure, held from 0 to 1.
     pub noise: f32,
-    /// Where the pitch rests, for the jet's travel time.
+    /// Where the pitch rests, in semitones from the note, for the jet's travel time; best left at
+    /// the tube's.
     pub pitch: f32,
-    /// The jet's travel time as a share of the tube's period, at a pressure of a half.
+    /// The jet's travel time as a share of the tube's period, exact at a pressure of 0.625 (a
+    /// jet's pressure of 1) and shorter as the pressure rises. 0.55 lands within 15 cents of the
+    /// note at a pressure of 0.7; 0.3 plays the octave.
     pub jet: f32,
-    /// The lowest note the jet is made for, in hertz, which sets the line it keeps.
+    /// The lowest note the jet is made for, in hertz, from 5 to 1000, which sets the lines it
+    /// keeps.
     pub lowest: f32,
 }
 
@@ -71,7 +99,8 @@ impl Default for Breath {
     }
 }
 
-/// How long the breath takes to start and to stop, in seconds.
+/// How long the breath takes to start and to stop, in seconds, as a tongue does; and the bow to
+/// land and lift.
 pub(super) const TONGUE: f32 = 0.015;
 
 /// What a jet's pressure is times the input's: the Synthesis ToolKit blows its flute at about
@@ -80,8 +109,8 @@ pub(super) const TONGUE: f32 = 0.015;
 const JET_PRESSURE: f32 = 1.6;
 
 /// How far the breath's turbulence stirs the jet at any noise while it blows, as the instrument
-/// kit's does: 60 dB under full scale, not heard, and what a tube begins from now that the jet's
-/// rest is taken away and no longer kicks it.
+/// kit's does: 60 dB under full scale, not heard, and what a tube begins from, as the jet's rest
+/// is taken away and does not kick it.
 const JET_STIR: f32 = 0.001;
 
 struct BreathVoice {
@@ -246,11 +275,11 @@ impl Voice for BreathVoice {
                     BreathKind::Jet => {
                         // The Synthesis ToolKit's flute: the jet bent by half of what returns,
                         // turned over again at the open mouth, its travel time a share of the
-                        // period, shorter as the breath is harder by the square root; and half
-                        // of what returns reflected there, so that the wave turns over at both
-                        // ends and one trip is a cycle.
-                        // With no offset in it, as the ToolKit has it, so that the pressure
-                        // alone sets where on its curve the jet works, and so its register.
+                        // period; and half of what returns reflected there, so that the wave
+                        // turns over at both ends and one trip is a cycle.
+                        // What returns is high passed at 10 Hz, so that it has no offset, as the
+                        // ToolKit has it, and the pressure alone sets where on its curve the jet
+                        // works, and so its register.
                         let (last_in, last_out) = self.blocks[channel];
                         let temp = -returned - last_in + self.block_pole * last_out;
                         self.blocks[channel] = (-returned, temp);
@@ -262,6 +291,10 @@ impl Voice for BreathVoice {
                         let hertz = pitch[channel][at];
                         let period = self.rate / if hertz.is_finite() { hertz.max(1.0) } else { 440.0 };
                         let share = finite(jet_share[at]).clamp(0.05, 1.0);
+                        // Shorter as the breath is harder by the square root, as a jet's speed
+                        // goes with the root of the pressure behind it: the pitch rises about 40
+                        // cents over the playing range, as a flute's does, where shortening in
+                        // proportion gives 160 cents, too much to play.
                         let travel = share * period * (1.0 / blown.max(0.1)).sqrt();
                         let line = &mut self.jets[channel];
                         let arrived = line.read(travel);
@@ -270,12 +303,14 @@ impl Voice for BreathVoice {
                         let steady = steady_line.read(travel);
                         steady_line.push((finite(pressure[at]) * self.blow).clamp(0.0, 4.0) * JET_PRESSURE);
                         // A steady jet makes no sound, so where it rests on its curve, at the
-                        // breath's pressure without its turbulence, is taken away (Rory, 4
-                        // October 2026): with nothing coming back it gave a constant as large as
-                        // full scale, which a chord added up. It is taken as long ago as the
-                        // jet's own, so a breath beginning gives no step either, and a tube
-                        // begins from the stir. The jet hears only what returns, high passed,
-                        // so in a tube nothing else changes.
+                        // breath's pressure without its turbulence, is taken away: else, with
+                        // nothing coming back, each voice gives a constant up to full scale,
+                        // which a chord adds past it. It is taken as long ago as the jet's own,
+                        // so a breath beginning gives no step either, and a tube begins from the
+                        // stir. The jet hears only what returns, high passed, so in a tube
+                        // nothing else changes: the flute patch's odd harmonics are within
+                        // 0.1 dB, its pitch within 0.3 cents, and its envelope within 0.5 dB
+                        // from 0.1 s on of the jet with its rest left in.
                         jet(arrived) - jet(steady) + 0.5 * temp
                     }
                 };

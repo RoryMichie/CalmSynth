@@ -2,7 +2,7 @@
 //!
 //! A segment goes from one level to the next, and its curve says how: a share of the way, 0 at
 //! the segment's start and 1 at its end, for every share of its time. The names are REAPER's
-//! for the shapes of an envelope's points, where it has them (Rory, 2 October 2026).
+//! for the shapes of an envelope's points, where it has them.
 
 /// How many steps a formula's table has: it is the formula at `TABLE + 1` places, evenly from
 /// the start of the segment to its end, and read by a straight line between two of them.
@@ -27,7 +27,9 @@ pub enum Curve<'a> {
     SlowStartEnd,
     /// Bent, by how far of the way it has gone at half its time, from 0 to 1: a half is a
     /// straight line, less starts slowly and more starts fast. It is the envelope's curve,
-    /// (e^(kt) - 1) / (e^k - 1) with k = 2 ln((1 - h) / h).
+    /// (e^(kt) - 1) / (e^k - 1) with k = 2 ln((1 - h) / h), at t = 1/2 exactly h, but that its
+    /// halfway is always the share of the way gone, whichever way the segment goes, where an
+    /// envelope's falling stage takes it as the level left.
     Curved(Bend),
     /// A staircase of so many treads, each as long as the others, the first at the segment's
     /// own level and a last jump to the next point's.
@@ -93,8 +95,8 @@ impl Bend {
 
 /// e^x - 1, quickly and the same on every machine, to within 2e-9 of itself: near nothing by
 /// its own series, where taking 1 from e^x would lose what matters, and elsewhere by the
-/// pitch's [`exp2`](crate::pitch::exp2). A curved segment asks for it every sample (benchmarked,
-/// docs/modules/oscillators/mseg.md, section 4.2).
+/// pitch's [`exp2`](crate::pitch::exp2). A curved segment asks for it every sample (benchmarked
+/// by render/benches/mseg.rs).
 #[inline]
 fn expm1(x: f64) -> f64 {
     if x.abs() < 0.5 {

@@ -1,4 +1,39 @@
-//! The MSEG: an oscillator whose wave is drawn as points (Rory, 2 October 2026).
+//! The MSEG: an oscillator whose wave is drawn as points, as many as the player chooses, each a
+//! start, a length in seconds, and a curve to the next point's start. Looping it is an LFO; as a
+//! oneshot, an envelope of any number of stages; with key tracking, one second of the drawing is
+//! one cycle of the note, so a loop whose lengths add up to 1 plays in tune as a drawn waveform.
+//! Its short name is "MSEG".
+//!
+//! With key tracking it is per voice, the speed multiplied by the note's frequency (the gliding
+//! frequency where the voice glides); without, global, playing its seconds as written. Inserted
+//! free it is an LFO for all voices, its edges plain. Its curves, and what a meeting of two
+//! segments is corrected by, are calmsynth_dsp::mseg. Its points' ports, settings, splitting, and
+//! removing are [`PointSet`], which the wavetable oscillator's remap curve shares. Every part of a
+//! point is an input, so a modulator may move a single point; a modulated length changes how long
+//! the loop is, and so, with key tracking, its pitch, so a pulse whose width moves in tune needs
+//! two modulations, one length growing as the other shrinks. There is no pitch or phase input: a
+//! detune is a speed of 1.01, an octave a speed of 2.
+//!
+//! A formula curve is of t, from 0 to 1, in the wavetable editor's language
+//! (docs/files/wavetables.md), 0 this point's level and 1 the next's; wavetables/src/curve.rs
+//! makes its table of calmsynth_dsp::mseg::TABLE + 1 values when it is set, by the editing crate
+//! for a request and by the patch file's loader, which saves the text. The engine knows no formulas and the audio
+//! thread meets none; `rand` in a formula is drawn once, when the table is made.
+//!
+//! It costs about what the VA oscillator does for the same shape, and by the points it passes,
+//! not the points it has; render/benches/mseg.rs measures it, and its header has the figures.
+//!
+//! Tested in testing/tests/mseg.rs: its seconds as written and the speed multiplying them; plain
+//! edges on their levels at every sample; with key tracking a second-long loop the VA
+//! oscillator's triangle, square, and saw within 0.0002, and a half-second one an octave up; a
+//! oneshot staying at its last point, and ended; the retrigger; points moved by modulators the
+//! same in any blocks and as the reference has them; splits, removals, and the connections that
+//! move with them; the points setting; formulas; saving every part of a point; the halfway used
+//! only while curved; and the range. The curves and corrections themselves in dsp/src/mseg.rs.
+//!
+//! Open: a sustain point, at which a oneshot waits while its key is held; correcting more than
+//! the nearest point behind and ahead where several fall in one sample, and the jumps inside a
+//! formula's table, which are steep lines; and a stereo phase offset, as Vital's LFO has.
 
 use std::sync::Arc;
 
@@ -28,7 +63,7 @@ use crate::settings::{FormulaAbout, Reshape, Setting, SettingChange, SettingValu
 /// It plays the seconds as they are written, times its speed. With key tracking it plays them
 /// faster by the hertz of the note: a second of the drawing is then one cycle of the note, so a
 /// loop whose lengths add up to 1 is in tune with the key, one that adds up to a half sounds an
-/// octave above it, and what was an envelope or an LFO is an oscillator (Rory's design).
+/// octave above it, and what was an envelope or an LFO is an oscillator.
 ///
 /// Where two segments meet, a jump and a corner are corrected as the VA oscillator's are, by
 /// polyBLEP and polyBLAMP over the sample either side, so that the drawn wave does not alias
@@ -366,7 +401,9 @@ impl Mseg {
     /// keeps its number however many there are.
     pub const TRIGGER: usize = 1;
 
-    /// The output that opens once a oneshot has played through.
+    /// The output that opens once a oneshot has played through, at the sample it reaches its
+    /// last point, and stays open until a note sends it back; looping, it is always closed. The
+    /// Serum import stops a oneshot LFO's smoothing with it (docs/cli/import.md).
     pub const ENDED: usize = 1;
 
     /// The input of point `point`'s start, from 0.
@@ -658,8 +695,7 @@ struct Drawing {
     /// Whether the meetings of segments are smoothed; plain, nothing is added near them.
     smoothed: bool,
     /// The halfway last heard, to the bit, and the bend it makes: a halfway at rest is turned
-    /// into its bend once, and not every sample (benchmarked;
-    /// docs/modules/oscillators/mseg.md, section 3.1).
+    /// into its bend once, and not every sample (benchmarked by render/benches/mseg.rs).
     bend: Cell<(u32, Bend)>,
 }
 
@@ -728,8 +764,7 @@ impl Drawing {
     }
 
     /// The point after `point`, round to the first; by a comparison, as a remainder is a
-    /// division, and a point passed asked for several (benchmarked;
-    /// docs/modules/oscillators/mseg.md, section 3.1).
+    /// division, and a point passed asked for several (benchmarked by render/benches/mseg.rs).
     #[inline]
     fn next(&self, point: usize) -> usize {
         if point + 1 == self.points.len() { 0 } else { point + 1 }
@@ -882,8 +917,8 @@ impl Voice for MsegVoice {
                 break;
             }
             // Where the segment starts, where it is going, how long it is, and how it goes,
-            // found once for as long as the voice is in it and not every sample (benchmarked;
-            // docs/modules/oscillators/mseg.md, section 3.1).
+            // found once for as long as the voice is in it and not every sample (benchmarked by
+            // render/benches/mseg.rs).
             let starts = inputs.mono(Mseg::start(here));
             let nexts = inputs.mono(Mseg::start(drawing.next(here)));
             let lengths = inputs.mono(Mseg::length(here));

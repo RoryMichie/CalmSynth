@@ -1,6 +1,6 @@
 //! The string: a string after Karplus and Strong, made stiff, rung by the sound put into it. A
 //! burst of noise or a short pulse through an envelope plucks or strikes it, a mallet strikes it,
-//! and a steady sound or a bow (docs/modules/oscillators/bow.md) bows it. It falls 60 dB in its
+//! and a steady sound or a bow (oscillators/bow.rs) bows it. It falls 60 dB in its
 //! decay at its fundamental and in its top decay at 4 kHz, and its inharmonicity, B, stretches its
 //! partials sharp as a stiff string's are. The loop, its loss, the allpasses for the stiffness and
 //! their fit, the places, and the damper are calmsynth_dsp::string; the instrument kit's strings
@@ -47,7 +47,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 ///
 /// The string gives out a second sound, `struck`: what it does where it is struck, the sound put
 /// in as the strike point's comb has it, with what comes back to the point from the ends, for a
-/// felt mallet that feels the string (docs/modules/oscillators/mallet.md). Connected back to the
+/// felt mallet that feels the string (oscillators/mallet.rs). Connected back to the
 /// mallet's string input it closes a cycle, which the patch runs a sample late.
 ///
 /// A damper, where it has one, comes down when the key is let go, as the resonator's does: the

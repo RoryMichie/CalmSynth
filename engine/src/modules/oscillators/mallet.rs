@@ -1,4 +1,30 @@
-//! The mallet that strikes a resonator (docs/modules/oscillators/mallet.md).
+//! The mallet: one blow for each note, a short pulse of force to be put into a resonator, a
+//! string, or a tube (filters/resonator.rs, string.rs, tube.rs). The blow, round or felt, is
+//! calmsynth_dsp::mallet; this module strikes it from the note and its inputs, each read at the
+//! sample a blow begins and held for that blow, lets it fall into bounces, and strikes again at a
+//! gate. It is per voice, in the oscillators category, as there is none for parts of instruments;
+//! its output is mono, the same on both sides. It holds its voice while a blow is pending or being
+//! given or a bounce is still to come, so a tapped key bounces on; a voice let go forgets them.
+//!
+//! The felt blow feels the string it strikes through its "string" input, wired from the string's
+//! "struck" output; that connection closes a cycle and is delayed by a sample. The left side is
+//! heard. The instrument kit's hammer is the hammer and string as two bodies
+//! (calmsynth_dsp::mallet::Blow::next_against); this module uses the felt blow alone.
+//!
+//! patches/marimba.calmsynth, a mallet into a resonator with modes at 1, 4, and 10, is at
+//! 220.00 Hz at A3, its fourth harmonic 12 dB down and its tenth 62; patches/electric
+//! piano.calmsynth's hammer has a hardness following the key from 300 Hz to 3000, stiffening 0.6
+//! octaves.
+//!
+//! Tested in dsp/src/mallet.rs: the blow's contact, peak, area, spectrum, and noise, the felt
+//! blow's sharper spectrum and its feeling the string, and inputs out of range held finite; in
+//! testing/tests/instrument.rs: one blow a note, softer and longer for a softer one
+//! (`a_mallet_gives_one_blow_a_note_softer_and_longer_for_a_softer_note`), bounces as a ball's
+//! (`a_mallet_let_fall_bounces_as_a_ball_does`), a gate striking and noise making no two blows
+//! alike, and a felt hammer fed back from a string at C7 brighter than one with no give, the
+//! same as the reference.
+//!
+//! Open: bounces take one number for both strength and time; Pianoteq has four.
 
 use std::sync::Arc;
 
@@ -13,8 +39,6 @@ use crate::module::{
 };
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-
-// ── The mallet ──
 
 /// A mallet: one blow for each note, a pulse as long as the mallet is in touch with what it
 /// strikes (calmsynth_dsp::mallet), to be put into a resonator or a string.
@@ -31,17 +55,20 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// the note being played.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mallet {
+    /// A plain multiplier: a blow of amplitude 1 at a hardness of 1000 Hz peaks at full scale.
     pub amplitude: f32,
-    /// In hertz.
+    /// In hertz: felt on a low string is about 250 Hz, a hard stick on a bar about 5 kHz.
     pub hardness: f32,
     /// How the blow is given: the round hump, or the felt's law, which feels the string.
     pub blow: BlowShape,
-    /// How far the string, where it is struck, moves the felt: 0 for not at all.
+    /// How far the string, where it is struck, moves the felt, from 0, a string that does not
+    /// move, to 4.
     pub give: f32,
     /// In dB.
     pub dynamics: f32,
     /// In octaves.
     pub stiffening: f32,
+    /// The share of the blow that is noise, held from 0 to 1.
     pub noise: f32,
     /// In seconds; nothing for a mallet that does not bounce.
     pub bounce_time: f32,
@@ -119,7 +146,9 @@ struct MalletVoice {
 }
 
 impl MalletVoice {
-    /// Strikes, at sample `at`: a blow of `share` of what the note's velocity makes.
+    /// Strikes, at sample `at`: a blow of `share` of what the note's velocity makes, 1 for the
+    /// note's own and less for a bounce, which is so weaker and duller. A blow begun while another
+    /// is being given takes its place.
     fn strike(&mut self, at: usize, inputs: &VoiceInputs<'_>, velocity: f32, share: f32) {
         let heard = |port: usize| {
             let value = inputs.mono(port)[at];
@@ -134,7 +163,9 @@ impl MalletVoice {
         self.blow.begin(length, peak, heard(Mallet::NOISE));
     }
 
-    /// Sets the bounces that follow a note's blow struck at sample `at`.
+    /// Sets the bounces that follow a note's blow struck at sample `at`: the first after the
+    /// bounce time scaled by the velocity, sooner for a softer note as from a lower drop, and
+    /// none where that is not longer than the blow.
     fn let_fall(&mut self, at: usize, inputs: &VoiceInputs<'_>, velocity: f32) {
         let time = inputs.mono(Mallet::BOUNCE_TIME)[at];
         let keeps = inputs.mono(Mallet::BOUNCINESS)[at];

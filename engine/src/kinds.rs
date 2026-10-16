@@ -97,8 +97,8 @@ pub fn kinds() -> &'static [Kind] {
             make: || {
                 // Crossfaded between frames, as Serum and Vital play a table, so that a table
                 // resampled over and over loses its top as Serum's does; and random phases drawn
-                // by time, so that each note and each resample draws its own (docs/modules/
-                // oscillators/wavetable.md, sections 2.2 and 2.4).
+                // by time, so that each note and each resample draws its own (the header of
+                // engine/src/modules/oscillators/wavetable.rs, and its seed_by_time).
                 Arc::new(WavetableOscillator {
                     table_name: "sine".into(),
                     interpolation: FrameInterpolation::Crossfade,

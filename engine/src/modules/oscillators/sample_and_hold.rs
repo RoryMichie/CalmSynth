@@ -1,4 +1,22 @@
-//! Sample and hold.
+//! Sample and hold: an oscillator whose wave is a value held until the next is taken. Slow and
+//! drawing at random, it is the stepped, wandering modulation of analogue synthesizers; put into
+//! a path of sound and holding its input, it brings the sound's sample rate down. Its short name
+//! is "S&H".
+//!
+//! Its voicing is global at a key tracking of 0 and per voice above it. A new one, and one
+//! inserted free, is random values at 2 Hz that notes do not disturb, global by its key tracking
+//! of 0. Inserted into a path of sound (`threaded`), it holds that sound at 8 kHz, and plays per
+//! voice or for all voices as whatever feeds it does (gestures::insert).
+//!
+//! Its phase counts as the oscillators' do (calmsynth_dsp::oscillator::Phase), and its random
+//! draws come from streams of each voice's own, 2v and 2v + 1 for voice number v from 1
+//! (modules/random.rs), so it gives the same whatever the host's blocks. A patch saved when its
+//! output was called "random" still loads (patchfile's RENAMED_PORTS).
+//!
+//! Tested in testing/tests/noise.rs: a new value every 480 samples at 100 Hz and none between,
+//! as often at -100 Hz, and each retrigger's draws at a note; in testing/tests/logic.rs: holding
+//! its input, following the keyboard, its output sound, inserted into a path of sound and playing
+//! as what feeds it, and the old output name loading.
 
 use std::sync::Arc;
 
@@ -12,7 +30,6 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-
 
 /// Sample and hold: an oscillator whose wave is a value held until the next is taken, frequency
 /// times a second. With its source random, the value is drawn from -1 to 1; with its source the
@@ -29,7 +46,8 @@ pub struct SampleAndHold {
     pub tracking: f64,
     /// Where the frequency rests, in hertz, for a key tracking of 0.
     pub frequency: f32,
-    /// When a key takes a new value at once and starts the count again.
+    /// When a key takes a new value at once and starts the count again: a fresh draw, or what
+    /// the input hears at the next sample.
     pub retrigger: Retrigger,
     /// Whether each channel draws values of its own, or both the same. The input is held channel
     /// by channel whatever it says.
@@ -204,6 +222,7 @@ impl ModuleSpec for SampleAndHold {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
+            // A negative frequency counts backwards, and takes values as often.
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0).range(0.0, 100.0),
             Input::audio("audio").used(self.source == HoldSource::Input),
             self.retrigger.input(),
@@ -287,6 +306,8 @@ impl Voice for HoldVoice {
                 let step = step_of(f64::from(hertz[channel][at]) * self.period);
                 let phase = self.phases[channel].wrapping_add(step);
                 let read = phase.wrapping_add(offset_of(offsets[channel][at]));
+                // Passing the start of the cycle either way, the phase offset included, so that
+                // moving the phase takes a value early or late.
                 let moved = read.wrapping_sub(self.reads[channel]) as i64;
                 let passed = !baseline
                     && ((moved > 0 && read < self.reads[channel])

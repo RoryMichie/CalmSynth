@@ -1,15 +1,32 @@
-//! The bow.
-
+//! The bow, which bows a string (filters/string.rs) and has no settings. The player wires the
+//! cycle: the bow's output into the string's audio input, the string's output into the bow's
+//! "string" input, and the patch delays the closing connection by a sample (docs/engine/graph.md).
+//! It bows the string at its end, with the string's places left at 0. It is per voice, bows while
+//! the key is held, landing and lifting over the breath's tongue (breath.rs, TONGUE), and holds
+//! its voice while it lifts.
+//!
+//! With the defaults the string sustains at its pitch from 110 to 440 Hz, its harmonics falling as
+//! a saw's; 880 Hz wants a velocity of about 0.7. Bowed too slowly or too lightly it whistles on a
+//! harmonic, and too fast it slips and falls silent: the sweet spot, about a half at a force of a
+//! half, is narrow. patches/bowed.calmsynth, a bow on a stiff string, is in tune within 4 cents
+//! and swells over its first second.
+//!
+//! Tested in testing/tests/wind.rs:
+//! `a_bow_sustains_the_string_at_its_note_and_slips_when_too_fast`, within 5 cents at 110, 220,
+//! and 440 Hz, falling silent at a velocity of 2, the string ringing down and let go when lifted,
+//! and the same in any blocks and as the reference; random patches include bows.
+//!
+//! Open: a bow at a point along the string. Fed back through the string's combs with its places
+//! set, it sustains a harmonic rather than the note; bowing at a point needs the string cut in two
+//! at the bow within one loop, which the instrument kit's bowed string does and a separate module
+//! cannot. A friction that grips, with an attack to match, would let low notes settle faster.
 
 use super::breath::TONGUE;
-
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
-
-// ── The bow ──
 
 /// A bow, which bows a string: it hears the string moving under it at its "string" input and
 /// gives what the bow's friction adds to the string's motion, to be put into the string. The
@@ -19,9 +36,9 @@ use crate::module::{
 /// at full. It bows while the key is held, landing and lifting over 15 ms.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bow {
-    /// The bow's speed, where the string's own motion is at full scale.
+    /// The bow's speed, where 1 is the string's own motion at full scale.
     pub velocity: f32,
-    /// How hard the bow presses, from 0 to 1.
+    /// How hard the bow presses, from 0 to 1, and held there.
     pub force: f32,
 }
 
@@ -47,7 +64,8 @@ struct BowVoice {
 }
 
 /// The friction between bow and string for a difference of `difference` in their speeds, by
-/// `slope`, as the Synthesis ToolKit's BowTable has it.
+/// `slope`, as the Synthesis ToolKit's BowTable has it: near 1 for a small difference, where the
+/// string grips, and falling away for a large one, where it slips.
 #[inline]
 fn friction(difference: f32, slope: f32) -> f32 {
     let bent = (difference * slope).abs() + 0.75;

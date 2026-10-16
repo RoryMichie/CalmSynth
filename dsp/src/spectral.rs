@@ -1,9 +1,9 @@
 //! Warping a wavetable's spectrum before its wave is built, as Vital's spectral morphs do.
 //!
 //! Each warp takes the spectrum where the frame is and gives another, harmonic by harmonic, and
-//! is done only when a wave is built, so what it costs is paid every 7 ms and not every sample.
-//! reference/vital-oscillator.md, section 4.2, has Vital's code for each, which these follow,
-//! with two differences throughout: nothing is put above the harmonics the voice's pitch allows,
+//! is done only when a wave is built, so what it costs is paid every rebuild time and not every
+//! sample. reference/vital-oscillator.md, section 4.2, has Vital's code for each, which these
+//! follow, with two differences throughout: nothing is put above the harmonics the voice's pitch allows,
 //! where Vital, running at twice the host's rate, puts some a little above; and nothing is read
 //! or written past the spectrum's end, which Vital's inharmonic stretch does. In what follows, X[h]
 //! is the spectrum's harmonic h, and a the amount, from 0 to 1.
@@ -34,23 +34,29 @@ pub enum SpectralWarp {
     /// and the spacing above it stretches.
     HarmonicStretch,
     /// Harmonic h moved to (h - 1) M^(log2(h) / 10) + 1, M from 2^-12 to 2^12, 1 at a half: the
-    /// higher the harmonic, the further it goes, so that it is no longer a harmonic.
+    /// higher the harmonic, the further it goes, so that it is no longer a harmonic. At small
+    /// amounts it piles harmonics on one another and comes out louder: 1.63 in an example where
+    /// the others stay under 1.
     InharmonicStretch,
     /// Each harmonic's level smeared into the next of its evenness and tilted a little upwards;
-    /// nothing at 0, and at 1, as in Vital, silence.
+    /// nothing at 0, and at 1, as in Vital, silence. A harmonic with no level takes the chain's
+    /// last direction, which Vital's tables have from their making.
     Smear,
     /// Each harmonic's level times a random gain, which at larger amounts keeps fewer, louder
-    /// harmonics.
+    /// harmonics. The gains come from a fixed hash of our own, the same every time, so their
+    /// detail differs from Vital's.
     RandomAmplitudes,
     /// Harmonics above 2^(10a) + 1 left out, the one across the cut in part.
     LowPass,
-    /// Harmonics below 2^(10a) left out, the one across the cut in part.
+    /// Harmonics below 2^(10a) left out, the one across the cut in part. At 0 it still takes off
+    /// the constant and a thousandth of the first harmonic.
     HighPass,
     /// Harmonic h turned by p ((h - 24)^2 - 23^2) radians, p from 0.05 at a of 0 to -0.05 at 1:
     /// a chirp about the 24th harmonic that leaves the fundamental as it is.
     PhaseDisperse,
     /// Harmonic h read from further through the table the higher it is, by 16 a^2 log2(h) / 11 of
-    /// the table, folding back at its ends.
+    /// the table, folding back at its ends: a share of the table's own length, where Vital's
+    /// reach always counts 257 frames.
     Skew,
 }
 

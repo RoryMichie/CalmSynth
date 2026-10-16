@@ -1,4 +1,56 @@
-//! The wavetable oscillator.
+//! The wavetable oscillator: a table of frames, each one cycle of 2048 samples, played as Vital
+//! plays one, the frame input choosing where in the table. It has Vital's unison of up to 16
+//! copies, with Serum's laws for their levels, pitches, and spreads beside Vital's; Vital's phase
+//! and spectral warps and Serum's phase warps; a choice of how the wave between two frames is
+//! made; a sync input, and a phase output to feed another's; and its copies as an output, for
+//! another's copy FM. A new one plays a table of one sine, named "sine", to be written on in the
+//! wavetable editor (docs/controller/wavetable-editor.md); docs/files/wavetables.md says how
+//! tables are made, read, and saved. Its short name is "WT".
+//!
+//! Following the keyboard it is a sound, per voice; inserted free, a 2 Hz LFO for all voices,
+//! global. A table is built once (calmsynth_dsp::wavetable::Wavetable) and shared by every module
+//! that plays it. Each voice plays a wave it builds from the table, as Vital does
+//! ([`Wavetables::look_again`]), or, at audio rate, reads the table's mipmaps
+//! (calmsynth_dsp::wavetable::Mipmaps). The warps are calmsynth_dsp::warp and
+//! calmsynth_dsp::spectral. Vital's code, as read, is reference/vital-oscillator.md; Serum's
+//! unison reference/serum-unison.md, and its warps reference/serum-warps.md.
+//!
+//! Where it parts from Vital: a wave is built on a grid of samples counted from the note, from the
+//! inputs at that sample, where Vital takes the pitch at the end of whatever block the host gave;
+//! no wave is built where nothing it is built from has changed, so a held note on a still frame
+//! costs its reading alone; between frames is a line bin by bin, or the interpolation chosen,
+//! where Vital rounds to the nearest frame and leaves the fade to hide the steps; the Fourier
+//! transform is our own (calmsynth_dsp::fft), as the usual crates choose their arithmetic by the
+//! processor and do not promise the same bits on every machine; one wave serves every copy, built
+//! for the sharpest, so none folds back, where Vital builds for the middle; the detune is the
+//! outermost copies' distance in semitones, where Vital's is a range in cents times its control
+//! squared; the arithmetic is double precision, so quantize at small amounts steps more finely;
+//! and it runs at the host's rate, where Vital runs at twice it and so leaves an octave for the
+//! sidebands of phase modulation and warps, which here fold back unless the host oversamples.
+//!
+//! The crossfade is the interpolation a new one has because Serum and Vital play a table so, and
+//! a table resampled over and over through its own oscillator takes its sound from it: crossfading
+//! frames whose harmonics' phases differ hollows those harmonics, which loses a resampled table
+//! about a dB at the top each pass as Serum's does, and which a chain in the resample (a
+//! compressor, a clipper) is there to make up.
+//!
+//! Tested in testing/tests/wavetable.rs: the sine, folding, the frames under every interpolation
+//! and the fade between waves, the unison under every law and spread mode, random phases and
+//! seeds, the warps and spectral warps, quality and rebuild time, the audio-rate crossfade and
+//! step, sync and its smoothing, the phase output, copy FM, the warp and frame spreads, the remap,
+//! and the plain loop against the whole one, to the bit, each in any blocks and as the reference
+//! has it where it moves; the tables, mipmaps, and warps themselves in dsp/src/wavetable.rs,
+//! warp.rs, and spectral.rs; and in the random patches, with every warp, the audio-rate
+//! crossfade, and rebuild times from 0.2 to 20 ms.
+//!
+//! Open: Vital's shepard tone; a level and pan inside the oscillator; more frames than a table is
+//! given, as Vital renders 257 from keyframes; a sample-late sound as a sync smoothing, for a sync
+//! fed by a gate that must land exactly; spectral or sweep interpolation at audio rate, which,
+//! not being linear in the share, is no mix of copies, so a short rebuild time is the way to them,
+//! at its cost; and a table's mipmaps let go once nothing plays it at audio rate. Left in cost,
+//! largest first: the phase warps, worked a lane at a time in doubles; a wave built and faded to
+//! at every look while the frame or a spectral warp moves; and every lane's step worked out again
+//! each sample the detune or pitch moves.
 
 use std::sync::Arc;
 
@@ -26,15 +78,26 @@ pub enum FrameInterpolation {
     /// The two frames crossfaded.
     Crossfade,
     /// The two frames crossfaded sample by sample, read from the table's mipmaps, so that the
-    /// frame can move as fast as the sound. No spectral warp.
+    /// frame can move as fast as the sound. No spectral warp, as the mipmaps hold the table as it
+    /// is. A crossfade is linear in the spectrum and the inverse transform is linear, so the wave
+    /// between two frames is the mix of the two frames' waves at one count of harmonics, and
+    /// the mix can be made at every sample. A frame swung by a sine at f between a frame and
+    /// silence makes sidebands at f either side of each harmonic, a quarter of it, with nothing
+    /// folded back. The audio-rate wall (docs/engine/performance.md) costs about 1.25 times the
+    /// unison wall it is made from.
     AudioRateCrossfade,
     /// The nearer frame, faded to over the rebuild time, as any new wave is.
     SmoothedStep,
-    /// The nearer frame, played at once, with no fade.
+    /// The nearer frame, played at once, with no fade: a new wave is looked at the sample the
+    /// nearest frame changes, and it clicks where the frames differ, as it should.
     InstantStep,
-    /// Each harmonic's size and phase moved apart, so none dips between the frames.
+    /// Each harmonic's size and phase moved apart, so none dips between the frames
+    /// (calmsynth_dsp::wavetable::Interpolation::Spectral). On a hypergrowl's table the crossfade
+    /// measured about 1 dB duller above 3 kHz than this, for a tenth less of a ten-copy
+    /// oscillator's cost.
     Spectral,
-    /// Each harmonic crossfaded over its own stretch, by its octave, as the sweep input says.
+    /// Each harmonic crossfaded over its own stretch, by its octave, as the sweep input says
+    /// (calmsynth_dsp::wavetable::Interpolation::Sweep).
     Sweep,
     /// The nearest frame sample by sample, read from the table's mipmaps as the audio-rate
     /// crossfade reads them, so that each unison copy may play a frame of its own.
@@ -73,7 +136,8 @@ impl FrameInterpolation {
 pub enum SyncMode {
     /// Nothing: the sync input is not used.
     Off,
-    /// Every copy goes back to where it started with the note.
+    /// Every copy goes back to where it started with the note, its random phase kept, so a reset
+    /// unison stays as thick as its start; all reset together, so their beating stops.
     Hard,
     /// Every copy turns round and plays its wave backwards, until the next.
     Reverse,
@@ -93,7 +157,12 @@ const SYNC_MODES_IN_ORDER: [SyncMode; 4] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncSmoothing {
     /// By polyBLEP for its jump and polyBLAMP for the bend in its slope, on the samples either
-    /// side of it.
+    /// side of it. The bend is smoothed as well as the jump because a band-limited wave is
+    /// smooth, so its slope changes at a reset nearly as much as its value: the jump alone takes
+    /// only 3.6 dB off what folds below 2 kHz. A saw at 2700 Hz hard-synced to 1010 Hz, its
+    /// power between its harmonics, raw and smoothed: below 2 kHz 5.6e-5 and 2.0e-7, 24 dB less;
+    /// below 12 kHz 3.9e-4 and 4.7e-6; over everything 1.8e-3 and 4.1e-4. Reverse sync folds
+    /// little even raw, 1.6e-7 below 2 kHz, and 1.0e-7 smoothed.
     Smooth,
     /// Not at all: every reset folds back as a plain jump does.
     None,
@@ -130,7 +199,8 @@ const PHASE_WARPS_IN_ORDER: [PhaseWarp; 20] = [
 
 /// The remap's curve, as an MSEG's points: each start a place in the cycle from 0 to 1, each
 /// length a share of the curve's width, as the lengths are added up and the whole made one
-/// cycle; the last point's length is not used (section 3.11).
+/// cycle; the last point's length is not used, the curve split and its points removed as a
+/// oneshot MSEG's are. Its points are shown while a remap is the warp, and kept whatever it is.
 pub(crate) const REMAP_POINTS: PointSet = PointSet {
     prefix: "remap point",
     shape: PointShape {
@@ -146,7 +216,9 @@ pub(crate) const REMAP_POINTS: PointSet = PointSet {
 /// The most points a remap curve takes.
 pub const MOST_REMAP_POINTS: usize = 256;
 
-/// The places a remap's curve is worked out at, the last at 1.
+/// The places a remap's curve is worked out at, the last at 1. A point moved every sample works
+/// the curve out every sample, a thousand evaluations a voice: a remap point is not for moving
+/// at audio rate.
 const REMAP_TABLE: usize = 1025;
 
 /// The spectral warps, in the order the spectral warp setting lists them.
@@ -177,61 +249,24 @@ use crate::module::{
 /// table it plays, from 0 at the first frame to 1 at the last, with one.
 ///
 /// It plays each voice from a wave it builds for that voice, as Vital does: the table's spectrum
-/// where the frame is, between two frames bin by bin in a straight line, with the harmonics that
-/// would pass half the sample rate at the voice's pitch left out, made into one cycle by the
-/// inverse Fourier transform. The wave is built at the note's first sample, and again every
-/// rebuild time, 3 ms to begin with, counted in samples from the note's start and staggered by
-/// the voice's number, from the pitch and frame at that sample, so that when it is built does not
-/// depend on how the host cuts its blocks and the voices of a chord do not all build at once; and
-/// over the rebuild time after, the voice fades from the wave before to the new one. Where neither
-/// the frame nor the number of harmonics has changed, the wave would be the same, and it is not
-/// built again.
-///
-/// The audio-rate crossfade builds nothing: it reads the table's mipmaps, its frames made ready
-/// at every eighth-octave count of harmonics, two frames at a time, mixed at each sample by the
-/// frame at that sample. Only the count of harmonics is chosen at a look, and a new count faded
-/// to.
+/// where the frame is, warped, with the harmonics that would pass half the sample rate left out,
+/// made into one cycle by the inverse Fourier transform ([`Wavetables::look_again`]). The
+/// audio-rate crossfade and step build nothing, and read the table's mipmaps instead.
 ///
 /// # Unison
 ///
-/// It plays up to 16 copies of its wave at once, as Vital does, detuned from one another and
-/// spread across the two channels; reference/vital-oscillator.md, section 5, has Vital's
-/// formulas, which these are. The copies go in pairs, each a lane on the left and a lane on the
-/// right, the one flat and the other sharp, alternating pair by pair; with an odd number, the
-/// first pair is the copy in the middle, at no detune, in both channels. A lane on the left
-/// follows the left channel of the pitch and phase, and one on the right the right. Pair p of
-/// P is detuned by its share of the way out, bent by a curve:
-///
-/// ```text
-/// t  = (2p + (1 if the copies are even, else 0)) / max(1, copies - 1)
-/// t' = (e^(power t) - 1) / (e^power - 1)
-/// ratio = 2^(t' * detune / 12), the flat lane of the pair taking 1 / ratio
-/// ```
-///
-/// With more than two copies, the first pair is heard at a gain c and the rest at d, from the
-/// blend b, so that their power stays the same:
-///
-/// ```text
-/// c = 1 - 0.6 b,  d = 0.6 (1 - (1 - b)^2),  g = 1 / sqrt(c^2 + d^2 (P - 1))
-/// ```
-///
-/// and then the two channels are spread: with x = (1 + spread) / 2, each channel is itself times
-/// sin(pi x / 2) plus the other times cos(pi x / 2), so that a spread of 1 leaves them as they
-/// are and 0 makes both the same. That is the spread mode called sides, Vital's; the other,
-/// spaced, Serum's way (Rory, 5 October 2026), spaces the copies evenly from one side to the
-/// other, the most detuned outermost: each pair is spread so by its own place w, x = (1 + spread
-/// w) / 2, where w = (2p + 1) / (copies - 1) for an even number and 2p / (copies - 1) for an
-/// odd, but 1 for the copy in the middle, as with sides; which is the same as panning each lane
-/// by equal power to its place, -spread w on the left and spread w on the right. Up to three
-/// copies, the two modes are the same. Every lane starts a note at a phase of its own, at random
-/// within half the random amount of a cycle either way; the voice's number seeds the draw, so it
-/// is the same whatever the host's blocks. All the copies play one wave, built for the sharpest
-/// of them, where Vital's is built for the middle and its sharpest copies may fold back a little.
+/// It plays up to 16 copies of its wave at once, detuned from one another and spread across the
+/// two channels, by Vital's formulas (reference/vital-oscillator.md, section 5) or Serum's. The
+/// copies go in pairs, each a lane on the left and a lane on the right, the one flat and the
+/// other sharp, alternating pair by pair; with an odd number, the first pair is the copy in the
+/// middle, at no detune, in both channels, its two lanes given the same starting phase. A lane
+/// on the left follows the left channel of the pitch and phase, and one on the right the right.
+/// [`Wavetables::keep_up`] places them in pitch and sets their levels and spread.
 ///
 /// # Warps
 ///
-/// The phase of every copy may be warped before its wave is read, by one of Vital's phase
-/// distortions, which [`PhaseWarp`] describes: the warp is a setting, and its amount and its own
+/// The phase of every copy may be warped before its wave is read, by one of Vital's or Serum's
+/// phase warps, which [`PhaseWarp`] describes: the warp is a setting, and its amount and its own
 /// phase offset are inputs. Sync and formant play the wave faster than the phase goes, so the
 /// wave is built with fewer harmonics for them. Vital's FM and RM warps are not here, as the
 /// patch has them already: a modulation into the phase is FM, and a multiplying connection RM.
@@ -239,7 +274,9 @@ use crate::module::{
 /// Its spectrum may be warped too, by one of Vital's spectral morphs, which [`SpectralWarp`]
 /// describes: a setting, with its amount an input. A spectral warp is done when a wave is built,
 /// with the amount at that sample, and the fade to the next wave smooths its changes; a change of
-/// amount, or for vocode of pitch, is a reason to build a wave again.
+/// amount, or for vocode of pitch, is a reason to build a wave again. Choosing a warp or a
+/// spectral warp sets its amount's rest to the mode's neutral amount, where it leaves the phase
+/// or spectrum as it is.
 #[derive(Clone, Debug)]
 pub struct WavetableOscillator {
     pub table: Arc<Wavetable>,
@@ -270,23 +307,35 @@ pub struct WavetableOscillator {
     /// How the copies are placed between the channels: each on its own side, or spaced.
     pub spread_mode: SpreadMode,
     /// How the blend sets the copies' levels: Vital's, the power kept whatever the blend, or,
-    /// where true, Serum's, as measured from Serum's renders (section 3.4).
+    /// where true, Serum's ([`serum_gains`]), with Serum's pan ([`serum_pan`]) and its sides
+    /// ([`sharp_left`]).
     pub serum_blend: bool,
     /// How the copies are placed in pitch: 0 by the detune curve, Vital's; 1 to 4 as Serum's
-    /// super, exp, inv, and random modes, measured from Serum's renders (section 3.4).
+    /// super, exp, inv, and random modes ([`serum_lanes`]), named for what they do: towards the
+    /// middle, towards the edges, scattered. Any of Serum's also takes Serum's sides.
     pub detune_law: usize,
     /// Where the warp and frame spreads move the copies: by their places in pitch, or, where
-    /// true, as Serum's Uni Warp and Uni WTPos do (section 3.10).
+    /// true, as Serum's Uni Warp and Uni WTPos do (the weights in [`WavetableOscillator::build`]).
     pub serum_spread: bool,
     /// How much of a cycle each lane's phase is drawn from at a note's start, from 0, none, to
     /// 1, a whole cycle. Only where the wave goes back to its start with a note.
     pub random_phase: f32,
     /// Where the random phases are drawn from: each voice's own series, note after note, or,
     /// where true, the sample the note begins at and the engine's time seed, so that a pre-roll
-    /// or another seed (each resample draws one) changes them.
+    /// or another seed (each resample draws one) changes them, as Serum draws a unison's phases
+    /// afresh at every note and every resample.
+    ///
+    /// By note, every resample of a patch draws the same phases, so a table resampled over and
+    /// over is multiplied pass after pass by the same sum of copies at each harmonic: a square of
+    /// 8 copies 0.04 semitones out under a falling 2-bar ramp, resampled five times, had its
+    /// fundamental 20 dB up and its third harmonic 8 dB down against the fifth to fifteenth. By
+    /// time, over four sets of seeds, the fundamental wandered from 3 to 19 dB down by the fifth
+    /// pass and the third from 12 down to 5 up, with no direction shared but the fundamental's
+    /// fall, which a random sum's mean in dB being below its mean power gives every low harmonic.
     pub seed_by_time: bool,
-    /// The player's seed, from which every voice's series begins, so that one patch may draw
-    /// other phases than another; 0 draws as there were before seeds.
+    /// The player's seed, from 0 to 1,000,000, XORed into each voice's series turned 32 bits,
+    /// so that one patch may draw other phases than another; 0 draws as there were before
+    /// seeds.
     pub seed: u32,
     /// Which phase warp.
     pub warp: PhaseWarp,
@@ -306,7 +355,8 @@ pub struct WavetableOscillator {
     /// How the wave between two frames is made.
     pub interpolation: FrameInterpolation,
     /// How long a wave is played before the next is looked at, and how long the fade to it
-    /// takes, in milliseconds, more than 0.
+    /// takes, in milliseconds, more than 0; a time shorter than a sample is a sample. In the
+    /// audio-rate crossfade it is only how quickly the level of the mipmaps follows the pitch.
     pub rebuild_milliseconds: f64,
     /// Where the sweep rests, from -1 to 1: how far apart the harmonics go over between frames,
     /// the low first above 0 and the high first below.
@@ -333,7 +383,9 @@ const MOST_STEPS: usize = 16 * 10 + 1;
 pub const MOST_COPIES: usize = 16;
 
 /// How many lanes of unison are worked side by side. [`MOST_COPIES`] is a whole number of them,
-/// so a group never runs past the lanes a voice keeps.
+/// so a group never runs past the lanes a voice keeps. Each copy costs about 3.3 ns a sample.
+/// AVX2 (x86-64-v3) would give 5 to 10 percent more with the same bits, and is not asked for, so
+/// that processors without it still run it.
 const GROUP: usize = 8;
 
 impl WavetableOscillator {
@@ -363,7 +415,16 @@ impl WavetableOscillator {
     pub const SYNC: usize = 11;
     /// How near its cycle's end the wave must be to be sent back, in the window mode.
     pub const SYNC_WINDOW: usize = 12;
-    /// Another's copies, each moving the phase of this one's copy of the same rank.
+    /// Another's copies, each moving the phase of this one's copy of the same rank, depth times
+    /// what arrives in cycles, beside the phase input's offset: so copy i of this one hears copy
+    /// i mod n of a source of n copies. One source copy moves every copy alike, which with a
+    /// depth of 1 is the phase input fed the source's sound, to the bit; equal counts pair each
+    /// copy with the one of the same place, the flattest with the flattest. That is Serum's FM
+    /// from the other oscillator with unison, measured from the sidebands of sines
+    /// (docs/cli/import.md, section 2): each detuned copy carries sidebands of its own, where
+    /// every copy heard by the summed copies would carry every pair's. Heard as it comes, never
+    /// through a modulation; an oscillator's copies into its own copy FM close a cycle, a sample
+    /// late, and it runs a sample at a time.
     pub const COPY_FM: usize = 13;
     /// How far, in cycles, a copy's phase moves for a copy at 1.
     pub const COPY_FM_DEPTH: usize = 14;
@@ -379,10 +440,14 @@ impl WavetableOscillator {
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
-    /// Where the note is in its cycle.
+    /// Where the note is in its cycle, from -0.5 to 0.5, rising through 0 at each cycle's start:
+    /// the note's own phase, without the detune, with the phase input's offset, and not delayed.
+    /// Fed into another's sync input it hard-syncs it.
     pub const PHASE_OUT: usize = 1;
-    /// Each copy's wave alone, before its level and pan: a channel a copy, ranked from the
-    /// flattest up, wrapping round to fill [`MOST_COPIES`].
+    /// Each copy's wave alone, as read and warped, before its level and pan, at unit amplitude:
+    /// the copy of rank r mod the count in channel r, ranked from the flattest up, so that it is
+    /// always [`MOST_COPIES`] channels. It joins only a copy FM input (docs/engine/planning.md,
+    /// section 5.1), and is worked out only where something hears it.
     pub const COPIES_OUT: usize = 2;
 
     /// Where the copy FM depth rests, in cycles.
@@ -390,6 +455,15 @@ impl WavetableOscillator {
 
     /// The rebuild time a new oscillator has, in milliseconds: 3, which follows a frame moved at
     /// up to about 67 Hz cleanly (200 / T), for about twice the cost of 7.
+    ///
+    /// A frame or spectral warp that moves is heard as its value at each look joined by straight
+    /// lines a look late: sampled at R = 1 / T and passed through a first-order hold, whose
+    /// response is sinc^2(f / R), sinc(x) = sin(pi x) / (pi x). A movement below R / 2 comes
+    /// through at sinc^2(f / R) of its depth, with faint images at k R +- f; one above R / 2 folds
+    /// back to |f - k R|, the nearest. At 3 ms R is 333.3 Hz, and a 200 Hz movement is heard as a
+    /// wobble at 133.3 Hz; at 1 ms it keeps 0.875 of its depth. About R / 5 comes through
+    /// cleanly. A shorter time builds more waves, about 6.7 microseconds a voice each, 7 to 17
+    /// with a spectral warp.
     pub const REBUILD_MILLISECONDS: f64 = 3.0;
     /// The rebuild time an oscillator saved before 3 was the default had, which it keeps.
     pub const OLD_REBUILD_MILLISECONDS: f64 = 7.0;
@@ -530,7 +604,8 @@ struct WaveVoice {
     /// Where `random` began: the voice's number, spread.
     seeded: u64,
     /// The warp at the amount it was last worked out for, and that amount; and each lane's, the
-    /// amount spread (section 3.10), the spread they were worked out for, and the fastest of them.
+    /// amount spread, the spread they were worked out for, and the fastest of them, which the
+    /// wave is built for as for the sharpest copy.
     warp: Warp,
     warp_was: u32,
     warps: [Warp; MOST_COPIES],
@@ -580,6 +655,11 @@ struct Due {
 /// copies 0.67817 each whatever the blend, and the whole 0.5 10^(-n / 80), a quarter of a dB less
 /// for each copy. The middle is the middle copy where there is an odd number, which is not panned
 /// (its two lanes are divided by the pan's sum below), and the inner pair where even.
+///
+/// So Serum keeps no power: its unison grows louder with the blend. On one wavetable at a detune
+/// of 0.3, 2 to 9 copies come within 0.0 to 0.5 dB of Serum's level at spreads of 0, a half, and
+/// full and blends of 0 and full; an imported unison of two to seven copies is within 0.1 LU of
+/// Serum's at every blend measured (docs/cli/import.md).
 fn serum_gains(copies: usize, blend: f32) -> (f32, f32) {
     if copies <= 1 {
         return (1.0, 0.0);
@@ -596,7 +676,7 @@ fn serum_gains(copies: usize, blend: f32) -> (f32, f32) {
 
 /// Serum's pan of a copy to the right by s, what stays in its side and what crosses: (1 + s)
 /// (1 + 0.26109 s) and (1 - s) (1 - 0.26109 s), not of equal power: at none a copy is whole in
-/// both channels, and at full 2.52 times in one.
+/// both channels, and at full 2.52 times in one. It is used with the spread mode sides.
 fn serum_pan(spread: f32) -> (f32, f32) {
     const BEND: f32 = 0.261_09;
     let s = spread.clamp(0.0, 1.0);
@@ -610,7 +690,9 @@ struct Wavetables {
     /// Each lane's copy's rank in pitch, the flattest 0; and the first lane of each rank.
     ranks: [u8; MOST_COPIES],
     of_rank: [u8; MOST_COPIES],
-    /// How far each lane's warp amount and frame move for a spread of 1 (section 3.10).
+    /// How far each lane's warp amount and frame move for a spread of 1, held to 0..1 after: by
+    /// place or by Serum's law, as [`WavetableOscillator::build`] makes them. With either spread
+    /// at 0 the oscillator is the same bits as without them.
     warp_weights: [f32; MOST_COPIES],
     frame_weights: [f32; MOST_COPIES],
     /// The remap: its parts, 0 where the warp is not a remap; its points; each voice's curve
@@ -632,7 +714,7 @@ struct Wavetables {
     lanes_out: Option<[f64; MOST_COPIES]>,
     /// Whether the copies take their sides as Serum's do, the outermost pair's sharp copy on the
     /// left and each pair inward the other way; otherwise from the middle out, the innermost
-    /// pair's flat copy on the left (section 3.4).
+    /// pair's flat copy on the left ([`sharp_left`]).
     from_outside: bool,
     random_phase: f32,
     seed_by_time: bool,
@@ -1129,6 +1211,9 @@ impl ModuleSpec for WavetableOscillator {
         let pairs = self.pairs();
         let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
         let power = self.detune_power;
+        // Vital's detune curve: pair p is t = (2p + bump) / (copies - 1) of the way out, bent to
+        // (e^(power t) - 1) / (e^power - 1), so that a power of 0 spaces the copies' pitches
+        // evenly and more bunches them towards the middle.
         let outward = std::array::from_fn(|pair| {
             let t = (2.0 * pair as f64 + bump) / (copies.max(2) - 1) as f64;
             if power.abs() < 0.005 {
@@ -1187,7 +1272,8 @@ impl ModuleSpec for WavetableOscillator {
             *step = pitch::semitones_from(1.0, 12.0 * k as f64 / n as f64).floor() as u16;
         }
         // Each lane's place in pitch, signed: its copy's rank among the copies, the flattest
-        // first, an odd number's middle copy one copy in its two lanes.
+        // first, an odd number's middle copy one copy in its two lanes, ties by lane. Fixed here,
+        // as every law places the lanes in the same order at any detune.
         let lanes_out = serum_lanes(self.detune_law, copies);
         let from_outside = self.serum_blend || self.detune_law != 0;
         let place = |lane: usize| match &lanes_out {
@@ -1214,10 +1300,13 @@ impl ModuleSpec for WavetableOscillator {
         if copies % 2 == 1 {
             ranks[1] = ranks[0];
         }
-        // How far each lane moves for a spread of 1: by its place, the outermost 1 either way; or
-        // by its copy's rank as Serum's helpers have it, the flattest unmoved and the rest by
-        // halves either side, 2^-ceil(r / 2) for the warp and 2^-ceil((r + 1) / 2) for the frame,
-        // down for an odd rank.
+        // How far each lane moves for a spread of 1: by its place, the outermost 1 either way, so
+        // that the spread follows the pitch; or by its copy's rank as Serum's helpers have it
+        // (reference/serum-warps.md, section 4), the flattest unmoved and the rest by halves
+        // either side, 2^-ceil(r / 2) for the warp and 2^-ceil((r + 1) / 2) for the frame, down
+        // for an odd rank: Serum's Uni Warp and Uni WTPos, the spread 2u - 1 of their knob u.
+        // Serum spreads each copy's knob and maps it by the mode's law; here the amount is
+        // spread, which is the same for a law that is a line.
         let serum_weight = |rank: u8, later: f64| -> f32 {
             if rank == 0 {
                 return 0.0;
@@ -1301,7 +1390,8 @@ impl ModuleSpec for WavetableOscillator {
 }
 
 /// Brings a voice's steps up to date with the pitch it hears in each channel, or at once where its
-/// ratios are `stale`.
+/// ratios are `stale`. Each step is converted to a phase one lane at a time: the processor
+/// converts a double in one instruction, and converting eight side by side exactly is slower.
 #[inline(always)]
 fn keep_steps(playing: &mut WaveVoice, hertz: [f32; 2], stale: bool, pairs: usize, period: f64) {
     for side in 0..2 {
@@ -1330,7 +1420,9 @@ fn quarter_turn(x: f32) -> (f32, f32) {
 
 impl Wavetables {
     /// How far into the rebuild time a voice looks again at its wave, after its note's first:
-    /// spread evenly over the patch's voices, by the patch's number for the voice.
+    /// spread evenly over the patch's voices, by the patch's number for the voice. 32 notes of
+    /// three oscillators struck at once make a worst block of 32 percent of the budget so, and
+    /// 90 without.
     fn stagger(&self, voice: usize) -> u32 {
         let number = self.numbering.number(voice) as u64;
         (number * u64::from(self.every) / self.numbering.patch as u64) as u32
@@ -1339,7 +1431,12 @@ impl Wavetables {
     /// Builds the voice's wave again if what it would be built from has changed: `position` in
     /// the table, `fastest`, the greatest step of any lane in cycles a sample, the spectral warp's
     /// `amount`, and, for vocode, `hertz`, the voice's pitch. The first wave a voice has since its
-    /// note is played at once; any after, faded to.
+    /// note is played at once; any after, faded to linearly over the rebuild time.
+    ///
+    /// A wave keeps every harmonic the fastest lane can play below half the sample rate,
+    /// floor(0.5 / fastest), 1024 at most, rounded down to the quality's steps; `fastest` is the
+    /// pitch of the higher channel over the rate, times the sharpest copy's ratio and the warp's
+    /// speed ([`WavetableOscillator::steps_an_octave`] has what the steps cost and save).
     fn look_again(
         &mut self,
         voice: usize,
@@ -1377,6 +1474,9 @@ impl Wavetables {
             below => usize::from(steps[below - 1]),
         };
         let position = self.placed(position);
+        // No test catches leaving vocode's pitch out of what a wave is built from: it matters
+        // only where the pitch moves too little to change the count of harmonics, and then the
+        // stale wave differs in one harmonic's level by under a hundredth.
         let hertz = if self.spectral == SpectralWarp::Vocode {
             hertz
         } else {
@@ -1513,6 +1613,9 @@ impl Wavetables {
         let blend_changed = blend.to_bits() != playing.blend_was;
         if blend_changed {
             playing.blend_was = blend.to_bits();
+            // Vital's levels, more than two copies: from the blend b, the middle pair at g c and
+            // the rest at g d, c = 1 - 0.6 b, d = 0.6 (1 - (1 - b)^2), g = 1 / sqrt(c^2 + d^2
+            // (P - 1)), so that their power is the same at every blend.
             playing.gains = if self.serum_blend {
                 serum_gains(self.copies, blend)
             } else if self.copies <= 2 {
@@ -1535,7 +1638,10 @@ impl Wavetables {
         let spread_changed = spread.to_bits() != playing.spread_was;
         if spread_changed {
             playing.spread_was = spread.to_bits();
-            // Spaced, each pair is spread by its own place below, and the sides are left be.
+            // Sides: with x = (1 + spread) / 2, each channel is itself times sin(pi x / 2) and
+            // the other times cos(pi x / 2), so 1 leaves them as they are, exactly where cos(pi /
+            // 2) in floating point is not quite nothing, and 0 makes both the same. Spaced, each
+            // pair is spread by its own place below, and the sides are left be.
             if !self.spaced && self.serum_blend {
                 playing.spreading = serum_pan(spread);
             } else if !self.spaced {
@@ -1555,8 +1661,12 @@ impl Wavetables {
             playing.lane_gains[0] = middle;
             playing.lane_gains[1] = middle;
         }
-        // Spaced, a pair at place w of the spread s is spread as the sides are by s w: its lanes
-        // panned by equal power to -s w and s w, which is the same.
+        // Spaced, a pair at place w of the spread s (super::unison::places) is spread as the
+        // sides are by s w: its lanes panned by equal power to -s w and s w, which is the same.
+        // So at no spread the two modes agree to within rounding, a copy between the sides need
+        // not choose one channel of a stereo pitch or phase, and the detune curve bunches pitches,
+        // not places. It costs one more multiply and add a lane a sample, only where some lane
+        // crosses.
         if self.spaced && (blend_changed || spread_changed) {
             let s = if spread.is_finite() { spread.clamp(0.0, 1.0) } else { 1.0 };
             playing.crossing = false;
@@ -1672,6 +1782,9 @@ impl Module for Wavetables {
     }
 
     /// Back to the start of the wave, its phases drawn again, and its wave built afresh at once.
+    /// Each lane's phase is drawn uniformly within half the random phase of a cycle either way,
+    /// the middle copy's once for both its lanes, from the voice's seeded stream
+    /// (crate::modules::random), so the draws are the same whatever the host's blocks.
     fn restart(&mut self, voice: usize) {
         let (lanes, amount) = (2 * self.pairs, self.random_phase);
         let odd = self.copies % 2 == 1;
@@ -1711,7 +1824,10 @@ enum Source<'a> {
         fade: Option<f32>,
     },
     /// The table's mipmaps, `share` of the way from frame `below` to `above`, at level `now`,
-    /// faded to from level `before` by the share given.
+    /// faded to from level `before` by the share given. A read works its cubic from four samples
+    /// each time, where a built wave keeps its coefficients: keeping them for the 32 levels
+    /// shorter than a frame would take a frame's mipmaps from 314 KB to 489 and help only notes
+    /// above about 190 Hz, as lower ones read the full-length levels.
     Mipmapped {
         mipmaps: &'a Mipmaps,
         below: usize,
@@ -1759,7 +1875,8 @@ impl Source<'_> {
     }
 
     /// As [`Source::read`], but from the mipmaps at a frame of its own, `share` of the way from
-    /// `below` to `above`: a lane's frame spread (section 3.10).
+    /// `below` to `above`: a lane's frame spread. A built wave is one frame for every lane, so the
+    /// frame spread is heard only from the mipmaps, read a lane at a time rather than eight.
     #[inline(always)]
     fn read_framed(&self, at: Phase, (below, above, share): (usize, usize, f32)) -> f32 {
         match *self {
@@ -1952,7 +2069,8 @@ impl Wavetables {
                 };
                 let offsets = [offset_of(phase[0][n]), offset_of(phase[1][n])];
                 let warp_offset = offset_of(warp_phase[n]);
-                // A lane's sample at a phase, as the reading below makes it.
+                // A lane's sample at a phase, as the reading below makes it, but for the copy FM,
+                // which the sync's smoothing leaves out of the jumps it estimates.
                 let parts = self.remap_parts;
                 let remap_table: &[f32] = if parts > 0 {
                     &self.remap_tables[voice * REMAP_TABLE..(voice + 1) * REMAP_TABLE]
@@ -1984,7 +2102,9 @@ impl Wavetables {
                 // is still to be made and can be smoothed with the one after it. The jump the
                 // reset makes in each channel, and how far it bends the slope, are worked out
                 // now, for both; the phases are moved at the next sample, to where they would be
-                // had they been reset between.
+                // had they been reset between. The sound is not late, but the resets are: after
+                // the first, a hard-synced wave depends only on when they fall, so this sounds as
+                // delaying the whole by a sample would; at 48 kHz they land 21 microseconds late.
                 let mut before_reset = None;
                 let mut after_reset = None;
                 if syncing {
@@ -2202,7 +2322,9 @@ impl Wavetables {
     /// bit, with what it asks every sample asked once a span of what stands still in it: the
     /// detune, blend, spread, and warps brought up to date once, the pitch only where it moves,
     /// the nearest frame looked for once where the frame stands still, and the phase output
-    /// written only where it is heard.
+    /// written only where it is heard. Nine such oscillators in each of sixteen voices take 9.9
+    /// percent of a block so, and 21.8 by the whole loop: about 14 ns a sample each in place of
+    /// 30.
     fn play_plain(
         &mut self,
         voice: usize,
@@ -2304,7 +2426,9 @@ impl Wavetables {
 
 /// Serum's random unison: each lane's place out, from -1 to 1 of the detune, for 2 to 16 copies,
 /// measured from the copies of a sine apart in Serum's spectrum. The same at every note and
-/// every render. Lanes go left then right, pair by pair; the first pair is the middle.
+/// every render, but different for each number of copies. Lanes go left then right, pair by
+/// pair; the first pair is the middle, and for an even number it is the pair Serum's blend treats
+/// as the middle.
 const SERUM_RANDOM: [&[f64]; 15] = [
     &[0.7305, -0.2620],
     &[0.0000, 0.0000, 0.5430, -0.2620],
@@ -2323,12 +2447,12 @@ const SERUM_RANDOM: [&[f64]; 15] = [
     &[-0.4885, 0.0350, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.1210, -0.1210, 0.2190, 0.1445, 0.8280, 0.3635, 0.9845, 0.7930],
 ];
 
-/// Each lane's share of the way out for Serum's laws, or none for Vital's curve: super places a
-/// pair t of the way out at tan(t) / tan(1), exp at t^2, inv at sin(pi t / 2), each measured on a
-/// sine within half a cent; random by its table.
 /// Whether pair `pair` of `pairs` has its sharp copy on the left: Serum's way, counted from the
 /// outermost pair, which has, or from the middle, where the innermost pair has its flat copy
-/// there (a middle copy of an odd number is pair 0, and the same either way).
+/// there (a middle copy of an odd number is pair 0, and the same either way). Serum's was
+/// measured on its renders of a wavetable of one harmonic, its spread full and its pan hard left,
+/// in each of its four detune modes at 2 to 8 copies: its copies go in pairs panned hard to
+/// alternate sides, as Vital's do, and with two copies the sharp copy is on the left.
 fn sharp_left(pair: usize, pairs: usize, from_outside: bool) -> bool {
     if from_outside {
         (pairs - 1 - pair) % 2 == 0
@@ -2337,6 +2461,11 @@ fn sharp_left(pair: usize, pairs: usize, from_outside: bool) -> bool {
     }
 }
 
+/// Each lane's share of the way out for Serum's laws, or none for Vital's curve: super places a
+/// pair t of the way out at tan(t) / tan(1), exp at t^2, inv at sin(pi t / 2), each measured from
+/// the copies of a sine apart in Serum's spectrum at full detune, within half a cent; Serum's
+/// linear is t, Vital's curve at a power of 0. Random is by [`SERUM_RANDOM`]. Every law imported
+/// comes within 0.02 to 0.24 dB heard of Serum at 4, 7, and 16 copies.
 fn serum_lanes(law: usize, copies: usize) -> Option<[f64; MOST_COPIES]> {
     if law == 0 || copies < 2 {
         return None;

@@ -1,4 +1,35 @@
-//! The sampler.
+//! The sampler: an oscillator that plays a sample, once from its start point to its end point,
+//! or looping between its loop points with a crossfade. It reads at any pitch with nothing folding
+//! back, through calmsynth_dsp::sample, which holds the reading, the loop, and its crossfade;
+//! Catmull-Rom alone, as a wavetable is read, aliases once a sample is read faster than it was
+//! recorded. It has a unison of up to 16 copies, the wavetable oscillator's (super::unison), and
+//! gives out how long it has left, so that a patch can add that into an envelope's release.
+//!
+//! It is per voice. A one-shot that runs out is silent until a note begins it again; it does not
+//! hold its voice, which is the envelopes' affair. With no sample, or its sample missing, it is
+//! silent. How a sample is found, embedded, and supplied by the controller is in
+//! docs/files/patchfile.md and docs/plugin/protocol.md.
+//!
+//! Tested in testing/tests/sampler.rs: the root key, an octave up, key tracking off, a one-shot
+//! running out and a loop playing on, points and loops moved as it plays, samples chosen anew or
+//! found again, points saved as settings, the remaining output, the start point, the unison in
+//! both spread modes and the random start, all in any blocks, silence with no sample, and samples
+//! embedded, found, missing, changed, and supplied by the controller; the reading, loops, and
+//! crossfade themselves in dsp/src/sample.rs, whose ignored `reading_costs` prints what a read
+//! costs at several speeds.
+//!
+//! Open: with an odd number of copies its flat and sharp sides alternate from the first detuned
+//! pair the other way from the wavetable oscillator's, whose order is Vital's: its pair 1 has the
+//! left flat, the wavetable's the left sharp; even numbers agree. Loop points found by ear and
+//! arithmetic (a command moving the loop's end to where the audio best matches its start, by
+//! normalised cross-correlation near where the player put it); a root found by the sample's
+//! pitch, offered and not imposed; a sustain loop kept while the key is held and played through
+//! on release, as `smpl` and SoundFont have; ping-pong and reverse; multisampling, perhaps as a
+//! module of its own; the sample made a wavetable a cycle at a time. Embedded audio is kept as
+//! 32-bit floats through zlib, which saves little, as their low bytes are noise: at the file's
+//! depth, each sample less the one before, bytes split into planes before zlib, would be lossless
+//! and smaller, and FLAC's prediction smaller still. REAPER keeps a plugin's state in its undo
+//! history, so a large embedded sample may make undo heavy; not yet measured.
 
 use std::sync::{Arc, OnceLock};
 
@@ -17,24 +48,27 @@ use crate::module::Each;
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// An oscillator that plays a sample (docs/modules/oscillators/sampler.md): once, or looping, from
-/// its start point to its end point, a loop between its loop points with a crossfade.
+/// An oscillator that plays a sample: once, or looping, from its start point to its end point, a
+/// loop between its loop points with a crossfade.
 ///
 /// Its pitch is in semitones, as the other oscillators' is, and its speed follows it: at a key
 /// tracking of 1, the sample plays as it was recorded at its root key and a semitone faster for
 /// each key above; at 0, as it was recorded whatever the key; between, the key moves it by that
 /// share. The speed is (note / root)^tracking 2^(pitch / 12), times the sample's rate over the
 /// host's. Where the pitch's two channels differ, each unison copy on a side takes that side's
-/// speed, and the middle copy of an odd unison, read once for both sides, the left's.
+/// speed, and the middle copy of an odd unison, read once for both sides, the left's. There is no
+/// reverse: the speed's sign is ignored.
 ///
 /// It reads the sample through [`Prepared`], which keeps what would fold back out at any speed.
 /// Its points are inputs, in seconds from the sample's start: the
 /// start point is taken when a note begins it, and the end point, the loop's, and the crossfade
-/// as it plays, so that they may move; the crossfade is worked out as it plays for that. A
-/// one-shot sample that runs out is silent until the next note begins it; it does not hold its
-/// voice, which is the envelopes' affair (Rory, 30 September 2026). Its remaining output gives
-/// the seconds left at the speed it is playing, for an envelope's release to add, and nothing
-/// where it loops or is silent.
+/// as it plays, so that they may move; the crossfade is worked out as it plays for that. The
+/// points are fractions of a frame, not rounded, so that a slow sweep moves smoothly; as 32-bit
+/// inputs they are within a fifth of a frame at 48 kHz for a minute of sample, and within three
+/// frames at ten minutes. A one-shot sample that runs out is silent until the next note begins
+/// it; it does not hold its voice. Its remaining output gives the seconds left at the speed it is
+/// playing, the longest of any copy, and nothing where it loops or is silent: added into a
+/// release, it ends the voice exactly with the sample whatever the note.
 ///
 /// Its sample is kept by reference, where it was found, and in a saved patch by its paths and
 /// hash, unless it is embedded. Without its audio, it is silent.
@@ -74,8 +108,9 @@ pub struct Sampler {
     /// How the copies are placed between the channels, as the wavetable oscillator's are.
     pub spread_mode: SpreadMode,
     /// Seconds within which each copy starts a note later than the start point, at random:
-    /// the wavetable's random phase, for a sample. Each voice draws from a stream of its own,
-    /// so the draws are the same whatever the host's blocks.
+    /// the wavetable's random phase, for a sample, but later only, as a sample has nothing before
+    /// its start to go to. Each voice draws from a stream of its own, so the draws are the same
+    /// whatever the host's blocks.
     pub random_start: f64,
     /// The sample as prepared, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
@@ -150,8 +185,9 @@ impl Sampler {
         sampler
     }
 
-    /// Takes a sample: newly chosen, its root, loop, and points from it; found again, only the
-    /// audio and where it was found; not found, where it was, and silence.
+    /// Takes a sample: newly chosen, its root, loop, and points from it (a WAV's `smpl` chunk
+    /// gives the root and first loop; failing it, C4 and the loop the whole sample); found again,
+    /// only the audio and where it was found; not found, where it was, and silence.
     fn take(&mut self, audio: Option<Arc<SampleAudio>>, reference: SampleReference, fresh: bool) {
         self.prepared = OnceLock::new();
         self.changed = false;
