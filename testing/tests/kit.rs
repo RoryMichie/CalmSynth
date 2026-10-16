@@ -304,8 +304,9 @@ fn every_preset_is_as_loud_on_every_key_and_as_the_others() {
         let mut blends = Vec::new();
         for key in (36..=96).step_by(6) {
             let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
-            let out = render(&patch, CONFIG, &[64; 300], &played).left;
-            let piece = &out[if strikes { 0 } else { 7200 }..19_200];
+            // The first 0.4 s of a strike, and 0.6 s to 1 s of a held exciter, once settled.
+            let out = render(&patch, CONFIG, &[64; 750], &played).left;
+            let piece = if strikes { &out[..19_200] } else { &out[28_800..48_000] };
             let peak = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
             let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
             blends.push(0.5 * (20.0 * peak.log10() + 20.0 * rms.log10()));
@@ -957,9 +958,10 @@ fn the_level_pair_tilts_the_kit_over_the_evening() {
 }
 
 /// The blown kits played legato in mono with no glide: a fourth taken without letting go, either
-/// way, is never louder than the note before it by more than a decibel in any 2.5 ms. With the
-/// bore read at once at the new note's trip, the returning wave stepped and the reed made a
-/// click of it, 10 dB over the note.
+/// way, is never louder than the note before it by more than a decibel and a half in any 2.5 ms,
+/// two keys' levels being up to a decibel apart (the flute's G3 to C4 is 1.0). With the bore
+/// read at once at the new note's trip, the returning wave stepped and the reed made a click of
+/// it, 10 dB over the note.
 #[test]
 fn a_blown_kit_leaps_legato_without_a_click() {
     use calmsynth_engine::modules::Instrument;
@@ -977,7 +979,7 @@ fn a_blown_kit_leaps_legato_without_a_click() {
             let peak = |a: usize, b: usize| 20.0 * out[a..b].iter().fold(0.0f32, |m, s| m.max(s.abs())).log10();
             let before = peak(36_000, 48_000);
             let most = (0..200).map(|k| peak(48_000 + k * 120, 48_120 + k * 120)).fold(f32::MIN, f32::max);
-            assert!(most - before < 1.0, "{instrument:?} {from} to {to}: {:.1} dB over the note", most - before);
+            assert!(most - before < 1.5, "{instrument:?} {from} to {to}: {:.1} dB over the note", most - before);
         }
     }
 }
@@ -1008,16 +1010,21 @@ fn pitch_near(piece: &[f32], hertz: f64) -> f64 {
     48_000.0 / (k as f64 + if shift.is_finite() { shift } else { 0.0 })
 }
 
-/// A kit held on `key` for a second: in each tenth of a second from `from`, the pitch in cents
-/// from the key's, by the partials, and the RMS in dB.
-fn held_tenths(kit: Arc<dyn ModuleSpec>, key: u8, from: usize) -> Vec<(f64, f32)> {
+/// A kit alone into the output, and its id.
+fn kit_alone(kit: Arc<dyn ModuleSpec>) -> (Document, calmsynth_engine::ModuleId) {
     let mut patch = Document::new();
     let module = patch.add_named(kit, "kit".into());
     let output = patch.output();
     patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    (patch, module)
+}
+
+/// A patch held on `key` for as many tenths of a second as `tenths` reaches: in each of
+/// `tenths`, the pitch in cents from the key's, by the partials, and the RMS in dB.
+fn held_tenths(patch: &Document, key: u8, tenths: std::ops::Range<usize>) -> Vec<(f64, f32)> {
     let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
-    let out = render(&patch, CONFIG, &[64; 750], &[pressed(0, key)]).left;
-    (from..10)
+    let out = render(patch, CONFIG, &vec![64; tenths.end * 75], &[pressed(0, key)]).left;
+    tenths
         .map(|tenth| {
             let piece = &out[tenth * 4800..(tenth + 1) * 4800];
             let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
@@ -1042,7 +1049,7 @@ fn a_jet_on_a_closed_bore_or_a_closed_tube_holds_its_note() {
     };
     for (what, kit, lowest) in [("closed bore", flute("mouth", 0), 48u8), ("closed tube", flute("part", 6), 28)] {
         for key in (lowest..=100).step_by(6) {
-            let tenths = held_tenths(Arc::clone(&kit), key, 3);
+            let tenths = held_tenths(&kit_alone(Arc::clone(&kit)).0, key, 3..10);
             let within = if key < 48 { 30.0 } else { 10.0 };
             let mean = tenths.iter().map(|&(_, db)| db).sum::<f32>() / tenths.len() as f32;
             for (tenth, &(cents, db)) in tenths.iter().enumerate() {
@@ -1053,6 +1060,44 @@ fn a_jet_on_a_closed_bore_or_a_closed_tube_holds_its_note() {
                     "{what}, key {key}, tenth {at}: {db:.1} dB where the mean is {mean:.1}"
                 );
             }
+        }
+    }
+}
+
+/// A bow on a bar holds every key, in tune and as loud as the others, from 1 s to 2 s: the
+/// bowed string with its part a bar from F sharp 3, and the marimba bowed at the speed and force of
+/// 0.15 and 0.5, a pair the bowed string plays, from F sharp 1. The bow met the bar on the
+/// modal bank's own scale, whose admittance does not rise with the note: a bar ringing 0.3 s in
+/// the treble died under it, from C4 up 60 to 170 dB down, and the evening, measured while the
+/// bass still built, raised it too far.
+#[test]
+fn a_bow_on_a_bar_holds_every_key_evenly() {
+    use calmsynth_engine::modules::Instrument;
+    let set = |instrument, name: &str, chosen: usize| {
+        InstrumentKit::of(instrument).with_setting(name, &SettingChange::Choice(chosen)).unwrap()
+    };
+    let string_bar = kit_alone(set(Instrument::BowedString, "part", 1)).0;
+    let (mut marimba, kit) = kit_alone(set(Instrument::Marimba, "exciter", 3));
+    marimba.set_rest(kit.port(InstrumentKit::VELOCITY), 0.15).unwrap();
+    marimba.set_rest(kit.port(InstrumentKit::FORCE), 0.5).unwrap();
+    for (what, patch, lowest) in [("bowed string bar", &string_bar, 54u8), ("bowed marimba", &marimba, 34)] {
+        let mut means = Vec::new();
+        for key in (lowest..=100).step_by(6) {
+            let tenths = held_tenths(patch, key, 10..20);
+            let mean = tenths.iter().map(|&(_, db)| db).sum::<f32>() / tenths.len() as f32;
+            for (tenth, &(cents, db)) in tenths.iter().enumerate() {
+                let at = tenth + 10;
+                assert!(cents.abs() < 10.0, "{what}, key {key}, tenth {at}: {cents:.0} cents from the note");
+                assert!(
+                    (db - mean).abs() < 2.0,
+                    "{what}, key {key}, tenth {at}: {db:.1} dB where the mean is {mean:.1}"
+                );
+            }
+            means.push((key, mean));
+        }
+        let all = means.iter().map(|&(_, db)| db).sum::<f32>() / means.len() as f32;
+        for &(key, mean) in &means {
+            assert!((mean - all).abs() < 6.0, "{what}, key {key}: {mean:.1} dB where the keys' mean is {all:.1}");
         }
     }
 }

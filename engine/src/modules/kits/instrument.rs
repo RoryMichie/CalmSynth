@@ -38,7 +38,8 @@
 //! bits, in any blocks and on eight shards; the board's sides and the spacing; the evening, its
 //! evenness over every preset, and the level pair's tilt; the felt hammer's evenness; the blown,
 //! bowed, and plucked kits in tune, and legato leaps without a click; a jet on a closed bore and
-//! on a closed tube of modes holding its note; the sympathetic strings; the
+//! on a closed tube of modes holding its note; a bow on a bar holding every key evenly; the
+//! sympathetic strings; the
 //! settings offered; the outputs' sums; old names and levels loading. The random patches carry
 //! kits with every exciter on every part, so the scheduler, shard, saving, and allocation tests
 //! hold every pairing (docs/testing.md).
@@ -61,8 +62,9 @@
 //! bow is slow to settle and rough in its bottom octave (Guettler's matched attack, or a friction
 //! that grips), its high notes are a bare sawtooth before the body, and the bowed string and the
 //! pan flute are a few cents sharp, a low pass in the loop delaying the first harmonic more than
-//! those above; docs/bugs/bow-jumps-pitch.md and bowed-bars.md hold the bowed kits' known
-//! faults. A jet on a closed bore or a closed tube of modes overblows to the twelfth below C3,
+//! those above; docs/bugs/bow-jumps-pitch.md holds the bowed string's known faults. A bow on a
+//! bar does not stick to it, and in its bottom octave and a half builds over seconds, quietly
+//! (`BOW_ON_MODES`). A jet on a closed bore or a closed tube of modes overblows to the twelfth below C3,
 //! as the flute's open bore does. Not built: half-pedalling, a pluck as a displacement with
 //! a position and width, the duplex strings beyond the bridge, gating the sympathetic bank's
 //! damped strings, and the room in the whole half; the flutes' breath noise and bell are not yet
@@ -244,6 +246,21 @@ const HELD_ABOVE_SQUARED: f32 = 1e-9;
 const MOST_BOUNCINESS: f32 = 0.95;
 const FAINTEST_BOUNCE: f32 = 0.001;
 
+/// What a bow's push on a part of modes is times, for each hertz of the note: 4 / DRIVE, so that
+/// a bow meets each mode as it meets the harmonic of a string of the note bowed at the strike
+/// point, and its velocity and force mean the same on any part. A string's loop, as a sum of
+/// modes, drives harmonic n by 4 f sin^2(n pi b) / rate a sample for what the bow gives (what
+/// the bow feels at once, 1, is that over the P / 2 harmonics, sin^2 a half on the mean), so its
+/// admittance at the harmonic is 2 f T60 sin^2(n pi b) / ln 1000; a mode of the bank is driven by
+/// its shape times `modal::DRIVE` / rate, and 4 f / DRIVE makes the two the same. On the bank's
+/// own scale the admittance did not rise with the note, so a bar ringing 0.3 s in the treble gave
+/// the bow too little to keep it going, and a bass bar too much. A bar yields far less at once
+/// than a string, whose modes run to half the rate, so a bow does not stick to it, and it builds
+/// over its own decay: slowly in the bass. Made to yield as a string does at once, it sticks, but
+/// stick and slip on modes that are not harmonics pull the pitch flat: 56 cents at E1 with a
+/// quarter of a string's yield, and a semitone with all of it.
+const BOW_ON_MODES: f32 = (4.0 / modal::DRIVE) as f32;
+
 /// How long a bow takes to land and lift, and a breath to start and stop, in seconds, as the
 /// bow and the breath have it.
 const TONGUE: f32 = 0.015;
@@ -288,8 +305,10 @@ const JET_STIR: f32 = 0.001;
 /// its inputs where the patch has them rest but for the level pair, which is at 0 dB, is played
 /// one key at a time, every third key from A0 to C8 (30 keys), at a velocity of 0.7, with one
 /// voice and no sympathetic strings, at 48 kHz; what it gives is measured as the mean, in dB, of
-/// its peak and its RMS over the first [`EVENED_OVER`] seconds, from [`EVENED_FROM`] seconds for
-/// an exciter that does not strike; and each key's level is what brings that to [`EVENED_TO`].
+/// its peak and its RMS over [`EVENED_OVER`] seconds, from the strike for an exciter that strikes
+/// and from [`EVENED_FROM`] seconds for one that does not, once it has settled: a bar bowed in
+/// its bass is still building at 0.15 s, and measured from there was raised 12 dB too far; and
+/// each key's level is what brings that to [`EVENED_TO`].
 /// So every preset, and any exciter put on any part, is about as loud on every key and as loud as
 /// the others, and the level pair is the player's tilt on top. The patch's rests are given by
 /// the planner as the kit is built ([`ModuleSpec::at_rests`], docs/engine/graph.md, section 4),
@@ -301,7 +320,7 @@ const JET_STIR: f32 = 0.001;
 const EVENED_KEYS: usize = 30;
 const EVENED_EVERY: f32 = 3.0;
 const EVENED_OVER: f64 = 0.4;
-const EVENED_FROM: f64 = 0.15;
+const EVENED_FROM: f64 = 0.6;
 /// What every kit is evened to: what the piano comes to by the same measure with the table of
 /// levels it had by hand.
 const EVENED_TO: f32 = -22.4;
@@ -988,8 +1007,11 @@ impl InstrumentKit {
                 return [0.0; EVENED_KEYS];
             }
         }
-        let samples = (EVENED_OVER * RATE) as usize;
-        let from = if strikes { 0 } else { (EVENED_FROM * RATE) as usize };
+        let (from, samples) = if strikes {
+            (0, (EVENED_OVER * RATE) as usize)
+        } else {
+            ((EVENED_FROM * RATE) as usize, ((EVENED_FROM + EVENED_OVER) * RATE) as usize)
+        };
         // One key's measure, in a fresh engine of its own.
         let measure_key = |point: usize| -> f32 {
             let key = (BASS_KEY + point as f32 * EVENED_EVERY) as u8;
@@ -2010,8 +2032,9 @@ impl KitVoice {
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
         let returned = finite(self.last_felt).clamp(-FELT_MOST, FELT_MOST);
         match self.exciter {
-            // The bow on a part of modes, which it feels as read before it acts, or on a bore,
-            // which it feels a sample late; on strings it is `StringsPart::bowed`.
+            // The bow on a part of modes, which it feels as read before it acts and pushes as it
+            // would a string (`BOW_ON_MODES`), or on a bore, which it feels a sample late; on
+            // strings it is `StringsPart::bowed`.
             Exciter::Bow => {
                 let speed = finite(heard.velocity) * self.on;
                 let slope = 5.0 - 4.0 * finite(heard.force).clamp(0.0, 1.0);
@@ -2506,6 +2529,11 @@ impl Voice for KitVoice {
                     strings.bowed(speed, slope, &heard, decay, top, self.rate)
                 }
                 KitPart::Strings(strings) => strings.sample(x, &heard, decay, top, self.rate),
+                // A bow meets a part of modes as it meets a string (`BOW_ON_MODES`).
+                KitPart::Modes(part) if self.exciter == Exciter::Bow => {
+                    let hertz = if heard.hertz.is_finite() { heard.hertz.clamp(1.0, self.rate) } else { 440.0 };
+                    part.sample(x * BOW_ON_MODES * hertz)
+                }
                 KitPart::Modes(part) => part.sample(x),
                 KitPart::Bore(bore) => bore.sample(x, bore_hertz, &heard, decay),
             };
