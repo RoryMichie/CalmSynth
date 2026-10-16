@@ -13,7 +13,7 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
-use crate::modules::effects::mixed;
+use crate::modules::mixing::mixed;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crusher {

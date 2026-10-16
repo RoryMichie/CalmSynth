@@ -25,7 +25,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use crate::modules::delays::{lines_memory, samples};
+use crate::modules::effects::lines::{lines_memory, samples};
 
 /// A comb filter. Its lowest note is a setting, from 5 to 1000 Hz, as it sets how long a line
 /// each voice keeps: a lower lowest costs memory.

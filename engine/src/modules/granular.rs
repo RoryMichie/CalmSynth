@@ -1,12 +1,11 @@
 //! Granular synthesis: the granular oscillator, which plays grains of a sample
-//! (docs/modules/oscillators/granular.md), and the granulator, which plays grains of the sound
-//! going through it (docs/modules/effects/granulator.md).
+//! (docs/modules/oscillators/granular.md), and what it shares with the granulator
+//! (engine/src/modules/effects/granulator.rs), which plays grains of the sound going through it.
 //! Both are a cloud of grains (calmsynth_dsp::grains) read from a sound of their own.
 
 use std::sync::{Arc, OnceLock};
 
 use calmsynth_dsp::grains::{self, Births, Cloud, Grain, Marks, MOST_GRAINS};
-use calmsynth_dsp::line::Line;
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::sample::Prepared;
 
@@ -14,22 +13,22 @@ use super::Retrigger;
 use super::random::{draw, seed};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// How grains are begun: at a density, or once for every period of the note.
-const MODES: &[&str] = &["cloud", "pitch synchronous"];
+pub(crate) const MODES: &[&str] = &["cloud", "pitch synchronous"];
 
 /// The most grains a cloud may sound at once, the grain limit (Rory, 5 October 2026: 64 unless
 /// set higher, as more grains cost more), as its options and as counts.
-const GRAIN_LIMITS: &[&str] = &["64", "128", "256"];
-const GRAIN_LIMIT_COUNTS: [usize; 3] = [MOST_GRAINS, 128, 256];
+pub(crate) const GRAIN_LIMITS: &[&str] = &["64", "128", "256"];
+pub(crate) const GRAIN_LIMIT_COUNTS: [usize; 3] = [MOST_GRAINS, 128, 256];
 
 /// The grain limit setting, of `most` grains.
-fn grain_limit(most: usize) -> Setting {
+pub(crate) fn grain_limit(most: usize) -> Setting {
     Setting {
         category: "",
         name: "grain limit",
@@ -41,27 +40,27 @@ fn grain_limit(most: usize) -> Setting {
 }
 
 /// The grains a grain limit chosen holds.
-fn grain_limit_chosen(change: &SettingChange) -> Result<usize, EditError> {
+pub(crate) fn grain_limit_chosen(change: &SettingChange) -> Result<usize, EditError> {
     Ok(GRAIN_LIMIT_COUNTS[change.choice(GRAIN_LIMITS)?])
 }
 
 /// The memory a cloud of `most` grains takes beyond the voice that holds it.
-fn cloud_memory(most: usize, voices: usize) -> usize {
+pub(crate) fn cloud_memory(most: usize, voices: usize) -> usize {
     voices * most * size_of::<Grain>()
 }
 
 /// A draw from 0 up to 1.
-fn uniform(state: &mut u64) -> f64 {
+pub(crate) fn uniform(state: &mut u64) -> f64 {
     (draw(state) + 1.0) / 2.0
 }
 
 /// A number, or `or` for one that is not.
-fn number(x: f32, or: f64) -> f64 {
+pub(crate) fn number(x: f32, or: f64) -> f64 {
     if x.is_finite() { f64::from(x) } else { or }
 }
 
 /// The inputs both modules share, in the order both have them from `density` on.
-fn grain_inputs(rests: &GrainRests, cloud: bool) -> [Input; 8] {
+pub(crate) fn grain_inputs(rests: &GrainRests, cloud: bool) -> [Input; 8] {
     [
         Input::parameter("density", rests.density, Combines::Multiplies)
             .unit("Hz")
@@ -129,16 +128,16 @@ impl Default for GrainRests {
 
 /// What a grain draws when it begins, from the spreads: how much further on it begins, in
 /// seconds, how many semitones it is moved, its pan, and whether it plays backwards.
-struct Drawn {
-    later: f64,
-    semitones: f64,
-    pan: f64,
-    backwards: bool,
+pub(crate) struct Drawn {
+    pub(crate) later: f64,
+    pub(crate) semitones: f64,
+    pub(crate) pan: f64,
+    pub(crate) backwards: bool,
 }
 
 /// The draws for a grain, from `random`, by the spreads as they are now. Every draw is made
 /// whatever the spreads, so that a spread moved from nothing changes only what it spreads.
-fn drawn(random: &mut u64, spread: f32, pitch_spread: f32, pan_spread: f32, reverse: f32) -> Drawn {
+pub(crate) fn drawn(random: &mut u64, spread: f32, pitch_spread: f32, pan_spread: f32, reverse: f32) -> Drawn {
     let later = uniform(random) * number(spread, 0.0).max(0.0);
     let semitones = draw(random) * number(pitch_spread, 0.0);
     let pan = draw(random) * number(pan_spread, 0.0).clamp(0.0, 1.0);
@@ -155,7 +154,7 @@ fn drawn(random: &mut u64, spread: f32, pitch_spread: f32, pan_spread: f32, reve
 
 /// A sample prepared for grains: for reading at any speed, and its marks for PSOLA.
 #[derive(Debug)]
-struct Source {
+pub(crate) struct Source {
     prepared: Prepared,
     marks: Marks,
 }
@@ -638,261 +637,3 @@ impl Voice for GranularVoice {
     }
 }
 
-// ── The granulator ──
-
-/// A granulator (Rory, 4 October 2026): grains of the sound going through it, read from a buffer
-/// of the last seconds of it, the memory, a setting. Each grain begins the position back in the
-/// buffer, and further by the position spread; it is held, as it begins, to where it can be read
-/// whole: never so near now that it would read what has not come yet, nor so far back that the
-/// buffer has forgotten it. Its pitch is moved in semitones. While the freeze is open nothing more
-/// is taken into the buffer, so the grains play what it held. Mixed with the sound.
-///
-/// Global to begin with, as the reverb and echo are, so a patch does not quietly keep a buffer
-/// for every voice.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Granulator {
-    /// Seconds of sound the buffer keeps, from 1 to [`Granulator::MOST_MEMORY`].
-    pub memory: f64,
-    /// The most grains that sound at once.
-    pub most_grains: usize,
-    pub position: f32,
-    pub pitch: f32,
-    pub freeze: f32,
-    pub mix: f32,
-    pub rests: GrainRests,
-}
-
-impl Granulator {
-    pub const AUDIO: usize = 0;
-    pub const POSITION: usize = 1;
-    pub const PITCH: usize = 2;
-    pub const FREEZE: usize = 3;
-    pub const MIX: usize = 4;
-    pub const DENSITY: usize = 5;
-    pub const LENGTH: usize = 6;
-    pub const REGULARITY: usize = 7;
-    pub const TAPER: usize = 8;
-    pub const POSITION_SPREAD: usize = 9;
-    pub const PITCH_SPREAD: usize = 10;
-    pub const PAN_SPREAD: usize = 11;
-    pub const REVERSE: usize = 12;
-    pub const MOST_MEMORY: f64 = 30.0;
-}
-
-impl Default for Granulator {
-    fn default() -> Self {
-        Self {
-            memory: 8.0,
-            most_grains: MOST_GRAINS,
-            position: 0.1,
-            pitch: 0.0,
-            freeze: 0.0,
-            mix: 0.5,
-            rests: GrainRests::default(),
-        }
-    }
-}
-
-/// Samples the granulator's buffer keeps.
-fn buffer_samples(memory: f64, config: &EngineConfig) -> usize {
-    (memory * config.sample_rate).ceil() as usize + 8
-}
-
-impl ModuleSpec for Granulator {
-    fn name(&self) -> &'static str {
-        "granulator"
-    }
-
-    fn settings(&self) -> Vec<Setting> {
-        vec![
-            Setting {
-                category: "",
-                name: "memory",
-                value: SettingValue::Number {
-                    value: self.memory,
-                    unit: "seconds",
-                },
-            },
-            grain_limit(self.most_grains),
-        ]
-    }
-
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
-        let mut changed = *self;
-        match name {
-            "memory" => match change.number()? {
-                seconds if (1.0..=Self::MOST_MEMORY).contains(&seconds) => changed.memory = seconds,
-                _ => return Err(EditError::OutOfRange),
-            },
-            "grain limit" => changed.most_grains = grain_limit_chosen(change)?,
-            _ => return Err(EditError::NoSuchSetting),
-        }
-        Ok(Arc::new(changed))
-    }
-
-    fn inputs(&self) -> Vec<Input> {
-        let mut inputs = vec![
-            Input::audio("audio"),
-            Input::parameter("position", self.position, Combines::Adds)
-                .unit("seconds")
-                .range(0.0, self.memory as f32)
-                .depth(0.0, 0.1)
-                .nudged_by(0.01),
-            Input::parameter("pitch", self.pitch, Combines::Adds)
-                .unit("semitones")
-                .depth(-1.0, 1.0)
-                .nudged_by(1.0),
-            Input::gate("freeze", self.freeze, Combines::Adds),
-            Input::parameter("mix", self.mix, Combines::Adds),
-        ];
-        inputs.extend(grain_inputs(&self.rests, true));
-        inputs
-    }
-
-    fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
-    }
-
-    fn voicing(&self) -> Voicing {
-        Voicing::Global
-    }
-
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
-    }
-
-    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        let line = Line::storage_len(buffer_samples(self.memory, config)) * size_of::<f32>();
-        Each::<GranulatorVoice>::memory(voices)
-            + voices * 2 * line
-            + cloud_memory(self.most_grains, voices)
-    }
-
-    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let samples = buffer_samples(self.memory, config);
-        let mut voice = 0;
-        Each::build(numbering.count, || GranulatorVoice {
-            random: {
-                voice += 1;
-                seed(numbering.number(voice - 1))
-            },
-            lines: [Line::new(samples), Line::new(samples)],
-            sample_rate: config.sample_rate,
-            cloud: Cloud::new(self.most_grains),
-            births: Births::default(),
-            freeze: Gate::default(),
-            written: 0,
-        })
-    }
-}
-
-struct GranulatorVoice {
-    lines: [Line; 2],
-    sample_rate: f64,
-    cloud: Cloud,
-    births: Births,
-    freeze: Gate,
-    /// Samples taken into the buffer, the newest being the one before this.
-    written: u64,
-    random: u64,
-}
-
-/// Samples a grain keeps from the buffer's ends: the cubic's reach and one more.
-const MARGIN: f64 = 3.0;
-
-impl Voice for GranulatorVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        type G = Granulator;
-        let sound = inputs.stereo(G::AUDIO);
-        let [position, pitch_in, freeze, mix, density, length, regularity, taper] = [
-            G::POSITION,
-            G::PITCH,
-            G::FREEZE,
-            G::MIX,
-            G::DENSITY,
-            G::LENGTH,
-            G::REGULARITY,
-            G::TAPER,
-        ]
-        .map(|port| inputs.mono(port));
-        let [spread, pitch_spread, pan_spread, reverse] =
-            [G::POSITION_SPREAD, G::PITCH_SPREAD, G::PAN_SPREAD, G::REVERSE]
-                .map(|port| inputs.mono(port));
-        let [left, right] = outputs.stereo(0);
-        let kept = f64::from(self.lines[0].longest());
-        for n in 0..left.len() {
-            let (x, y) = (sound[0][n], sound[1][n]);
-            self.freeze.hear(freeze[n]);
-            let frozen = self.freeze.open;
-            if !frozen {
-                self.lines[0].push(if x.is_finite() { x } else { 0.0 });
-                self.lines[1].push(if y.is_finite() { y } else { 0.0 });
-                self.written += 1;
-            }
-            // Where the newest sample is, counting from the first ever taken.
-            let newest = self.written as f64 - 1.0;
-            let density = number(density[n], 20.0).max(0.01);
-            let random = &mut self.random;
-            if self.written > 0
-                && self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || {
-                    uniform(random)
-                })
-            {
-                let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
-                let speed = pitch::exp2((number(pitch_in[n], 0.0) + d.semitones) / 12.0);
-                let seconds = number(length[n], 0.1).max(0.0);
-                let samples = (seconds * self.sample_rate).min(kept / 2.0);
-                let span = speed * samples;
-                // How far back it may begin. It reads from `back` behind the newest as it begins,
-                // forward `span` over `samples` while the buffer moves on one a sample, or the
-                // same stretch backwards from its far end; it must neither reach what has not come
-                // yet nor what the buffer has let go.
-                let (nearest, furthest) = if d.backwards || frozen {
-                    let furthest = if frozen { kept } else { kept - samples };
-                    (span, furthest)
-                } else {
-                    ((span - samples).max(0.0), kept - (samples - span).max(0.0))
-                };
-                let (nearest, furthest) = (nearest + MARGIN, furthest - MARGIN);
-                // Not before the first sample ever taken, either.
-                let furthest = furthest.min(newest - span);
-                let back = (number(position[n], 0.1) + d.later) * self.sample_rate;
-                let back = back.min(furthest).max(nearest);
-                let start = newest - back;
-                let overlap = (density * seconds).min(self.cloud.most() as f64);
-                let taper = number(taper[n], 1.0).clamp(0.0, 1.0);
-                let gain = grains::cloud_gain(overlap, taper) as f32;
-                let pan = grains::balance(d.pan);
-                self.cloud.add(Grain {
-                    position: if d.backwards { start + span } else { start },
-                    step: if d.backwards { -speed } else { speed },
-                    length: samples,
-                    age: 0.0,
-                    taper,
-                    gains: [gain * pan[0], gain * pan[1]],
-                });
-            }
-            let lines = &self.lines;
-            let [l, r] = self.cloud.next(|at, _| {
-                let delay = newest - at;
-                [lines[0].read_far(delay), lines[1].read_far(delay)]
-            });
-            let wet = number(mix[n], 0.5).clamp(0.0, 1.0) as f32;
-            left[n] = x + wet * (l - x);
-            right[n] = y + wet * (r - y);
-        }
-    }
-
-    fn ended(&mut self) {
-        for line in &mut self.lines {
-            line.clear();
-        }
-        self.cloud.clear();
-        self.written = 0;
-        self.births.restart();
-    }
-}

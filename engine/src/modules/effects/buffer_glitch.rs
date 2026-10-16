@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
 
-use super::dynamics::seconds_input;
+use crate::modules::dynamics::seconds_input;
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,

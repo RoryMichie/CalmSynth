@@ -44,7 +44,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use crate::modules::effects::mixed;
+use crate::modules::mixing::mixed;
 use super::FACTORS;
 
 /// A waveshaper, its shape soft (tanh), hard (held at 1), fold (sin, folding back past 1),

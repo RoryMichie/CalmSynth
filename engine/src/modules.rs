@@ -10,6 +10,7 @@ use crate::module::{
     Output as OutputPort, Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
+use mixing::GainVoice;
 
 /// An oscillator, for sound and for modulating alike. Its output swings from -1 to 1.
 ///
@@ -57,23 +58,17 @@ pub use logic::{
 };
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
-pub use stereo::{BinauralPan, Imager};
-pub use supertap::{MOST_TAPS, Supertap, Tap, Tape};
-pub use multiband::{Multiband, MultibandBand};
-pub use three_band::ThreeBandCompressor;
-pub use convolver::Convolver;
-pub use glitch::BufferGlitch;
-pub use granular::{GrainRests, GranularOscillator, Granulator};
-pub use spectral::{SpectralCompressor, SpectralWay};
+pub use effects::{
+    BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
+    MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
+    Reverb2, SpectralCompressor, SpectralWay, SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap, Tape,
+    ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
+};
+pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
+pub use granular::{GrainRests, GranularOscillator};
 pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
-pub use delays::{Chorus, Delay, Echo, Flanger, PitchShifter, QuadChorusEffect, SpreadPhaserEffect, SweepFlangerEffect, UnisonEffect};
-pub use reverb::{HallReverb, PlateReverb, Reverb};
-pub use surge_reverbs::{Reverb1, Reverb2, SpringReverb};
-pub use nimbus::Nimbus;
-pub use tone::{FrequencyShifter, Vocoder};
-pub use dynamics::{Compressor, Follower, compressed, raised};
+pub use dynamics::Follower;
 pub use calmsynth_dsp::eq::Band as EqResponse;
-pub use effects::{DcBlocker, MidSideJoin, MidSideSplit, PhaseInverter, Phaser, Width};
 pub use instrument::Mallet;
 pub use calmsynth_dsp::mallet::BlowShape;
 pub use wind::{Bow, Breath, BreathKind};
@@ -98,11 +93,11 @@ pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MO
 
 mod chaos;
 mod flow;
-mod delays;
 mod kit;
 mod mapping;
 mod dynamics;
 mod effects;
+mod mixing;
 mod filters;
 mod distortion;
 mod fm;
@@ -116,19 +111,8 @@ pub mod stack;
 mod transport;
 mod noise;
 mod probe;
-mod stereo;
-mod supertap;
-mod multiband;
-mod three_band;
-mod convolver;
-mod glitch;
 mod granular;
-mod spectral;
-mod tone;
 mod random;
-mod reverb;
-mod surge_reverbs;
-mod nimbus;
 mod sampler;
 mod unison;
 mod wavetable;
@@ -539,197 +523,6 @@ pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 
-/// Multiplies sound by its two parameters, the amplitude and the dB: sound * amplitude *
-/// 10^(dB / 20) (Rory, 2 October 2026). The amplitude is a plain multiplier, which can rest at
-/// 0, silence, as no number of dB can, so it is where an envelope goes; what is connected to it
-/// multiplies it unless the patch says otherwise, so that an envelope connected there shapes the
-/// sound. The dB is where a player says how loud, and what is connected to it adds, in dB; the
-/// module is given the gain they are, by the input's map, as a pitch is given hertz. The
-/// amplitude was called the gain until the dB came, when Rory judged that name, and "level",
-/// to lead a player's mind the wrong way.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Gain {
-    /// What the amplitude rests at: 1 leaves the sound as it is, and 0 is silence.
-    pub amplitude: f32,
-}
-
-impl Gain {
-    /// The sound.
-    pub const AUDIO: usize = 0;
-    /// The amplitude.
-    pub const AMPLITUDE: usize = 1;
-    /// The dB, which rests at 0.
-    pub const DB: usize = 2;
-
-    fn ports(&self) -> Vec<Input> {
-        vec![
-            Input::audio("audio"),
-            Input::parameter("amplitude", self.amplitude, Combines::Multiplies).range(0.0, 2.0),
-            // Named for its unit, so it has none to be said after it.
-            Input::decibels("dB", 0.0).unit("").range(-60.0, 24.0).depth(-6.0, 6.0),
-        ]
-    }
-}
-
-struct GainVoice;
-
-impl ModuleSpec for Gain {
-    fn name(&self) -> &'static str {
-        "gain"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "gain"
-    }
-
-    fn inputs(&self) -> Vec<Input> {
-        self.ports()
-    }
-
-    fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::audio("audio")]
-    }
-
-    /// The sound times an amplitude of exactly 0 is 0, whatever the sound.
-    fn silences(&self) -> Vec<(usize, usize)> {
-        vec![(Gain::AMPLITUDE, Gain::AUDIO)]
-    }
-
-    fn pure(&self) -> bool {
-        true
-    }
-
-    fn ticks(&self) -> bool {
-        true
-    }
-
-    fn voicing(&self) -> Voicing {
-        Voicing::Follow
-    }
-
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
-    }
-
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<GainVoice>::memory(voices)
-    }
-
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let voices = numbering.count;
-        Each::build(voices, || GainVoice)
-    }
-}
-
-impl Voice for GainVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let amplitude = inputs.mono(Gain::AMPLITUDE);
-        // The dB as the gain they are, by the input's map: at 0 dB exactly 1, which leaves every
-        // bit as it was before there were dB.
-        let trim = inputs.mono(Gain::DB);
-        let heard = inputs.stereo(Gain::AUDIO);
-        for (made, heard) in outputs.stereo(0).into_iter().zip(heard) {
-            let gained = made.iter_mut().zip(heard).zip(amplitude).zip(trim);
-            for (((sample, &heard), &amplitude), &trim) in gained {
-                *sample = heard * amplitude * trim;
-            }
-        }
-    }
-
-    /// Sound left and right, amplitude, dB as the gain they are.
-    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
-        let (amplitude, trim) = (inputs[2][lane], inputs[3][lane]);
-        outputs[0][lane] = inputs[0][lane] * amplitude * trim;
-        outputs[1][lane] = inputs[1][lane] * amplitude * trim;
-    }
-}
-
-/// A dry sound and a wet one mixed, each at its own level: dry * dry level + wet * wet level.
-/// Bypassed, the dry alone goes past it unchanged, so an effect made as several modules ending
-/// in one is switched off whole by one bypass (an imported Serum effect that is off).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DryWet {
-    pub dry: f32,
-    pub wet: f32,
-}
-
-impl DryWet {
-    /// The sound before the effect, which a bypass passes.
-    pub const DRY: usize = 0;
-    /// The sound after it.
-    pub const WET: usize = 1;
-    pub const DRY_LEVEL: usize = 2;
-    pub const WET_LEVEL: usize = 3;
-}
-
-struct DryWetVoice;
-
-impl ModuleSpec for DryWet {
-    fn name(&self) -> &'static str {
-        "dry wet"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "dry wet"
-    }
-
-    fn inputs(&self) -> Vec<Input> {
-        vec![
-            Input::audio("dry"),
-            Input::audio("wet"),
-            Input::parameter("dry level", self.dry, Combines::Adds).range(0.0, 2.0),
-            Input::parameter("wet level", self.wet, Combines::Adds).range(0.0, 2.0),
-        ]
-    }
-
-    fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::audio("audio")]
-    }
-
-    fn pure(&self) -> bool {
-        true
-    }
-
-    fn ticks(&self) -> bool {
-        true
-    }
-
-    fn voicing(&self) -> Voicing {
-        Voicing::Follow
-    }
-
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
-    }
-
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<DryWetVoice>::memory(voices)
-    }
-
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || DryWetVoice)
-    }
-}
-
-impl Voice for DryWetVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (dry_level, wet_level) = (inputs.mono(DryWet::DRY_LEVEL), inputs.mono(DryWet::WET_LEVEL));
-        let (dry, wet) = (inputs.stereo(DryWet::DRY), inputs.stereo(DryWet::WET));
-        for ((made, dry), wet) in outputs.stereo(0).into_iter().zip(dry).zip(wet) {
-            for (at, sample) in made.iter_mut().enumerate() {
-                *sample = dry[at] * dry_level[at] + wet[at] * wet_level[at];
-            }
-        }
-    }
-
-    /// Dry left and right, wet left and right, dry level, wet level.
-    fn tick(&mut self, _: &Note, inputs: &[[f32; LANES]], lane: usize, outputs: &mut [[f32; LANES]]) {
-        let (dry_level, wet_level) = (inputs[4][lane], inputs[5][lane]);
-        outputs[0][lane] = inputs[0][lane] * dry_level + inputs[2][lane] * wet_level;
-        outputs[1][lane] = inputs[1][lane] * dry_level + inputs[3][lane] * wet_level;
-    }
-}
-
 /// Where the voices are summed: a gain for every voice, whose output is all the sounding voices
 /// added together. It is the end of the voice, and what comes after it is global.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -791,76 +584,6 @@ impl ModuleSpec for SummedVoices {
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         Each::build(voices, || GainVoice)
-    }
-}
-
-/// Moves sound to the left or the right by turning the other side down. Its parameter has two
-/// channels: the left of the sound is turned down by the left of the pan, and the right by the
-/// right.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pan {
-    /// What the parameter rests at: -1 is the left alone, 0 both as they are, 1 the right alone.
-    pub pan: f32,
-}
-
-impl Pan {
-    /// The sound.
-    pub const AUDIO: usize = 0;
-    /// The parameter.
-    pub const PAN: usize = 1;
-}
-
-struct PanVoice;
-
-impl ModuleSpec for Pan {
-    fn name(&self) -> &'static str {
-        "pan"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "pan"
-    }
-
-    fn inputs(&self) -> Vec<Input> {
-        vec![
-            Input::audio("audio"),
-            Input::stereo_parameter("pan", self.pan, Combines::Adds).range(-1.0, 1.0),
-        ]
-    }
-
-    fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::audio("audio")]
-    }
-
-    fn voicing(&self) -> Voicing {
-        Voicing::Follow
-    }
-
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
-    }
-
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<PanVoice>::memory(voices)
-    }
-
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let voices = numbering.count;
-        Each::build(voices, || PanVoice)
-    }
-}
-
-impl Voice for PanVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let [pan_left, pan_right] = inputs.stereo(Pan::PAN);
-        let [heard_left, heard_right] = inputs.stereo(Pan::AUDIO);
-        let [left, right] = outputs.stereo(0);
-        for (sample, (&heard, &pan)) in left.iter_mut().zip(heard_left.iter().zip(pan_left)) {
-            *sample = heard * (1.0 - pan.clamp(0.0, 1.0));
-        }
-        for (sample, (&heard, &pan)) in right.iter_mut().zip(heard_right.iter().zip(pan_right)) {
-            *sample = heard * (1.0 + pan.clamp(-1.0, 0.0));
-        }
     }
 }
 
@@ -2224,6 +1947,6 @@ mod ticks {
         ticks_as_it_processes(&Gain { amplitude: 1.0 });
         ticks_as_it_processes(&DryWet { dry: 1.0, wet: 0.5 });
         ticks_as_it_processes(&Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 0.5 });
-        ticks_as_it_processes(&crate::modules::delays::Delay { time: 0.01, longest: 0.2 });
+        ticks_as_it_processes(&crate::modules::Delay { time: 0.01, longest: 0.2 });
     }
 }

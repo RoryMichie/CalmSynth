@@ -1,0 +1,114 @@
+//! The voice the chorus and the flanger share.
+
+use calmsynth_dsp::line::Line;
+
+use crate::module::{Combines, EngineConfig, Input};
+use super::lines::{lines_memory, samples, sine};
+use super::chorus::Chorus;
+
+/// A chorus's or flanger's voice: a line a channel, the swing's phase, each copy's phase ahead of
+/// it from its rate of its own, and what was fed back.
+pub(super) struct SwingVoice {
+    lines: [Line; 2],
+    phase: f64,
+    ahead: [f64; Chorus::MOST_COPIES],
+    period: f64,
+    rate: f32,
+    back: [f32; 2],
+    copies: usize,
+    flanger: bool,
+}
+
+/// How far from the rate copy `copy` goes at a rate spread of 1, from -1 to 1: twice the
+/// fractional part of `(copy + 1)` golden ratios, less 1, so that however many copies there are
+/// their rates are spread unevenly and none is the rate of another.
+fn spread_of(copy: usize) -> f64 {
+    const GOLDEN: f64 = 1.618_033_988_749_895;
+    let x = (copy + 1) as f64 * GOLDEN;
+    2.0 * (x - x.floor()) - 1.0
+}
+
+impl SwingVoice {
+    pub(super) fn new(longest_ms: f32, copies: usize, flanger: bool, config: &EngineConfig) -> Self {
+        let longest = samples(f64::from(longest_ms) / 1000.0, config);
+        Self {
+            lines: [Line::new(longest), Line::new(longest)],
+            phase: 0.0,
+            ahead: [0.0; Chorus::MOST_COPIES],
+            period: 1.0 / config.sample_rate,
+            rate: config.sample_rate as f32,
+            back: [0.0; 2],
+            copies,
+            flanger,
+        }
+    }
+
+    pub(super) fn memory(longest_ms: f32, config: &EngineConfig) -> usize {
+        lines_memory(f64::from(longest_ms) / 1000.0, config)
+    }
+
+    /// Silence in its lines and nothing fed back; the swing carries on where it was.
+    pub(super) fn clear(&mut self) {
+        self.lines.iter_mut().for_each(Line::clear);
+        self.back = [0.0; 2];
+    }
+
+    /// One sample of both channels: `rate` in hertz, `delay` and `depth` in milliseconds, and
+    /// `spread` the rate spread, from 0 to 1.
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn next(
+        &mut self,
+        x: [f32; 2],
+        rate: f32,
+        delay: f32,
+        depth: f32,
+        feedback: f32,
+        spread: f32,
+        longest: f32,
+    ) -> [f32; 2] {
+        let mut wet = [0.0; 2];
+        for channel in 0..2 {
+            let line = &mut self.lines[channel];
+            line.push(x[channel] + feedback * self.back[channel]);
+            let mut sum = 0.0;
+            for copy in 0..self.copies {
+                let at = self.phase + copy as f64 / self.copies as f64 + self.ahead[copy]
+                    - 0.25 * channel as f64;
+                let ms = (delay + depth * sine(at)).clamp(0.0, longest);
+                sum += line.read(ms * 0.001 * self.rate);
+            }
+            wet[channel] = sum / self.copies as f32;
+            self.back[channel] = if self.flanger { wet[channel] } else { 0.0 };
+        }
+        self.phase += f64::from(rate) * self.period;
+        self.phase -= self.phase.floor();
+        // Each copy's own rate, as a phase ahead of the shared one; nothing moves at no spread,
+        // so that a chorus without it plays as it did before it had one.
+        let spread = spread.clamp(0.0, 1.0);
+        if spread > 0.0 {
+            let step = f64::from(rate) * f64::from(spread) * self.period;
+            for copy in 0..self.copies {
+                let ahead = &mut self.ahead[copy];
+                *ahead += step * spread_of(copy);
+                *ahead -= ahead.floor();
+            }
+        }
+        wet
+    }
+}
+
+pub(super) fn swing_inputs(rate: f32, delay: f32, depth: f32) -> Vec<Input> {
+    vec![
+        Input::audio("audio"),
+        Input::parameter("rate", rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),
+        Input::parameter("delay", delay, Combines::Adds)
+            .unit("milliseconds")
+            .depth(-1.0, 1.0)
+            .nudged_by(0.5),
+        Input::parameter("depth", depth, Combines::Adds)
+            .unit("milliseconds")
+            .depth(0.0, 1.0)
+            .nudged_by(0.5),
+    ]
+}

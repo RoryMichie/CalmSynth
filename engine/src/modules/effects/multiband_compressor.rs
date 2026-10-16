@@ -6,14 +6,15 @@ use std::sync::Arc;
 use calmsynth_dsp::crossover::Split;
 use calmsynth_dsp::hilbert::Shifter as Hilbert;
 
-use super::dynamics::{FollowerVoice, compressed, raised, seconds_input};
-use super::filters::splitter::{
+use super::compressor::{compressed, raised};
+use crate::modules::dynamics::{FollowerVoice, seconds_input};
+use crate::modules::filters::splitter::{
     LATENCY, LEAST_LATENCY, MOST_BANDS, MOST_LATENCY, SPLITS, Splitting, late_by,
 };
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
-    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing, lasting,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 

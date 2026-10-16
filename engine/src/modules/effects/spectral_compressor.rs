@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::spectral_compressor::{Mode, Params, SpectralCompressor as Core, Way};
 
-use super::dynamics::seconds_input;
+use crate::modules::dynamics::seconds_input;
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,

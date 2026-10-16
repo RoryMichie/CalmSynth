@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::clouds::{self, Mode};
 
-use super::random::seed;
+use crate::modules::random::seed;
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,

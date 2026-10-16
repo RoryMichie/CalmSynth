@@ -1,0 +1,29 @@
+//! Mixing: levels, panning, stereo, and the mixing of a dry sound with a wet one.
+
+mod binaural_pan;
+mod dc_blocker;
+mod dry_wet;
+mod gain;
+mod imager;
+mod mid_side;
+mod pan;
+mod phase_inverter;
+mod width;
+
+pub use binaural_pan::BinauralPan;
+pub use dc_blocker::DcBlocker;
+pub use dry_wet::DryWet;
+pub use gain::Gain;
+pub use imager::Imager;
+pub use mid_side::{MidSideJoin, MidSideSplit};
+pub use pan::Pan;
+pub use phase_inverter::PhaseInverter;
+pub use width::Width;
+pub(crate) use gain::GainVoice;
+
+/// The dry sound and the wet mixed by `mix`, held from 0 to 1: dry * (1 - mix) + wet * mix.
+#[inline(always)]
+pub(crate) fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
+    let m = mix.clamp(0.0, 1.0);
+    dry * (1.0 - m) + wet * m
+}

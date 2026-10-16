@@ -13,8 +13,8 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/reverb1.rs`: Reverb 1, from sst-effects' Reverb1.h: its sixteen lines and their four room shapes' lengths, its Householder feedback and damping, its pans, and sst-filters' high pass, LP2B low pass, and Orfanidis peaking band it is filtered by (BiquadFilter.h). Ported 5 October 2026.
 * `dsp/src/reverb2.rs`: Reverb 2, from sst-effects' Reverb2.h: its input and loop allpasses, damping, swinging delays and taps, all their lengths and gains, and the quadrature sine of sst-basic-blocks that swings them. Ported 5 October 2026.
 * `dsp/src/spring.rs`: the spring reverb, Jatin Chowdhury's, from Surge's src/common/dsp/effects/chowdsp (SpringReverbProc, SchroederAllpass, ReflectionNetwork, and the delay line, Lagrange and Thiran interpolation, and shelf of its shared folder), with sst-basic-blocks' fasttanh. Ported 5 October 2026.
-* `engine/src/modules/surge_reverbs.rs` runs the three as modules.
-* `dsp/src/clouds/mod.rs` and `dsp/src/clouds/util.rs`: Nimbus, from sst-effects' Nimbus.h and NimbusImpl.h: its resampling to 32 kHz in blocks of 8 and the mapping of its controls; and sst-basic-blocks' Lanczos resampler. `engine/src/modules/nimbus.rs` runs it as a module. Ported 5 October 2026.
+* `engine/src/modules/effects/classic_reverb.rs`, `lush_reverb.rs`, and `spring_reverb.rs` run the three as modules, sharing `effects/surge.rs`.
+* `dsp/src/clouds/mod.rs` and `dsp/src/clouds/util.rs`: Nimbus, from sst-effects' Nimbus.h and NimbusImpl.h: its resampling to 32 kHz in blocks of 8 and the mapping of its controls; and sst-basic-blocks' Lanczos resampler. `engine/src/modules/effects/nimbus.rs` runs it as a module. Ported 5 October 2026.
 * `dsp/src/files.rs`: reading wavetables from WAV and .wt files, following Surge's reader (src/common/WAVFileSupport.cpp and SurgeStorage::load_wt_wt).
 
 # 2. Vital
@@ -29,8 +29,8 @@ Copyright 2013-2019 Matt Tytel; github.com/mtytel/vital.
 
 Copyright 2021-2024 Robbert van der Helm; github.com/robbert-vdh/nih-plug. The framework is ISC; the plugins in its plugins folder are GPL-3.0-or-later, each by its own Cargo.toml and COPYING. Ported 4 October 2026.
 
-* `dsp/src/spectral_compressor.rs` and `engine/src/modules/spectral.rs`: Spectral Compressor (plugins/spectral_compressor), its compressor bank, threshold curve, ratio rolloff, sidechain modes and channel link, and the settling of its levels after a reset; the short-time transform is CalmSynth's own.
-* `engine/src/modules/glitch.rs`: Buffr Glitch (plugins/buffr_glitch), its catch of a period, crossfade, and envelope.
+* `dsp/src/spectral_compressor.rs` and `engine/src/modules/effects/spectral_compressor.rs`: Spectral Compressor (plugins/spectral_compressor), its compressor bank, threshold curve, ratio rolloff, sidechain modes and channel link, and the settling of its levels after a reset; the short-time transform is CalmSynth's own.
+* `engine/src/modules/effects/buffer_glitch.rs`: Buffr Glitch (plugins/buffr_glitch), its catch of a period, crossfade, and envelope.
 
 # 4. Mutable Instruments' Clouds
 

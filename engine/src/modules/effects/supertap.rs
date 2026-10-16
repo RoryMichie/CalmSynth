@@ -7,11 +7,11 @@ use std::sync::Arc;
 use calmsynth_dsp::crossover::warped;
 use calmsynth_dsp::line::Line;
 
-use super::delays::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, seconds_setting, sine};
+use super::lines::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, seconds_setting, sine};
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
-    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting, steady,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
+    VoiceInputs, VoiceOutputs, Voicing, lasting, steady,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
