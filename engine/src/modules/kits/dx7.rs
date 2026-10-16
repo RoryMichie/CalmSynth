@@ -793,4 +793,4 @@ pub fn amplitude(attenuation: i32) -> f32 {
     (2.0 - attenuation as f32 / 1024.0).exp2()
 }
 
-pub use super::modulators::Dx7Lfo;
+pub use crate::modules::modulators::Dx7Lfo;

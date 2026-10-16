@@ -41,8 +41,7 @@ pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
-pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
-pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
+pub use kits::{Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, Operator, Part, dx7};
 pub use notes::{
     ArpMode, Arpeggiator, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
 };
@@ -55,14 +54,12 @@ mod core;
 mod oscillators;
 mod modulators;
 mod flows;
-mod kit;
+mod kits;
 mod dynamics;
 mod effects;
 mod mixing;
 mod filters;
 mod distortion;
-mod fm;
-pub mod dx7;
 mod logic;
 mod notes;
 mod debugging;

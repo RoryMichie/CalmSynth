@@ -2,7 +2,7 @@
 //! numbered down to the first in one loop, each feeding the one it is set to feed, or the
 //! output; feedback a one-sample delay inside the loop. Under the DX7's laws, six operators in
 //! one of its 32 algorithms, each with the DX7's envelope and levels, and its pitch envelope and
-//! LFO (engine/src/modules/dx7.rs). docs/modules/kits/classic-fm.md has the design.
+//! LFO (engine/src/modules/kits/dx7.rs). docs/modules/kits/classic-fm.md has the design.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing, lasting, lasting_options,
 };
-use crate::modules::dx7::{self, Algorithm, Envelope, PitchEnvelope};
+use super::dx7::{self, Algorithm, Envelope, PitchEnvelope};
 use crate::modules::Retrigger;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 

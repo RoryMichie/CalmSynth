@@ -1,4 +1,4 @@
-//! The DX7's laws (engine/src/modules/dx7.rs) held to Dexed's msfa engine, from which they are
+//! The DX7's laws (engine/src/modules/kits/dx7.rs) held to Dexed's msfa engine, from which they are
 //! ported: each law worked over a grid of its arguments, or an envelope, the pitch envelope, or
 //! the LFO run for thousands of blocks, and the values folded into a checksum, which must be the
 //! one Dexed's own code gives over the same grid. The checksums were made by compiling Dexed's

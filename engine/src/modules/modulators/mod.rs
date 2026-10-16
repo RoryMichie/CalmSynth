@@ -3,7 +3,7 @@
 //! the sound or the notes say (the level follower, the alternator), and the constant. Shared within:
 //! the macro's glide, `glide_to`, which the MIDI controller and the note's wheel and pressures use.
 //! The level follower's following is in engine/src/modules/dynamics.rs, shared with the compressors;
-//! the DX7 LFO's laws in engine/src/modules/dx7.rs, shared with the classic FM kit.
+//! the DX7 LFO's laws in engine/src/modules/kits/dx7.rs, shared with the classic FM kit.
 
 mod alternator;
 mod constant;
