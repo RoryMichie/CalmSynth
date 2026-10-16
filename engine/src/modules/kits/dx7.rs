@@ -1,6 +1,6 @@
 //! The Yamaha DX7's laws, which the classic FM kit plays under its DX7 laws
-//! (docs/modules/kits/classic-fm.md, section 4): the envelope moving in the log domain with its
-//! rates, its jump at the attack and its held segments; output level and keyboard level scaling
+//! (engine/src/modules/kits/classic_fm.rs, `Laws::Dx7`): the envelope moving in the log domain
+//! with its rates, its jump at the attack and its held segments; output level and keyboard level scaling
 //! to attenuation; rate scaling; velocity; the pitch envelope; the LFO, its six waves and its
 //! delay; the oscillator's ratio, fixed frequency, and detune; the pitch and amplitude modulation
 //! sensitivities; and the 32 algorithms.
@@ -10,7 +10,20 @@
 //! Gauthier, Apache License 2.0), with the feedback of its Mark I core (source/engine/EngineMkI.cpp,
 //! copyright 2015-2017 Pascal Gauthier, GPL-3.0-or-later). The laws are integer, as there, so that
 //! a level or a time is the DX7's to the step; only the operators' sines and the gains between
-//! two steps of the envelope are CalmSynth's own, in floating point. CREDITS.md, section 5.
+//! two steps of the envelope are CalmSynth's own, in floating point, and with grit
+//! (`mark_sine`) not even those. CREDITS.md, section 5. The tables and sums are msfa's, which
+//! Dexed's authors measured from DX7s.
+//!
+//! Tested in testing/tests/dx7.rs: each law to the checksum Dexed's own compiled code gives over
+//! a grid of its arguments; every algorithm's routing; the Mark I's sine to the bit; and
+//! `a_voice_plays_as_dexed_plays_it_to_a_tenth_of_a_decibel`, a voice reaching most of the laws
+//! within 0.04 dB of Dexed in every 50 ms at three keys and velocities, with grit and without.
+//! Measured and not held by a test: every voice of the DX7's ROM1A bank and Dexed's first bank,
+//! at C3 against Dexed's msfa engine with its Mark I core, is a median of 0.1 dB heard apart with
+//! grit (`differ`, docs/cli/analysis.md), the worst 3.6 (SAW EM UP), and a median of 0.7 with
+//! the clean sine; against Dexed's VST2 0.9.4 (docs/cli/import-dx7.md, section 3) ROM1A is a
+//! median of 0.3 with grit and 0.8 without, TRAIN's tremolo apart, whose speed law Dexed changed
+//! after 0.9.4.
 
 use std::sync::OnceLock;
 
@@ -56,14 +69,18 @@ const ALGORITHM_FLAGS: [[u8; 6]; 32] = [
     [0xc4, 0x04, 0x04, 0x04, 0x04, 0x04],
 ];
 
-/// One algorithm as the kit runs it, its operators numbered from 0 for operator 1.
+/// One algorithm as the kit runs it, its operators numbered from 0 for operator 1. An operator
+/// may feed several, so operator 6 of algorithm 19 feeds both 5 and 4, which the free laws
+/// cannot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Algorithm {
     /// For each operator, the operators it feeds, a bit for each.
     pub into: [u8; 6],
     /// The operators that feed the output, a bit for each.
     pub carriers: u8,
-    /// The operator fed back into, and the one whose output it is fed.
+    /// The operator fed back into, and the one whose output it is fed: itself, but for
+    /// algorithms 4 and 6, which as the Mark I core has them feed back from the operator below
+    /// round a loop (operator 4 into 6, and 5 into 6).
     pub fed_back: usize,
     pub fed_from: usize,
     /// How many more halvings the feedback has than its number says: 2 for algorithms 4, 6, and
@@ -153,6 +170,10 @@ pub fn rate_multiplier(sample_rate: f64) -> u32 {
 
 /// An operator's envelope: four rates and four levels, 0 to 99, in the log domain, stepped once a
 /// block. Its level is in 2^24ths of a doubling of amplitude, so 16 more bits than the DX7's own.
+/// Falling, the level drops by the step; rising, it jumps to about 50 dB down and then rises by
+/// the step times its distance from the top in whole doublings, so an attack slows as it nears
+/// the top. Rates 1 to 3 run while the key is held, rate 4 after; letting go starts segment 4
+/// from wherever the level is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     rates: [i32; 4],
@@ -330,7 +351,8 @@ pub fn pitch_level(level: i32) -> i32 {
     PITCH_LEVELS[level.clamp(0, 99) as usize] * (1 << 19)
 }
 
-/// The pitch envelope: four rates and four levels, straight in octaves, from level 4.
+/// The pitch envelope: four rates and four levels, straight in octaves, from level 4, its rates a
+/// table times 64 * 2^24 / (21.3 * sample rate) a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PitchEnvelope {
     rates: [i32; 4],

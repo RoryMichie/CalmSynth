@@ -1,6 +1,6 @@
 # Importing DX7 voices
 
-`calmsynth import <file.syx> -o <out>` makes CalmSynth patches from Yamaha DX7 sysex. A file holding one voice makes the patch file `out`; a bank, or any file of several voices, makes a folder `out` with a patch for each, named by its number and the voice's name ("11 E.PIANO 1.calmsynth"). Each is the DX7 flow (flows/README.md, section 2) set to the voice, so every voice of the DX7's large library plays on the DX7's laws (docs/modules/kits/classic-fm.md, section 4). `--force` writes over what is there.
+`calmsynth import <file.syx> -o <out>` makes CalmSynth patches from Yamaha DX7 sysex. A file holding one voice makes the patch file `out`; a bank, or any file of several voices, makes a folder `out` with a patch for each, named by its number and the voice's name ("11 E.PIANO 1.calmsynth"). Each is the DX7 flow (flows/README.md, section 2) set to the voice, so every voice of the DX7's large library plays on the DX7's laws (engine/src/modules/kits/classic_fm.rs, `Laws::Dx7`). `--force` writes over what is there.
 
 The controller's Import DX7 sysex does the same in the plugin, a voice at a time (docs/controller/dialogs.md, section 7; `import_dx7_quietly` in cli/src/app.rs), the patch made in %TEMP%\calmsynth-import and loaded.
 
@@ -24,7 +24,7 @@ A bank of 32 imports in under a second.
 
 ## 3. Measured
 
-The flow plays with the Mark I's grit (docs/modules/kits/classic-fm.md, section 4.6), so every voice imported does. Every voice of a DX7 factory bank and of Dexed's first bank, imported, plays as Dexed's own engine plays it within a median of 0.1 dB heard, 0.7 with the clean sine (docs/modules/kits/classic-fm.md, section 4.5). A voice made to reach most of the laws, imported, is within 0.04 dB of Dexed in every 50 ms of a note.
+The flow plays with the Mark I's grit (engine/src/modules/kits/classic_fm.rs, `FmKit::grit`), so every voice imported does. Every voice of a DX7 factory bank and of Dexed's first bank, imported, plays as Dexed's own engine plays it within a median of 0.1 dB heard, 0.7 with the clean sine (engine/src/modules/kits/dx7.rs). A voice made to reach most of the laws, imported, is within 0.04 dB of Dexed in every 50 ms of a note.
 
 Against Dexed itself, its VST2 (0.9.4, C:\admin\plugins\Dexed.dll) hosted by `dexed-host` (dx7/src/bin/dexed-host.rs, through the serum crate's host, which hands it the voice as a single voice dump): the factory bank's 32 voices at C3, held 2 s, a median of 0.3 dB heard apart with grit and all but one within 1.9, where the clean sine was 0.8 and 4.3. The one, TRAIN, is a tremolo whose speed law Dexed changed after 0.9.4, to the table the kit follows. Phrases levelled to -16 LUFS, with grit: an electric piano's chords 0.2 dB, a brass's 0.7, a bell's 0.0 to 0.1, and a bass's quick notes 0.5 to 0.6, where the clean sine was 1.5 to 1.9, 0.8 to 1.2, 0.1 to 0.2, and 2.7 to 4.6.
 

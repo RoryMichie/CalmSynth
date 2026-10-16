@@ -37,7 +37,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * convolver.rs: the convolver's impulse response, mix and gain, blocks, and saving.
 * document.rs: the rule of cycles, what a new connection starts as, which modules are per voice.
 * edits.rs: an edit builds only what it added, and what was sounding goes on; a patch loaded over another takes nothing from it.
-* dx7.rs: the DX7's laws held to Dexed's own code by checksums over grids, its algorithms' routing, the Mark I's sine and Dexed's 16-bit output, and the classic FM kit under them playing a voice within 0.1 dB of Dexed, with grit and without (docs/modules/kits/classic-fm.md, section 6).
+* dx7.rs: the DX7's laws held to Dexed's own code by checksums over grids, its algorithms' routing, the Mark I's sine and Dexed's 16-bit output, and the classic FM kit under them playing a voice within 0.1 dB of Dexed, with grit and without (engine/src/modules/kits/classic_fm.rs and dx7.rs).
 * effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, mid side split and join, and the rest of the effects.
 * envelope.rs: an envelope's times and sustain as inputs, turned mid-note.
 * filter.rs: the core filter's cutoff moved by connections and the keyboard.

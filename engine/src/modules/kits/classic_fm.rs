@@ -1,8 +1,39 @@
-//! The classic FM kit: so many operators, each a wave read at a phase, run from the highest
-//! numbered down to the first in one loop, each feeding the one it is set to feed, or the
-//! output; feedback a one-sample delay inside the loop. Under the DX7's laws, six operators in
-//! one of its 32 algorithms, each with the DX7's envelope and levels, and its pitch envelope and
-//! LFO (engine/src/modules/kits/dx7.rs). docs/modules/kits/classic-fm.md has the design.
+//! The classic FM kit: a DX7-style FM synthesizer in one module, under its own laws or the
+//! DX7's. Under its own, it has a chosen number of operators, each reading a wave at a ratio of
+//! the note or at a fixed frequency, and sending its output into the phase of an operator below
+//! it or to the kit's output; any operator may be fed back from itself or any other. There are
+//! no fixed algorithms: the destination and feedback-from settings express every DX7
+//! algorithm's modulation paths, and each operator's phase input and output reach the rest.
+//! Envelopes are outside it, one connected to each operator's index; the DX7's rate and level
+//! scaling are whatever is connected to those. Per voice; a new kit is two operators as a stack.
+//! Its short name is "FM".
+//!
+//! It is one module, not a patch of oscillators, so that nothing is on a cycle: operators as
+//! separate modules would put every feedback loop on a cycle, which runs a sample at a time at
+//! 50 to 70 ns a sample a voice (docs/engine/planning.md); inside the kit the operators run top
+//! down in one loop and feedback is a one-sample history. The one trap left is cabling one of the
+//! kit's operator outputs into one of its own phase inputs, which is a cycle and runs at its
+//! price; routing within the kit is free only when the settings do it.
+//!
+//! Under the DX7's laws (engine/src/modules/kits/dx7.rs) it is a DX7 voice: six operators in one
+//! of its 32 algorithms, each with the DX7's envelope, output level, keyboard scaling, velocity,
+//! and frequency, and its pitch envelope, every input in the DX7's own numbers, 0 to 99 and the
+//! like. Those are inputs rather than natural units (docs/principles.md) because each law is a
+//! table or a sum of whole numbers on them, and a level in decibels would have to be rounded back
+//! to its step to sound the same; the DX7 flow (flows/README.md, section 2) shows them as the
+//! panel does. The DX7's LFO, one for the whole instrument, is the DX7 LFO module
+//! (engine/src/modules/modulators/dx7_lfo.rs), whose wave and fade come in. With grit, the kit
+//! works its sine and levels in whole numbers as the Mark I does.
+//!
+//! Tested in testing/tests/fm.rs: the sine oscillator to the bit, Bessel sidebands, fixed
+//! operators, feedback, the operators setting, saving, and any blocks; in testing/tests/dx7.rs,
+//! the DX7's laws to Dexed's own code, routing, grit, and a voice within 0.1 dB of Dexed;
+//! testing/tests/allocation.rs holds both laws to their declared memory.
+//!
+//! Open: the eight waves are as remembered, not checked against a TX81Z; whether a kit should
+//! hold its own envelopes, for the DX7's rate and level scaling, outside the DX7's laws; under
+//! the DX7's laws a fixed operator ignores the pitch input, and so the pitch wheel, where the
+//! DX7 bends it.
 
 use std::sync::Arc;
 
@@ -21,10 +52,11 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// the kit's own, as the splitter's bands have.
 pub const MOST_OPERATORS: usize = 1024;
 
-/// The waves an operator may read, the TX81Z's eight: the sine; the sine squared, keeping its
-/// sign; the sine's first half alone; that squared; the sine at twice the rate over the first
-/// half alone, and nothing over the second; that squared, keeping its sign; the same doubled
-/// sine with its second quarter turned up, so two bumps; and those bumps squared.
+/// The waves an operator may read, the TX81Z's eight, from memory of that instrument: the sine;
+/// the sine squared, keeping its sign; the sine's first half alone; that squared; the sine at
+/// twice the rate over the first half alone, and nothing over the second; that squared, keeping
+/// its sign; the same doubled sine with its second quarter turned up, so two bumps; and those
+/// bumps squared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wave {
     Sine,
@@ -115,15 +147,23 @@ pub struct Operator {
     /// Where the frequency rests, in hertz; used when the operator is fixed.
     pub frequency: f32,
     /// Where the index rests: the amplitude of the operator's output, the peak phase deviation
-    /// in radians where it feeds another operator, and the gain where it feeds the output.
+    /// in radians where it feeds another operator (the modulation index of the literature, so 1
+    /// gives about two significant sidebands either side), and the gain where it feeds the
+    /// output. "Index" rather than "level", as a level reads as decibels.
     pub index: f32,
     /// Where the feedback rests, in radians, of what the feedback source gave.
     pub feedback: f32,
     /// Whether the operator plays its frequency rather than its ratio of the pitch.
     pub fixed: bool,
+    /// Every non-feedback path on the DX7 runs from a higher-numbered operator to a lower one, so
+    /// a destination below covers every algorithm's paths but those where one operator feeds two
+    /// (algorithms 19 and 20 among them); for those, a second operator at the same ratio and
+    /// index, or the operator's output cabled onward.
     pub destination: Destination,
     /// The operator whose last two outputs, averaged, are fed back into this one's phase, from
-    /// 0; itself where it is its own number.
+    /// 0; itself where it is its own number. Above or below, this makes the DX7's odd algorithms
+    /// plain: algorithm 4 is a chain 6, 5, 4 with operator 6 fed back from operator 4. The DX7
+    /// has one feedback path an algorithm; here every operator may have one.
     pub feedback_from: usize,
     pub wave: Wave,
 }
@@ -152,7 +192,8 @@ pub enum Laws {
     Free,
     /// The DX7's: six operators in one of its 32 algorithms, each with its own envelope, output
     /// level, scaling, and frequency in the DX7's numbers, with its pitch envelope and LFO inside
-    /// (docs/modules/kits/classic-fm.md, section 4).
+    /// (engine/src/modules/kits/dx7.rs). Choosing it makes six operators, and leaves only each
+    /// operator's wave among the settings, and grit.
     Dx7,
 }
 
@@ -216,6 +257,8 @@ mod op {
 
 /// The DX7 voice's own inputs, each with the category the controller shows it under. The LFO is
 /// one for the whole instrument, a DX7 LFO module outside the kit, whose wave and fade come in.
+/// On the DX7 the controllers belong to the instrument; here they are the kit's, and its wheel
+/// and aftertouch are the note's (engine/src/modules/core/note.rs).
 const DX7_VOICE: [(Dx7Part, &str); 24] = [
     (part("algorithm", 1.0, 32.0, 1.0), ""),
     (part("feedback", 0.0, 7.0, 0.0), ""),
@@ -406,6 +449,8 @@ impl FmKit {
     }
 }
 
+/// One voice of a kit. Its state is boxes sized by the operator count, allocated when the module
+/// is built and declared in its memory.
 struct Kit {
     retrigger: Retrigger,
     period: f64,
@@ -694,6 +739,8 @@ impl ModuleSpec for FmKit {
 
     fn inputs(&self) -> Vec<Input> {
         let dx7 = self.laws == Laws::Dx7;
+        // Key tracking is 1 and not a setting: an operator that should ignore the keyboard is
+        // set fixed instead.
         let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0), self.retrigger.input()];
         for (k, operator) in self.operators.iter().enumerate() {
             let category = Self::operator_name(k);
@@ -812,8 +859,10 @@ impl ModuleSpec for FmKit {
 }
 
 impl FmKit {
-    /// So many operators: those beyond are taken, with any feedback from them, and new ones feed
-    /// the one below, as a stack does.
+    /// So many operators: those beyond are taken, any feedback from them returning to the
+    /// operator itself, and new ones feed the one below at an index of 1, as a stack does.
+    /// Shrinking while a port that would go is connected is refused by the document's replace
+    /// (`EditError::DifferentPorts`), not here.
     fn resize(&mut self, count: usize) {
         self.operators.truncate(count);
         for operator in &mut self.operators {
@@ -840,7 +889,15 @@ impl FmKit {
 impl Kit {
     /// One sample of one channel: every operator from the last down to the first, each fed by
     /// those above it this sample and by its feedback source's last two outputs averaged, as the
-    /// DX7 did; what feeds the output is added up and returned.
+    /// DX7 did, which keeps high feedback civil; what feeds the output is added up and returned.
+    /// About 3 ns an operator a sample: an eight-operator kit is near 0.1 percent of a core a
+    /// voice.
+    ///
+    /// Feedback is of the source's output after its index, so an operator at an index of 0 feeds
+    /// nothing back, and what an operator hears of itself is its feedback times its index: a
+    /// modulator at an index of 3.5 with a feedback of 1.5 is fed back about 5 radians, which is
+    /// noise, where a saw-like tone wants about 1 to 1.5 in all. As its index falls, so does its
+    /// feedback, which suits a pluck.
     #[inline(always)]
     fn sample(&mut self, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
         let n = self.operators.len();
@@ -883,7 +940,9 @@ impl Kit {
     /// One sample of one channel under the DX7's laws: the same loop, the operators' amplitudes,
     /// frequencies, and routing as the block has them. Outputs and their feeding are in cycles,
     /// as msfa's are; what goes to the kit's output is halved, so that an operator at the top of
-    /// its envelope at output level 99 is full scale.
+    /// its envelope at output level 99 is full scale, where Dexed plays an eighth as loud, -18 dB.
+    /// Feedback is its source's last two outputs added, times `dx7::feedback_scale`, which
+    /// averages them.
     #[inline(always)]
     fn dx7_sample(&mut self, d: &Dx7Voice, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
         const N: usize = 6;
@@ -925,6 +984,14 @@ impl Kit {
     /// whole numbers, as Dexed's EngineMkI runs it. Each operator reads the Mark I's sine at its
     /// phase's top 24 bits, plus what feeds it, at its attenuation; what goes to the output is
     /// added, made 16-bit as Dexed makes it, and brought to the kit's level, eight times Dexed's.
+    /// A wave other than the sine is the wave times the attenuation's level, cut to a whole
+    /// number toward nothing.
+    ///
+    /// The phases' steps are the kit's own, not Dexed's frequency table, so the kit and Dexed part
+    /// in the last bits of a frequency and a sample is seldom the same; what is heard, the grit's
+    /// floor 60 to 90 dB down and its aliasing, is Dexed's (testing/tests/dx7.rs,
+    /// `grit_is_dexeds_sixteen_bits_and_a_floor_far_down`). It costs nothing more than the clean
+    /// sine, the table and a shift being cheaper than the sine.
     #[inline(always)]
     fn dx7_grit_sample(&mut self, d: &mut Dx7Voice, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
         const N: usize = 6;
@@ -1030,7 +1097,17 @@ impl Kit {
 
     /// A block begins at `at`: the inputs read, every envelope stepped, the LFO and the
     /// controllers worked out, and each operator's amplitude, frequency, and routing set for the
-    /// block, as msfa's Dx7Note::compute does once a block.
+    /// block, as msfa's Dx7Note::compute does once a block. Each input is read at that sample,
+    /// rounded, and held to its range. Being once a block, and an operator heard at neither end
+    /// of a block costing only its phase, the DX7's laws cost no more than a free kit of six.
+    ///
+    /// Per operator, as msfa has it: the output level scaled by the key and velocity, in steps of
+    /// about 0.0235 dB; the envelope stepped with its rate scaling; amplitude modulation taken
+    /// from the level; the attenuation, 1024 a doubling, reached from the last block's in equal
+    /// steps of decibels over the block. A ratio operator's frequency is the pitch times 2 to its
+    /// ratio's octaves plus the pitch modulation plus its detune; a fixed one's is its own, in
+    /// hertz. The pitch modulation is the pitch envelope plus the LFO by its depth, delay, and
+    /// sensitivity, or what the controllers assigned to pitch give if more, as Dexed has it.
     fn dx7_block(d: &mut Dx7Voice, at: usize, note: &Note, inputs: &VoiceInputs<'_>) {
         let value = |part: usize| whole(inputs.mono(FmKit::dx7_voice(part))[at]);
         let number = value(voice::ALGORITHM).clamp(1, 32) as usize;
@@ -1261,7 +1338,8 @@ impl Voice for Kit {
         }
     }
 
-    /// Under the DX7's laws, a voice sounds on after its key while a carrier's envelope does.
+    /// Under the DX7's laws, a voice sounds on after its key while a carrier's envelope does: not
+    /// yet through level 4, or holding a level 4 above 0, as an organ's does.
     fn holds(&self) -> bool {
         self.dx7.as_ref().is_some_and(|d| {
             d.fresh || (0..6).any(|k| d.algorithm.carriers & (1 << k) != 0 && d.envelopes[k].sounding())

@@ -1,8 +1,8 @@
 //! The DX7 LFO: the Yamaha DX7's LFO as a module, one for the whole instrument as the DX7 has it,
 //! so that every note of a chord moves together and a key pressed while others are held does not
 //! start it again. It gives out its wave and how far it has faded in after its delay, for a classic
-//! FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4), whose LFO and LFO
-//! fade inputs take them; the depths and sensitivities are the kit's, as each voice's are on the
+//! FM kit under the DX7's laws (engine/src/modules/kits/classic_fm.rs, `Laws::Dx7`), whose LFO and
+//! LFO fade inputs take them; the depths and sensitivities are the kit's, as each voice's are on the
 //! DX7. It is a module of its own rather than part of each kit's voice because a voice cannot know
 //! when another voice's key went down, and a patch's voices may be split among threads: only a
 //! global module hears every key. So it is global, and cannot be told otherwise.

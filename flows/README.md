@@ -58,11 +58,11 @@ At its defaults (osc 1 reverse saw at 8 on, osc 2 reverse saw at 6 on, 0.08 semi
 
 ## 2. DX7
 
-dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4) and a DX7 LFO (engine/src/modules/modulators/dx7_lfo.rs), every parameter of a voice a control in the DX7's own numbers and names, in the order of its panel. `calmsynth import <file.syx>` makes a patch of it from a DX7 voice or bank (docs/cli/import-dx7.md).
+dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (engine/src/modules/kits/classic_fm.rs, `Laws::Dx7`) and a DX7 LFO (engine/src/modules/modulators/dx7_lfo.rs), every parameter of a voice a control in the DX7's own numbers and names, in the order of its panel. `calmsynth import <file.syx>` makes a patch of it from a DX7 voice or bank (docs/cli/import-dx7.md).
 
 ### 2.1. The panel
 
-* **Voice:** algorithm, 1 to 32; feedback, 0 to 7; grit, on or off, the kit's own switch shown as it is (docs/modules/kits/classic-fm.md, section 4.6), on; oscillator key sync, off or on; transpose, 24 semitones either way.
+* **Voice:** algorithm, 1 to 32; feedback, 0 to 7; grit, on or off, the kit's own switch shown as it is (engine/src/modules/kits/classic_fm.rs, `FmKit::grit`), on; oscillator key sync, off or on; transpose, 24 semitones either way.
 * **Operator 1** to **Operator 6**, each: oscillator mode (ratio, fixed); frequency coarse, 0 to 31; frequency fine, 0 to 99; detune, -7 to 7; EG rate 1 to 4 and EG level 1 to 4, 0 to 99; break point, 0 to 99; left curve and right curve (-LIN, -EXP, +EXP, +LIN); left depth and right depth, 0 to 99; rate scaling, 0 to 7; output level, 0 to 99; velocity sensitivity, 0 to 7; amplitude modulation sensitivity, 0 to 3. Each label begins "operator N", said without it inside its category.
 * **Pitch EG:** rate 1 to 4 and level 1 to 4, 0 to 99.
 * **LFO:** wave (triangle, saw down, saw up, square, sine, sample and hold); speed and delay, 0 to 99; pitch modulation depth and amplitude modulation depth, 0 to 99; key sync, off or on; pitch modulation sensitivity, 0 to 7.
@@ -78,7 +78,7 @@ The descriptions say what each number is in natural units: a level in dB from th
 
 ### 2.3. Measured
 
-At its defaults, the DX7's initial voice, A4 at velocity 100 plays 440.02 Hz at a peak of -18.1 dB, Dexed's level. A voice made to reach most of the laws, imported, plays within 0.04 dB of Dexed's msfa engine in every 50 ms; the kit's own measurements are docs/modules/kits/classic-fm.md, section 4.5.
+At its defaults, the DX7's initial voice, A4 at velocity 100 plays 440.02 Hz at a peak of -18.1 dB, Dexed's level. A voice made to reach most of the laws, imported, plays within 0.04 dB of Dexed's msfa engine in every 50 ms; the kit's own measurements are engine/src/modules/kits/dx7.rs.
 
 ### 2.4. Open
 
