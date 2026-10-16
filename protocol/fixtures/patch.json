@@ -296,6 +296,43 @@
             "on"
           ]
         }
+      },
+      {
+        "id": 5,
+        "name": "control2",
+        "kind": "control",
+        "description": "A control of a flow.",
+        "core": false,
+        "modulation": false,
+        "voicing": "follow",
+        "voicing_fixed": false,
+        "muted": false,
+        "soloed": false,
+        "silenced": false,
+        "bypassed": false,
+        "inputs": [
+          {
+            "name": "drive",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "semitones",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the drive is.",
+            "category": "",
+            "randomized": true
+          }
+        ],
+        "outputs": [],
+        "settings": [],
+        "flow": 3,
+        "face": {
+          "label": "drive",
+          "kind": "number",
+          "description": "How hard it is driven."
+        }
       }
     ],
     "connections": [

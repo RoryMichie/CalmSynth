@@ -146,7 +146,10 @@ public sealed record Module(
 /// port outside is its first: its input, or its output for Out.</summary>
 public sealed record Face(
     string Label, FaceKind Kind, string Description,
-    IReadOnlyList<string>? Category = null, IReadOnlyList<string>? Options = null,
+    // Rust leaves an empty list out and refuses a null one: a patch relayed
+    // to a client leaves them out too.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Category = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Exposes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownBy = null,
