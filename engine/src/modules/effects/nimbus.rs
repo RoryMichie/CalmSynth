@@ -1,5 +1,50 @@
-//! Nimbus (Rory, 5 October 2026): Surge XT's wrapping of Mutable Instruments' Clouds, over
-//! dsp's port of it. For all voices, as the reverbs are.
+//! Nimbus: Surge XT's wrapping of Mutable Instruments' Clouds, Emilie Gillet's texture
+//! synthesizer. It records what comes in and plays it back as grains, stretched (WSOLA), as a
+//! looping delay, or through a phase vocoder, the mode, then through its own diffuser, pitch
+//! shifter, filters, reverb, and feedback. Much of its granular work the granulator also does;
+//! Nimbus is Clouds whole, with its sound. It is global when made, as the reverbs are.
+//!
+//! Its controls are Surge's, not natural units, as they are Clouds' knobs and not quantities: each
+//! block, position, size, spread, feedback, and reverb are held 0 to 1; density and texture, -1 to
+//! 1 here, are Clouds' 0 to 1 centred, (x + 1) / 2; the pitch is held to 48 semitones either way;
+//! Clouds' gate follows the freeze. The trigger's rising edge is a trigger to Clouds for one block:
+//! a grain in the granularizer, the window begun again in the pitch shifter, a tapped loop length
+//! in the looping delay. Clouds has this input; Surge's effect leaves it unconnected. Clouds' own
+//! dry/wet is held at 0.99999, as Surge's (Clouds reads past its crossfade's end at 1), and the
+//! module's mix does the mixing. A change of mode or quality builds the module anew and its
+//! recording starts again, as a change of quality does in Clouds anyway.
+//!
+//! Ported from sst-effects' Nimbus.h and NimbusImpl.h (GPL-3.0-or-later), Clouds' own code (MIT),
+//! and stmlib's pieces (MIT): calmsynth_dsp::clouds, and CREDITS.md, section 4, lists each file.
+//! It runs Clouds at 32 kHz in blocks of 8, its grain sizes, buffer lengths, and 16-bit and 8-bit
+//! recording being its sound; up to 0.75 ms late, not declared, as Surge declares none. Where it
+//! differs from Clouds and Surge:
+//!
+//! * Clouds' random numbers are this instance's own seeded stream, where stmlib's is one for the
+//!   program, seeded 0x21: the grains' timing and pans, the glitches, and the spectral randomness
+//!   differ from Surge's, as Surge's own do from one instance to the next.
+//! * Where Clouds reads past what it has, this stays inside: the crossfade's one-past-the-end read,
+//!   the grain table's 257th point, a read index outside the buffer (brought round fully, the same
+//!   for every index Clouds makes), the warp's reads past the replayed magnitudes (read as
+//!   nothing), and the correlator's last word. The correlator's shift by 32 bits is no shift, as on
+//!   the x86 Surge runs on.
+//! * The phase vocoder's transform is CalmSynth's own, a complex one of 4096 points, laid out and
+//!   scaled as ShyFFT's; its rounding differs from ShyFFT's in the last bits.
+//! * Clouds' lookup tables are worked out at the start from the formulas that made them
+//!   (clouds/resources/lookup_tables.py), in double precision, where Clouds' are printed to ten
+//!   figures; the half-band filter, a Remez design, is copied.
+//! * The trigger input, which Surge does not connect.
+//!
+//! A C major chord through each mode with density 0.6, size 0.5, reverb 0.4, and feedback 0.3 is
+//! heard in all four, trailing 60 dB in about 3 s through Clouds' reverb; twenty seconds of a dense
+//! cloud render in 0.45 s. At a position of 0.3, near the start the grains read the silence
+//! recorded before the sound, the longer the recording (mono and 8-bit qualities record longer)
+//! the longer: that is Clouds, not a fault.
+//!
+//! Tested in dsp/src/clouds/mod.rs (every mode in every quality heard, finite, and within full
+//! scale; the granularizer frozen plays on over what it held; the same seed plays the same) and
+//! testing/tests/surge_reverbs.rs (`nimbus_is_the_same_whatever_the_blocks_in_every_mode`, with the
+//! pitch, a trigger, freeze, texture, and position moved as it plays).
 
 use std::sync::Arc;
 
@@ -19,7 +64,8 @@ const MODES_IN_ORDER: [Mode; 4] = [Mode::Granular, Mode::Stretch, Mode::LoopingD
 /// The qualities' names, Surge's.
 const QUALITIES: &[&str] = &["32k 16-bit stereo", "32k 16-bit mono", "16k 8-bit stereo", "16k 8-bit mono"];
 
-/// Nimbus: a mode and a quality, settings, and Surge's controls as inputs.
+/// Nimbus: a mode and a quality, settings, and Surge's controls as inputs. The position is where
+/// in the recording it reads, 0 the newest.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Nimbus {
     pub mode: Mode,

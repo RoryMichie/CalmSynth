@@ -1,4 +1,29 @@
-//! The compressor.
+//! The compressor, short name "comp": downward and upward. Above its threshold the sound rises
+//! 1 dB for every ratio dB it would have; below its upward threshold it is raised, falling 1 dB for
+//! every upward ratio dB it would have, by no more than the upward limit, as OTT does. Both share a
+//! soft knee. The gain change comes in the attack and goes in the release, then the makeup is
+//! added. Both sides are turned down alike, by the louder. With its sidechain on it listens to the
+//! sidechain input instead of the sound. Its reduction in dB is an output too, below 0 where it
+//! raises. It follows what feeds it, and is not late.
+//!
+//! Its times, as every time in CalmSynth, are the seconds to go 60 dB of the way, not the usual
+//! time constant of 63 percent: an attack of 20 ms here does what one of about 3 ms does on most
+//! compressors, a trap for settings brought from elsewhere.
+//!
+//! It works in dB after Giannoulis, Massberg, and Reiss. The level is the sample's size, not a
+//! mean, and the gain, not the level, is smoothed, by the level follower's smoothing
+//! (crate::modules::dynamics::FollowerVoice). The multiband compressor follows the level instead,
+//! as OTT does, and shares the curves [`compressed`] and [`raised`].
+//!
+//! Tested in testing/tests/effects.rs: a steady 0.5 held to Giannoulis's curve within 0.01 dB, its
+//! reduction likewise, all but a thousandth reached in the attack
+//! (`a_compressor_holds_a_steady_sound_to_its_curve`); the upward curve hard and across its knee,
+//! the limit, and an upward ratio of 1 doing nothing, to the bit
+//! (`a_compressor_raises_a_quiet_sound_to_its_upward_curve_and_no_further_than_its_limit`).
+//!
+//! Open: the reduction output's declared range is 0 to 24 dB, so a modulation from it maps only
+//! the turning down; the raising takes it below 0, which a modulation clamps or not as it does any
+//! modulator past its range.
 
 use std::sync::Arc;
 
@@ -10,18 +35,8 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue};
 use crate::modules::dynamics::{FollowerVoice, seconds_input};
 
-/// A compressor: above its threshold, in dB, the sound rises 1 dB for every ratio dB it would
-/// have, across a soft knee so many dB wide, the reduction reached in its attack and let go in its
-/// release, each in seconds to go 60 dB of the way, worked out in dB as Giannoulis, Massberg, and
-/// Reiss set it out; then raised by the makeup. Both sides are turned down alike, by the louder.
-///
-/// It compresses upward too (docs/modules/effects/compressor.md), as OTT does: below its upward
-/// threshold the sound is raised, falling 1 dB for every upward ratio dB it would have, across the
-/// same knee, and raised by no more than the upward limit, so that silence and a noise floor are
-/// not raised without end. An upward ratio of 1 does nothing, and is where it rests. The raising
-/// is let go in the attack, as a sound rises, and comes in the release, as it falls.
-/// With its sidechain on, it listens to the sidechain input instead of the sound. Its reduction,
-/// in dB, is an output too.
+/// A compressor. The upward limit keeps silence and a noise floor from being raised without end;
+/// an upward ratio of 1 does nothing, and is where it rests.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Compressor {
     pub threshold: f32,
@@ -74,7 +89,14 @@ struct CompressorVoice {
     sidechain: bool,
 }
 
-/// The dB a sound of `x` dB comes out at, above `threshold` by the `ratio` across a `knee`.
+/// The dB a sound of `x` dB comes out at, above `threshold` by the `ratio` across a `knee`,
+/// Giannoulis, Massberg, and Reiss's curve:
+///
+/// ```text
+/// 2 (x - T) < -W      ->  x
+/// |2 (x - T)| <= W    ->  x + (1/R - 1) (x - T + W/2)^2 / (2W)
+/// otherwise           ->  T + (x - T) / R
+/// ```
 #[inline]
 pub fn compressed(x: f32, threshold: f32, ratio: f32, knee: f32) -> f32 {
     let ratio = ratio.max(1.0);
@@ -222,6 +244,8 @@ impl Voice for CompressorVoice {
                     -200.0
                 };
                 let knee = knee[at].max(0.0);
+                // dB of reduction, below 0 to raise; so the raising goes in the attack as the
+                // sound rises and comes in the release as it falls.
                 let target = x - compressed(x, threshold[at], ratio[at], knee)
                     - raised(x, up_threshold[at], up_ratio[at], knee, up_limit[at]);
                 // The reduction rises in the attack and falls in the release.

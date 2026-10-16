@@ -1,4 +1,29 @@
-//! The plate reverb.
+//! The plate reverb: Serum's reverb in its Plate mode, as its code builds it
+//! (reference/serum-reverb.md, section 3), the arithmetic in calmsynth_dsp::plate: each side
+//! through a high shelf and a low shelf, three allpasses whose lengths a slow LFO sweeps, and a
+//! short line back into the other side's input, so the two sides ring through each other. Its
+//! voicing is global. The Serum import makes Serum's reverb in its Plate mode with it. A new one is
+//! a small, bright plate at a quarter wet. Its short name is "plate".
+//!
+//! The allpasses' lengths are milliseconds at any rate. The long lines are Serum's: handed
+//! milliseconds, read as samples at 44.1 kHz, so a few milliseconds long, scaled by the rate here
+//! so the plate sounds the same at any rate; the loop's gain is worked out from the same number,
+//! so the loop decays faster than the decay says, as Serum's does. The lengths glide as Serum's
+//! arithmetic does, so they stop where Serum's stop, a fraction of a sample short.
+//!
+//! Tested in dsp/src/plate.rs: a glide stops where Serum's did, to 2e-4 ms, and where 200,000
+//! steps of it from nothing do, to the bit; the first sound out is the input times -0.625^3; a
+//! tail at a decay of 8 s outlasts one at 0.5 s by over 20 dB; finite at every extreme; a long
+//! line read a hair behind its start reads its start rather than past its end.
+//! testing/tests/kinds.rs and allocation.rs hold it to the same bits in any blocks and to
+//! allocating nothing. Measured against Serum: run over Serum's own dry sound, it gives Serum's
+//! wet 51 to 69 dB under it with the LFO standing; imported, 80 presets with the Plate came a
+//! median of 5.5 dB heard of Serum.
+//!
+//! Open: Serum's LFO runs while its effects are awake and stops while they sleep after a silence,
+//! so its phase at a note depends on what was played before; here it starts at 0 when the module
+//! is made. With the LFO running, a comparison with serum-host is apart by where the two phases
+//! stand.
 
 use calmsynth_dsp::plate::{Plate, PlateSettings, DEEPEST, LONGEST_SIZE};
 
@@ -65,6 +90,17 @@ impl ModuleSpec for PlateReverb {
         "plate"
     }
 
+    /// The size is the middle left allpass's length; the left's others are 8 and 4 semitones'
+    /// worth shorter, the right's 10, 6, and 2, and the long lines 7 and 5 longer. The decay is
+    /// the time to fall 60 dB in a line as long, in milliseconds, as the long line reads in
+    /// samples. The shelves are of Q 0.3. The depth is how far the LFO swings each length either
+    /// way.
+    ///
+    /// Serum's knobs k, each from 0 to 1, in these units: the size is the period of the note
+    /// 30 - 60 k, 21.6 ms at 0 and 692 ms at full; the decay the period of the note -120 k,
+    /// 0.122 s at 0 and 125 s at full; the low cut 90 + 270 k Hz and the high cut 3,330 - 1,000 k^2
+    /// Hz, each gain -24 k^2 dB; the rate 2 k Hz (its Spin Rate) and the depth 0.002 k seconds
+    /// (its Spin Depth).
     fn inputs(&self) -> Vec<Input> {
         let seconds = |name, rest: f32, most: f32| {
             Input::parameter(name, rest, Combines::Adds).unit("seconds").range(0.0, most.into())

@@ -1,4 +1,18 @@
-//! What the effects made of delay lines share.
+//! What the effects made of delay lines share: the setting of seconds a line keeps and the
+//! samples and bytes it takes, and the small arithmetic every line's loop needs.
+//!
+//! Each line is a calmsynth_dsp::line::Line, a power of two of samples at least the longest plus
+//! four, read between samples by the Catmull-Rom cubic through the four samples about the delay:
+//!
+//! ```text
+//! read(d):  w = floor(d), t = d - w;  p0..p3 the samples w - 1 .. w + 2 before the newest
+//!           p1 + t/2 (p2 - p0 + t (2 p0 - 5 p1 + 4 p2 - p3 + t (3 (p1 - p2) + p3 - p0)))
+//! ```
+//!
+//! which passes through every sample, so a whole delay reads the sample exactly. A delay is held
+//! from 1 to what the line keeps, and NaN reads as 1. Pushed before it is read, a line's delay of
+//! one is the sample before; read before it is pushed, as the echo's and supertap's loops are,
+//! the shortest echo is two samples.
 
 use calmsynth_dsp::line::Line;
 

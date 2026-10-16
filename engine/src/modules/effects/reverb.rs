@@ -1,4 +1,21 @@
-//! The reverb.
+//! The reverb: CalmSynth's own, a feedback delay network of eight lines after Jot, whose decay is
+//! the seconds it takes to fall 60 dB, low down, with the top's own decay beside it; a pre-delay;
+//! motion, how far its lines swing, which keeps the tail from ringing at the lines' pitches; and a
+//! mix. The network is calmsynth_dsp::reverb. Surge XT's three reverbs are beside it: the classic,
+//! lush, and spring reverbs; Serum's are the hall and plate reverbs.
+//!
+//! It takes T60, not a feedback, as what resonates does: a decay time is the number a player
+//! reasons with for a tail. It is global when made, so a patch does not quietly make a reverb for
+//! every voice, and it has no latency.
+//!
+//! Tested in dsp/src/reverb.rs: `it_falls_60_db_in_its_decay`, within a tenth at 0.5, 1.5, and 3
+//! seconds; `the_top_falls_faster_where_it_is_told_to`; `nothing_comes_out_before_the_pre_delay`.
+//!
+//! Open: a low decay beside the decay and top decay, a low shelf in Jot's absorption filter.
+//! Freeze: the decay infinite and the input closed, as a gate. Shimmer: a pitch shifter inside the
+//! loop. Early reflections from a shoebox room by Allen and Berkley's image sources, each image a
+//! tap of delay distance / c and gain reflectivity^bounces / distance into the network, each with
+//! its own interaural time.
 
 use std::sync::Arc;
 
@@ -11,10 +28,10 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A reverb whose decay is the seconds it takes to fall 60 dB (Rory, 29 September 2026: feedback
-/// as a decay time), low down, with the top's own, never longer; a pre-delay; motion, from 0 to
-/// 1, how far its lines swing; and a mix. Its size, from 0.25 to 2, is a setting, as it sets the
-/// lengths of its lines.
+/// A reverb whose decay is the seconds it takes to fall 60 dB, low down, held from 0.01 to 1000,
+/// with the top's own, at half the rate, never longer; a pre-delay, held to 0.5 seconds; motion,
+/// from 0 to 1, how far its lines swing; and a mix. Its size, from 0.25 to 2, a multiplier of the
+/// lines' lengths, is a setting, as it sizes the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reverb {
     pub decay: f32,

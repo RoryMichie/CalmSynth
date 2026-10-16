@@ -1,4 +1,20 @@
-//! The sweep flanger.
+//! The sweep flanger: Serum's flanger as its code builds it (reference/serum-chorus.md, section
+//! 3), the arithmetic in calmsynth_dsp::sweep_flanger: each channel through a gentle clip and a
+//! low pass at 8 kHz into a short delay line whose length sweeps in straight lines, with feedback,
+//! mixed back in. The right channel's sweep runs ahead of the left's by the stereo input. Its
+//! voicing follows its inputs. The Serum import makes Serum's flanger with it. A new one is Serum's
+//! as it starts, half wet. Its short name is "sweep".
+//!
+//! Serum's mix knob is its mix law of half the knob (docs/cli/import.md, section 2): at full the
+//! dry is 0.75 and the wet 0.5, the two alike, never the sweep alone. The import maps the knob
+//! through that law to the dry and wet.
+//!
+//! Tested in dsp/src/sweep_flanger.rs: a click with no rate comes back at the base of 0.1 ms;
+//! finite at every input's most. testing/tests/kinds.rs and allocation.rs hold it to the same bits
+//! in any blocks and to allocating nothing.
+//!
+//! Open: Serum's LFO phase runs free between notes; the comparisons at slow rates differ by where
+//! the sweep happens to be.
 
 use calmsynth_dsp::sweep_flanger::{FlangerSettings, SweepFlanger};
 
@@ -46,6 +62,9 @@ impl ModuleSpec for SweepFlangerEffect {
         "sweep"
     }
 
+    /// Serum's knobs k, each from 0 to 1, in these units: the rate is 20 k^4 Hz and the depth
+    /// 7 k ms, which the delay reaches half of at the sweep's top; the feedback, of which 0.99 goes
+    /// back in, and the stereo, in cycles, are Serum's knobs as they are.
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),

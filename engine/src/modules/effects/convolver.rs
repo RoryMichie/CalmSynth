@@ -1,4 +1,30 @@
-//! The convolver: sound through an impulse response, a room's, a cabinet's, or anything's.
+//! The convolver: the sound convolved with an impulse response, a WAV file, a room's, a cabinet's,
+//! or anything's, at no latency. A response of one channel is heard on both sides; of two, each
+//! side its own. A cabinet wants a mix of 1; a reverb about 0.3. It is global when made, as the
+//! reverb is: per voice, each voice carries the whole response's state.
+//!
+//! The response is chosen, found, and saved as a sampler's sample is, so `calmsynth sample`, the
+//! controller's file dialog, a missing or changed file, and embedding all work for it unchanged.
+//! It is made ready once for each engine rate, in a cache the module's clones share: its first two
+//! channels taken, each brought to the rate, cut at 30 seconds, and with normalize on scaled so
+//! that the mean of its channels' energies (sums of squares) is 1, white noise coming out about as
+//! loud as it went in. The partitions' spectra are shared by every voice. How it is convolved, in
+//! three parts of growing blocks with nothing late, is calmsynth_dsp::convolve.
+//!
+//! Cost, a saw through a stereo response, less the saw alone: a 1-second response 8.2 ms a second,
+//! 170 ns a sample; 2 seconds 10.0 ms, 208 ns; 10 seconds 36.4 ms, 758 ns. At 30 seconds a voice's
+//! state is about 47 MB.
+//!
+//! Tested in dsp/src/convolve.rs, against the direct sum at every length from 1 to 9000 taps, and
+//! in testing/tests/convolver.rs: an impulse through it is its response on each side, nothing
+//! late; normalized, its energy is 1 to 2 percent from 44.1 kHz, its gain and mix as said; with no
+//! response it is silent; the same to the bit in any blocks; an embedded response saved and loaded
+//! whole. testing/tests/allocation.rs holds two convolvers to their declared memory.
+//!
+//! Open: a fourth part of larger blocks would make responses past ten seconds cheaper. True-stereo
+//! responses of four channels, each input side heard through both outputs. A voice's state is not
+//! cleared when a note begins, so per voice the last note's tail carries into the next; clearing at
+//! once would be a spike of the whole state's size on the audio thread.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,14 +38,8 @@ use crate::module::{
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A convolver (Rory, 4 October 2026): the sound convolved with an impulse response, a WAV file
-/// loaded as a sampler's sample is, at no latency (calmsynth_dsp::convolve). A response of one
-/// channel is heard on both sides; of two, each side its own. It is brought to the engine's
-/// rate and, with normalize on, scaled so that the mean of its channels' energies is 1, white
-/// noise coming out about as loud as it went in; it is cut at 30 seconds. Its gain, in dB, is on
-/// what is convolved, and its mix mixes that with the sound; with no response, what is
-/// convolved is silence. Global to begin with, as the reverb is: each voice of its own carries
-/// the whole response's state.
+/// A convolver. Its gain, in dB, is on what is convolved, and its mix mixes that with the sound;
+/// with no response, what is convolved is silence.
 #[derive(Clone, Debug)]
 pub struct Convolver {
     pub reference: SampleReference,
@@ -222,6 +242,7 @@ impl Voice for ConvolverVoice {
                 Some(convolution) => convolution.next(dry),
                 None => [0.0; 2],
             };
+            // out = x (1 - mix) + wet * 10^(gain / 20) * mix
             let m = mix[at].clamp(0.0, 1.0);
             let g = libm::powf(10.0, gain[at] / 20.0) * m;
             left[at] = dry[0] * (1.0 - m) + wet[0] * g;

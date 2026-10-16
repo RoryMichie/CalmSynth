@@ -1,4 +1,21 @@
-//! The echo.
+//! The echo: the sound, and again after the time, each repeat a fixed number of dB quieter than
+//! the one before, through a low cut and a high cut in the loop, crossing from side to side as
+//! much as asked (0 each side its own, 1 ping pong), and mixed with the sound.
+//!
+//! Its feedback is in dB a repeat, not a decay time: a player counts an echo's repeats, so a flat
+//! loss a repeat is the number they reason with. What resonates (the reverbs, the comb, the
+//! string) takes T60 instead. It is global when made, so a patch does not quietly keep an echo
+//! for every voice, and it has no latency.
+//!
+//! The cross, the cuts, and the saturation are in the feedback path only, so the first echo is
+//! the sound itself, and each later one has passed them once more.
+//!
+//! Tested in testing/tests/effects.rs: `each_echo_is_the_feedback_quieter_than_the_one_before`
+//! (6 dB a repeat within 0.01), `crossed_the_echoes_go_from_side_to_side`, and
+//! `without_saturation_the_feedback_goes_no_higher_than_nothing`.
+//!
+//! Open: the controller could say the feedback's consequence in other numbers ("-6 dB a repeat:
+//! 60 dB down after 10 repeats, 3.75 seconds at 375 ms"); it does not.
 
 use std::sync::Arc;
 
@@ -12,12 +29,9 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue};
 use super::lines::{from_decibels, kept, lines_memory, one_pole, samples, seconds_setting};
 
-/// Echoes: the sound, and again after the time, each repeat so many dB quieter than the one
-/// before (Rory: a flat dB a repeat, where a user thinks in repeats), through a low cut and a
-/// high cut in the loop, crossing from side to side by the cross (0 each side its own, 1 a ping
-/// pong), mixed with the sound as it was by the mix (0 dry, 1 only the echoes). Without
-/// saturation the feedback is held at 0 dB, every repeat as loud as the last at most; with it,
-/// a tanh in the loop lets it go to +6 dB and holds the loud repeats down.
+/// An echo. The mix is 0 dry, 1 only the echoes. Without saturation the feedback is held at 0 dB,
+/// every repeat as loud as the last at most; with it, a tanh in the loop lets it go to +6 dB and
+/// holds the loud repeats down. At or below -120 dB there is no feedback.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Echo {
     pub time: f32,
@@ -65,8 +79,8 @@ struct EchoVoice {
     period: f32,
     saturate: bool,
     /// The feedback, the high cut, and the low cut last heard, to the bit, and the factor each
-    /// makes, worked out again only when it moves: a dB and two tangents a sample were most of
-    /// a still echo's cost, and Freeverb built of echoes holds two dozen.
+    /// makes, worked out again only when it moves: a power and two tangents a sample are most of
+    /// a still echo's cost, and a Freeverb built of echoes, as the RMPx flow's, holds two dozen.
     factors: [(u32, f32); 3],
 }
 
@@ -199,7 +213,8 @@ impl Voice for EchoVoice {
             let high = self.factor(1, high_cut[at], |hertz| one_pole(hertz, period));
             let low = self.factor(2, low_cut[at], |hertz| one_pole(hertz, period));
             for channel in 0..2 {
-                // The high cut, a one-pole low pass; then the low cut, its complement.
+                // The high cut, a trapezoidal one-pole low pass; then the low cut, the
+                // complement of another.
                 let v = (crossed[channel] - self.highs[channel]) * high;
                 let cut = v + self.highs[channel];
                 self.highs[channel] = cut + v;

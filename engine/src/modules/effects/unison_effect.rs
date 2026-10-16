@@ -1,4 +1,21 @@
-//! The unison effect.
+//! The unison effect: copies of the sound laid over it, each held a steady way sharp and then flat
+//! in turn, and a stereo spread after them: Serum's Hyper and Dimension, as its code builds them
+//! (reference/serum-hyper.md), the arithmetic in calmsynth_dsp::hyper. A copy's pitch does not
+//! wobble as a chorus's does; it is steady while sharp or flat and turns over at once, so the
+//! copies beat against the sound as detuned unison voices do. Its voicing follows its inputs.
+//!
+//! The Serum import makes Serum's Hyper and Dimension with it. A new one is Serum's as it starts.
+//! Its short name is "unison". The copies are not divided among themselves: each plays at the wet
+//! gain, so seven are louder than one, as in Serum.
+//!
+//! Tested in dsp/src/hyper.rs: one copy's sharpness, D times its rate within 0.2 percent; no
+//! copies leave the dry sound exactly; the Dimension adds to the left what it takes from the
+//! right; finite at every input's most. testing/tests/kinds.rs and allocation.rs hold it to the
+//! same bits in any blocks and to allocating nothing.
+//!
+//! Open: Serum smooths the Dimension's delay times as they change; here they move at once.
+//! Serum's line is read at the sample rate it runs at; at other rates the copies' rates are
+//! taken in hertz.
 
 use std::sync::Arc;
 
@@ -80,6 +97,8 @@ impl ModuleSpec for UnisonEffect {
         Ok(Arc::new(changed))
     }
 
+    /// Serum's knobs, each from 0 to 1, in these units: the rate is the rate knob squared, the
+    /// depth 0.4 + 40 times the detune knob, and the dimension 15 + 100 times the size knob.
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),

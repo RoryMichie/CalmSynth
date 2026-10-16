@@ -499,7 +499,7 @@ mod tests {
     /// A table of `frames` frames of a saw through Serum's Hyper resampled, a period to a
     /// frame: the saw at 4/9 and seven copies of it, each delayed by `depth` periods times
     /// |p - 1/2| as its phase p turns at its own multiple of `rate` cycles per 256 frames, from
-    /// the phases Serum's begin at (docs/modules/effects/unison-effect.md, section 3).
+    /// the phases Serum's begin at (calmsynth_dsp::hyper::PHASES).
     fn chorus(frames: usize, depth: f64, rate: f64) -> Vec<Vec<(f64, f64)>> {
         const RATES: [f64; 7] = [0.980476, 1.062165, 0.889977, 1.296840, 0.707107, 1.542211, 0.594604];
         const PHASES: [f64; 7] = [0.995, 0.942, 0.827, 0.436, 0.391, 0.604, 0.902];

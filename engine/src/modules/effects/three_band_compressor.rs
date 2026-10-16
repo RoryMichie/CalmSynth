@@ -1,4 +1,29 @@
-//! Serum's multiband compressor, over dsp/src/three_band.rs.
+//! The three-band compressor, short name "3band": Serum's compressor in its multiband mode, as its
+//! code builds it (reference/serum-compressor.md, sections 2 to 4). The sound is split at 128.3 Hz
+//! and 2.5 kHz, each band turned down above its threshold and brought up 4:1 below a second
+//! threshold a fixed distance under it, both sides heard together, and the bands summed with the
+//! low and high 4.6 dB up. The Serum import makes Serum's multiband compressor with it. The
+//! multiband compressor (super::multiband_compressor) is CalmSynth's own, OTT's way; this one is
+//! Serum's. It is global.
+//!
+//! The arithmetic is calmsynth_dsp::three_band. Each band is brought up below its threshold less
+//! 7, 11.6, and 5.3 dB, and never turned down by more than 40 dB; the low band's attack is 2.13392
+//! times as long and the high's 0.6026785, the high band's release 0.468 times; the gain glides to
+//! a change by a hundredth a sample; the bands are held to -2 and 2 before the mix. Each band's
+//! level is kept linear rather than in dB as Serum keeps it, the same to rounding; the crossover is
+//! single precision and the bands double, as Serum's. The DC blocker, level, and smoothed mix after
+//! Serum's are not part of the module: the import makes the level a gain after it and sets the dry
+//! and wet directly.
+//!
+//! Tested in dsp/src/three_band.rs: silence stays silent; a loud mid sine is brought down and a
+//! quiet one up; far below every threshold a low and a high sine come out 4.6 dB over a mid one,
+//! which is lifted 36 dB; finite and held to 2 at every extreme. Measured against Serum through
+//! the import, 60 presets with Serum's multiband on come within a median of 5.1 dB heard, 25 closer
+//! and 5 further than with the multiband compressor fitted on a pluck in its place (5.6); BS Donk -
+//! Glossy 7.6 at C2 and 7.4 at C3, against 11.1 and 14.2.
+//!
+//! Open: whether Serum's crossover and times follow the host's rate is checked only at 44.1 kHz;
+//! this module follows the rate.
 
 use calmsynth_dsp::three_band::{ThreeBand, ThreeBandSettings};
 
@@ -8,9 +33,8 @@ use crate::module::{
 };
 use crate::modules::dynamics::seconds_input;
 
-/// Serum's multiband compressor as its code builds it: three bands at 128.3 Hz and 2.5 kHz, each
-/// squashed above its threshold and lifted 4:1 from a fixed distance below it, summed with the
-/// low and high 4.6 dB up.
+/// Serum's multiband compressor. A new one has every threshold at -30 dB, a ratio of 4, 10 ms
+/// attack and 100 ms release, all wet.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThreeBandCompressor {
     pub thresholds: [f32; 3],

@@ -1,4 +1,21 @@
-//! The chorus.
+//! The chorus: copies of the sound, each delayed by a time swinging slowly about the delay, mixed
+//! with the sound. With many copies and a rate spread it is a micro-delay chorus in the manner of
+//! Serum's Hyper: the lowest harmonics stay steady and the higher ones come and go in irregular
+//! patches, finer the higher, which is what copies offset in time do (each harmonic f shifted by a
+//! phase of 2 pi f times the delay), and not what detuned oscillators do. Its voicing follows its
+//! inputs, and it has no latency. Its swing, which the flanger shares, is effects/swing.rs.
+//!
+//! Resampled at F1 through the spread chorus (7 copies, 1.8 Hz, depth 1 ms, delay 1.1 ms, mix
+//! 0.5, spread 1) and the multiband compressor, three passes come near the patches of Hyper in
+//! Au5's Hypergrowl 2.0 tables, but band across many harmonics at once and move the lowest
+//! harmonics, which Hyper's do not.
+//!
+//! Tested in testing/tests/effects.rs: `a_chorus_or_flanger_mixed_to_nothing_is_the_sound`, to the
+//! bit; `a_chorus_with_no_depth_is_its_delay_late`; `a_chorus_has_up_to_sixteen_copies`; and
+//! `a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before`.
+//!
+//! Open: Hyper's rate and detune in units, whether its copies' swings are sines, and whether a
+//! smoothed random swing would come nearer, are not known.
 
 use std::sync::Arc;
 
@@ -14,10 +31,10 @@ use super::swing::{SwingVoice, swing_inputs};
 /// sound: a chorus. Each copy's swing is a sine a share of a cycle apart from the next, and the
 /// right channel's a quarter of a cycle behind the left's, which is what widens it. The rate is in
 /// hertz, the delay and depth in milliseconds: each copy is delayed from delay - depth to delay +
-/// depth. The copies, 1 to 16, are a setting. The rate spread, from 0 to 1, gives each copy a
-/// rate of its own, `rate * (1 + spread * g)`, g from -1 to 1 by the golden ratio's steps, so
-/// that the copies drift through one another irregularly, as Serum's Hyper's do, where at 0 they
-/// swing in step and the pattern repeats at the rate.
+/// depth, held from 0 to 50 ms. The copies, 1 to 16, are a setting. The rate spread, from 0 to
+/// 1, gives each copy a rate of its own, `rate * (1 + spread * g)`, g from -1 to 1 by the golden
+/// ratio's steps, so that the copies drift through one another irregularly, as Serum's Hyper's
+/// do, where at 0 they swing in step and the pattern repeats at the rate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chorus {
     pub rate: f32,
@@ -37,8 +54,8 @@ impl Chorus {
     pub const RATE_SPREAD: usize = 5;
     /// The longest delay a chorus keeps: its delay and depth are held within it.
     const LONGEST_MS: f32 = 50.0;
-    /// The most copies: 4 until 5 October 2026, raised for Serum's Hyper, which has 7, and more
-    /// besides, as each copy is only another read of the same lines.
+    /// The most copies: Serum's Hyper has 7, and more cost little, as each copy is only another
+    /// read of the same lines.
     pub const MOST_COPIES: usize = 16;
 }
 

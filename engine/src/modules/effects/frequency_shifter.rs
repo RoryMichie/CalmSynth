@@ -1,4 +1,16 @@
-//! The frequency shifter.
+//! The frequency shifter, short name "shifter": every frequency in the sound moved up by the
+//! shift, in hertz, or down where it is below nothing. Unlike a pitch shift, the harmonics all move
+//! by the same hertz and cease to be harmonic: small shifts beat and swirl, large ones clang. Each
+//! channel has its own shift, so the two may be shifted apart for a slow swirl across the field. It
+//! follows what feeds it, and is not late.
+//!
+//! The shift is single-sideband modulation over Olli Niemitalo's Hilbert transformer, in double
+//! precision: calmsynth_dsp::hilbert, which says how. The same quadrature pair reads each band's
+//! amplitude in the multiband compressor and turns the imager's side a quarter cycle from its mid.
+//!
+//! Tested in dsp/src/hilbert.rs: the two chains a quarter cycle apart within a degree from 30 Hz to
+//! 20 kHz at 48 kHz; a 1 kHz sine moved up 100 Hz and down 250 within 0.1 dB, its mirror 40 dB down
+//! or more.
 
 use calmsynth_dsp::hilbert::Shifter;
 

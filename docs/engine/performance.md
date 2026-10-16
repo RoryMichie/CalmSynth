@@ -91,7 +91,7 @@ CalmSynth-Factory's flows/RMPx CL.calmflow rebuilds a SynthEdit synthesizer of 2
 
 * **Functions working out every sample what stood still.** Pitches in volts become hertz, and SynthEdit's filter controls become cutoffs and Qs, through chains of functions whose inputs are controls and keys. A program ran every sample whatever its x; now a steady x settles (docs/modules/logic/function.md, section 3.2). With the next, 491 to 259, and the pad 185 to 123.
 * **Two to a power by libm's general power,** 28 ns where exp2f takes 2.3 (same section). It was a fifth of the flow's time on its own.
-* **The echo's dB and two tangents every sample** (docs/modules/effects/echo.md, section 3): kept until they move, 259 to 254.
+* **The echo's dB and two tangents every sample** (engine/src/modules/effects/echo.rs, `EchoVoice::factor`): kept until they move, 259 to 254.
 * **Switches the gates did not know.** The flow writes "every option but this one" as an option read from 1 to 0, and switches a path on by adding an option to an amplitude resting at 0; neither was a gate, so every path ran. Both are now (docs/engine/planning.md, section 9.1): the mono paths stand still, 254 to 231, and with the arpeggiators off the arpeggiated path's oscillators too, 257 to 208.
 
 * **The wavetable oscillator's plain case,** nine single copies a voice, asked every feature every sample: about 30 ns a sample each with nothing modulating them, where a copy of a unison costs 3.3. It has a loop of its own (docs/modules/oscillators/wavetable.md, section 5), about 14 ns: the flow 231 to 205, the pad 114 to 103.
@@ -110,7 +110,7 @@ Where the whole flow's time goes, 16 notes held, each kind's share with the taki
 
 * **The envelope worked out every sample while it held its sustain.** It now fills the span once it holds (docs/modules/modulators/envelope.md, section 3.7): the pad 67 to 64, the whole flow 67 to 63.
 
-* **The pitch shifter worked out 2 to the power of its shift every sample,** and wrapped its places by a remainder. Once a span where the shift stands still, and wrapped by a whole turn, the same bits (docs/modules/effects/pitch-shifter.md, section 3): the whole flow 63 to 58.
+* **The pitch shifter worked out 2 to the power of its shift every sample,** and wrapped its places by a remainder. Once a span where the shift stands still, and wrapped by a whole turn, the same bits (engine/src/modules/effects/pitch_shifter.rs): the whole flow 63 to 58.
 
 What was left, on the pad at 91 before these: the engine's taking of inputs, filling every live port with its rest and adding each connection, about a quarter; and the rest spread over modulations, functions, strings, and filters. The flow builds each layer three times, poly, arpeggiated, and mono, and with the arpeggiators on, the poly and arpeggiated paths both run in every voice.
 

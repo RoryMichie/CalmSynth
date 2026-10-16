@@ -1,5 +1,59 @@
-//! The spectral compressor: a compressor on every bin of the sound's spectrum, upward and
-//! downward; Robbert van der Helm's Spectral Compressor, from NIH-plug, as CREDITS.md says.
+//! The spectral compressor, short name "spectral": a compressor on each of the thousands of bins
+//! of a short-time Fourier transform, downward above a threshold and upward below one, as OTT is
+//! on three bands. Each bin's thresholds lie on a curve over frequency, its level at a centre, a
+//! slope in dB an octave, and a curve in dB an octave squared; each way's threshold is in dB from
+//! the curve. With the curve sloping as pink noise does, heavy compression brings anything toward
+//! pink noise. With a sidechain, either the sidechain's spectrum lifts the thresholds (sidechain
+//! match), bringing the sound toward that spectrum, or the sidechain's levels are followed instead
+//! of the sound's (sidechain compress), ducking it bin by bin, each side hearing the link's share
+//! of the other's sidechain. It is global when made: per voice, each voice pays for a whole
+//! compressor. It is late by the window and a hop less a sample, 2175 samples at the defaults.
+//!
+//! Ported from Robbert van der Helm's Spectral Compressor in NIH-plug (plugins/spectral_compressor,
+//! GPL-3.0-or-later; CREDITS.md): its compressor bank, threshold curve, ratio rolloff, sidechain
+//! modes and channel link, and the settling of its levels; calmsynth_dsp::spectral_compressor has
+//! how, and the short-time transform is CalmSynth's own. Where it differs from NIH-plug:
+//!
+//! * A bin's level reads white noise as its RMS whatever the window and overlap; NIH-plug's
+//!   threshold means different things at different overlaps. Its global threshold of -12 dB is 0
+//!   here, which sounds the same at the default overlap.
+//! * The slope is per octave, as it is named. NIH-plug's curve is in the natural logarithm of the
+//!   frequency, so its "dB/oct" is per 1.44 octaves, and its unseen pink-noise offset of -3 is a
+//!   slope of -2.1 dB an octave. Here the slope's rest is pink noise's -3 dB an octave itself,
+//!   shown, and the curve is per octave squared.
+//! * Late by the window and a hop less a sample, where NIH-plug's is late by the window, as the
+//!   work is spread over the hop.
+//! * `upward from`, NIH-plug's fixed 20 Hz, is an input; its -100 dB floor is fixed.
+//! * The mix goes below 0, taking the compressed away from the sound.
+//! * Not ported: its automatic makeup gain, which it has switched off itself, and its analyser.
+//!
+//! A spectral gate, a bin below its threshold cut to nothing, is a setting of this module and
+//! needs no module of its own: upward ratio 1 (nothing raised), downward ratio 500, both knees 0,
+//! attack and release 0, slope 0 so the threshold is flat over frequency, mix -1, and the
+//! threshold and window set by ear. The downward ratio alone limits each bin to the threshold,
+//! the opposite of a gate: two sines 30 dB apart, at a threshold of -20, come out 1.3 dB apart.
+//! The mix of -1 takes the limited sound from the sound itself, so a bin under the threshold,
+//! which the limiting leaves as it was, cancels to nothing, and a bin far over it keeps nearly all
+//! of itself, losing only the threshold's worth: at a threshold of -10 the quiet sine falls to
+//! -103 dB and the loud one is unchanged. A bin just over the threshold is turned down by what the
+//! limiting kept, a knee of its own. The window changes the sound more than anything else: at 2048
+//! and above the gate is clean, and under 512 it is gritty. This is the lo-fi sparkle of modern
+//! keys when the threshold is just under the sound's quiet partials, and a lossy encoder's smear
+//! when it is higher. CalmSynth-Factory's tutorials/key/Watery FM Keys.md builds it.
+//!
+//! Cost after the voice sum of 16 held saws, less the saws alone: window 2048 at overlap 16, 3.9
+//! percent of a block, its 99th percentile block 10.3; with a sidechain 4.8; 32768 at 4, 1.3;
+//! 32768 at 32, 9.4, 99th percentile 24.0; 64 at 4, 1.0.
+//!
+//! Tested in dsp/src/spectral_compressor.rs (a transform in passes is the transform whole; with
+//! nothing compressed the sound comes out as it went in, late; white noise reads its RMS in every
+//! bin) and testing/tests/spectral.rs: compressing nothing it is the sound, as late as it says; a
+//! full-scale 1 kHz sine at a ratio of 10 down 20.4 dB, one at -60 dB at an upward ratio of 4 up
+//! 27.9 dB; white noise matched to a 1 kHz sine, 92 percent of it then at 1 kHz; the same in any
+//! blocks in every mode; the slope's rest following the mode; a mix of -1.
+//!
+//! Open: the transform is CalmSynth's own radix-2 complex one, so as to give the same bits on
+//! every machine; a split-radix or real-to-complex one would be cheaper.
 
 use std::sync::Arc;
 
@@ -32,15 +86,8 @@ pub struct SpectralWay {
     pub knee: f32,
 }
 
-/// A spectral compressor (Rory, 4 October 2026, ported from NIH-plug's Spectral Compressor): a
-/// compressor on each of the thousands of bins of a short-time Fourier transform, downward above
-/// a threshold and upward below one, as OTT is on three bands; each bin's thresholds are a curve
-/// over frequency, its level, in dB, at a centre, a slope in dB an octave, and a curve in dB an
-/// octave squared, and each way's threshold is in dB from the curve. With the curve sloping as
-/// pink noise does, heavy compression brings anything toward pink noise. With a sidechain, either
-/// the sidechain's spectrum lifts the thresholds, bringing the sound toward that spectrum, or the
-/// sidechain's levels are followed instead of the sound's, ducking it bin by bin.
-/// calmsynth_dsp::spectral_compressor has how; it is late by its window and a hop.
+/// A spectral compressor. Its window is 64 to 32768 samples, its overlap 4 to 32, both powers of
+/// two.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpectralCompressor {
     /// The window, as bits, and how many times the windows overlap.
@@ -85,9 +132,9 @@ impl SpectralCompressor {
 }
 
 impl Default for SpectralCompressor {
-    /// NIH-plug's defaults, its times as times to go 60 dB of the way and rounded, 150 and 300
-    /// ms being 1.04 and 2.07 seconds so; and its ratios of 1, which do nothing, made 2 either
-    /// way, so that a new one is heard.
+    /// NIH-plug's defaults, its times as times to go 60 dB of the way and rounded, its 150 and
+    /// 300 ms time constants being 1.04 and 2.07 seconds so; and its ratios of 1, which do
+    /// nothing, made 2 either way, so that a new one is heard.
     fn default() -> Self {
         Self {
             bits: 11,
@@ -311,7 +358,8 @@ impl Voice for SpectralVoice {
                 &params,
             );
             // From 0 to 1 a mix of the two; from 0 to -1 the compressed taken away from the
-            // sound, all of it at -1.
+            // sound, all of it at -1, which leaves only what compressing changed (in sidechain
+            // compress, the sound where the sidechain is loud). The dry is as late as the wet.
             let m = mix[at].clamp(-1.0, 1.0);
             let g = libm::powf(10.0, output_gain[at] / 20.0) * m;
             let kept = if m < 0.0 { 1.0 } else { 1.0 - m };

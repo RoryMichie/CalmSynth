@@ -1,4 +1,13 @@
-//! The effects: each a module of its own, in a file of its own.
+//! The effects: each a module of its own, in a file of its own. Delays and echoes (the delay, echo,
+//! supertap, pitch shifter), modulated lines (the chorus, flanger, phaser, and Serum's unison, quad
+//! chorus, sweep flanger, and spread phaser), reverbs (CalmSynth's own, Serum's hall and plate,
+//! Surge XT's classic, lush, and spring, and Nimbus), dynamics (the compressor, the multiband and
+//! three-band compressors, the spectral compressor), and the rest (the convolver, frequency
+//! shifter, vocoder, granulator, buffer glitch).
+//!
+//! Shared within: lines.rs, the measures every delay line keeps; swing.rs, the chorus's and
+//! flanger's voice; surge.rs, what Surge's reverbs share. Most effects that keep a line or a tail
+//! are global when made, so that a patch does not quietly keep one for every voice.
 
 mod buffer_glitch;
 mod chorus;

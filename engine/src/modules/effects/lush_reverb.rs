@@ -1,4 +1,31 @@
-//! The lush reverb.
+//! The lush reverb: Surge XT's Reverb 2. The sound is diffused by allpasses, then goes round a
+//! loop of four blocks, each allpasses, damping, and a slowly swinging delay. It is global when
+//! made, and not late.
+//!
+//! Ported from sst-effects' Reverb2.h and sst-basic-blocks' quadrature oscillator
+//! (GPL-3.0-or-later; CREDITS.md): calmsynth_dsp::reverb2 has how. Its controls are in natural
+//! units, resting where Surge's defaults sound: the size a multiplier of every length (Surge's
+//! room size of -100 to 100 percent is 2^-1 to 2^1), moving as it plays; the diffusion and
+//! buildup the input and loop allpasses' strengths, 0.7 times each their coefficient; the
+//! modulation the delays' swing in seconds. Where it differs from Surge:
+//!
+//! * Surge's decay counts only the loop's delays, so it rings about 1.67 times as long as it says;
+//!   here the decay is the true time to fall 60 dB, the loop's length counting its eight allpasses
+//!   beside its delays, an allpass's group delay being its length on average over frequency.
+//! * Surge never moves its low damping's smoothed value from the first it was given, an
+//!   oversight; here it follows its input.
+//! * Its allpasses read their lengths' samples ago exactly as the size moves, where Surge's
+//!   circular buffers jump.
+//! * Not ported: tempo sync of the pre-delay, and the two-block mix fade.
+//!
+//! It falls within 6 percent of its decay at 2 and 4 seconds, whatever the diffusion and buildup
+//! from a quarter up. On a saw note with every default, the tail falls 60 dB in 2.25 s at a decay
+//! of 2.8: its damping, high and low, shortens a broad tail.
+//!
+//! Tested in dsp/src/reverb2.rs (it falls 60 dB in its decay, within 15 percent at 2 and 4 s; its
+//! sides differ and a width of nothing is mono) and testing/tests/surge_reverbs.rs
+//! (`the_lush_reverb_is_the_same_whatever_the_blocks`, with the size, decay, modulation, and low
+//! damping moved as it plays; finite, heard, and falling).
 
 use calmsynth_dsp::reverb2;
 
@@ -8,7 +35,8 @@ use crate::module::{
 };
 use super::surge::{hertz, mixed, seconds};
 
-/// Surge XT's Reverb 2: a loop of four blocks of allpasses, damping, and a swinging delay.
+/// Surge XT's Reverb 2. The decay is seconds to fall 60 dB; the damping and low damping are the
+/// loop's one-pole low and high passes; the width multiplies the wet sound's side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reverb2 {
     pub pre_delay: f32,

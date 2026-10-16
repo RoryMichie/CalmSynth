@@ -1,6 +1,28 @@
-//! The supertap: a delay of many taps, each its own echo with its own time, feedback, filters,
-//! level, and pan, as REAPER's ReaDelay has them; or one tape read by many heads, each feeding
-//! back onto it, as a Space Echo is.
+//! The supertap: a delay of many taps, as REAPER's ReaDelay is, each tap an echo of its own with
+//! its own time, feedback, cross, cuts, level, and pan, heard at an output of its own and, summed,
+//! in the module's output beside the dry sound. Or, with the lines set to one tape, the taps are
+//! heads on a single tape, as a Space Echo's are: each head's feedback goes back onto the one
+//! tape, so every head hears every other's repeats.
+//!
+//! Where it differs from the echo: its filters shape every echo, the first too, where the echo's
+//! are in its loop alone; a tap may play backwards; and one tape makes rhythms that echoes side by
+//! side cannot. The name is chosen for typing ahead, as the multi- kinds are many; its short name
+//! is the same. It is global when made, as the echo is, since a voice of it keeps two lines a tap.
+//!
+//! A reversed tap cannot begin a piece until the whole piece has gone in, so without a latency it
+//! sounds a piece late. The latency setting, which the host makes up, puts each piece back over
+//! the window it came from (`TapState::hear`). It is a setting in seconds so the tempo never moves
+//! it, synced or not (docs/engine/tempo.md, section 1).
+//!
+//! Tested in testing/tests/supertap.rs: times, pans, and the feedback's dB a repeat; the filters
+//! on the first echo, a band's middle and edges and a narrow one ringing; a tap's own output the
+//! same bits as what it adds; heads on one tape hearing each other's repeats and never gaining; a
+//! reversed piece; the latency; the same in any blocks and as the reference, with a latency or
+//! without. testing/tests/allocation.rs holds it to its declared memory.
+//!
+//! Open: a reversed tap's pieces start when the module is built, not on a beat: the latency puts
+//! each piece over its own window, but the windows are not on the bar. Anchoring them needs the
+//! host's song position (docs/engine/tempo.md, section 4).
 
 use std::sync::Arc;
 
@@ -70,7 +92,9 @@ impl Default for Tap {
 }
 
 /// Many echoes of one sound. Each tap reads the sound so many seconds back, through a high cut
-/// and a low cut, so that every echo is filtered, the first too, and each repeat once more; each
+/// and a low cut, so that every echo is filtered, the first too, and each repeat once more (for a
+/// still cutoff the same as filtering what goes into the line, a linear filter commuting with a
+/// delay); each
 /// repeat is the feedback's dB under the last, crossed from side to side by the cross; each tap
 /// is heard at its level and balanced by its pan, at its own output and, summed, in the module's
 /// output beside the dry sound. A tap's output is exactly what it adds to the sum.
@@ -214,9 +238,17 @@ enum Shape {
 
 impl Shape {
     /// The filter for cuts at `low` and `high` hertz: as two cuts, or as the two-pole band pass
-    /// whose -3 dB edges they are. Those edges are at c (sqrt(1 + 1 / (4 Q^2)) -+ 1 / (2 Q)), so
-    /// its centre is sqrt(low high) and its Q the centre over high - low, held to 100; the edges
-    /// are taken in either order.
+    /// whose -3 dB edges they are. Those edges are at c (sqrt(1 + k^2 / 4) -+ k / 2), k = 1 / Q,
+    /// whose product is c^2 and difference c k: so its centre is sqrt(low high) and k the
+    /// difference over the centre, Q held to 100, and the cuts are its edges exactly before the
+    /// bilinear transform bends them a little towards the top. The edges are taken in either
+    /// order.
+    ///
+    /// Its peak is 1 at any Q, so it never gains, and one tape's guarantee holds. Brought close,
+    /// the cuts make a band that rings at its centre, its echoes taking its pitch, as Serum's
+    /// delay's do (reference/serum-delay.md, section 4); wide apart, it is the two cuts with no
+    /// loss between them, where the cuts lose about 3 dB each at a frequency between two that sit
+    /// close.
     #[inline(always)]
     fn new(band: bool, low: f32, high: f32, period: f32) -> Self {
         if !band {
@@ -243,9 +275,16 @@ impl TapState {
             // Two readings half a piece apart, each moving back through what was kept as the
             // line moves forward, so twice as fast: a piece of length L read from 0 to 2L back
             // plays the last L samples backwards. Each fades in and out as sin^2, and the two
-            // fades add up to 1. With a latency D the piece is held to D, and what is heard read
-            // D - L further back, so that once the host makes up D, each piece sounds over the
-            // window it came from.
+            // fades add up to 1, so every sample of the sound is heard twice, in two pieces whose
+            // fades add to 1; a sample s before a piece ends comes back L - s later. Its feedback
+            // is its reversed sound, so its repeats turn forwards and backwards in turn.
+            //
+            // With a latency D the piece is held to D, and what is heard read D - L further
+            // back. In a piece begun at s, at phase p, the heard reading is at s + p L and reads
+            // s + L - p L - D; made up by D, it sounds at s - D + p L, playing the window
+            // [s - D, s - D + L) backwards over itself, for any L up to D, so a synced time that
+            // moves with the tempo stays in place while it fits under the latency. At L = D the
+            // heard reading is the one that goes back.
             let length = time * rate;
             let length = if length.is_nan() { 2.0 } else { length.clamp(2.0, most) };
             let length = if late > 0.0 { length.min(late) } else { length };
@@ -267,6 +306,9 @@ impl TapState {
             (if late > 0.0 { reading(late - length) } else { back }, back)
         } else {
             // Read before the sample goes in, so the shortest echo is two samples, as the echo's.
+            // What is heard is read the latency further back; what goes back is not, so the
+            // repeats keep their spacing once made up. The heard reading passes a second set of
+            // filters, as it reads another signal.
             let delay = (time * rate - 1.0).min(most);
             let back = line.read(delay);
             (if late > 0.0 { line.read(delay + late) } else { back }, back)
@@ -537,7 +579,9 @@ impl SupertapVoice {
         if self.saturate { 6.0 } else { 0.0 }
     }
 
-    /// Each tap a line of its own: tap by tap, each a whole span.
+    /// Each tap a line of its own: tap by tap, each a whole span. Each tap is an echo, and their
+    /// impulse responses add: tap i's is its level times a geometric series of ratio g_i at
+    /// multiples of d_i.
     fn separate(&mut self, inputs: &VoiceInputs<'_>) {
         let span = inputs.span();
         let sound = inputs.stereo(Supertap::AUDIO);
@@ -587,7 +631,17 @@ impl SupertapVoice {
     }
 
     /// One tape, every tap a head on it: sample by sample, as every head hears what every other
-    /// fed back.
+    /// fed back. For still times and no filtering, what is on the tape and what head i hears are
+    ///
+    /// ```text
+    /// T(z)    = 1 / (1 - sum over i of g_i z^-d_i)
+    /// head_i  = a_i z^-d_i T(z)
+    /// ```
+    ///
+    /// so the heads' delays mix in the denominator: with heads at d1 and d2, the tape holds every
+    /// sum of them, d1 + d2 and 2 d1 + d2 and so on, a dense rhythm that is not periodic unless
+    /// the delays are commensurate. A head that is not summed still feeds the tape, shaping the
+    /// rhythm without being heard.
     fn one_tape(&mut self, inputs: &VoiceInputs<'_>) {
         let span = inputs.span();
         let sound = inputs.stereo(Supertap::AUDIO);
@@ -656,7 +710,8 @@ impl Voice for SupertapVoice {
         let span = inputs.span();
         let sound = inputs.stereo(Supertap::AUDIO);
         let dry = inputs.mono(Supertap::DRY);
-        // The module's own output: the dry sound at its level, and every summed tap.
+        // The module's own output: the dry sound at its level, and every summed tap, made from
+        // the taps' kept outputs so that a tap's output is the same bits as what it adds.
         let sum = outputs.stereo(0);
         for (c, sum) in sum.into_iter().enumerate() {
             for (at, s) in sum.iter_mut().enumerate() {

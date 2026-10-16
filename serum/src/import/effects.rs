@@ -328,7 +328,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             };
             if mode != 0 {
                 // Ping-pong and Tap->Delay hear the sides' mean, (L + R) / 2: one tape of it,
-                // read by heads (docs/modules/effects/supertap.md, section 3.3).
+                // read by heads (engine/src/modules/effects/supertap.rs, `SupertapVoice::one_tape`).
                 //
                 // Ping-pong: L = z^-TL (in + g R), R = z^-TR L, so the left is heard at TL + k P
                 // and the right at P + k P, P = TL + TR, g^k each: a head at TL, and one at P

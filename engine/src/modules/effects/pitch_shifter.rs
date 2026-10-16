@@ -1,4 +1,14 @@
-//! The pitch shifter.
+//! The pitch shifter: moves the sound's pitch by so many semitones, by two taps reading the sound
+//! from a delay line faster or slower than it goes in, each faded in and out so that together they
+//! keep the sound's level, mixed with the sound. A longer window smears less and echoes more. Its
+//! voicing follows its inputs, and it has no latency.
+//!
+//! The taps read by the line's Catmull-Rom cubic, which is not band-limited, so a large shift up
+//! aliases.
+//!
+//! Tested in testing/tests/effects.rs: `a_pitch_shifter_an_octave_up_is_mostly_the_octave`, a 440
+//! Hz sine an octave up having a hundred times the energy within 80 Hz of 880 Hz that it has about
+//! 440, over bands of 160 Hz as the crossfade spreads a steady tone into sidebands.
 
 use calmsynth_dsp::line::Line;
 
@@ -12,7 +22,8 @@ use super::lines::{lines_memory, samples};
 /// window so that each reads faster or slower than the sound goes in, which moves its pitch by the
 /// shift, in semitones; each faded in and out by sin^2 and cos^2 of its place in the window, so
 /// that the two add up to the sound's level wherever they are. A longer window, in milliseconds,
-/// smears less and echoes more. Mixed with the sound.
+/// smears less and echoes more. Mixed with the sound. The shift is held from -36 to 36
+/// semitones, the window from 5 to 195 ms.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PitchShifter {
     pub shift: f32,
@@ -91,7 +102,8 @@ impl Voice for PitchShifterVoice {
         let heard = outputs.stereo(0);
         let width_of = |window: f32| (window.clamp(5.0, PitchShifter::LONGEST_MS - 5.0) * 0.001 * self.rate) as f64;
         let ratio_of = |shift: f32| f64::from(libm::exp2f(shift.clamp(-36.0, 36.0) / 12.0));
-        // A window and a shift that stand still through the span are worked out once.
+        // A window and a shift that stand still through the span are worked out once: the same
+        // bits, and a power of two every sample is most of what a shifter costs.
         let steady_width = crate::module::steady(window).map(width_of);
         for (channel, heard) in heard.into_iter().enumerate() {
             let line = &mut self.lines[channel];
@@ -107,6 +119,8 @@ impl Voice for PitchShifterVoice {
                 // turn of it, as each step is far less than one: what rem_euclid gives.
                 *place = wrap_once(*place + (1.0 - ratio) / width);
                 let other = wrap_once(*place + 0.5);
+                // Each tap fades out as it wraps from one end of the window to the other, where
+                // the other is at its loudest: sin^2 + cos^2 = 1.
                 let tap = |p: f64| line.read((1.0 + p * width) as f32);
                 let fade = |p: f64| {
                     let s = (std::f64::consts::PI * p).sin();

@@ -1,4 +1,35 @@
-//! The granulator.
+//! The granulator: grains of the sound going through it, read from a buffer of its last seconds,
+//! the memory, and mixed with the sound. Each grain begins the position back in the buffer, and
+//! further by the position spread, its pitch moved in semitones; while the freeze is open nothing
+//! more is taken in, so the grains play what the buffer held. It shares its grain engine and grain
+//! inputs with the granular oscillator, which reads a sample instead (crate::modules::granular,
+//! over calmsynth_dsp::grains).
+//!
+//! It is global when made, as the reverb and echo are, so a patch does not quietly keep a buffer
+//! for every voice. It is not late. Its random draws are each voice's own seeded stream, so it is
+//! the same whatever the host's blocks.
+//!
+//! Grains read the buffer by the Catmull-Rom cubic at a delay in double precision
+//! (calmsynth_dsp::line::Line::read_far). The cubic is not band-limited, so a grain pitched up
+//! aliases, as the pitch shifter does. At most the grain limit sound at once; a grain begun when
+//! the cloud is full is not played, rather than stealing the oldest, which would cut a grain off
+//! mid-window, a click at every birth. The cloud is kept at the sound's level, grains from
+//! unrelated places adding in power.
+//!
+//! A frozen, even cloud is a pitch of its own: with the regularity at 1, every grain is the same
+//! stretch begun a fixed time after the last, so the sound repeats at the density whatever the
+//! key, and may carry a constant offset, which a DC blocker after it takes out.
+//!
+//! The granular oscillator's cloud costs about 26 ns a grain a sample, nearly all of it its sinc
+//! reading; the granulator's cubic is cheaper, and is not measured alone.
+//!
+//! Tested in testing/tests/granular.rs: at no mix it is the sound; it moves the pitch an octave;
+//! frozen it plays on within 3 dB of a sine's level two seconds after the sound has gone, and is
+//! silent unfrozen; the same in any blocks with freeze and pitch moved. dsp/src/grains.rs holds the
+//! window, the grain limit, and the births.
+//!
+//! Open: a grain output for logic to follow; feedback into the buffer; pitch-synchronous grains,
+//! which would need marks found in live sound.
 
 use std::sync::Arc;
 
@@ -15,20 +46,12 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue};
 use crate::modules::granular::*;
 
-/// A granulator (Rory, 4 October 2026): grains of the sound going through it, read from a buffer
-/// of the last seconds of it, the memory, a setting. Each grain begins the position back in the
-/// buffer, and further by the position spread; it is held, as it begins, to where it can be read
-/// whole: never so near now that it would read what has not come yet, nor so far back that the
-/// buffer has forgotten it. Its pitch is moved in semitones. While the freeze is open nothing more
-/// is taken into the buffer, so the grains play what it held. Mixed with the sound.
-///
-/// Global to begin with, as the reverb and echo are, so a patch does not quietly keep a buffer
-/// for every voice.
+/// A granulator. The mix is held from 0, the sound, to 1, the grains alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Granulator {
     /// Seconds of sound the buffer keeps, from 1 to [`Granulator::MOST_MEMORY`].
     pub memory: f64,
-    /// The most grains that sound at once.
+    /// The most grains that sound at once: 64, 128, or 256.
     pub most_grains: usize,
     pub position: f32,
     pub pitch: f32,
@@ -204,6 +227,7 @@ impl Voice for GranulatorVoice {
             self.freeze.hear(freeze[n]);
             let frozen = self.freeze.open;
             if !frozen {
+                // A sample that is not finite is taken in as nothing.
                 self.lines[0].push(if x.is_finite() { x } else { 0.0 });
                 self.lines[1].push(if y.is_finite() { y } else { 0.0 });
                 self.written += 1;
@@ -220,6 +244,7 @@ impl Voice for GranulatorVoice {
                 let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
                 let speed = pitch::exp2((number(pitch_in[n], 0.0) + d.semitones) / 12.0);
                 let seconds = number(length[n], 0.1).max(0.0);
+                // A grain is at most half the buffer long.
                 let samples = (seconds * self.sample_rate).min(kept / 2.0);
                 let span = speed * samples;
                 // How far back it may begin. It reads from `back` behind the newest as it begins,

@@ -1,4 +1,13 @@
-//! The flanger.
+//! The flanger: one copy of the sound, delayed by a short time swinging slowly about its delay,
+//! fed back into itself and mixed with the sound. The feedback's sign chooses which harmonics of
+//! the swept comb ring. For a flange that stands still at a pitch, the feedback comb's flange
+//! form. Its voicing follows its inputs, and it has no latency.
+//!
+//! It is the chorus's swing (effects/swing.rs) with one copy and no rate spread, its line keeping
+//! 25 ms, and what it reads fed back.
+//!
+//! Tested in testing/tests/effects.rs: `a_chorus_or_flanger_mixed_to_nothing_is_the_sound`, to the
+//! bit.
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
@@ -8,7 +17,8 @@ use super::swing::{SwingVoice, swing_inputs};
 
 /// A flanger: one copy delayed by a short time swinging about its delay, fed back into itself by
 /// the feedback, a factor from -0.95 to 0.95 whose sign chooses which harmonics ring, and mixed
-/// with the sound. Its right channel's swing is a quarter of a cycle behind the left's.
+/// with the sound. Its right channel's swing is a quarter of a cycle behind the left's. The delay
+/// swings from delay - depth to delay + depth, held from 0 to 25 ms.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flanger {
     pub rate: f32,

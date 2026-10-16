@@ -1,4 +1,8 @@
-//! What the reverbs ported from Surge XT share.
+//! What Surge XT's three reverbs share, the classic, lush, and spring reverbs: their mix and the
+//! shapes of their seconds and hertz inputs. Each is a port of an sst-effects reverb in dsp
+//! (calmsynth_dsp::reverb1, reverb2, and spring), with its controls in natural units where Surge's
+//! are not: seconds for its powers of two, hertz for its semitones from 440, multipliers for its
+//! decibels of width.
 
 use crate::module::{Combines, Input};
 
@@ -9,6 +13,7 @@ pub(super) fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
     dry * (1.0 - m) + wet * m
 }
 
+/// An input in seconds, adding, its depth reaching a second.
 pub(super) fn seconds(name: &'static str, rest: f32, nudge: f32) -> Input {
     Input::parameter(name, rest, Combines::Adds)
         .unit("seconds")
@@ -16,6 +21,7 @@ pub(super) fn seconds(name: &'static str, rest: f32, nudge: f32) -> Input {
         .nudged_by(nudge)
 }
 
+/// An input in hertz from `lowest` to `highest`, multiplying.
 pub(super) fn hertz(name: &'static str, rest: f32, lowest: f32, highest: f32) -> Input {
     Input::parameter(name, rest, Combines::Multiplies)
         .unit("Hz")

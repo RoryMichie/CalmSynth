@@ -1,4 +1,21 @@
-//! The vocoder.
+//! The vocoder: a channel vocoder. The modulator, a voice or a drum, heard as one channel, is
+//! split into bands spread evenly in octaves from low to high, the lowest and highest bands'
+//! centres, and how loud each band is is followed; the carrier, a saw or a chord, in two channels,
+//! is split into the same bands, and each is turned up and down by the modulator's. It follows
+//! what feeds it, and is not late.
+//!
+//! Each band is as wide as the spacing, so neighbours meet at their -3 dB points and the bands
+//! together are flat; many bands are therefore narrow and ring. A band's Q is about 1.44 over its
+//! width in octaves, and it rings for about Q / (pi f) seconds: at 1024 bands from 100 Hz to 8 kHz
+//! each is about 0.006 of an octave wide, a Q near 230, ringing for most of a second at the
+//! bottom. The filters are Simper's state-variable filter, calmsynth_dsp::svf, its band pass
+//! scaled by k to be unity at its centre.
+//!
+//! Tested in testing/tests/effects.rs (`a_vocoder_is_silent_where_its_modulator_is`): a saw carrier
+//! is silent to the bit with no modulator and heard under a square, at 16 bands and at 1024; at
+//! 1024 still finite and sounding.
+//!
+//! Open: a width of its own, so that many bands could stay broad.
 
 use std::sync::Arc;
 
@@ -11,14 +28,9 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A vocoder: the modulator, a voice or a drum, split into bands spread evenly in octaves from
-/// low to high, how loud each band is followed as a follower follows, with an attack and release
-/// in seconds to go 60 dB of the way; and the carrier, a saw or a chord, split into the same
-/// bands, each turned up and down by the modulator's. The bands, 4 to 1024 since 4 October 2026
-/// (Rory; the most a guard, as the splitter's is), are a setting; each is as wide as the spacing,
-/// so they meet at their -3 dB points, and so many bands are narrow and ring: a band's Q is about
-/// 1.44 over its width in octaves, and it rings for about Q / (pi f) seconds. Their
-/// filters are boxed with the voice. The modulator is heard as one channel, the carrier in two.
+/// A vocoder of so many bands, 4 to 1024, a setting; the most is a guard against a slip of the
+/// keyboard, as the band splitter's is. Each band's filters and level are boxed with the voice and
+/// declared in its memory. The attack and release are seconds to go 60 dB of the way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vocoder {
     pub bands: usize,
@@ -148,6 +160,7 @@ impl Voice for VocoderVoice {
                 .map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let bands = self.bands;
+        // What is left of the way each sample: 10^(-3 / (seconds * rate)), 60 dB in the seconds.
         let left_each = |seconds: f32| {
             if seconds.is_nan() || seconds <= 0.0 {
                 0.0
@@ -157,14 +170,16 @@ impl Voice for VocoderVoice {
         };
         for at in 0..carrier[0].len() {
             let (lo, hi) = (low[at].max(10.0), high[at].max(20.0));
+            // The bands' spacing, as a ratio: band b's centre is lo * step^b.
             let step = libm::powf(hi / lo, 1.0 / (bands - 1) as f32);
-            // A band as wide as the spacing: its edges half a step either side, in octaves.
+            // 1 / Q of a band as wide as the spacing: its -3 dB edges half a step either side.
             let k = step.sqrt() - 1.0 / step.sqrt();
             let (rise, fall) = (left_each(attack[at]), left_each(release[at]));
             let modulator = 0.5 * (ml[at] + mr[at]);
             let mut out = [0.0f32; 2];
             let mut hertz = lo;
             for band in self.each.iter_mut() {
+                // g = tan(pi f / rate), f held under half the rate.
                 let g = fast_tan(std::f32::consts::PI * (hertz * self.period).clamp(0.0, 0.499));
                 let (v1, _) = band.modulator.tick(modulator, g, k);
                 let size = (k * v1).abs();

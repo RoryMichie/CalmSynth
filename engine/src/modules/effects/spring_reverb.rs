@@ -1,4 +1,42 @@
-//! The spring reverb.
+//! The spring reverb: Surge XT's, Jatin Chowdhury's (ChowDSP). Each side is a loop of chirping
+//! allpasses and a delay, with early reflections, chaos that makes the delay wander, and a knock,
+//! the sound of the tank being struck as the knock gate opens. It is global when made, and not
+//! late. Its random draws come from the module's own seeded stream, so a patch plays the same
+//! every time.
+//!
+//! Ported from Surge's src/common/dsp/effects/chowdsp (SpringReverbProc, SchroederAllpass,
+//! ReflectionNetwork, the delay line with Lagrange and Thiran interpolation, and the shelf), with
+//! sst-basic-blocks' fasttanh (GPL-3.0-or-later; CREDITS.md): calmsynth_dsp::spring has how. Its
+//! controls are in natural units where they are quantities, resting where Surge's defaults sound;
+//! the size grows the delay, the allpasses, the reflections, and the knock, and the spin sets the
+//! allpasses' coefficient. Where it differs from Surge:
+//!
+//! * Surge's decay counts only the delay, so with sixty-four allpass delays a trip it rings about
+//!   2.7 times as long as it says, and its decay changes with the size; here the decay is the true
+//!   time to fall 60 dB, a trip round the whole loop, allpasses included. The reflections fall in
+//!   Surge's own decay figure, worked back from the true one, so they sound as Surge's.
+//! * Surge's damping is 0 to 1; here it is hertz, 4 kHz times 4.5 to the power of one less
+//!   Surge's.
+//! * Surge seeds its draws from the machine; here from the module's stream.
+//! * Surge's chaos draws a fresh target every block and restarts its ramp each time, so its delay
+//!   never reaches one and moves by a fraction of a percent. Here each target is reached, so the
+//!   chaos spans its full 7 percent: at a chaos of 1 and a size of 0.5 a segment moves the delay by
+//!   up to 4.8 ms in 50 ms, a bend of up to about 3 semitones at its steepest; chaos^3 keeps the
+//!   lower half of the control subtle.
+//! * Surge reads the knock gate once a block; here every sample, so a gate of any length knocks.
+//! * The loop's least delay of 1000 samples is taken as at 48 kHz.
+//! * The Pade tanh is held to plus or minus 5, past which Surge's turns back.
+//! * Its delays are read at 2 samples at least, as chowdsp's Lagrange reads a stale sample below
+//!   that.
+//!
+//! On a saw note with every default, the tail falls 60 dB in 1.46 s at a decay of 1.2.
+//!
+//! Tested in dsp/src/spring.rs (an impulse dies away in about its decay; a knock rings it, one
+//! shorter than a control step too; the same seed plays the same with chaos; the chaos reaches
+//! across its range) and testing/tests/surge_reverbs.rs (the same to the bit in any blocks at a
+//! chaos of a half, knocked, the spin and size moved; a knock alone rings the spring).
+//!
+//! Open: how the full chaos sounds against Surge's is not yet heard.
 
 use calmsynth_dsp::spring;
 
@@ -9,8 +47,9 @@ use crate::module::{
 };
 use super::surge::{hertz, mixed, seconds};
 
-/// Surge XT's spring reverb, ChowDSP's: a loop of chirping allpasses, early reflections, chaos,
-/// and a knock.
+/// Surge XT's spring reverb. The decay is seconds to fall 60 dB; the damping, held from 4 to
+/// 18 kHz, is the low pass on the output; the reflections, from 0 to 1, how much of the early
+/// reflections; the chaos, from 0 to 1, how far the delay wanders.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpringReverb {
     pub size: f32,

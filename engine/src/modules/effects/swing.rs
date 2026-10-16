@@ -1,4 +1,18 @@
-//! The voice the chorus and the flanger share.
+//! The voice the chorus and the flanger share: a line a channel, read by copies whose delays
+//! swing as sines about the delay, a share of a cycle apart, the right a quarter cycle behind the
+//! left. For each sample and channel c, with N copies:
+//!
+//! ```text
+//! push(x[c] + feedback * wet_before[c])                the flanger's feedback; the chorus's is 0
+//! for copy k in 0..N:
+//!     phase_k = phase + k / N + ahead[k] - c / 4
+//!     ms      = clamp(delay + depth sin(2 pi phase_k), 0, longest)
+//!     sum    += read(ms * rate / 1000)                  the line's Catmull-Rom cubic
+//! wet[c] = sum / N
+//! phase += rate / sample rate,  wrapped
+//! ```
+//!
+//! The sines are libm's, the same on every machine.
 
 use calmsynth_dsp::line::Line;
 
@@ -83,8 +97,9 @@ impl SwingVoice {
         }
         self.phase += f64::from(rate) * self.period;
         self.phase -= self.phase.floor();
-        // Each copy's own rate, as a phase ahead of the shared one; nothing moves at no spread,
-        // so that a chorus without it plays as it did before it had one.
+        // Each copy's own rate, as a phase ahead of the shared one, so copy k swings at
+        // rate (1 + spread * spread_of(k)); nothing moves at no spread, so that a chorus with a
+        // spread of 0 plays bit for bit as one without the input.
         let spread = spread.clamp(0.0, 1.0);
         if spread > 0.0 {
             let step = f64::from(rate) * f64::from(spread) * self.period;

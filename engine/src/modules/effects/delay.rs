@@ -1,4 +1,16 @@
-//! The delay.
+//! The delay: the sound heard again, so many seconds later, and nothing more: no feedback, no
+//! mix. For echoes with feedback and a mix, the echo; for loops of one's own, a delay inside a
+//! cycle of the patch, its feedback and filters built from other modules. Its voicing follows its
+//! inputs, and it has no latency.
+//!
+//! Each channel is a calmsynth_dsp::line::Line, read between samples by the Catmull-Rom cubic,
+//! which passes through every sample, so a whole delay reads the sample exactly and moving the
+//! time bends the pitch as tape does. How long it keeps is a setting rather than an input because
+//! it sizes the lines, which are allocated when the module is built.
+//!
+//! Tested in testing/tests/effects.rs: `the_impulse_is_one_sample` and
+//! `a_delay_is_its_time_late`, half a second late to the sample; the line itself in
+//! dsp/src/line.rs.
 
 use std::sync::Arc;
 
@@ -12,10 +24,8 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange};
 use super::lines::{kept, lines_memory, samples, seconds_setting};
 
-/// Sound heard again, so many seconds later, and nothing more: no feedback, no mix. The time is
-/// an input, in seconds, two channels, read between samples by a cubic, so that moving it bends
-/// the pitch as tape does; it is held from one sample to the longest the delay keeps, a setting.
-/// For echoes, the echo; for loops of one's own, this in a cycle.
+/// A delay. Its time, in seconds, may differ between the channels, and is held from one sample to
+/// the longest; a NaN time reads as one sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Delay {
     pub time: f32,

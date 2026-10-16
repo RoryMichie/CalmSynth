@@ -1,5 +1,42 @@
-//! The multiband compressor: the band splitter's bands, each through the compressor's curves,
-//! upward and down, and added up again; OTT's way of working, with as many bands as the splitter.
+//! The multiband compressor, short name "multiband": OTT's way of working, with as many bands as
+//! the band splitter. The sound, raised by the input gain, is split as the splitter splits it
+//! (crate::modules::filters::splitter, with its sums and latency), and each band is compressed
+//! down above its threshold and up below its upward threshold by the compressor's curves
+//! (super::compressor), raised by its own gain, and the bands added up again. Its rests, three
+//! bands, are fitted to OTT at its defaults. Heavy multiband compression of this kind is also the
+//! cure for a wavetable resampled over and over until it is tinny. It follows what feeds it; it is
+//! late only with the linear phase sum, by its latency, which the plan pads the rest of the patch
+//! by.
+//!
+//! Unlike the compressor, which smooths its gain, each band follows its level and reads its gain
+//! from the curves there, as OTT was measured to: a note out of silence is raised only while its
+//! level is rising, for a few milliseconds, and a level that falls is recovered from in a straight
+//! line in dB.
+//!
+//! Measured against two recordings of OTT at its defaults: a saw of the wavetable oscillator (16
+//! voices of unison at random phase, Serum's Basic Shapes at frame 0.1429, C4); and for each of
+//! 60 Hz, 1 kHz, and 8 kHz a sine climbing from -66 to 0 dB in steps of 6 a second each, then out
+//! of a second of silence -30, -6, and -30 dB. OTT holds every band near -18 dB out (-22 at 8 kHz)
+//! above about -36 dB in; below about -42 it raises 1 dB in 4, by 28 to 32 dB at -66 dB in. A note
+//! out of silence is raised by only about 3 dB for some 15 ms at 1 kHz, and a falling level is
+//! recovered from at about 100 dB a second. On the saw, every harmonic from the 2nd to the 16th is
+//! within 1.5 dB of OTT's, most within 1, the third octaves within 2 dB; the onset's peak 2 dB
+//! further above the body than OTT's; the whole 3.7 dB under OTT, which may be the level the saw
+//! went in at, not known. Following power instead of amplitude comes no closer in level, and the
+//! onsets further, 2.19 dB.
+//!
+//! Cost, one voice, Linkwitz-Riley, without the Hilbert transformers: 3 bands 6.0 ms a second,
+//! 41.9 ns a band a sample (9.0 ms with log10 and powf for the dB); 32 bands 52.0 ms, the
+//! splitter's allpasses growing as the square of the bands.
+//!
+//! Tested in testing/tests/effects.rs: exact bands of no depth add up to the sound, to 1e-5; a
+//! 200 Hz sine held to the curves, amounts, and gains within a tenth of a dB; a note out of silence
+//! followed as OTT does; bands coming and going at the end of its ports.
+//!
+//! Open: OTT's insides are not known; its curves and times here are a fit, and the crossovers are
+//! taken as Linkwitz-Riley at 88 and 2500 Hz, which may not be OTT's; a sweep through OTT would
+//! say. No sidechain, and no outputs of each band or its gain change. Its cost with the Hilbert
+//! transformers is not measured.
 
 use std::sync::Arc;
 
@@ -33,27 +70,12 @@ pub struct MultibandBand {
     pub gain: f32,
 }
 
-/// A multiband compressor (Rory, 4 October 2026, as OTT, with as many bands as the splitter): the
-/// sound, raised by the input gain, is split as the band splitter splits it, and each band is
-/// compressed down above its threshold by its ratio and up below its upward threshold by its
-/// upward ratio, by the compressor's curves across the shared knee, raised by no more than the
-/// upward limit, both sides alike; then raised by its own gain. The downward and upward, from 0
-/// to 1, are how much of each curve is used, as OTT's knobs; the time scales every band's attack
-/// and release. The depth mixes each compressed band with the band as it was, so that at 0 the
-/// bands add up to what the split adds up to, and at 1 to the compressed bands alone; then the
-/// output gain.
+/// A multiband compressor. The downward and upward, from 0 to 1, are how much of each curve is
+/// used, as OTT's knobs; the time multiplies every band's attack and release, as OTT's time knob.
+/// The depth mixes each compressed band with the band as it was, so that at 0 the bands add up to
+/// what the split adds up to, and at 1 to the compressed bands alone; then the output gain.
 ///
-/// As OTT does, measured (docs/modules/effects/multiband-compressor.md, section 4), each band's level is followed and its gain read from
-/// the curves at that level: the larger of its two sides' amplitudes, each the size of the side
-/// with its quarter-cycle twin from a Hilbert transformer, so that a sine reads as its amplitude
-/// and not as its size from moment to moment, and never less than that size, so that an onset is
-/// read at once, rising in the attack and falling in the release, as
-/// the follower follows. The compressor smooths its gain instead; with a
-/// level followed, a note out of silence is raised only while its level is rising, for a few
-/// milliseconds, and a level that falls is recovered from in a straight line in dB, both as OTT.
-/// The rests of three bands are fitted to OTT at its defaults.
-///
-/// The ports go band by band, so that a band added or taken away is one at the end: after the
+/// The ports go band by band, so that a band added or taken away is ports at the end: after the
 /// shared inputs, band 1's seven, and every later band's from before its own seven, each under
 /// the category of its band.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,8 +119,15 @@ impl Multiband {
     }
 
     /// Three bands, split at 88 and 2500 Hz as OTT's are, Linkwitz-Riley, each set as a fit of
-    /// this module, its crossovers and all, to OTT at its defaults makes it (docs/modules/effects/multiband-compressor.md,
-    /// section 4).
+    /// this module, its crossovers and all, to OTT at its defaults makes it.
+    ///
+    /// The fit renders the sines of the module's header at 44.1 kHz and compares every band's
+    /// envelope with OTT's every 2 ms, the first 60 ms after each change counted three times, by
+    /// Nelder and Mead's method a band at a time in two rounds: from 3.3, 2.8, and 1.7 dB apart to
+    /// 0.56, 0.50, and 0.31. The crossovers matter: a 60 Hz sine is -15 dB in the middle band,
+    /// which raises it. A followed level fitted to the sines alone comes within 0.66 dB of OTT at
+    /// 1 kHz and 0.73 at 8 kHz, where a smoothed gain comes 1.14 and 0.95, unable to have both
+    /// OTT's edge out of silence and its overshoot on a jump.
     pub fn three() -> Self {
         let band = |from, threshold, ratio, upward_threshold, upward_ratio, attack, release, gain| {
             MultibandBand {
@@ -307,9 +336,9 @@ impl ModuleSpec for Multiband {
 }
 
 /// The level read is never more than 15 dB under the size as it is: at an onset the follower,
-/// rising from silence, would read the band as nothing and raise its first half millisecond by
-/// the whole limit, where OTT raises it hardly at all. 15 dB came closest to OTT's first 16 ms
-/// of every onset, of 6, 10, 13, 15, 17, and 20 tried (docs/modules/effects/multiband-compressor.md, section 3).
+/// rising from silence, leaves the first half millisecond 10 to 15 dB over OTT. Of 6, 10, 13, 15,
+/// 17, and 20 dB, 15 comes closest over the first 16 ms of every onset: 1.76 dB on average, where
+/// 6 gives 4.06 and 20 gives 2.31.
 const BEHIND_AT_MOST: f32 = 0.177_827_94;
 
 /// dB in a factor of two: 20 log10(2).
@@ -371,9 +400,12 @@ impl Voice for MultibandVoice {
                     self.split[(bands + band) * CHUNK + at],
                 );
                 // The band's level followed, and its gain read from the curves there.
-                // The amplitude, and never less than the size as it is: the transformer's
-                // quarter-cycle twin is a few milliseconds behind at an onset, and a level read
-                // as nothing while the band sounds would raise it by the whole limit.
+                // The amplitude, sqrt(i^2 + q^2), so that a sine reads as its amplitude and not
+                // its size from moment to moment (followed as its size it reads nearer its mean,
+                // and the module comes out 2 to 4 dB loud); and never less than the size as it
+                // is: the transformer's quarter-cycle twin is a few milliseconds behind at an
+                // onset, and a level read as nothing while the band sounds would raise it by the
+                // whole limit.
                 let amplitude = |hilbert: &mut Hilbert, x: f32| {
                     let (i, q) = hilbert.quadrature(x);
                     (libm::sqrt(i * i + q * q) as f32).max(x.abs())

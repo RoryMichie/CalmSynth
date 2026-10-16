@@ -1,4 +1,23 @@
-//! The spread phaser.
+//! The spread phaser: Serum's phaser as its code builds it (reference/serum-chorus.md, section 4),
+//! the arithmetic in calmsynth_dsp::spread_phaser: eight first-order allpass stages in four pairs,
+//! each pair at its own multiple of the frequency, their frequencies swept up and back by a
+//! triangle, with feedback from the last stage to the first, mixed with the sound. The right
+//! channel's sweep runs ahead of the left's by the stereo input. Its voicing follows its inputs.
+//! The Serum import makes Serum's phaser with it. A new one is Serum's as it starts, half wet. Its
+//! short name is "spread".
+//!
+//! Tested in dsp/src/spread_phaser.rs: with no feedback and only the wet, sines at 100 Hz, 1 kHz,
+//! and 8 kHz come out at their level; dry and wet alike cut a notch keeping under 1 percent of the
+//! power; finite at every input's most. testing/tests/kinds.rs and allocation.rs hold it to the
+//! same bits in any blocks and to allocating nothing. Measured against Serum on one saw voice:
+//! held still, the harmonics' levels through it match a model of Serum's code to 0.01 dB, and
+//! Serum's to within 1 dB; moving at 2.6 Hz, the model run over Serum's own dry sound gives
+//! Serum's phased sound 35 dB under it, once its sweep is started where Serum's was.
+//!
+//! Open: Serum's sweep runs free while its effects are awake, and stops while they sleep after a
+//! silence; here it starts at the bottom when the module is made. A comparison with serum-host
+//! finds Serum's sweep where the first note's length and release left it (frac(rate * 1.58 s) for
+//! PLUCK - Percussive held 1.5 s).
 
 use calmsynth_dsp::spread_phaser::{PhaserSettings, SpreadPhaser};
 
@@ -7,9 +26,8 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 
-/// Serum's phaser, as its code builds it (dsp/src/spread_phaser.rs): eight allpass stages in pairs
-/// at multiples of a frequency, swept up by a triangle, the right's ahead by the stereo offset, with
-/// feedback, mixed by a dry and a wet gain.
+/// Serum's phaser: eight allpass stages in pairs at multiples of a frequency, swept up by a
+/// triangle, the right's ahead by the stereo offset, with feedback, mixed by a dry and a wet gain.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpreadPhaserEffect {
     pub rate: f32,
@@ -48,6 +66,12 @@ impl ModuleSpec for SpreadPhaserEffect {
         "spread"
     }
 
+    /// Serum's knobs k, each from 0 to 1, in these units: the rate is 20 k^4 Hz; the frequency
+    /// 20 * 800^k Hz, held to 10 kHz (its display says 900^k), the pairs at 2.5, 1.5, 0.75, and
+    /// 0.625 times it, Serum's spread of a half, which no knob of Serum's changes; the depth
+    /// log2(1 + 8 pi' k^3) octaves, pi' Serum's 3.1419528, how far the stages sweep up at the
+    /// triangle's top, nearly, where they are well below half the rate; the feedback 0.99 k; and
+    /// the stereo, in cycles, Serum's knob as it is.
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),

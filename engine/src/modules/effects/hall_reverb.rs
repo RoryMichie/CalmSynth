@@ -1,4 +1,26 @@
-//! The hall reverb.
+//! The hall reverb: Serum's reverb in its Hall mode, as its code builds it
+//! (reference/serum-reverb.md, section 2), the arithmetic in calmsynth_dsp::hall: both sides
+//! summed into a pre-delay and an allpass, a high cut and a low cut, then five combs for each side
+//! with a low pass in each loop, each side's sum through six allpasses in a row, and the two sides
+//! crossed by the width. Its voicing is global. The Serum import makes Serum's reverb in its Hall
+//! mode with it. A new one is a large, slightly damped room at a quarter wet. Its short name is
+//! "hall".
+//!
+//! The lengths are Serum's at 44.1 kHz scaled by the rate, so the room is the same at any rate,
+//! where Serum's lengths are samples whatever the rate. The comb lengths come from the size each
+//! sample, floored, so moving the size steps the lines a sample at a time, as Serum's do.
+//!
+//! Tested in dsp/src/hall.rs: a click comes back after the shortest comb and not before; a tail at
+//! a size of 0.95 outlasts one at 0.6 by over 20 dB; at no width both sides are the same to the
+//! bit; a low cut at half the rate is silence and a high cut there passes a sound whole; finite at
+//! every extreme. testing/tests/kinds.rs and allocation.rs hold it to the same bits in any blocks
+//! and to allocating nothing. Measured against Serum: a model of the code as read, run over
+//! Serum's own dry sound, gives Serum's wet 31 to 75 dB under it; imported, PLUCK - Afterlife came
+//! 2.8 dB heard from Serum, and 80 presets with the Hall a median of 5.2.
+//!
+//! Open: whether Serum makes its lengths and its filters' scale at the host's rate is not known,
+//! as serum-host plays at 44.1 kHz; if it does not, its room shrinks at a higher rate, where this
+//! module keeps the room's sound in time and hertz.
 
 use calmsynth_dsp::hall::{Hall, HallSettings, LONGEST_PRE_DELAY};
 
@@ -59,6 +81,15 @@ impl ModuleSpec for HallReverb {
         "hall"
     }
 
+    /// The combs feed back 0.97 times the size and read 0.395 plus 0.582 times it of their
+    /// lines. The damping is how much of its last value each comb's low pass keeps. The cuts are
+    /// two one-poles each on what goes into the room: a low cut at half the rate hears nothing, a
+    /// high cut there everything. A width of 0 gives both sides the same, 1 each its own combs.
+    ///
+    /// Serum's knobs k, each from 0 to 1, in these units: the size is 1 - (1 - k)^6, the
+    /// pre-delay 0.25 k^2 seconds (its Decay knob), the damping 0.95 k^2 (its Spin Rate), the
+    /// width its Spin Depth as it is; the import turns Serum's cut knobs into the hertz whose pole
+    /// at 44.1 kHz is Serum's 1 + 1.6 x^2 - 3.6 x of x = k^2.
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),

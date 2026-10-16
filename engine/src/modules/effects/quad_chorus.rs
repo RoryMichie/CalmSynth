@@ -1,4 +1,15 @@
-//! The quad chorus.
+//! The quad chorus: a chorus of four taps, Serum's as its code builds it
+//! (reference/serum-chorus.md), the arithmetic in calmsynth_dsp::quad_chorus: each channel into two
+//! delay lines whose lengths sweep in straight lines, the four a quarter of a sweep apart, with
+//! feedback, low-passed, and mixed back in. Its voicing follows its inputs. The Serum import makes
+//! Serum's chorus with it. Its short name is "quad".
+//!
+//! The lines take the sound at a sixty-fourth through Serum's soft clip, which does nothing to
+//! hear there, and the 32 after the low pass gives each tap half the sound's level.
+//!
+//! Tested in dsp/src/quad_chorus.rs: a click into taps at 5 ms with no depth comes back once, 5 ms
+//! later, at its level; finite at every input's most. testing/tests/kinds.rs and allocation.rs
+//! hold it to the same bits in any blocks and to allocating nothing.
 
 use calmsynth_dsp::quad_chorus::{QuadChorus, QuadSettings};
 
@@ -50,6 +61,9 @@ impl ModuleSpec for QuadChorusEffect {
         "quad"
     }
 
+    /// Serum's knobs k, each from 0 to 1, in these units: the rate is 20 k^4 Hz, each delay
+    /// 20 k^2 + 0.1 ms, the depth 125 k^2 ms, the feedback 0.95 k, and the filter 50 * 300^k Hz
+    /// (its display says 400^k).
     fn inputs(&self) -> Vec<Input> {
         let ms = |name: &'static str, rest: f32, most: f32| Input::parameter(name, rest, Combines::Adds).unit("milliseconds").range(0.0, most).nudged_by(0.5);
         vec![

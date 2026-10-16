@@ -1,4 +1,14 @@
-//! The phaser.
+//! The phaser: the sound through a chain of first-order allpasses whose frequency sweeps from low
+//! to high and back, fed back, and mixed with the sound; at a mix of a half the notches are
+//! deepest. For a phaser that stands still at a pitch, keytracked, there is the static phaser among
+//! the filters. It follows what feeds it, and is not late.
+//!
+//! The sweep is even in octaves, as pitch is heard. Each stage is an allpass in trapezoidal
+//! (zero-delay feedback) form, which keeps its frequency true to half the rate and stays stable
+//! with its frequency moving every sample.
+//!
+//! Tested in testing/tests/effects.rs: fed back at its hardest through every stage it stays finite
+//! and still moves (`a_phaser_fed_back_hard_stays_finite_and_moves`).
 
 use std::sync::Arc;
 
@@ -143,11 +153,14 @@ impl Voice for PhaserVoice {
             let back = feedback[at].clamp(-0.95, 0.95);
             let mut out = [0.0; 2];
             for channel in 0..2 {
+                // A sine from 0 to 1, the right a quarter cycle behind the left; the stages'
+                // frequency is low * (high / low)^swing, even in octaves.
                 let swing = 0.5
                     + 0.5
                         * libm::sin(std::f64::consts::TAU * (self.phase - 0.25 * channel as f64))
                             as f32;
                 let hertz = lo * libm::powf(hi / lo, swing);
+                // g = tan(pi f / rate), f held under half the rate.
                 let g = warped(hertz, period);
                 let a = g / (1.0 + g);
                 let x = sound[channel][at];
