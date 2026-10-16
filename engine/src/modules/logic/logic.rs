@@ -1,9 +1,20 @@
-//! The logic gate.
+//! The logic gate: and, or, xor, or a alone on two gates, with a switch that inverts the output,
+//! which gives nand, nor, xnor, and not. Its output is 1 or 0. For building rhythms from simpler
+//! ones, or opening something only while two conditions hold. Each input is a gate with a state of
+//! its own, opening at 0.5 and closing below 0.45 (docs/engine/graph.md). The player's list has no
+//! "logic"; it offers the seven gates under logic/gates, each this module with its settings chosen
+//! (engine/src/kinds.rs). Its voicing follows its inputs.
+//!
+//! Tested in testing/tests/modulators.rs, `logic_gives_every_operator_its_truth_table`: squares of
+//! 100 and 200 Hz give each quarter of the four combinations, and each operator its truth table.
 
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Combines, Gate, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// What a logic module does with its gates a and b.
@@ -23,8 +34,7 @@ const LOGIC_OPERATORS: [LogicOperator; 4] = [
     LogicOperator::A,
 ];
 
-/// Logic on two gates, each open from 0.5 and closed below 0.45: and, or, xor, or a alone, and a
-/// switch that inverts the output, which gives nand, nor, xnor, and not. Its output is 1 or 0.
+/// Logic on two gates, by its operator, inverted or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Logic {
     pub operator: LogicOperator,

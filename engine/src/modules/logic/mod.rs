@@ -1,4 +1,7 @@
-//! Logic: modules that make one signal of others, by rule or by table.
+//! Logic: modules that make one signal of others, by a rule or a table, each in a file of its own.
+//! Of gates (docs/engine/graph.md): the logic gate, the counter, the probability gate, and the
+//! flip-flop; of any signal: the comparator, the math module, the function, and the map. Every one
+//! follows the voicing of its inputs. The alternator, which counts notes, is with the modulators.
 
 mod comparator;
 mod counter;

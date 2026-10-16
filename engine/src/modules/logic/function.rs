@@ -1,4 +1,31 @@
-//! The function.
+//! The function: a signal in, `x`, and a typed formula of it out. A modulation from the keyboard
+//! or a velocity is a straight line, and many of an instrument's numbers bend: a piano's
+//! inharmonicity is about 0.0001 in the bass and 0.01 at the top, a hundredfold, and its decays and
+//! hammers bend likewise. The function is how to bend them. To bring the note's key, -69 to 58, to
+//! 0 to 1, modulate x with a minimum of 0 and a maximum of 1. Its inputs are taken straight
+//! (docs/engine/graph.md); its voicing follows them.
+//!
+//! The formula is in the language of docs/files/wavetables.md, with `x` and `m`, the memory, of
+//! its own. It is played from a table worked out when it is typed (`calmsynth_wavetables::function`,
+//! in wavetables/src/curve.rs: double precision, a `rand` drawn once a place from a fixed seed, so
+//! the same formula gives the same table), or, where the range is any or the memory is the
+//! formula's, run as typed by a program (`calmsynth_dsp::program`, which holds how, and what it
+//! costs), which the patch file and the edits hand the module beside its table
+//! (`SettingChange::Program`, by `calmsynth_patchfile::formula_change`). A formula with `rand` has
+//! no program, as it would be drawn afresh every sample: it plays from its table, its range of any
+//! is -1 to 1, and a memory of formula hears nothing. The controller offers snippets beside the
+//! formula's box (controller/CalmSynth/snippets.json, the `function` list).
+//!
+//! Its output declares the formula's lowest and highest over its range, so that a modulation made
+//! from it knows its ends. A formula changed keeps the ends of the modulations made from it, so
+//! the change is heard through them; a range changed moves them (docs/engine/modulation.md,
+//! section 3).
+//!
+//! Tested in testing/tests/modulators.rs: the formula of x held to its range, its declared ends, any
+//! range, the memories and their resets as the reference in any blocks, a steady x settling to the
+//! same bits as a sample at a time, saved and loaded, and modulations' ends as the formula and range
+//! change. The table in wavetables/src/curve.rs, the program in dsp/src/program.rs and
+//! wavetables/src/formula.rs, and every function snippet in testing/tests/snippets.rs.
 
 use std::sync::Arc;
 
@@ -6,7 +33,9 @@ use calmsynth_dsp::mseg::TABLE;
 use calmsynth_dsp::program::{Keeps, Program, SPAN};
 
 use crate::document::EditError;
-use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
+};
 use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue, options};
 
 /// What a function's input runs over: what the module declares as its lowest and highest is the
@@ -22,7 +51,9 @@ pub enum FunctionRange {
     Any,
 }
 
-/// What a function remembers of what it has given (Rory, 4 October 2026).
+/// What a function remembers of what it has given: the memory is after the formula, so what is
+/// remembered is the formula's result. Max and min are kept beside the formula `max(x, m)` because
+/// they need no `m` to write and run by the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FunctionMemory {
     Off,
@@ -37,23 +68,25 @@ pub enum FunctionMemory {
 /// When a function's memory is forgotten.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FunctionReset {
-    /// When a note begins on this voice.
+    /// When a note begins on this voice: a voice let go gives nothing to hear a reset by, so
+    /// "after the voice is released" is taken at the next note's beginning.
     EachNote,
-    /// When a note begins with no key held before it.
+    /// When a note begins with no key held before it, so a phrase played joined up shares one
+    /// memory.
     AllReleased,
-    /// When the reset input rises through a half.
+    /// When the reset input's left side rises through a half: from at or below it to above, with
+    /// no hysteresis, as it is not a gate.
     Input,
 }
 
-/// A function: a signal in, `x`, and a formula of it out. The formula is worked into a table of
-/// [`FUNCTION_PLACES`] places evenly from -1 to 1 when it is typed, so that playing it is a read
-/// between two places; a formula that is not a number at a place gives 0 there. The range says
-/// what `x` runs over, -1 to 1 or 0 to 1, outside which the ends are held, or any, where the
-/// formula is run as a program on whatever comes in (calmsynth_dsp::program). The output
-/// declares its lowest and highest from the table over the range, so that a modulation made
-/// from it knows its ends. A memory keeps the highest or the lowest the formula has given, or
-/// gives the formula its own last value as `m`, until it is reset, by a note, by a note after
-/// every key was up, or by an input. A new one is the function `x`.
+/// A function: a formula of `x`, worked into a table of [`FUNCTION_PLACES`] places evenly from -1
+/// to 1 when it is typed, whatever the range, so that playing it is a read between two places; a
+/// place where the formula is not a number, as `sqrt(x)` below 0, is kept so and plays as 0. The
+/// range says what `x` runs over, -1 to 1 or 0 to 1, outside which the ends are held, or any,
+/// where the formula is run as a program on whatever comes in. A memory keeps the highest or the
+/// lowest the formula has given, or gives the formula its own last value as `m`, until it is
+/// reset. A new one is the function `x` over 0 to 1, the range a key or a velocity is first
+/// brought to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
     /// The formula as it was typed and the table made of it.
@@ -108,8 +141,8 @@ impl Function {
             && (self.range == FunctionRange::Any || self.memory == FunctionMemory::Formula)
     }
 
-    /// The lowest and highest the function reaches over the range, counting only the places
-    /// where it is a number, which play as 0.
+    /// The lowest and highest the function reaches over the range, places that are not a number
+    /// counted as the 0 they play as. Over any, the table's over -1 to 1, there being no other.
     fn reach(&self) -> (f32, f32) {
         let table = &self.formula.1;
         let (low, high) = self.ends();
@@ -242,7 +275,8 @@ impl ModuleSpec for Function {
                     _ => FunctionMemory::Formula,
                 }
             }
-            // Kept and settable whatever the memory, so that a patch file loads in any order.
+            // Offered only with a memory, but kept and settable whatever the memory, so that a
+            // patch file loads in any order.
             "reset" => {
                 changed.reset = match change.choice(options::FUNCTION_RESETS)? {
                     0 => FunctionReset::EachNote,
@@ -320,7 +354,9 @@ impl ModuleSpec for Function {
 
 impl FunctionVoice {
     /// What a memory holds before it has been given anything: under everything for the
-    /// highest, over everything for the lowest, and 0 for a formula's `m`.
+    /// highest and over everything for the lowest, so the first value is kept, and 0 for a
+    /// formula's `m`. A result that is not finite is kept, and given as 0, by the table and the
+    /// program alike.
     fn nothing_kept(memory: FunctionMemory) -> f32 {
         match memory {
             FunctionMemory::Max => f32::NEG_INFINITY,

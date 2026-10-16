@@ -431,6 +431,13 @@ mod tests {
     /// A survey: what a sample costs through a program, against a read between two places of
     /// a table, which is what a function has been.
     /// `cargo test -p calmsynth-dsp --release survey_program -- --ignored --nocapture`
+    ///
+    /// Measured, 32-sample spans on one thread: a table read 3.0 ns a sample; `0.5 * x * x + 1`
+    /// 4.0; `sin(tau * x) * 0.5 + 0.5` 6.0; `max(abs(x), m * 0.5)`, half of it run a sample at a
+    /// time, 8.3; `0.0001 * 100 ^ x` 33.8, which is libm's power. Two to a power, a pitch in
+    /// octaves, is libm's exp2f, 2.3 ns against the power's 28 and within an ulp of it. So a
+    /// program costs about what a table does unless it raises another number to a power, and a
+    /// memory about twice that.
     #[test]
     #[ignore]
     fn survey_program_cost() {

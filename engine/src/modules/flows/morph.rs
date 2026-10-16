@@ -3,7 +3,10 @@
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Combines, lasting, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing, lasting,
+};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 use super::{UNITS, unit_index, unit_is_exponential, unit_words};

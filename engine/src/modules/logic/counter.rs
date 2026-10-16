@@ -1,19 +1,30 @@
-//! The counter.
+//! The counter: a clock divider. It counts the times its trigger opens and lets through the first
+//! after a reset, then one in every count. What it lets through is the trigger's own gate, open
+//! for as long as the trigger stays open, so a gated envelope after it plays notes of the trigger's
+//! length; a reset closes it at once. Its step output says where in the count the latest opening
+//! fell, and keeps it until the next opening after a reset. Its inputs are gates
+//! (docs/engine/graph.md); its voicing follows them.
+//!
+//! Tested in testing/tests/modulators.rs: with a count of 3, openings 0, 3, 6, and 9 of a 100 Hz
+//! trigger pass, each for as long as it is open, and the step runs 0, 0.5, 1, 0
+//! (`a_counter_lets_through_one_in_every_count_and_starts_again_at_a_reset`); every opening after
+//! a reset passes, whatever the count (`a_counter_reset_makes_the_next_opening_the_first`).
 
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Combines, Gate, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// The most a counter counts to.
 pub const MOST_COUNT: u32 = 128;
 
-/// Counts the times its trigger opens, and lets every count-th through: the first after a reset,
-/// then one in every count. What it lets through is the trigger's own gate, open for as long as
-/// the trigger stays open, so a gated envelope after it plays notes of the trigger's length. Its
-/// step output gives where in the count the latest opening fell, from 0 at the first to 1 at the
-/// last. A reset opening starts the count again.
+/// Counts its trigger's openings and lets every count-th through. Its step output runs from 0
+/// at the first of the count to 1 at the last, `at / (count - 1)`, and is 0 throughout at a count
+/// of 1, where every opening passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Counter {
     pub count: u32,

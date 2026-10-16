@@ -1,11 +1,24 @@
-//! The probability gate.
+//! The probability gate: a Bernoulli gate. Each time its trigger opens, it sends the opening to
+//! output a with its probability, or else to b; the output it chose follows the trigger's gate for
+//! as long as it stays open, and the other stays shut, so the two are never open at once. For
+//! rhythms with hits skipped or moved at random, or a random choice between two sounds. The
+//! probability is an input, read only when the trigger opens. Its voicing follows its inputs.
+//!
+//! Each voice draws from a stream of its own, seeded by its number (engine/src/modules/random.rs),
+//! so the same patch and notes give the same choices every time, whatever the host's blocks.
+//!
+//! Tested in testing/tests/modulators.rs,
+//! `a_probability_gate_sends_each_opening_one_way_by_its_probability`: of 100 openings, all go to
+//! b at 0 and all to a at 1, and at 0.5 between 30 and 70 to a; never both, and neither while the
+//! trigger is shut.
 
 use crate::modules::random::{draw, seed};
-use crate::module::{Combines, Gate, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
 
-/// Sends each opening of its trigger to a, with the probability, or else to b: the output it
-/// chose follows the trigger's gate for as long as it stays open, and the other stays shut. The
-/// probability, from 0 to 1, is an input, read when the trigger opens.
+/// Sends each opening of its trigger to a, with the probability, from 0 to 1, or else to b.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProbabilityGate {
     pub probability: f32,
@@ -81,6 +94,7 @@ impl Voice for ProbabilityVoice {
         let [a, b] = outputs.mono_pair(0, 1);
         for (at, (a, b)) in a.iter_mut().zip(b.iter_mut()).enumerate() {
             if self.trigger.hear(trigger[at]) {
+                // Uniform over 0 to 1.
                 let drawn = (draw(&mut self.stream) + 1.0) / 2.0;
                 self.to_a = drawn < f64::from(probability[at]);
             }

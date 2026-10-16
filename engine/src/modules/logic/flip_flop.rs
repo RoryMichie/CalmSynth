@@ -1,21 +1,33 @@
-//! The flip-flop.
+//! The flip-flop: its output goes from low to high, or high to low, every time its trigger opens,
+//! as a gate does (docs/engine/graph.md); each of its two channels flips on its own. Its output is
+//! sound, from -1 to 1, so it halves a clock, and halves a square wave into one an octave down, as
+//! the sub-oscillators of old synthesizers were made; into a gate, it opens it every other time.
+//! It starts low, and a note sends it low at once, unsmoothed, as its retrigger says. Its voicing
+//! follows its inputs.
+//!
+//! It is one sample late, which lets each of its steps be smoothed by polyBLEP, as the VA
+//! oscillator's are, so that it does not alias and is clean enough at audio rate to be sound
+//! (`Flip::next`). Its latency of one sample is declared.
+//!
+//! Tested in testing/tests/logic.rs: a square into it gives one at half the frequency
+//! (`a_flip_flop_halves_a_square`), one sample late (`a_flip_flop_is_one_sample_late`).
+//!
+//! Open: the crossing is found by a straight line between two samples of a smoothed square, so its
+//! step lands a fraction of a sample after the square's own, by an amount that moves a little with
+//! where between samples the square's edge fell; how much that wander is heard on a sub-oscillator
+//! has not been measured.
 
 use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::modules::Retrigger;
-use crate::module::{Combines, GATE_OPENS, Gate, Signal, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, GATE_OPENS, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
+};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// A flip-flop: its output goes from low to high, or high to low, every time its trigger opens,
-/// as a gate does, at [`GATE_OPENS`]. It is sound, from -1 to 1, so it halves a clock, and
-/// halves a square wave into one an octave down, as the sub-oscillators of old synthesizers were
-/// made; into a gate, it opens it every other time.
-///
-/// It is one sample late, which lets each of its steps be smoothed as the VA oscillator's are,
-/// by polyBLEP, at the moment between samples where its trigger crossed the line, found by a
-/// straight line between the two samples either side; so it is clean enough at audio rate to be
-/// sound. A note sends it low as its retrigger says.
+/// A flip-flop, flipping each time its trigger opens, at [`GATE_OPENS`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlipFlop {
     pub retrigger: Retrigger,
@@ -45,7 +57,9 @@ impl Flip {
         before: -1.0,
     };
 
-    /// Hears the trigger's next sample, and gives out the sample before.
+    /// Hears the trigger's next sample, and gives out the sample before: where the trigger opens,
+    /// the step is smoothed by polyBLEP at the moment between the two samples where it crossed
+    /// [`GATE_OPENS`], found by a straight line between them.
     #[inline]
     fn next(&mut self, trigger: f32) -> f32 {
         let level = |high: bool| if high { 1.0 } else { -1.0 };

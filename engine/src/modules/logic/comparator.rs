@@ -1,14 +1,22 @@
-//! The comparator.
+//! The comparator: 1 while a is at b or above, and 0 once a falls more than its hysteresis below
+//! b, so that a signal hovering at b does not chatter; channel by channel. It turns any signal into
+//! a gate: open while an LFO is above a level, or while one sound's level is above another's. Its
+//! inputs are taken straight (docs/engine/graph.md), so a connection to them never becomes a
+//! modulation; its voicing follows them.
+//!
+//! Tested in testing/tests/modulators.rs,
+//! `a_comparator_opens_at_b_and_closes_only_past_its_hysteresis`: a sine against 0.5 with a
+//! hysteresis of 0.1 opens only at 0.5 or above, closes only below 0.4, and gives only 0 and 1.
 
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
+};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// Gives out 1 while a is at b or above, and 0 once a falls more than the hysteresis below b, so
-/// that a signal hovering at b does not chatter; channel by channel. Its inputs take what is
-/// connected as it is.
+/// Compares a with b, with hysteresis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Comparator {
     /// How far below b a must fall before the output goes back to 0.

@@ -1,9 +1,18 @@
-//! The math module.
+//! The math module: arithmetic on signals, channel by channel. The lower or higher of two, their
+//! difference, one without its sign, or a crossfade from one to the other. Its inputs are taken
+//! straight (docs/engine/graph.md) and its output is sound, so it works as well on sound as on
+//! modulators. The player's list offers each operator as a kind of its own under logic/math
+//! (engine/src/kinds.rs). Its voicing follows its inputs.
+//!
+//! Tested in testing/tests/modulators.rs, `math_does_what_its_operator_says`: each operator on
+//! fixed values, exactly.
 
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
+};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// What a math module does with a and b.
@@ -17,7 +26,7 @@ pub enum MathOperator {
     Difference,
     /// a without its sign; on sound, a full-wave rectifier, which puts it up an octave.
     Absolute,
-    /// From a to b in a straight line as the mix goes from 0 to 1.
+    /// From a to b in a straight line as the mix goes from 0 to 1; the mix is not held there.
     Crossfade,
 }
 
@@ -29,9 +38,7 @@ const MATH_OPERATORS: [MathOperator; 5] = [
     MathOperator::Crossfade,
 ];
 
-/// Arithmetic on signals, channel by channel: the lower or higher of two, their difference, one
-/// without its sign, or a crossfade from one to the other. Its inputs take what is connected as
-/// it is, and its output is sound, so it works as well on sound as on modulators.
+/// Arithmetic on two signals, by its operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Math {
     pub operator: MathOperator,

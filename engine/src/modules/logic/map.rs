@@ -1,9 +1,31 @@
-//! The map.
+//! The map: a signal in, looked up in a table of entries, a value out; a table for steps, where the
+//! function is a formula for curves. A pitch in semitones in and entries at a scale's notes, looked
+//! up by nearest, is a quantizer; velocity layers and key splits look up by step; a curve of a few
+//! points by line; a drum map gives a sampler's start points by key. Its input is taken straight
+//! (docs/engine/graph.md); its voicing follows it.
+//!
+//! Each entry's `in` and `out` are inputs, so a macro or a sequencer can move an entry while the
+//! patch plays. Each lookup is a scan of the entries, with no sorting, so they need no order and may
+//! be typed in any order and moved freely. The output declares the lowest and highest of the
+//! entries' outs as they rest in the patch, so a modulation made from it takes those as its ends.
+//!
+//! Tested in testing/tests/modulators.rs: a scale typed out of order as a quantizer, ties to the
+//! first entry, layers by step, points by line, the ends held, one entry alone
+//! (`a_map_looks_its_input_up_by_nearest_step_or_line`); entries added and taken at the end
+//! (`a_maps_entries_are_a_setting_that_adds_at_the_end`); the declared range following the rests,
+//! taken by a modulation, and said in the patch message
+//! (`a_maps_range_is_its_entries_outs_as_they_rest_and_a_modulation_takes_it`).
+//!
+//! Open: splitting and removing entries by place, as the MSEG's points have; with nearest lookup,
+//! where order does not matter, adding and taking from the end has been enough.
 
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{Combines, lasting, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing};
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing, lasting,
+};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// How a map finds its input among its entries.
@@ -21,16 +43,10 @@ pub enum Lookup {
 
 const LOOKUPS: [Lookup; 3] = [Lookup::Nearest, Lookup::Step, Lookup::Linear];
 
-/// A map: a signal in, looked up in a table of entries, a value out; in the spirit of the MSEG
-/// with its unlimited points, but for discrete values (Rory, 3 October 2026). Each entry is an
-/// `in` and an `out`, both inputs, so that a sequencer or a macro can move an entry while the
-/// patch plays, and the count is a setting, adding at the end. Nearest, the lookup it starts
-/// with, lets the entries be typed in any order and moved freely; step and linear look up by
-/// order, found as they look. A pitch in semitones in and entries at the notes of a scale is a
-/// quantizer; velocity layers, key splits, and a drum map onto a sampler's start point are
-/// others. The output declares the lowest and highest of the entries' `out` rests, as they
-/// rest in the patch ([`ModuleSpec::output_range`]), so that a modulation made from it has
-/// its ends.
+/// A map: entries of an `in` and an `out`, as many as its setting says, adding at the end; in the
+/// spirit of the MSEG with its unlimited points, but for discrete values. A new one has two, 0 to 0
+/// and 1 to 1, looked up by nearest. The output declares the lowest and highest of the entries'
+/// outs as they rest in the patch ([`ModuleSpec::output_range`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Map {
     /// Each entry's `in` and `out`, where they rest.
@@ -267,8 +283,10 @@ impl Voice for MapVoice {
         let lookup = self.lookup;
         // The entries gathered once a span where none moves within it, which is nearly always,
         // and once a sample where one does: reading each of them through the layout for every
-        // sample, several times over in the scan, was most of what the map cost (docs/engine/performance.md, section 8). An
-        // in that stands for the span, as a key does, is looked up once.
+        // sample, several times over in the scan, was most of what the map cost, 51 ns a sample a
+        // voice for 16 still entries, about 11 points of the piano patch's load
+        // (docs/engine/performance.md, section 8). An in that stands for the span, as a key does,
+        // is looked up once.
         let standing = (0..self.now.len()).all(|k| {
             match (inputs.steady(Map::entry_in(k)), inputs.steady(Map::entry_out(k))) {
                 (Some(entry_in), Some(entry_out)) => {
