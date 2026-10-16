@@ -1,4 +1,13 @@
-//! The bit crusher.
+//! The bit crusher: fewer bits. Each sample is rounded to the nearest step of a grid of 2^bits
+//! steps from -1 to 1, and mixed with the sound. The bits need not be whole, so they may sweep. For
+//! a lower sample rate, a sample and hold. Its voicing follows its inputs; a new one is 8 bits,
+//! mix 1.
+//!
+//! Nothing is clipped, so a sound beyond full scale keeps being rounded to the same grid; and
+//! there is no oversampling and no antialiasing, the aliases being the sound.
+//!
+//! Tested in testing/tests/effects.rs: one bit gives only -1, 0, and 1; mixed to nothing it is the
+//! sound to the bit.
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
@@ -6,9 +15,6 @@ use crate::module::{
 };
 use crate::modules::effects::mixed;
 
-/// Fewer bits: each sample rounded to the nearest of 2^bits steps from -1 to 1, the bits an input
-/// that need not be whole, so it may sweep; mixed with the sound. For a lower rate, sample and
-/// hold.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Crusher {
     pub bits: f32,
@@ -73,7 +79,8 @@ impl Voice for CrusherVoice {
         for (channel, heard) in heard.into_iter().enumerate() {
             for (at, out) in heard.iter_mut().enumerate() {
                 let x = sound[channel][at];
-                // Half the number of steps: a step is 1 over it.
+                // Half the number of steps: a step is 1 over it, 2^(1 - bits), so there are
+                // 2^bits + 1 levels from -1 to 1, counting both ends; one bit is -1, 0, and 1.
                 let half = libm::exp2f(bits[at].clamp(1.0, 24.0) - 1.0);
                 let crushed = (x * half).round() / half;
                 *out = mixed(x, crushed, mix[at]);

@@ -1,4 +1,31 @@
-//! The distortion.
+//! The distortion: a waveshaper. The sound times its drive goes through a shape and is mixed with
+//! the sound. Its voicing follows its inputs. The player's list shows a shortcut for each shape:
+//! soft clipper, hard clipper, wavefolder, lopsided shaper, and Serum's, tube shaper, soft knee
+//! clipper, diode clipper, diode sine shaper, linear wavefolder, sine wavefolder, zero square
+//! shaper, asymmetric shaper, rectifier, sine shaper, stomp box, tape saturator. A new one is soft,
+//! drive 6 dB, bias 0.2, mix 1, oversampled 4 times.
+//!
+//! The shapes and their antialiasing are calmsynth_dsp::shaper: the four of its own by their
+//! antiderivatives, Serum's sample by sample as Serum's are (reference/serum-distortion.md). A
+//! shape makes harmonics far above half the rate that fold back as tones that are no harmonic of
+//! anything, so it is oversampled too, by the halfbands of calmsynth_dsp::oversample, Laurent de
+//! Soras's polyphase IIR with Surge XT's steep coefficients. Being IIR they are late by a few
+//! samples that differ with frequency, so no latency is declared; and the dry sound is mixed in at
+//! the higher rate, so that dry and wet pass the same filters and do not comb.
+//!
+//! Tested in testing/tests/effects.rs: oversampled 4 times, a 3700 Hz sine driven four times over
+//! folds back at least 80 dB less (45 for hard) than with none, measured 87.4 soft, 48.9 hard
+//! (68.8 at 8 times, hard clipping's harmonics falling only as 1 / k^2), 86.3 fold, 87.1
+//! lopsided; mixed to nothing with no oversampling it is the sound to the bit. dsp/src/shaper.rs
+//! and dsp/src/oversample.rs hold the antialiasing and the halfbands. A saw at 8 voices costs 1.48
+//! percent of real time with no oversampling, 4.17 at 2 times, 7.91 at 4, and 14.5 at 8, most of
+//! it the antiderivatives' exponentials and logarithms at the higher rate.
+//!
+//! Open: the lopsided shape leaves an offset, as any curve that is not odd does (driven 17 dB with
+//! a bias of 0.5, an FM bass came out with a mean of -0.36), wasting headroom and thumping where a
+//! note starts and stops; a patch puts a DC blocker after it. Taking it out here, as hardware
+//! does with a capacitor, would change saved patches by their offset. Held within 1 by its shape,
+//! it still passes 1 once oversampled: docs/bugs/soft-clipper-rings-past-one.md.
 
 use std::sync::Arc;
 
@@ -12,28 +39,23 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 use crate::modules::effects::mixed;
+use super::FACTORS;
 
-/// A waveshaper: the sound times its drive, an input in dB that what is connected adds to and
-/// that the module is given as a gain (Rory, 2 October 2026), through a shape, soft (tanh), hard (held at 1),
-/// fold (sin, folding back past 1), or lopsided (tanh moved by the bias, for even harmonics),
-/// antialiased by its antiderivative, and mixed with the sound. A shape makes harmonics far above
-/// half the rate, which fold back as tones that are no harmonic of anything, so it is oversampled,
-/// 4 times to begin with (Rory, 30 September 2026: an algorithm that leans on oversampling may
-/// have its own), a setting from none to 8 times; the sound is mixed in at the higher rate too,
-/// so that dry and wet pass the same filters. It is late by a few samples, not declared.
+/// A waveshaper, its shape soft (tanh), hard (held at 1), fold (sin, folding back past 1),
+/// lopsided (tanh moved by the bias, for even harmonics), or one of Serum's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Distortion {
     pub shape: shaper::Shape,
-    /// Where the drive rests, in dB.
+    /// Where the drive rests, in dB; what is connected adds in dB, and the module is given the
+    /// gain the dB are (docs/engine/modulation.md).
     pub drive: f32,
+    /// Where the lopsided shape is moved along its curve; no other shape uses it.
     pub bias: f32,
     pub mix: f32,
     pub oversampling: Factor,
     /// Serum's shapes' drive, inside the shape, from 0 to 1 (dsp/src/shaper.rs).
     pub amount: f32,
 }
-
-const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 
 impl Distortion {
     pub const AUDIO: usize = 0;
@@ -43,6 +65,7 @@ impl Distortion {
     pub const AMOUNT: usize = 4;
 }
 
+/// The shapes, in the order the shape setting lists them.
 const SHAPES: [shaper::Shape; 16] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
