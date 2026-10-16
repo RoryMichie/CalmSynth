@@ -6,7 +6,7 @@ CalmSynth is licensed under GPL-3.0-only; the text is in `LICENSE`. Most of it i
 
 Copyright 2018 onwards, various authors, as described in the GitHub transaction log of github.com/surge-synthesizer/surge. Surge was a commercial product from 2004 to 2018, copyright Claes Johanson at Vember Audio, and was made open source in September 2018. Its filters are in sst-filters (github.com/surge-synthesizer/sst-filters, copyright 2019 onwards, various authors, GPL-3.0-or-later), its fast maths in sst-basic-blocks (github.com/surge-synthesizer/sst-basic-blocks), and its effects in sst-effects (github.com/surge-synthesizer/sst-effects, copyright 2018 onwards, various authors, GPL-3.0-or-later). Its spring reverb is Jatin Chowdhury's (ChowDSP), in Surge's own repository.
 
-* `dsp/src/analog.rs`: the Korg 35 (MS-20) and the TB-303 diode ladder, ported from sst-filters, with its clamped Padé tanh. `engine/src/modules/filter.rs` runs them as modules.
+* `dsp/src/analog.rs`: the Korg 35 (MS-20) and the TB-303 diode ladder, ported from sst-filters, with its clamped Padé tanh. `engine/src/modules/filters/korg_35.rs` and `engine/src/modules/filters/diode_ladder.rs` run them as modules.
 * `dsp/src/oversample.rs`: the halfband filters, Laurent de Soras's polyphase IIR as sst-filters' HalfRateFilter has it, with Surge's steep order-12 coefficients.
 * `dsp/src/svf.rs` and `dsp/src/ladder.rs`: the rational tan and tanh of sst-basic-blocks.
 * `dsp/src/eq.rs`: the bell and shelves of Andrew Simper's "Linear trap SVF" notes, as sst-filters' CytomicSVF has them.

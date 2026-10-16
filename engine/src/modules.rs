@@ -44,14 +44,19 @@ const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, S
 pub use calmsynth_dsp::ladder::LadderResponse;
 pub use calmsynth_dsp::svf::Response;
 pub use chaos::Lorenz;
-pub use filter::{ChamberlinFilter, DigitalLadderFilter, DistortedCombFilter, ScreamFilter, LoopedLowPassFilter, RingModulator, SaturatingLadderFilter, StagePhaserFilter, VowelFilter, DiodeLadder, Disperser, Filter, Korg35, Ladder, StaticPhaser};
+pub use filters::{
+    ChamberlinFilter, Comb, CombReverbFilter, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, EqBand,
+    FeedbackCombFilter, Filter, Formant, Korg35, Ladder, LoopedLowPassFilter, MOST_STRINGS, ModeFormula, Resonator,
+    ResonatorKind, RingModulator, SaturatingLadderFilter, ScreamFilter, Splitter, StagePhaserFilter, StaticPhaser,
+    StringResonator, Tube, VowelFilter,
+};
+pub use distortion::{Crusher, Distortion, Pickup};
 pub use logic::{
     Alternator, AlternatorOrder, Comparator, Counter, FlipFlop, Logic, LogicOperator, Math,
     MathOperator, ProbabilityGate,
 };
 pub use noise::{HoldSource, Noise, NoiseColour, SampleAndHold};
 pub use probe::{Probe, ProbeReads, ProbeWhen};
-pub use splitter::Splitter;
 pub use stereo::{BinauralPan, Imager};
 pub use supertap::{MOST_TAPS, Supertap, Tap, Tape};
 pub use multiband::{Multiband, MultibandBand};
@@ -61,20 +66,17 @@ pub use glitch::BufferGlitch;
 pub use granular::{GrainRests, GranularOscillator, Granulator};
 pub use spectral::{SpectralCompressor, SpectralWay};
 pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
-pub use delays::{Chorus, Comb, CombReverbFilter, Delay, Echo, FeedbackCombFilter, Flanger, PitchShifter, QuadChorusEffect, SpreadPhaserEffect, SweepFlangerEffect, UnisonEffect};
+pub use delays::{Chorus, Delay, Echo, Flanger, PitchShifter, QuadChorusEffect, SpreadPhaserEffect, SweepFlangerEffect, UnisonEffect};
 pub use reverb::{HallReverb, PlateReverb, Reverb};
 pub use surge_reverbs::{Reverb1, Reverb2, SpringReverb};
 pub use nimbus::Nimbus;
-pub use tone::{EqBand, Formant, FrequencyShifter, Vocoder};
+pub use tone::{FrequencyShifter, Vocoder};
 pub use dynamics::{Compressor, Follower, compressed, raised};
 pub use calmsynth_dsp::eq::Band as EqResponse;
-pub use effects::{
-    Crusher, DcBlocker, Distortion, MOST_STRINGS, MidSideJoin, MidSideSplit, PhaseInverter, Phaser,
-    StringResonator, Width,
-};
-pub use instrument::{Mallet, ModeFormula, Pickup, Resonator, ResonatorKind};
+pub use effects::{DcBlocker, MidSideJoin, MidSideSplit, PhaseInverter, Phaser, Width};
+pub use instrument::Mallet;
 pub use calmsynth_dsp::mallet::BlowShape;
-pub use wind::{Bow, Breath, BreathKind, Tube};
+pub use wind::{Bow, Breath, BreathKind};
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::oversample::Factor as Oversampling;
@@ -89,7 +91,7 @@ pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
 pub use sequencer::{PolySequencer, Root, SequencedNote, Step, StepKind, StepSequencer};
 pub use stack::Stack;
-pub use arpeggiator::{ArpMode, Arpeggiator};
+pub use notes::{ArpMode, Arpeggiator};
 pub use transport::TransportSignals;
 pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 pub use mapping::{Constant, FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
@@ -101,19 +103,19 @@ mod kit;
 mod mapping;
 mod dynamics;
 mod effects;
-mod filter;
+mod filters;
+mod distortion;
 mod fm;
 pub mod dx7;
 mod instrument;
 mod logic;
 mod mseg;
 pub mod sequencer;
-mod arpeggiator;
+mod notes;
 pub mod stack;
 mod transport;
 mod noise;
 mod probe;
-mod splitter;
 mod stereo;
 mod supertap;
 mod multiband;

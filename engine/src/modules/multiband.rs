@@ -7,7 +7,7 @@ use calmsynth_dsp::crossover::Split;
 use calmsynth_dsp::hilbert::Shifter as Hilbert;
 
 use super::dynamics::{FollowerVoice, compressed, raised, seconds_input};
-use super::splitter::{
+use super::filters::splitter::{
     LATENCY, LEAST_LATENCY, MOST_BANDS, MOST_LATENCY, SPLITS, Splitting, late_by,
 };
 use crate::document::EditError;

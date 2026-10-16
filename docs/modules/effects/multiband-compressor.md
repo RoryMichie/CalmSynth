@@ -6,7 +6,7 @@ OTT's way of working, with as many bands as the band splitter: the sound, raised
 
 Unlike the compressor, which smooths its gain, each band follows its level and reads its gain from the curves there, as OTT was measured to: a note out of silence is raised only while its level is rising, for a few milliseconds, and a level that falls is recovered from in a straight line in dB.
 
-Code: engine/src/modules/multiband.rs (Multiband), over the splitter's Splitting (engine/src/modules/splitter.rs, dsp/src/crossover.rs), the compressor's curves (engine/src/modules/dynamics.rs), and dsp/src/hilbert.rs.
+Code: engine/src/modules/multiband.rs (Multiband), over the splitter's Splitting (engine/src/modules/filters/splitter.rs, dsp/src/crossover.rs), the compressor's curves (engine/src/modules/dynamics.rs), and dsp/src/hilbert.rs.
 
 ## 2. Ports and settings
 

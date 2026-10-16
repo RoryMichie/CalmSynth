@@ -988,7 +988,7 @@ pub struct Voices<'a> {
     transport: Transport,
     now: u64,
     /// The keys held, by MIDI notes' channels, rising, and every key's note: for an
-    /// arpeggiator, which plays them (engine/src/modules/arpeggiator.rs).
+    /// arpeggiator, which plays them (engine/src/modules/notes/arpeggiator.rs).
     keys_held: &'a [usize],
     keys: &'a [Note],
 }

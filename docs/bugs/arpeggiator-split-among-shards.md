@@ -10,7 +10,7 @@ testing/tests/shards.rs's edits_made_while_playing_sound_the_same_split finds it
 
 ## 3. Cause
 
-Two, both in engine/src/modules/arpeggiator.rs's process:
+Two, both in engine/src/modules/notes/arpeggiator.rs's process:
 
 * A shard with no channel sounding returns before working out the span, so its arpeggio's state falls behind, and the next note on its channels plays from it.
 * Every shard reads the controls (step length, note length, range, octaves, pattern, steps) from the first channel it holds. They differ where something per channel is connected to them, as the arpeggiator's own output fed back.
