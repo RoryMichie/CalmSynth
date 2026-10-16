@@ -40,7 +40,20 @@ pub struct Bore {
     filtered: f32,
     mouth: Mouth,
     rate: f32,
+    /// Where the delay leapt from, the samples the leap is faded over, and those left: what
+    /// comes back is read at both delays and faded from the old to the new, where the pitch leaps
+    /// rather than glides. A fade of 0 leaps.
+    leapt_from: f32,
+    fade: u32,
+    fading: u32,
+    /// Whether nothing has been heard since the bore was made or silenced, so that its first
+    /// tuning is not a leap.
+    fresh: bool,
 }
+
+/// A delay moving by more than this in one sample has leapt: a glide or a vibrato moves it by a
+/// small part of a sample.
+const LEAP: f32 = 1.0;
 
 /// The phase delay, in samples, of c / (1 - b z^-1) at w radians a sample.
 fn phase_delay(b: f64, w: f64) -> f64 {
@@ -60,7 +73,18 @@ impl Bore {
             filtered: 0.0,
             mouth,
             rate,
+            leapt_from: 2.0,
+            fade: 0,
+            fading: 0,
+            fresh: true,
         }
+    }
+
+    /// Fades a leap of the pitch over so many samples, rather than reading the line at once
+    /// where the new note has it, which in a loop with a reed is a click: the wave coming back
+    /// steps from where it was a trip ago to where it was a longer or a shorter trip ago.
+    pub fn fade_leaps_over(&mut self, samples: u32) {
+        self.fade = samples;
     }
 
     /// The samples its line keeps, for its lowest note: a whole period, as an open mouth asks.
@@ -78,12 +102,18 @@ impl Bore {
         self.c = other.c;
         self.b = other.b;
         self.filtered = other.filtered;
+        self.leapt_from = other.leapt_from;
+        self.fade = other.fade;
+        self.fading = other.fading;
+        self.fresh = other.fresh;
     }
 
     /// Silence, as when it was made.
     pub fn clear(&mut self) {
         self.line.clear();
         self.filtered = 0.0;
+        self.fading = 0;
+        self.fresh = true;
     }
 
     fn tune(&mut self, hertz: f32, decay: f32, bell: f32) {
@@ -111,7 +141,13 @@ impl Bore {
             Mouth::Closed => w,
             Mouth::Open => 2.0 * w,
         };
-        self.delay = (trip - 1.0 - phase_delay(b, w)).max(2.0) as f32;
+        let delay = (trip - 1.0 - phase_delay(b, w)).max(2.0) as f32;
+        if self.fade > 0 && !self.fresh && (delay - self.delay).abs() > LEAP {
+            self.leapt_from = self.delay;
+            self.fading = self.fade;
+        }
+        self.fresh = false;
+        self.delay = delay;
         self.c = (1.0 - b) as f32;
         self.b = b as f32;
         // The loss each trip, for 60 dB in the decay; held under 1 so that nothing grows.
@@ -125,7 +161,12 @@ impl Bore {
     pub fn next(&mut self, x: f32, hertz: f32, decay: f32, bell: f32) -> (f32, f32) {
         self.tune(hertz, decay, bell);
         // Read before the sample goes in: a delay of d is read d - 1 before the newest.
-        let arrived = self.line.read(self.delay - 1.0);
+        let mut arrived = self.line.read(self.delay - 1.0);
+        if self.fading > 0 {
+            let old = self.fading as f32 / self.fade as f32;
+            arrived += (self.line.read(self.leapt_from - 1.0) - arrived) * old;
+            self.fading -= 1;
+        }
         let filtered = self.c * arrived + self.b * self.filtered;
         self.filtered = filtered;
         let reflected = self.loss * filtered;

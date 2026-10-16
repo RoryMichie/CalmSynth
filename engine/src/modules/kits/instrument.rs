@@ -181,6 +181,11 @@ const TREBLE_KEY: f32 = 108.0;
 /// The lowest note the strings', the bore's, and the jet's lines allow, in hertz.
 const LOWEST: f32 = 20.0;
 
+/// The seconds a bore fades what comes back from the old note's trip to the new one's, where a
+/// note played legato leaps to another key: read at once, the returning wave steps, and the reed
+/// makes a click of it.
+const LEAP_FADE: f32 = 0.005;
+
 /// The most strings to a note.
 pub const MOST_STRINGS: usize = 3;
 
@@ -1486,7 +1491,11 @@ impl ModuleSpec for InstrumentKit {
             voice += 1;
             let part = match (&self.part_shapes, self.part) {
                 (_, Part::Bore) => KitPart::Bore(BorePart {
-                    bore: Bore::new(LOWEST, rate, self.mouth),
+                    bore: {
+                        let mut bore = Bore::new(LOWEST, rate, self.mouth);
+                        bore.fade_leaps_over((LEAP_FADE * rate).round() as u32);
+                        bore
+                    },
                     quiet_for: u32::MAX,
                     rings_within: (2.0 * rate / LOWEST).ceil() as u32,
                 }),

@@ -941,3 +941,29 @@ fn the_level_pair_tilts_the_kit_over_the_evening() {
     assert!((bass + 12.0).abs() < 0.01, "A0 moved {bass} dB");
     assert!((treble - 6.0).abs() < 0.01, "C8 moved {treble} dB");
 }
+
+/// The blown kits played legato in mono with no glide: a fourth taken without letting go, either
+/// way, is never louder than the note before it by more than a decibel in any 2.5 ms. With the
+/// bore read at once at the new note's trip, the returning wave stepped and the reed made a
+/// click of it, 10 dB over the note.
+#[test]
+fn a_blown_kit_leaps_legato_without_a_click() {
+    use calmsynth_engine::modules::Instrument;
+    use calmsynth_engine::polyphony::{Glide, Polyphony};
+    for instrument in [Instrument::Clarinet, Instrument::Flute, Instrument::PanFlute] {
+        for (from, to) in [(60u8, 65u8), (65, 60), (55, 60), (48, 53), (72, 77)] {
+            let mut patch = Document::new();
+            patch.set_polyphony(Polyphony::MonoGlide).unwrap();
+            patch.set_glide(Glide { time: 0.0, ..Glide::default() }).unwrap();
+            let kit = patch.add(InstrumentKit::of(instrument));
+            let output = patch.output();
+            patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+            let played = [pressed(0, from), pressed(48_000, to), released(50_000, from)];
+            let out = render(&patch, CONFIG, &[64; 1125], &played).left;
+            let peak = |a: usize, b: usize| 20.0 * out[a..b].iter().fold(0.0f32, |m, s| m.max(s.abs())).log10();
+            let before = peak(36_000, 48_000);
+            let most = (0..200).map(|k| peak(48_000 + k * 120, 48_120 + k * 120)).fold(f32::MIN, f32::max);
+            assert!(most - before < 1.0, "{instrument:?} {from} to {to}: {:.1} dB over the note", most - before);
+        }
+    }
+}
