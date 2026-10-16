@@ -967,3 +967,75 @@ fn a_blown_kit_leaps_legato_without_a_click() {
         }
     }
 }
+
+/// The pitch of `piece` near `hertz`, by McLeod's normalised square difference: the first peak
+/// within nine tenths of the highest, over lags from a third of the period to two and a half.
+fn pitch_near(piece: &[f32], hertz: f64) -> f64 {
+    let period = 48_000.0 / hertz;
+    let (low, high) = ((period / 3.0) as usize, ((period * 2.5) as usize).min(piece.len() / 2));
+    let nsdf: Vec<f64> = (0..=high)
+        .map(|lag| {
+            let (mut r, mut m) = (0.0f64, 0.0f64);
+            for k in 0..piece.len() - lag {
+                let (a, b) = (f64::from(piece[k]), f64::from(piece[k + lag]));
+                r += a * b;
+                m += a * a + b * b;
+            }
+            if m > 0.0 { 2.0 * r / m } else { 0.0 }
+        })
+        .collect();
+    let peaks: Vec<usize> = (low.max(1)..high).filter(|&k| nsdf[k] > nsdf[k - 1] && nsdf[k] >= nsdf[k + 1] && nsdf[k] > 0.0).collect();
+    let best = peaks.iter().map(|&k| nsdf[k]).fold(0.0, f64::max);
+    let Some(&k) = peaks.iter().find(|&&k| nsdf[k] >= 0.9 * best) else { return 0.0 };
+    // A parabola through the peak.
+    let (a, b, c) = (nsdf[k - 1], nsdf[k], nsdf[k + 1]);
+    let shift = 0.5 * (a - c) / (a - 2.0 * b + c);
+    48_000.0 / (k as f64 + if shift.is_finite() { shift } else { 0.0 })
+}
+
+/// A survey of a kit held on every key from E1 to E7 for two seconds: in each tenth of a second,
+/// its pitch in cents from the key's and its RMS in dB, by the audio output. KIT chooses the kit:
+/// bowed (the bowed string, the default), bowed bar (the marimba bowed), bowed string bar, jet tube
+/// (the flute on a closed tube of modes), jet closed bore, or clarinet; SPEED, FORCE, DECAY, and
+/// TOP rest the bow's velocity and force and the treble decay and top decay elsewhere.
+/// `KIT="bowed bar" cargo test --release -p calmsynth-testing --test kit survey_held -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn survey_held() {
+    use calmsynth_engine::modules::Instrument;
+    let which = std::env::var("KIT").unwrap_or_else(|_| "bowed".into());
+    let set = |instrument, name: &str, chosen: usize| {
+        InstrumentKit::of(instrument).with_setting(name, &SettingChange::Choice(chosen)).unwrap()
+    };
+    let kit: Arc<dyn ModuleSpec> = match which.as_str() {
+        "bowed" => Arc::new(InstrumentKit::of(Instrument::BowedString)),
+        "bowed bar" => set(Instrument::Marimba, "exciter", 3),
+        "bowed string bar" => set(Instrument::BowedString, "part", 1),
+        "jet tube" => set(Instrument::Flute, "part", 6),
+        "jet closed bore" => set(Instrument::Flute, "mouth", 0),
+        "clarinet" => Arc::new(InstrumentKit::of(Instrument::Clarinet)),
+        _ => panic!("which kit"),
+    };
+    let mut patch = Document::new();
+    let module = patch.add_named(kit, "kit".into());
+    let output = patch.output();
+    patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+    for (name, port) in [("SPEED", InstrumentKit::VELOCITY), ("FORCE", InstrumentKit::FORCE), ("DECAY", InstrumentKit::TREBLE_DECAY), ("TOP", InstrumentKit::TREBLE_TOP_DECAY)] {
+        if let Ok(value) = std::env::var(name) {
+            patch.set_rest(module.port(port), value.parse().unwrap()).unwrap();
+        }
+    }
+    for key in (28u8..=100).step_by(1) {
+        let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+        let played = [pressed(0, key), released(96_000, key)];
+        let out = render(&patch, CONFIG, &[64; 1500], &played).left;
+        let mut line = format!("{key:3}");
+        for tenth in 0..20 {
+            let piece = &out[tenth * 4800..(tenth + 1) * 4800];
+            let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
+            let cents = 1200.0 * (pitch_near(piece, hertz) / hertz).log2();
+            line += &format!(" {:5.0}/{:3.0}", if cents.is_finite() { cents } else { 9999.0 }, 20.0 * rms.log10());
+        }
+        println!("{line}");
+    }
+}
