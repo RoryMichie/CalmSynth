@@ -544,11 +544,8 @@ The factory library has a flows folder of synthesizers, each played as one modul
 * CS-80: two whole channels a voice, touch response from velocity and aftertouch, the sub oscillator, keyboard scaling, chorus or tremolo, and the ring modulator.
 * ARP Odyssey: sample and hold, ring modulation, two VCOs with sync, and both filter revisions, the two-pole and the four-pole.
 * SH-101: one VCO with its sub types, the filter, the modulator, and the envelope's three trigger modes. The description says how to set the patch for its portamento.
-* Kruudster: Xenobioz's Kruudster, rebuilt and measured against the original: oscillators, its A-B and AB-C sections, ten filter modes, envelopes, LFOs, randomizer, step modulator, arpeggiator and delays, in its own names and ranges. It is big; a sound made with it plays far lighter once what its switches leave silent is out of the way.
-* Crio: Solcito Musica's Crio 2.0, rebuilt with its maker's leave: three voices of sine, saw, square, pulse, FM and ring modulation, noise, a sub, a curved envelope, a state-variable or comb filter, an LFO that can step onto a scale, slide, and an amp with limiter, saturation and boost. Monophonic: play it in a mono patch with no glide, as its own slide glides.
-* RMPx: Ian Webster's RMPx, two layers, each with its own key range and phrase arpeggiator: a unison oscillator with noise, vibrato, filters, echo, phaser and ensemble, and a plucked string phase-modulating an oscillator, then reverb. It is heavy on the processor.
 
-Sounds made with each are in the factory patches, in patches\flows, a folder to each, including the factory banks of Kruudster, Crio and RMPx, converted.
+Sounds made with each are in the factory patches, in patches\flows, a folder to each.
 
 # 9. Randomize
 
@@ -609,7 +606,7 @@ CalmSynth comes with a library of over a thousand patches, fourteen flows and a 
 * Physical: instruments built from the parts of chapter 7, a clarinet, a flute, a kalimba, a marimba and more, often beside the same instrument on a kit, so you can see how to go deeper.
 * Modern 808s and dubstep essentials: two expansions built from studies of hundreds of commercial presets. Clicks, dispersion and saturation for the 808s; wobbles, growls, formants and resampled tables for the dubstep pack.
 * The StaticMaster expansion: sixteen more, from a bouzouki to a big EDM stab.
-* Flows: sounds made with the factory flows (chapter 8), a folder to each. Three patches each for the analog classics, and the converted factory banks of Kruudster, Crio and RMPx, which keep their own plugins' levels rather than the library's.
+* Flows: sounds made with the factory flows (chapter 8), a folder to each. Three patches each for the analog classics.
 
 ## 10.2. The tutorials
 
