@@ -33,12 +33,17 @@ pub struct Options {
     /// otherwise it is logarithmic from 20 Hz.
     #[arg(long, requires = "png")]
     pub linear: bool,
+    /// Whether the spectrogram is sharp in time or in frequency, where it cannot be both:
+    /// time for onsets, kicks, and sweeps; frequency to part a low note's harmonics; balanced,
+    /// bins about two semitones wide, between.
+    #[arg(long, value_enum, default_value_t)]
+    pub resolution: crate::picture::Resolution,
 }
 
 impl Options {
-    /// How frequency runs up a picture.
-    pub fn axis(&self) -> crate::picture::Axis {
-        if self.linear { crate::picture::Axis::Linear } else { crate::picture::Axis::Log }
+    /// How a picture is drawn.
+    pub fn view(&self) -> crate::picture::View {
+        crate::picture::view(self.linear, self.resolution)
     }
 }
 
@@ -694,7 +699,7 @@ pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(
     before.extend(said(&report));
     crate::said::emit(options.json, options.tree, &report, &before)?;
     if let Some(png) = &options.png {
-        crate::picture::spectrogram(sound, png, options.axis())?;
+        crate::picture::spectrogram(sound, png, options.view())?;
         println!("spectrogram: {}", png.display());
     }
     Ok(())
@@ -709,7 +714,7 @@ pub fn analyze_file(path: &Path, options: &Options) -> Result<(), String> {
 /// What a rendering came to, briefly: its level, its latency, and what its probes said.
 pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
     let sound = Sound { rate: rendered.rate, left: rendered.left.clone(), right: rendered.right.clone() };
-    let report = analyze(&sound, &Options { json: false, tree: false, linear: false, harmonics: 0, png: None });
+    let report = analyze(&sound, &Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 0, png: None });
     for line in &lines(&report)[..2] {
         println!("{line}");
     }
@@ -739,7 +744,7 @@ mod tests {
     use super::*;
 
     fn options() -> Options {
-        Options { json: false, tree: false, linear: false, harmonics: 8, png: None }
+        Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 8, png: None }
     }
 
     /// A tone of the given harmonics' amplitudes at `hertz`, falling 60 dB in `t60` seconds

@@ -509,6 +509,9 @@ struct RenderArgs {
     /// Draws it on a linear frequency axis, as analyze --linear does.
     #[arg(long, requires = "png")]
     linear: bool,
+    /// Whether it is sharp in time or in frequency, as analyze --resolution takes it.
+    #[arg(long, value_enum, default_value_t)]
+    resolution: picture::Resolution,
     #[command(flatten)]
     playing: Playing,
 }
@@ -978,11 +981,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             analysis::summary(&rendered, &session.patch());
             if let Some(png) = &args.png {
                 let sound = analysis::Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
-                picture::spectrogram(
-                    &sound,
-                    png,
-                    if args.linear { picture::Axis::Linear } else { picture::Axis::Log },
-                )?;
+                picture::spectrogram(&sound, png, picture::view(args.linear, args.resolution))?;
                 println!("spectrogram: {}", png.display());
             }
             Ok(())
@@ -1547,7 +1546,7 @@ fn compared(
         println!("rendering: {}", out.display());
     }
     if let Some(png) = &args.options.png {
-        for path in compare::pictures(&lined, target, png, args.options.axis())? {
+        for path in compare::pictures(&lined, target, png, args.options.view())? {
             println!("spectrogram: {}", path.display());
         }
     }

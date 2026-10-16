@@ -270,6 +270,7 @@ pub fn sweep(
         json: false,
         tree: false,
         linear: false,
+        resolution: Default::default(),
         harmonics: measures.iter().map(|m| if let Measure::Harmonic(n) = m { *n } else { 0 }).max().unwrap_or(0).max(8),
         png: None,
     };

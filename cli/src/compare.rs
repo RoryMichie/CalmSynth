@@ -372,15 +372,15 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
 }
 
 /// Writes the three pictures: the patch's, the target's, and where they differ.
-pub fn pictures(patch: &Sound, target: &Sound, png: &Path, axis: crate::picture::Axis) -> Result<Vec<PathBuf>, String> {
+pub fn pictures(patch: &Sound, target: &Sound, png: &Path, view: crate::picture::View) -> Result<Vec<PathBuf>, String> {
     let named = |which: &str| {
         let stem = png.file_stem().map_or("compare".into(), |s| s.to_string_lossy().into_owned());
         png.with_file_name(format!("{stem}.{which}.png"))
     };
     let (a, b, c) = (named("patch"), named("target"), named("difference"));
-    crate::picture::spectrogram(patch, &a, axis)?;
-    crate::picture::spectrogram(target, &b, axis)?;
-    crate::picture::difference(patch, target, &c, axis)?;
+    crate::picture::spectrogram(patch, &a, view)?;
+    crate::picture::spectrogram(target, &b, view)?;
+    crate::picture::difference(patch, target, &c, view)?;
     Ok(vec![a, b, c])
 }
 
@@ -408,7 +408,7 @@ mod tests {
             no_align: false,
             no_level: false,
             out: None,
-            options: analysis::Options { json: false, tree: false, linear: false, harmonics: 8, png: None },
+            options: analysis::Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 8, png: None },
         }
     }
 
