@@ -5,7 +5,7 @@
 //! strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed tube, the
 //! resonator's parts (calmsynth_dsp::modal). The third made the exciter a setting too: a felt or
 //! a round hammer, a pluck, a bow, a reed, or a jet, the mallet's, the bow's, and the breath's
-//! (calmsynth_dsp::mallet, calmsynth_dsp::tube, modules::wind), and added the bore as a part,
+//! (calmsynth_dsp::mallet, calmsynth_dsp::tube, modules::oscillators::bow and breath), and added the bore as a part,
 //! the tube's waveguide; and an instrument setting starts the kit as a piano, a marimba, a
 //! clarinet, a flute, or a bowed string, which is what the kinds list offers as shortcuts.
 //!

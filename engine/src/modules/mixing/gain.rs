@@ -10,7 +10,7 @@
 //! leaves the sound as it is, to the bit. Its voicing follows its inputs.
 //!
 //! The summed voices, where every patch's voices end, have the same ports and the same arithmetic
-//! (`SummedVoices` in engine/src/modules.rs, through `ports` and `GainVoice`). Doing next to nothing,
+//! (`SummedVoices` in engine/src/modules/core/voice_sum.rs, through `ports` and `GainVoice`). Doing next to nothing,
 //! it costs about 1 ns a sample a voice (the sprawl stress patch, docs/engine/performance.md).
 //!
 //! Tested in testing/tests/signals.rs (envelopes multiplying the amplitude and the dB, a sine

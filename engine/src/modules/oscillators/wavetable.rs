@@ -13,10 +13,10 @@ use calmsynth_dsp::wavetable::{
     BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable,
 };
 
-use super::random::{draw, seed};
+use crate::modules::random::{draw, seed};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use super::mseg::{MsegPoint, PointSet, PointShape, curve_of};
-use super::{Retrigger, same};
+use crate::modules::{Retrigger, same};
 use crate::document::EditError;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 

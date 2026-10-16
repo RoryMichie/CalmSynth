@@ -5,8 +5,8 @@ use std::sync::{Arc, OnceLock};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::sample::{Likeness, Loop, Prepared};
 
-use super::Retrigger;
-use super::random::{draw, seed};
+use crate::modules::Retrigger;
+use crate::modules::random::{draw, seed};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use crate::document::EditError;
 use crate::module::{
