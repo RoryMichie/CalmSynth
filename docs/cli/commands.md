@@ -49,7 +49,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `setting <module> <setting> <value>`: a number, a whole number, an option by its words, on or off, or a formula.
 * `voicing <module> per-voice|global|follow`.
 * `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, a step sequencer's steps, and a polyphonic sequencer's notes, from 1.
-* `clip <module> <file>`: a polyphonic sequencer filled with a MIDI file's notes (docs/modules/notes/polyphonic-sequencer.md, section 4), saying how many notes, over how many beats, on how many channels.
+* `clip <module> <file>`: a polyphonic sequencer filled with a MIDI file's notes (editing/src/clip.rs), saying how many notes, over how many beats, on how many channels.
 * `mute <module> [--off]`, `solo <module> [--off]`, `bypass <module> [--off]`, `unmute-all`, `unsolo-all`, `unbypass-all`.
 * `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one. `description "<line>"...`: the patch's description, a line to each argument; `description` alone clears it.
 * Polyphony, the note's settings in the category "polyphony" (docs/ideas.md, section 2.6), which `setting note <name> <value>` sets as well; these set them in their own words: `voices <n>`, `mono glide|retrigger`, `glide time|rate <amount>`, `glide halfway <0 to 1>` (0.5 straight), `glide always on|off`, `held <n|all>`, `release-hold <seconds>`, `old-notes ring-out|fade-out`, `spares <n>` (1 to 32, 8 unless set), `fade-time <seconds>` (0.0001 to 0.05, 0.003 unless set), `smart-glide off|retarget|nearest|from-last [--window <seconds>]`.

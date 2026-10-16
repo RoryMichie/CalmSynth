@@ -1,4 +1,22 @@
-//! The step sequencer.
+//! The step sequencer: a loop of steps that plays notes of its own while a key is held, by the
+//! host's tempo, one channel of notes, each step a note, a rest, or a glide, pitched from the key
+//! held most lately or from a fixed root. Its channel hears the keys' latest note as its root and a
+//! gate open while any key is held, as every channel of a source other than the keys does
+//! (docs/engine/voices.md, section 2.4). Steps are edited as an MSEG's points are, split in two and
+//! taken out (`ModuleSpec::reshaped`).
+//!
+//! Its step length is in beats, and follows the host's tempo always, heard as seconds at 60 over
+//! the tempo (`Pace::Beats`), so it offers no tempo sync of its own. The pitch and velocity change
+//! only where a step begins, so a key pressed within a step roots the next.
+//!
+//! Tested in testing/tests/sequencers.rs: each step a note numbered after the last, open for half
+//! its step, at its pitch; a glide keeping the number and moving the pitch, a rest closing the gate;
+//! begun again by a key after silence, the held key rooting the next step, a fixed root its own; the
+//! step length following the tempo; a group cabled from it playing as the same notes from the keys,
+//! to the bit, poly and mono; an envelope copied for its notes beginning again at each number; with
+//! the host, joining where the song is; each the same in any blocks, as the reference, and split.
+//!
+//! Open: a step's semitones as inputs, so that they may be modulated.
 
 use std::sync::Arc;
 
@@ -6,7 +24,7 @@ use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voicing, lasting};
 use crate::settings::{Reshape, Setting, SettingChange, SettingValue};
 
-use super::{ROOTS, Root, TIMINGS};
+use super::{ROOTS, Root, TIMINGS, following};
 
 /// What a step does: begins a note, rests, or glides, the note before held on into it at the
 /// step's pitch, the same note, as a tie.
@@ -47,8 +65,8 @@ pub const MOST_SEMITONES: i32 = 48;
 
 /// A monophonic step sequencer: a loop of steps, each a note, a rest, or a glide, one channel of
 /// notes, played while a key is held and begun again from its first step when one goes down with
-/// none held (docs/modules/notes/step-sequencer.md). Each note's gate carries its number,
-/// counted from 1, as MIDI notes' does; a glide keeps the number and moves the pitch.
+/// none held. Each note's gate carries its number, counted from 1, as MIDI notes' does; a glide
+/// keeps the number and moves the pitch. A new one has four notes: 0, 3, 7, and 12 semitones.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepSequencer {
     pub steps: Arc<[Step]>,
@@ -333,7 +351,7 @@ impl Playing {
     /// The next note's number: counted from 1, back to 1 after the last whole number a float
     /// holds exactly.
     pub(crate) fn next_number(&mut self) -> u32 {
-        self.number = if self.number >= (1 << 24) - 1 { 1 } else { self.number + 1 };
+        self.number = following(self.number);
         self.number
     }
 }
@@ -385,8 +403,10 @@ impl StepVoice {
         f32::from(key) - 69.0
     }
 
-    /// Begins step `k`: a note takes a new number, a glide the number of the note it ties on
-    /// from where that note is still sounding, and a rest closes the gate.
+    /// Begins step `k`: a note takes a new number, opens the gate, and takes its pitch, the root
+    /// and its semitones, and its velocity; a glide where the gate is open keeps the number and
+    /// takes the pitch and velocity, a tie, and where it is closed is a note; a rest closes the
+    /// gate, the pitch staying where it was.
     fn begin(&mut self, k: usize, note: &Note) {
         let step = self.steps[k];
         let pitch = self.root(note) + step.semitones as f32;

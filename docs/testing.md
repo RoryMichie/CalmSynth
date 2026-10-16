@@ -61,7 +61,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
-* sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (docs/modules/notes/), groups playing their notes, an envelope hearing their numbers, and past the most sources and groups.
+* sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (engine/src/modules/notes/), groups playing their notes, an envelope hearing their numbers, and past the most sources and groups.
 * notes.rs: notes as signals (engine/src/modules/core/midi_notes.rs), and groups playing them by their note's inputs (docs/engine/voices.md, section 2.2).
 * noise.rs: noise colours and sample and hold.
 * probe.rs: the probe and its readings.

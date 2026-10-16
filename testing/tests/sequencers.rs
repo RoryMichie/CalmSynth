@@ -1,4 +1,4 @@
-//! Sequencers (docs/modules/notes/): the step sequencer's notes, numbered, timed by the host's
+//! Sequencers (engine/src/modules/notes/): the step sequencer's notes, numbered, timed by the host's
 //! tempo, begun again by a key after silence; a group playing them as it would play the same
 //! notes from the keys; a glide holding a number; an envelope hearing each new number as a new
 //! note; each the same in any blocks, as the reference has it, and split.

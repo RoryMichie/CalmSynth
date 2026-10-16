@@ -359,7 +359,7 @@ pub fn render_one_sample_at_a_time(
 
     // Each stack's sources, block by block, as the planner finds them: the source whose copies
     // feed the block's gate, without a delay, itself not a stack; and a wire into a block from
-    // its source, at once, heard channel by channel (docs/modules/notes/stack.md).
+    // its source, at once, heard channel by channel (engine/src/modules/notes/stack.rs).
     let group_count = group_keys.len() + sources.len();
     let is_stack = |group: usize| {
         group >= group_keys.len() && document.module(sources[group - group_keys.len()]).is_some_and(|spec| spec.stacked_sources() > 0)

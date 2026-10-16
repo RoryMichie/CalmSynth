@@ -1,4 +1,13 @@
-//! The transport (docs/modules/notes/transport.md): where the host's song is, as signals.
+//! The transport: where the host's song is, as signals. Its position in beats, crotchets as hosts
+//! count them, standing still while the song is stopped; how far through its bar it is, by the
+//! host's time signature, and through its beat, each from 0 to just below 1; whether it plays; and
+//! its tempo, in beats a minute. For locking an LFO or a pattern to the song, or changing a sound as
+//! the song plays. Where the song is, and how the engine follows it the same whatever the host's
+//! blocks, is `crate::module::Transport`. Its voicing is global, and fixed.
+//!
+//! Tested in testing/tests/sequencers.rs: its position stopped, then playing, at a new tempo, told
+//! again where it is (nothing changes), and moved back; its bar phase, playing, and tempo; each the
+//! same in any blocks, as the reference, and split.
 
 use crate::module::{EngineConfig, Inputs, Input, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
 

@@ -289,12 +289,12 @@ struct Keys {
     root: [Note; MOST_LANES],
     root_count: usize,
     unfaded: [Option<u32>; MOST_LANES],
-    /// A board for each group that may be a stack's channels (docs/modules/notes/stack.md),
+    /// A board for each group that may be a stack's channels (engine/src/modules/notes/stack.rs),
     /// made with the engine.
     stacks: Vec<StackBoard>,
 }
 
-/// A stack's channels as the engine gives them out (docs/modules/notes/stack.md): the group of
+/// A stack's channels as the engine gives them out (engine/src/modules/notes/stack.rs): the group of
 /// the source each block carries; for each channel, whether it carries a note, of which block,
 /// and which of the source's channels; and the channels that do, rising, each with its source's
 /// note, its lane its block.

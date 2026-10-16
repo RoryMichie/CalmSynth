@@ -1,4 +1,23 @@
-//! The polyphonic sequencer.
+//! The polyphonic sequencer: notes placed in a loop of beats, each with its own start, length,
+//! pitch, and velocity, as many sounding at once as overlap, played while a key is held, by the
+//! host's tempo, from the key held most lately or a fixed root. Each note sounds on a channel of its
+//! own, as many channels as its notes take. Notes are split in two and taken out as an MSEG's points
+//! are. Import MIDI clip fills it from a MIDI file (editing/src/clip.rs), keeping its timing.
+//!
+//! Its beats are counted as samples over the samples in a beat at the host's tempo
+//! (`Voices::pace`), the count taken up afresh where the tempo changes, so a note on a beat begins on
+//! its exact sample at a steady tempo.
+//!
+//! Tested in testing/tests/sequencers.rs: each note on the lowest channel free for the whole of it
+//! round the loop, a note past the end overlapping one at the start; numbered in the order they
+//! start, every time round; a note past the end carrying on into the next time round, but not before
+//! the first; a group playing its notes as the same notes from the keys, to the bit; a note split and
+//! removed; with the host, joining where the song is; each the same in any blocks, as the reference,
+//! and split. The clip in editing/src/clip.rs, and the controller's Import MIDI clip in its tests.
+//!
+//! Open: the notes' list is long to walk in the tree for a clip of many notes, where a view of them
+//! by bars, or reading one bar at a time, would help; quantizing, transposing, and stretching the
+//! notes as a whole, and saving them back to a MIDI file.
 
 use std::sync::Arc;
 
@@ -42,10 +61,10 @@ pub const MOST_NOTE_SEMITONES: i32 = 127;
 
 /// A polyphonic sequencer: notes placed in a loop of beats, each with its own start and length,
 /// as many sounding at once as overlap, each on a channel of its own, played while a key is held
-/// and begun again from the loop's start when one goes down with none held
-/// (docs/modules/notes/polyphonic-sequencer.md). A note takes the lowest channel free for the
-/// whole of it, the loop taken as a circle, so that its channel is the same every time round.
-/// Notes are numbered in the order they start, counted over every channel.
+/// and begun again from the loop's start when one goes down with none held. A note takes the
+/// lowest channel free for the whole of it, the loop taken as a circle, so that its channel is the
+/// same every time round ([`Schedule::of`]). A new one has four notes a beat apart, 0, 4, 7, and
+/// 12 semitones, each a beat and a half long but the last, a beat: two channels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PolySequencer {
     pub notes: Arc<[SequencedNote]>,
@@ -90,6 +109,10 @@ struct Schedule {
 const UNPLAYED: u8 = u8::MAX;
 
 impl Schedule {
+    /// The notes put in the order they start, the lower pitch first where two start together, each
+    /// on the lowest channel where no note already placed sounds at any moment it does, the loop
+    /// taken as a circle, so a note running past the loop's end overlaps the notes at its start.
+    /// Past [`MOST_CHANNELS`] a note is not played.
     fn of(sequencer: &PolySequencer) -> Self {
         let length = sequencer.loop_length;
         let mut notes: Vec<(u8, usize, SequencedNote)> = Vec::with_capacity(sequencer.notes.len());
@@ -500,7 +523,9 @@ impl Module for PolyModule {
                             };
                             channel.pitch = f32::from(root) - 69.0 + sequenced.semitones as f32;
                             channel.velocity = note.velocity * sequenced.velocity;
-                            // Numbered in the order the notes start, every time round counted.
+                            // Numbered in the order the notes start, counted from 1 over every
+                            // channel and every time round, back to 1 after 2^24 - 1. Two notes
+                            // joined on a channel so change the number with no gap.
                             let count = schedule.count.max(1) as i64;
                             channel.number = ((time * count + place as i64) % ((1 << 24) - 1)) as u32 + 1;
                         }

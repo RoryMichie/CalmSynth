@@ -1,5 +1,10 @@
-//! A MIDI clip made a polyphonic sequencer's notes (docs/modules/notes/polyphonic-sequencer.md,
-//! section 4): every track and channel's notes, by beats, from a fixed root of middle C.
+//! A MIDI clip made a polyphonic sequencer's notes: the palette's Import MIDI clip, on a polyphonic
+//! sequencer or anything in it (`import_midi_clip`, protocol/PROTOCOL.md), and `calmsynth clip
+//! <module> <file>`, which say how many notes, over how many beats, on how many channels. Every
+//! track and channel's notes together, each a note on paired with the first note off of its key and
+//! channel after it, by beats, from a fixed root of middle C, velocities over 127; past
+//! [`MOST_NOTES`], the first are kept and the rest said to be left out. The sequencer keeps its
+//! timing (`import_midi_clip` in lib.rs).
 
 use std::sync::Arc;
 

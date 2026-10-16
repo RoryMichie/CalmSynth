@@ -993,11 +993,20 @@ pub struct Voices<'a> {
     keys: &'a [Note],
 }
 
-/// Where the host's song is (docs/modules/notes/transport.md): the beat it was at at sample
-/// `at` of the stream, from which, while it plays, it goes on at the host's pace, so that the
-/// beat at any sample is worked out afresh and comes out the same whatever the host's blocks;
-/// the beat its current bar began on, and how many beats a bar is; and whether it plays. A
+/// Where the host's song is: the beat it was at at sample `at` of the stream, an anchor from which,
+/// while it plays, it goes on at the host's pace, so that the beat at any sample is worked out
+/// afresh and comes out the same whatever the host's blocks; the beat its current bar began on,
+/// and how many beats a bar is by its time signature (four without one); and whether it plays. A
 /// beat is a crotchet, as hosts count them.
+///
+/// The plugin tells the engine where the song is at the start of every block (`Played::Position`,
+/// from CLAP's transport, `position_of` in plugin/src/lib.rs). A tempo changing moves the anchor to
+/// where the song is then. A position told is taken only where it is not where the song had got
+/// to, within a thousandth of a beat, or where the song starts or stops, so a host telling it every
+/// block changes nothing, and a jump or a loop is taken at once. Each module is given the anchor
+/// and the sample its span begins at (`Voices::transport`); the transport module gives it out as
+/// signals (engine/src/modules/notes/transport.rs). Until the host tells it, the song is stopped
+/// at its start, four beats a bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Transport {
     pub anchor: f64,
@@ -1962,7 +1971,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
-    /// How many sources of notes it joins, where it is a stack (docs/modules/notes/stack.md):
+    /// How many sources of notes it joins, where it is a stack (engine/src/modules/notes/stack.rs):
     /// source k's block of inputs is its pitch, gate, velocity, and pressure, 4k to 4k + 3, and
     /// each of its channels carries one note of one source, given out as notes begin.
     fn stacked_sources(&self) -> usize {

@@ -44,7 +44,7 @@ const MODULATORS: &str = "modulators";
 const LOGIC: &str = "logic";
 /// Flows, their controls, and the morph: docs/engine/flows.md.
 const FLOWS: &str = "flows";
-/// Sources of notes and what works on notes before they are voices: docs/modules/notes.
+/// Sources of notes and what works on notes before they are voices: engine/src/modules/notes/.
 const NOTES: &str = "notes";
 const DEBUGGING: &str = "debugging";
 /// The modules every patch has, and modulations: never in the player's list.

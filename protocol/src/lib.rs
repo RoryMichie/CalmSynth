@@ -878,7 +878,7 @@ pub enum Command {
     },
     /// Fills a polyphonic sequencer with the notes of a MIDI file (.mid), every track and channel
     /// together, from a fixed root of middle C, its loop the whole bars that hold them
-    /// (docs/modules/notes/polyphonic-sequencer.md, section 4). The reply's `said` says how many
+    /// (editing/src/clip.rs). The reply's `said` says how many
     /// notes, over how many beats, on how many channels. Since version 42.
     ImportMidiClip {
         module: u32,

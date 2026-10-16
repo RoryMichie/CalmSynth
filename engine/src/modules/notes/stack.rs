@@ -1,4 +1,35 @@
-//! The stack (docs/modules/notes/stack.md): sources of notes joined into one.
+//! The stack: sources of notes joined into one. Each source's notes, by what is copied for its
+//! channels connected to the stack's block of inputs for it, are given out on the stack's own
+//! channels, each moved by its block's semitones. Three blocks of the keys at 0, 4, and 7 semitones
+//! play every key held as a major chord; a sequencer's block beside the keys' plays both. Its block
+//! inputs are taken straight, never by way of a modulation.
+//!
+//! The module itself only adds semitones: the engine and the planner do the joining.
+//!
+//! * Which source a block carries: the source whose copies feed the block's gate input, without a
+//!   delay, itself not a stack (`VoiceGroup::blocks` in engine/src/plan.rs, found as the planner
+//!   finds a cabled group's source). A block fed by nothing, or by anything else, carries nothing.
+//! * Its channels: each carries one note of one block's source at a time, the lowest free taken
+//!   (`StackBoard` in engine/src/engine.rs): a sequencer's every channel, block by block, for good,
+//!   from when the plan is made; a key, as it goes down, a channel in each block of the keys, let go
+//!   as the key comes up. A key pressed again while held keeps its channels, the new number on its
+//!   gate being the new note. A note beginning with every channel taken is not carried. The
+//!   reference scheduler gives channels out alike.
+//! * What a channel hears: a connection from a block's source into that block, at once, is heard
+//!   channel by channel (`Across::Block`; docs/engine/planning.md, section 5.1), each channel
+//!   carrying a note of the block hearing the source's channel it carries, and every other channel
+//!   nothing. A channel's note is its source's, its lane the block it carries, by which the stack
+//!   plays its block's inputs alone; a sequencer's channel's note is the keys' latest, as its own
+//!   is.
+//!
+//! Tested in testing/tests/sequencers.rs: the keys at 0, 4, and 7 into a group's note play each key
+//! held as the three keys pressed together would, to the bit, channels let go and taken again; a
+//! step sequencer and the keys, more keys than it has channels, the same in any blocks, as the
+//! reference, and split.
+//!
+//! Open: a connection into a block with a delay or latency on it is heard as from beyond the stack,
+//! summed; a block fed by a stack carries nothing; the controller does not yet say which source a
+//! block carries.
 
 use std::sync::Arc;
 

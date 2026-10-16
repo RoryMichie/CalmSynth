@@ -273,7 +273,7 @@ enum Across {
     /// carries its note, and after, what it last heard.
     ByNote,
     /// From what is copied for a source's notes into a stack's block of inputs for that source
-    /// (docs/modules/notes/stack.md): each of the stack's channels carrying a note of the source
+    /// (engine/src/modules/notes/stack.rs): each of the stack's channels carrying a note of the source
     /// hears the source's channel it carries, and every other channel nothing.
     Block,
 }
@@ -504,7 +504,7 @@ pub struct VoiceGroup {
     pub running: usize,
     in_a_shard: usize,
     /// For a stack, the group of the source each block of its inputs carries, where a source
-    /// feeds it (docs/modules/notes/stack.md).
+    /// feeds it (engine/src/modules/notes/stack.rs).
     pub blocks: Vec<Option<usize>>,
 }
 
@@ -769,7 +769,7 @@ pub(crate) struct GroupPlaying<'a> {
     /// its notes (docs/engine/voices.md, section 2.3).
     pub(crate) owns: &'a [bool],
     /// For a stack's channels, the source's channel each carries, its block being its note's
-    /// lane (docs/modules/notes/stack.md).
+    /// lane (engine/src/modules/notes/stack.rs).
     pub(crate) stacked: &'a [u16],
 }
 
@@ -3407,7 +3407,7 @@ impl Planner {
             let ports = ins.map(|input| from(input, Some(lanes)));
             found.push((place, lanes, ports));
         }
-        // Each stack's sources, block by block (docs/modules/notes/stack.md): the source whose
+        // Each stack's sources, block by block (engine/src/modules/notes/stack.rs): the source whose
         // copies feed the block's gate, without a delay, itself not a stack.
         let is_stack = |group: usize| {
             voice_groups[group].notes.and_then(|source| document.module(source)).is_some_and(|spec| spec.stacked_sources() > 0)

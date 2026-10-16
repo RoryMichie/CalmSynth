@@ -24,7 +24,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-use super::TIMINGS;
+use super::{TIMINGS, following};
 
 /// The order the arpeggiator walks the keys held, every key at each octave before the next
 /// octave up, the keys in the order they were pressed: forward, back, or there and back, turning
@@ -257,11 +257,6 @@ struct Carried {
     sounds: bool,
     pitch: f32,
     velocity: f32,
-}
-
-/// The number after `number`, in the 24 bits a gate carries exactly, past 0, which is no note.
-fn following(number: u32) -> u32 {
-    if number >= (1 << 24) - 1 { 1 } else { number + 1 }
 }
 
 impl Carried {
