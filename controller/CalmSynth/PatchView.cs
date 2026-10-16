@@ -2255,13 +2255,11 @@ internal sealed partial class PatchView(
                     SendAndGo(new Duplicate(module.Id));
             },
         });
-        // Lightspeed closes a task on the same key: off a wavetable oscillator the command is
-        // not enabled, so the key falls through and closes as it does everywhere.
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Edit wavetable",
             Category = "Patch",
-            Binding = KeyCombo.WithCtrl(Key.Char('w')),
+            Binding = KeyCombo.CtrlShift(Key.Char('w')),
             Execute = EditWavetable,
             Enabled = () => Cursor is { } node && HasTable(node),
         });

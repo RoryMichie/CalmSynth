@@ -6,7 +6,7 @@ What it is for: a player who cannot see a waveform can change a wave by its harm
 
 ## 1. Opening
 
-Ctrl+W anywhere in a module with a table (a wavetable oscillator) reads its table with the first frame's harmonics, and the editor opens when the reading comes, so it is heard once, whole: "Wavetable sine Frames list brightness 1, peak 1, 1 harmonic 1 of 1" for a new oscillator, whose table is one frame, a sine. Off such a module the command is not enabled, so its key falls through to Lightspeed, where Ctrl+W closes the task (section 6).
+Ctrl+Shift+W anywhere in a module with a table (a wavetable oscillator) reads its table with the first frame's harmonics, and the editor opens when the reading comes, so it is heard once, whole: "Wavetable sine Frames list brightness 1, peak 1, 1 harmonic 1 of 1" for a new oscillator, whose table is one frame, a sine. Off such a module the command is not enabled, so its key falls through to Lightspeed, where Ctrl+Shift+W closes the task (section 6).
 
 The editor is a dialog of a title label, "Wavetable <name>", and two lists, with no buttons: its commands are on keys and in the palette, as the patch tree's are, rather than a row of a dozen buttons to tab through. Escape closes it. It also closes when its module goes or no longer has a table.
 
@@ -52,10 +52,9 @@ The formulas typed are kept from one opening to the next while the controller ru
 
 ## 5. Tests
 
-controller/CalmSynth.Tests/WavetableEditorTests.cs, 24, each asserting what a reader hears: Ctrl+W opening the table once it has been read, and not being the editor's off a wavetable oscillator; a table that cannot be read saying why; walking the frames and the harmonics under the cursor; a change by a key heard as the line under the cursor; a frame moved taking the cursor; a formula typed in a dialog and the list heard once; snippets (three); a formula refused, then where the player is; a range that is not one keeping the dialog open; sorting by a measure or a formula; resampling at a remembered note, with a remembered pre-roll, and the pre-roll's forms; F2 renaming; a harmonic set and silenced by Delete; undo; hearing a frame; the editor closing with its module; the commands in the palette from either list; flattening's refusals; lines to four figures. On the Rust side, testing/tests/tables.rs and the plugin's editing.rs hold the edits (docs/files/wavetables.md, section 5).
+controller/CalmSynth.Tests/WavetableEditorTests.cs, 24, each asserting what a reader hears: Ctrl+Shift+W opening the table once it has been read, and not being the editor's off a wavetable oscillator; a table that cannot be read saying why; walking the frames and the harmonics under the cursor; a change by a key heard as the line under the cursor; a frame moved taking the cursor; a formula typed in a dialog and the list heard once; snippets (three); a formula refused, then where the player is; a range that is not one keeping the dialog open; sorting by a measure or a formula; resampling at a remembered note, with a remembered pre-roll, and the pre-roll's forms; F2 renaming; a harmonic set and silenced by Delete; undo; hearing a frame; the editor closing with its module; the commands in the palette from either list; flattening's refusals; lines to four figures. On the Rust side, testing/tests/tables.rs and the plugin's editing.rs hold the edits (docs/files/wavetables.md, section 5).
 
 ## 6. Open
 
-* Ctrl+W is also Lightspeed's key for closing a task. The command is disabled off a wavetable oscillator so the key closes there as everywhere, but a slip of one module closes the controller, and every instance is without it until it is opened again. Another key would end that.
 * Not built: redo; choosing several frames at once; setting a wave's samples one at a time; formants given in hertz; a table for each side of a stereo sound; resampling a phrase or a MIDI file rather than one held note; lining up the phases of frames whose pitch drifted.
 * `rand` is seeded by the frame, so a player who wants another draw has no way to ask for one.

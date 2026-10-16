@@ -72,7 +72,7 @@ public sealed class WavetableEditorTests
     private static (ShellTestUi, FakeLink) Open()
     {
         var (ui, link) = Start();
-        ui.Press("ctrl+w");
+        ui.Press("ctrl+shift+w");
         Answer(ui, link, 1, Reading(1));
         return (ui, link);
     }
@@ -83,7 +83,7 @@ public sealed class WavetableEditorTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Expect("wavetable 1 (5)");
-        ui.Press("ctrl+w");
+        ui.Press("ctrl+shift+w");
         Assert.Equal(new ReadTable(Table, 1), Assert.Single(link.Sent));
         // Nothing until there is a table to show.
         ui.ExpectNoSpeech();
@@ -98,7 +98,7 @@ public sealed class WavetableEditorTests
         using var _ui = ui;
         ui.Press("up");
         ui.Expect("output (1)");
-        ui.Press("ctrl+w");
+        ui.Press("ctrl+shift+w");
         Assert.Empty(link.Sent);
     }
 
@@ -107,7 +107,7 @@ public sealed class WavetableEditorTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        ui.Press("ctrl+w");
+        ui.Press("ctrl+shift+w");
         Answer(ui, link, 1, error: "that module has no wavetable");
         ui.Expect("that module has no wavetable");
     }

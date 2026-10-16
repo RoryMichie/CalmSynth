@@ -270,7 +270,7 @@ internal sealed partial class PatchView
         return null;
     }
 
-    /// <summary>The module whose wavetable a line's Ctrl+W edits: a flow's
+    /// <summary>The module whose wavetable a line's Ctrl+Shift+W edits: a flow's
     /// wavetable control's oscillator, for its line; otherwise the line's
     /// own module.</summary>
     private uint TableModule(PatchNode node) =>

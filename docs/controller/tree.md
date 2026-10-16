@@ -148,7 +148,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
 * Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N, Next patch Ctrl+Right bracket, Previous patch Ctrl+Left bracket (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
-* Edit wavetable Ctrl+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
+* Edit wavetable Ctrl+Shift+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve." elsewhere. Remove point, palette only. (L for split, S and P being taken.)
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
 * Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).
@@ -189,7 +189,7 @@ A flow (docs/engine/flows.md) is a root, named as a module is, in the order of t
 * a choice: "shape saw", the option it rests on; Enter offers the options, and sends the one chosen as the rest, its number from 1; a nudge steps an option;
 * sound in: "audio in" by its label, "osc in";
 * out: an output by its label, "bass out", with its connections.
-* wavetable: "wave saw", the table chosen; Enter offers the tables by name and then custom, which asks for a file and loads it into the oscillator; Ctrl+W edits the oscillator's table. On the control itself, Enter on a "table 2" setting loads a file into that table.
+* wavetable: "wave saw", the table chosen; Enter offers the tables by name and then custom, which asks for a file and loads it into the oscillator; Ctrl+Shift+W edits the oscillator's table. On the control itself, Enter on a "table 2" setting loads a file into that table.
 * exposed: the input or setting it shows, by its label, as that line is, "pitch 0 semitones"; or the whole module, by its label, with everything inside it as the module's own. Alt+Space gives the control's description where its maker wrote one.
 
 A connection to or from a control, seen from outside its flow, names the flow and the label, "Mini cutoff". Alt+Space on a control says its description as the plugin worked it out; on the flow, its description where it has one, and otherwise what a flow is.
@@ -217,6 +217,5 @@ A setting of words (a control's label, category, description, or options) is sai
 * A wavetable is chosen from a file, not from a list.
 * The range an input can reach is not shown, and derived numbers in general are not said.
 * There is no cue when the Shift gesture starts.
-* A slip of Ctrl+W off a wavetable oscillator closes the controller's task, since the command is disabled there and Lightspeed's key for closing a task falls through (docs/controller/wavetable-editor.md, section 6).
 * The analysis tools (the region list first) are wanted in the controller (docs/cli/analysis.md, section 12).
 * The controller has no undo, so a fit kept or an insert made is undone by hand.

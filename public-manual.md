@@ -215,7 +215,7 @@ Any module with a rate or a time in hertz, seconds or milliseconds has a tempo s
 ## 5.1. Oscillators
 
 * VA oscillator: sine, triangle, saw, or square, with aliasing corrected. Pitch in semitones from the note, or with key tracking at 0 a frequency in hertz, which is how it serves as an LFO. Its edge smoothing is on for sound and off for modulation, where a saw should be a clean ramp; Insert Free turns it off for you.
-* Wavetable oscillator: plays a table of frames, each a cycle kept as harmonics. Ctrl+W opens its editor, chapter 6.
+* Wavetable oscillator: plays a table of frames, each a cycle kept as harmonics. Ctrl+Shift+W opens its editor, chapter 6.
   * Frame position, crossfaded between frames by default, as Serum and Vital play a table. It can also crossfade at audio rate, for growls from an LFO or another oscillator on the frame; step from frame to frame, smoothly or at once; morph each harmonic on its own (spectral); or sweep the harmonics over one after another, like a filter opening into the next frame.
   * Up to 16 unison copies with detune, blend and spread, with a choice of laws for how the copies are spaced in pitch and how loud they are. Warp spread and frame spread give each copy a different warp or frame.
   * Random phase scatters where each copy starts its cycle. By default the scatter is new every note and every session, as Serum's is; set the random seed to by note, and a seed of your choice, for the same phases every time the patch plays from the start.
@@ -386,7 +386,7 @@ Now each note plays out its pluck, and as its release finishes, the noise plays 
 
 # 6. The wavetable editor
 
-Press Ctrl+W anywhere in a wavetable oscillator. The editor is a dialog of two lists. Be careful to be on one: everywhere else, Ctrl+W is Lightspeed's key for closing the task, which closes the controller.
+Press Ctrl+Shift+W anywhere in a wavetable oscillator. The editor is a dialog of two lists.
 
 * Frames: one line per frame, each said by its brightness, peak and number of harmonics. A new oscillator's table is one frame, a sine.
 * Harmonics: all 1024 harmonics of the frame the cursor is on, each with its number, amplitude and phase. Typed digits find a harmonic by its number.
@@ -468,7 +468,7 @@ A control works exactly like any other line of the tree: Enter to set it, Ctrl+U
 * A number: "cutoff 5". It stays within its range however hard you modulate it, like a real knob at its stop.
 * A choice: "shape saw". Enter offers the options; a nudge steps to the next. Switching fades over 5 ms, so it doesn't click.
 * Sound in and out: the flow's way in and out for sound, said by their labels: "osc in", "bass out".
-* A wavetable: "wave saw". Enter offers the flow's tables by name, then custom, which asks for a file of your own. Ctrl+W edits the table. A new table can click on a held note.
+* A wavetable: "wave saw". Enter offers the flow's tables by name, then custom, which asks for a file of your own. Ctrl+Shift+W edits the table. A new table can click on a held note.
 * Exposed: a line of a module inside the flow, shown as it is, by the control's label. It may be one input, one setting, or a whole module, an MSEG with all its points, say.
 
 Alt+Space on a control reads its description, and the maker can have it work out the natural units for you: a panel's knob from 0 to 10 tells you what it is in hertz at the value it's on right now. This is the one place in CalmSynth where a number may not be in natural units, because the knob is the instrument's own; the description gives the real value beside it.
