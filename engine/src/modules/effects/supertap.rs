@@ -32,8 +32,8 @@ use calmsynth_dsp::line::Line;
 use super::lines::{LONGEST_KEPT, from_decibels, kept, one_pole, samples, seconds_setting, sine};
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing, lasting, steady,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing, lasting, steady,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -115,16 +115,8 @@ impl Default for Supertap {
     fn default() -> Self {
         Self {
             taps: vec![
-                Tap {
-                    time: 0.25,
-                    pan: -0.5,
-                    ..Tap::default()
-                },
-                Tap {
-                    time: 0.375,
-                    pan: 0.5,
-                    ..Tap::default()
-                },
+                Tap { time: 0.25, pan: -0.5, ..Tap::default() },
+                Tap { time: 0.375, pan: 0.5, ..Tap::default() },
             ],
             tape: Tape::Separate,
             dry: 0.0,
@@ -230,10 +222,18 @@ struct TapState {
 /// A tap's filter for one sample: the cuts' one-pole coefficients, or the band pass's.
 #[derive(Clone, Copy)]
 enum Shape {
-    Cuts { high: f32, low: f32 },
+    Cuts {
+        high: f32,
+        low: f32,
+    },
     /// Simper's state-variable filter: its three coefficients and its damping k = 1 / Q, by
     /// which the band output is scaled to a peak of 1.
-    Band { a1: f32, a2: f32, a3: f32, k: f32 },
+    Band {
+        a1: f32,
+        a2: f32,
+        a3: f32,
+        k: f32,
+    },
 }
 
 impl Shape {
@@ -371,11 +371,7 @@ impl ModuleSpec for Supertap {
             Setting {
                 category: "",
                 name: "taps",
-                value: SettingValue::Whole {
-                    value: self.taps.len() as i64,
-                    least: 1,
-                    most: MOST_TAPS as i64,
-                },
+                value: SettingValue::Whole { value: self.taps.len() as i64, least: 1, most: MOST_TAPS as i64 },
             },
             Setting {
                 category: "",
@@ -386,44 +382,25 @@ impl ModuleSpec for Supertap {
                 },
             },
             seconds_setting("longest", self.longest),
-            Setting {
-                category: "",
-                name: "saturate",
-                value: SettingValue::Switch(self.saturate),
-            },
+            Setting { category: "", name: "saturate", value: SettingValue::Switch(self.saturate) },
             seconds_setting("latency", self.latency),
         ];
         for (k, tap) in self.taps.iter().enumerate() {
             let category = Self::tap_name(k);
             settings.extend([
-                Setting {
-                    category,
-                    name: Self::part_name(k, "summed"),
-                    value: SettingValue::Switch(tap.summed),
-                },
-                Setting {
-                    category,
-                    name: Self::part_name(k, "reverse"),
-                    value: SettingValue::Switch(tap.reverse),
-                },
+                Setting { category, name: Self::part_name(k, "summed"), value: SettingValue::Switch(tap.summed) },
+                Setting { category, name: Self::part_name(k, "reverse"), value: SettingValue::Switch(tap.reverse) },
                 Setting {
                     category,
                     name: Self::part_name(k, "filter"),
-                    value: SettingValue::Choice {
-                        chosen: usize::from(tap.band),
-                        options: options::TAP_FILTERS,
-                    },
+                    value: SettingValue::Choice { chosen: usize::from(tap.band), options: options::TAP_FILTERS },
                 },
             ]);
         }
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "taps" => {
@@ -476,44 +453,42 @@ impl ModuleSpec for Supertap {
         for (k, tap) in self.taps.iter().enumerate() {
             let category = Self::tap_name(k);
             let name = |part| Self::part_name(k, part);
-            inputs.extend([
-                Input::stereo_parameter(name("time"), tap.time, Combines::Adds)
-                    .unit("seconds")
-                    .depth(0.0, 0.01)
-                    .nudged_by(0.01),
-                Input::parameter(name("feedback"), tap.feedback, Combines::Adds)
-                    .range(-60.0, 0.0)
-                    .unit("dB")
-                    .depth(-3.0, 3.0)
-                    .nudged_by(1.0),
-                Input::parameter(name("cross"), tap.cross, Combines::Adds),
-                Input::parameter(name("low cut"), tap.low_cut, Combines::Adds)
-                    .unit("Hz")
-                    .depth(0.0, 200.0)
-                    .nudged_by(10.0),
-                Input::parameter(name("high cut"), tap.high_cut, Combines::Adds)
-                    .unit("Hz")
-                    .depth(-2000.0, 0.0)
-                    .nudged_by(500.0),
-                Input::parameter(name("level"), tap.level, Combines::Adds)
-                    .range(-60.0, 12.0)
-                    .unit("dB")
-                    .depth(-3.0, 3.0)
-                    .nudged_by(1.0),
-                Input::stereo_parameter(name("pan"), tap.pan, Combines::Adds)
-                    .range(-1.0, 1.0)
-                    .nudged_by(0.1),
-            ]
-            .map(|input| input.in_category(category)));
+            inputs.extend(
+                [
+                    Input::stereo_parameter(name("time"), tap.time, Combines::Adds)
+                        .unit("seconds")
+                        .depth(0.0, 0.01)
+                        .nudged_by(0.01),
+                    Input::parameter(name("feedback"), tap.feedback, Combines::Adds)
+                        .range(-60.0, 0.0)
+                        .unit("dB")
+                        .depth(-3.0, 3.0)
+                        .nudged_by(1.0),
+                    Input::parameter(name("cross"), tap.cross, Combines::Adds),
+                    Input::parameter(name("low cut"), tap.low_cut, Combines::Adds)
+                        .unit("Hz")
+                        .depth(0.0, 200.0)
+                        .nudged_by(10.0),
+                    Input::parameter(name("high cut"), tap.high_cut, Combines::Adds)
+                        .unit("Hz")
+                        .depth(-2000.0, 0.0)
+                        .nudged_by(500.0),
+                    Input::parameter(name("level"), tap.level, Combines::Adds)
+                        .range(-60.0, 12.0)
+                        .unit("dB")
+                        .depth(-3.0, 3.0)
+                        .nudged_by(1.0),
+                    Input::stereo_parameter(name("pan"), tap.pan, Combines::Adds).range(-1.0, 1.0).nudged_by(0.1),
+                ]
+                .map(|input| input.in_category(category)),
+            );
         }
         inputs
     }
 
     fn outputs(&self) -> Vec<Output> {
         let mut outputs = vec![Output::audio("audio")];
-        outputs.extend(
-            (0..self.taps.len()).map(|k| Output::audio(Self::tap_name(k)).in_category(Self::tap_name(k))),
-        );
+        outputs.extend((0..self.taps.len()).map(|k| Output::audio(Self::tap_name(k)).in_category(Self::tap_name(k))));
         outputs
     }
 
@@ -548,12 +523,7 @@ impl ModuleSpec for Supertap {
             taps: self
                 .taps
                 .iter()
-                .map(|tap| TapState {
-                    summed: tap.summed,
-                    reverse: tap.reverse,
-                    band: tap.band,
-                    ..TapState::default()
-                })
+                .map(|tap| TapState { summed: tap.summed, reverse: tap.reverse, band: tap.band, ..TapState::default() })
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
             scratch: vec![0.0; 2 * n * CHUNK].into_boxed_slice(),
@@ -606,9 +576,8 @@ impl SupertapVoice {
             for at in 0..span {
                 let shape = fixed.unwrap_or_else(|| Shape::new(tap.band, low_cut[at], high_cut[at], self.period));
                 let [heard, wet] = {
-                    let [l, r] = [0, 1].map(|c| {
-                        tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, shape)
-                    });
+                    let [l, r] = [0, 1]
+                        .map(|c| tap.hear(&lines[c], c, time[c][at], self.rate, self.most, self.late as f32, shape));
                     [[l[0], r[0]], [l[1], r[1]]]
                 };
                 let gain = fixed_gain.unwrap_or_else(|| from_decibels(feedback[at].min(most)));

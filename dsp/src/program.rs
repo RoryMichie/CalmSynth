@@ -208,10 +208,7 @@ impl Program {
         if hears[hears_from..].iter().any(|&h| !h) {
             return None;
         }
-        Some(Self {
-            ops: ops.into_boxed_slice(),
-            hears_from,
-        })
+        Some(Self { ops: ops.into_boxed_slice(), hears_from })
     }
 
     /// How many registers it wants: [`Program::registers`] of them, each [`SPAN`] long, for
@@ -492,7 +489,10 @@ mod tests {
             }
             sum += out[SPAN - 1];
         }
-        println!("a table read: {:.2} ns a sample ({sum})", started.elapsed().as_nanos() as f64 / (spans * SPAN) as f64);
+        println!(
+            "a table read: {:.2} ns a sample ({sum})",
+            started.elapsed().as_nanos() as f64 / (spans * SPAN) as f64
+        );
     }
 
     #[test]

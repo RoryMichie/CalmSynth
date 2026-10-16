@@ -22,25 +22,14 @@ pub struct SampleAudio {
 
 impl SampleAudio {
     /// Audio from its channels, the first two kept, and its rate, hashed.
-    pub fn new(
-        mut channels: Vec<Vec<f32>>,
-        rate: f64,
-        root: Option<u8>,
-        looped: Option<(usize, usize)>,
-    ) -> Self {
+    pub fn new(mut channels: Vec<Vec<f32>>, rate: f64, root: Option<u8>, looped: Option<(usize, usize)>) -> Self {
         channels.truncate(2);
         let frames = channels.iter().map(Vec::len).min().unwrap_or(0);
         for channel in &mut channels {
             channel.truncate(frames);
         }
         let hash = hash(&channels, rate);
-        Self {
-            channels,
-            rate,
-            root,
-            looped,
-            hash,
-        }
+        Self { channels, rate, root, looped, hash }
     }
 
     /// Frames in each channel.

@@ -34,8 +34,8 @@ use calmsynth_dsp::pitch::exp2;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -89,10 +89,7 @@ impl Mallet {
 
     /// The same, striking by the felt's law.
     pub fn felt(self) -> Self {
-        Self {
-            blow: BlowShape::Felt,
-            ..self
-        }
+        Self { blow: BlowShape::Felt, ..self }
     }
 }
 
@@ -176,12 +173,7 @@ impl MalletVoice {
         let keeps = keeps.min(MOST_BOUNCINESS);
         let gap = f64::from(time.min(10.0)) * f64::from(velocity.clamp(0.0, 1.0)) * f64::from(self.rate);
         if gap > f64::from(self.blow.length()) {
-            self.bounces = Some(Bounces {
-                countdown: gap.round() as u32,
-                gap,
-                share: keeps,
-                keeps,
-            });
+            self.bounces = Some(Bounces { countdown: gap.round() as u32, gap, share: keeps, keeps });
         }
     }
 }
@@ -202,16 +194,9 @@ impl ModuleSpec for Mallet {
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "blow" => Ok(Arc::new(Self {
-                blow: BLOWS[change.choice(options::BLOWS)?],
-                ..*self
-            })),
+            "blow" => Ok(Arc::new(Self { blow: BLOWS[change.choice(options::BLOWS)?], ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -220,10 +205,7 @@ impl ModuleSpec for Mallet {
         let felt = self.blow == BlowShape::Felt;
         vec![
             Input::parameter("amplitude", self.amplitude, Combines::Multiplies),
-            Input::parameter("hardness", self.hardness, Combines::Adds)
-                .unit("Hz")
-                .depth(0.0, 1000.0)
-                .nudged_by(100.0),
+            Input::parameter("hardness", self.hardness, Combines::Adds).unit("Hz").depth(0.0, 1000.0).nudged_by(100.0),
             Input::parameter("dynamics", self.dynamics, Combines::Adds)
                 .unit("dB")
                 .range(0.0, 60.0)
@@ -234,17 +216,13 @@ impl ModuleSpec for Mallet {
                 .range(0.0, 4.0)
                 .depth(0.0, 1.0)
                 .nudged_by(0.1),
-            Input::parameter("noise", self.noise, Combines::Adds)
-                .depth(0.0, 0.25)
-                .nudged_by(0.05),
+            Input::parameter("noise", self.noise, Combines::Adds).depth(0.0, 0.25).nudged_by(0.05),
             Input::parameter("bounce time", self.bounce_time, Combines::Adds)
                 .unit("seconds")
                 .range(0.0, 1.0)
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
-            Input::parameter("bounciness", self.bounciness, Combines::Adds)
-                .depth(0.0, 0.1)
-                .nudged_by(0.05),
+            Input::parameter("bounciness", self.bounciness, Combines::Adds).depth(0.0, 0.1).nudged_by(0.05),
             Input::gate("trigger", 0.0, Combines::Adds),
             Input::audio("string").used(felt),
             Input::parameter("give", self.give, Combines::Adds)
@@ -319,11 +297,7 @@ impl Voice for MalletVoice {
             // A draw for each sample of a blow, whether it has noise in it or not, so that the
             // noise input does not move where in its stream the voice is.
             let noise = if self.blow.going() { draw(&mut self.random) as f32 } else { 0.0 };
-            left[at] = if self.felt {
-                self.blow.next_felt(noise, string[at], give[at])
-            } else {
-                self.blow.next(noise)
-            };
+            left[at] = if self.felt { self.blow.next_felt(noise, string[at], give[at]) } else { self.blow.next(noise) };
         }
         right.copy_from_slice(left);
     }

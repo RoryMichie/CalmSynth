@@ -74,16 +74,7 @@ impl TableFit {
                     if options.get(*chosen as usize).is_some_and(|o| o.contains("step")))
         });
         let tap = crate::tap::parse(patch, &format!("#{} frame", found.id))?.tapped;
-        Ok(Self {
-            module: found.id,
-            name: found.name.clone(),
-            frames,
-            smooth,
-            levels,
-            until,
-            nearest,
-            tap,
-        })
+        Ok(Self { module: found.id, name: found.name.clone(), frames, smooth, levels, until, nearest, tap })
     }
 }
 
@@ -134,9 +125,7 @@ fn note_hertz(target: &Target) -> Option<f64> {
 /// Sizes of harmonics 1 to `harmonics` in each frame of a spectrum, as a table reads them.
 fn sizes(spectra: Vec<Vec<calmsynth_dsp::fft::Complex>>, harmonics: usize) -> Vec<Vec<f64>> {
     let table = Table::from_spectra(spectra);
-    (0..table.frames())
-        .map(|j| (1..=harmonics).map(|k| table.harmonic(j, k).0).collect())
-        .collect()
+    (0..table.frames()).map(|j| (1..=harmonics).map(|k| table.harmonic(j, k).0).collect()).collect()
 }
 
 /// Every whole number of periods about 10 ms apart, from a period after the onset, where the
@@ -176,10 +165,8 @@ fn mean_period(samples: &[f32], onset: usize, near: f64, rate: f64) -> f64 {
         let hann = 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / held.len() as f64).cos();
         *out = x * hann as f32;
     }
-    let magnitudes: Vec<f64> = calmsynth_dsp::fft::forward_real(&padded)
-        .iter()
-        .map(|c| f64::from(c.re.hypot(c.im)).sqrt())
-        .collect();
+    let magnitudes: Vec<f64> =
+        calmsynth_dsp::fft::forward_real(&padded).iter().map(|c| f64::from(c.re.hypot(c.im)).sqrt()).collect();
     let bin = size as f64 / rate;
     let at = |hertz: f64| {
         let place = hertz * bin;
@@ -214,28 +201,18 @@ pub fn prepare(fit: &TableFit, targets: &[Target], most: usize) -> Result<Prepar
         let expected = note_hertz(target).ok_or_else(|| format!("{} plays no note", target.note))?;
         // The note's pitch, as the target has it, searched within half an octave of the note
         // written, so that an octave's mistake cannot be made.
-        let period = find_period(&mid, rate, expected / 2f64.sqrt(), expected * 2f64.sqrt())
-            .unwrap_or(rate / expected);
+        let period = find_period(&mid, rate, expected / 2f64.sqrt(), expected * 2f64.sqrt()).unwrap_or(rate / expected);
         let length = fit.until.map_or(mid.len(), |s| ((s * rate) as usize).min(mid.len()));
         let period = mean_period(&mid[..length], analysis::onset(&target.sound), period, rate);
         let starts = starts(length, analysis::onset(&target.sound), period, target.sound.rate);
         if starts.is_empty() {
             return Err(format!("{} is shorter than a period of its note", target.note));
         }
-        notes.push(Note {
-            period,
-            sizes: Vec::new(),
-            starts,
-        });
+        notes.push(Note { period, sizes: Vec::new(), starts });
     }
     // Harmonics up to the highest any note carries below half its rate, and `most`; each
     // harmonic is solved from the notes that carry it.
-    let harmonics = notes
-        .iter()
-        .map(|n| n.top())
-        .max()
-        .unwrap_or(1)
-        .clamp(1, most.min(MOST_HARMONICS - 1));
+    let harmonics = notes.iter().map(|n| n.top()).max().unwrap_or(1).clamp(1, most.min(MOST_HARMONICS - 1));
     let mut phases = vec![0.0; harmonics];
     for (n, (note, target)) in notes.iter_mut().zip(targets).enumerate() {
         let spectra = frames_from_sound(&target.sound.mid(), note.period, &note.starts);
@@ -280,13 +257,7 @@ pub fn prepare(fit: &TableFit, targets: &[Target], most: usize) -> Result<Prepar
             probe.set_harmonic(f, k, probe_sizes[k - 1], phases[k - 1]);
         }
     }
-    Ok(Prepared {
-        notes,
-        harmonics,
-        phases,
-        probe: Arc::new(probe.to_wavetable()),
-        probe_sizes,
-    })
+    Ok(Prepared { notes, harmonics, phases, probe: Arc::new(probe.to_wavetable()), probe_sizes })
 }
 
 /// What a candidate made of the probe at one target: each analysis frame's place along the
@@ -322,16 +293,9 @@ pub fn listen(
         std::slice::from_ref(&fit.tap),
     )?;
     let trace = rendered.traces.first().ok_or("the frame was not heard")?;
-    let sound = Sound {
-        rate: rendered.rate,
-        left: rendered.left,
-        right: rendered.right,
-    };
-    let shift = if settings.align {
-        analysis::onset(&target.sound) as f64 - analysis::onset(&sound) as f64
-    } else {
-        0.0
-    };
+    let sound = Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
+    let shift =
+        if settings.align { analysis::onset(&target.sound) as f64 - analysis::onset(&sound) as f64 } else { 0.0 };
     let note = &prepared.notes[index];
     let starts: Vec<f64> = note.starts.iter().map(|s| s - shift).collect();
     let heard = sizes(frames_from_sound(&sound.mid(), note.period, &starts), prepared.harmonics);
@@ -392,7 +356,8 @@ pub fn solve(fit: &TableFit, prepared: &Prepared, heard: &[&Heard]) -> Table {
     let weights: Vec<f64> = (0..prepared.harmonics).map(heard_of).collect();
     let mean_weight = weights.iter().sum::<f64>() / weights.len().max(1) as f64;
     for k in 0..prepared.harmonics {
-        let (mut diagonal, mut beside, mut right) = (vec![0.0; frames], vec![0.0; frames.saturating_sub(1)], vec![0.0; frames]);
+        let (mut diagonal, mut beside, mut right) =
+            (vec![0.0; frames], vec![0.0; frames.saturating_sub(1)], vec![0.0; frames]);
         let mut weight = 0.0;
         for (heard, note) in heard.iter().zip(&prepared.notes) {
             if k + 1 > note.top() {
@@ -463,7 +428,8 @@ mod tests {
         let mut document = calmsynth_editing::saw_patch();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let va = patch.modules.iter().find(|m| m.name == "VA1").unwrap().id;
-        calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() }).unwrap();
+        calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() })
+            .unwrap();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let wt = patch.modules.iter().find(|m| m.kind == "wavetable oscillator").unwrap();
         let port = wt.inputs.iter().position(|i| i.name == "frame").unwrap() as u32;
@@ -496,9 +462,18 @@ mod tests {
             align: true,
             level: true,
             worst: false,
-            options: crate::cmaes::Options { sigma: 0.25, budget: 10, population: None, seed: 1, tolerance: 1e-4, scales: None, stop: None },
+            options: crate::cmaes::Options {
+                sigma: 0.25,
+                budget: 10,
+                population: None,
+                seed: 1,
+                tolerance: 1e-4,
+                scales: None,
+                stop: None,
+            },
         };
-        let fitted = fit::fit(&document, &[], &[], &targets, Some((&table, &prepared)), &settings, None, |_, _| {}).unwrap();
+        let fitted =
+            fit::fit(&document, &[], &[], &targets, Some((&table, &prepared)), &settings, None, |_, _| {}).unwrap();
         let solved = fitted.table.unwrap();
         for (after, before) in fitted.after.iter().zip(&fitted.before) {
             assert!(after.convergence < 0.1 * before.convergence, "{after:?} from {before:?}");

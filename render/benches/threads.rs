@@ -30,13 +30,7 @@ fn measure(patch: &calmsynth_engine::Document, tasks: usize, pool: &Pool) -> (f6
     engine.install(Planner::with_tasks(config, tasks).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     let chord: Vec<Event> = (0..patch.voices() as u8)
-        .map(|n| Event {
-            at: 0,
-            played: Played::Pressed {
-                key: 24 + n,
-                velocity: 0.8,
-            },
-        })
+        .map(|n| Event { at: 0, played: Played::Pressed { key: 24 + n, velocity: 0.8 } })
         .collect();
     engine.process_with(&chord, &mut left, &mut right, pool);
     for _ in 0..WARM_UP {
@@ -50,11 +44,7 @@ fn measure(patch: &calmsynth_engine::Document, tasks: usize, pool: &Pool) -> (f6
         })
         .collect();
     times.sort_unstable();
-    (
-        share(times[MEASURED / 2]),
-        share(times[MEASURED * 99 / 100]),
-        share(times[MEASURED - 1]),
-    )
+    (share(times[MEASURED / 2]), share(times[MEASURED * 99 / 100]), share(times[MEASURED - 1]))
 }
 
 fn main() {
@@ -67,14 +57,7 @@ fn main() {
         "Blocks of {BLOCK} samples at {RATE} Hz, every voice held; median, 99th percentile, and \
          worst block, as shares of the block's real time."
     );
-    let names = [
-        "unison wall",
-        "fm ring",
-        "ladder stack",
-        "modulation tower",
-        "sprawl",
-        "extreme values",
-    ];
+    let names = ["unison wall", "fm ring", "ladder stack", "modulation tower", "sprawl", "extreme values"];
     for name in names {
         let text = std::fs::read_to_string(folder.join(format!("{name}.calmsynth")))
             .expect("the stress patch; run the stress bench to write it");
@@ -85,9 +68,7 @@ fn main() {
         for tasks in [1, 2, 4, 8, 12] {
             let pool = Pool::new(tasks - 1);
             let (median, p99, worst) = measure(&patch, tasks, &pool);
-            println!(
-                "{tasks} tasks: median {median:.1} percent, 99th percentile {p99:.1}, worst {worst:.1}."
-            );
+            println!("{tasks} tasks: median {median:.1} percent, 99th percentile {p99:.1}, worst {worst:.1}.");
         }
     }
 }

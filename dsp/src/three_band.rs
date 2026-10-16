@@ -174,7 +174,9 @@ impl ThreeBand {
             self.started = true;
         }
         self.gain = if (s.gain - self.gain).abs() < 1e-5 { s.gain } else { 0.99 * self.gain + 0.01 * s.gain };
-        [0, 1].map(|side| ((OUTER * split[0][side] + split[1][side] + OUTER * split[2][side]) * self.gain).clamp(-2.0, 2.0) as f32)
+        [0, 1].map(|side| {
+            ((OUTER * split[0][side] + split[1][side] + OUTER * split[2][side]) * self.gain).clamp(-2.0, 2.0) as f32
+        })
     }
 }
 
@@ -235,7 +237,8 @@ mod tests {
     #[test]
     fn finite_and_held_to_two() {
         let mut c = ThreeBand::new(96_000.0);
-        let s = ThreeBandSettings { thresholds: [-60.0, 0.0, -200.0], ratio: 100.0, attack: 0.0, release: 0.0, gain: 64.0 };
+        let s =
+            ThreeBandSettings { thresholds: [-60.0, 0.0, -200.0], ratio: 100.0, attack: 0.0, release: 0.0, gain: 64.0 };
         for i in 0..20_000 {
             let x = if i % 300 < 150 { 1.0 } else { -1.0 };
             let o = c.next([x, -x], &s);

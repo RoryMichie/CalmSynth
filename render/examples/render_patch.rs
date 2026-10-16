@@ -21,14 +21,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut played = Vec::new();
     let mut key = |at: f64, keys: &[u8], held: f64| {
         for &key in keys {
-            played.push(Timed {
-                seconds: at,
-                played: Played::Pressed { key, velocity: 0.7 },
-            });
-            played.push(Timed {
-                seconds: at + held,
-                played: Played::Released { key },
-            });
+            played.push(Timed { seconds: at, played: Played::Pressed { key, velocity: 0.7 } });
+            played.push(Timed { seconds: at + held, played: Played::Released { key } });
         }
     };
     key(0.0, &[48, 55], 0.4);

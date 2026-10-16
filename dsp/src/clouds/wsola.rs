@@ -192,7 +192,14 @@ impl WsolaPlayer {
         *self = Self { channels, ..Self::new() };
     }
 
-    pub fn play(&mut self, buffers: &[AudioBuffer], correlator: &mut Correlator, p: &Parameters, out: &mut [f32], size: usize) {
+    pub fn play(
+        &mut self,
+        buffers: &[AudioBuffer],
+        correlator: &mut Correlator,
+        p: &Parameters,
+        out: &mut [f32],
+        size: usize,
+    ) {
         self.elapsed += 1;
         if p.trigger {
             self.env_phase = 0.0;
@@ -229,7 +236,14 @@ impl WsolaPlayer {
 
     /// The signs of the sound from `source` over `size` samples at `phase_increment`, into
     /// `destination`, 32 to a word; how many samples were whole words.
-    fn read_sign_bits(&self, buffers: &[AudioBuffer], phase_increment: i32, source: i32, size: i32, destination: &mut [u32]) -> i32 {
+    fn read_sign_bits(
+        &self,
+        buffers: &[AudioBuffer],
+        phase_increment: i32,
+        source: i32,
+        size: i32,
+        destination: &mut [u32],
+    ) -> i32 {
         let mut phase: i32 = 0;
         let mut bits: u32 = 0;
         let mut bit_counter: u32 = 0;
@@ -274,7 +288,8 @@ impl WsolaPlayer {
         }
         let stride = (self.window_size as f32 / 2048.0).clamp(1.0, 2.0) * 65536.0;
         let increment = (stride * if self.next_pitch_ratio < 1.25 { 1.25 } else { self.next_pitch_ratio }) as i32;
-        let num_samples = self.read_sign_bits(buffers, increment, self.search_source, self.window_size, &mut correlator.source);
+        let num_samples =
+            self.read_sign_bits(buffers, increment, self.search_source, self.window_size, &mut correlator.source);
         self.read_sign_bits(
             buffers,
             increment,

@@ -10,22 +10,14 @@ use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{TestOnlyHalves, Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// Block sizes adding up to `samples`, going round `sizes`.
@@ -47,10 +39,7 @@ fn blocks(samples: usize, sizes: &[usize]) -> Vec<usize> {
 /// through a gain, which follows and so is per voice, into the summed voices and the output.
 fn halves_patch() -> Document {
     let mut patch = Document::new();
-    let saw = patch.add(Oscillator {
-        shape: Shape::Saw,
-        ..Oscillator::ratio(1.0)
-    });
+    let saw = patch.add(Oscillator { shape: Shape::Saw, ..Oscillator::ratio(1.0) });
     let halves = patch.add(TestOnlyHalves);
     let slow = patch.add(Oscillator::hertz(3.0));
     patch.set_voicing(slow, Voicing::Global).unwrap();
@@ -58,12 +47,8 @@ fn halves_patch() -> Document {
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(saw.port(0), halves.port(TestOnlyHalves::AUDIO)).unwrap();
-    patch
-        .modulate(slow.port(0), halves.port(TestOnlyHalves::AMPLITUDE), 0.2, 1.0)
-        .unwrap();
-    patch
-        .modulate(slow.port(0), halves.port(TestOnlyHalves::OFFSET), -0.1, 0.1)
-        .unwrap();
+    patch.modulate(slow.port(0), halves.port(TestOnlyHalves::AMPLITUDE), 0.2, 1.0).unwrap();
+    patch.modulate(slow.port(0), halves.port(TestOnlyHalves::OFFSET), -0.1, 0.1).unwrap();
     patch.connect(halves.port(TestOnlyHalves::AUDIO_OUT), output.port(0)).unwrap();
     patch.connect(halves.port(TestOnlyHalves::OWN), gain.port(Gain::AUDIO)).unwrap();
     patch.connect(gain.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
@@ -106,10 +91,7 @@ fn a_module_of_two_halves_gives_the_same_bits_as_the_reference() {
 #[test]
 fn the_whole_half_hears_the_voices_summed_and_its_own_inputs_once() {
     let mut halves = Document::new();
-    let saw = halves.add(Oscillator {
-        shape: Shape::Saw,
-        ..Oscillator::ratio(1.0)
-    });
+    let saw = halves.add(Oscillator { shape: Shape::Saw, ..Oscillator::ratio(1.0) });
     let module = halves.add(TestOnlyHalves);
     let output = halves.output();
     halves.connect(saw.port(0), module.port(TestOnlyHalves::AUDIO)).unwrap();
@@ -118,10 +100,7 @@ fn the_whole_half_hears_the_voices_summed_and_its_own_inputs_once() {
     halves.set_rest(module.port(TestOnlyHalves::OFFSET), 0.25).unwrap();
 
     let mut parts = Document::new();
-    let saw = parts.add(Oscillator {
-        shape: Shape::Saw,
-        ..Oscillator::ratio(1.0)
-    });
+    let saw = parts.add(Oscillator { shape: Shape::Saw, ..Oscillator::ratio(1.0) });
     let gain = parts.add(Gain { amplitude: 0.5 });
     let sum = parts.add(SummedVoices { amplitude: 1.0 });
     let output = parts.output();
@@ -133,10 +112,7 @@ fn the_whole_half_hears_the_voices_summed_and_its_own_inputs_once() {
     let with_halves = render(&halves, CONFIG, &blocks(1000, &[64]), &played);
     let with_parts = render(&parts, CONFIG, &blocks(1000, &[64]), &played);
     for (at, (halves, parts)) in with_halves.left.iter().zip(&with_parts.left).enumerate() {
-        assert!(
-            (halves - 0.25 - parts).abs() < 1e-6,
-            "sample {at}: {halves} with the halves, {parts} with the parts"
-        );
+        assert!((halves - 0.25 - parts).abs() < 1e-6, "sample {at}: {halves} with the halves, {parts} with the parts");
     }
     // Three voices, and the offset once: the output is never above three halves plus a quarter.
     assert!(with_halves.left.iter().all(|&sample| sample <= 1.75 + 1e-6));
@@ -148,12 +124,8 @@ fn what_follows_the_whole_half_is_global_and_what_follows_the_voice_half_is_per_
     let halves = patch.add(TestOnlyHalves);
     let after_whole = patch.add(Gain { amplitude: 1.0 });
     let after_own = patch.add(Gain { amplitude: 1.0 });
-    patch
-        .connect(halves.port(TestOnlyHalves::AUDIO_OUT), after_whole.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .connect(halves.port(TestOnlyHalves::OWN), after_own.port(Gain::AUDIO))
-        .unwrap();
+    patch.connect(halves.port(TestOnlyHalves::AUDIO_OUT), after_whole.port(Gain::AUDIO)).unwrap();
+    patch.connect(halves.port(TestOnlyHalves::OWN), after_own.port(Gain::AUDIO)).unwrap();
     let per_voice = patch.per_voice();
     assert!(per_voice.contains(&halves));
     assert!(per_voice.contains(&after_own));
@@ -180,10 +152,7 @@ fn a_plan_made_again_carries_both_halves() {
         let block: Vec<Event> = events
             .iter()
             .filter(|event| (done..done + 64).contains(&event.at))
-            .map(|event| Event {
-                at: event.at - done,
-                played: event.played,
-            })
+            .map(|event| Event { at: event.at - done, played: event.played })
             .collect();
         let end = (done + 64).min(6000);
         engine.process_with(&block, &mut left[done..end], &mut right[done..end], &Serial);

@@ -5,15 +5,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use calmsynth_engine::modules::Oscillator;
 use calmsynth_engine::{
-    Combines, Document, Engine, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs,
-    Planner, Voices, Voicing,
+    Combines, Document, Engine, EngineConfig, Input, Inputs, Module, ModuleSpec, Output, Outputs, Planner, Voices,
+    Voicing,
 };
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// A module that does nothing but keep count of how many of its kind were built and dropped.
 #[derive(Clone, Debug, Default)]
@@ -63,9 +61,7 @@ impl ModuleSpec for Probe {
 
     fn build(&self, _: &EngineConfig, _: calmsynth_engine::Numbering) -> Box<dyn Module> {
         self.built.fetch_add(1, Ordering::Relaxed);
-        Box::new(ProbeModule {
-            dropped: self.dropped.clone(),
-        })
+        Box::new(ProbeModule { dropped: self.dropped.clone() })
     }
 }
 
@@ -89,14 +85,7 @@ fn feedback_patch() -> Document {
     let mut patch = Document::new();
     let oscillator = patch.add(Oscillator::hertz(220.0));
     let output = patch.output();
-    patch
-        .modulate(
-            oscillator.port(0),
-            oscillator.port(Oscillator::PHASE),
-            -0.2,
-            0.2,
-        )
-        .unwrap();
+    patch.modulate(oscillator.port(0), oscillator.port(Oscillator::PHASE), -0.2, 0.2).unwrap();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch
 }
@@ -115,9 +104,7 @@ fn an_edit_elsewhere_in_the_patch_is_not_heard() {
     // Two new modules, connected to each other and to nothing that is heard.
     let modulator = patch.add(Oscillator::hertz(5.0));
     let modulated = patch.add(Oscillator::hertz(50.0));
-    patch
-        .connect(modulator.port(0), modulated.port(Oscillator::PHASE))
-        .unwrap();
+    patch.connect(modulator.port(0), modulated.port(Oscillator::PHASE)).unwrap();
     engine.install(planner.plan(&patch));
     engine.process(&[], &mut left[777..1400], &mut right[777..1400]);
 
@@ -136,11 +123,7 @@ fn an_edit_to_a_connection_is_heard_and_builds_nothing() {
     let listener = patch.add(probe.clone());
     let oscillator = patch.modules().nth(1).unwrap().0;
     let heard = patch.connect(oscillator.port(0), listener.port(0)).unwrap();
-    let to_output = patch
-        .connections()
-        .find(|(_, connection)| connection.to.module == patch.output())
-        .unwrap()
-        .0;
+    let to_output = patch.connections().find(|(_, connection)| connection.to.module == patch.output()).unwrap().0;
 
     let mut planner = Planner::new(CONFIG);
     let mut engine = Engine::new();
@@ -246,11 +229,8 @@ fn a_change_of_rest_is_heard_and_builds_nothing() {
         &[],
     )
     .left;
-    let expected: Vec<f32> = unedited
-        .iter()
-        .enumerate()
-        .map(|(n, sample)| sample * if n < 1000 { 0.5 } else { 0.25 })
-        .collect();
+    let expected: Vec<f32> =
+        unedited.iter().enumerate().map(|(n, sample)| sample * if n < 1000 { 0.5 } else { 0.25 }).collect();
     assert_same_bits(&left, &expected);
 }
 
@@ -294,14 +274,8 @@ fn a_patch_loaded_in_place_of_another_keeps_nothing_of_it() {
         patch.connect(end.port(0), output.port(0)).unwrap();
         patch
     };
-    let pressed = |key| Event {
-        at: 0,
-        played: Played::Pressed { key, velocity: 1.0 },
-    };
-    let released = |key| Event {
-        at: 0,
-        played: Played::Released { key },
-    };
+    let pressed = |key| Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } };
+    let released = |key| Event { at: 0, played: Played::Released { key } };
     // A note on the patch before, let go and gone; then the other patch, and a note on it.
     let mut planner = Planner::new(CONFIG);
     let mut engine = Engine::new();
@@ -340,9 +314,7 @@ fn a_replaced_module_is_built_anew_and_keeps_its_name_and_connections() {
     let mut engine = Engine::new();
     engine.install(planner.plan(&patch));
     patch.rename(listener, "the probe").unwrap();
-    patch
-        .replace(listener, std::sync::Arc::new(probe.clone()))
-        .unwrap();
+    patch.replace(listener, std::sync::Arc::new(probe.clone())).unwrap();
     engine.install(planner.plan(&patch));
     assert_eq!(probe.built(), 2);
     assert_eq!(patch.name(listener), Some("the probe"));

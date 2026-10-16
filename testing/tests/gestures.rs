@@ -8,8 +8,8 @@ use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, SummedVoices,
     WavetableOscillator,
 };
-use calmsynth_testing::test_table;
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
+use calmsynth_testing::test_table;
 
 fn envelope() -> Envelope {
     Envelope {
@@ -27,10 +27,7 @@ fn envelope() -> Envelope {
 
 /// The ends of every connection, as (from module, from port, to module, to port), in order.
 fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
-    patch
-        .connections()
-        .map(|(_, c)| (c.from.module, c.from.port, c.to.module, c.to.port))
-        .collect()
+    patch.connections().map(|(_, c)| (c.from.module, c.from.port, c.to.module, c.to.port)).collect()
 }
 
 /// VA1 into gain1 into the output.
@@ -59,24 +56,12 @@ fn anything_else_makes_a_modulation_at_the_input_s_depth() {
     let lfo = patch.add(Oscillator::hertz(2.0));
     let osc = patch.add(Oscillator::hertz(220.0));
     gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
-    let modulation = patch
-        .modules()
-        .find(|(_, spec)| spec.is_modulation())
-        .map(|(id, _)| id)
-        .expect("a modulation was made");
-    assert_eq!(
-        wiring(&patch),
-        [
-            (lfo, 0, modulation, 0),
-            (modulation, 0, osc, Oscillator::PITCH)
-        ]
-    );
+    let modulation =
+        patch.modules().find(|(_, spec)| spec.is_modulation()).map(|(id, _)| id).expect("a modulation was made");
+    assert_eq!(wiring(&patch), [(lfo, 0, modulation, 0), (modulation, 0, osc, Oscillator::PITCH)]);
     // Pitch starts a semitone either way, and adds.
     let debug = format!("{:?}", patch.module(modulation).unwrap());
-    assert!(
-        debug.contains("minimum: -1.0") && debug.contains("maximum: 1.0"),
-        "{debug}"
-    );
+    assert!(debug.contains("minimum: -1.0") && debug.contains("maximum: 1.0"), "{debug}");
     let (_, into) = patch.connections().nth(1).unwrap();
     assert_eq!(into.combines, Combines::Adds);
     // An envelope into a gain multiplies, from 1 to 2.
@@ -99,20 +84,10 @@ fn the_core_modules_are_neither_deleted_nor_added() {
     let mut patch = Document::new();
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
     assert_eq!(patch.name(sum), Some("voice sum"));
-    assert_eq!(
-        gestures::remove_module(&mut patch, sum),
-        Err(EditError::Core)
-    );
+    assert_eq!(gestures::remove_module(&mut patch, sum), Err(EditError::Core));
     let output = patch.output();
-    assert_eq!(
-        gestures::remove_module(&mut patch, output),
-        Err(EditError::Core)
-    );
-    let refused = gestures::insert(
-        &mut patch,
-        Insert::Free,
-        Arc::new(SummedVoices { amplitude: 1.0 }),
-    );
+    assert_eq!(gestures::remove_module(&mut patch, output), Err(EditError::Core));
+    let refused = gestures::insert(&mut patch, Insert::Free, Arc::new(SummedVoices { amplitude: 1.0 }));
     assert_eq!(refused, Err(EditError::Core));
 }
 
@@ -174,18 +149,12 @@ fn deleting_a_module_joins_nothing_across_the_voices() {
 
     // Into a per-voice gain into the voice sum, it is joined to the sum.
     let (mut patch, osc, sum) = voiced(Voicing::PerVoice);
-    let gain = gestures::insert(
-        &mut patch,
-        Insert::Before(sum.port(SummedVoices::AUDIO)),
-        Arc::new(Gain { amplitude: 0.5 }),
-    )
-    .unwrap();
+    let gain =
+        gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(Gain { amplitude: 0.5 }))
+            .unwrap();
     gestures::remove_module(&mut patch, gain).unwrap();
     let output = patch.output();
-    assert_eq!(
-        wiring(&patch),
-        [(sum, 0, output, 0), (osc, 0, sum, SummedVoices::AUDIO)]
-    );
+    assert_eq!(wiring(&patch), [(sum, 0, output, 0), (osc, 0, sum, SummedVoices::AUDIO)]);
 }
 
 #[test]
@@ -223,11 +192,7 @@ fn a_modulation_s_maximum_is_modulated_as_any_parameter_is_and_goes_with_it() {
     // Deleting the envelope's connection into the gain deletes its modulation, and with it the
     // modulation of its maximum, which would move nothing.
     let (mut patch, osc, gain, ..) = depth_modulated();
-    let into_gain = patch
-        .connections()
-        .find(|(_, c)| c.to == gain.port(Gain::AMPLITUDE))
-        .unwrap()
-        .0;
+    let into_gain = patch.connections().find(|(_, c)| c.to == gain.port(Gain::AMPLITUDE)).unwrap().0;
     gestures::remove_connection(&mut patch, into_gain).unwrap();
     assert_eq!(modulations(&patch), 0);
     let output = patch.output();
@@ -236,11 +201,7 @@ fn a_modulation_s_maximum_is_modulated_as_any_parameter_is_and_goes_with_it() {
     // Deleting the connection into the maximum deletes only the modulation of the maximum.
     let (mut patch, _, gain, env, _) = depth_modulated();
     let opening = modulation(&patch).unwrap();
-    let into_maximum = patch
-        .connections()
-        .find(|(_, c)| c.to == opening.port(Modulation::MAXIMUM))
-        .unwrap()
-        .0;
+    let into_maximum = patch.connections().find(|(_, c)| c.to == opening.port(Modulation::MAXIMUM)).unwrap().0;
     gestures::remove_connection(&mut patch, into_maximum).unwrap();
     assert_eq!(modulations(&patch), 1);
     assert!(wiring(&patch).contains(&(env, 0, opening, Modulation::SIGNAL)));
@@ -277,17 +238,9 @@ fn insert_between_threads_the_new_module_into_the_connection() {
     let output = patch.output();
     patch.connect(osc.port(0), output.port(0)).unwrap();
     let connection = patch.connections().next().unwrap().0;
-    let gain = gestures::insert(
-        &mut patch,
-        Insert::Between(connection),
-        Arc::new(Gain { amplitude: 0.5 }),
-    )
-    .unwrap();
+    let gain = gestures::insert(&mut patch, Insert::Between(connection), Arc::new(Gain { amplitude: 0.5 })).unwrap();
     assert_eq!(patch.name(gain), Some("gain1"));
-    assert_eq!(
-        wiring(&patch),
-        [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]
-    );
+    assert_eq!(wiring(&patch), [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]);
 }
 
 #[test]
@@ -298,20 +251,8 @@ fn insert_before_takes_every_connection_into_the_input() {
     let output = patch.output();
     patch.connect(a.port(0), output.port(0)).unwrap();
     patch.connect(b.port(0), output.port(0)).unwrap();
-    let gain = gestures::insert(
-        &mut patch,
-        Insert::Before(output.port(0)),
-        Arc::new(Gain { amplitude: 0.5 }),
-    )
-    .unwrap();
-    assert_eq!(
-        wiring(&patch),
-        [
-            (a, 0, gain, Gain::AUDIO),
-            (b, 0, gain, Gain::AUDIO),
-            (gain, 0, output, 0)
-        ]
-    );
+    let gain = gestures::insert(&mut patch, Insert::Before(output.port(0)), Arc::new(Gain { amplitude: 0.5 })).unwrap();
+    assert_eq!(wiring(&patch), [(a, 0, gain, Gain::AUDIO), (b, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]);
 }
 
 #[test]
@@ -325,33 +266,21 @@ fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
     patch.connect(osc.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
     patch.set_voicing(osc, Voicing::Global).unwrap();
-    let second = gestures::insert(
-        &mut patch,
-        Insert::Before(sum.port(SummedVoices::AUDIO)),
-        Arc::new(Oscillator::ratio(2.0)),
-    )
-    .unwrap();
+    let second =
+        gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(Oscillator::ratio(2.0)))
+            .unwrap();
     assert_eq!(patch.name(second), Some("VA2"));
     assert_eq!(patch.voicing(second), Some(Voicing::Global));
     assert_eq!(
         wiring(&patch),
-        [
-            (osc, 0, sum, SummedVoices::AUDIO),
-            (sum, 0, output, 0),
-            (second, 0, sum, SummedVoices::AUDIO)
-        ]
+        [(osc, 0, sum, SummedVoices::AUDIO), (sum, 0, output, 0), (second, 0, sum, SummedVoices::AUDIO)]
     );
 }
 
 #[test]
 fn insert_beside_goes_where_the_module_goes() {
     let (mut patch, osc, gain) = chain();
-    let second = gestures::insert(
-        &mut patch,
-        Insert::Beside(osc),
-        Arc::new(Oscillator::hertz(330.0)),
-    )
-    .unwrap();
+    let second = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::hertz(330.0))).unwrap();
     assert_eq!(patch.name(second), Some("VA2"));
     assert!(wiring(&patch).contains(&(second, 0, gain, Gain::AUDIO)));
 }
@@ -398,12 +327,9 @@ fn insert_before_a_parameter_makes_a_free_modulator_of_it_and_keeps_what_was_the
     gestures::connect(&mut patch, vibrato.port(0), osc.port(Oscillator::PITCH)).unwrap();
     let before = wiring(&patch);
     // A VA as the list makes it, following the keyboard, per voice, starting with every note.
-    let lfo = gestures::insert(
-        &mut patch,
-        Insert::Before(osc.port(Oscillator::PITCH)),
-        Arc::new(Oscillator::ratio(1.0)),
-    )
-    .unwrap();
+    let lfo =
+        gestures::insert(&mut patch, Insert::Before(osc.port(Oscillator::PITCH)), Arc::new(Oscillator::ratio(1.0)))
+            .unwrap();
     // Made as Insert free makes it, free running and for all voices, but not named free.
     assert_eq!(patch.name(lfo), Some("VA3"));
     assert_eq!(patch.voicing(lfo), Some(Voicing::Global));
@@ -414,14 +340,12 @@ fn insert_before_a_parameter_makes_a_free_modulator_of_it_and_keeps_what_was_the
     // modulation of its own.
     let after = wiring(&patch);
     assert!(before.iter().all(|w| after.contains(w)));
-    let modulations: Vec<ModuleId> = patch
-        .modules()
-        .filter(|(_, spec)| spec.is_modulation())
-        .map(|(id, _)| id)
-        .collect();
+    let modulations: Vec<ModuleId> =
+        patch.modules().filter(|(_, spec)| spec.is_modulation()).map(|(id, _)| id).collect();
     assert_eq!(modulations.len(), 2);
-    assert!(modulations.iter().any(|&m| after.contains(&(lfo, 0, m, 0))
-        && after.contains(&(m, 0, osc, Oscillator::PITCH))));
+    assert!(
+        modulations.iter().any(|&m| after.contains(&(lfo, 0, m, 0)) && after.contains(&(m, 0, osc, Oscillator::PITCH)))
+    );
 }
 
 #[test]
@@ -431,10 +355,7 @@ fn a_refused_insert_leaves_the_patch_as_it_was() {
     let output = patch.output();
     let refused = gestures::insert(
         &mut patch,
-        Insert::Before(End {
-            module: output,
-            port: 9,
-        }),
+        Insert::Before(End { module: output, port: 9 }),
         Arc::new(Gain { amplitude: 0.5 }),
     );
     assert_eq!(refused, Err(EditError::NoSuchPort));
@@ -452,21 +373,14 @@ fn modulated() -> (Document, ModuleId, ModuleId, ModuleId) {
 }
 
 fn modulation(patch: &Document) -> Option<ModuleId> {
-    patch
-        .modules()
-        .find(|(_, spec)| spec.is_modulation())
-        .map(|(id, _)| id)
+    patch.modules().find(|(_, spec)| spec.is_modulation()).map(|(id, _)| id)
 }
 
 #[test]
 fn a_replaced_module_keeps_its_connections_rests_and_modulations_where_the_new_has_the_ports() {
     let (mut patch, osc, gain, lfo) = modulated();
-    let wavetable = gestures::replace(
-        &mut patch,
-        osc,
-        Arc::new(WavetableOscillator::ratio(test_table(), 1.0)),
-    )
-    .unwrap();
+    let wavetable =
+        gestures::replace(&mut patch, osc, Arc::new(WavetableOscillator::ratio(test_table(), 1.0))).unwrap();
     assert_eq!(patch.name(wavetable), Some("WT1"));
     assert!(patch.module(osc).is_none());
     let modulation = modulation(&patch).expect("the modulation is kept");
@@ -494,12 +408,7 @@ fn a_name_the_player_gave_is_kept_and_a_made_one_is_made_again() {
 
     let mut patch = Document::new();
     let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
-    let made = gestures::replace(
-        &mut patch,
-        free,
-        Arc::new(WavetableOscillator::hertz(test_table(), 2.0)),
-    )
-    .unwrap();
+    let made = gestures::replace(&mut patch, free, Arc::new(WavetableOscillator::hertz(test_table(), 2.0))).unwrap();
     assert_eq!(patch.name(made), Some("free WT1"));
 }
 
@@ -520,15 +429,9 @@ fn a_modulation_the_new_module_has_no_input_for_is_deleted_and_the_sound_kept() 
 fn a_core_module_is_not_replaced() {
     let mut patch = Document::new();
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
-    assert_eq!(
-        gestures::replace(&mut patch, sum, Arc::new(Gain { amplitude: 1.0 })),
-        Err(EditError::Core)
-    );
+    assert_eq!(gestures::replace(&mut patch, sum, Arc::new(Gain { amplitude: 1.0 })), Err(EditError::Core));
     let output = patch.output();
-    assert_eq!(
-        gestures::replace(&mut patch, output, Arc::new(Gain { amplitude: 1.0 })),
-        Err(EditError::Core)
-    );
+    assert_eq!(gestures::replace(&mut patch, output, Arc::new(Gain { amplitude: 1.0 })), Err(EditError::Core));
 }
 
 /// The modulations whose signal is `from` and which move `to`.
@@ -538,9 +441,7 @@ fn modulations_between(patch: &Document, from: ModuleId, to: End) -> Vec<ModuleI
         .modules()
         .filter(|(_, spec)| spec.is_modulation())
         .map(|(id, _)| id)
-        .filter(|&m| {
-            wired.contains(&(from, 0, m, Modulation::SIGNAL)) && wired.contains(&(m, 0, to.module, to.port))
-        })
+        .filter(|&m| wired.contains(&(from, 0, m, Modulation::SIGNAL)) && wired.contains(&(m, 0, to.module, to.port)))
         .collect()
 }
 
@@ -607,11 +508,10 @@ fn a_duplicate_sounds_as_the_original_does() {
     gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
     patch.set_tempo_synced(osc, true).unwrap();
     let render = |patch: &Document| {
-        let played = [calmsynth_engine::Event {
-            at: 0,
-            played: calmsynth_engine::Played::Pressed { key: 60, velocity: 0.7 },
-        }];
-        calmsynth_render::render(patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 100], &played).left
+        let played =
+            [calmsynth_engine::Event { at: 0, played: calmsynth_engine::Played::Pressed { key: 60, velocity: 0.7 } }];
+        calmsynth_render::render(patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 100], &played)
+            .left
     };
     let once = render(&patch);
     let copy = gestures::duplicate(&mut patch, osc).unwrap();
@@ -642,9 +542,7 @@ fn an_oscillator_inserted_free_is_ready_to_modulate() {
     assert_eq!(patch.voicing(free), Some(Voicing::Global));
     let debug = format!("{:?}", patch.module(free).unwrap());
     assert!(
-        debug.contains("tracking: 0.0")
-            && debug.contains("frequency: 2.0")
-            && debug.contains("retrigger: Never"),
+        debug.contains("tracking: 0.0") && debug.contains("frequency: 2.0") && debug.contains("retrigger: Never"),
         "{debug}"
     );
     // Its pitch is not used, and its frequency is.
@@ -669,7 +567,6 @@ fn an_oscillator_inserted_beside_another_plays_as_it_does() {
     assert_eq!(patch.voicing(gain), Some(Voicing::Follow));
 }
 
-
 /// The whole half of a module of two halves, already every voice summed, goes into the summed
 /// voices' sound as anything does, an instrument kit inserted before the sum, connected to it, or
 /// put in an oscillator's place there, and the patch has it so; it is played added to what the
@@ -682,7 +579,9 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(sum.port(0), output.port(0)).unwrap();
-    let kit = gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano())).unwrap();
+    let kit =
+        gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano()))
+            .unwrap();
     let second = patch.add(InstrumentKit::piano());
     gestures::connect(&mut patch, second.port(InstrumentKit::STRINGS), sum.port(SummedVoices::AUDIO)).unwrap();
     let saw = patch.add(Oscillator::ratio(1.0));
@@ -696,7 +595,10 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
     assert!(wired.contains(&(kit, InstrumentKit::AUDIO, sum, SummedVoices::AUDIO)), "{wired:?}");
     assert!(wired.contains(&(second, InstrumentKit::STRINGS, sum, SummedVoices::AUDIO)), "{wired:?}");
     assert!(wired.contains(&(saw, 0, sum, SummedVoices::AUDIO)), "{wired:?}");
-    assert!(!wired.iter().any(|&(from, _, to, _)| (from == kit || from == second || from == third) && to == output), "{wired:?}");
+    assert!(
+        !wired.iter().any(|&(from, _, to, _)| (from == kit || from == second || from == third) && to == output),
+        "{wired:?}"
+    );
     // Played, each of the kits' connections goes to what the sum feeds, and the saw's stays.
     let played = patch.connections_played();
     assert!(played.iter().any(|(_, onward, c)| onward.is_some() && c.from.module == kit && c.to.module == output));
@@ -707,7 +609,8 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(sum.port(0), output.port(0)).unwrap();
-    gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano())).unwrap();
+    gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(InstrumentKit::piano()))
+        .unwrap();
     let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let render_notes = |keys: &[u8]| {
         let mut played: Vec<calmsynth_engine::Event> = keys
@@ -720,7 +623,8 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played).left
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played)
+            .left
     };
     let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
     // Through the board the three notes' partials add as they draw it: 2.3 times one note's
@@ -745,7 +649,8 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played).left
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played)
+            .left
     };
     assert_eq!(through, render_notes(&[60, 64, 67]));
 }
@@ -753,7 +658,9 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
 #[test]
 fn replacing_carries_the_rests_the_player_moved_and_not_the_old_kinds_defaults() {
     let kind = |key| (calmsynth_engine::kinds::by_key(key).expect("a kind").make)();
-    let detune = |spec: &Arc<dyn calmsynth_engine::ModuleSpec>| spec.inputs().iter().position(|input| input.name == "detune").unwrap();
+    let detune = |spec: &Arc<dyn calmsynth_engine::ModuleSpec>| {
+        spec.inputs().iter().position(|input| input.name == "detune").unwrap()
+    };
     let (wavetable, kit) = (kind("wavetable"), kind("instrument"));
     let kits_own = kit.inputs()[detune(&kit)].rest;
     assert_ne!(kits_own, wavetable.inputs()[detune(&wavetable)].rest);

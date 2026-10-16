@@ -31,8 +31,8 @@ use calmsynth_dsp::tube::{Bore, Mouth};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -66,13 +66,7 @@ impl Tube {
 
 impl Default for Tube {
     fn default() -> Self {
-        Self {
-            mouth: Mouth::Closed,
-            pitch: 0.0,
-            decay: 0.3,
-            bell: 1500.0,
-            lowest: 20.0,
-        }
+        Self { mouth: Mouth::Closed, pitch: 0.0, decay: 0.3, bell: 1500.0, lowest: 20.0 }
     }
 }
 
@@ -112,29 +106,16 @@ impl ModuleSpec for Tube {
             Setting {
                 category: "",
                 name: "lowest",
-                value: SettingValue::Number {
-                    value: f64::from(self.lowest),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.lowest), unit: "Hz" },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "mouth" => Ok(Arc::new(Self {
-                mouth: MOUTHS[change.choice(options::MOUTHS)?],
-                ..*self
-            })),
+            "mouth" => Ok(Arc::new(Self { mouth: MOUTHS[change.choice(options::MOUTHS)?], ..*self })),
             "lowest" => match change.number()? {
-                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self {
-                    lowest: hertz as f32,
-                    ..*self
-                })),
+                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self { lowest: hertz as f32, ..*self })),
                 _ => Err(EditError::OutOfRange),
             },
             _ => Err(EditError::NoSuchSetting),
@@ -145,14 +126,8 @@ impl ModuleSpec for Tube {
         vec![
             Input::audio("audio"),
             Input::pitch("pitch", self.pitch, 1.0),
-            Input::parameter("decay", self.decay, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.2)
-                .nudged_by(0.05),
-            Input::parameter("bell", self.bell, Combines::Adds)
-                .unit("Hz")
-                .depth(0.0, 500.0)
-                .nudged_by(100.0),
+            Input::parameter("decay", self.decay, Combines::Adds).unit("seconds").depth(0.0, 0.2).nudged_by(0.05),
+            Input::parameter("bell", self.bell, Combines::Adds).unit("Hz").depth(0.0, 500.0).nudged_by(100.0),
         ]
     }
 
@@ -177,10 +152,7 @@ impl ModuleSpec for Tube {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
         Each::build(numbering.count, || TubeVoice {
-            bores: [
-                Bore::new(self.lowest, rate, self.mouth),
-                Bore::new(self.lowest, rate, self.mouth),
-            ],
+            bores: [Bore::new(self.lowest, rate, self.mouth), Bore::new(self.lowest, rate, self.mouth)],
             alike: true,
             quiet_for: [u32::MAX; 2],
             rings_within: (2.0 * rate / self.lowest.max(1.0)).ceil() as u32,

@@ -101,9 +101,7 @@ fn bands(rate: u32) -> Vec<(f64, f64)> {
 /// What each band of each frame would be heard at, in dB SPL: its level, or what hides it.
 fn heard(samples: &[f32], rate: u32, size: usize, hop: usize, bands: &[(f64, f64)]) -> Vec<Vec<f64>> {
     let fft = ComplexFft::new(size.trailing_zeros(), Direction::Forward);
-    let window: Vec<f64> = (0..size)
-        .map(|n| (std::f64::consts::PI * n as f64 / size as f64).sin().powi(2))
-        .collect();
+    let window: Vec<f64> = (0..size).map(|n| (std::f64::consts::PI * n as f64 / size as f64).sin().powi(2)).collect();
     let squares: f64 = window.iter().map(|w| w * w).sum();
     let bin_hz = f64::from(rate) / size as f64;
     let thresholds: Vec<f64> = bands.iter().map(|&(low, high)| threshold((low * high).sqrt())).collect();
@@ -152,9 +150,7 @@ fn heard(samples: &[f32], rate: u32, size: usize, hop: usize, bands: &[(f64, f64
     (0..frames.len())
         .map(|f| {
             let near = &frames[f.saturating_sub(1)..(f + 2).min(frames.len())];
-            (0..bands.len())
-                .map(|b| near.iter().map(|frame| frame[b]).sum::<f64>() / near.len() as f64)
-                .collect()
+            (0..bands.len()).map(|b| near.iter().map(|frame| frame[b]).sum::<f64>() / near.len() as f64).collect()
         })
         .collect()
 }
@@ -251,11 +247,8 @@ pub fn regions(first: &[f32], second: &[f32], rate: u32) -> Regions {
             };
             let mut parts: Vec<Part> = Vec::new();
             for name in NAMES {
-                let within: Vec<(usize, usize)> = cells
-                    .iter()
-                    .copied()
-                    .filter(|&(_, j)| named((bands[j].0 * bands[j].1).sqrt()) == name)
-                    .collect();
+                let within: Vec<(usize, usize)> =
+                    cells.iter().copied().filter(|&(_, j)| named((bands[j].0 * bands[j].1).sqrt()) == name).collect();
                 if !within.is_empty() {
                     let (from, to, low, high, mean_db) = span(&within);
                     parts.push(Part { name, from, to, low, high, mean_db });
@@ -291,11 +284,7 @@ pub fn regions(first: &[f32], second: &[f32], rate: u32) -> Regions {
 
 /// A frequency as said: hertz below 1 kHz, kilohertz above.
 fn hertz(value: f64) -> String {
-    if value >= 1000.0 {
-        format!("{:.1} kHz", value / 1000.0)
-    } else {
-        format!("{value:.0} Hz")
-    }
+    if value >= 1000.0 { format!("{:.1} kHz", value / 1000.0) } else { format!("{value:.0} Hz") }
 }
 
 /// The parts of the spectrum, from the bottom.
@@ -347,11 +336,7 @@ pub fn said(found: &Regions, first: &str, most: usize) -> Said {
                     hertz(part.high),
                     part.from,
                     part.to,
-                    if part.mean_db > 0.0 {
-                        "louder"
-                    } else {
-                        "quieter"
-                    },
+                    if part.mean_db > 0.0 { "louder" } else { "quieter" },
                     part.mean_db.abs(),
                 ))
             })
@@ -375,10 +360,7 @@ pub fn said(found: &Regions, first: &str, most: usize) -> Said {
         ));
     }
     if found.regions.len() > most {
-        listed.push(Said::leaf(format!(
-            "and {} smaller",
-            found.regions.len() - most
-        )));
+        listed.push(Said::leaf(format!("and {} smaller", found.regions.len() - most)));
     }
     children.push(Said::branch(
         format!(
@@ -430,32 +412,16 @@ mod tests {
         let found = regions(&added, &base, RATE);
         let first = &found.regions[0];
         assert!(first.mean_db > 0.0, "{first:?}");
-        assert!(
-            (first.from - 0.5).abs() < 0.06 && (first.to - 1.0).abs() < 0.06,
-            "{first:?}"
-        );
+        assert!((first.from - 0.5).abs() < 0.06 && (first.to - 1.0).abs() < 0.06, "{first:?}");
         assert!(first.low < 4000.0 && first.high > 4000.0, "{first:?}");
         assert!((first.most_hertz / 4000.0).log2().abs() < 0.15, "{first:?}");
         // The ear's filters spread a loud tone upward, so the region reaches above it, and is
         // said part by part; and the clicks where the tone begins and ends are heard too.
         let said = crate::said::lines(&[said(&found, "the patch", 8)]);
         // The tree: the whole, the list of regions, the first region, then its parts under it.
-        assert!(
-            said[3].contains("upper mids to air") && said[3].contains("louder"),
-            "{said:?}"
-        );
-        assert!(
-            said.iter()
-                .any(|l| l.starts_with("      presence, 3.9 kHz")),
-            "{said:?}"
-        );
-        assert!(
-            found
-                .regions
-                .iter()
-                .any(|r| (r.most_at - 0.5).abs() < 0.03 && r.high < 1000.0),
-            "{said:?}"
-        );
+        assert!(said[3].contains("upper mids to air") && said[3].contains("louder"), "{said:?}");
+        assert!(said.iter().any(|l| l.starts_with("      presence, 3.9 kHz")), "{said:?}");
+        assert!(found.regions.iter().any(|r| (r.most_at - 0.5).abs() < 0.03 && r.high < 1000.0), "{said:?}");
         // The other way about, quieter.
         assert!(regions(&base, &added, RATE).regions[0].mean_db < 0.0);
     }

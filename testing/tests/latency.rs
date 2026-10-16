@@ -5,9 +5,7 @@ use calmsynth_engine::{Document, Engine, EngineConfig, Planner};
 use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const UPSIDE_DOWN: Gain = Gain { amplitude: -1.0 };
 
@@ -51,20 +49,14 @@ fn a_parameter_is_held_back_as_sound_is() {
     let squared = patch.add(Gain { amplitude: 1.0 });
     let output = patch.output();
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
-    patch
-        .connect(late.port(0), squared.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .connect(oscillator.port(0), squared.port(Gain::AMPLITUDE))
-        .unwrap();
+    patch.connect(late.port(0), squared.port(Gain::AUDIO)).unwrap();
+    patch.connect(oscillator.port(0), squared.port(Gain::AMPLITUDE)).unwrap();
     patch.connect(squared.port(0), output.port(0)).unwrap();
 
     let mut straight = Document::new();
     let oscillator = straight.add(Oscillator::hertz(440.0));
     let output = straight.output();
-    straight
-        .connect(oscillator.port(0), output.port(0))
-        .unwrap();
+    straight.connect(oscillator.port(0), output.port(0)).unwrap();
 
     let rendered = render(&patch, CONFIG, &[1000], &[]);
     let plain = render(&straight, CONFIG, &[1000], &[]).left;
@@ -117,9 +109,7 @@ fn the_null_test_can_fail() {
     let oscillator = patch.add(Oscillator::hertz(440.0));
     let upside_down = patch.add(UPSIDE_DOWN);
     let output = patch.output();
-    let late = patch
-        .connect(oscillator.port(0), upside_down.port(0))
-        .unwrap();
+    let late = patch.connect(oscillator.port(0), upside_down.port(0)).unwrap();
     patch.connect(upside_down.port(0), output.port(0)).unwrap();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
     patch.set_delayed(late.id, true).unwrap();
@@ -134,9 +124,7 @@ fn the_output_is_as_late_as_the_engine_says() {
     let mut straight = Document::new();
     let oscillator = straight.add(Oscillator::hertz(440.0));
     let output = straight.output();
-    straight
-        .connect(oscillator.port(0), output.port(0))
-        .unwrap();
+    straight.connect(oscillator.port(0), output.port(0)).unwrap();
 
     let mut late = Document::new();
     let oscillator = late.add(Oscillator::hertz(440.0));

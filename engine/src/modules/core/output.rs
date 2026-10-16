@@ -8,8 +8,8 @@
 //! patchfile/tests/migrate.rs, `the_output_is_called_master_unless_another_module_is`.
 
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
 /// Where the patch's sound leaves it. A document has exactly one, made with the document, and

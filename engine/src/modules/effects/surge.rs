@@ -15,15 +15,10 @@ pub(super) fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
 
 /// An input in seconds, adding, its depth reaching a second.
 pub(super) fn seconds(name: &'static str, rest: f32, nudge: f32) -> Input {
-    Input::parameter(name, rest, Combines::Adds)
-        .unit("seconds")
-        .depth(0.0, 1.0)
-        .nudged_by(nudge)
+    Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 1.0).nudged_by(nudge)
 }
 
 /// An input in hertz from `lowest` to `highest`, multiplying.
 pub(super) fn hertz(name: &'static str, rest: f32, lowest: f32, highest: f32) -> Input {
-    Input::parameter(name, rest, Combines::Multiplies)
-        .unit("Hz")
-        .range(lowest, highest)
+    Input::parameter(name, rest, Combines::Multiplies).unit("Hz").range(lowest, highest)
 }

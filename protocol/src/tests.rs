@@ -8,9 +8,7 @@ use std::path::PathBuf;
 use super::*;
 
 fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("fixtures")
-        .join(format!("{name}.json"))
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures").join(format!("{name}.json"))
 }
 
 fn check<T>(name: &str, message: T)
@@ -22,13 +20,9 @@ where
     if std::env::var_os("CALMSYNTH_RECORD").is_some() {
         std::fs::write(&path, &json).unwrap();
     }
-    let kept = std::fs::read_to_string(&path)
-        .unwrap_or_else(|_| panic!("no fixture {name}; run with CALMSYNTH_RECORD=1"));
-    assert_eq!(
-        json.replace("\r\n", "\n"),
-        kept.replace("\r\n", "\n"),
-        "{name} has drifted"
-    );
+    let kept =
+        std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no fixture {name}; run with CALMSYNTH_RECORD=1"));
+    assert_eq!(json.replace("\r\n", "\n"), kept.replace("\r\n", "\n"), "{name} has drifted");
     let read: T = serde_json::from_str(&kept).unwrap();
     assert_eq!(read, message);
 }
@@ -94,10 +88,7 @@ fn sample_patch() -> Patch {
                 inputs: vec![
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
-                    Input {
-                        category: "unison".into(),
-                        ..input("unison detune", false, Combines::Adds)
-                    },
+                    Input { category: "unison".into(), ..input("unison detune", false, Combines::Adds) },
                 ],
                 outputs: vec![Output {
                     name: "audio".into(),
@@ -113,9 +104,7 @@ fn sample_patch() -> Patch {
                         name: "shape".into(),
                         value: SettingValue::Choice {
                             chosen: 2,
-                            options: ["sine", "triangle", "saw", "square"]
-                                .map(String::from)
-                                .to_vec(),
+                            options: ["sine", "triangle", "saw", "square"].map(String::from).to_vec(),
                         },
                         description: "Which wave it plays.".into(),
                         category: String::new(),
@@ -126,10 +115,7 @@ fn sample_patch() -> Patch {
                     },
                     Setting {
                         name: "key tracking".into(),
-                        value: SettingValue::Number {
-                            value: 1.0,
-                            unit: String::new(),
-                        },
+                        value: SettingValue::Number { value: 1.0, unit: String::new() },
                         description: "How far the pitch follows the keyboard.".into(),
                         category: String::new(),
                         randomized: true,
@@ -177,40 +163,44 @@ fn sample_patch() -> Patch {
                 face: None,
                 inputs: vec![input("pitch", false, Combines::Adds)],
                 outputs: vec![],
-                settings: vec![Setting {
-                    category: String::new(),
-                    name: "sample".into(),
-                    value: SettingValue::Sample {
-                        name: "kick.wav".into(),
-                        missing: true,
-                        changed: false,
-                        absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
-                        relative: Some(r"Drums\kick.wav".into()),
+                settings: vec![
+                    Setting {
+                        category: String::new(),
+                        name: "sample".into(),
+                        value: SettingValue::Sample {
+                            name: "kick.wav".into(),
+                            missing: true,
+                            changed: false,
+                            absolute: Some(r"C:\Samples\Drums\kick.wav".into()),
+                            relative: Some(r"Drums\kick.wav".into()),
+                        },
+                        description: "The recording.".into(),
+                        randomized: false,
+                        pinned: false,
+                        unused: false,
+                        nudge: 0.0,
                     },
-                    description: "The recording.".into(),
-                    randomized: false,
-                    pinned: false,
-                    unused: false,
-                    nudge: 0.0,
-                }, Setting {
-                    category: String::new(),
-                    name: "root key".into(),
-                    value: SettingValue::Key { value: 36 },
-                    description: "The key it plays as recorded.".into(),
-                    randomized: false,
-                    pinned: false,
-                    unused: false,
-                    nudge: 0.0,
-                }, Setting {
-                    category: "point 1".into(),
-                    name: "point 1 formula".into(),
-                    value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
-                    description: "The curve, as a formula of t.".into(),
-                    randomized: false,
-                    pinned: false,
-                    unused: false,
-                    nudge: 0.0,
-                }],
+                    Setting {
+                        category: String::new(),
+                        name: "root key".into(),
+                        value: SettingValue::Key { value: 36 },
+                        description: "The key it plays as recorded.".into(),
+                        randomized: false,
+                        pinned: false,
+                        unused: false,
+                        nudge: 0.0,
+                    },
+                    Setting {
+                        category: "point 1".into(),
+                        name: "point 1 formula".into(),
+                        value: SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve },
+                        description: "The curve, as a formula of t.".into(),
+                        randomized: false,
+                        pinned: false,
+                        unused: false,
+                        nudge: 0.0,
+                    },
+                ],
             },
             Module {
                 id: 3,
@@ -339,10 +329,7 @@ fn info() {
             blocks: 750,
             load: 0.125,
             worst_load: 0.5,
-            macros: vec![MacroValue {
-                number: 3,
-                value: 0.5,
-            }],
+            macros: vec![MacroValue { number: 3, value: 0.5 }],
             worst_after: Some(0.25),
             worst_sounding: 3,
             worst_debt: 0.004,
@@ -355,33 +342,13 @@ fn readings() {
     check(
         "macros",
         FromPlugin::Macros(Macros {
-            macros: vec![
-                MacroValue {
-                    number: 1,
-                    value: 0.5,
-                },
-                MacroValue {
-                    number: 4,
-                    value: 0.0,
-                },
-            ],
+            macros: vec![MacroValue { number: 1, value: 0.5 }, MacroValue { number: 4, value: 0.0 }],
         }),
     );
     check(
         "rests",
         FromPlugin::Rests(Rests {
-            rests: vec![
-                RestMoved {
-                    module: 1,
-                    port: 0,
-                    value: 12.0,
-                },
-                RestMoved {
-                    module: 4,
-                    port: 1,
-                    value: 0.25,
-                },
-            ],
+            rests: vec![RestMoved { module: 1, port: 0, value: 12.0 }, RestMoved { module: 4, port: 1, value: 0.25 }],
         }),
     );
     check(
@@ -410,14 +377,7 @@ fn readings() {
 
 #[test]
 fn patch() {
-    check(
-        "patch",
-        FromPlugin::Patch(PatchMessage {
-            revision: 3,
-            patch: sample_patch(),
-            unsaved: true,
-        }),
-    );
+    check("patch", FromPlugin::Patch(PatchMessage { revision: 3, patch: sample_patch(), unsaved: true }));
 }
 
 #[test]
@@ -469,31 +429,11 @@ fn replies() {
             table: Some(TableReading {
                 name: "Basic Shapes".into(),
                 frames: vec![
-                    FrameMeasure {
-                        peak: 1.0,
-                        rms: 0.75,
-                        dc: 0.0,
-                        brightness: 1.5,
-                        harmonics: 2,
-                        highest: 3,
-                        odd: 1.0,
-                    },
-                    FrameMeasure {
-                        peak: 0.0,
-                        rms: 0.0,
-                        dc: 0.0,
-                        brightness: 0.0,
-                        harmonics: 0,
-                        highest: 0,
-                        odd: 0.0,
-                    },
+                    FrameMeasure { peak: 1.0, rms: 0.75, dc: 0.0, brightness: 1.5, harmonics: 2, highest: 3, odd: 1.0 },
+                    FrameMeasure { peak: 0.0, rms: 0.0, dc: 0.0, brightness: 0.0, harmonics: 0, highest: 0, odd: 0.0 },
                 ],
                 undo: 2,
-                frame: Some(FrameReading {
-                    frame: 1,
-                    amplitudes: vec![1.0, 0.0, 0.25],
-                    phases: vec![0.0, 0.0, 0.5],
-                }),
+                frame: Some(FrameReading { frame: 1, amplitudes: vec![1.0, 0.0, 0.25], phases: vec![0.0, 0.0, 0.5] }),
             }),
             said: Vec::new(),
             read: None,
@@ -532,12 +472,7 @@ fn replies() {
 
 #[test]
 fn tables() {
-    let request = |id, edit| {
-        FromController::Request(Request {
-            id,
-            command: Command::EditTable { module: 3, edit },
-        })
-    };
+    let request = |id, edit| FromController::Request(Request { id, command: Command::EditTable { module: 3, edit } });
     check(
         "request-table-formula",
         request(
@@ -566,39 +501,17 @@ fn tables() {
     );
     check(
         "request-table-harmonic",
-        request(
-            32,
-            TableEdit::Harmonic {
-                frame: 1,
-                harmonic: 3,
-                amplitude: 0.5,
-                phase: 0.25,
-            },
-        ),
+        request(32, TableEdit::Harmonic { frame: 1, harmonic: 3, amplitude: 0.5, phase: 0.25 }),
     );
     check(
         "request-table-sort",
-        request(
-            33,
-            TableEdit::Sort {
-                first: 1,
-                last: 256,
-                key: "brightness".into(),
-                descending: true,
-            },
-        ),
+        request(33, TableEdit::Sort { first: 1, last: 256, key: "brightness".into(), descending: true }),
     );
     check("request-table-duplicate", request(34, TableEdit::Duplicate { frame: 4 }));
-    check(
-        "request-table-remove",
-        request(35, TableEdit::Remove { first: 2, last: 3 }),
-    );
+    check("request-table-remove", request(35, TableEdit::Remove { first: 2, last: 3 }));
     check("request-table-move", request(36, TableEdit::Move { from: 5, to: 1 }));
     check("request-table-resize", request(37, TableEdit::Resize { frames: 256 }));
-    check(
-        "request-table-normalize",
-        request(38, TableEdit::Normalize { each: false }),
-    );
+    check("request-table-normalize", request(38, TableEdit::Normalize { each: false }));
     check(
         "request-table-resample",
         request(
@@ -616,56 +529,23 @@ fn tables() {
     );
     check(
         "request-table-slice",
-        request(
-            40,
-            TableEdit::Slice {
-                path: r"C:\Samples\growl.wav".into(),
-                hertz: Some(19.4),
-                frames: 256,
-            },
-        ),
+        request(40, TableEdit::Slice { path: r"C:\Samples\growl.wav".into(), hertz: Some(19.4), frames: 256 }),
     );
     check("request-table-undo", request(41, TableEdit::Undo));
     check(
         "request-table-flatten",
-        request(
-            45,
-            TableEdit::Flatten {
-                first: 1,
-                last: 256,
-                slope: -6.0,
-                amount: 0.75,
-                width: 0.5,
-            },
-        ),
+        request(45, TableEdit::Flatten { first: 1, last: 256, slope: -6.0, amount: 0.75, width: 0.5 }),
     );
-    check(
-        "request-table-rename",
-        request(
-            44,
-            TableEdit::Rename {
-                name: "vowel a".into(),
-            },
-        ),
-    );
+    check("request-table-rename", request(44, TableEdit::Rename { name: "vowel a".into() }));
     check(
         "request-read-table",
-        FromController::Request(Request {
-            id: 42,
-            command: Command::ReadTable {
-                module: 3,
-                frame: Some(2),
-            },
-        }),
+        FromController::Request(Request { id: 42, command: Command::ReadTable { module: 3, frame: Some(2) } }),
     );
     check(
         "request-save-table",
         FromController::Request(Request {
             id: 43,
-            command: Command::SaveTable {
-                module: 3,
-                path: r"C:\Tables\Mine.wav".into(),
-            },
+            command: Command::SaveTable { module: 3, path: r"C:\Tables\Mine.wav".into() },
         }),
     );
 }
@@ -674,61 +554,17 @@ fn tables() {
 fn requests() {
     let request = |id, command| FromController::Request(Request { id, command });
     let end = |module, port| End { module, port };
-    check(
-        "request-connect",
-        request(
-            1,
-            Command::Connect {
-                from: end(1, 0),
-                to: end(0, 0),
-                side: Side::Both,
-            },
-        ),
-    );
-    check(
-        "request-connect-side",
-        request(
-            1,
-            Command::Connect {
-                from: end(2, 0),
-                to: end(1, 0),
-                side: Side::Right,
-            },
-        ),
-    );
+    check("request-connect", request(1, Command::Connect { from: end(1, 0), to: end(0, 0), side: Side::Both }));
+    check("request-connect-side", request(1, Command::Connect { from: end(2, 0), to: end(1, 0), side: Side::Right }));
     check(
         "request-modulate",
-        request(
-            2,
-            Command::Modulate {
-                from: end(2, 0),
-                to: end(1, 0),
-                side: Side::Both,
-                minimum: -0.5,
-                maximum: 0.5,
-            },
-        ),
+        request(2, Command::Modulate { from: end(2, 0), to: end(1, 0), side: Side::Both, minimum: -0.5, maximum: 0.5 }),
     );
-    check(
-        "request-remove-connection",
-        request(3, Command::RemoveConnection { connection: 0 }),
-    );
-    check(
-        "request-remove-module",
-        request(4, Command::RemoveModule { module: 2 }),
-    );
-    check(
-        "request-split-point",
-        request(4, Command::SplitPoint { module: 2, point: 3 }),
-    );
-    check(
-        "request-import-midi-clip",
-        request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }),
-    );
-    check(
-        "request-remove-point",
-        request(4, Command::RemovePoint { module: 2, point: 3 }),
-    );
+    check("request-remove-connection", request(3, Command::RemoveConnection { connection: 0 }));
+    check("request-remove-module", request(4, Command::RemoveModule { module: 2 }));
+    check("request-split-point", request(4, Command::SplitPoint { module: 2, point: 3 }));
+    check("request-import-midi-clip", request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }));
+    check("request-remove-point", request(4, Command::RemovePoint { module: 2, point: 3 }));
     for (name, place) in [
         ("between", Place::Between { connection: 0 }),
         ("before", Place::Before { module: 0, port: 0 }),
@@ -737,75 +573,25 @@ fn requests() {
     ] {
         check(
             &format!("request-insert-{name}"),
-            request(
-                5,
-                Command::Insert { flow: None,
-                    place,
-                    module_kind: "lfo".into(),
-                },
-            ),
+            request(5, Command::Insert { flow: None, place, module_kind: "lfo".into() }),
         );
     }
-    check(
-        "request-rename",
-        request(
-            6,
-            Command::Rename {
-                module: 1,
-                name: "wobble".into(),
-            },
-        ),
-    );
-    check(
-        "request-replace",
-        request(
-            6,
-            Command::Replace {
-                module: 1,
-                module_kind: "wavetable".into(),
-            },
-        ),
-    );
+    check("request-rename", request(6, Command::Rename { module: 1, name: "wobble".into() }));
+    check("request-replace", request(6, Command::Replace { module: 1, module_kind: "wavetable".into() }));
     check("request-duplicate", request(6, Command::Duplicate { module: 1 }));
-    check(
-        "request-rename-instance",
-        request(
-            6,
-            Command::RenameInstance {
-                name: "Bass".into(),
-            },
-        ),
-    );
+    check("request-rename-instance", request(6, Command::RenameInstance { name: "Bass".into() }));
     check(
         "request-set-author",
         request(
             6,
-            Command::SetAuthor {
-                author: Some("Rory A. Michie (CalmComputers)".into()),
-                tag: Some("CC".into()),
-            },
+            Command::SetAuthor { author: Some("Rory A. Michie (CalmComputers)".into()), tag: Some("CC".into()) },
         ),
     );
     check(
         "request-set-description",
-        request(
-            6,
-            Command::SetDescription {
-                description: Some("A bass for drops.\nIts wobble is macro 1.".into()),
-            },
-        ),
+        request(6, Command::SetDescription { description: Some("A bass for drops.\nIts wobble is macro 1.".into()) }),
     );
-    check(
-        "request-set-rest",
-        request(
-            7,
-            Command::SetRest {
-                module: 1,
-                port: 0,
-                value: 12.0,
-            },
-        ),
-    );
+    check("request-set-rest", request(7, Command::SetRest { module: 1, port: 0, value: 12.0 }));
     for (name, value) in [
         ("number", SettingChange::Number { value: 0.25 }),
         ("whole", SettingChange::Whole { value: 7 }),
@@ -816,35 +602,16 @@ fn requests() {
     ] {
         check(
             &format!("request-set-setting-{name}"),
-            request(
-                8,
-                Command::SetSetting {
-                    module: 1,
-                    setting: "shape".into(),
-                    value,
-                },
-            ),
+            request(8, Command::SetSetting { module: 1, setting: "shape".into(), value }),
         );
     }
     check(
         "request-load-wavetable",
-        request(
-            9,
-            Command::LoadWavetable {
-                module: 3,
-                path: r"C:\Tables\Harmonic 11.wav".into(),
-            },
-        ),
+        request(9, Command::LoadWavetable { module: 3, path: r"C:\Tables\Harmonic 11.wav".into() }),
     );
     check(
         "request-load-sample",
-        request(
-            9,
-            Command::LoadSample {
-                module: 2,
-                path: r"C:\Samples\Drums\kick.wav".into(),
-            },
-        ),
+        request(9, Command::LoadSample { module: 2, path: r"C:\Samples\Drums\kick.wav".into() }),
     );
     check(
         "request-supply-sample",
@@ -865,55 +632,14 @@ fn requests() {
             },
         ),
     );
-    check(
-        "request-save-patch",
-        request(
-            10,
-            Command::SavePatch {
-                path: r"C:\Patches\Wobble.calmsynth".into(),
-            },
-        ),
-    );
-    check(
-        "request-load-patch",
-        request(
-            11,
-            Command::LoadPatch {
-                path: r"C:\Patches\Wobble.calmsynth".into(),
-            },
-        ),
-    );
+    check("request-save-patch", request(10, Command::SavePatch { path: r"C:\Patches\Wobble.calmsynth".into() }));
+    check("request-load-patch", request(11, Command::LoadPatch { path: r"C:\Patches\Wobble.calmsynth".into() }));
     check("request-initialize", request(11, Command::Initialize));
     check("request-set-init-patch", request(11, Command::SetInitPatch));
     check("request-reset-init-patch", request(11, Command::ResetInitPatch));
-    check(
-        "request-read-patch",
-        request(
-            12,
-            Command::ReadPatch {
-                path: r"C:\Patches\Wobble.calmsynth".into(),
-            },
-        ),
-    );
-    check(
-        "request-import-serum",
-        request(
-            12,
-            Command::ImportSerum {
-                path: r"C:\Presets\Wobble.fxp".into(),
-            },
-        ),
-    );
-    check(
-        "request-import-dx7",
-        request(
-            12,
-            Command::ImportDx7 {
-                path: r"C:\Sysex\ROM1A.syx".into(),
-                voice: 11,
-            },
-        ),
-    );
+    check("request-read-patch", request(12, Command::ReadPatch { path: r"C:\Patches\Wobble.calmsynth".into() }));
+    check("request-import-serum", request(12, Command::ImportSerum { path: r"C:\Presets\Wobble.fxp".into() }));
+    check("request-import-dx7", request(12, Command::ImportDx7 { path: r"C:\Sysex\ROM1A.syx".into(), voice: 11 }));
     check(
         "request-insert-from",
         request(
@@ -940,104 +666,62 @@ fn requests() {
         "request-render",
         request(
             11,
-            Command::Render {
-                key: 45,
-                seconds: 1.5,
-                velocity: 0.8,
-                path: r"C:\Renders\Wobble A 2.wav".into(),
-            },
+            Command::Render { key: 45, seconds: 1.5, velocity: 0.8, path: r"C:\Renders\Wobble A 2.wav".into() },
         ),
     );
-    check(
-        "request-set-combines",
-        request(
-            10,
-            Command::SetCombines {
-                connection: 0,
-                combines: Combines::Multiplies,
-            },
-        ),
-    );
-    check(
-        "request-set-delayed",
-        request(
-            11,
-            Command::SetDelayed {
-                connection: 0,
-                delayed: true,
-            },
-        ),
-    );
-    check(
-        "request-set-voicing",
-        request(
-            12,
-            Command::SetVoicing {
-                module: 1,
-                voicing: Voicing::Global,
-            },
-        ),
-    );
+    check("request-set-combines", request(10, Command::SetCombines { connection: 0, combines: Combines::Multiplies }));
+    check("request-set-delayed", request(11, Command::SetDelayed { connection: 0, delayed: true }));
+    check("request-set-voicing", request(12, Command::SetVoicing { module: 1, voicing: Voicing::Global }));
     check(
         "request-play",
         request(
             19,
             Command::Play {
                 notes: vec![
-                    PlayedNote {
-                        seconds: 0.0,
-                        key: 57,
-                        velocity: Some(0.8),
-                        pedal: None,
-                    },
-                    PlayedNote {
-                        seconds: 1.5,
-                        key: 57,
-                        velocity: None,
-                        pedal: None,
-                    },
-                    PlayedNote {
-                        seconds: 1.5,
-                        key: 0,
-                        velocity: None,
-                        pedal: Some(false),
-                    },
+                    PlayedNote { seconds: 0.0, key: 57, velocity: Some(0.8), pedal: None },
+                    PlayedNote { seconds: 1.5, key: 57, velocity: None, pedal: None },
+                    PlayedNote { seconds: 1.5, key: 0, velocity: None, pedal: Some(false) },
                 ],
             },
         ),
     );
     check("request-stop-notes", request(20, Command::StopNotes));
-    check(
-        "request-set-muted",
-        request(22, Command::SetMuted { module: 1, muted: true }),
-    );
-    check(
-        "request-set-soloed",
-        request(23, Command::SetSoloed { module: 2, soloed: true }),
-    );
+    check("request-set-muted", request(22, Command::SetMuted { module: 1, muted: true }));
+    check("request-set-soloed", request(23, Command::SetSoloed { module: 2, soloed: true }));
     check("request-clear-mutes", request(24, Command::ClearMutes));
     check("request-clear-solos", request(25, Command::ClearSolos));
-    check(
-        "request-set-bypassed",
-        request(26, Command::SetBypassed { module: 3, bypassed: true }),
-    );
+    check("request-set-bypassed", request(26, Command::SetBypassed { module: 3, bypassed: true }));
     check("request-clear-bypasses", request(27, Command::ClearBypasses));
     check(
         "request-insert-into-flow",
         request(28, Command::Insert { place: Place::Free, module_kind: "control".into(), flow: Some(3) }),
     );
-    check(
-        "request-save-flow",
-        request(29, Command::SaveFlow { module: 3, path: r"C:\Flows\mini.calmflow".into() }),
-    );
+    check("request-save-flow", request(29, Command::SaveFlow { module: 3, path: r"C:\Flows\mini.calmflow".into() }));
     check(
         "request-insert-flow",
-        request(30, Command::InsertFlow { path: r"C:\Flows\mini.calmflow".into(), flow: None, place: Some(Place::Before { module: 0, port: 0 }), replace: None }),
+        request(
+            30,
+            Command::InsertFlow {
+                path: r"C:\Flows\mini.calmflow".into(),
+                flow: None,
+                place: Some(Place::Before { module: 0, port: 0 }),
+                replace: None,
+            },
+        ),
     );
     check("request-update-flow", request(31, Command::UpdateFlow { module: 3 }));
     check(
         "request-randomize",
-        request(35, Command::Randomize { module: 3, category: vec!["Filter".into()], amount: 0.25, seed: 7, may_be_silent: false }),
+        request(
+            35,
+            Command::Randomize {
+                module: 3,
+                category: vec!["Filter".into()],
+                amount: 0.25,
+                seed: 7,
+                may_be_silent: false,
+            },
+        ),
     );
     check(
         "request-randomize-module",
@@ -1052,43 +736,25 @@ fn requests() {
         "request-set-pinned",
         request(40, Command::SetPinned { module: 1, part: Some("cutoff".into()), pinned: true }),
     );
-    check(
-        "request-set-pinned-module",
-        request(41, Command::SetPinned { module: 1, part: None, pinned: false }),
-    );
+    check("request-set-pinned-module", request(41, Command::SetPinned { module: 1, part: None, pinned: false }));
     check(
         "request-set-controls",
         request(36, Command::SetControls { values: vec![ControlValue { module: 4, value: 2.0 }] }),
     );
     check(
         "request-load-table-into",
-        request(34, Command::LoadTableInto { module: 4, setting: "table 2".into(), path: r"C:\Tables\square.wav".into() }),
+        request(
+            34,
+            Command::LoadTableInto { module: 4, setting: "table 2".into(), path: r"C:\Tables\square.wav".into() },
+        ),
     );
     check("request-make-flow", request(32, Command::MakeFlow { modules: vec![1, 2] }));
     check("request-dissolve-flow", request(33, Command::DissolveFlow { module: 3 }));
-    check(
-        "request-set-velocity-add",
-        request(21, Command::SetVelocityAdd { add: -20 }),
-    );
-    check(
-        "request-set-macro",
-        request(
-            21,
-            Command::SetMacro {
-                number: 2,
-                value: 0.75,
-            },
-        ),
-    );
+    check("request-set-velocity-add", request(21, Command::SetVelocityAdd { add: -20 }));
+    check("request-set-macro", request(21, Command::SetMacro { number: 2, value: 0.75 }));
     check(
         "request-set-folders",
-        request(
-            21,
-            Command::SetFolders {
-                wavetables: Some("C:\\Users\\Rory\\Wavetables".into()),
-                samples: None,
-            },
-        ),
+        request(21, Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None }),
     );
 }
 
@@ -1101,18 +767,10 @@ fn clients() {
         FromClient::Request {
             instance: "4f3a9c2e1b7d6a58".into(),
             id: 7,
-            command: Command::SetRest {
-                module: 1,
-                port: 0,
-                value: 12.0,
-            },
+            command: Command::SetRest { module: 1, port: 0, value: 12.0 },
         },
     );
-    let patch = PatchMessage {
-        revision: 4,
-        patch: sample_patch(),
-        unsaved: false,
-    };
+    let patch = PatchMessage { revision: 4, patch: sample_patch(), unsaved: false };
     check(
         "client-instances",
         ToClient::Instances {
@@ -1128,24 +786,11 @@ fn clients() {
         "client-reply",
         ToClient::Reply {
             instance: "4f3a9c2e1b7d6a58".into(),
-            reply: Reply {
-                id: 7,
-                revision: 4,
-                error: None,
-                made: None,
-                table: None,
-                said: Vec::new(),
-                read: None,
-            },
+            reply: Reply { id: 7, revision: 4, error: None, made: None, table: None, said: Vec::new(), read: None },
             patch,
         },
     );
-    check(
-        "client-refused",
-        ToClient::Refused {
-            error: "no instance is called Lead".into(),
-        },
-    );
+    check("client-refused", ToClient::Refused { error: "no instance is called Lead".into() });
 }
 
 #[test]
@@ -1160,11 +805,7 @@ fn frames_arrive_in_pieces_of_any_size() {
             said: Vec::new(),
             read: None,
         }),
-        FromPlugin::Patch(PatchMessage {
-            revision: 2,
-            patch: sample_patch(),
-            unsaved: false,
-        }),
+        FromPlugin::Patch(PatchMessage { revision: 2, patch: sample_patch(), unsaved: false }),
     ];
     let bytes: Vec<u8> = messages.iter().flat_map(frame).collect();
     for piece in [1, 3, 7, 1000] {
@@ -1184,8 +825,5 @@ fn frames_arrive_in_pieces_of_any_size() {
 fn a_frame_too_long_is_refused() {
     let mut frames = Frames::new();
     frames.push(&((MOST_FRAME as u32) + 1).to_le_bytes());
-    assert!(matches!(
-        frames.next::<FromPlugin>(),
-        Some(Err(FrameError::TooLong(_)))
-    ));
+    assert!(matches!(frames.next::<FromPlugin>(), Some(Err(FrameError::TooLong(_)))));
 }

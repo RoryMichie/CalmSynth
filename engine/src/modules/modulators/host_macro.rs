@@ -30,8 +30,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering,
-    Output as OutputPort, Outputs, Voices, Voicing,
+    EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output as OutputPort, Outputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -51,10 +50,7 @@ pub struct Macro {
 impl Macro {
     /// Macro `index`, from 0, giving out 0 to 1.
     pub fn new(index: usize) -> Self {
-        Macro {
-            index,
-            bipolar: false,
-        }
+        Macro { index, bipolar: false }
     }
 
     /// What it gives out when the host has it at `value`, from 0 to 1.
@@ -96,37 +92,20 @@ impl ModuleSpec for Macro {
             Setting {
                 category: "",
                 name: "macro",
-                value: SettingValue::Whole {
-                    value: self.index as i64 + 1,
-                    least: 1,
-                    most: crate::MACROS as i64,
-                },
+                value: SettingValue::Whole { value: self.index as i64 + 1, least: 1, most: crate::MACROS as i64 },
             },
             Setting {
                 category: "",
                 name: "range",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.bipolar),
-                    options: options::MACRO_RANGES,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.bipolar), options: options::MACRO_RANGES },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "macro" => Ok(Arc::new(Macro {
-                index: change.whole(1, crate::MACROS as i64)? as usize - 1,
-                ..*self
-            })),
-            "range" => Ok(Arc::new(Macro {
-                bipolar: change.choice(options::MACRO_RANGES)? == 1,
-                ..*self
-            })),
+            "macro" => Ok(Arc::new(Macro { index: change.whole(1, crate::MACROS as i64)? as usize - 1, ..*self })),
+            "range" => Ok(Arc::new(Macro { bipolar: change.choice(options::MACRO_RANGES)? == 1, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }

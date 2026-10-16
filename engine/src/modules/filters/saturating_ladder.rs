@@ -19,13 +19,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::saturating_ladder::SaturatingLadder;
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange};
-use super::{tracked, tracking_setting};
 
 /// The saturating ladder.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -141,7 +141,17 @@ impl Voice for SaturatingLadderVoice {
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
-            self.channels[channel].run(audio[channel], cutoff[channel], scale, feedback, drive, dry, wet, self.period, made);
+            self.channels[channel].run(
+                audio[channel],
+                cutoff[channel],
+                scale,
+                feedback,
+                drive,
+                dry,
+                wet,
+                self.period,
+                made,
+            );
         }
     }
 }

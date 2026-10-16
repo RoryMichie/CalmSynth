@@ -18,8 +18,8 @@
 //! while playing move evenly in dB, in any blocks and as the reference).
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// Multiplies sound by its amplitude and its dB.

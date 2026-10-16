@@ -25,8 +25,8 @@
 use calmsynth_dsp::hall::{Hall, HallSettings, LONGEST_PRE_DELAY};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Serum's reverb in its Hall mode (dsp/src/hall.rs): the two sides summed into a pre-delay,

@@ -29,12 +29,7 @@ impl Rendered {
 /// Renders a patch as a host would ask for it, in blocks of the given sizes one after another.
 /// `played` is in order of time, and each event's time is counted from the start of the
 /// rendering.
-pub fn render(
-    document: &Document,
-    config: EngineConfig,
-    blocks: &[usize],
-    played: &[Event],
-) -> Rendered {
+pub fn render(document: &Document, config: EngineConfig, blocks: &[usize], played: &[Event]) -> Rendered {
     render_split(document, config, blocks, played, 1, &Serial)
 }
 
@@ -69,12 +64,7 @@ pub fn render_split(
 /// engine with itself in other blocks or with the reference scheduler: building anew happens
 /// where a block ends, so a patch that runs away sounds otherwise in other blocks, and the
 /// reference builds nothing anew.
-pub fn render_as_planned(
-    document: &Document,
-    config: EngineConfig,
-    blocks: &[usize],
-    played: &[Event],
-) -> Rendered {
+pub fn render_as_planned(document: &Document, config: EngineConfig, blocks: &[usize], played: &[Event]) -> Rendered {
     rendered(document, config, blocks, played, 1, &Serial, false)
 }
 
@@ -99,10 +89,7 @@ fn rendered(
     for &block in blocks {
         in_block.clear();
         while let Some(event) = played.next_if(|event| event.at < done + block) {
-            in_block.push(Event {
-                at: event.at - done,
-                played: event.played,
-            });
+            in_block.push(Event { at: event.at - done, played: event.played });
         }
         let span = done..done + block;
         engine.process_with(&in_block, &mut left[span.clone()], &mut right[span], parallel);
@@ -116,11 +103,5 @@ fn rendered(
         }
         done += block;
     }
-    Rendered {
-        left,
-        right,
-        latency: engine.latency(),
-        readings,
-        dropped,
-    }
+    Rendered { left, right, latency: engine.latency(), readings, dropped }
 }

@@ -129,10 +129,7 @@ impl Shared {
             .enumerate()
             .map(|(index, bits)| (index, f32::from_bits(bits.load(Ordering::Relaxed))))
             .filter(|&(_, value)| value != 0.0)
-            .map(|(index, value)| protocol::MacroValue {
-                number: index as u32 + 1,
-                value,
-            })
+            .map(|(index, value)| protocol::MacroValue { number: index as u32 + 1, value })
             .collect()
     }
 }
@@ -236,11 +233,7 @@ impl Running {
             sounding: self.sounding.load(Ordering::Relaxed),
             memory: self.memory.load(Ordering::Relaxed),
             blocks,
-            load: if blocks == 0 {
-                0.0
-            } else {
-                (load as f64 / blocks as f64 / 1e6) as f32
-            },
+            load: if blocks == 0 { 0.0 } else { (load as f64 / blocks as f64 / 1e6) as f32 },
             worst_load: worst as f32 / 1e6,
             macros: Vec::new(),
             worst_after: (worst > 0 && worst_after != u32::MAX).then(|| worst_after as f32 / 1000.0),
@@ -296,7 +289,7 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             // What the host sets goes into the patch whether or not a controller listens; the
             // rests it moved are kept for one, and the host is told of the parameters.
             shared.hear_host();
-        shared.renew_unsound();
+            shared.renew_unsound();
             shared.renew_unsound();
             shared.tell_host_of_params();
         }
@@ -313,10 +306,7 @@ fn readings_waiting(shared: &Shared) -> Vec<FromPlugin> {
         .map(|reading| {
             let report = reading.report;
             let told = |values: [f32; 2]| {
-                values[..report.values]
-                    .iter()
-                    .map(|&value| value.is_finite().then_some(value))
-                    .collect()
+                values[..report.values].iter().map(|&value| value.is_finite().then_some(value)).collect()
             };
             FromPlugin::Reading(protocol::Reading {
                 module: reading.module.number(),
@@ -353,11 +343,7 @@ fn not_running(id: u64) -> protocol::Reply {
 /// on it, and given to the module once made. An edit made meanwhile stands; only the table is
 /// put in.
 fn slowly(shared: &Shared, id: u64, module: u32, edit: &protocol::TableEdit) -> protocol::Reply {
-    let macros = shared
-        .macros_set()
-        .into_iter()
-        .map(|set| (set.number as usize, set.value))
-        .collect();
+    let macros = shared.macros_set().into_iter().map(|set| (set.number as usize, set.value)).collect();
     let copied = shared
         .editing
         .lock()
@@ -384,19 +370,8 @@ fn slowly(shared: &Shared, id: u64, module: u32, edit: &protocol::TableEdit) -> 
 /// with the lock let go, as a slow table edit is, with the macros where the host has them.
 /// Nothing is put back; the patch may have changed meanwhile, and the file is of the patch as
 /// it was when asked.
-fn rendered(
-    shared: &Shared,
-    id: u64,
-    key: u8,
-    seconds: f64,
-    velocity: f32,
-    path: &str,
-) -> protocol::Reply {
-    let macros = shared
-        .macros_set()
-        .into_iter()
-        .map(|set| (set.number as usize, set.value))
-        .collect();
+fn rendered(shared: &Shared, id: u64, key: u8, seconds: f64, velocity: f32, path: &str) -> protocol::Reply {
+    let macros = shared.macros_set().into_iter().map(|set| (set.number as usize, set.value)).collect();
     let copied = shared
         .editing
         .lock()
@@ -406,8 +381,7 @@ fn rendered(
     let Some((document, surroundings)) = copied else {
         return not_running(id);
     };
-    let error =
-        crate::editing::render(&document, &surroundings, key, seconds, velocity, path).err();
+    let error = crate::editing::render(&document, &surroundings, key, seconds, velocity, path).err();
     let editing = shared.editing.lock().expect("never poisoned");
     match editing.as_ref() {
         Some(editing) => protocol::Reply {
@@ -427,11 +401,7 @@ fn rendered(
 /// of the patch with the lock let go, as a rendering is, with the macros where the host has
 /// them, and what it moved is then put on the patch as it stands, edits made meanwhile kept.
 fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol::Reply {
-    let macros = shared
-        .macros_set()
-        .into_iter()
-        .map(|set| (set.number as usize, set.value))
-        .collect();
+    let macros = shared.macros_set().into_iter().map(|set| (set.number as usize, set.value)).collect();
     let copied = shared
         .editing
         .lock()
@@ -441,8 +411,8 @@ fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol
     let Some((document, surroundings)) = copied else {
         return not_running(id);
     };
-    let rolled = calmsynth_editing::randomize::requested(&document, command, &surroundings)
-        .expect("a roll is asked for");
+    let rolled =
+        calmsynth_editing::randomize::requested(&document, command, &surroundings).expect("a roll is asked for");
     let mut editing = shared.editing.lock().expect("never poisoned");
     match editing.as_mut() {
         Some(editing) => {
@@ -464,12 +434,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         synth: "CalmSynth".into(),
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
-        name: shared
-            .editing
-            .lock()
-            .expect("never poisoned")
-            .as_ref()
-            .and_then(|editing| editing.name.clone()),
+        name: shared.editing.lock().expect("never poisoned").as_ref().and_then(|editing| editing.name.clone()),
         catalogue: crate::editing::catalogue()
             .into_iter()
             .map(|entry| protocol::Kind {
@@ -533,10 +498,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 let value = shared.params.macro_value(index);
                 (value.to_bits() != told.to_bits()).then(|| {
                     *told = value;
-                    protocol::MacroValue {
-                        number: index as u32 + 1,
-                        value,
-                    }
+                    protocol::MacroValue { number: index as u32 + 1, value }
                 })
             })
             .collect();
@@ -553,10 +515,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         }
         if informed.elapsed() >= INFO_EVERY {
             informed = Instant::now();
-            let info = FromPlugin::Info(protocol::Info {
-                macros: shared.macros_set(),
-                ..shared.running.info()
-            });
+            let info = FromPlugin::Info(protocol::Info { macros: shared.macros_set(), ..shared.running.info() });
             if stream.write_all(&protocol::frame(&info)).is_err() {
                 return;
             }
@@ -573,17 +532,12 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 return;
             };
             let reply = match &request.command {
-                protocol::Command::EditTable { module, edit }
-                    if calmsynth_editing::is_slow(edit) =>
-                {
+                protocol::Command::EditTable { module, edit } if calmsynth_editing::is_slow(edit) => {
                     slowly(shared, request.id, *module, edit)
                 }
-                protocol::Command::Render {
-                    key,
-                    seconds,
-                    velocity,
-                    path,
-                } => rendered(shared, request.id, *key, *seconds, *velocity, path),
+                protocol::Command::Render { key, seconds, velocity, path } => {
+                    rendered(shared, request.id, *key, *seconds, *velocity, path)
+                }
                 command @ (protocol::Command::Randomize { .. } | protocol::Command::RandomizePatch { .. }) => {
                     randomized(shared, request.id, command)
                 }
@@ -599,10 +553,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                     }
                 }
             };
-            if stream
-                .write_all(&protocol::frame(&FromPlugin::Reply(reply)))
-                .is_err()
-            {
+            if stream.write_all(&protocol::frame(&FromPlugin::Reply(reply))).is_err() {
                 return;
             }
         }
@@ -620,11 +571,7 @@ mod tests {
     use super::*;
 
     /// Reads messages from the plugin until one comes that `wanted` accepts.
-    fn until(
-        stream: &mut UnixStream,
-        frames: &mut Frames,
-        wanted: impl Fn(&FromPlugin) -> bool,
-    ) -> FromPlugin {
+    fn until(stream: &mut UnixStream, frames: &mut Frames, wanted: impl Fn(&FromPlugin) -> bool) -> FromPlugin {
         let mut buffer = [0u8; 4096];
         loop {
             while let Some(message) = frames.next::<FromPlugin>() {
@@ -645,9 +592,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
 
-        let config = EngineConfig {
-            sample_rate: 48_000.0,
-        };
+        let config = EngineConfig { sample_rate: 48_000.0 };
         let (to_audio, mut plans) = rtrb::RingBuffer::new(8);
         let (_finished, returned) = rtrb::RingBuffer::new(8);
         let velocity_add = Arc::new(AtomicI32::new(0));
@@ -695,20 +640,14 @@ mod tests {
         };
 
         let (mut stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut frames = Frames::new();
         let hello = until(&mut stream, &mut frames, |_| true);
         assert!(
             matches!(&hello, FromPlugin::Hello(hello) if hello.instance == "test" && hello.protocol == protocol::PROTOCOL)
         );
-        let first = until(&mut stream, &mut frames, |m| {
-            matches!(m, FromPlugin::Patch(_))
-        });
-        let FromPlugin::Patch(first) = first else {
-            unreachable!()
-        };
+        let first = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Patch(_)));
+        let FromPlugin::Patch(first) = first else { unreachable!() };
         // How many voices, as the patch's note says (docs/ideas.md, section 2.6).
         let polyphony = |patch: &protocol::Patch| {
             let note = patch.modules.iter().find(|m| m.kind == "note").expect("a note");
@@ -735,9 +674,7 @@ mod tests {
                 value: protocol::SettingChange::Choice { chosen: 9 },
             },
         );
-        let reply = until(&mut stream, &mut frames, |m| {
-            matches!(m, FromPlugin::Reply(_))
-        });
+        let reply = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Reply(_)));
         assert_eq!(
             reply,
             FromPlugin::Reply(protocol::Reply {
@@ -750,22 +687,13 @@ mod tests {
                 read: None,
             })
         );
-        let changed = until(&mut stream, &mut frames, |m| {
-            matches!(m, FromPlugin::Patch(_))
-        });
-        let FromPlugin::Patch(changed) = changed else {
-            unreachable!()
-        };
+        let changed = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Patch(_)));
+        let FromPlugin::Patch(changed) = changed else { unreachable!() };
         assert_eq!((changed.revision, polyphony(&changed.patch).as_str()), (1, "8 voices"));
-        assert!(
-            matches!(plans.pop(), Ok(crate::editing::ToAudio::Plan(_))),
-            "a new plan went to the audio thread"
-        );
+        assert!(matches!(plans.pop(), Ok(crate::editing::ToAudio::Plan(_))), "a new plan went to the audio thread");
 
         ask(&mut stream, 2, Command::RemoveModule { module: 999 });
-        let refused = until(&mut stream, &mut frames, |m| {
-            matches!(m, FromPlugin::Reply(_))
-        });
+        let refused = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Reply(_)));
         assert_eq!(
             refused,
             FromPlugin::Reply(protocol::Reply {
@@ -782,9 +710,7 @@ mod tests {
 
         // Within a second, how it is running: two blocks, of loads 1 and a quarter.
         let info = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Info(_)));
-        let FromPlugin::Info(info) = info else {
-            unreachable!()
-        };
+        let FromPlugin::Info(info) = info else { unreachable!() };
         assert_eq!((info.host.as_str(), info.blocks), ("the test", 2));
         assert!((info.load - 0.625).abs() < 1e-4 && (info.worst_load - 1.0).abs() < 1e-4);
         // The worst of them began a quarter of a second into the sound, with three voices.

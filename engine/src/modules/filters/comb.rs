@@ -21,11 +21,11 @@ use calmsynth_dsp::line::Line;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue, options};
 use crate::modules::effects::lines::{lines_memory, samples};
+use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// A comb filter. Its lowest note is a setting, from 5 to 1000 Hz, as it sets how long a line
 /// each voice keeps: a lower lowest costs memory.
@@ -83,37 +83,19 @@ impl ModuleSpec for Comb {
             Setting {
                 category: "",
                 name: "form",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.flange),
-                    options: options::COMB_FORMS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.flange), options: options::COMB_FORMS },
             },
-            Setting {
-                category: "",
-                name: "negative",
-                value: SettingValue::Switch(self.negative),
-            },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Switch(self.tracking),
-            },
+            Setting { category: "", name: "negative", value: SettingValue::Switch(self.negative) },
+            Setting { category: "", name: "key tracking", value: SettingValue::Switch(self.tracking) },
             Setting {
                 category: "",
                 name: "lowest",
-                value: SettingValue::Number {
-                    value: f64::from(self.lowest),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.lowest), unit: "Hz" },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "form" => changed.flange = change.choice(options::COMB_FORMS)? == 1,
@@ -133,10 +115,7 @@ impl ModuleSpec for Comb {
             Input::audio("audio"),
             Input::pitch("pitch", self.pitch, 1.0).used(self.tracking),
             Input::frequency("frequency", self.frequency).used(!self.tracking),
-            Input::parameter("decay", self.decay, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.5)
-                .nudged_by(0.05),
+            Input::parameter("decay", self.decay, Combines::Adds).unit("seconds").depth(0.0, 0.5).nudged_by(0.05),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }
@@ -154,8 +133,7 @@ impl ModuleSpec for Comb {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<CombVoice>::memory(voices)
-            + voices * lines_memory(1.0 / f64::from(self.lowest), config)
+        Each::<CombVoice>::memory(voices) + voices * lines_memory(1.0 / f64::from(self.lowest), config)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {

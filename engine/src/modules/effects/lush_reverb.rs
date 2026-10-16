@@ -29,11 +29,11 @@
 
 use calmsynth_dsp::reverb2;
 
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
-};
 use super::surge::{hertz, mixed, seconds};
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
+};
 
 /// Surge XT's Reverb 2. The decay is seconds to fall 60 dB; the damping and low damping are the
 /// loop's one-pole low and high passes; the width multiplies the wet sound's side.
@@ -96,8 +96,7 @@ impl ModuleSpec for Reverb2 {
         vec![
             Input::audio("audio"),
             seconds("pre-delay", self.pre_delay, 0.005).depth(0.0, 0.05),
-            Input::parameter("size", self.size, Combines::Multiplies)
-                .range(reverb2::LEAST_SIZE, reverb2::MOST_SIZE),
+            Input::parameter("size", self.size, Combines::Multiplies).range(reverb2::LEAST_SIZE, reverb2::MOST_SIZE),
             seconds("decay", self.decay, 0.1),
             Input::parameter("diffusion", self.diffusion, Combines::Adds),
             Input::parameter("buildup", self.buildup, Combines::Adds),
@@ -128,14 +127,11 @@ impl ModuleSpec for Reverb2 {
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         Each::<Reverb2Voice>::memory(voices)
             + voices
-                * (size_of::<reverb2::Reverb2>()
-                    + reverb2::Reverb2::storage(config.sample_rate) * size_of::<f32>())
+                * (size_of::<reverb2::Reverb2>() + reverb2::Reverb2::storage(config.sample_rate) * size_of::<f32>())
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            Reverb2Voice(Box::new(reverb2::Reverb2::new(config.sample_rate)))
-        })
+        Each::build(numbering.count, || Reverb2Voice(Box::new(reverb2::Reverb2::new(config.sample_rate))))
     }
 }
 

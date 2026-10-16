@@ -32,8 +32,8 @@ use calmsynth_dsp::convolve::{Convolution, Impulse};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -62,10 +62,7 @@ impl Convolver {
     /// A convolver with no response, which gives out the sound times one less the mix.
     pub fn empty() -> Self {
         Self {
-            reference: SampleReference {
-                name: "no impulse response".into(),
-                ..SampleReference::default()
-            },
+            reference: SampleReference { name: "no impulse response".into(), ..SampleReference::default() },
             audio: None,
             embedded: false,
             changed: false,
@@ -98,10 +95,7 @@ impl Convolver {
                 self.changed = expected != audio.hash;
             }
         }
-        self.reference = SampleReference {
-            hash: Some(audio.hash),
-            ..reference
-        };
+        self.reference = SampleReference { hash: Some(audio.hash), ..reference };
         self.audio = Some(audio);
     }
 
@@ -158,24 +152,12 @@ impl ModuleSpec for Convolver {
                     relative: self.reference.relative.clone(),
                 },
             },
-            Setting {
-                category: "",
-                name: "normalize",
-                value: SettingValue::Switch(self.normalized),
-            },
-            Setting {
-                category: "",
-                name: "embedded",
-                value: SettingValue::Switch(self.embedded),
-            },
+            Setting { category: "", name: "normalize", value: SettingValue::Switch(self.normalized) },
+            Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "sample" => match change {
@@ -197,10 +179,7 @@ impl ModuleSpec for Convolver {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("gain", self.gain, Combines::Adds)
-                .unit("dB")
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0),
+            Input::parameter("gain", self.gain, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }
@@ -224,9 +203,7 @@ impl ModuleSpec for Convolver {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let impulse = self.impulse(config.sample_rate);
-        Each::build(numbering.count, || ConvolverVoice {
-            convolution: impulse.clone().map(Convolution::new),
-        })
+        Each::build(numbering.count, || ConvolverVoice { convolution: impulse.clone().map(Convolution::new) })
     }
 }
 

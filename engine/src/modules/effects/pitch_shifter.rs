@@ -12,11 +12,11 @@
 
 use calmsynth_dsp::line::Line;
 
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
-};
 use super::lines::{lines_memory, samples};
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
+};
 
 /// A pitch shifter: two taps reading the sound from a line, their delays sweeping across the
 /// window so that each reads faster or slower than the sound goes in, which moves its pitch by the
@@ -79,8 +79,7 @@ impl ModuleSpec for PitchShifter {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<PitchShifterVoice>::memory(voices)
-            + voices * lines_memory(f64::from(Self::LONGEST_MS) / 1000.0, config)
+        Each::<PitchShifterVoice>::memory(voices) + voices * lines_memory(f64::from(Self::LONGEST_MS) / 1000.0, config)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {

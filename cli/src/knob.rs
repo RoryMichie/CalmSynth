@@ -28,12 +28,7 @@ pub struct Found {
 
 /// The knob a module's input or number setting is, or for the module "macro", the macro of that
 /// number; none where the setting is there but not a number, which a sweep takes by its values.
-pub fn find(
-    patch: &Patch,
-    macros: &[(usize, f32)],
-    module: &str,
-    what: &str,
-) -> Result<Option<Found>, String> {
+pub fn find(patch: &Patch, macros: &[(usize, f32)], module: &str, what: &str) -> Result<Option<Found>, String> {
     let what = what.trim();
     if module.trim().eq_ignore_ascii_case("macro") {
         let number: usize = what
@@ -54,10 +49,7 @@ pub fn find(
     if let Some(port) = module.inputs.iter().position(|i| i.name.eq_ignore_ascii_case(what)) {
         let input = &module.inputs[port];
         return Ok(Some(Found {
-            knob: Knob::Rest {
-                module: module.id,
-                port: port as u32,
-            },
+            knob: Knob::Rest { module: module.id, port: port as u32 },
             short: input.name.clone(),
             full: format!("{} {}", module.name, input.name),
             unit: input.unit.clone(),
@@ -79,10 +71,7 @@ pub fn find(
     };
     Ok(match &setting.value {
         SettingValue::Number { value, unit } => Some(Found {
-            knob: Knob::Number {
-                module: module.id,
-                setting: setting.name.clone(),
-            },
+            knob: Knob::Number { module: module.id, setting: setting.name.clone() },
             short: setting.name.clone(),
             full: format!("{} {}", module.name, setting.name),
             unit: unit.clone(),
@@ -96,11 +85,7 @@ impl Knob {
     /// The edit that sets it, or none for a macro, which is the host's and not the patch's.
     pub fn edit(&self, value: f64) -> Option<Command> {
         match self {
-            Knob::Rest { module, port } => Some(Command::SetRest {
-                module: *module,
-                port: *port,
-                value: value as f32,
-            }),
+            Knob::Rest { module, port } => Some(Command::SetRest { module: *module, port: *port, value: value as f32 }),
             Knob::Number { module, setting } => Some(Command::SetSetting {
                 module: *module,
                 setting: setting.clone(),
@@ -130,7 +115,9 @@ impl Knob {
         let quoted = |s: &str| if s.contains(' ') { format!("\"{s}\"") } else { s.to_string() };
         let module = found.full.strip_suffix(&found.short).unwrap_or(&found.full).trim();
         match self {
-            Knob::Rest { .. } => format!("set {} {} {}", quoted(module), quoted(&found.short), crate::sweep::number(value)),
+            Knob::Rest { .. } => {
+                format!("set {} {} {}", quoted(module), quoted(&found.short), crate::sweep::number(value))
+            }
             Knob::Number { .. } => {
                 format!("setting {} {} {}", quoted(module), quoted(&found.short), crate::sweep::number(value))
             }

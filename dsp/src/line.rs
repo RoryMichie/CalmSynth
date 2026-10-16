@@ -25,11 +25,7 @@ impl Line {
     /// [`Line::storage_len`] of `longest` samples of storage once.
     pub fn new(longest: usize) -> Self {
         let len = Self::storage_len(longest);
-        Self {
-            storage: vec![0.0; len].into_boxed_slice(),
-            mask: len - 1,
-            newest: 0,
-        }
+        Self { storage: vec![0.0; len].into_boxed_slice(), mask: len - 1, newest: 0 }
     }
 
     /// The longest delay it keeps, in samples.
@@ -65,22 +61,11 @@ impl Line {
     /// samples, the cubic through the four around it.
     #[inline(always)]
     pub fn read(&self, delay: f32) -> f32 {
-        let delay = if delay.is_nan() {
-            1.0
-        } else {
-            delay.clamp(1.0, self.longest())
-        };
+        let delay = if delay.is_nan() { 1.0 } else { delay.clamp(1.0, self.longest()) };
         let whole = delay as usize;
         let t = delay - whole as f32;
-        let (p0, p1, p2, p3) = (
-            self.at(whole - 1),
-            self.at(whole),
-            self.at(whole + 1),
-            self.at(whole + 2),
-        );
-        p1 + 0.5
-            * t
-            * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+        let (p0, p1, p2, p3) = (self.at(whole - 1), self.at(whole), self.at(whole + 1), self.at(whole + 2));
+        p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
     }
 
     /// As [`Line::read`], the delay in double precision: a delay of seconds at 48 kHz is millions
@@ -88,22 +73,11 @@ impl Line {
     /// through a long buffer would hear as noise.
     #[inline(always)]
     pub fn read_far(&self, delay: f64) -> f32 {
-        let delay = if delay.is_nan() {
-            1.0
-        } else {
-            delay.clamp(1.0, f64::from(self.longest()))
-        };
+        let delay = if delay.is_nan() { 1.0 } else { delay.clamp(1.0, f64::from(self.longest())) };
         let whole = delay as usize;
         let t = (delay - whole as f64) as f32;
-        let (p0, p1, p2, p3) = (
-            self.at(whole - 1),
-            self.at(whole),
-            self.at(whole + 1),
-            self.at(whole + 2),
-        );
-        p1 + 0.5
-            * t
-            * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+        let (p0, p1, p2, p3) = (self.at(whole - 1), self.at(whole), self.at(whole + 1), self.at(whole + 2));
+        p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
     }
 }
 

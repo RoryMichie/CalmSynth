@@ -1,38 +1,23 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, Split, Splitter, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, Split,
+    Splitter, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Numbering, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
 use calmsynth_testing::{TestOnlyDelay, patches};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 #[test]
 fn the_counting_allocator_counts() {
     // Kept from the optimizer, which may otherwise take an allocation it can see through away.
     let (boxed, counted) = measure(|| std::hint::black_box(Box::new([0u8; 100])));
-    assert_eq!(
-        counted,
-        Counted {
-            allocations: 1,
-            frees: 0,
-            bytes: 100
-        }
-    );
+    assert_eq!(counted, Counted { allocations: 1, frees: 0, bytes: 100 });
     let ((), counted) = measure(|| drop(std::hint::black_box(boxed)));
-    assert_eq!(
-        counted,
-        Counted {
-            allocations: 0,
-            frees: 1,
-            bytes: 0
-        }
-    );
+    assert_eq!(counted, Counted { allocations: 0, frees: 1, bytes: 0 });
 }
 
 #[test]
@@ -49,12 +34,7 @@ fn a_module_takes_the_memory_it_declares() {
         curves: EnvelopeCurves::EXPONENTIAL,
     };
     let empty = Document::new();
-    let modulation = Modulation {
-        lowest: -1.0,
-        highest: 1.0,
-        minimum: 0.0,
-        maximum: 0.5,
-    };
+    let modulation = Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 0.5 };
     let wavetable = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0);
     let unison = WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0).copies(7);
     let a_macro = Macro::new(2);
@@ -91,10 +71,7 @@ fn a_module_takes_the_memory_it_declares() {
         empty.module(empty.output()).unwrap(),
     ];
     // Every kind in the list as it is inserted, so that a new kind is held to this too.
-    let listed: Vec<_> = calmsynth_engine::kinds::kinds()
-        .iter()
-        .map(|kind| (kind.make)())
-        .collect();
+    let listed: Vec<_> = calmsynth_engine::kinds::kinds().iter().map(|kind| (kind.make)()).collect();
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         // Built once before it is counted: what a kind finds once and keeps for every module of

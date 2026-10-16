@@ -12,15 +12,10 @@ use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// A saw following the keyboard, heard straight, and through a splitter of `splitter`'s kind with
@@ -42,11 +37,7 @@ fn straight_and_split(splitter: Splitter) -> (Vec<f32>, Vec<f32>, usize) {
         split.connect(bands.port(band), output.port(0)).unwrap();
     }
     let split = render(&split, CONFIG, &[9600], &played);
-    (
-        render(&straight, CONFIG, &[9600], &played).both(),
-        split.both(),
-        split.latency,
-    )
+    (render(&straight, CONFIG, &[9600], &played).both(), split.both(), split.latency)
 }
 
 /// A saw through a linear-phase splitter whose tops are each moved by a slow oscillator, every
@@ -73,11 +64,7 @@ fn exact_bands_added_together_are_the_sound() {
     for bands in (2..=8).chain([40]) {
         let (straight, split, latency) = straight_and_split(Splitter::new(bands));
         assert_eq!(latency, 0);
-        let worst = straight
-            .iter()
-            .zip(&split)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
+        let worst = straight.iter().zip(&split).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 1e-5, "{bands} bands: {worst}");
     }
 }
@@ -105,11 +92,7 @@ fn linear_phase_bands_added_together_are_the_sound_late_by_the_latency_declared(
         for channel in 0..2 {
             let straight = &straight[channel * half..(channel + 1) * half];
             let split = &split[channel * half..(channel + 1) * half];
-            let worst = split[latency..]
-                .iter()
-                .zip(straight)
-                .map(|(a, b)| (a - b).abs())
-                .fold(0.0, f32::max);
+            let worst = split[latency..].iter().zip(straight).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
             assert!(worst < 1e-5, "{bands} bands: {worst}");
         }
     }
@@ -215,9 +198,7 @@ fn the_bands_may_change_while_nothing_uses_a_band_that_would_go() {
     patch.replace(splitter, more).unwrap();
     assert_eq!(patch.module(splitter).unwrap().outputs().len(), 6);
     // A new top starts two octaves above the one below.
-    let tops: Vec<f32> = (0..5)
-        .map(|k| patch.rest(splitter.port(Splitter::top(k))).unwrap())
-        .collect();
+    let tops: Vec<f32> = (0..5).map(|k| patch.rest(splitter.port(Splitter::top(k))).unwrap()).collect();
     assert_eq!(tops[3], (tops[2] * 4.0).min(20_000.0));
     let _: Arc<dyn ModuleSpec> = fewer;
     // There is no most of the splitter's own, only a guard against a slip of the keyboard.
@@ -227,10 +208,7 @@ fn the_bands_may_change_while_nothing_uses_a_band_that_would_go() {
     assert_eq!(many.inputs().len(), 100);
     assert_eq!(many.outputs()[99].name, "band 100");
     assert_eq!(many.inputs()[99].name, "band 99 up to");
-    assert_eq!(
-        spec.with_setting("bands", &SettingChange::Whole(1025)).err(),
-        Some(EditError::OutOfRange)
-    );
+    assert_eq!(spec.with_setting("bands", &SettingChange::Whole(1025)).err(), Some(EditError::OutOfRange));
     patch.replace(splitter, many).unwrap();
     assert_eq!(patch.module(splitter).unwrap().outputs().len(), 100);
 }

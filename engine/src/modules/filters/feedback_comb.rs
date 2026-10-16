@@ -21,8 +21,8 @@ use calmsynth_dsp::feedback_comb::{CombLoop, CombSettings, FeedbackComb};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -45,7 +45,16 @@ pub struct FeedbackCombFilter {
 
 impl Default for FeedbackCombFilter {
     fn default() -> Self {
-        Self { frequency: 440.0, feedback: 0.5, filter: 0.0, dry: 0.5, wet: 0.5, kind: CombLoop::Plain, flange: false, phased: false }
+        Self {
+            frequency: 440.0,
+            feedback: 0.5,
+            filter: 0.0,
+            dry: 0.5,
+            wet: 0.5,
+            kind: CombLoop::Plain,
+            flange: false,
+            phased: false,
+        }
     }
 }
 
@@ -165,7 +174,15 @@ impl Voice for FeedbackCombVoice {
         let [left, right] = outputs.stereo(0);
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
-                let s = CombSettings { frequency: frequency[at], feedback: feedback[at], filter: filter[at], drive: drive[at], dry: dry[at], wet: wet[at], phased: self.phased };
+                let s = CombSettings {
+                    frequency: frequency[at],
+                    feedback: feedback[at],
+                    filter: filter[at],
+                    drive: drive[at],
+                    dry: dry[at],
+                    wet: wet[at],
+                    phased: self.phased,
+                };
                 out[at] = self.channels[c].next(sound[c][at], &s, self.kind, self.flange);
             }
         }

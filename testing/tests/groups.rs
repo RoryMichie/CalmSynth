@@ -9,22 +9,14 @@ use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, 
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A chord of three, a key let go, and another pressed.

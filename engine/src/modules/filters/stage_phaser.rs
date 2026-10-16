@@ -24,8 +24,8 @@ use calmsynth_dsp::stage_phaser::{StagePhaser, StagePhaserSettings};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -80,7 +80,10 @@ impl ModuleSpec for StagePhaserFilter {
             Setting {
                 category: "",
                 name: "stages",
-                value: SettingValue::Choice { chosen: (self.stages / 2).clamp(1, 4) - 1, options: options::PHASER_STAGES },
+                value: SettingValue::Choice {
+                    chosen: (self.stages / 2).clamp(1, 4) - 1,
+                    options: options::PHASER_STAGES,
+                },
             },
             Setting {
                 category: "",
@@ -166,7 +169,14 @@ impl Voice for StagePhaserVoice {
         let [left, right] = outputs.stereo(0);
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
-                let s = StagePhaserSettings { frequency: frequency[at], feedback: feedback[at], filter: filter[at], drive: drive[at], dry: dry[at], wet: wet[at] };
+                let s = StagePhaserSettings {
+                    frequency: frequency[at],
+                    feedback: feedback[at],
+                    filter: filter[at],
+                    drive: drive[at],
+                    dry: dry[at],
+                    wet: wet[at],
+                };
                 out[at] = self.channels[c].next(sound[c][at], &s, self.kind, self.stages, self.rate);
             }
         }

@@ -19,13 +19,13 @@
 
 use std::sync::Arc;
 
+use super::swing::{SwingVoice, swing_inputs};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
-use super::swing::{SwingVoice, swing_inputs};
 
 /// Copies of the sound each delayed by a time swinging slowly about its delay, mixed with the
 /// sound: a chorus. Each copy's swing is a sine a share of a cycle apart from the next, and the
@@ -61,14 +61,7 @@ impl Chorus {
 
 impl Default for Chorus {
     fn default() -> Self {
-        Self {
-            rate: 0.5,
-            delay: 12.0,
-            depth: 3.0,
-            mix: 0.5,
-            copies: 2,
-            rate_spread: 0.0,
-        }
+        Self { rate: 0.5, delay: 12.0, depth: 3.0, mix: 0.5, copies: 2, rate_spread: 0.0 }
     }
 }
 
@@ -81,24 +74,13 @@ impl ModuleSpec for Chorus {
         vec![Setting {
             category: "",
             name: "copies",
-            value: SettingValue::Whole {
-                value: self.copies as i64,
-                least: 1,
-                most: Self::MOST_COPIES as i64,
-            },
+            value: SettingValue::Whole { value: self.copies as i64, least: 1, most: Self::MOST_COPIES as i64 },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "copies" => Ok(Arc::new(Self {
-                copies: change.whole(1, Self::MOST_COPIES as i64)? as usize,
-                ..*self
-            })),
+            "copies" => Ok(Arc::new(Self { copies: change.whole(1, Self::MOST_COPIES as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -127,9 +109,7 @@ impl ModuleSpec for Chorus {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            ChorusVoice(SwingVoice::new(Self::LONGEST_MS, self.copies, false, config))
-        })
+        Each::build(numbering.count, || ChorusVoice(SwingVoice::new(Self::LONGEST_MS, self.copies, false, config)))
     }
 }
 

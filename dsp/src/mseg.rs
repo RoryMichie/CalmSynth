@@ -60,30 +60,18 @@ pub struct Bend {
 
 impl Bend {
     /// No bend: a straight line, as a halfway of a half is.
-    pub const STRAIGHT: Self = Self {
-        k: 0.0,
-        span: 1.0,
-        inverse: 1.0,
-    };
+    pub const STRAIGHT: Self = Self { k: 0.0, span: 1.0, inverse: 1.0 };
 
     /// The bend of a segment whose share halfway through is `halfway`, held within 0.001 of
     /// either end; a half, or what is not a number, is a straight line.
     pub fn new(halfway: f64) -> Self {
-        let h = if halfway.is_nan() {
-            0.5
-        } else {
-            halfway.clamp(0.001, 0.999)
-        };
+        let h = if halfway.is_nan() { 0.5 } else { halfway.clamp(0.001, 0.999) };
         let k = 2.0 * libm::log((1.0 - h) / h);
         if k.abs() < 1e-6 {
             Self::STRAIGHT
         } else {
             let span = libm::expm1(k);
-            Self {
-                k,
-                span,
-                inverse: 1.0 / span,
-            }
+            Self { k, span, inverse: 1.0 / span }
         }
     }
 
@@ -160,12 +148,7 @@ impl Curve<'_> {
 
     /// Where the curve starts and ends, and how steeply.
     pub fn ends(&self) -> Ends {
-        let ends = |first, last, slope_first, slope_last| Ends {
-            first,
-            last,
-            slope_first,
-            slope_last,
-        };
+        let ends = |first, last, slope_first, slope_last| Ends { first, last, slope_first, slope_last };
         match *self {
             Self::Square => ends(0.0, 0.0, 0.0, 0.0),
             Self::Linear => ends(0.0, 1.0, 1.0, 1.0),

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use calmsynth_engine::settings::{Setting, SettingChange, SettingValue};
 use calmsynth_engine::{
-    CHUNK, Each, EditError, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
-    Voice, VoiceInputs, VoiceOutputs, Voicing,
+    CHUNK, Each, EditError, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
 /// FOR TESTS ONLY. Passes sound through `samples` samples late and declares that many samples
@@ -40,23 +40,13 @@ impl ModuleSpec for TestOnlyDelay {
         vec![Setting {
             category: "",
             name: "samples",
-            value: SettingValue::Whole {
-                value: self.samples as i64,
-                least: 0,
-                most: 1 << 20,
-            },
+            value: SettingValue::Whole { value: self.samples as i64, least: 0, most: 1 << 20 },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match (name, change) {
-            ("samples", SettingChange::Whole(samples)) => Ok(Arc::new(Self {
-                samples: *samples as usize,
-            })),
+            ("samples", SettingChange::Whole(samples)) => Ok(Arc::new(Self { samples: *samples as usize })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -80,9 +70,7 @@ impl ModuleSpec for TestOnlyDelay {
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         Each::build(voices, || TestOnlyDelayVoice {
-            rings: [(); 2].map(|()| {
-                DelayRing::new(vec![0.0; self.storage()].into_boxed_slice(), self.samples)
-            }),
+            rings: [(); 2].map(|()| DelayRing::new(vec![0.0; self.storage()].into_boxed_slice(), self.samples)),
         })
     }
 }

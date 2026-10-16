@@ -11,14 +11,10 @@ use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn sine(hz: f64, frames: usize) -> Vec<f32> {
-    (0..frames)
-        .map(|n| libm::sin(2.0 * core::f64::consts::PI * hz * n as f64 / 48_000.0) as f32)
-        .collect()
+    (0..frames).map(|n| libm::sin(2.0 * core::f64::consts::PI * hz * n as f64 / 48_000.0) as f32).collect()
 }
 
 fn audio(channel: Vec<f32>) -> Arc<SampleAudio> {
@@ -26,17 +22,11 @@ fn audio(channel: Vec<f32>) -> Arc<SampleAudio> {
 }
 
 fn reference() -> SampleReference {
-    SampleReference {
-        name: "sine.wav".into(),
-        ..SampleReference::default()
-    }
+    SampleReference { name: "sine.wav".into(), ..SampleReference::default() }
 }
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// A patch of one sampler into the output, and the sampler.
@@ -88,8 +78,7 @@ fn a_key_an_octave_up_plays_it_twice_as_fast() {
 
 #[test]
 fn without_key_tracking_every_key_plays_it_as_it_is() {
-    let (mut patch, module) =
-        patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
     set(&mut patch, module, "key tracking", SettingChange::Number(0.0));
     let level = heard(&patch, &[pressed(0, 40)], 20_000);
     let hz = frequency(&level[200..19_000]);
@@ -119,16 +108,8 @@ fn a_loop_plays_on_past_its_end() {
 fn an_end_point_moved_as_it_plays_ends_it_there() {
     let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
     patch.set_rest(module.port(Sampler::END), 0.5).unwrap();
-    let played = [
-        pressed(0, 69),
-        Event {
-            at: 1000,
-            played: Played::Rest {
-                input: module.port(Sampler::END),
-                value: 0.05,
-            },
-        },
-    ];
+    let played =
+        [pressed(0, 69), Event { at: 1000, played: Played::Rest { input: module.port(Sampler::END), value: 0.05 } }];
     let level = heard(&patch, &played, 10_000);
     assert!(level[2000].abs() > 0.0);
     let last = level.iter().rposition(|&l| l != 0.0);
@@ -144,13 +125,7 @@ fn a_loop_moved_as_it_plays_plays_its_new_length() {
     patch.set_rest(module.port(Sampler::LOOP_END), 0.101).unwrap();
     let played = [
         pressed(0, 69),
-        Event {
-            at: 10_000,
-            played: Played::Rest {
-                input: module.port(Sampler::LOOP_END),
-                value: 0.102,
-            },
-        },
+        Event { at: 10_000, played: Played::Rest { input: module.port(Sampler::LOOP_END), value: 0.102 } },
     ];
     let level = heard(&patch, &played, 20_000);
     let period = |range: std::ops::Range<usize>| {
@@ -171,9 +146,8 @@ fn a_newly_chosen_sample_sets_the_points_and_one_found_again_keeps_them() {
     patch.set_rest(module.port(Sampler::END), 0.07).unwrap();
     let supply = |patch: &mut Document, fresh: bool| {
         use base64::Engine as _;
-        let data = base64::engine::general_purpose::STANDARD.encode(
-            sine(500.0, 96_000).iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>(),
-        );
+        let data = base64::engine::general_purpose::STANDARD
+            .encode(sine(500.0, 96_000).iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>());
         calmsynth_editing::edit(
             patch,
             calmsynth_protocol::Command::SupplySample {
@@ -210,14 +184,8 @@ fn a_patch_saved_with_the_points_as_settings_plays_as_it_did() {
     patch.set_rest(module.port(Sampler::END), 0.5).unwrap();
     // As it was saved before: the points settings, and the start an offset from the start point.
     let mut old: serde_json::Value =
-        serde_json::from_str(&calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None)))
-            .unwrap();
-    let saved = old["modules"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|m| m["kind"] == "sampler")
-        .unwrap();
+        serde_json::from_str(&calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None))).unwrap();
+    let saved = old["modules"].as_array_mut().unwrap().iter_mut().find(|m| m["kind"] == "sampler").unwrap();
     for name in ["start point", "end point", "loop start", "loop end", "crossfade"] {
         let value = saved["rests"].as_object_mut().unwrap().remove(name).unwrap();
         saved["settings"][name] = value;
@@ -265,13 +233,7 @@ fn the_samples_are_the_same_whatever_the_blocks() {
     patch.set_rest(module.port(Sampler::LOOP_START), 0.1).unwrap();
     patch.set_rest(module.port(Sampler::LOOP_END), 0.3).unwrap();
     patch.set_rest(module.port(Sampler::CROSSFADE), 0.02).unwrap();
-    let moved = |at, input, value| Event {
-        at,
-        played: Played::Rest {
-            input: module.port(input),
-            value,
-        },
-    };
+    let moved = |at, input, value| Event { at, played: Played::Rest { input: module.port(input), value } };
     let played = [
         pressed(0, 64),
         moved(2000, Sampler::LOOP_END, 0.21),
@@ -383,13 +345,7 @@ fn unison_in_mode_is_the_same_whatever_the_blocks(spread_mode: usize) {
     patch.set_rest(module.port(Sampler::SPREAD), 0.6).unwrap();
     let played = [
         pressed(0, 64),
-        Event {
-            at: 1234,
-            played: Played::Rest {
-                input: module.port(Sampler::DETUNE),
-                value: 0.7,
-            },
-        },
+        Event { at: 1234, played: Played::Rest { input: module.port(Sampler::DETUNE), value: 0.7 } },
         pressed(3001, 71),
     ];
     let whole = render(&patch, CONFIG, &[20_000], &played);
@@ -426,14 +382,7 @@ fn a_sampler_with_no_sample_is_silent() {
 }
 
 fn sample_setting(patch: &Document, module: ModuleId) -> SettingValue {
-    patch
-        .module(module)
-        .unwrap()
-        .settings()
-        .into_iter()
-        .find(|s| s.name == "sample")
-        .unwrap()
-        .value
+    patch.module(module).unwrap().settings().into_iter().find(|s| s.name == "sample").unwrap().value
 }
 
 #[test]
@@ -476,8 +425,7 @@ fn a_sample_not_embedded_is_found_at_its_path_or_left_missing() {
     let played = [pressed(0, 69)];
     assert_eq!(heard(&patch, &played, 5000), heard(&found, &played, 5000));
     // Found nowhere: silent, and missing, with its paths kept for the controller.
-    let lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None)
-        .unwrap();
+    let lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
     assert!(heard(&lost, &played, 5000).iter().all(|&l| l == 0.0));
     let (lost_module, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert_eq!(
@@ -501,24 +449,21 @@ fn changed(patch: &Document, module: ModuleId) -> bool {
 fn a_sample_found_again_but_different_is_marked_changed() {
     let (patch, _) = patch_of(Sampler::playing(audio(sine(1000.0, 4800)), reference()));
     let saved = calmsynth_patchfile::save(&patch, None);
-    let same = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| {
-        Some(audio(sine(1000.0, 4800)))
-    })
-    .unwrap();
+    let same =
+        calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| Some(audio(sine(1000.0, 4800))))
+            .unwrap();
     let (id, _) = same.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(!changed(&same, id));
-    let other = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| {
-        Some(audio(sine(900.0, 4800)))
-    })
-    .unwrap();
+    let other =
+        calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| Some(audio(sine(900.0, 4800))))
+            .unwrap();
     let (id, _) = other.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(changed(&other, id));
     // Saved again, the patch is made with what it found, and is not changed when loaded.
     let resaved = calmsynth_patchfile::save(&other, None);
-    let again = calmsynth_patchfile::load_finding(&resaved, calmsynth_patchfile::blank, &|_| {
-        Some(audio(sine(900.0, 4800)))
-    })
-    .unwrap();
+    let again =
+        calmsynth_patchfile::load_finding(&resaved, calmsynth_patchfile::blank, &|_| Some(audio(sine(900.0, 4800))))
+            .unwrap();
     let (id, _) = again.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(!changed(&again, id));
 }
@@ -529,8 +474,7 @@ fn a_missing_sample_supplied_by_the_controller_keeps_its_settings() {
     let (mut patch, module) = patch_of(Sampler::playing(audio(source.clone()), reference()));
     patch.set_rest(module.port(Sampler::START), 0.1).unwrap();
     let saved = calmsynth_patchfile::save(&patch, None);
-    let mut lost =
-        calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
+    let mut lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
     let (id, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     use base64::Engine as _;
     let data = base64::engine::general_purpose::STANDARD

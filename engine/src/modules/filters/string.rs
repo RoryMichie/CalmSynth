@@ -29,8 +29,8 @@ use calmsynth_dsp::string::{KarplusStrong, Place};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -99,12 +99,7 @@ impl StringResonator {
 
     /// The same, with a damper that falls when the key is let go.
     pub fn damped(self, seconds: f32, point: f32) -> Self {
-        Self {
-            damper: true,
-            damped_decay: seconds,
-            damper_point: point,
-            ..self
-        }
+        Self { damper: true, damped_decay: seconds, damper_point: point, ..self }
     }
 
     /// The samples each string's line keeps: longer with a damper, for its taps.
@@ -172,66 +167,37 @@ impl ModuleSpec for StringResonator {
             Setting {
                 category: "",
                 name: "lowest",
-                value: SettingValue::Number {
-                    value: f64::from(self.lowest),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.lowest), unit: "Hz" },
             },
             Setting {
                 category: "",
                 name: "unison",
-                value: SettingValue::Whole {
-                    value: self.unison as i64,
-                    least: 1,
-                    most: MOST_STRINGS as i64,
-                },
+                value: SettingValue::Whole { value: self.unison as i64, least: 1, most: MOST_STRINGS as i64 },
             },
-            Setting {
-                category: "",
-                name: "damper",
-                value: SettingValue::Switch(self.damper),
-            },
+            Setting { category: "", name: "damper", value: SettingValue::Switch(self.damper) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "lowest" => match change.number()? {
-                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self {
-                    lowest: hertz as f32,
-                    ..*self
-                })),
+                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self { lowest: hertz as f32, ..*self })),
                 _ => Err(EditError::OutOfRange),
             },
-            "unison" => Ok(Arc::new(Self {
-                unison: change.whole(1, MOST_STRINGS as i64)? as usize,
-                ..*self
-            })),
-            "damper" => Ok(Arc::new(Self {
-                damper: change.switch()?,
-                ..*self
-            })),
+            "unison" => Ok(Arc::new(Self { unison: change.whole(1, MOST_STRINGS as i64)? as usize, ..*self })),
+            "damper" => Ok(Arc::new(Self { damper: change.switch()?, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
         let place = |name: &'static str, rest: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .depth(0.0, 0.1)
-                .nudged_by(0.01)
+            Input::parameter(name, rest, Combines::Adds).depth(0.0, 0.1).nudged_by(0.01)
         };
         vec![
             Input::audio("audio"),
             Input::pitch("pitch", self.pitch, 1.0),
-            Input::parameter("decay", self.decay, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 1.0)
-                .nudged_by(0.1),
+            Input::parameter("decay", self.decay, Combines::Adds).unit("seconds").depth(0.0, 1.0).nudged_by(0.1),
             Input::parameter("top decay", self.top_decay, Combines::Adds)
                 .unit("seconds")
                 .depth(0.0, 0.5)
@@ -349,9 +315,7 @@ impl Voice for StringVoice {
         let copies = self.ratios.len();
         // One string with no places, the string as it was, goes by a loop with nothing else in
         // it, which the compiler keeps in its registers; it gives what the loop below would.
-        let plain = copies == 1
-            && !pointed
-            && !strike.iter().chain(pickup).any(|&place| Place::is_one(place));
+        let plain = copies == 1 && !pointed && !strike.iter().chain(pickup).any(|&place| Place::is_one(place));
         // The decay and top decay as the loss hears them: the damped decay with the damper
         // down and no point.
         let damping = |at: usize| -> (f32, f32) {
@@ -365,7 +329,8 @@ impl Voice for StringVoice {
         let [heard, felt_out] = outputs.stereo_pair(0, StringResonator::STRUCK);
         for (channel, (heard, felt_out)) in heard.into_iter().zip(felt_out).enumerate().take(channels) {
             let strings = &mut self.strings[channel];
-            let (struck, picked, felt) = (&mut self.struck[channel], &mut self.picked[channel], &mut self.felt[channel]);
+            let (struck, picked, felt) =
+                (&mut self.struck[channel], &mut self.picked[channel], &mut self.felt[channel]);
             if plain {
                 struck.none();
                 picked.none();
@@ -416,7 +381,9 @@ impl Voice for StringVoice {
                         // error at a detune of 2.5 cents. One further than that takes the fit
                         // once and fits its own, and is not offered the same fit again, so a wide
                         // unison does not search every sample.
-                        for (read, (string, &ratio)) in read[1..].iter_mut().zip(others.iter_mut().zip(&self.ratios[1..])) {
+                        for (read, (string, &ratio)) in
+                            read[1..].iter_mut().zip(others.iter_mut().zip(&self.ratios[1..]))
+                        {
                             string.adopt_fit(first);
                             *read = string.read_tuned(hertz * ratio, decay, top, stiffness, damper);
                         }

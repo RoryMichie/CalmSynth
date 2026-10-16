@@ -14,8 +14,8 @@
 use calmsynth_dsp::quad_chorus::{QuadChorus, QuadSettings};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Serum's chorus, as its code builds it (dsp/src/quad_chorus.rs): each channel into two delay
@@ -65,7 +65,9 @@ impl ModuleSpec for QuadChorusEffect {
     /// 20 k^2 + 0.1 ms, the depth 125 k^2 ms, the feedback 0.95 k, and the filter 50 * 300^k Hz
     /// (its display says 400^k).
     fn inputs(&self) -> Vec<Input> {
-        let ms = |name: &'static str, rest: f32, most: f32| Input::parameter(name, rest, Combines::Adds).unit("milliseconds").range(0.0, most).nudged_by(0.5);
+        let ms = |name: &'static str, rest: f32, most: f32| {
+            Input::parameter(name, rest, Combines::Adds).unit("milliseconds").range(0.0, most).nudged_by(0.5)
+        };
         vec![
             Input::audio("audio"),
             Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),

@@ -8,8 +8,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{PolySequencer, Root, SequencedNote};
 use calmsynth_engine::modules::sequencer::{LONGEST_LOOP, MOST_NOTES, SHORTEST_NOTE};
+use calmsynth_engine::modules::{PolySequencer, Root, SequencedNote};
 
 /// The root an imported clip's semitones count from: middle C.
 pub const CLIP_ROOT: u8 = 60;
@@ -87,12 +87,8 @@ pub fn sequencer_from_midi(bytes: &[u8]) -> Result<(PolySequencer, String), Stri
         })
         .collect();
     let count = sequenced.len();
-    let sequencer = PolySequencer {
-        notes: Arc::from(sequenced),
-        loop_length,
-        root: Root::Fixed(CLIP_ROOT),
-        with_host: false,
-    };
+    let sequencer =
+        PolySequencer { notes: Arc::from(sequenced), loop_length, root: Root::Fixed(CLIP_ROOT), with_host: false };
     let beats = if loop_length == 1.0 { "1 beat".to_string() } else { format!("{loop_length} beats") };
     let mut said = format!("{count} notes over {beats}, on {} channels.", sequencer.channels());
     if found > count {
@@ -114,9 +110,18 @@ mod tests {
             vec![(0, TrackEventKind::Meta(MetaMessage::TimeSignature(3, 2, 24, 8)))];
         for (n, &(tick, key, vel, length)) in notes.iter().enumerate() {
             let channel = u4::new(n as u8 % 2);
-            events.push((tick, TrackEventKind::Midi { channel, message: MidiMessage::NoteOn { key: u7::new(key), vel: u7::new(vel) } }));
+            events.push((
+                tick,
+                TrackEventKind::Midi { channel, message: MidiMessage::NoteOn { key: u7::new(key), vel: u7::new(vel) } },
+            ));
             if let Some(length) = length {
-                events.push((tick + length, TrackEventKind::Midi { channel, message: MidiMessage::NoteOff { key: u7::new(key), vel: u7::new(0) } }));
+                events.push((
+                    tick + length,
+                    TrackEventKind::Midi {
+                        channel,
+                        message: MidiMessage::NoteOff { key: u7::new(key), vel: u7::new(0) },
+                    },
+                ));
             }
         }
         let end = events.iter().map(|(tick, _)| *tick).max().unwrap_or(0) + 48;
@@ -143,7 +148,8 @@ mod tests {
         let bytes = file(&[(0, 60, 127, Some(96)), (48, 64, 64, Some(96)), (288, 67, 100, None)]);
         let (sequencer, said) = sequencer_from_midi(&bytes).unwrap();
         assert_eq!(sequencer.root, Root::Fixed(60));
-        let notes: Vec<(f64, f64, i32)> = sequencer.notes.iter().map(|note| (note.start, note.length, note.semitones)).collect();
+        let notes: Vec<(f64, f64, i32)> =
+            sequencer.notes.iter().map(|note| (note.start, note.length, note.semitones)).collect();
         assert_eq!(notes, [(0.0, 1.0, 0), (0.5, 1.0, 4), (3.0, 0.5, 7)]);
         assert_eq!(sequencer.notes[1].velocity, 64.0 / 127.0);
         // Three beats a bar: the G ends in the second.

@@ -162,7 +162,12 @@ fn main() {
                 .collect();
             let lead = lead + usize::from(wake) * (held + tail);
             let [l, r] = plugin.render(&notes, lead + times * (held + tail), 32);
-            let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+            let spec = hound::WavSpec {
+                channels: 2,
+                sample_rate: rate as u32,
+                bits_per_sample: 32,
+                sample_format: hound::SampleFormat::Float,
+            };
             let mut w = hound::WavWriter::create(output(&args[2]), spec).unwrap();
             for t in lead..l.len() {
                 w.write_sample(l[t]).unwrap();
@@ -191,10 +196,19 @@ fn main() {
             let kept = first + span + (bar - (first + span) % bar) % bar;
             let played: Vec<_> = [first, kept]
                 .into_iter()
-                .flat_map(|at| notes.iter().map(move |&(start, key, held)| (at + (start * rate) as usize, key, 100u8, (held * rate) as usize)))
+                .flat_map(|at| {
+                    notes.iter().map(move |&(start, key, held)| {
+                        (at + (start * rate) as usize, key, 100u8, (held * rate) as usize)
+                    })
+                })
                 .collect();
             let [l, r] = plugin.render(&played, kept + span, 32);
-            let spec = hound::WavSpec { channels: 2, sample_rate: rate as u32, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+            let spec = hound::WavSpec {
+                channels: 2,
+                sample_rate: rate as u32,
+                bits_per_sample: 32,
+                sample_format: hound::SampleFormat::Float,
+            };
             let mut w = hound::WavWriter::create(output(&args[2]), spec).unwrap();
             for t in kept..l.len() {
                 w.write_sample(l[t]).unwrap();
@@ -340,7 +354,11 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
                 Some(_) if !used => note("mod slot extra".into(), file, format!("slot {}", slot + 1)),
                 Some(m) => {
                     if m.source != source {
-                        note("mod source".into(), file, format!("slot {} ours {} Serum's {source}", slot + 1, m.source));
+                        note(
+                            "mod source".into(),
+                            file,
+                            format!("slot {} ours {} Serum's {source}", slot + 1, m.source),
+                        );
                     }
                     if m.aux != (u32_at(&theirs, at + 20) >> 16) as u16 {
                         note("mod aux".into(), file, format!("slot {}", slot + 1));
@@ -348,7 +366,9 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
                     if m.destination != destination {
                         note("mod destination".into(), file, format!("slot {}", slot + 1));
                     }
-                    if (m.amount - f32_at(&theirs, at + 4)).abs() > 1e-6 || (m.output - f32_at(&theirs, at + 8)).abs() > 1e-6 {
+                    if (m.amount - f32_at(&theirs, at + 4)).abs() > 1e-6
+                        || (m.output - f32_at(&theirs, at + 8)).abs() > 1e-6
+                    {
                         note("mod amount or output".into(), file, format!("slot {}", slot + 1));
                     }
                 }
@@ -363,7 +383,11 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
             }
             let count = u32_at(&theirs, fb + 11_528) as usize;
             if count + 1 != lfo.points.len() {
-                note(format!("LFO points, Serum's {count} segments"), file, format!("LFO {} ours {}", n + 1, lfo.points.len() - 1));
+                note(
+                    format!("LFO points, Serum's {count} segments"),
+                    file,
+                    format!("LFO {} ours {}", n + 1, lfo.points.len() - 1),
+                );
                 continue;
             }
             let off = lfo.points.iter().enumerate().any(|(p, pt)| {
@@ -372,10 +396,20 @@ fn check(plugin: &Plugin, dir: &str, shard: usize, shards: usize, save: Option<&
                     || (pt.value - (1.0 - f64_at(&theirs, fb + 7_680 + 8 * p))).abs() > 1e-9
             });
             if off {
-                note(format!("LFO point, LFO {} at version {:.4}", if n < 4 { "1-4" } else { "5-8" }, ours.version), file, format!("LFO {}", n + 1));
+                note(
+                    format!("LFO point, LFO {} at version {:.4}", if n < 4 { "1-4" } else { "5-8" }, ours.version),
+                    file,
+                    format!("LFO {}", n + 1),
+                );
             }
             let f = lfo.flags;
-            for (name, ours, byte) in [("free", f.free, 1), ("dotted", f.dotted, 2), ("triplet", f.triplet, 3), ("retrigger", f.retrigger, 4), ("envelope", f.envelope, 5)] {
+            for (name, ours, byte) in [
+                ("free", f.free, 1),
+                ("dotted", f.dotted, 2),
+                ("triplet", f.triplet, 3),
+                ("retrigger", f.retrigger, 4),
+                ("envelope", f.envelope, 5),
+            ] {
                 if ours != (theirs[fb + 11_520 + byte] != 0) {
                     note(format!("LFO {name}"), file, format!("LFO {}", n + 1));
                 }
@@ -391,11 +425,21 @@ fn read(path: &str) {
     let p = Patch::read(&chunk.state).unwrap();
     println!("{} by {}, version {}, {} bytes", p.name, p.author, p.version, chunk.state.len());
     println!("tables: {:?}", p.tables);
-    let port = params::PARAMS.iter().position(|q| q.0 == "PortTime").and_then(|i| p.params.get(i)).copied().unwrap_or(0.0);
+    let port =
+        params::PARAMS.iter().position(|q| q.0 == "PortTime").and_then(|i| p.params.get(i)).copied().unwrap_or(0.0);
     println!("mono {}, portamento {:.4} s, always {}", p.mono, 8.0 * f64::from(port).powi(5), p.glide_always);
     for m in &p.mods {
         let source = calmsynth_serum::patch::SOURCES.get(m.source as usize).copied().unwrap_or("?");
-        println!("slot {}: {source} to {} by {} out {}, aux {}, bipolar {}, {:?}", m.slot + 1, params::PARAMS[m.destination as usize].0, m.amount, m.output, m.aux, m.bipolar, m.aux_mode);
+        println!(
+            "slot {}: {source} to {} by {} out {}, aux {}, bipolar {}, {:?}",
+            m.slot + 1,
+            params::PARAMS[m.destination as usize].0,
+            m.amount,
+            m.output,
+            m.aux,
+            m.bipolar,
+            m.aux_mode
+        );
     }
     for (n, l) in p.lfos.iter().enumerate() {
         let pts: Vec<String> = l.points.iter().map(|q| format!("({:.3} {:.3} {:.2})", q.x, q.value, q.curve)).collect();

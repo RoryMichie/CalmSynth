@@ -144,9 +144,7 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     fn sine(frequency: f64, rate: f64, n: usize) -> Vec<f32> {
-        (0..n)
-            .map(|k| (std::f64::consts::TAU * frequency * k as f64 / rate).sin() as f32)
-            .collect()
+        (0..n).map(|k| (std::f64::consts::TAU * frequency * k as f64 / rate).sin() as f32).collect()
     }
 
     /// The level in dB of `frequency` in `samples` at `rate`, over their second half.
@@ -166,10 +164,8 @@ mod tests {
         for factor in [Factor::Two, Factor::Four, Factor::Eight] {
             for frequency in [100.0, 5000.0, 18_000.0] {
                 let mut oversampler = Oversampler::new();
-                let out: Vec<f32> = sine(frequency, RATE, 48_000)
-                    .into_iter()
-                    .map(|x| oversampler.run(factor, x, |s| s))
-                    .collect();
+                let out: Vec<f32> =
+                    sine(frequency, RATE, 48_000).into_iter().map(|x| oversampler.run(factor, x, |s| s)).collect();
                 let gain = level(&out, frequency, RATE);
                 assert!(gain.abs() < 0.01, "{factor:?} at {frequency} Hz: {gain} dB");
             }
@@ -180,10 +176,7 @@ mod tests {
     fn going_up_leaves_no_image_worth_hearing() {
         // A 5 kHz sine raised to 96 kHz: its image at 43 kHz is 100 dB down.
         let mut halfband = Halfband::default();
-        let high: Vec<f32> = sine(5000.0, RATE, 48_000)
-            .into_iter()
-            .flat_map(|x| halfband.up(x))
-            .collect();
+        let high: Vec<f32> = sine(5000.0, RATE, 48_000).into_iter().flat_map(|x| halfband.up(x)).collect();
         assert!(level(&high, 5000.0, 2.0 * RATE).abs() < 0.01);
         let image = level(&high, 43_000.0, 2.0 * RATE);
         assert!(image < -100.0, "{image} dB");

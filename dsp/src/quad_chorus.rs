@@ -105,7 +105,9 @@ impl QuadChorus {
             *time = time.clamp(1.0, longest);
         }
         self.started = true;
-        let f = 2.0 * (std::f64::consts::PI * f64::from(s.cutoff.clamp(10.0, 0.45 * self.rate as f32)) / (2.0 * self.rate)).sin() as f32;
+        let f = 2.0
+            * (std::f64::consts::PI * f64::from(s.cutoff.clamp(10.0, 0.45 * self.rate as f32)) / (2.0 * self.rate))
+                .sin() as f32;
         let feedback = s.feedback.clamp(-0.99, 0.99);
         let mut out = [0.0f32; 2];
         for c in 0..2 {
@@ -128,7 +130,16 @@ mod tests {
     use super::*;
 
     fn settings() -> QuadSettings {
-        QuadSettings { rate: 0.0, first: 5.0, second: 5.0, depth: 0.0, feedback: 0.0, cutoff: 15_000.0, dry: 0.0, wet: 1.0 }
+        QuadSettings {
+            rate: 0.0,
+            first: 5.0,
+            second: 5.0,
+            depth: 0.0,
+            feedback: 0.0,
+            cutoff: 15_000.0,
+            dry: 0.0,
+            wet: 1.0,
+        }
     }
 
     #[test]
@@ -143,7 +154,8 @@ mod tests {
             let x = if i == 0 { 0.5 } else { 0.0 };
             out.push(c.next([x, x], &s)[0]);
         }
-        let (at, peak) = out.iter().enumerate().fold((0, 0.0f32), |m, (i, &v)| if v.abs() > m.1.abs() { (i, v) } else { m });
+        let (at, peak) =
+            out.iter().enumerate().fold((0, 0.0f32), |m, (i, &v)| if v.abs() > m.1.abs() { (i, v) } else { m });
         assert!((at as i64 - 240).abs() <= 3, "the click comes back at {at}");
         let energy: f32 = out.iter().map(|v| v * v).sum();
         assert!(peak > 0.3 && (energy.sqrt() - 0.5).abs() < 0.1, "peak {peak}, energy {energy}");
@@ -152,7 +164,16 @@ mod tests {
     #[test]
     fn it_stays_finite_with_everything_at_its_most() {
         let mut c = QuadChorus::new(44_100.0);
-        let s = QuadSettings { rate: 20.0, first: 20.1, second: 0.1, depth: 125.0, feedback: 0.95, cutoff: 15_000.0, dry: 1.0, wet: 1.0 };
+        let s = QuadSettings {
+            rate: 20.0,
+            first: 20.1,
+            second: 0.1,
+            depth: 125.0,
+            feedback: 0.95,
+            cutoff: 15_000.0,
+            dry: 1.0,
+            wet: 1.0,
+        };
         for i in 0..100_000 {
             let x = if i % 89 < 44 { 2.0 } else { -2.0 };
             let y = c.next([x, -x], &s);

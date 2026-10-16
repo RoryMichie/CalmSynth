@@ -27,12 +27,8 @@ pub enum LogicOperator {
     A,
 }
 
-const LOGIC_OPERATORS: [LogicOperator; 4] = [
-    LogicOperator::And,
-    LogicOperator::Or,
-    LogicOperator::Xor,
-    LogicOperator::A,
-];
+const LOGIC_OPERATORS: [LogicOperator; 4] =
+    [LogicOperator::And, LogicOperator::Or, LogicOperator::Xor, LogicOperator::A];
 
 /// Logic on two gates, by its operator, inverted or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,31 +59,18 @@ impl ModuleSpec for Logic {
                 category: "",
                 name: "operator",
                 value: SettingValue::Choice {
-                    chosen: LOGIC_OPERATORS
-                        .iter()
-                        .position(|&o| o == self.operator)
-                        .unwrap_or(0),
+                    chosen: LOGIC_OPERATORS.iter().position(|&o| o == self.operator).unwrap_or(0),
                     options: options::LOGIC_OPERATORS,
                 },
             },
-            Setting {
-                category: "",
-                name: "invert",
-                value: SettingValue::Switch(self.invert),
-            },
+            Setting { category: "", name: "invert", value: SettingValue::Switch(self.invert) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
-            "operator" => {
-                changed.operator = LOGIC_OPERATORS[change.choice(options::LOGIC_OPERATORS)?]
-            }
+            "operator" => changed.operator = LOGIC_OPERATORS[change.choice(options::LOGIC_OPERATORS)?],
             "invert" => changed.invert = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -119,11 +102,7 @@ impl ModuleSpec for Logic {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || LogicVoice {
-            operator: self.operator,
-            invert: self.invert,
-            gates: [Gate::default(); 2],
-        })
+        Each::build(voices, || LogicVoice { operator: self.operator, invert: self.invert, gates: [Gate::default(); 2] })
     }
 }
 

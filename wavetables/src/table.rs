@@ -53,11 +53,7 @@ pub struct Measure {
 impl Measure {
     /// The peak over the RMS: 1.41 for a sine, more the more a wave keeps to its middle.
     pub fn crest(&self) -> f64 {
-        if self.rms > 0.0 {
-            self.peak / self.rms
-        } else {
-            0.0
-        }
+        if self.rms > 0.0 { self.peak / self.rms } else { 0.0 }
     }
 }
 
@@ -74,10 +70,7 @@ pub const SILENT: f64 = 1e-6;
 fn harmonic_of(bin: Complex, harmonic: usize) -> (f64, f64) {
     if harmonic == MOST_HARMONICS {
         let amplitude = f64::from(bin.re) / (2.0 * HALF);
-        return (
-            amplitude.abs(),
-            if amplitude >= 0.0 { 0.25 } else { 0.75 },
-        );
+        return (amplitude.abs(), if amplitude >= 0.0 { 0.25 } else { 0.75 });
     }
     let (re, im) = (f64::from(bin.re), f64::from(bin.im));
     let amplitude = libm::sqrt(re * re + im * im) / HALF;
@@ -98,10 +91,7 @@ fn bin_of(amplitude: f64, phase: f64, harmonic: usize) -> Complex {
     if harmonic == MOST_HARMONICS {
         return Complex::new((2.0 * HALF * amplitude * libm::sin(angle)) as f32, 0.0);
     }
-    Complex::new(
-        (HALF * amplitude * libm::sin(angle)) as f32,
-        (-HALF * amplitude * libm::cos(angle)) as f32,
-    )
+    Complex::new((HALF * amplitude * libm::sin(angle)) as f32, (-HALF * amplitude * libm::cos(angle)) as f32)
 }
 
 fn draw(state: &Cell<u64>) -> f64 {
@@ -132,18 +122,12 @@ pub struct Table {
 impl Table {
     /// So many frames of silence; at least one.
     pub fn silent(frames: usize) -> Self {
-        Self {
-            frames: vec![vec![Complex::ZERO; BINS]; frames.max(1)],
-        }
+        Self { frames: vec![vec![Complex::ZERO; BINS]; frames.max(1)] }
     }
 
     /// The table a wavetable holds.
     pub fn from_wavetable(table: &Wavetable) -> Self {
-        Self {
-            frames: (0..table.frames())
-                .map(|frame| table.spectrum(frame).to_vec())
-                .collect(),
-        }
+        Self { frames: (0..table.frames()).map(|frame| table.spectrum(frame).to_vec()).collect() }
     }
 
     /// A table of the spectra given, one to a frame, each of [`BINS`] bins. There must be at
@@ -184,9 +168,8 @@ impl Table {
     pub fn measure(&self, frame: usize) -> Measure {
         let spectrum = &self.frames[frame];
         let dc = f64::from(spectrum[0].re) / (2.0 * HALF);
-        let amplitudes: Vec<f64> = (1..=MOST_HARMONICS)
-            .map(|harmonic| harmonic_of(spectrum[harmonic], harmonic).0)
-            .collect();
+        let amplitudes: Vec<f64> =
+            (1..=MOST_HARMONICS).map(|harmonic| harmonic_of(spectrum[harmonic], harmonic).0).collect();
         let loudest = amplitudes.iter().copied().fold(0.0, f64::max);
         let heard = (loudest * 1e-3).max(1e-9);
         let (mut power, mut weighted, mut odd) = (0.0, 0.0, 0.0);
@@ -195,11 +178,7 @@ impl Table {
             let harmonic = index + 1;
             // A sine's mean square is half the square of its amplitude; the highest harmonic is
             // the same sample over and over with its sign turned, so all of it.
-            let square = if harmonic == MOST_HARMONICS {
-                amplitude * amplitude
-            } else {
-                amplitude * amplitude / 2.0
-            };
+            let square = if harmonic == MOST_HARMONICS { amplitude * amplitude } else { amplitude * amplitude / 2.0 };
             power += square;
             weighted += square * harmonic as f64;
             if harmonic % 2 == 1 {
@@ -210,10 +189,7 @@ impl Table {
                 highest = harmonic;
             }
         }
-        let peak = self
-            .samples(frame)
-            .iter()
-            .fold(0.0f64, |peak, &sample| peak.max(f64::from(sample).abs()));
+        let peak = self.samples(frame).iter().fold(0.0f64, |peak, &sample| peak.max(f64::from(sample).abs()));
         Measure {
             peak,
             rms: libm::sqrt(dc * dc + power),
@@ -246,12 +222,7 @@ impl Table {
     /// Makes frames `first` to `last` from a wave formula, each sample of each from what the
     /// formula gives at its `x`. Frames past the table's end are made, and any between its end
     /// and `first` are silent. Nothing changes where the formula gives what is not a number.
-    pub fn wave_formula(
-        &mut self,
-        first: usize,
-        last: usize,
-        formula: &Formula,
-    ) -> Result<(), TableError> {
+    pub fn wave_formula(&mut self, first: usize, last: usize, formula: &Formula) -> Result<(), TableError> {
         self.check_range(first, last, true)?;
         let frames = self.frames.len().max(last + 1);
         let made = {
@@ -279,10 +250,7 @@ impl Table {
                     }
                     let value = formula.value(&scope);
                     if !value.is_finite() {
-                        return refused(format!(
-                            "the formula is not a number at x {x}, in frame {}",
-                            frame + 1
-                        ));
+                        return refused(format!("the formula is not a number at x {x}, in frame {}", frame + 1));
                     }
                     *sample = value as f32;
                 }
@@ -360,13 +328,7 @@ impl Table {
     /// Puts frames `first` to `last` in the order of what `key`, a formula about a frame, gives
     /// for each, the least first, or the greatest where `descending`; frames it gives the same
     /// for stay in the order they were in.
-    pub fn sort(
-        &mut self,
-        first: usize,
-        last: usize,
-        key: &Formula,
-        descending: bool,
-    ) -> Result<(), TableError> {
+    pub fn sort(&mut self, first: usize, last: usize, key: &Formula, descending: bool) -> Result<(), TableError> {
         self.check_range(first, last, false)?;
         let mut keyed = {
             let waves = Waves::new(self);
@@ -388,10 +350,7 @@ impl Table {
                 };
                 let value = key.value(&scope);
                 if !value.is_finite() {
-                    return refused(format!(
-                        "the formula is not a number for frame {}",
-                        frame + 1
-                    ));
+                    return refused(format!("the formula is not a number for frame {}", frame + 1));
                 }
                 keyed.push((value, frame));
             }
@@ -402,10 +361,7 @@ impl Table {
         } else {
             keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
-        let sorted: Vec<Vec<Complex>> = keyed
-            .into_iter()
-            .map(|(_, frame)| self.frames[frame].clone())
-            .collect();
+        let sorted: Vec<Vec<Complex>> = keyed.into_iter().map(|(_, frame)| self.frames[frame].clone()).collect();
         self.put(first, sorted);
         Ok(())
     }
@@ -454,19 +410,11 @@ impl Table {
         let was = self.frames.len();
         let resized: Vec<Vec<Complex>> = (0..frames)
             .map(|frame| {
-                let along = if frames == 1 {
-                    0.0
-                } else {
-                    frame as f64 / (frames - 1) as f64 * (was - 1) as f64
-                };
+                let along = if frames == 1 { 0.0 } else { frame as f64 / (frames - 1) as f64 * (was - 1) as f64 };
                 let below = (along as usize).min(was - 1);
                 let above = (below + 1).min(was - 1);
                 let share = (along - below as f64) as f32;
-                self.frames[below]
-                    .iter()
-                    .zip(&self.frames[above])
-                    .map(|(&from, &to)| from.lerp(to, share))
-                    .collect()
+                self.frames[below].iter().zip(&self.frames[above]).map(|(&from, &to)| from.lerp(to, share)).collect()
             })
             .collect();
         self.frames = resized;
@@ -477,19 +425,13 @@ impl Table {
     /// every frame's own peak to 1. Silence stays silence, and a table of nothing else is
     /// refused.
     pub fn normalize(&mut self, each: bool) -> Result<(), TableError> {
-        let peaks: Vec<f64> = (0..self.frames.len())
-            .map(|frame| self.measure(frame).peak)
-            .collect();
+        let peaks: Vec<f64> = (0..self.frames.len()).map(|frame| self.measure(frame).peak).collect();
         let highest = peaks.iter().copied().fold(0.0, f64::max);
         if highest < 1e-9 {
             return refused("the table is silent");
         }
         for (frame, &peak) in self.frames.iter_mut().zip(&peaks) {
-            let gain = if each {
-                if peak < 1e-9 { 1.0 } else { 1.0 / peak }
-            } else {
-                1.0 / highest
-            };
+            let gain = if each { if peak < 1e-9 { 1.0 } else { 1.0 / peak } } else { 1.0 / highest };
             for bin in frame.iter_mut() {
                 *bin = bin.scale(gain as f32);
             }
@@ -577,11 +519,7 @@ impl Table {
 
 /// How far `frame` is through the frames from `first` to `last`, from 0 to 1.
 fn along(frame: usize, first: usize, last: usize) -> f64 {
-    if last == first {
-        0.0
-    } else {
-        (frame - first) as f64 / (last - first) as f64
-    }
+    if last == first { 0.0 } else { (frame - first) as f64 / (last - first) as f64 }
 }
 
 /// The waves of a table's frames, each made when first asked for.
@@ -592,20 +530,13 @@ struct Waves<'a> {
 
 impl<'a> Waves<'a> {
     fn new(table: &'a Table) -> Self {
-        Self {
-            table,
-            made: RefCell::new(HashMap::new()),
-        }
+        Self { table, made: RefCell::new(HashMap::new()) }
     }
 
     /// A frame's wave; silence for a frame the table has not.
     fn of(&self, frame: usize) -> std::rc::Rc<Vec<f32>> {
         std::rc::Rc::clone(self.made.borrow_mut().entry(frame).or_insert_with(|| {
-            std::rc::Rc::new(if frame < self.table.frames() {
-                self.table.samples(frame)
-            } else {
-                vec![0.0; FRAME]
-            })
+            std::rc::Rc::new(if frame < self.table.frames() { self.table.samples(frame) } else { vec![0.0; FRAME] })
         }))
     }
 }
@@ -683,8 +614,7 @@ impl Scope for Standing<'_> {
         let t = place - index as f64;
         let at = |offset: usize| f64::from(wave[(index + FRAME - 1 + offset) % FRAME]);
         let (a, b, c, d) = (at(0), at(1), at(2), at(3));
-        b + t * (0.5 * (c - a)
-            + t * ((a - 2.5 * b + 2.0 * c - 0.5 * d) + t * (0.5 * (d - a) + 1.5 * (b - c))))
+        b + t * (0.5 * (c - a) + t * ((a - 2.5 * b + 2.0 * c - 0.5 * d) + t * (0.5 * (d - a) + 1.5 * (b - c))))
     }
 
     fn amplitude(&self, harmonic: f64, frame: Option<f64>) -> f64 {
@@ -778,9 +708,7 @@ mod tests {
     fn harmonics_written_by_formula_are_the_wave_of_the_mathematics() {
         // A square from its odd harmonics, each one over its number: pi / 4 where it is high.
         let mut table = Table::silent(1);
-        table
-            .harmonic_formula(0, 0, &harmonics("if(h % 2 == 1, 1 / h, 0)"), None)
-            .unwrap();
+        table.harmonic_formula(0, 0, &harmonics("if(h % 2 == 1, 1 / h, 0)"), None).unwrap();
         assert!(close(table.harmonic(0, 3).0, 1.0 / 3.0, 1e-6));
         assert_eq!(table.harmonic(0, 2).0, 0.0);
         let samples = table.samples(0);
@@ -814,9 +742,7 @@ mod tests {
     fn a_range_is_made_with_the_frame_in_the_formula_and_the_table_grows() {
         let mut table = Table::silent(1);
         // Frame n has harmonic n alone, and z runs from 0 to 1 across the frames made.
-        table
-            .harmonic_formula(0, 3, &harmonics("if(h == frame, 1 - z / 2, 0)"), None)
-            .unwrap();
+        table.harmonic_formula(0, 3, &harmonics("if(h == frame, 1 - z / 2, 0)"), None).unwrap();
         assert_eq!(table.frames(), 4);
         for frame in 0..4 {
             let expected = 1.0 - frame as f64 / 6.0;
@@ -828,22 +754,15 @@ mod tests {
         assert_eq!(table.frames(), 7);
         assert_eq!(table.measure(5).peak, 0.0);
         assert!(close(table.harmonic(6, 1).0, 1.0, 1e-5));
-        assert_eq!(
-            table.wave_formula(0, MOST_FRAMES, &wave("0")),
-            refused("a table has at most 1024 frames")
-        );
+        assert_eq!(table.wave_formula(0, MOST_FRAMES, &wave("0")), refused("a table has at most 1024 frames"));
     }
 
     #[test]
     fn a_formula_reads_the_table_as_it_was() {
         let mut table = Table::silent(2);
-        table
-            .harmonic_formula(0, 0, &harmonics("1 / h"), None)
-            .unwrap();
+        table.harmonic_formula(0, 0, &harmonics("1 / h"), None).unwrap();
         // Every harmonic moved up three places: none feeds on a harmonic already moved.
-        table
-            .harmonic_formula(0, 0, &harmonics("amp(h - 3)"), Some(&harmonics("phase(h - 3)")))
-            .unwrap();
+        table.harmonic_formula(0, 0, &harmonics("amp(h - 3)"), Some(&harmonics("phase(h - 3)"))).unwrap();
         assert_eq!(table.harmonic(0, 3).0, 0.0);
         assert!(close(table.harmonic(0, 4).0, 1.0, 1e-6));
         assert!(close(table.harmonic(0, 7).0, 0.25, 1e-6));
@@ -868,9 +787,7 @@ mod tests {
         // they were, is a saw of sines, 1 - 2x, and not harmonics at those phases.
         let mut table = Table::silent(1);
         table.wave_formula(0, 0, &wave("sin(tau * x)")).unwrap();
-        table
-            .harmonic_formula(0, 0, &harmonics("2 / (pi * h)"), None)
-            .unwrap();
+        table.harmonic_formula(0, 0, &harmonics("2 / (pi * h)"), None).unwrap();
         // The first, which the sine had, keeps the phase it had, nothing to a rounding.
         for harmonic in 1..MOST_HARMONICS {
             let phase = table.harmonic(0, harmonic).1;
@@ -888,10 +805,7 @@ mod tests {
         let mut table = Table::silent(1);
         table.wave_formula(0, 0, &wave("sin(tau * x)")).unwrap();
         let before = table.clone();
-        assert_eq!(
-            table.wave_formula(0, 0, &wave("1 / x")),
-            refused("the formula is not a number at x 0, in frame 1")
-        );
+        assert_eq!(table.wave_formula(0, 0, &wave("1 / x")), refused("the formula is not a number at x 0, in frame 1"));
         assert_eq!(
             table.harmonic_formula(0, 1, &harmonics("1 / (h - 2)"), None),
             refused("the formula is not a number at harmonic 2, in frame 1")
@@ -925,9 +839,7 @@ mod tests {
         assert!(close(sine.brightness, 1.0, 1e-6));
         assert_eq!((sine.harmonics, sine.highest), (1, 1));
         // Two harmonics of equal power: the brightness is the mean of their numbers.
-        table
-            .harmonic_formula(0, 0, &harmonics("if(h == 2 or h == 6, 0.25, 0)"), None)
-            .unwrap();
+        table.harmonic_formula(0, 0, &harmonics("if(h == 2 or h == 6, 0.25, 0)"), None).unwrap();
         let two = table.measure(0);
         assert!(close(two.brightness, 4.0, 1e-6) && close(two.odd, 0.0, 1e-9));
         assert_eq!((two.harmonics, two.highest), (2, 6));
@@ -942,24 +854,11 @@ mod tests {
     fn frames_are_sorted_by_a_formula_of_their_measures() {
         let mut table = Table::silent(1);
         // Frames of one harmonic each: 5, 2, 9, 2 (louder), 7.
-        for (frame, (harmonic, loud)) in [(5, 1.0), (2, 0.5), (9, 1.0), (2, 1.0), (7, 1.0)]
-            .into_iter()
-            .enumerate()
-        {
-            table
-                .harmonic_formula(
-                    frame,
-                    frame,
-                    &harmonics(&format!("if(h == {harmonic}, {loud}, 0)")),
-                    None,
-                )
-                .unwrap();
+        for (frame, (harmonic, loud)) in [(5, 1.0), (2, 0.5), (9, 1.0), (2, 1.0), (7, 1.0)].into_iter().enumerate() {
+            table.harmonic_formula(frame, frame, &harmonics(&format!("if(h == {harmonic}, {loud}, 0)")), None).unwrap();
         }
-        let order = |table: &Table| -> Vec<usize> {
-            (0..table.frames())
-                .map(|frame| table.measure(frame).highest)
-                .collect()
-        };
+        let order =
+            |table: &Table| -> Vec<usize> { (0..table.frames()).map(|frame| table.measure(frame).highest).collect() };
         let mut sorted = table.clone();
         sorted.sort(0, 4, &about_frames("brightness"), false).unwrap();
         assert_eq!(order(&sorted), [2, 2, 5, 7, 9]);
@@ -974,10 +873,7 @@ mod tests {
         let mut turned = table.clone();
         turned.sort(0, 4, &about_frames("-frame"), false).unwrap();
         assert_eq!(order(&turned), [7, 2, 9, 2, 5]);
-        assert_eq!(
-            table.sort(0, 5, &about_frames("peak"), false),
-            refused("the table has 5 frames")
-        );
+        assert_eq!(table.sort(0, 5, &about_frames("peak"), false), refused("the table has 5 frames"));
         assert_eq!(
             table.sort(0, 4, &about_frames("1 / (frame - 2)"), false),
             refused("the formula is not a number for frame 2")
@@ -987,14 +883,9 @@ mod tests {
     #[test]
     fn frames_are_copied_moved_and_taken_away() {
         let mut table = Table::silent(1);
-        table
-            .harmonic_formula(0, 2, &harmonics("if(h == frame, 1, 0)"), None)
-            .unwrap();
-        let order = |table: &Table| -> Vec<usize> {
-            (0..table.frames())
-                .map(|frame| table.measure(frame).highest)
-                .collect()
-        };
+        table.harmonic_formula(0, 2, &harmonics("if(h == frame, 1, 0)"), None).unwrap();
+        let order =
+            |table: &Table| -> Vec<usize> { (0..table.frames()).map(|frame| table.measure(frame).highest).collect() };
         table.duplicate(1).unwrap();
         assert_eq!(order(&table), [1, 2, 2, 3]);
         table.move_frame(0, 3).unwrap();
@@ -1011,9 +902,7 @@ mod tests {
     #[test]
     fn a_table_resized_is_read_where_an_oscillator_would_read_it() {
         let mut table = Table::silent(1);
-        table
-            .harmonic_formula(0, 1, &harmonics("if(h == frame, 1, 0)"), None)
-            .unwrap();
+        table.harmonic_formula(0, 1, &harmonics("if(h == frame, 1, 0)"), None).unwrap();
         let played = table.to_wavetable();
         table.resize(5).unwrap();
         assert_eq!(table.frames(), 5);

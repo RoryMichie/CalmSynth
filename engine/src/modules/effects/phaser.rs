@@ -16,11 +16,11 @@ use calmsynth_dsp::crossover::warped;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
 use crate::modules::mixing::mixed;
+use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A phaser: the sound through so many first-order allpasses, 2 to 12, a setting, whose
 /// frequency sweeps from low to high and back in equal steps of octaves at the rate, fed back by
@@ -48,14 +48,7 @@ impl Phaser {
 
 impl Default for Phaser {
     fn default() -> Self {
-        Self {
-            rate: 0.3,
-            low: 200.0,
-            high: 3000.0,
-            feedback: 0.4,
-            mix: 0.5,
-            stages: 4,
-        }
+        Self { rate: 0.3, low: 200.0, high: 3000.0, feedback: 0.4, mix: 0.5, stages: 4 }
     }
 }
 
@@ -77,32 +70,19 @@ impl ModuleSpec for Phaser {
         vec![Setting {
             category: "",
             name: "stages",
-            value: SettingValue::Whole {
-                value: self.stages as i64,
-                least: 2,
-                most: Self::MOST_STAGES as i64,
-            },
+            value: SettingValue::Whole { value: self.stages as i64, least: 2, most: Self::MOST_STAGES as i64 },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "stages" => Ok(Arc::new(Self {
-                stages: change.whole(2, Self::MOST_STAGES as i64)? as usize,
-                ..*self
-            })),
+            "stages" => Ok(Arc::new(Self { stages: change.whole(2, Self::MOST_STAGES as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let hertz = |name, rest| {
-            Input::parameter(name, rest, Combines::Multiplies).unit("Hz")
-        };
+        let hertz = |name, rest| Input::parameter(name, rest, Combines::Multiplies).unit("Hz");
         vec![
             Input::audio("audio"),
             hertz("rate", self.rate),
@@ -144,8 +124,7 @@ impl Voice for PhaserVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Phaser::AUDIO);
         let [rate, low, high, feedback, mix] =
-            [Phaser::RATE, Phaser::LOW, Phaser::HIGH, Phaser::FEEDBACK, Phaser::MIX]
-                .map(|port| inputs.mono(port));
+            [Phaser::RATE, Phaser::LOW, Phaser::HIGH, Phaser::FEEDBACK, Phaser::MIX].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let period = self.period as f32;
         for at in 0..sound[0].len() {
@@ -155,10 +134,7 @@ impl Voice for PhaserVoice {
             for channel in 0..2 {
                 // A sine from 0 to 1, the right a quarter cycle behind the left; the stages'
                 // frequency is low * (high / low)^swing, even in octaves.
-                let swing = 0.5
-                    + 0.5
-                        * libm::sin(std::f64::consts::TAU * (self.phase - 0.25 * channel as f64))
-                            as f32;
+                let swing = 0.5 + 0.5 * libm::sin(std::f64::consts::TAU * (self.phase - 0.25 * channel as f64)) as f32;
                 let hertz = lo * libm::powf(hi / lo, swing);
                 // g = tan(pi f / rate), f held under half the rate.
                 let g = warped(hertz, period);

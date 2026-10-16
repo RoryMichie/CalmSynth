@@ -28,8 +28,8 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::modules::same;
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -104,29 +104,14 @@ impl ModuleSpec for Modulation {
     /// moved to keep its line (`ModuleSpec::modulations_follow_range`); any other modulator's keep
     /// their minimum and maximum.
     fn settings(&self) -> Vec<Setting> {
-        let number = |value| SettingValue::Number {
-            value: f64::from(value),
-            unit: "",
-        };
+        let number = |value| SettingValue::Number { value: f64::from(value), unit: "" };
         vec![
-            Setting {
-                category: "",
-                name: "lowest",
-                value: number(self.lowest),
-            },
-            Setting {
-                category: "",
-                name: "highest",
-                value: number(self.highest),
-            },
+            Setting { category: "", name: "lowest", value: number(self.lowest) },
+            Setting { category: "", name: "highest", value: number(self.highest) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         let value = change.number()? as f32;
         if !value.is_finite() {
@@ -151,11 +136,7 @@ impl ModuleSpec for Modulation {
     /// From the smaller of the minimum and maximum to the larger, so a modulation made from a
     /// modulation takes those as its ends.
     fn outputs(&self) -> Vec<OutputPort> {
-        vec![OutputPort::stereo(
-            "modulation",
-            self.minimum.min(self.maximum),
-            self.minimum.max(self.maximum),
-        )]
+        vec![OutputPort::stereo("modulation", self.minimum.min(self.maximum), self.minimum.max(self.maximum))]
     }
 
     fn pure(&self) -> bool {
@@ -181,10 +162,7 @@ impl ModuleSpec for Modulation {
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         let scale = self.scale();
-        Each::build(voices, || ModulationVoice {
-            lowest: self.lowest,
-            scale,
-        })
+        Each::build(voices, || ModulationVoice { lowest: self.lowest, scale })
     }
 }
 

@@ -110,11 +110,7 @@ pub enum TableArg {
     /// Puts a copy of a frame after it.
     Duplicate { module: String, frame: u32 },
     /// Takes a frame away, or the frames from one to another.
-    Remove {
-        module: String,
-        first: u32,
-        last: Option<u32>,
-    },
+    Remove { module: String, first: u32, last: Option<u32> },
     /// Moves a frame to another place among the frames.
     Move { module: String, from: u32, to: u32 },
     /// Makes the table so many frames, read from it at as many places evenly spaced.
@@ -215,11 +211,7 @@ fn short(value: f64) -> String {
 }
 
 fn plural(count: u32, what: &str) -> String {
-    if count == 1 {
-        format!("1 {what}")
-    } else {
-        format!("{count} {what}s")
-    }
+    if count == 1 { format!("1 {what}") } else { format!("{count} {what}s") }
 }
 
 /// What a frame measures, in words.
@@ -246,28 +238,16 @@ fn measures(measure: &FrameMeasure) -> String {
 
 /// The table in a line, and a line for each frame.
 pub fn table_lines(module: &str, table: &TableReading) -> Vec<String> {
-    let mut lines = vec![format!(
-        "table \"{}\" of \"{module}\": {}",
-        table.name,
-        plural(table.frames.len() as u32, "frame")
-    )];
+    let mut lines =
+        vec![format!("table \"{}\" of \"{module}\": {}", table.name, plural(table.frames.len() as u32, "frame"))];
     lines.extend(
-        table
-            .frames
-            .iter()
-            .enumerate()
-            .map(|(frame, measure)| format!("frame {}: {}", frame + 1, measures(measure))),
+        table.frames.iter().enumerate().map(|(frame, measure)| format!("frame {}: {}", frame + 1, measures(measure))),
     );
     lines
 }
 
 /// One frame: its measures, its loudest harmonics, and so many of its harmonics in order.
-fn frame_lines(
-    module: &str,
-    table: &TableReading,
-    listed: Option<usize>,
-    hertz: Option<f64>,
-) -> Vec<String> {
+fn frame_lines(module: &str, table: &TableReading, listed: Option<usize>, hertz: Option<f64>) -> Vec<String> {
     let Some(frame) = &table.frame else {
         return Vec::new();
     };
@@ -276,10 +256,7 @@ fn frame_lines(
         "frame {number} of {} in table \"{}\" of \"{module}\": {}",
         table.frames.len(),
         table.name,
-        table
-            .frames
-            .get(number - 1)
-            .map_or_else(String::new, measures)
+        table.frames.get(number - 1).map_or_else(String::new, measures)
     )];
     let said = |harmonic: usize| -> String {
         let amplitude = f64::from(frame.amplitudes[harmonic - 1]);
@@ -295,24 +272,17 @@ fn frame_lines(
         }
         text
     };
-    let mut sounding: Vec<usize> = (1..=frame.amplitudes.len())
-        .filter(|&harmonic| frame.amplitudes[harmonic - 1] > 0.0)
-        .collect();
+    let mut sounding: Vec<usize> =
+        (1..=frame.amplitudes.len()).filter(|&harmonic| frame.amplitudes[harmonic - 1] > 0.0).collect();
     if sounding.is_empty() {
         return lines;
     }
     sounding.sort_by(|&a, &b| frame.amplitudes[b - 1].total_cmp(&frame.amplitudes[a - 1]));
     let loudest: Vec<String> = sounding.iter().take(16).map(|&harmonic| said(harmonic)).collect();
-    lines.push(format!(
-        "frame {number} harmonics, loudest first: {}",
-        loudest.join("; ")
-    ));
+    lines.push(format!("frame {number} harmonics, loudest first: {}", loudest.join("; ")));
     if let Some(listed) = listed {
         let in_order: Vec<String> = (1..=frame.amplitudes.len().min(listed)).map(said).collect();
-        lines.push(format!(
-            "frame {number} harmonics in order: {}",
-            in_order.join("; ")
-        ));
+        lines.push(format!("frame {number} harmonics in order: {}", in_order.join("; ")));
     }
     lines
 }
@@ -323,11 +293,7 @@ fn frames(text: Option<&str>, count: u32) -> Result<(u32, u32), String> {
     if text.eq_ignore_ascii_case("all") {
         return Ok((1, count));
     }
-    let number = |text: &str| {
-        text.trim()
-            .parse::<u32>()
-            .map_err(|_| format!("\"{text}\" is not a frame's number"))
-    };
+    let number = |text: &str| text.trim().parse::<u32>().map_err(|_| format!("\"{text}\" is not a frame's number"));
     match text.split_once('-') {
         Some((first, last)) => Ok((number(first)?, number(last)?)),
         None => number(text).map(|frame| (frame, frame)),
@@ -348,11 +314,9 @@ pub fn show(
     let listed = match harmonics.map(str::trim) {
         None => None,
         Some(all) if all.eq_ignore_ascii_case("all") => Some(usize::MAX),
-        Some(count) => Some(
-            count
-                .parse::<usize>()
-                .map_err(|_| format!("\"{count}\" is not a count of harmonics, or all"))?,
-        ),
+        Some(count) => {
+            Some(count.parse::<usize>().map_err(|_| format!("\"{count}\" is not a count of harmonics, or all"))?)
+        }
     };
     let lines = if frame.is_some() {
         frame_lines(&found.name, &table, listed, hertz)
@@ -385,11 +349,7 @@ pub fn history(
             for frame in 1..=table.frames.len() as u32 {
                 let read = session.read_table(found.id, Some(frame))?.frame.ok_or("a frame was not read")?;
                 frames.push(
-                    read.amplitudes
-                        .iter()
-                        .zip(&read.phases)
-                        .map(|(&a, &p)| (f64::from(a), f64::from(p)))
-                        .collect(),
+                    read.amplitudes.iter().zip(&read.phases).map(|(&a, &p)| (f64::from(a), f64::from(p))).collect(),
                 );
             }
             (format!("table \"{}\" of \"{}\"", table.name, found.name), frames)
@@ -526,7 +486,9 @@ pub fn history_lines(title: &str, first: u32, last: u32, h: &calmsynth_wavetable
         figure(h.slope, 1)
     ));
     lines.push(match h.steps {
-        Some((frames, times)) => format!("steps every {frames} frames, the change there {} times the mean", figure(times, 1)),
+        Some((frames, times)) => {
+            format!("steps every {frames} frames, the change there {} times the mean", figure(times, 1))
+        }
         None => "no steps".into(),
     });
     let bands = calmsynth_wavetables::history::WOBBLE_BANDS;
@@ -579,121 +541,37 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         Ok(session.read_table(id, None)?.frames.len() as u32)
     };
     let ((id, name), edit) = match what {
-        TableArg::Wave {
-            module,
-            formula,
-            frames: range,
-        } => {
+        TableArg::Wave { module, formula, frames: range } => {
             let found = find(&module)?;
             let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (
-                found,
-                TableEdit::Formula {
-                    about: TableAbout::Wave,
-                    first,
-                    last,
-                    formula,
-                    phase: None,
-                },
-            )
+            (found, TableEdit::Formula { about: TableAbout::Wave, first, last, formula, phase: None })
         }
-        TableArg::Harmonics {
-            module,
-            formula,
-            phase,
-            frames: range,
-        } => {
+        TableArg::Harmonics { module, formula, phase, frames: range } => {
             let found = find(&module)?;
             let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (
-                found,
-                TableEdit::Formula {
-                    about: TableAbout::Harmonics,
-                    first,
-                    last,
-                    formula,
-                    phase,
-                },
-            )
+            (found, TableEdit::Formula { about: TableAbout::Harmonics, first, last, formula, phase })
         }
-        TableArg::Harmonic {
-            module,
-            frame,
-            harmonic,
-            amplitude,
-            phase,
-        } => (
-            find(&module)?,
-            TableEdit::Harmonic {
-                frame,
-                harmonic,
-                amplitude,
-                phase,
-            },
-        ),
-        TableArg::Sort {
-            module,
-            key,
-            descending,
-            frames: range,
-        } => {
+        TableArg::Harmonic { module, frame, harmonic, amplitude, phase } => {
+            (find(&module)?, TableEdit::Harmonic { frame, harmonic, amplitude, phase })
+        }
+        TableArg::Sort { module, key, descending, frames: range } => {
             let found = find(&module)?;
             let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (
-                found,
-                TableEdit::Sort {
-                    first,
-                    last,
-                    key,
-                    descending,
-                },
-            )
+            (found, TableEdit::Sort { first, last, key, descending })
         }
         TableArg::Duplicate { module, frame } => (find(&module)?, TableEdit::Duplicate { frame }),
-        TableArg::Remove {
-            module,
-            first,
-            last,
-        } => (
-            find(&module)?,
-            TableEdit::Remove {
-                first,
-                last: last.unwrap_or(first),
-            },
-        ),
+        TableArg::Remove { module, first, last } => {
+            (find(&module)?, TableEdit::Remove { first, last: last.unwrap_or(first) })
+        }
         TableArg::Move { module, from, to } => (find(&module)?, TableEdit::Move { from, to }),
         TableArg::Resize { module, frames } => (find(&module)?, TableEdit::Resize { frames }),
         TableArg::Normalize { module, each } => (find(&module)?, TableEdit::Normalize { each }),
-        TableArg::Flatten {
-            module,
-            slope,
-            amount,
-            width,
-            frames: range,
-        } => {
+        TableArg::Flatten { module, slope, amount, width, frames: range } => {
             let found = find(&module)?;
             let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (
-                found,
-                TableEdit::Flatten {
-                    first,
-                    last,
-                    slope,
-                    amount,
-                    width,
-                },
-            )
+            (found, TableEdit::Flatten { first, last, slope, amount, width })
         }
-        TableArg::Resample {
-            module,
-            minims,
-            seconds,
-            frames,
-            normalize,
-            velocity,
-            pre_roll,
-            seed,
-        } => {
+        TableArg::Resample { module, minims, seconds, frames, normalize, velocity, pre_roll, seed } => {
             let seed = seed.unwrap_or_else(clock_seed);
             println!("seed: {seed}");
             let pre_roll = pre_roll.as_deref().map(|text| pre_roll_of(text, seed)).transpose()?;
@@ -721,19 +599,9 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
                 },
             )
         }
-        TableArg::Slice {
-            module,
-            file,
-            hertz,
-            frames,
-        } => (
-            find(&module)?,
-            TableEdit::Slice {
-                path: crate::absolute(&file),
-                hertz,
-                frames,
-            },
-        ),
+        TableArg::Slice { module, file, hertz, frames } => {
+            (find(&module)?, TableEdit::Slice { path: crate::absolute(&file), hertz, frames })
+        }
         TableArg::Rename { module, name } => (find(&module)?, TableEdit::Rename { name }),
         TableArg::Undo { module } => (find(&module)?, TableEdit::Undo),
         TableArg::Show { .. } | TableArg::Save { .. } | TableArg::History { .. } => {
@@ -747,11 +615,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
 /// Says a module's table as it now is, in a line.
 pub fn say_now(session: &mut dyn Session, id: u32, name: &str) -> Result<(), String> {
     let after = session.read_table(id, None)?;
-    println!(
-        "now: table \"{}\" of \"{name}\": {}",
-        after.name,
-        plural(after.frames.len() as u32, "frame")
-    );
+    println!("now: table \"{}\" of \"{name}\": {}", after.name, plural(after.frames.len() as u32, "frame"));
     Ok(())
 }
 
@@ -759,10 +623,7 @@ pub fn say_now(session: &mut dyn Session, id: u32, name: &str) -> Result<(), Str
 pub fn save(session: &mut dyn Session, module: &str, file: &std::path::Path) -> Result<(), String> {
     let patch = session.patch();
     let found = show::find_module(&patch, module)?;
-    session.apply(Command::SaveTable {
-        module: found.id,
-        path: crate::absolute(file),
-    })?;
+    session.apply(Command::SaveTable { module: found.id, path: crate::absolute(file) })?;
     println!("Saved {}.", file.display());
     Ok(())
 }
@@ -778,11 +639,9 @@ fn clock_seed() -> u64 {
 /// A pre-roll in seconds: a length, or a range "a-b" drawn from uniformly, from the seed.
 fn pre_roll_of(text: &str, seed: u64) -> Result<f64, String> {
     let number = |part: &str| {
-        part.trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-            .ok_or_else(|| format!("a pre-roll is seconds, such as 3.5, or a range of them, such as 2-8, not \"{text}\""))
+        part.trim().parse::<f64>().ok().filter(|seconds| seconds.is_finite() && *seconds >= 0.0).ok_or_else(|| {
+            format!("a pre-roll is seconds, such as 3.5, or a range of them, such as 2-8, not \"{text}\"")
+        })
     };
     let Some((low, high)) = text.split_once('-') else {
         return number(text);
@@ -838,24 +697,9 @@ mod tests {
 
     #[test]
     fn a_frame_is_said_by_its_loudest_harmonics_and_in_order() {
-        let measure = FrameMeasure {
-            peak: 1.0,
-            rms: 0.5,
-            dc: 0.0,
-            brightness: 1.5,
-            harmonics: 2,
-            highest: 3,
-            odd: 1.0,
-        };
-        let silent = FrameMeasure {
-            peak: 0.0,
-            rms: 0.0,
-            dc: 0.0,
-            brightness: 0.0,
-            harmonics: 0,
-            highest: 0,
-            odd: 0.0,
-        };
+        let measure =
+            FrameMeasure { peak: 1.0, rms: 0.5, dc: 0.0, brightness: 1.5, harmonics: 2, highest: 3, odd: 1.0 };
+        let silent = FrameMeasure { peak: 0.0, rms: 0.0, dc: 0.0, brightness: 0.0, harmonics: 0, highest: 0, odd: 0.0 };
         let table = TableReading {
             name: "Mine".into(),
             frames: vec![measure, silent],
@@ -890,10 +734,14 @@ mod tests {
         assert!(neighbours_in_words(0.05).starts_with("harmonics flickering alone"));
         assert!(neighbours_in_words(0.35).starts_with("harmonics partly"));
         // A still saw: no wobble, and nothing to correlate.
-        let frames: Vec<Vec<(f64, f64)>> = (0..64).map(|_| (1..=256).map(|h| (1.0 / h as f64, 0.0)).collect()).collect();
+        let frames: Vec<Vec<(f64, f64)>> =
+            (0..64).map(|_| (1..=256).map(|h| (1.0 / h as f64, 0.0)).collect()).collect();
         let lines = history_lines("still", 1, 64, &calmsynth_wavetables::history::history(&frames));
         assert!(lines.iter().any(|line| line.contains("nothing moves at 32 to 63")), "{lines:?}");
-        assert!(lines.iter().any(|line| line.contains("the level 0.0 dB, the phase 0.00 radians, the wobble nothing")), "{lines:?}");
+        assert!(
+            lines.iter().any(|line| line.contains("the level 0.0 dB, the phase 0.00 radians, the wobble nothing")),
+            "{lines:?}"
+        );
         assert!(against_line(std::path::Path::new("a.wav"), f64::NAN).contains("nothing to compare"));
     }
 }

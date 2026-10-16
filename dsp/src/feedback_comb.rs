@@ -180,7 +180,9 @@ impl FeedbackComb {
             CombLoop::Plain => (0.0, 0.0),
             CombLoop::LowPass => (0.0, self.coefficient(s.frequency * s.filter.exp2())),
             CombLoop::HighPass => (self.coefficient(s.frequency * s.filter.exp2()), 0.0),
-            CombLoop::Both => (self.coefficient(s.frequency * (-s.filter).exp2()), self.coefficient(s.frequency * s.filter.exp2())),
+            CombLoop::Both => {
+                (self.coefficient(s.frequency * (-s.filter).exp2()), self.coefficient(s.frequency * s.filter.exp2()))
+            }
         };
         // Serum's allpass coefficient at the frequency, a step at twice the rate.
         let a = if s.phased {
@@ -201,7 +203,11 @@ impl FeedbackComb {
                     // what is left of the sound.
                     self.blocker.low += blocker * self.blocker.high;
                     self.blocker.high = back - self.blocker.low;
-                    if kind == CombLoop::LowPass { self.low.low_pass(self.blocker.high, f_low) } else { self.blocker.high }
+                    if kind == CombLoop::LowPass {
+                        self.low.low_pass(self.blocker.high, f_low)
+                    } else {
+                        self.blocker.high
+                    }
                 }
                 CombLoop::HighPass => self.high.high_pass(back, f_high),
                 CombLoop::Both => {
@@ -244,7 +250,8 @@ mod tests {
         // time after times the feedback, the blocker taking next to nothing.
         let mut comb = FeedbackComb::new(48_000.0);
         let s = settings(480.0, 0.5);
-        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
+        let out: Vec<f32> =
+            (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
         let peak = |from: usize, to: usize| out[from..to].iter().fold(0.0f32, |m, v| m.max(v.abs()));
         let (first, second) = (peak(90, 110), peak(190, 210));
         assert!(first > 0.03 && (second / first - 0.5).abs() < 0.05, "{first} {second}");
@@ -255,10 +262,20 @@ mod tests {
     fn phased_with_no_feedback_the_wet_is_the_delayed_sound_through_an_allpass_at_its_level() {
         // A flange at no feedback with the plain loop, phased: the allpasses change the phase
         // and not the level, so a steady sine comes out of the wet as loud as it went in.
-        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0, phased: true };
+        let s =
+            CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0, phased: true };
         for hertz in [200.0f32, 1000.0] {
             let mut comb = FeedbackComb::new(48_000.0);
-            let out: Vec<f32> = (0..48_000).map(|i| comb.next(0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, true)).collect();
+            let out: Vec<f32> = (0..48_000)
+                .map(|i| {
+                    comb.next(
+                        0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(),
+                        &s,
+                        CombLoop::Plain,
+                        true,
+                    )
+                })
+                .collect();
             let level = (out[24_000..].iter().map(|v| v * v).sum::<f32>() / 24_000.0).sqrt();
             assert!((level / (0.1 / std::f32::consts::SQRT_2) - 1.0).abs() < 0.03, "{hertz} Hz: {level}");
         }
@@ -268,16 +285,28 @@ mod tests {
     fn a_negative_feedback_turns_each_return_over() {
         let mut comb = FeedbackComb::new(48_000.0);
         let s = settings(480.0, -0.5);
-        let out: Vec<f32> = (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
+        let out: Vec<f32> =
+            (0..1_000).map(|i| comb.next(if i == 0 { 0.2 } else { 0.0 }, &s, CombLoop::Plain, false)).collect();
         let sum = |from: usize, to: usize| out[from..to].iter().sum::<f32>();
         assert!(sum(90, 110) < 0.0 && sum(190, 210) > 0.0, "{} {}", sum(90, 110), sum(190, 210));
     }
 
     #[test]
     fn it_stays_finite_and_held_with_everything_at_its_most() {
-        for (kind, phased) in [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both].into_iter().flat_map(|k| [(k, false), (k, true)]) {
+        for (kind, phased) in [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both]
+            .into_iter()
+            .flat_map(|k| [(k, false), (k, true)])
+        {
             let mut comb = FeedbackComb::new(44_100.0);
-            let s = CombSettings { frequency: 3_000.0, feedback: 1.0, filter: 3.0, drive: 16.0, dry: 1.0, wet: 1.0, phased };
+            let s = CombSettings {
+                frequency: 3_000.0,
+                feedback: 1.0,
+                filter: 3.0,
+                drive: 16.0,
+                dry: 1.0,
+                wet: 1.0,
+                phased,
+            };
             for i in 0..50_000 {
                 let x = if i % 37 < 18 { 1.0 } else { -1.0 };
                 let y = comb.next(x, &s, kind, i % 2 == 0);
@@ -290,10 +319,27 @@ mod tests {
     fn a_flange_hears_the_delayed_sound_at_no_feedback_and_cuts_notches_with_the_dry() {
         // Dry and wet alike at no feedback: the sound and itself a period late, which cancel at
         // half the frequency.
-        let s = CombSettings { frequency: 480.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5, phased: false };
+        let s = CombSettings {
+            frequency: 480.0,
+            feedback: 0.0,
+            filter: 0.0,
+            drive: 1.0,
+            dry: 0.5,
+            wet: 0.5,
+            phased: false,
+        };
         let level = |hertz: f32| {
             let mut comb = FeedbackComb::new(48_000.0);
-            let out: Vec<f32> = (0..24_000).map(|i| comb.next(0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, true)).collect();
+            let out: Vec<f32> = (0..24_000)
+                .map(|i| {
+                    comb.next(
+                        0.1 * (std::f32::consts::TAU * hertz * i as f32 / 48_000.0).sin(),
+                        &s,
+                        CombLoop::Plain,
+                        true,
+                    )
+                })
+                .collect();
             (out[12_000..].iter().map(|v| v * v).sum::<f32>() / 12_000.0).sqrt()
         };
         let (notch, peak) = (level(240.0), level(480.0));

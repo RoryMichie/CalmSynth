@@ -14,17 +14,7 @@ pub use morph::{MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget};
 
 /// The units a control or a morph's target may be in, as the player chooses them; "none" is a
 /// plain number.
-pub const UNITS: &[&str] = &[
-    "none",
-    "Hz",
-    "seconds",
-    "milliseconds",
-    "semitones",
-    "dB",
-    "cycles",
-    "octaves",
-    "times",
-];
+pub const UNITS: &[&str] = &["none", "Hz", "seconds", "milliseconds", "semitones", "dB", "cycles", "octaves", "times"];
 
 /// A unit of [`UNITS`] as an input says it, "" for none.
 fn unit_words(unit: usize) -> &'static str {

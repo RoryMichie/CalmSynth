@@ -24,14 +24,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::chamberlin::{Ringing, soft_clip};
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    CHUNK,
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{tracked, tracking_setting};
 
 /// The ring modulator.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,7 +104,10 @@ impl ModuleSpec for RingModulator {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
             // The second ring above the first. Serum's Var is 10.666 (2 Var - 1).
-            Input::parameter("interval", self.interval, Combines::Adds).unit("octaves").range(-12.0, 12.0).used(self.two),
+            Input::parameter("interval", self.interval, Combines::Adds)
+                .unit("octaves")
+                .range(-12.0, 12.0)
+                .used(self.two),
             // Into the soft clip; Serum's knob d is (1 + d)^4.
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             // The clipped sound, and it times the rings: Serum's wet is twice its mix.
@@ -156,7 +158,8 @@ impl Voice for RingVoice {
         let audio = inputs.stereo(RingModulator::AUDIO);
         let frequency = inputs.stereo(RingModulator::FREQUENCY);
         let [interval, drive, dry, wet] =
-            [RingModulator::INTERVAL, RingModulator::DRIVE, RingModulator::DRY, RingModulator::WET].map(|port| inputs.mono(port));
+            [RingModulator::INTERVAL, RingModulator::DRIVE, RingModulator::DRY, RingModulator::WET]
+                .map(|port| inputs.mono(port));
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {

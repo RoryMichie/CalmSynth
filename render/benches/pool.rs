@@ -107,11 +107,7 @@ impl Parallel for Pool {
         // SAFETY: the lifetime is only erased for the job's pointer, which is withdrawn before
         // this returns.
         let work: &'static (dyn Fn(&mut Shard) + Sync) = unsafe { std::mem::transmute(work) };
-        let mut job = Job {
-            shards: shards.as_mut_ptr(),
-            count: shards.len(),
-            work,
-        };
+        let mut job = Job { shards: shards.as_mut_ptr(), count: shards.len(), work };
         self.shared.next.store(0, Ordering::Release);
         self.shared.done.store(0, Ordering::Release);
         self.shared.job.store(&mut job, Ordering::SeqCst);

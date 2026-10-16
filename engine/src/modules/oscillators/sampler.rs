@@ -36,15 +36,15 @@ use std::sync::{Arc, OnceLock};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::sample::{Likeness, Loop, Prepared};
 
-use crate::modules::Retrigger;
-use crate::modules::random::{draw, seed};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use crate::document::EditError;
-use crate::module::{
-    Combines, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
-};
 use crate::module::Each;
+use crate::module::{
+    Combines, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
+};
+use crate::modules::Retrigger;
+use crate::modules::random::{draw, seed};
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -138,8 +138,7 @@ impl Sampler {
     /// The trigger, used where the retrigger is every trigger.
     pub const TRIGGER: usize = 9;
     /// The points' inputs, whose rests a newly chosen sample sets.
-    pub const POINTS: [usize; 5] =
-        [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
+    pub const POINTS: [usize; 5] = [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
     /// The sound.
     pub const AUDIO: usize = 0;
     /// The seconds left.
@@ -150,10 +149,7 @@ impl Sampler {
     /// A sampler with no sample, which is silent.
     pub fn empty() -> Self {
         Self {
-            reference: SampleReference {
-                name: "no sample".into(),
-                ..SampleReference::default()
-            },
+            reference: SampleReference { name: "no sample".into(), ..SampleReference::default() },
             audio: None,
             root: 60,
             tracking: 1.0,
@@ -208,18 +204,15 @@ impl Sampler {
             self.root = audio.root.unwrap_or(60);
             self.start = 0.0;
             self.end = seconds as f32;
-            let (loop_start, loop_end) = audio.looped.map_or((0.0, seconds), |(start, end)| {
-                (start as f64 / audio.rate, end as f64 / audio.rate)
-            });
+            let (loop_start, loop_end) = audio
+                .looped
+                .map_or((0.0, seconds), |(start, end)| (start as f64 / audio.rate, end as f64 / audio.rate));
             self.loop_start = loop_start as f32;
             self.loop_end = loop_end as f32;
             self.crossfade = 0.0;
             self.looping = audio.looped.is_some();
         }
-        self.reference = SampleReference {
-            hash: Some(audio.hash),
-            ..reference
-        };
+        self.reference = SampleReference { hash: Some(audio.hash), ..reference };
         self.audio = Some(audio);
     }
 
@@ -263,10 +256,7 @@ impl ModuleSpec for Sampler {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let seconds = |value: f64| SettingValue::Number {
-            value,
-            unit: "seconds",
-        };
+        let seconds = |value: f64| SettingValue::Number { value, unit: "seconds" };
         vec![
             Setting {
                 category: "",
@@ -282,23 +272,13 @@ impl ModuleSpec for Sampler {
             Setting {
                 category: "",
                 name: "mode",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.looping),
-                    options: options::SAMPLE_MODES,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.looping), options: options::SAMPLE_MODES },
             },
-            Setting {
-                category: "",
-                name: "root key",
-                value: SettingValue::Key { value: self.root },
-            },
+            Setting { category: "", name: "root key", value: SettingValue::Key { value: self.root } },
             Setting {
                 category: "",
                 name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.tracking, unit: "" },
             },
             Setting {
                 category: "",
@@ -311,65 +291,37 @@ impl ModuleSpec for Sampler {
             Setting {
                 category: "",
                 name: "unison",
-                value: SettingValue::Whole {
-                    value: self.unison as i64,
-                    least: 1,
-                    most: MOST_COPIES as i64,
-                },
+                value: SettingValue::Whole { value: self.unison as i64, least: 1, most: MOST_COPIES as i64 },
             },
             Setting {
                 category: "",
                 name: "detune curve",
-                value: SettingValue::Number {
-                    value: self.detune_power,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.detune_power, unit: "" },
             },
             Setting {
                 category: "",
                 name: "spread mode",
                 value: SettingValue::Choice {
-                    chosen: SPREAD_MODES_IN_ORDER
-                        .iter()
-                        .position(|&mode| mode == self.spread_mode)
-                        .unwrap_or(0),
+                    chosen: SPREAD_MODES_IN_ORDER.iter().position(|&mode| mode == self.spread_mode).unwrap_or(0),
                     options: options::SPREAD_MODES,
                 },
             },
-            Setting {
-                category: "",
-                name: "random start",
-                value: seconds(self.random_start),
-            },
-            Setting {
-                category: "",
-                name: "embedded",
-                value: SettingValue::Switch(self.embedded),
-            },
+            Setting { category: "", name: "random start", value: seconds(self.random_start) },
+            Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         let seconds = |change: &SettingChange| {
             let value = change.number()?;
-            if value >= 0.0 && value.is_finite() {
-                Ok(value)
-            } else {
-                Err(EditError::OutOfRange)
-            }
+            if value >= 0.0 && value.is_finite() { Ok(value) } else { Err(EditError::OutOfRange) }
         };
         match name {
             "sample" => match change {
-                SettingChange::Sample(sample) => changed.take(
-                    sample.audio.clone(),
-                    sample.reference.clone(),
-                    sample.fresh,
-                ),
+                SettingChange::Sample(sample) => {
+                    changed.take(sample.audio.clone(), sample.reference.clone(), sample.fresh)
+                }
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "mode" => changed.looping = change.choice(options::SAMPLE_MODES)? == 1,
@@ -441,10 +393,7 @@ impl ModuleSpec for Sampler {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::audio("audio"),
-            Output::mono("remaining", 0.0, Self::LONGEST).sound(),
-        ]
+        vec![Output::audio("audio"), Output::mono("remaining", 0.0, Self::LONGEST).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -464,20 +413,14 @@ impl ModuleSpec for Sampler {
         // The pitch reaches the module as hertz, from the note tracked by the key tracking; the
         // root tracked alike is where the sample plays as it was recorded.
         let reference = pitch::tracked(pitch::frequency_of_key(self.root), self.tracking);
-        let per_hertz = prepared
-            .as_ref()
-            .map_or(0.0, |p| p.rate() / config.sample_rate / reference);
+        let per_hertz = prepared.as_ref().map_or(0.0, |p| p.rate() / config.sample_rate / reference);
         let copies = self.unison.clamp(1, MOST_COPIES);
         let bump = if copies % 2 == 0 { 1.0 } else { 0.0 };
         let power = self.detune_power;
         // Each pair's share of the way out, bent by the curve, as the wavetable's are.
         let outward = std::array::from_fn(|pair| {
             let t = (2.0 * pair as f64 + bump) / (copies.max(2) - 1) as f64;
-            if power.abs() < 0.005 {
-                t
-            } else {
-                libm::expm1(power * t) / libm::expm1(power)
-            }
+            if power.abs() < 0.005 { t } else { libm::expm1(power * t) / libm::expm1(power) }
         });
         // Nothing is ever the NaN with every bit set, so every cache starts stale.
         const STALE: u32 = u32::MAX;
@@ -731,14 +674,12 @@ impl Voice for SamplerVoice {
                         sides[side] += gain * if side == 0 { l } else { r };
                     }
                 }
-                let ended =
-                    prepared.advance(&mut self.positions[lane], speed, end, looped.as_ref());
+                let ended = prepared.advance(&mut self.positions[lane], speed, end, looped.as_ref());
                 self.running[lane] = !ended;
                 if !ended {
                     any = true;
                     if looped.is_none() {
-                        let seconds =
-                            prepared.remaining(self.positions[lane], speed, end, self.sample_rate);
+                        let seconds = prepared.remaining(self.positions[lane], speed, end, self.sample_rate);
                         longest = longest.max(seconds);
                     }
                 }

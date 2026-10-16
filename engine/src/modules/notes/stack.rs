@@ -60,10 +60,7 @@ pub struct Stack {
 
 impl Default for Stack {
     fn default() -> Self {
-        Self {
-            semitones: Arc::from(vec![0, 0]),
-            channels: 16,
-        }
+        Self { semitones: Arc::from(vec![0, 0]), channels: 16 }
     }
 }
 
@@ -114,22 +111,14 @@ impl ModuleSpec for Stack {
             Setting {
                 category: "",
                 name: "notes at once",
-                value: SettingValue::Whole {
-                    value: self.channels as i64,
-                    least: 1,
-                    most: MOST_STACKED as i64,
-                },
+                value: SettingValue::Whole { value: self.channels as i64, least: 1, most: MOST_STACKED as i64 },
             },
         ];
         for (k, &semitones) in self.semitones.iter().enumerate() {
             settings.push(Setting {
                 category: Self::category(k),
                 name: Self::part(k, "semitones"),
-                value: SettingValue::Whole {
-                    value: i64::from(semitones),
-                    least: -48,
-                    most: 48,
-                },
+                value: SettingValue::Whole { value: i64::from(semitones), least: -48, most: 48 },
             });
         }
         settings
@@ -161,8 +150,11 @@ impl ModuleSpec for Stack {
         for k in 0..self.semitones.len() {
             let category = Self::category(k);
             let cable = |name: &str| {
-                Input { straight: true, ..Input::parameter(lasting(&format!("source {} {name}", k + 1)), 0.0, Combines::Adds) }
-                    .in_category(category)
+                Input {
+                    straight: true,
+                    ..Input::parameter(lasting(&format!("source {} {name}", k + 1)), 0.0, Combines::Adds)
+                }
+                .in_category(category)
             };
             inputs.push(cable("pitch").unit("semitones"));
             inputs.push(cable("gate"));

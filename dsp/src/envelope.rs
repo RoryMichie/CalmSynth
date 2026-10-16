@@ -28,11 +28,7 @@ pub struct Curves {
 
 impl Curves {
     /// A straight attack, and an exponential decay and release: the envelope as it was first made.
-    pub const EXPONENTIAL: Self = Self {
-        attack: 0.5,
-        decay: None,
-        release: None,
-    };
+    pub const EXPONENTIAL: Self = Self { attack: 0.5, decay: None, release: None };
 }
 
 /// A timed stage's curve: its progress p from 0 to 1 over the fraction x of its time is
@@ -51,26 +47,18 @@ impl Curve {
     /// p = 1 / (e^(k/2) + 1), so k = 2 ln((1 - h) / h).
     fn rising(halfway: f64) -> Self {
         let h = Self::held(halfway);
-        Self {
-            k: 2.0 * libm::log((1.0 - h) / h),
-        }
+        Self { k: 2.0 * libm::log((1.0 - h) / h) }
     }
 
     /// A falling stage, whose level halfway through is `halfway` of its height: what is left is
     /// 1 - p, so k = 2 ln(h / (1 - h)).
     fn falling(halfway: f64) -> Self {
         let h = Self::held(halfway);
-        Self {
-            k: 2.0 * libm::log(h / (1.0 - h)),
-        }
+        Self { k: 2.0 * libm::log(h / (1.0 - h)) }
     }
 
     fn held(halfway: f64) -> f64 {
-        if halfway.is_nan() {
-            0.5
-        } else {
-            halfway.clamp(1e-40, 1.0 - 1e-15)
-        }
+        if halfway.is_nan() { 0.5 } else { halfway.clamp(1e-40, 1.0 - 1e-15) }
     }
 
     fn straight(self) -> bool {
@@ -217,20 +205,9 @@ impl Run {
         } else {
             let span = libm::expm1(curve.k);
             let at = 1.0 + begun * span;
-            (
-                at,
-                libm::exp(curve.k / whole),
-                span,
-                libm::log(at) / curve.k,
-            )
+            (at, libm::exp(curve.k / whole), span, libm::log(at) / curve.k)
         };
-        Self {
-            from,
-            at,
-            step,
-            span,
-            left: libm::round((1.0 - gone) * whole).max(1.0) as u32,
-        }
+        Self { from, at, step, span, left: libm::round((1.0 - gone) * whole).max(1.0) as u32 }
     }
 
     /// The progress at the next sample, 1 at the stage's last.
@@ -275,13 +252,7 @@ impl Default for Envelope {
 
 impl Envelope {
     pub const fn new() -> Self {
-        Self {
-            level: 0.0,
-            stage: Stage::Rest,
-            decayed: 0,
-            run: None,
-            ended: false,
-        }
+        Self { level: 0.0, stage: Stage::Rest, decayed: 0, run: None, ended: false }
     }
 
     /// Whether the release came to its end, and the envelope to rest, at the sample just given.
@@ -337,9 +308,8 @@ impl Envelope {
             Stage::Rest => {}
             Stage::Attack => {
                 let level = self.level.clamp(0.0, 1.0);
-                let run = self.run.get_or_insert_with(|| {
-                    Run::new(0.0, shape.attack, shape.attack_samples, f64::from(level))
-                });
+                let run =
+                    self.run.get_or_insert_with(|| Run::new(0.0, shape.attack, shape.attack_samples, f64::from(level)));
                 let p = run.advance();
                 self.level = run.level(1.0, p);
                 if p >= 1.0 {
@@ -444,11 +414,7 @@ mod tests {
     }
 
     fn timed(attack: f64, decay: f64, release: f64) -> Curves {
-        Curves {
-            attack,
-            decay: Some(decay),
-            release: Some(release),
-        }
+        Curves { attack, decay: Some(decay), release: Some(release) }
     }
 
     /// The gain of `db` decibels.
@@ -460,11 +426,7 @@ mod tests {
     fn it_rests_until_it_is_opened() {
         let shape = Shape::new(0.01, 0.1, 0.5, 0.1, RATE);
         let mut envelope = Envelope::new();
-        assert!(
-            levels(&mut envelope, &shape, 10)
-                .iter()
-                .all(|&level| level == 0.0)
-        );
+        assert!(levels(&mut envelope, &shape, 10).iter().all(|&level| level == 0.0));
         assert!(envelope.at_rest());
     }
 
@@ -552,10 +514,7 @@ mod tests {
             let mut envelope = Envelope::new();
             envelope.open();
             let rising = levels(&mut envelope, &shape, 100);
-            assert!(
-                (f64::from(rising[49]) - h).abs() < 1e-4,
-                "attack at {db} dB"
-            );
+            assert!((f64::from(rising[49]) - h).abs() < 1e-4, "attack at {db} dB");
             let falling = levels(&mut envelope, &shape, 100);
             let left = (f64::from(falling[49]) - 0.25) / 0.75;
             assert!((left - h).abs() < 1e-4, "decay at {db} dB: {left}");
@@ -583,9 +542,8 @@ mod tests {
 
     #[test]
     fn a_timed_decay_reaches_the_sustain_level_on_its_last_sample_and_one_shot_releases() {
-        let shape = Shape::new(0.0, 0.05, 0.5, 0.05, RATE)
-            .with_curves(timed(0.5, gain(-20.0), 0.5))
-            .with_mode(Mode::OneShot);
+        let shape =
+            Shape::new(0.0, 0.05, 0.5, 0.05, RATE).with_curves(timed(0.5, gain(-20.0), 0.5)).with_mode(Mode::OneShot);
         let mut envelope = Envelope::new();
         envelope.open();
         let played = levels(&mut envelope, &shape, 101);
@@ -608,10 +566,7 @@ mod tests {
         again.open();
         let rest = levels(&mut again, &shape, 60);
         for (sample, level) in rest.iter().enumerate() {
-            assert!(
-                (level - whole[40 + sample]).abs() < 1e-3,
-                "{level} at {sample}"
-            );
+            assert!((level - whole[40 + sample]).abs() < 1e-3, "{level} at {sample}");
         }
         assert_eq!(rest[59], 1.0);
     }
@@ -621,9 +576,8 @@ mod tests {
         // A release of 0.1 s from full, from 0.5 lasts 50 samples, from 0.25 25, and from full
         // all 100; a decay of 0.1 s from full to 0.6 lasts 40.
         for (sustain, samples) in [(1.0, 100), (0.5, 50), (0.25, 25)] {
-            let shape = Shape::new(0.0, 0.01, sustain, 0.1, RATE)
-                .with_curves(timed(0.5, 0.5, 0.5))
-                .from_full(false, true);
+            let shape =
+                Shape::new(0.0, 0.01, sustain, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5)).from_full(false, true);
             let mut envelope = Envelope::new();
             envelope.open();
             levels(&mut envelope, &shape, 30);
@@ -633,9 +587,7 @@ mod tests {
             assert_eq!(released[samples - 1], 0.0, "{sustain}");
             assert!(envelope.at_rest());
         }
-        let shape = Shape::new(0.0, 0.1, 0.6, 0.1, RATE)
-            .with_curves(timed(0.5, 0.5, 0.5))
-            .from_full(true, false);
+        let shape = Shape::new(0.0, 0.1, 0.6, 0.1, RATE).with_curves(timed(0.5, 0.5, 0.5)).from_full(true, false);
         let mut envelope = Envelope::new();
         envelope.open();
         let played = levels(&mut envelope, &shape, 42);

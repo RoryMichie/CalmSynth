@@ -19,8 +19,8 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::modules::FunctionRange;
 use crate::settings::{Setting, SettingChange};
@@ -79,10 +79,7 @@ impl ModuleSpec for Constant {
                 .range(lowest, highest)
                 .depth(0.0, 1.0)
                 .nudged_by(0.1),
-            Input::parameter("spread", 0.0, Combines::Adds)
-                .range(-1.0, 1.0)
-                .depth(0.0, 1.0)
-                .nudged_by(0.1),
+            Input::parameter("spread", 0.0, Combines::Adds).range(-1.0, 1.0).depth(0.0, 1.0).nudged_by(0.1),
         ]
     }
 

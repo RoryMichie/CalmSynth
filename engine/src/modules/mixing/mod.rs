@@ -17,12 +17,12 @@ pub use binaural_pan::BinauralPan;
 pub use dc_blocker::DcBlocker;
 pub use dry_wet::DryWet;
 pub use gain::Gain;
+pub(crate) use gain::GainVoice;
 pub use imager::Imager;
 pub use mid_side::{MidSideJoin, MidSideSplit};
 pub use pan::Pan;
 pub use phase_inverter::PhaseInverter;
 pub use width::Width;
-pub(crate) use gain::GainVoice;
 
 /// The dry sound and the wet mixed by `mix`, held from 0 to 1: dry * (1 - mix) + wet * mix.
 #[inline(always)]

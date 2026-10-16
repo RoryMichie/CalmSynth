@@ -28,8 +28,8 @@
 use calmsynth_dsp::three_band::{ThreeBand, ThreeBandSettings};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::modules::dynamics::seconds_input;
 

@@ -49,13 +49,7 @@ fn every_setting_can_be_set_to_what_it_is() {
                 continue;
             };
             let changed = spec.with_setting(setting.name, &change).unwrap();
-            assert_eq!(
-                changed.settings(),
-                settings,
-                "{} {}",
-                spec.name(),
-                setting.name
-            );
+            assert_eq!(changed.settings(), settings, "{} {}", spec.name(), setting.name);
         }
     }
 }
@@ -67,14 +61,8 @@ fn every_choice_can_be_made_and_goes_no_further() {
             match setting.value {
                 SettingValue::Choice { options, .. } => {
                     for chosen in 0..options.len() {
-                        let changed = spec
-                            .with_setting(setting.name, &SettingChange::Choice(chosen))
-                            .unwrap();
-                        let now = changed
-                            .settings()
-                            .into_iter()
-                            .find(|other| other.name == setting.name)
-                            .unwrap();
+                        let changed = spec.with_setting(setting.name, &SettingChange::Choice(chosen)).unwrap();
+                        let now = changed.settings().into_iter().find(|other| other.name == setting.name).unwrap();
                         assert!(
                             matches!(now.value, SettingValue::Choice { chosen: c, .. } if c == chosen),
                             "{} {} {chosen}",
@@ -82,8 +70,7 @@ fn every_choice_can_be_made_and_goes_no_further() {
                             setting.name
                         );
                     }
-                    let beyond =
-                        spec.with_setting(setting.name, &SettingChange::Choice(options.len()));
+                    let beyond = spec.with_setting(setting.name, &SettingChange::Choice(options.len()));
                     assert_eq!(beyond.err(), Some(EditError::OutOfRange));
                 }
                 SettingValue::Whole { least, most, .. } => {
@@ -101,30 +88,13 @@ fn every_choice_can_be_made_and_goes_no_further() {
 #[test]
 fn a_setting_refuses_the_wrong_kind_of_value_and_a_name_it_does_not_have() {
     let osc = Oscillator::ratio(1.0);
-    assert_eq!(
-        osc.with_setting("shape", &SettingChange::Number(2.0)).err(),
-        Some(EditError::WrongKindOfValue)
-    );
-    assert_eq!(
-        osc.with_setting("colour", &SettingChange::Switch(true))
-            .err(),
-        Some(EditError::NoSuchSetting)
-    );
+    assert_eq!(osc.with_setting("shape", &SettingChange::Number(2.0)).err(), Some(EditError::WrongKindOfValue));
+    assert_eq!(osc.with_setting("colour", &SettingChange::Switch(true)).err(), Some(EditError::NoSuchSetting));
 }
 
 #[test]
 fn a_new_table_is_taken_with_its_name() {
     let spec = WavetableOscillator::ratio(test_table(), 1.0);
-    let changed = spec
-        .with_setting(
-            "table",
-            &SettingChange::Table(test_table(), "Harmonic 11".into()),
-        )
-        .unwrap();
-    assert_eq!(
-        changed.settings()[0].value,
-        SettingValue::Table {
-            name: "Harmonic 11".into()
-        }
-    );
+    let changed = spec.with_setting("table", &SettingChange::Table(test_table(), "Harmonic 11".into())).unwrap();
+    assert_eq!(changed.settings()[0].value, SettingValue::Table { name: "Harmonic 11".into() });
 }

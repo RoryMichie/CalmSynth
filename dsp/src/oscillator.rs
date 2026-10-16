@@ -104,10 +104,7 @@ impl Oscillator {
     }
 
     pub const fn new() -> Self {
-        Self {
-            phase: 0,
-            last: None,
-        }
+        Self { phase: 0, last: None }
     }
 
     /// The next sample. `increment` is frequency over sample rate, in cycles per sample, and
@@ -142,9 +139,7 @@ impl Oscillator {
             *made = self.advance(shape, smoothing, increment(*hertz), offset_of(*offset));
             return;
         }
-        let runs = made
-            .chunks_mut(RUN)
-            .zip(hertz.chunks(RUN).zip(offsets.chunks(RUN)));
+        let runs = made.chunks_mut(RUN).zip(hertz.chunks(RUN).zip(offsets.chunks(RUN)));
         for (made, (hertz, offsets)) in runs {
             let length = made.len();
             // A conversion into the phase's whole numbers goes one value at a time, so each is
@@ -286,8 +281,7 @@ pub fn sin_of_phase(phase: Phase) -> f32 {
     let sine = z
         * (1.0
             + z2 * (-1.0 / 6.0
-                + z2 * (1.0 / 120.0
-                    + z2 * (-1.0 / 5040.0 + z2 * (1.0 / 362_880.0 + z2 * (-1.0 / 39_916_800.0))))));
+                + z2 * (1.0 / 120.0 + z2 * (-1.0 / 5040.0 + z2 * (1.0 / 362_880.0 + z2 * (-1.0 / 39_916_800.0))))));
     if signed < 0 { -sine } else { sine }
 }
 
@@ -328,9 +322,7 @@ mod tests {
 
     fn run(shape: Shape, increment: f64, samples: usize) -> Vec<f32> {
         let mut oscillator = Oscillator::new();
-        (0..samples)
-            .map(|_| oscillator.next(shape, Smoothing::Smooth, increment, 0.0))
-            .collect()
+        (0..samples).map(|_| oscillator.next(shape, Smoothing::Smooth, increment, 0.0)).collect()
     }
 
     #[test]
@@ -457,9 +449,7 @@ mod tests {
         let mut forwards = Oscillator::new();
         let mut backwards = Oscillator::new();
         for shape in [Shape::Triangle, Shape::Saw, Shape::Square] {
-            let ahead: Vec<f32> = (0..200)
-                .map(|_| forwards.next(shape, Smoothing::Smooth, increment, 0.0))
-                .collect();
+            let ahead: Vec<f32> = (0..200).map(|_| forwards.next(shape, Smoothing::Smooth, increment, 0.0)).collect();
             // Run back over the same phases in the other order: from 199 steps along, going
             // back a step at a time.
             let mut behind: Vec<f32> = (0..200)
@@ -512,19 +502,10 @@ mod tests {
             }
             libm::sqrt(re * re + im * im)
         };
-        let folded: f64 = (0..480)
-            .map(|bin| bin as f64)
-            .filter(|bin| bin % 500.0 != 0.0)
-            .map(|bin| at(&corrected, bin))
-            .sum();
-        let folded_plain: f64 = (0..480)
-            .map(|bin| bin as f64)
-            .filter(|bin| bin % 500.0 != 0.0)
-            .map(|bin| at(&plain, bin))
-            .sum();
-        assert!(
-            folded * 4.0 < folded_plain,
-            "{folded} is not a quarter of {folded_plain}"
-        );
+        let folded: f64 =
+            (0..480).map(|bin| bin as f64).filter(|bin| bin % 500.0 != 0.0).map(|bin| at(&corrected, bin)).sum();
+        let folded_plain: f64 =
+            (0..480).map(|bin| bin as f64).filter(|bin| bin % 500.0 != 0.0).map(|bin| at(&plain, bin)).sum();
+        assert!(folded * 4.0 < folded_plain, "{folded} is not a quarter of {folded_plain}");
     }
 }

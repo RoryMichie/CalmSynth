@@ -22,13 +22,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::oscillator::{offset_of, step_of};
 
-use crate::modules::random::{draw, seed};
-use crate::modules::{Retrigger, same};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::random::{draw, seed};
+use crate::modules::{Retrigger, same};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// Sample and hold: an oscillator whose wave is a value held until the next is taken, frequency
@@ -114,11 +114,7 @@ struct HoldVoice {
 impl HoldVoice {
     fn draw_both(&mut self) {
         self.held[0] = draw(&mut self.streams[0]) as f32;
-        self.held[1] = if self.stereo {
-            draw(&mut self.streams[1]) as f32
-        } else {
-            self.held[0]
-        };
+        self.held[1] = if self.stereo { draw(&mut self.streams[1]) as f32 } else { self.held[0] };
     }
 
     fn alike(&self) -> bool {
@@ -142,23 +138,13 @@ impl ModuleSpec for SampleAndHold {
     }
 
     fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
-        Some(Arc::new(Self {
-            tracking: 0.0,
-            frequency: 2.0,
-            retrigger: Retrigger::Never,
-            ..*self
-        }))
+        Some(Arc::new(Self { tracking: 0.0, frequency: 2.0, retrigger: Retrigger::Never, ..*self }))
     }
 
     fn threaded(&self) -> Option<Arc<dyn ModuleSpec>> {
         // Held 8000 times a second, the sound is brought down to a rate of 8 kHz, which is heard
         // at once for what it is.
-        Some(Arc::new(Self {
-            source: HoldSource::Input,
-            tracking: 0.0,
-            frequency: 8000.0,
-            ..*self
-        }))
+        Some(Arc::new(Self { source: HoldSource::Input, tracking: 0.0, frequency: 8000.0, ..*self }))
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {
@@ -178,10 +164,7 @@ impl ModuleSpec for SampleAndHold {
             Setting {
                 category: "",
                 name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.tracking, unit: "" },
             },
             Setting {
                 category: "",
@@ -191,26 +174,17 @@ impl ModuleSpec for SampleAndHold {
                     options: options::OSCILLATOR_RETRIGGERS,
                 },
             },
-            Setting {
-                category: "",
-                name: "stereo",
-                value: SettingValue::Switch(self.stereo),
-            },
+            Setting { category: "", name: "stereo", value: SettingValue::Switch(self.stereo) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "source" => changed.source = SOURCES[change.choice(options::HOLD_SOURCES)?],
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
-                changed.retrigger =
-                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+                changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
             "stereo" => changed.stereo = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
@@ -234,11 +208,7 @@ impl ModuleSpec for SampleAndHold {
     }
 
     fn voicing(&self) -> Voicing {
-        if self.tracking == 0.0 {
-            Voicing::Global
-        } else {
-            Voicing::PerVoice
-        }
+        if self.tracking == 0.0 { Voicing::Global } else { Voicing::PerVoice }
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -260,11 +230,7 @@ impl ModuleSpec for SampleAndHold {
                 source: self.source,
                 retrigger: self.retrigger,
                 period: 1.0 / config.sample_rate,
-                by: if self.tracking == 0.0 {
-                    SampleAndHold::FREQUENCY
-                } else {
-                    SampleAndHold::PITCH
-                },
+                by: if self.tracking == 0.0 { SampleAndHold::FREQUENCY } else { SampleAndHold::PITCH },
                 phases: [0; 2],
                 reads: [0; 2],
                 held: [0.0; 2],
@@ -310,8 +276,7 @@ impl Voice for HoldVoice {
                 // moving the phase takes a value early or late.
                 let moved = read.wrapping_sub(self.reads[channel]) as i64;
                 let passed = !baseline
-                    && ((moved > 0 && read < self.reads[channel])
-                        || (moved < 0 && read > self.reads[channel]));
+                    && ((moved > 0 && read < self.reads[channel]) || (moved < 0 && read > self.reads[channel]));
                 self.phases[channel] = phase;
                 self.reads[channel] = read;
                 if from_input {

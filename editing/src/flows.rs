@@ -41,11 +41,8 @@ pub fn flow_document(document: &Document, flow: ModuleId) -> Result<Document, St
         .collect();
     kept.extend(carried);
     let mut alone = document.clone();
-    let gone: Vec<ModuleId> = document
-        .modules()
-        .filter(|&(id, _)| !kept.contains(&id) && !document.is_core(id))
-        .map(|(id, _)| id)
-        .collect();
+    let gone: Vec<ModuleId> =
+        document.modules().filter(|&(id, _)| !kept.contains(&id) && !document.is_core(id)).map(|(id, _)| id).collect();
     for id in gone {
         // A flow inside another goes with it; one already gone is passed over.
         if alone.module(id).is_some() {
@@ -86,9 +83,7 @@ pub fn save_flow(document: &mut Document, flow: ModuleId, path: &str) -> Result<
 
 fn set_text(document: &mut Document, module: ModuleId, setting: &str, text: &str) -> Result<(), String> {
     let spec = document.spec(module).ok_or("there is no such module")?;
-    let changed = spec
-        .with_setting(setting, &SettingChange::Text(text.to_string()))
-        .map_err(|e| e.to_string())?;
+    let changed = spec.with_setting(setting, &SettingChange::Text(text.to_string())).map_err(|e| e.to_string())?;
     document.replace(module, changed).map_err(|e| e.to_string())
 }
 
@@ -144,10 +139,8 @@ pub fn replace_with_flow(document: &mut Document, path: &str, module: ModuleId) 
     }
     let word = |e: calmsynth_engine::EditError| e.to_string();
     let sound_in = spec.inputs().iter().position(|input| input.audio);
-    let arriving: Vec<(calmsynth_engine::ConnectionId, Connection)> = document
-        .connections()
-        .filter(|(_, c)| Some(c.to) == sound_in.map(|port| module.port(port)))
-        .collect();
+    let arriving: Vec<(calmsynth_engine::ConnectionId, Connection)> =
+        document.connections().filter(|(_, c)| Some(c.to) == sound_in.map(|port| module.port(port))).collect();
     let leaving: Vec<(calmsynth_engine::ConnectionId, Connection)> =
         document.connections().filter(|(_, c)| c.from.module == module).collect();
     let name = document.name(module).unwrap_or_default().to_string();
@@ -230,7 +223,10 @@ fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(
                 return Err(nothing_out.into());
             }
             if starts.is_empty() {
-                return Err("the flow has no sound in control, so nothing goes into it; insert it before, beside, or free".into());
+                return Err(
+                    "the flow has no sound in control, so nothing goes into it; insert it before, beside, or free"
+                        .into(),
+                );
             }
             let was = document.connection(connection).ok_or("there is no such connection")?;
             document.disconnect(connection).map_err(word)?;
@@ -287,11 +283,8 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
     let [_] = flows[..] else {
         return Err("that file holds no flow; save one with Save flow".into());
     };
-    let chosen: Vec<ModuleId> = from
-        .modules()
-        .filter(|&(id, spec)| !from.is_core(id) && !spec.is_modulation())
-        .map(|(id, _)| id)
-        .collect();
+    let chosen: Vec<ModuleId> =
+        from.modules().filter(|&(id, spec)| !from.is_core(id) && !spec.is_modulation()).map(|(id, _)| id).collect();
     let fed = fed_by_voices(document);
     let mut grafted = graft_into(document, &from, &chosen, Graft::Insert(Insert::Free), Some(into))?;
     let made = grafted
@@ -310,10 +303,7 @@ fn insert_free(document: &mut Document, path: &str, into: Option<ModuleId>) -> R
 
 /// The voice sum, where the patch has one.
 fn voice_sum(document: &Document) -> Option<ModuleId> {
-    document
-        .modules()
-        .find(|&(id, spec)| document.is_core(id) && spec.short_name() == "voice sum")
-        .map(|(id, _)| id)
+    document.modules().find(|&(id, spec)| document.is_core(id) && spec.short_name() == "voice sum").map(|(id, _)| id)
 }
 
 /// The sound the voice sum gives straight to modules, not to modulations.
@@ -340,10 +330,8 @@ fn after_voices(
     let output = document.output();
     let within = document.within(flow);
     let takes = document.connections().any(|(_, c)| c.from.module == sum && within.contains(&c.to.module));
-    let gives: Vec<(calmsynth_engine::ConnectionId, Connection)> = document
-        .connections()
-        .filter(|(_, c)| within.contains(&c.from.module) && c.to.module == output)
-        .collect();
+    let gives: Vec<(calmsynth_engine::ConnectionId, Connection)> =
+        document.connections().filter(|(_, c)| within.contains(&c.from.module) && c.to.module == output).collect();
     if !takes || gives.is_empty() || fed.is_empty() {
         return Ok(());
     }
@@ -459,7 +447,8 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
         // An exposed input keeps where it was set.
         if kind == ControlType::Exposed
             && let Some((target, part)) = flows::exposed(&trial, made, face.control)
-            && let Some(port) = trial.module(target).and_then(|spec| spec.inputs().iter().position(|input| input.name == part))
+            && let Some(port) =
+                trial.module(target).and_then(|spec| spec.inputs().iter().position(|input| input.name == part))
         {
             trial.set_rest(target.port(port), rest).map_err(|e| e.to_string())?;
         }
@@ -469,11 +458,8 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
             if trial.module(joined.other.module).is_none() {
                 continue;
             }
-            let (from, to) = if joined.into_control {
-                (joined.other, face.outside())
-            } else {
-                (face.outside(), joined.other)
-            };
+            let (from, to) =
+                if joined.into_control { (joined.other, face.outside()) } else { (face.outside(), joined.other) };
             if let Ok(made) = trial.connect_side(from, to, joined.connection.side) {
                 let _ = trial.set_combines(made.id, joined.connection.combines);
                 if joined.connection.delayed && !made.delayed {
@@ -512,7 +498,10 @@ pub fn make_flow(document: &mut Document, modules: &[ModuleId]) -> Result<Module
     for &module in modules {
         document.module(module).ok_or("there is no such module")?;
         if document.is_core(module) {
-            return Err(format!("{} is in every patch, and stays outside every flow", document.name(module).unwrap_or_default()));
+            return Err(format!(
+                "{} is in every patch, and stays outside every flow",
+                document.name(module).unwrap_or_default()
+            ));
         }
         if document.flow(module) != around {
             return Err("every module chosen must be in the same flow".into());
@@ -544,11 +533,8 @@ pub fn dissolve_flow(document: &mut Document, flow: ModuleId) -> Result<(), Stri
 
 /// Puts every modulation into the nearest flow that holds everything it joins.
 fn settle_modulations(document: &mut Document) {
-    let modulations: Vec<ModuleId> = document
-        .modules()
-        .filter(|(_, spec)| spec.is_modulation())
-        .map(|(id, _)| id)
-        .collect();
+    let modulations: Vec<ModuleId> =
+        document.modules().filter(|(_, spec)| spec.is_modulation()).map(|(id, _)| id).collect();
     for modulation in modulations {
         let joined: Vec<ModuleId> = document
             .connections()
@@ -566,9 +552,7 @@ fn settle_modulations(document: &mut Document) {
         for &other in rest {
             shared = shared.and_then(|flow| {
                 let around = document.flows_around(other);
-                std::iter::once(flow)
-                    .chain(document.flows_around(flow))
-                    .find(|candidate| around.contains(candidate))
+                std::iter::once(flow).chain(document.flows_around(flow)).find(|candidate| around.contains(candidate))
             });
         }
         let _ = document.set_flow(modulation, shared);
@@ -626,7 +610,9 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
                 .settings()
                 .into_iter()
                 .find_map(|s| match s.value {
-                    SettingValue::Choice { options, .. } if s.name == "chosen" && face.kind == ControlType::Wavetable => {
+                    SettingValue::Choice { options, .. }
+                        if s.name == "chosen" && face.kind == ControlType::Wavetable =>
+                    {
                         Some(options.iter().map(|o| o.to_string()).collect())
                     }
                     _ => None,
@@ -650,7 +636,10 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
         options,
         exposes: flows::exposed(document, flow, control).map(|(target, _)| target.number()),
         part: flows::exposed(document, flow, control).map(|(_, part)| part).unwrap_or_default(),
-        shown_by: document.module(control).map(|spec| flows::text_setting(spec, "shown by").trim().to_string()).unwrap_or_default(),
+        shown_by: document
+            .module(control)
+            .map(|spec| flows::text_setting(spec, "shown by").trim().to_string())
+            .unwrap_or_default(),
         shown_on: document
             .module(control)
             .map(|spec| flows::categories(&flows::text_setting(spec, "shown on")))
@@ -716,9 +705,7 @@ pub fn worked(text: &str, document: &Document, faces: &[Face], control: ModuleId
 fn value_of(document: &Document, control: ModuleId) -> f32 {
     let exposed = document.flow(control).and_then(|flow| flows::exposed(document, flow, control));
     if let Some((target, part)) = exposed {
-        let port = document
-            .module(target)
-            .and_then(|spec| spec.inputs().iter().position(|input| input.name == part));
+        let port = document.module(target).and_then(|spec| spec.inputs().iter().position(|input| input.name == part));
         return port.and_then(|port| document.rest(target.port(port))).unwrap_or(0.0);
     }
     document.rest(control.port(0)).unwrap_or(0.0)
@@ -867,7 +854,13 @@ impl Draws {
 /// truncated to its range (drawn again until it falls inside, not held to the ends, which would
 /// heap the ends), in equal ratios for hertz, times, and multipliers; a choice by its weights,
 /// taken with a chance of `amount`. How many were moved.
-pub fn randomize(document: &mut Document, flow: ModuleId, category: &[String], amount: f64, seed: u64) -> Result<usize, String> {
+pub fn randomize(
+    document: &mut Document,
+    flow: ModuleId,
+    category: &[String],
+    amount: f64,
+    seed: u64,
+) -> Result<usize, String> {
     roll(document, flow, category, amount, &mut Draws(seed), &mut Vec::new())
 }
 

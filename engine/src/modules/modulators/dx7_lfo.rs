@@ -70,7 +70,12 @@ impl crate::module::ModuleSpec for Dx7Lfo {
                 .nudged_by(1.0)
                 .stepping()
         };
-        vec![number("speed", 35.0, 99.0), number("delay", 0.0, 99.0), number("key sync", 1.0, 1.0), number("wave", 0.0, 5.0)]
+        vec![
+            number("speed", 35.0, 99.0),
+            number("delay", 0.0, 99.0),
+            number("key sync", 1.0, 1.0),
+            number("wave", 0.0, 5.0),
+        ]
     }
 
     fn outputs(&self) -> Vec<crate::module::Output> {
@@ -94,14 +99,23 @@ impl crate::module::ModuleSpec for Dx7Lfo {
         size_of::<Dx7LfoState>()
     }
 
-    fn build(&self, config: &crate::module::EngineConfig, _: crate::module::Numbering) -> Box<dyn crate::module::Module> {
+    fn build(
+        &self,
+        config: &crate::module::EngineConfig,
+        _: crate::module::Numbering,
+    ) -> Box<dyn crate::module::Module> {
         prepare();
         Box::new(Dx7LfoState { lfo: Lfo::new(config.sample_rate), countdown: 0, keyed: false, wave: 0.0, delay: 0.0 })
     }
 }
 
 impl crate::module::Module for Dx7LfoState {
-    fn process(&mut self, voices: &crate::module::Voices<'_>, inputs: crate::module::Inputs<'_>, mut outputs: crate::module::Outputs<'_>) {
+    fn process(
+        &mut self,
+        voices: &crate::module::Voices<'_>,
+        inputs: crate::module::Inputs<'_>,
+        mut outputs: crate::module::Outputs<'_>,
+    ) {
         for &voice in voices.sounding() {
             let inputs = inputs.voice(voice);
             let mut outputs = outputs.voice(voice);

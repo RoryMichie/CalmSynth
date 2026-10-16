@@ -23,8 +23,8 @@ use calmsynth_dsp::reverb::{self, LEAST_SIZE, MOST_SIZE};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -53,14 +53,7 @@ impl Reverb {
 
 impl Default for Reverb {
     fn default() -> Self {
-        Self {
-            decay: 2.5,
-            top_decay: 0.8,
-            pre_delay: 0.02,
-            motion: 0.3,
-            mix: 0.3,
-            size: 1.0,
-        }
+        Self { decay: 2.5, top_decay: 0.8, pre_delay: 0.02, motion: 0.3, mix: 0.3, size: 1.0 }
     }
 }
 
@@ -72,26 +65,13 @@ impl ModuleSpec for Reverb {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "size",
-            value: SettingValue::Number {
-                value: self.size,
-                unit: "",
-            },
-        }]
+        vec![Setting { category: "", name: "size", value: SettingValue::Number { value: self.size, unit: "" } }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "size" => match change.number()? {
-                size if (LEAST_SIZE..=MOST_SIZE).contains(&size) => {
-                    Ok(Arc::new(Self { size, ..*self }))
-                }
+                size if (LEAST_SIZE..=MOST_SIZE).contains(&size) => Ok(Arc::new(Self { size, ..*self })),
                 _ => Err(EditError::OutOfRange),
             },
             _ => Err(EditError::NoSuchSetting),
@@ -100,10 +80,7 @@ impl ModuleSpec for Reverb {
 
     fn inputs(&self) -> Vec<Input> {
         let seconds = |name, rest, nudge| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 1.0)
-                .nudged_by(nudge)
+            Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 1.0).nudged_by(nudge)
         };
         vec![
             Input::audio("audio"),
@@ -133,9 +110,7 @@ impl ModuleSpec for Reverb {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            ReverbVoice(reverb::Reverb::new(self.size, config.sample_rate))
-        })
+        Each::build(numbering.count, || ReverbVoice(reverb::Reverb::new(self.size, config.sample_rate)))
     }
 }
 
@@ -147,23 +122,14 @@ impl Voice for ReverbVoice {
 
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Reverb::AUDIO);
-        let [decay, top, pre, motion, mix] = [
-            Reverb::DECAY,
-            Reverb::TOP_DECAY,
-            Reverb::PRE_DELAY,
-            Reverb::MOTION,
-            Reverb::MIX,
-        ]
-        .map(|port| inputs.mono(port));
+        let [decay, top, pre, motion, mix] =
+            [Reverb::DECAY, Reverb::TOP_DECAY, Reverb::PRE_DELAY, Reverb::MOTION, Reverb::MIX]
+                .map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let x = [sound[0][at], sound[1][at]];
-            let settings = reverb::Settings {
-                decay: decay[at],
-                top_decay: top[at],
-                pre_delay: pre[at],
-                motion: motion[at],
-            };
+            let settings =
+                reverb::Settings { decay: decay[at], top_decay: top[at], pre_delay: pre[at], motion: motion[at] };
             let wet = self.0.next(x, &settings);
             let m = mix[at].clamp(0.0, 1.0);
             left[at] = x[0] * (1.0 - m) + wet[0] * m;

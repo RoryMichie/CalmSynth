@@ -6,12 +6,68 @@ use crate::patch::Patch;
 
 /// The flanger's and the phaser's mix: Serum's of half the wet knob (copied: dry 0.75 and wet 0.5
 /// at full, 0.9986 and 0.038 at a quarter), so at full it is the two alike, never the sweep alone.
-const HALF_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 1.0000), (0.15, 0.9998), (0.2, 0.9994), (0.25, 0.9986), (0.3, 0.9970), (0.35, 0.9946), (0.4, 0.9909), (0.45, 0.9856), (0.5, 0.9786), (0.55, 0.9693), (0.6, 0.9575), (0.65, 0.9430), (0.7, 0.9255), (0.75, 0.9047), (0.8, 0.8806), (0.85, 0.8531), (0.9, 0.8221), (0.95, 0.7877), (1.0, 0.7500)];
-const HALF_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0015), (0.1, 0.0062), (0.15, 0.0138), (0.2, 0.0245), (0.25, 0.0381), (0.3, 0.0545), (0.35, 0.0737), (0.4, 0.0955), (0.45, 0.1198), (0.5, 0.1464), (0.55, 0.1753), (0.6, 0.2061), (0.65, 0.2388), (0.7, 0.2730), (0.75, 0.3087), (0.8, 0.3455), (0.85, 0.3833), (0.9, 0.4218), (0.95, 0.4608), (1.0, 0.5000)];
+const HALF_DRY: &[(f64, f64)] = &[
+    (0.0, 1.0000),
+    (0.05, 1.0000),
+    (0.1, 1.0000),
+    (0.15, 0.9998),
+    (0.2, 0.9994),
+    (0.25, 0.9986),
+    (0.3, 0.9970),
+    (0.35, 0.9946),
+    (0.4, 0.9909),
+    (0.45, 0.9856),
+    (0.5, 0.9786),
+    (0.55, 0.9693),
+    (0.6, 0.9575),
+    (0.65, 0.9430),
+    (0.7, 0.9255),
+    (0.75, 0.9047),
+    (0.8, 0.8806),
+    (0.85, 0.8531),
+    (0.9, 0.8221),
+    (0.95, 0.7877),
+    (1.0, 0.7500),
+];
+const HALF_WET: &[(f64, f64)] = &[
+    (0.0, 0.0000),
+    (0.05, 0.0015),
+    (0.1, 0.0062),
+    (0.15, 0.0138),
+    (0.2, 0.0245),
+    (0.25, 0.0381),
+    (0.3, 0.0545),
+    (0.35, 0.0737),
+    (0.4, 0.0955),
+    (0.45, 0.1198),
+    (0.5, 0.1464),
+    (0.55, 0.1753),
+    (0.6, 0.2061),
+    (0.65, 0.2388),
+    (0.7, 0.2730),
+    (0.75, 0.3087),
+    (0.8, 0.3455),
+    (0.85, 0.3833),
+    (0.9, 0.4218),
+    (0.95, 0.4608),
+    (1.0, 0.5000),
+];
 
 /// The effects by their numbers in the order words (reference/serum-preset.md, section 2.7).
-const NAMES: [&str; 10] = ["Distortion", "Flanger", "Phaser", "Chorus", "Delay", "Compressor", "Reverb", "EQ", "FX Filter", "Hyper"];
-const ENABLE: [&str; 10] = ["Dist Enable", "Flg Enable", "Phs Enable", "Cho Enable", "Dly Enable", "Comp Enable", "Rev Enable", "EQ Enable", "FX Fil Enable", "Hyp Enable"];
+const NAMES: [&str; 10] =
+    ["Distortion", "Flanger", "Phaser", "Chorus", "Delay", "Compressor", "Reverb", "EQ", "FX Filter", "Hyper"];
+const ENABLE: [&str; 10] = [
+    "Dist Enable",
+    "Flg Enable",
+    "Phs Enable",
+    "Cho Enable",
+    "Dly Enable",
+    "Comp Enable",
+    "Rev Enable",
+    "EQ Enable",
+    "FX Fil Enable",
+    "Hyp Enable",
+];
 /// Each effect's parameters, by what their names begin with, for whether one that is off is kept.
 const PARTS: [&[&str]; 10] = [
     &["Dist_", "FX Dist Level"],
@@ -28,8 +84,18 @@ const PARTS: [&[&str]; 10] = [
 
 /// Serum's delay lengths when synced, in bars, where the knob is at or past each.
 const DELAY: [(f64, f64); 12] = [
-    (0.0, 1.0 / 512.0), (0.046, 1.0 / 256.0), (0.137, 1.0 / 128.0), (0.228, 1.0 / 64.0), (0.319, 1.0 / 32.0), (0.410, 1.0 / 16.0),
-    (0.501, 1.0 / 8.0), (0.591, 0.25), (0.682, 0.5), (0.773, 1.0), (0.864, 2.0), (0.955, 4.0),
+    (0.0, 1.0 / 512.0),
+    (0.046, 1.0 / 256.0),
+    (0.137, 1.0 / 128.0),
+    (0.228, 1.0 / 64.0),
+    (0.319, 1.0 / 32.0),
+    (0.410, 1.0 / 16.0),
+    (0.501, 1.0 / 8.0),
+    (0.591, 0.25),
+    (0.682, 0.5),
+    (0.773, 1.0),
+    (0.864, 2.0),
+    (0.955, 4.0),
 ];
 
 /// What Serum gives after its voices, in dB: 4, the voice's soft clip at 1 brought out at exactly
@@ -47,7 +113,8 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
     // effect itself where it is one module, otherwise of the dry wet it ends in, whose dry is the
     // sound as it came.
     let on = |e: usize| p(patch, ENABLE[e]) > 0.5 && !patch.effect_off[e];
-    let mut order: Vec<(u32, usize)> = (0..10).filter(|&e| on(e) || kept_off(patch, PARTS[e])).map(|e| (patch.effect_order[e], e)).collect();
+    let mut order: Vec<(u32, usize)> =
+        (0..10).filter(|&e| on(e) || kept_off(patch, PARTS[e])).map(|e| (patch.effect_order[e], e)).collect();
     order.sort();
     b.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
     let start = b.names.len();
@@ -97,8 +164,54 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
 /// s = sin^2(pi w / 2) and the dry goes as 1 - s^2, no crossfade (at half, the dry 0.75 and the
 /// wet 0.5). At exactly 1 Serum's delay passed the dry whole again beside the wet, which its
 /// chorus and distortion do not, and which is not made.
-const SERUM_WET: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.0062), (0.1, 0.0245), (0.15, 0.0545), (0.2, 0.0955), (0.25, 0.1464), (0.3, 0.2061), (0.35, 0.2730), (0.4, 0.3455), (0.45, 0.4218), (0.5, 0.5000), (0.55, 0.5782), (0.6, 0.6545), (0.65, 0.7270), (0.7, 0.7939), (0.75, 0.8536), (0.8, 0.9045), (0.85, 0.9455), (0.9, 0.9755), (0.95, 0.9938), (0.99, 0.9998), (1.0, 1.0000)];
-const SERUM_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 1.0000), (0.1, 0.9994), (0.15, 0.9970), (0.2, 0.9909), (0.25, 0.9786), (0.3, 0.9575), (0.35, 0.9255), (0.4, 0.8806), (0.45, 0.8221), (0.5, 0.7500), (0.55, 0.6657), (0.6, 0.5716), (0.65, 0.4715), (0.7, 0.3697), (0.75, 0.2714), (0.8, 0.1819), (0.85, 0.1060), (0.9, 0.0483), (0.95, 0.0123), (0.99, 0.0005), (1.0, 0.0000)];
+const SERUM_WET: &[(f64, f64)] = &[
+    (0.0, 0.0000),
+    (0.05, 0.0062),
+    (0.1, 0.0245),
+    (0.15, 0.0545),
+    (0.2, 0.0955),
+    (0.25, 0.1464),
+    (0.3, 0.2061),
+    (0.35, 0.2730),
+    (0.4, 0.3455),
+    (0.45, 0.4218),
+    (0.5, 0.5000),
+    (0.55, 0.5782),
+    (0.6, 0.6545),
+    (0.65, 0.7270),
+    (0.7, 0.7939),
+    (0.75, 0.8536),
+    (0.8, 0.9045),
+    (0.85, 0.9455),
+    (0.9, 0.9755),
+    (0.95, 0.9938),
+    (0.99, 0.9998),
+    (1.0, 1.0000),
+];
+const SERUM_DRY: &[(f64, f64)] = &[
+    (0.0, 1.0000),
+    (0.05, 1.0000),
+    (0.1, 0.9994),
+    (0.15, 0.9970),
+    (0.2, 0.9909),
+    (0.25, 0.9786),
+    (0.3, 0.9575),
+    (0.35, 0.9255),
+    (0.4, 0.8806),
+    (0.45, 0.8221),
+    (0.5, 0.7500),
+    (0.55, 0.6657),
+    (0.6, 0.5716),
+    (0.65, 0.4715),
+    (0.7, 0.3697),
+    (0.75, 0.2714),
+    (0.8, 0.1819),
+    (0.85, 0.1060),
+    (0.9, 0.0483),
+    (0.95, 0.0123),
+    (0.99, 0.0005),
+    (1.0, 0.0000),
+];
 
 /// The dry and the effect's sound mixed after it as Serum mixes them, by the mix knob.
 fn wet(b: &mut Builder, name: &str, dry: &str, out: &str, mix: &str, patch: &Patch, targets: &mut Targets) -> String {
@@ -121,7 +234,24 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
     match e {
         0 => {
             let mode = (p(patch, "Dist_Mode") * 15.0).round() as usize;
-            let modes = ["Tube", "SoftClip", "HardClip", "Diode 1", "Diode 2", "Lin.Fold", "Sin Fold", "Zero-Square", "Downsample", "Asym", "Rectify", "X-Shaper", "X-Shaper (Asym)", "Sine Shaper", "Stomp Box", "Tape Sat."];
+            let modes = [
+                "Tube",
+                "SoftClip",
+                "HardClip",
+                "Diode 1",
+                "Diode 2",
+                "Lin.Fold",
+                "Sin Fold",
+                "Zero-Square",
+                "Downsample",
+                "Asym",
+                "Rectify",
+                "X-Shaper",
+                "X-Shaper (Asym)",
+                "Sine Shaper",
+                "Stomp Box",
+                "Tape Sat.",
+            ];
             if mode == 8 {
                 // Serum's Downsample is a sample and hold of the sound, its rate falling with the
                 // drive: fitted on a saw at C3, 25 kHz at none, 7.9 at a quarter, 3.1 at half, 1.5
@@ -131,7 +261,29 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 b.setting(name, "source", "input");
                 b.setting(name, "key tracking", "0");
                 b.connect(last, "audio", name, "audio");
-                const RATE: &[(f64, f64)] = &[(0.0, 25000.0), (0.05, 19855.0), (0.1, 15769.0), (0.15, 12524.0), (0.2, 9947.0), (0.25, 7900.0), (0.3, 6565.0), (0.35, 5455.0), (0.4, 4533.0), (0.45, 3767.0), (0.5, 3130.0), (0.55, 2704.0), (0.6, 2337.0), (0.65, 2019.0), (0.7, 1744.0), (0.75, 1507.0), (0.8, 1072.0), (0.85, 763.0), (0.9, 607.0), (0.95, 575.0), (1.0, 515.0)];
+                const RATE: &[(f64, f64)] = &[
+                    (0.0, 25000.0),
+                    (0.05, 19855.0),
+                    (0.1, 15769.0),
+                    (0.15, 12524.0),
+                    (0.2, 9947.0),
+                    (0.25, 7900.0),
+                    (0.3, 6565.0),
+                    (0.35, 5455.0),
+                    (0.4, 4533.0),
+                    (0.45, 3767.0),
+                    (0.5, 3130.0),
+                    (0.55, 2704.0),
+                    (0.6, 2337.0),
+                    (0.65, 2019.0),
+                    (0.7, 1744.0),
+                    (0.75, 1507.0),
+                    (0.8, 1072.0),
+                    (0.85, 763.0),
+                    (0.9, 607.0),
+                    (0.95, 575.0),
+                    (1.0, 515.0),
+                ];
                 put(targets, index("Dist_Drv"), t(name, "frequency", Curve::Points(RATE)));
                 return Some(wet(b, name, last, name, "Dist_Wet", patch, targets));
             }
@@ -170,7 +322,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 b.setting(&tone, "response", "low band high");
                 b.setting(&tone, "key tracking", "0");
                 put(targets, index("Dist_Freq"), t(&tone, "cutoff", Curve::FxCutoff));
-                put(targets, index("Dist_BW"), t(&tone, "Q", Curve::SquaredHeld(&Curve::Points(super::filter::CHAMBERLIN_Q), 0.98, 0.01)));
+                put(
+                    targets,
+                    index("Dist_BW"),
+                    t(&tone, "Q", Curve::SquaredHeld(&Curve::Points(super::filter::CHAMBERLIN_Q), 0.98, 0.01)),
+                );
                 put(targets, index("Dist_L/B/H"), t(&tone, "morph", Curve::Line(0.0, 1.0)));
             }
             b.add("soft clipper", name, None);
@@ -191,9 +347,15 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             let (drive, after): (&'static [(f64, f64)], &'static [(f64, f64)]) = if serum.is_some() || mode == 2 {
                 (&[], &[])
             } else if tube_like {
-                (&[(0.0, 0.0), (0.25, 12.0), (0.5, 18.0), (0.76, 24.0), (1.0, 44.0)], &[(0.0, -5.9), (0.25, -15.7), (0.5, -18.2), (0.76, -17.9), (1.0, -14.4)])
+                (
+                    &[(0.0, 0.0), (0.25, 12.0), (0.5, 18.0), (0.76, 24.0), (1.0, 44.0)],
+                    &[(0.0, -5.9), (0.25, -15.7), (0.5, -18.2), (0.76, -17.9), (1.0, -14.4)],
+                )
             } else {
-                (&[(0.0, 0.0), (0.5, 0.0), (0.76, 10.0), (1.0, 18.0)], &[(0.0, -5.9), (0.25, -5.5), (0.5, -3.2), (0.76, -8.8), (1.0, -12.0)])
+                (
+                    &[(0.0, 0.0), (0.5, 0.0), (0.76, 10.0), (1.0, 18.0)],
+                    &[(0.0, -5.9), (0.25, -5.5), (0.5, -3.2), (0.76, -8.8), (1.0, -12.0)],
+                )
             };
             // Serum doubles the sound into its shapes and takes a quarter of what comes out (its
             // rack, 0x18013cbc0 and 0x18013d049), oversampled four times: half, for a quiet sound.
@@ -205,10 +367,23 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 put(targets, index("Dist_Drv"), t(name, "amount", Curve::Line(0.0, 1.0)));
             } else if mode == 2 {
                 const HARD: &[(f64, f64)] = &[
-                    (0.0, 0.0), (0.1, 0.0347), (0.2, 0.2736), (0.3, 0.8908), (0.4, 1.9798), (0.5, 3.5218), (0.6, 5.4089), (0.7, 7.5023),
-                    (0.8, 9.6803), (0.9, 11.8569), (1.0, 13.9794),
+                    (0.0, 0.0),
+                    (0.1, 0.0347),
+                    (0.2, 0.2736),
+                    (0.3, 0.8908),
+                    (0.4, 1.9798),
+                    (0.5, 3.5218),
+                    (0.6, 5.4089),
+                    (0.7, 7.5023),
+                    (0.8, 9.6803),
+                    (0.9, 11.8569),
+                    (1.0, 13.9794),
                 ];
-                put(targets, index("Dist_Drv"), Target { module: name.into(), input: "drive".into(), curve: Curve::Points(HARD), offset: into });
+                put(
+                    targets,
+                    index("Dist_Drv"),
+                    Target { module: name.into(), input: "drive".into(), curve: Curve::Points(HARD), offset: into },
+                );
             } else {
                 put(targets, index("Dist_Drv"), t(name, "drive", Curve::Points(drive)));
             }
@@ -259,9 +434,75 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
         3 => {
             // Serum's chorus, as its code builds it (reference/serum-chorus.md): the quad chorus,
             // its knobs' laws copied from the running plugin.
-            const DELAY: &[(f64, f64)] = &[(0.0, 0.1000), (0.05, 0.1500), (0.1, 0.3000), (0.15, 0.5500), (0.2, 0.9000), (0.25, 1.3500), (0.3, 1.9000), (0.35, 2.5500), (0.4, 3.3000), (0.45, 4.1500), (0.5, 5.1000), (0.55, 6.1500), (0.6, 7.3000), (0.65, 8.5500), (0.7, 9.9000), (0.75, 11.3500), (0.8, 12.9000), (0.85, 14.5500), (0.9, 16.3000), (0.95, 18.1500), (1.0, 20.1000)];
-            const DEPTH: &[(f64, f64)] = &[(0.0, 0.0000), (0.05, 0.3125), (0.1, 1.2500), (0.15, 2.8125), (0.2, 5.0000), (0.25, 7.8125), (0.3, 11.2500), (0.35, 15.3125), (0.4, 20.0000), (0.45, 25.3125), (0.5, 31.2500), (0.55, 37.8125), (0.6, 45.0000), (0.65, 52.8125), (0.7, 61.2500), (0.75, 70.3125), (0.8, 80.0000), (0.85, 90.3125), (0.9, 101.2500), (0.95, 112.8125), (1.0, 125.0000)];
-            const FILTER: &[(f64, f64)] = &[(0.0, 50.0000), (0.05, 66.5007), (0.1, 88.4468), (0.15, 117.6354), (0.2, 156.4567), (0.25, 208.0896), (0.3, 276.7619), (0.35, 368.0971), (0.4, 489.5742), (0.45, 651.1403), (0.5, 866.0254), (0.55, 1151.8255), (0.6, 1531.9435), (0.65, 2037.5056), (0.7, 2709.9101), (0.75, 3604.2171), (0.8, 4793.6576), (0.85, 6375.6295), (0.9, 8479.6736), (0.95, 11278.0807), (1.0, 15000.0000)];
+            const DELAY: &[(f64, f64)] = &[
+                (0.0, 0.1000),
+                (0.05, 0.1500),
+                (0.1, 0.3000),
+                (0.15, 0.5500),
+                (0.2, 0.9000),
+                (0.25, 1.3500),
+                (0.3, 1.9000),
+                (0.35, 2.5500),
+                (0.4, 3.3000),
+                (0.45, 4.1500),
+                (0.5, 5.1000),
+                (0.55, 6.1500),
+                (0.6, 7.3000),
+                (0.65, 8.5500),
+                (0.7, 9.9000),
+                (0.75, 11.3500),
+                (0.8, 12.9000),
+                (0.85, 14.5500),
+                (0.9, 16.3000),
+                (0.95, 18.1500),
+                (1.0, 20.1000),
+            ];
+            const DEPTH: &[(f64, f64)] = &[
+                (0.0, 0.0000),
+                (0.05, 0.3125),
+                (0.1, 1.2500),
+                (0.15, 2.8125),
+                (0.2, 5.0000),
+                (0.25, 7.8125),
+                (0.3, 11.2500),
+                (0.35, 15.3125),
+                (0.4, 20.0000),
+                (0.45, 25.3125),
+                (0.5, 31.2500),
+                (0.55, 37.8125),
+                (0.6, 45.0000),
+                (0.65, 52.8125),
+                (0.7, 61.2500),
+                (0.75, 70.3125),
+                (0.8, 80.0000),
+                (0.85, 90.3125),
+                (0.9, 101.2500),
+                (0.95, 112.8125),
+                (1.0, 125.0000),
+            ];
+            const FILTER: &[(f64, f64)] = &[
+                (0.0, 50.0000),
+                (0.05, 66.5007),
+                (0.1, 88.4468),
+                (0.15, 117.6354),
+                (0.2, 156.4567),
+                (0.25, 208.0896),
+                (0.3, 276.7619),
+                (0.35, 368.0971),
+                (0.4, 489.5742),
+                (0.45, 651.1403),
+                (0.5, 866.0254),
+                (0.55, 1151.8255),
+                (0.6, 1531.9435),
+                (0.65, 2037.5056),
+                (0.7, 2709.9101),
+                (0.75, 3604.2171),
+                (0.8, 4793.6576),
+                (0.85, 6375.6295),
+                (0.9, 8479.6736),
+                (0.95, 11278.0807),
+                (1.0, 15000.0000),
+            ];
             b.add("quad chorus", name, None);
             b.connect(last, "audio", name, "audio");
             put(targets, index("Cho_Rate"), t(name, "rate", Curve::Shown(index("Cho_Rate"), 1.0)));
@@ -317,7 +558,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                     let e = Curve::DelayEdge(upper, 1.0).at(bk);
                     let input = format!("{tap} {edge}");
                     put(targets, index("Dly_Freq"), t(name, &input, Curve::Shown(index("Dly_Freq"), e)));
-                    put(targets, index("Dly_BW"), Target { offset: -f * e, ..t(name, &input, Curve::DelayEdge(upper, f)) });
+                    put(
+                        targets,
+                        index("Dly_BW"),
+                        Target { offset: -f * e, ..t(name, &input, Curve::DelayEdge(upper, f)) },
+                    );
                 }
             };
             // A knob for a free time, Serum's 0.5 k^4 s times the side's offset; linked, the
@@ -366,7 +611,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                         // Tap->Delay's loop takes the knob's plain gain (measured, its right side
                         // the longer).
                         let seconds = if mode == 1 { l } else { shorter };
-                        put(targets, index("Dly_Feed"), Target { input: format!("{tap} feedback"), ..feedback(seconds) });
+                        put(
+                            targets,
+                            index("Dly_Feed"),
+                            Target { input: format!("{tap} feedback"), ..feedback(seconds) },
+                        );
                     } else {
                         b.set(name, &format!("{tap} feedback"), -120.0);
                     }
@@ -419,7 +668,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                     // Knobs a slot may move (a Note# slot tunes them as a comb): Serum's 0.5 k^4
                     // s times the offset; linked, the left's knob moves both sides.
                     // One tap in the middle is free only where the sides are linked.
-                    let (k, scale) = if side.is_empty() { ("Dly_TimL", 0.25 * (offset("L") + offset("R"))) } else { knob(side) };
+                    let (k, scale) =
+                        if side.is_empty() { ("Dly_TimL", 0.25 * (offset("L") + offset("R"))) } else { knob(side) };
                     put(targets, index(k), t(name, &input("time"), Curve::Quartic(scale)));
                 }
             }
@@ -434,15 +684,21 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 b.add("three band", name, None);
                 b.connect(last, "audio", name, "audio");
                 let limiter = p(patch, "Cmp_Rat") >= 0.981_176_495_552_063;
-                for (band, param, c) in [("low", "CompMB L", 33.8), ("mid", "CompMB M", 30.2), ("high", "CompMB H", 35.5)] {
+                for (band, param, c) in
+                    [("low", "CompMB L", 33.8), ("mid", "CompMB M", 30.2), ("high", "CompMB H", 35.5)]
+                {
                     let scale = 4.0 * (48.0 * p(patch, param) - 24.0 - c);
                     put(targets, index("Cmp_Thr"), t(name, &format!("{band} threshold"), Curve::Quadratic(0.0, scale)));
                 }
-                if [("CompMB L"), ("CompMB M"), ("CompMB H")].iter().any(|param| patch.mods.iter().any(|m| m.destination as usize == index(param))) {
+                if [("CompMB L"), ("CompMB M"), ("CompMB H")]
+                    .iter()
+                    .any(|param| patch.mods.iter().any(|m| m.destination as usize == index(param)))
+                {
                     b.say(format!("{name}: a band's knob is modulated in Serum; here each band's threshold follows the threshold alone."));
                 }
                 put(targets, index("Cmp_Rat"), t(name, "ratio", Curve::SerumRatio));
-                let attack = if limiter { Curve::Quadratic(0.000_101, 0.009_999) } else { Curve::Quadratic(0.0001, 0.9999) };
+                let attack =
+                    if limiter { Curve::Quadratic(0.000_101, 0.009_999) } else { Curve::Quadratic(0.0001, 0.9999) };
                 put(targets, index("Cmp_Att"), t(name, "attack", attack));
                 put(targets, index("Cmp_Rel"), t(name, "release", Curve::Quadratic(0.0001, 0.999)));
                 put(targets, index("CmpGain"), t(name, "gain", Curve::Power(1.0, if limiter { 63.0 } else { 31.0 })));
@@ -450,7 +706,9 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 put(targets, index("Comp_Wet"), t(name, "dry", Curve::Line(1.0, 0.0)));
                 put(targets, index("Comp_Wet"), t(name, "wet", Curve::Line(0.0, 1.0)));
                 let level = p(patch, "FX Comp Level");
-                if (level - 0.5).abs() > 1e-4 || patch.mods.iter().any(|m| m.destination as usize == index("FX Comp Level")) {
+                if (level - 0.5).abs() > 1e-4
+                    || patch.mods.iter().any(|m| m.destination as usize == index("FX Comp Level"))
+                {
                     // Its level after, 4 L^2.
                     let after = format!("{name} level");
                     b.add("gain", &after, None);
@@ -512,10 +770,34 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             // pass filters' cutoff and fitted to the bell's shape (within 0.01 to 0.08 dB at every
             // harmonic), follow one curve; the shelves' Q a gentler one, fitted to the shelf's
             // shape within 0.04 to 0.06 dB.
-            const EQ_Q: &[(f64, f64)] = &[(0.0, 0.1), (0.2, 0.131), (0.3, 0.254), (0.4, 0.588), (0.5, 1.291), (0.6, 2.57), (0.7, 4.678), (0.8, 7.92), (0.9, 12.645), (1.0, 19.24)];
-            const SHELF_Q: &[(f64, f64)] = &[(0.0, 0.408), (0.2, 0.42), (0.4, 0.517), (0.5, 0.617), (0.6, 0.781), (0.7, 0.99), (0.8, 1.291), (0.9, 1.685), (1.0, 2.135)];
+            const EQ_Q: &[(f64, f64)] = &[
+                (0.0, 0.1),
+                (0.2, 0.131),
+                (0.3, 0.254),
+                (0.4, 0.588),
+                (0.5, 1.291),
+                (0.6, 2.57),
+                (0.7, 4.678),
+                (0.8, 7.92),
+                (0.9, 12.645),
+                (1.0, 19.24),
+            ];
+            const SHELF_Q: &[(f64, f64)] = &[
+                (0.0, 0.408),
+                (0.2, 0.42),
+                (0.4, 0.517),
+                (0.5, 0.617),
+                (0.6, 0.781),
+                (0.7, 0.99),
+                (0.8, 1.291),
+                (0.9, 1.685),
+                (1.0, 2.135),
+            ];
             let mut out = last.to_string();
-            for (side, freq, qn, vol, typ) in [("low", "EQ FrqL", "EQ Q L", "EQ VolL", "EQ TypL"), ("high", "EQ FrqH", "EQ Q H", "EQ VolH", "EQ TypH")] {
+            for (side, freq, qn, vol, typ) in [
+                ("low", "EQ FrqL", "EQ Q L", "EQ VolL", "EQ TypL"),
+                ("high", "EQ FrqH", "EQ Q H", "EQ VolH", "EQ TypH"),
+            ] {
                 let band = format!("EQ {side}");
                 let kind = (p(patch, typ) * 2.0).round() as usize;
                 if kind == 2 {
@@ -523,7 +805,15 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                     put(targets, index(freq), t(&band, "cutoff", Curve::Shown(index(freq), 1.0)));
                 } else {
                     b.add("bell", &band, None);
-                    b.setting(&band, "band", match (kind, side) { (0, "low") => "low shelf", (0, _) => "high shelf", _ => "bell" });
+                    b.setting(
+                        &band,
+                        "band",
+                        match (kind, side) {
+                            (0, "low") => "low shelf",
+                            (0, _) => "high shelf",
+                            _ => "bell",
+                        },
+                    );
                     put(targets, index(freq), t(&band, "frequency", Curve::Shown(index(freq), 1.0)));
                     put(targets, index(vol), t(&band, "gain", Curve::Shown(index(vol), 1.0)));
                 }
@@ -546,7 +836,30 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
 
 /// Serum's Hyper's dry gain at each wet: 1 - (5/9) times its wet (reference/serum-hyper.md), so
 /// that at full wet the sound stays at 4/9.
-const HYPER_DRY: &[(f64, f64)] = &[(0.0, 1.0000), (0.05, 0.9966), (0.1, 0.9864), (0.15, 0.9697), (0.2, 0.9469), (0.25, 0.9187), (0.3, 0.8855), (0.35, 0.8483), (0.4, 0.8081), (0.45, 0.7657), (0.5, 0.7222), (0.55, 0.6788), (0.6, 0.6364), (0.65, 0.5961), (0.7, 0.5589), (0.75, 0.5258), (0.8, 0.4975), (0.85, 0.4747), (0.9, 0.4581), (0.95, 0.4479), (0.99, 0.4446), (1.0, 0.4444)];
+const HYPER_DRY: &[(f64, f64)] = &[
+    (0.0, 1.0000),
+    (0.05, 0.9966),
+    (0.1, 0.9864),
+    (0.15, 0.9697),
+    (0.2, 0.9469),
+    (0.25, 0.9187),
+    (0.3, 0.8855),
+    (0.35, 0.8483),
+    (0.4, 0.8081),
+    (0.45, 0.7657),
+    (0.5, 0.7222),
+    (0.55, 0.6788),
+    (0.6, 0.6364),
+    (0.65, 0.5961),
+    (0.7, 0.5589),
+    (0.75, 0.5258),
+    (0.8, 0.4975),
+    (0.85, 0.4747),
+    (0.9, 0.4581),
+    (0.95, 0.4479),
+    (0.99, 0.4446),
+    (1.0, 0.4444),
+];
 
 /// Serum's Hyper and Dimension, as its code builds them: the unison effect (reference/serum-hyper.md).
 fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last: &str) -> Option<String> {

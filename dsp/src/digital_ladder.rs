@@ -102,7 +102,17 @@ mod tests {
     fn run(response: DigitalLadderResponse, input: &[f32], hertz: f32, k: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        DigitalLadder::new().run(response, input, &vec![hertz; n], 1.0, &vec![k; n], &vec![1.0; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
+        DigitalLadder::new().run(
+            response,
+            input,
+            &vec![hertz; n],
+            1.0,
+            &vec![k; n],
+            &vec![1.0; n],
+            &vec![1.0; n],
+            1.0 / 48_000.0,
+            &mut out,
+        );
         out
     }
 
@@ -130,7 +140,8 @@ mod tests {
     #[test]
     fn the_feedback_takes_the_passband_down_by_one_more_than_itself() {
         let n = 48_000;
-        let level = rms(&run(DigitalLadderResponse::LowPass24, &sine(20.0, 0.01, n), 2_000.0, 3.0)[n / 2..]) / (0.01 / 2f32.sqrt());
+        let level = rms(&run(DigitalLadderResponse::LowPass24, &sine(20.0, 0.01, n), 2_000.0, 3.0)[n / 2..])
+            / (0.01 / 2f32.sqrt());
         assert!((level * 4.0 - 1.0).abs() < 0.02, "{level}");
     }
 

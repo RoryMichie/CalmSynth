@@ -50,10 +50,8 @@ pub fn exposed(document: &Document, flow: ModuleId, control: ModuleId) -> Option
         return None;
     }
     let name = text_setting(spec, "exposes");
-    let target = document
-        .within(flow)
-        .into_iter()
-        .find(|&id| id != control && document.name(id) == Some(name.trim()))?;
+    let target =
+        document.within(flow).into_iter().find(|&id| id != control && document.name(id) == Some(name.trim()))?;
     Some((target, text_setting(spec, "part").trim().to_string()))
 }
 

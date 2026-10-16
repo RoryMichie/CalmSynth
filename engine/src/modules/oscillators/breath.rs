@@ -36,8 +36,8 @@ use calmsynth_dsp::tube::{Bore, jet, reed_reflection};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -88,14 +88,7 @@ impl Breath {
 
 impl Default for Breath {
     fn default() -> Self {
-        Self {
-            kind: BreathKind::Reed,
-            pressure: 0.7,
-            noise: 0.05,
-            pitch: 0.0,
-            jet: 0.55,
-            lowest: 20.0,
-        }
+        Self { kind: BreathKind::Reed, pressure: 0.7, noise: 0.05, pitch: 0.0, jet: 0.55, lowest: 20.0 }
     }
 }
 
@@ -153,29 +146,16 @@ impl ModuleSpec for Breath {
             Setting {
                 category: "",
                 name: "lowest",
-                value: SettingValue::Number {
-                    value: f64::from(self.lowest),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.lowest), unit: "Hz" },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "kind" => Ok(Arc::new(Self {
-                kind: KINDS[change.choice(options::BREATHS)?],
-                ..*self
-            })),
+            "kind" => Ok(Arc::new(Self { kind: KINDS[change.choice(options::BREATHS)?], ..*self })),
             "lowest" => match change.number()? {
-                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self {
-                    lowest: hertz as f32,
-                    ..*self
-                })),
+                hertz if (5.0..=1000.0).contains(&hertz) => Ok(Arc::new(Self { lowest: hertz as f32, ..*self })),
                 _ => Err(EditError::OutOfRange),
             },
             _ => Err(EditError::NoSuchSetting),
@@ -185,14 +165,9 @@ impl ModuleSpec for Breath {
     fn inputs(&self) -> Vec<Input> {
         let jet = self.kind == BreathKind::Jet;
         vec![
-            Input::parameter("pressure", self.pressure, Combines::Adds)
-                .range(0.0, 2.0)
-                .depth(0.0, 0.3)
-                .nudged_by(0.05),
+            Input::parameter("pressure", self.pressure, Combines::Adds).range(0.0, 2.0).depth(0.0, 0.3).nudged_by(0.05),
             Input::audio("back"),
-            Input::parameter("noise", self.noise, Combines::Adds)
-                .depth(0.0, 0.1)
-                .nudged_by(0.01),
+            Input::parameter("noise", self.noise, Combines::Adds).depth(0.0, 0.1).nudged_by(0.01),
             Input::pitch("pitch", self.pitch, 1.0).used(jet),
             Input::parameter("jet", self.jet, Combines::Adds)
                 .range(0.05, 1.0)
@@ -230,14 +205,8 @@ impl ModuleSpec for Breath {
                 kind: self.kind,
                 blow: 0.0,
                 step: 1.0 / (TONGUE * rate).max(1.0),
-                jets: [
-                    Line::new(Bore::longest(self.lowest, rate)),
-                    Line::new(Bore::longest(self.lowest, rate)),
-                ],
-                steadies: [
-                    Line::new(Bore::longest(self.lowest, rate)),
-                    Line::new(Bore::longest(self.lowest, rate)),
-                ],
+                jets: [Line::new(Bore::longest(self.lowest, rate)), Line::new(Bore::longest(self.lowest, rate))],
+                steadies: [Line::new(Bore::longest(self.lowest, rate)), Line::new(Bore::longest(self.lowest, rate))],
                 blocks: [(0.0, 0.0); 2],
                 block_pole: 1.0 - std::f32::consts::TAU * 10.0 / rate,
                 random: seed(number),

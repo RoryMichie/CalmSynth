@@ -87,12 +87,7 @@ pub struct Arpeggiator {
 
 impl Default for Arpeggiator {
     fn default() -> Self {
-        Self {
-            mode: ArpMode::Forward,
-            with_host: false,
-            until_played: false,
-            channels: 8,
-        }
+        Self { mode: ArpMode::Forward, with_host: false, until_played: false, channels: 8 }
     }
 }
 
@@ -143,24 +138,13 @@ impl ModuleSpec for Arpeggiator {
             Setting {
                 category: "",
                 name: "timing",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.with_host),
-                    options: TIMINGS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.with_host), options: TIMINGS },
             },
-            Setting {
-                category: "",
-                name: "keys sound until played",
-                value: SettingValue::Switch(self.until_played),
-            },
+            Setting { category: "", name: "keys sound until played", value: SettingValue::Switch(self.until_played) },
             Setting {
                 category: "",
                 name: "notes at once",
-                value: SettingValue::Whole {
-                    value: self.channels as i64,
-                    least: 1,
-                    most: MOST_ARPEGGIATED as i64,
-                },
+                value: SettingValue::Whole { value: self.channels as i64, least: 1, most: MOST_ARPEGGIATED as i64 },
             },
         ];
         settings
@@ -194,7 +178,10 @@ impl ModuleSpec for Arpeggiator {
             Input::gate("pattern", 0.0, Combines::Adds).in_category("pattern").used(playing),
         ]
         .into_iter()
-        .chain((0..PATTERN_STEPS).map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern").used(playing)))
+        .chain(
+            (0..PATTERN_STEPS)
+                .map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern").used(playing)),
+        )
         .collect()
     }
 
@@ -228,7 +215,9 @@ impl ModuleSpec for Arpeggiator {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        size_of::<ArpModule>() + self.channels * (size_of::<Carried>() + size_of::<Made>()) + voices * size_of::<usize>()
+        size_of::<ArpModule>()
+            + self.channels * (size_of::<Carried>() + size_of::<Made>())
+            + voices * size_of::<usize>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -274,16 +263,8 @@ impl Carried {
         Self { key, source, octave: 0, number, ends: u64::MAX, sounds: true, pitch: f32::from(key) - 69.0, velocity }
     }
 
-    const NONE: Self = Self {
-        key: 0,
-        source: 0,
-        octave: 0,
-        number: 0,
-        ends: 0,
-        sounds: false,
-        pitch: 0.0,
-        velocity: 0.0,
-    };
+    const NONE: Self =
+        Self { key: 0, source: 0, octave: 0, number: 0, ends: 0, sounds: false, pitch: 0.0, velocity: 0.0 };
 }
 
 /// What a channel gives out over a span: its pitch, gate, and velocity.
@@ -339,13 +320,16 @@ impl ArpModule {
         let all = count * octaves;
         let (place, up) = match self.place {
             None => match self.spec.mode {
-                ArpMode::Off | ArpMode::Forward | ArpMode::ForwardAndBack | ArpMode::ForwardAndBackEndsTwice => (0, true),
+                ArpMode::Off | ArpMode::Forward | ArpMode::ForwardAndBack | ArpMode::ForwardAndBackEndsTwice => {
+                    (0, true)
+                }
                 ArpMode::Back | ArpMode::BackAndForward | ArpMode::BackAndForwardEndsTwice => (all - 1, false),
             },
             Some((key, octave)) => {
                 // The place after the last, its key held to the keys there are now.
                 let after = (octave * count + key.min(count - 1) + 1).min(all);
-                let twice = matches!(self.spec.mode, ArpMode::ForwardAndBackEndsTwice | ArpMode::BackAndForwardEndsTwice);
+                let twice =
+                    matches!(self.spec.mode, ArpMode::ForwardAndBackEndsTwice | ArpMode::BackAndForwardEndsTwice);
                 match self.spec.mode {
                     ArpMode::Off | ArpMode::Forward => (after % all, true),
                     ArpMode::Back => (if after <= 1 { all - 1 } else { after - 2 }, false),
@@ -414,12 +398,21 @@ impl ArpModule {
     /// Works out a span of every channel, the keys held being `held`, as (number, key,
     /// velocity) in the order pressed, and the inputs heard as voice `first` hears them.
     #[allow(clippy::too_many_arguments)]
-    fn work_out(&mut self, held: &[(u32, u8, f32)], first: usize, inputs: &Inputs<'_>, transport: crate::module::Transport, now: u64, pace: f32, span: usize) {
-
+    fn work_out(
+        &mut self,
+        held: &[(u32, u8, f32)],
+        first: usize,
+        inputs: &Inputs<'_>,
+        transport: crate::module::Transport,
+        now: u64,
+        pace: f32,
+        span: usize,
+    ) {
         let beat = self.sample_rate / (2.0 * f64::from(pace));
         for at in 0..span {
             let sample = now + at as u64;
-            let (lowest, highest) = (inputs.mono(Arpeggiator::LOWEST_KEY, first)[at], inputs.mono(Arpeggiator::HIGHEST_KEY, first)[at]);
+            let (lowest, highest) =
+                (inputs.mono(Arpeggiator::LOWEST_KEY, first)[at], inputs.mono(Arpeggiator::HIGHEST_KEY, first)[at]);
             let mut keys = [(0u8, 0.0f32, 0u32); 128];
             let mut count = 0;
             for &(number, key, velocity) in held {
@@ -431,11 +424,14 @@ impl ArpModule {
             // Off, or by a pattern with no place on, the keys are played as they are held.
             let open = |port: usize| inputs.mono(port, first)[at] >= 0.5;
             let patterned = open(Arpeggiator::PATTERN);
-            let as_held = self.spec.mode == ArpMode::Off || (patterned && !(0..PATTERN_STEPS).any(|k| open(Arpeggiator::step(k))));
+            let as_held = self.spec.mode == ArpMode::Off
+                || (patterned && !(0..PATTERN_STEPS).any(|k| open(Arpeggiator::step(k))));
             // A note whose key is let go ends with it, or, played as held, pressed again; one
             // whose time is up ends.
             for carried in self.carried.iter_mut().filter(|carried| carried.sounds) {
-                let held = keys[..count].iter().any(|&(key, _, number)| key == carried.key && (!as_held || number == carried.source));
+                let held = keys[..count]
+                    .iter()
+                    .any(|&(key, _, number)| key == carried.key && (!as_held || number == carried.source));
                 if sample >= carried.ends || !held {
                     carried.sounds = false;
                 }
@@ -487,23 +483,27 @@ impl ArpModule {
                     self.beats + self.samples as f64 / beat
                 };
                 self.samples += 1;
-                let step_beats = f64::from(inputs.mono(Arpeggiator::STEP_LENGTH, first)[at]).max(1.0 / 1024.0) * 2.0 * f64::from(pace);
+                let step_beats = f64::from(inputs.mono(Arpeggiator::STEP_LENGTH, first)[at]).max(1.0 / 1024.0)
+                    * 2.0
+                    * f64::from(pace);
                 let tick = libm::floor(beats / step_beats) as i64;
                 if self.tick != Some(tick) {
                     self.tick = Some(tick);
                     let passes = !patterned || open(Arpeggiator::step(self.step));
                     self.step = (self.step + 1) % PATTERN_STEPS;
                     if passes {
-                        let octaves = libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
+                        let octaves =
+                            libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
                         let (place, octave) = self.next(count, octaves);
                         let (key, velocity, number) = keys[place];
-                        let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0) * self.sample_rate) as u64;
+                        let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0)
+                            * self.sample_rate) as u64;
                         let ends = sample + length.max(1);
                         // A note still sounding begins again on its channel, a new number; otherwise
                         // the lowest channel free.
-                        if let Some(carried) =
-                            self.carried.iter_mut().find(|carried| carried.sounds && carried.key == key && usize::from(carried.octave) == octave)
-                        {
+                        if let Some(carried) = self.carried.iter_mut().find(|carried| {
+                            carried.sounds && carried.key == key && usize::from(carried.octave) == octave
+                        }) {
                             self.number = following(self.number);
                             carried.number = self.number;
                             carried.ends = ends;

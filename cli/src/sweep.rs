@@ -70,11 +70,7 @@ pub fn number(value: f64) -> String {
     }
     let figures = 4 - 1 - value.abs().log10().floor() as i32;
     let text = format!("{:.*}", figures.max(0) as usize, value);
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text
-    }
+    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
 }
 
 /// What can be measured at each step.
@@ -183,12 +179,9 @@ impl Measure {
             Measure::Flatness => Some(report.spectrum.flatness),
             Measure::Attack => report.envelope.as_ref().map(|e| e.peak_after.max(0.001)),
             Measure::Length => report.envelope.as_ref().map(|e| e.length.max(0.001)),
-            Measure::Decay => report
-                .envelope
-                .as_ref()
-                .and_then(|e| e.final_fall)
-                .filter(|f| *f > 0.0)
-                .map(|f| 60.0 / f),
+            Measure::Decay => {
+                report.envelope.as_ref().and_then(|e| e.final_fall).filter(|f| *f > 0.0).map(|f| 60.0 / f)
+            }
             Measure::Width => report.stereo.side_below_mid_db.map(|d| -d),
             Measure::Harmonic(n) => report.harmonics.get(n - 2).copied(),
             Measure::Distance => against.map(|a| a.convergence),
@@ -199,18 +192,10 @@ impl Measure {
 
     fn said(self, value: f64) -> String {
         let hertz = |v: f64| {
-            if v >= 1000.0 {
-                format!("{:.2} kHz", v / 1000.0)
-            } else {
-                format!("{v:.0} Hz")
-            }
+            if v >= 1000.0 { format!("{:.2} kHz", v / 1000.0) } else { format!("{v:.0} Hz") }
         };
         let seconds = |v: f64| {
-            if v < 0.1 {
-                format!("{:.1} ms", v * 1000.0)
-            } else {
-                format!("{v:.2} s")
-            }
+            if v < 0.1 { format!("{:.1} ms", v * 1000.0) } else { format!("{v:.2} s") }
         };
         match self {
             Measure::Loudness => format!("{value:.1} LUFS"),
@@ -285,12 +270,7 @@ pub fn sweep(
         json: false,
         tree: false,
         linear: false,
-        harmonics: measures
-            .iter()
-            .map(|m| if let Measure::Harmonic(n) = m { *n } else { 0 })
-            .max()
-            .unwrap_or(0)
-            .max(8),
+        harmonics: measures.iter().map(|m| if let Measure::Harmonic(n) = m { *n } else { 0 }).max().unwrap_or(0).max(8),
         png: None,
     };
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -310,10 +290,7 @@ pub fn sweep(
                 })
             })
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|w| w.join().unwrap_or_default())
-            .collect()
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
     });
     for (n, result) in done {
         results[n] = Some(result);
@@ -322,10 +299,7 @@ pub fn sweep(
         .into_iter()
         .map(|r| r.unwrap_or_else(|| Err("a step was not played".into())))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Swept {
-        measures: measures.iter().map(|m| m.name()).collect(),
-        steps,
-    })
+    Ok(Swept { measures: measures.iter().map(|m| m.name()).collect(), steps })
 }
 
 fn measure(
@@ -339,11 +313,7 @@ fn measure(
 ) -> Result<Measured, String> {
     let rendered = play::render(&step.document, rate, played, &step.macros, tail, &[])
         .map_err(|error| format!("at {}: {error}", step.label))?;
-    let sound = Sound {
-        rate: rendered.rate,
-        left: rendered.left,
-        right: rendered.right,
-    };
+    let sound = Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
     let report = analysis::analyze(&sound, options);
     let against = target.map(|target| {
         let (_, _, lined) = crate::compare::line_up(&sound, target, true, true);
@@ -421,19 +391,11 @@ pub fn lines(swept: &Swept, measures: &[Measure], spacing: Spacing, unit: &str) 
 
 fn shape(swept: &Swept, index: usize, m: Measure, spacing: Spacing, unit: &str) -> String {
     let name = m.name();
-    let points: Vec<(usize, f64)> = swept
-        .steps
-        .iter()
-        .enumerate()
-        .filter_map(|(n, s)| s.values[index].map(|v| (n, v)))
-        .collect();
+    let points: Vec<(usize, f64)> =
+        swept.steps.iter().enumerate().filter_map(|(n, s)| s.values[index].map(|v| (n, v))).collect();
     let label = |n: usize| swept.steps[n].label.as_str();
     let missing = swept.steps.len() - points.len();
-    let missing = if missing > 0 {
-        format!("; none at {missing} of the steps")
-    } else {
-        String::new()
-    };
+    let missing = if missing > 0 { format!("; none at {missing} of the steps") } else { String::new() };
     if points.len() < 2 {
         return format!("{name}: too few steps measured to say how it moves{missing}");
     }
@@ -468,11 +430,7 @@ fn shape(swept: &Swept, index: usize, m: Measure, spacing: Spacing, unit: &str) 
     } else if turning.len() < 2 {
         let lowest = points.iter().map(|p| p.1).fold(f64::MAX, f64::min);
         let highest = points.iter().map(|p| p.1).fold(f64::MIN, f64::max);
-        parts.push(format!(
-            "no heard change over the sweep, from {} to {}",
-            m.said(lowest),
-            m.said(highest)
-        ));
+        parts.push(format!("no heard change over the sweep, from {} to {}", m.said(lowest), m.said(highest)));
     } else if turning.len() <= 5 {
         let mut said = format!("{} at {}", m.said(points[turning[0]].1), label(points[turning[0]].0));
         for pair in turning.windows(2) {
@@ -510,12 +468,7 @@ fn shape(swept: &Swept, index: usize, m: Measure, spacing: Spacing, unit: &str) 
             .map(|(n, _)| n)
             .unwrap_or(0);
         let (from, to) = (points[most], points[most + 1]);
-        parts.push(format!(
-            "moves most from {} to {}, {}",
-            label(from.0),
-            label(to.0),
-            m.change(from.1, to.1)
-        ));
+        parts.push(format!("moves most from {} to {}, {}", label(from.0), label(to.0), m.change(from.1, to.1)));
         // Runs of three steps or more over which it changes less than is heard.
         let mut start = 0;
         while start < compared.len() {
@@ -531,11 +484,7 @@ fn shape(swept: &Swept, index: usize, m: Measure, spacing: Spacing, unit: &str) 
                 end += 1;
             }
             if end >= start + 2 {
-                parts.push(format!(
-                    "no heard change from {} to {}",
-                    label(points[start].0),
-                    label(points[end].0)
-                ));
+                parts.push(format!("no heard change from {} to {}", label(points[start].0), label(points[end].0)));
             }
             start = end + 1;
         }
@@ -554,20 +503,14 @@ fn dips(
     unit: &str,
 ) -> String {
     let label = |n: usize| swept.steps[n].label.as_str();
-    let best = (0..points.len())
-        .min_by(|&a, &b| points[a].1.total_cmp(&points[b].1))
-        .unwrap_or(0);
+    let best = (0..points.len()).min_by(|&a, &b| points[a].1.total_cmp(&points[b].1)).unwrap_or(0);
     let mut said = format!("lowest at {}, {}", label(points[best].0), m.said(points[best].1));
     // Between steps, by a parabola through the lowest and its neighbours, where all three have
     // a place along the sweep.
     if best > 0 && best + 1 < points.len() {
         let place = |n: usize| swept.steps[points[n].0].coordinate;
         if let (Some(a), Some(b), Some(c)) = (place(best - 1), place(best), place(best + 1)) {
-            if let Some(x) = vertex(
-                (a, compared[best - 1].1),
-                (b, compared[best].1),
-                (c, compared[best + 1].1),
-            ) {
+            if let Some(x) = vertex((a, compared[best - 1].1), (b, compared[best].1), (c, compared[best + 1].1)) {
                 let value = spacing.value(x);
                 said += &format!(
                     "; between the steps about it, a parabola puts the lowest at {}{}",
@@ -602,10 +545,8 @@ fn dips(
     if lows.len() <= 1 {
         said += "; one dip, so a fitter would find it from anywhere along this sweep";
     } else {
-        let each: Vec<String> = lows
-            .iter()
-            .map(|&n| format!("{} ({})", label(points[n].0), m.said(points[n].1)))
-            .collect();
+        let each: Vec<String> =
+            lows.iter().map(|&n| format!("{} ({})", label(points[n].0), m.said(points[n].1))).collect();
         said += &format!(
             "; {} dips, at {}: a fitter started beyond a rise between them may settle in the nearer",
             lows.len(),
@@ -637,8 +578,7 @@ mod tests {
 
     #[test]
     fn a_wobble_smaller_than_heard_is_not_a_turn() {
-        let points: Vec<(usize, f64)> =
-            [0.0, 2.0, 4.0, 3.6, 6.0, 8.0, 3.0].iter().copied().enumerate().collect();
+        let points: Vec<(usize, f64)> = [0.0, 2.0, 4.0, 3.6, 6.0, 8.0, 3.0].iter().copied().enumerate().collect();
         assert_eq!(turns(&points, 1.0), vec![0, 5, 6]);
         let flat: Vec<(usize, f64)> = [0.0, 0.3, -0.2, 0.4].iter().copied().enumerate().collect();
         assert_eq!(turns(&flat, 1.0), vec![0]);
@@ -656,19 +596,10 @@ mod tests {
                 let mut changed = document.clone();
                 calmsynth_editing::edit(
                     &mut changed,
-                    calmsynth_protocol::Command::SetRest {
-                        module: found.id,
-                        port,
-                        value: v as f32,
-                    },
+                    calmsynth_protocol::Command::SetRest { module: found.id, port, value: v as f32 },
                 )
                 .unwrap();
-                Step {
-                    label: number(v),
-                    coordinate: Some(v),
-                    document: changed,
-                    macros: Vec::new(),
-                }
+                Step { label: number(v), coordinate: Some(v), document: changed, macros: Vec::new() }
             })
             .collect()
     }
@@ -698,24 +629,13 @@ mod tests {
     #[test]
     fn against_a_target_the_distance_is_lowest_at_its_value() {
         let target = &steps("VA1", "pitch", &[0.5])[0];
-        let rendered =
-            play::render(&target.document, 48_000, &played(), &[], Tail::Seconds(0.1), &[]).unwrap();
-        let target = Sound {
-            rate: rendered.rate,
-            left: rendered.left,
-            right: rendered.right,
-        };
+        let rendered = play::render(&target.document, 48_000, &played(), &[], Tail::Seconds(0.1), &[]).unwrap();
+        let target = Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
         let values: Vec<f64> = (0..9).map(|n| -1.0 + 0.25 * f64::from(n)).collect();
         let measures = [Measure::Distance];
-        let swept = sweep(
-            &steps("VA1", "pitch", &values),
-            48_000,
-            &played(),
-            Tail::Seconds(0.1),
-            &measures,
-            Some(&target),
-        )
-        .unwrap();
+        let swept =
+            sweep(&steps("VA1", "pitch", &values), 48_000, &played(), Tail::Seconds(0.1), &measures, Some(&target))
+                .unwrap();
         let distance: Vec<f64> = swept.steps.iter().map(|s| s.values[0].unwrap()).collect();
         assert!(distance[6] < 1e-3, "{distance:?}");
         assert!(distance.iter().enumerate().all(|(n, d)| n == 6 || *d > 0.1), "{distance:?}");

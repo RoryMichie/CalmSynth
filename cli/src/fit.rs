@@ -22,11 +22,11 @@ use std::sync::Arc;
 use calmsynth_wavetables::Table;
 
 use crate::analysis::Sound;
-use crate::tablefit::{self, Prepared, TableFit};
 use crate::cmaes;
 use crate::compare::{self, Spectra};
 use crate::knob::{self, Found};
 use crate::play::{self, Tail, Timed};
+use crate::tablefit::{self, Prepared, TableFit};
 
 /// A parameter the fitter may turn, and the range it keeps to.
 #[derive(Clone)]
@@ -72,13 +72,7 @@ pub struct Target {
 impl Target {
     pub fn new(note: String, played: Vec<Timed>, sound: Sound) -> Self {
         let last = played.iter().map(|t| t.seconds).fold(0.0, f64::max);
-        Self {
-            tail: (sound.seconds() - last).max(0.0),
-            spectra: compare::spectra(&sound.mid()),
-            note,
-            played,
-            sound,
-        }
+        Self { tail: (sound.seconds() - last).max(0.0), spectra: compare::spectra(&sound.mid()), note, played, sound }
     }
 }
 
@@ -110,11 +104,7 @@ impl Apart {
             (self.level_db, start.level_db, 0.01),
         ];
         let kept: Vec<f64> = pairs.iter().filter(|p| p.1 > p.2).map(|p| p.0 / p.1).collect();
-        if kept.is_empty() {
-            0.0
-        } else {
-            kept.iter().sum::<f64>() / kept.len() as f64
-        }
+        if kept.is_empty() { 0.0 } else { kept.iter().sum::<f64>() / kept.len() as f64 }
     }
 }
 
@@ -133,13 +123,14 @@ fn patched(
 }
 
 /// Plays a patch for a target, lined up and levelled against it.
-pub fn played(document: &Document, macros: &[(usize, f32)], target: &Target, settings: &Settings) -> Result<Sound, String> {
+pub fn played(
+    document: &Document,
+    macros: &[(usize, f32)],
+    target: &Target,
+    settings: &Settings,
+) -> Result<Sound, String> {
     let rendered = play::render(document, target.sound.rate, &target.played, macros, Tail::Seconds(target.tail), &[])?;
-    let sound = Sound {
-        rate: rendered.rate,
-        left: rendered.left,
-        right: rendered.right,
-    };
+    let sound = Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
     Ok(compare::line_up(&sound, &target.sound, settings.align, settings.level).2)
 }
 
@@ -214,12 +205,8 @@ pub struct Fitted {
 /// A table to fit, and what was worked out of the targets for it.
 pub type TableAim<'a> = Option<(&'a TableFit, &'a Prepared)>;
 
-const FAR: Apart = Apart {
-    convergence: f64::INFINITY,
-    mean_db: f64::INFINITY,
-    shape_db: f64::INFINITY,
-    level_db: f64::INFINITY,
-};
+const FAR: Apart =
+    Apart { convergence: f64::INFINITY, mean_db: f64::INFINITY, shape_db: f64::INFINITY, level_db: f64::INFINITY };
 
 /// Each candidate against each target, and the table solved for it: the probe played at every
 /// target side by side, each candidate's table solved, then every candidate played again with
@@ -247,7 +234,8 @@ fn measured(
             });
             (0..count)
                 .map(|c| {
-                    let each: Option<Vec<&tablefit::Heard>> = heard[c * notes..(c + 1) * notes].iter().map(Option::as_ref).collect();
+                    let each: Option<Vec<&tablefit::Heard>> =
+                        heard[c * notes..(c + 1) * notes].iter().map(Option::as_ref).collect();
                     each.map(|each| tablefit::solve(fit, prepared, &each))
                 })
                 .collect()
@@ -268,11 +256,7 @@ fn measured(
         let (c, t) = (job / notes, job % notes);
         played[c].as_ref().map_or(FAR, |(d, m)| apart(d, m, &targets[t], settings))
     });
-    tables
-        .into_iter()
-        .enumerate()
-        .map(|(c, t)| (aparts[c * notes..(c + 1) * notes].to_vec(), t))
-        .collect()
+    tables.into_iter().enumerate().map(|(c, t)| (aparts[c * notes..(c + 1) * notes].to_vec(), t)).collect()
 }
 
 /// Why a candidate measured as unplayable: `measured` keeps only that it was, so each step is
@@ -295,7 +279,9 @@ fn unplayable(
         for (t, target) in targets.iter().enumerate() {
             match tablefit::listen(fit, prepared, &d, &m, target, t, settings) {
                 Ok(h) => heard.push(h),
-                Err(e) => return format!("hearing what the patch does to {}'s table at {}, {e}", fit.name, target.note),
+                Err(e) => {
+                    return format!("hearing what the patch does to {}'s table at {}, {e}", fit.name, target.note);
+                }
             }
         }
         let each: Vec<&tablefit::Heard> = heard.iter().collect();
@@ -344,13 +330,10 @@ pub fn fit(
     };
     let score = |aparts: &[Apart]| -> f64 {
         let each = aparts.iter().zip(&before).map(|(a, b)| a.against(b));
-        if settings.worst {
-            each.fold(0.0, f64::max)
-        } else {
-            each.sum::<f64>() / aparts.len() as f64
-        }
+        if settings.worst { each.fold(0.0, f64::max) } else { each.sum::<f64>() / aparts.len() as f64 }
     };
-    let measure = |candidates: &[Vec<f64>]| measured(document, macros, parameters, targets, table, settings, candidates);
+    let measure =
+        |candidates: &[Vec<f64>]| measured(document, macros, parameters, targets, table, settings, candidates);
     let (places, evaluations, stopped) = if parameters.is_empty() {
         (start.clone(), 1, None)
     } else {
@@ -368,7 +351,8 @@ pub fn fit(
                     .collect()
             },
             |g: &cmaes::Generation| {
-                let audition = |places: &[f64]| heard_at(document, macros, parameters, targets, table, settings, places);
+                let audition =
+                    |places: &[f64]| heard_at(document, macros, parameters, targets, table, settings, places);
                 progress(g, &audition)
             },
         );
@@ -378,7 +362,11 @@ pub fn fit(
         if started <= found.value {
             (start.clone(), found.evaluations + 1, Some(found.stopped))
         } else {
-            (found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(), found.evaluations + 1, Some(found.stopped))
+            (
+                found.best.iter().map(|p| p.clamp(0.0, 1.0)).collect::<Vec<_>>(),
+                found.evaluations + 1,
+                Some(found.stopped),
+            )
         }
     };
     // The fit's own measure is of spectra, and can fall where the sound is heard further off: a
@@ -403,16 +391,7 @@ pub fn fit(
             unplayable(document, macros, parameters, targets, table, settings, &places)
         ));
     }
-    Ok(Fitted {
-        value: score(&after),
-        places,
-        before,
-        after,
-        evaluations,
-        stopped,
-        table: solved,
-        kept_by_ear,
-    })
+    Ok(Fitted { value: score(&after), places, before, after, evaluations, stopped, table: solved, kept_by_ear })
 }
 
 /// The patch at these places, its table solved where one is fitted: how far it is heard from the
@@ -429,8 +408,9 @@ fn heard_over(
     let (d, m) = with_solved_table(document, macros, parameters, targets, table, settings, places)?;
     let each: Vec<f64> = in_parallel(targets.len(), |t| {
         let target = &targets[t];
-        played(&d, &m, target, settings)
-            .map_or(f64::NAN, |sound| crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db)
+        played(&d, &m, target, settings).map_or(f64::NAN, |sound| {
+            crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db
+        })
     });
     let mean = each.iter().sum::<f64>() / each.len().max(1) as f64;
     mean.is_finite().then_some(mean)
@@ -568,14 +548,12 @@ pub fn choose(
 /// 200..8000"; a module's name may have spaces, and the longest that names a module is taken.
 pub fn parameter(patch: &calmsynth_protocol::Patch, macros: &[(usize, f32)], text: &str) -> Result<Parameter, String> {
     let words: Vec<&str> = text.split_whitespace().collect();
-    let range = words.last().and_then(|w| w.split_once("..")).ok_or_else(|| {
-        format!("\"{text}\" wants a range at its end, as \"ladder1 cutoff 200..8000\"")
-    })?;
+    let range = words
+        .last()
+        .and_then(|w| w.split_once(".."))
+        .ok_or_else(|| format!("\"{text}\" wants a range at its end, as \"ladder1 cutoff 200..8000\""))?;
     let read = |t: &str| {
-        t.parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite())
-            .ok_or_else(|| format!("\"{t}\" is not a number, in \"{text}\""))
+        t.parse::<f64>().ok().filter(|v| v.is_finite()).ok_or_else(|| format!("\"{t}\" is not a number, in \"{text}\""))
     };
     let (low, high) = (read(range.0)?, read(range.1)?);
     if low >= high {
@@ -586,12 +564,7 @@ pub fn parameter(patch: &calmsynth_protocol::Patch, macros: &[(usize, f32)], tex
         let (module, what) = (words[..split].join(" "), words[split..words.len() - 1].join(" "));
         match knob::find(patch, macros, &module, &what) {
             Ok(Some(found)) => {
-                return Ok(Parameter {
-                    ratio: knob::by_ratio(&found.unit, low),
-                    found,
-                    low,
-                    high,
-                });
+                return Ok(Parameter { ratio: knob::by_ratio(&found.unit, low), found, low, high });
             }
             Ok(None) => {
                 return Err(format!(
@@ -623,15 +596,7 @@ mod tests {
     fn target(document: &Document, note: &str) -> Target {
         let played = play::notes(note, 0.5, 0.0, 0.8).unwrap();
         let rendered = play::render(document, 48_000, &played, &[], Tail::Seconds(0.1), &[]).unwrap();
-        Target::new(
-            note.into(),
-            played,
-            Sound {
-                rate: rendered.rate,
-                left: rendered.left,
-                right: rendered.right,
-            },
-        )
+        Target::new(note.into(), played, Sound { rate: rendered.rate, left: rendered.left, right: rendered.right })
     }
 
     fn settings() -> Settings {

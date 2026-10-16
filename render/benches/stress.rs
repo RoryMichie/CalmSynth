@@ -25,12 +25,10 @@ use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
 use calmsynth_engine::kinds::default_table;
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Filter, FrameInterpolation, Gain, Ladder, LadderResponse, Lorenz, Modulation, Oscillator,
-    Pan, Response, Retrigger, SampleAndHold, Shape, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Filter, FrameInterpolation, Gain, Ladder, LadderResponse, Lorenz,
+    Modulation, Oscillator, Pan, Response, Retrigger, SampleAndHold, Shape, SummedVoices, WavetableOscillator,
 };
-use calmsynth_engine::{
-    Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, Voicing,
-};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, Voicing};
 
 const RATE: f64 = 48_000.0;
 const BLOCK: usize = 64;
@@ -128,9 +126,7 @@ fn wall(interpolation: FrameInterpolation, frame_hertz: Option<f64>) -> Document
                 }
                 _ => lfo(&mut patch, 3.0 + (4 * n + k) as f64 * 0.7, Shape::Triangle),
             };
-            patch
-                .modulate(sweep.port(0), oscillator.port(port), minimum, maximum)
-                .unwrap();
+            patch.modulate(sweep.port(0), oscillator.port(port), minimum, maximum).unwrap();
         }
     }
     patch
@@ -141,15 +137,11 @@ fn wall(interpolation: FrameInterpolation, frame_hertz: Option<f64>) -> Document
 fn fm_ring() -> Document {
     let mut patch = Document::new();
     let sum = voice(&mut patch, 64, 0.01, 0.3);
-    let operators: Vec<_> = [1.0, 2.0, 3.0, 5.0, 7.0, 11.0]
-        .into_iter()
-        .map(|ratio| patch.add(Oscillator::ratio(ratio)))
-        .collect();
+    let operators: Vec<_> =
+        [1.0, 2.0, 3.0, 5.0, 7.0, 11.0].into_iter().map(|ratio| patch.add(Oscillator::ratio(ratio))).collect();
     for (n, &operator) in operators.iter().enumerate() {
         let next = operators[(n + 1) % operators.len()];
-        patch
-            .modulate(operator.port(0), next.port(Oscillator::PHASE), -0.2, 0.2)
-            .unwrap();
+        patch.modulate(operator.port(0), next.port(Oscillator::PHASE), -0.2, 0.2).unwrap();
         patch.connect(operator.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     }
     patch
@@ -172,12 +164,8 @@ fn ladder_stack() -> Document {
         });
         patch.connect(sound, ladder.port(Ladder::AUDIO)).unwrap();
         let sweep = patch.add(Oscillator::ratio(1.5 + n as f64 * 0.25));
-        patch
-            .modulate(sweep.port(0), ladder.port(Ladder::CUTOFF), -600.0, 2000.0)
-            .unwrap();
-        patch
-            .modulate(ladder.port(0), ladder.port(Ladder::CUTOFF), -500.0, 500.0)
-            .unwrap();
+        patch.modulate(sweep.port(0), ladder.port(Ladder::CUTOFF), -600.0, 2000.0).unwrap();
+        patch.modulate(ladder.port(0), ladder.port(Ladder::CUTOFF), -500.0, 500.0).unwrap();
         sound = ladder.port(0);
     }
     patch.connect(sound, sum.port(SummedVoices::AUDIO)).unwrap();
@@ -199,14 +187,7 @@ fn modulation_tower() -> Document {
     for n in 0..32 {
         let modulator = lfo(&mut patch, 0.2 + n as f64 * 0.37, Shape::Sine);
         let made = patch.modulate(modulator.port(0), target, -reach, reach).unwrap();
-        patch
-            .modulate(
-                chaos.port(n % 3),
-                made.modulation.port(Modulation::MAXIMUM),
-                0.0,
-                reach,
-            )
-            .unwrap();
+        patch.modulate(chaos.port(n % 3), made.modulation.port(Modulation::MAXIMUM), 0.0, reach).unwrap();
         target = modulator.port(Oscillator::FREQUENCY);
         reach = 0.5;
     }
@@ -262,16 +243,9 @@ fn denormal_tail() -> Document {
     for n in 0..32 {
         let cutoff = 20.0 * 100f32.powf(n as f32 / 31.0);
         let filter = if n % 4 == 3 {
-            patch.add(Ladder {
-                q: 3.0,
-                ..Ladder::low_pass(cutoff)
-            })
+            patch.add(Ladder { q: 3.0, ..Ladder::low_pass(cutoff) })
         } else {
-            patch.add(Filter {
-                response: Response::BandPass,
-                q: 25.0,
-                ..Filter::low_pass(cutoff)
-            })
+            patch.add(Filter { response: Response::BandPass, q: 25.0, ..Filter::low_pass(cutoff) })
         };
         patch.connect(sum.port(0), filter.port(0)).unwrap();
         patch.connect(filter.port(0), mix.port(Gain::AUDIO)).unwrap();
@@ -286,9 +260,7 @@ fn denormal_tail() -> Document {
 fn extreme_values() -> Document {
     let mut patch = Document::new();
     let sum = voice(&mut patch, 64, 0.005, 0.3);
-    let driver = |patch: &mut Document, hertz: f64| {
-        patch.add(Oscillator::ratio(hertz / 440.0).shaped(Shape::Square))
-    };
+    let driver = |patch: &mut Document, hertz: f64| patch.add(Oscillator::ratio(hertz / 440.0).shaped(Shape::Square));
     let wild = |patch: &mut Document, target: calmsynth_engine::End, low: f32, high: f32, n: f64| {
         let source = driver(patch, 97.0 + 131.0 * n);
         patch.modulate(source.port(0), target, low, high).unwrap();
@@ -320,19 +292,13 @@ fn extreme_values() -> Document {
     wild(&mut patch, table.port(WavetableOscillator::DETUNE), -100.0, 100.0, 9.0);
     wild(&mut patch, table.port(WavetableOscillator::PITCH), -600.0, 600.0, 10.0);
 
-    let filter = patch.add(Filter {
-        response: Response::Peak,
-        ..Filter::low_pass(1000.0)
-    });
+    let filter = patch.add(Filter { response: Response::Peak, ..Filter::low_pass(1000.0) });
     patch.connect(va.port(0), filter.port(Filter::AUDIO)).unwrap();
     patch.connect(table.port(0), filter.port(Filter::AUDIO)).unwrap();
     wild(&mut patch, filter.port(Filter::CUTOFF), -1e6, 1e6, 11.0);
     wild(&mut patch, filter.port(Filter::Q), -100.0, 1000.0, 12.0);
 
-    let ladder = patch.add(Ladder {
-        response: LadderResponse::BandPass,
-        ..Ladder::low_pass(1000.0)
-    });
+    let ladder = patch.add(Ladder { response: LadderResponse::BandPass, ..Ladder::low_pass(1000.0) });
     patch.connect(filter.port(0), ladder.port(Ladder::AUDIO)).unwrap();
     wild(&mut patch, ladder.port(Ladder::CUTOFF), -1e6, 1e6, 13.0);
     wild(&mut patch, ladder.port(Ladder::Q), -100.0, 1000.0, 14.0);
@@ -341,9 +307,7 @@ fn extreme_values() -> Document {
     let chaos = patch.add(Lorenz { speed: 1.0 });
     patch.set_voicing(chaos, Voicing::PerVoice).unwrap();
     wild(&mut patch, chaos.port(Lorenz::SPEED), -1e6, 1e6, 16.0);
-    patch
-        .modulate(chaos.port(Lorenz::X), va.port(Oscillator::FREQUENCY), -1e6, 1e6)
-        .unwrap();
+    patch.modulate(chaos.port(Lorenz::X), va.port(Oscillator::FREQUENCY), -1e6, 1e6).unwrap();
 
     let hold = patch.add(SampleAndHold::hertz(1e6));
     patch.set_voicing(hold, Voicing::PerVoice).unwrap();
@@ -410,9 +374,7 @@ fn bloat() -> Document {
         });
         patch.connect(oscillator.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
         let sweep = lfo(&mut patch, 0.3 + n as f64 * 0.1, Shape::Triangle);
-        patch
-            .modulate(sweep.port(0), oscillator.port(WavetableOscillator::FRAME), 0.0, 1.0)
-            .unwrap();
+        patch.modulate(sweep.port(0), oscillator.port(WavetableOscillator::FRAME), 0.0, 1.0).unwrap();
     }
     patch
 }
@@ -432,17 +394,11 @@ fn share(time: Duration) -> f64 {
 }
 
 fn press(key: u8) -> Event {
-    Event {
-        at: 0,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at: 0, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn release(key: u8) -> Event {
-    Event {
-        at: 0,
-        played: Played::Released { key },
-    }
+    Event { at: 0, played: Played::Released { key } }
 }
 
 fn measure(patch: &Document, play: Play, flush: bool) -> Measured {
@@ -476,9 +432,7 @@ fn measure(patch: &Document, play: Play, flush: bool) -> Measured {
                 storm_key = (storm_key + 1) % 84;
             }
             Play::Blip { .. } if block == 0 => events.push(press(45)),
-            Play::Blip { .. } if block == (0.5 * RATE) as usize / BLOCK => {
-                events.push(release(45))
-            }
+            Play::Blip { .. } if block == (0.5 * RATE) as usize / BLOCK => events.push(release(45)),
             _ => {}
         }
         let start = Instant::now();
@@ -569,11 +523,7 @@ fn report(name: &str, patch: &Document, plays: &[(&str, Play, bool)], folder: &P
 }
 
 fn main() {
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("patches")
-        .join("stress");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("patches").join("stress");
     std::fs::create_dir_all(&folder).unwrap();
     println!(
         "Blocks of {BLOCK} samples at {RATE} Hz, one thread, shares of the block's real time. \

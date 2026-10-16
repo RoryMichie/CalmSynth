@@ -52,22 +52,66 @@ pub enum Step {
     Author(String),
     Remove(String),
     /// A module of a kind inserted free, under a name.
-    Insert { kind: String, name: String },
-    Voicing { module: String, per_voice: bool },
-    Set { module: String, input: String, value: f64 },
-    Setting { module: String, setting: String, value: String },
-    Connect { from: String, output: String, to: String, input: String },
+    Insert {
+        kind: String,
+        name: String,
+    },
+    Voicing {
+        module: String,
+        per_voice: bool,
+    },
+    Set {
+        module: String,
+        input: String,
+        value: f64,
+    },
+    Setting {
+        module: String,
+        setting: String,
+        value: String,
+    },
+    Connect {
+        from: String,
+        output: String,
+        to: String,
+        input: String,
+    },
     /// A connection through a new modulation of this name, its minimum and maximum.
-    Modulate { from: String, output: String, to: String, input: String, minimum: f64, maximum: f64, name: String },
+    Modulate {
+        from: String,
+        output: String,
+        to: String,
+        input: String,
+        minimum: f64,
+        maximum: f64,
+        name: String,
+    },
     /// How what comes through a modulation of this name combines at the input.
-    Combines { modulation: String, multiplies: bool },
+    Combines {
+        modulation: String,
+        multiplies: bool,
+    },
     /// The plain connection from one module straight to another, taken away.
-    Disconnect { from: String, to: String },
-    Wavetable { module: String, file: String },
+    Disconnect {
+        from: String,
+        to: String,
+    },
+    Wavetable {
+        module: String,
+        file: String,
+    },
     /// A table made of harmonics by a formula.
-    Harmonics { module: String, formula: String },
-    Sample { module: String, file: String },
-    Mono { glide: bool },
+    Harmonics {
+        module: String,
+        formula: String,
+    },
+    Sample {
+        module: String,
+        file: String,
+    },
+    Mono {
+        glide: bool,
+    },
     GlideTime(f64),
     /// The glide's halfway, how far the pitch has gone halfway through, 0 to 1.
     GlideHalfway(f64),
@@ -81,7 +125,9 @@ pub enum Step {
     Bypass(String),
     /// The flow a flow file holds, inserted free (docs/engine/flows.md, section 4): the DX7
     /// import's (docs/cli/import-dx7.md).
-    InsertFlow { file: String },
+    InsertFlow {
+        file: String,
+    },
 }
 
 impl Step {
@@ -97,10 +143,18 @@ impl Step {
             }
             Step::Set { module, input, value } => format!("set {} {} -- {}", q(module), q(input), n(*value)),
             Step::Setting { module, setting, value } => format!("setting {} {} -- {}", q(module), q(setting), q(value)),
-            Step::Connect { from, output, to, input } => format!("connect {} {} {} {}", q(from), q(output), q(to), q(input)),
+            Step::Connect { from, output, to, input } => {
+                format!("connect {} {} {} {}", q(from), q(output), q(to), q(input))
+            }
             Step::Modulate { from, output, to, input, minimum, maximum, name } => format!(
                 "modulate {} {} {} {} --name {} -- {} {}",
-                q(from), q(output), q(to), q(input), q(name), n(*minimum), n(*maximum)
+                q(from),
+                q(output),
+                q(to),
+                q(input),
+                q(name),
+                n(*minimum),
+                n(*maximum)
             ),
             Step::Combines { modulation, multiplies } => {
                 format!("combines {} {}", q(modulation), if *multiplies { "multiplies" } else { "adds" })
@@ -142,8 +196,12 @@ pub(super) fn kept_off(patch: &Patch, prefixes: &[&str]) -> bool {
             && !name.ends_with(" On")
             && !name.contains("curve")
     };
-    let changed = PARAMS.iter().zip(&patch.params).any(|(&(name, init), &value)| ours(name) && (value - init).abs() > 1e-4);
-    let moved = patch.mods.iter().any(|m| m.source != 0 && PARAMS.get(m.destination as usize).is_some_and(|&(name, _)| ours(name)));
+    let changed =
+        PARAMS.iter().zip(&patch.params).any(|(&(name, init), &value)| ours(name) && (value - init).abs() > 1e-4);
+    let moved = patch
+        .mods
+        .iter()
+        .any(|m| m.source != 0 && PARAMS.get(m.destination as usize).is_some_and(|&(name, _)| ours(name)));
     changed || moved
 }
 
@@ -246,15 +304,36 @@ enum Curve {
 /// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
 /// Freq 0.1 to 0.9 (reference/serum-delay.md, section 4).
 const DELAY_Q: &[(f64, f64)] = &[
-    (0.0, 0.080), (0.025, -0.174), (0.05, -0.371), (0.075, -0.553), (0.1, -0.734), (0.2, -1.291), (0.4, -2.241), (0.6, -3.137), (0.8, -4.046), (1.0, -4.95),
+    (0.0, 0.080),
+    (0.025, -0.174),
+    (0.05, -0.371),
+    (0.075, -0.553),
+    (0.1, -0.734),
+    (0.2, -1.291),
+    (0.4, -2.241),
+    (0.6, -3.137),
+    (0.8, -4.046),
+    (1.0, -4.95),
 ];
 
 impl Curve {
     fn at(self, k: f64) -> f64 {
         let k = k.clamp(0.0, 1.0);
         match self {
-            Curve::Volume => if k <= 1e-6 { -150.0 } else { 40.0 * k.log10() },
-            Curve::Master => if k <= 1e-6 { -150.0 } else { 60.0 * k.log10() },
+            Curve::Volume => {
+                if k <= 1e-6 {
+                    -150.0
+                } else {
+                    40.0 * k.log10()
+                }
+            }
+            Curve::Master => {
+                if k <= 1e-6 {
+                    -150.0
+                } else {
+                    60.0 * k.log10()
+                }
+            }
             Curve::EnvTime => 32.0 * k.powi(5),
             Curve::Cutoff => (8.1758 * 2f64.powf(11.4 * k)).min(22_050.0),
             Curve::FxCutoff => 8.1758 * 2f64.powf(10.666 * k),
@@ -288,10 +367,22 @@ impl Curve {
                 let (h, s) = (0.5 / q, (1.0 + 0.25 / (q * q)).sqrt());
                 scale * if upper { s + h } else { s - h }
             }
-            Curve::Power(a, b) => if a + b * k * k <= 1e-8 { -150.0 } else { 20.0 * (a + b * k * k).log10() },
+            Curve::Power(a, b) => {
+                if a + b * k * k <= 1e-8 {
+                    -150.0
+                } else {
+                    20.0 * (a + b * k * k).log10()
+                }
+            }
             Curve::Line(a, b) => a + (b - a) * k,
             Curve::Square => k * k,
-            Curve::SubLevel => if k <= 1e-6 { -150.0 } else { 20.0 * k.log10() - 3.64 },
+            Curve::SubLevel => {
+                if k <= 1e-6 {
+                    -150.0
+                } else {
+                    20.0 * k.log10() - 3.64
+                }
+            }
             Curve::Steps(from, step, count) => from + step * (k * count).round(),
             // The outermost copy, measured from a sine's copies apart in its spectrum: 200 k^2.5
             // cents at the default range of 1/24, at every key.
@@ -299,14 +390,20 @@ impl Curve {
             Curve::Shown(i, scale) => shown(i, k) * scale,
             Curve::Fm(scale) => scale * k.powi(4) / std::f64::consts::TAU,
             Curve::Resonance => -20.0 * (1.0 + k).log10(),
-            Curve::FilterStereo(right) => 2f64.powf(if right { 1.0 } else { -1.0 } * 11.4 * 0.235 * (2.0 * k - 1.0).powi(3)),
+            Curve::FilterStereo(right) => {
+                2f64.powf(if right { 1.0 } else { -1.0 } * 11.4 * 0.235 * (2.0 * k - 1.0).powi(3))
+            }
             Curve::Reject(high) => 2f64.powf(if high { 1.0 } else { -1.0 } * 5.3333 * (0.01 + 0.99 * k)),
             Curve::Stair(pts) => pts.iter().rev().find(|pt| k >= pt.0 - 1e-6).map_or(pts[0].1, |pt| pt.1),
             Curve::Points(pts) => {
                 let i = pts.iter().position(|pt| pt.0 >= k).unwrap_or(pts.len() - 1);
-                if i == 0 { return pts[0].1; }
+                if i == 0 {
+                    return pts[0].1;
+                }
                 let (a, b) = (pts[i - 1], pts[i]);
-                if b.0 <= k { return b.1; }
+                if b.0 <= k {
+                    return b.1;
+                }
                 a.1 + (b.1 - a.1) * (k - a.0) / (b.0 - a.0)
             }
         }
@@ -353,7 +450,9 @@ fn shown(i: usize, k: f64) -> f64 {
     let t = x - a as f64;
     let (va, vb) = (v[a], v[b]);
     let finite = |y: f64| if y.is_finite() { y } else { -150.0 };
-    if va.is_nan() || vb.is_nan() { return 0.0; }
+    if va.is_nan() || vb.is_nan() {
+        return 0.0;
+    }
     finite(va) + (finite(vb) - finite(va)) * t
 }
 
@@ -389,11 +488,22 @@ fn put(targets: &mut Targets, i: usize, t: Target) {
 }
 
 pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
-    let mut b = Builder { outs: BTreeMap::new(), fm: Vec::new(), am: Vec::new(), steps: Vec::new(), report: Vec::new(), rests: BTreeMap::new(), smoothed: BTreeMap::new(), names: ["note", "voice sum", "master"].map(String::from).to_vec(), macros: BTreeMap::new(), rack: BTreeSet::new(), curved: BTreeMap::new() };
+    let mut b = Builder {
+        outs: BTreeMap::new(),
+        fm: Vec::new(),
+        am: Vec::new(),
+        steps: Vec::new(),
+        report: Vec::new(),
+        rests: BTreeMap::new(),
+        smoothed: BTreeMap::new(),
+        names: ["note", "voice sum", "master"].map(String::from).to_vec(),
+        macros: BTreeMap::new(),
+        rack: BTreeSet::new(),
+        curved: BTreeMap::new(),
+    };
     b.build(patch, embedded, places);
-    let macros: Vec<(usize, f32, String)> = (0..4)
-        .map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m)))
-        .collect();
+    let macros: Vec<(usize, f32, String)> =
+        (0..4).map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m))).collect();
     let batch = b.steps.iter().map(Step::line).collect();
     Import { batch, steps: b.steps, report: b.report, macros }
 }
@@ -412,10 +522,18 @@ fn stepped(file: &std::path::Path) -> Option<usize> {
             b"clm " => {
                 let mut words = body.split(|&c| c == b' ');
                 let first = words.next().unwrap_or(&[]);
-                length = std::str::from_utf8(first.get(3..).unwrap_or(&[])).ok().and_then(|t| t.parse().ok()).unwrap_or(2048);
+                length = std::str::from_utf8(first.get(3..).unwrap_or(&[]))
+                    .ok()
+                    .and_then(|t| t.parse().ok())
+                    .unwrap_or(2048);
                 zero = words.next().and_then(|flags| flags.first()) == Some(&b'0');
             }
-            b"fmt " if body.len() >= 16 => format = Some((u16::from_le_bytes([body[2], body[3]]) as usize, u16::from_le_bytes([body[14], body[15]]) as usize)),
+            b"fmt " if body.len() >= 16 => {
+                format = Some((
+                    u16::from_le_bytes([body[2], body[3]]) as usize,
+                    u16::from_le_bytes([body[14], body[15]]) as usize,
+                ))
+            }
             b"data" => samples = Some(size),
             _ => {}
         }
@@ -468,10 +586,20 @@ impl Builder {
             Step::Insert { kind, name } => Step::Insert { kind: plain(&kind), name: plain(&name) },
             Step::Voicing { module, per_voice } => Step::Voicing { module: plain(&module), per_voice },
             Step::Set { module, input, value } => Step::Set { module: plain(&module), input: plain(&input), value },
-            Step::Setting { module, setting, value } => Step::Setting { module: plain(&module), setting: plain(&setting), value: plain(&value) },
-            Step::Connect { from, output, to, input } => Step::Connect { from: plain(&from), output: plain(&output), to: plain(&to), input: plain(&input) },
+            Step::Setting { module, setting, value } => {
+                Step::Setting { module: plain(&module), setting: plain(&setting), value: plain(&value) }
+            }
+            Step::Connect { from, output, to, input } => {
+                Step::Connect { from: plain(&from), output: plain(&output), to: plain(&to), input: plain(&input) }
+            }
             Step::Modulate { from, output, to, input, minimum, maximum, name } => Step::Modulate {
-                from: plain(&from), output: plain(&output), to: plain(&to), input: plain(&input), minimum, maximum, name: plain(&name),
+                from: plain(&from),
+                output: plain(&output),
+                to: plain(&to),
+                input: plain(&input),
+                minimum,
+                maximum,
+                name: plain(&name),
             },
             Step::Combines { modulation, multiplies } => Step::Combines { modulation: plain(&modulation), multiplies },
             Step::Disconnect { from, to } => Step::Disconnect { from: plain(&from), to: plain(&to) },
@@ -520,7 +648,15 @@ impl Builder {
     }
 
     fn modulate(&mut self, from: &str, out: &str, to: &str, input: &str, lo: f64, hi: f64, name: &str) {
-        self.step(Step::Modulate { from: from.into(), output: out.into(), to: to.into(), input: input.into(), minimum: lo, maximum: hi, name: name.into() });
+        self.step(Step::Modulate {
+            from: from.into(),
+            output: out.into(),
+            to: to.into(),
+            input: input.into(),
+            minimum: lo,
+            maximum: hi,
+            name: name.into(),
+        });
     }
 
     /// Adds a parameter's part to an input's rest.
@@ -560,10 +696,15 @@ impl Builder {
                 // Serum keeps the table it had, which loaded over its init patch is the init's
                 // saw: a ramp rising from 0, i / 1024 and then (i - 2047) / 1024, its level
                 // that of Serum's (measured: the 1 / h saw, normalised, was 3.9 dB louder heard).
-                let ramp: Vec<f32> = (0..2048).map(|i| if i < 1024 { i as f32 / 1024.0 } else { (i as f32 - 2047.0) / 1024.0 }).collect();
+                let ramp: Vec<f32> = (0..2048)
+                    .map(|i| if i < 1024 { i as f32 / 1024.0 } else { (i as f32 - 2047.0) / 1024.0 })
+                    .collect();
                 let file = places.scratch.join(format!("osc {} saw.wav", ["A", "B"][osc]));
                 if std::fs::write(&file, wav(&[ramp], true, 44_100)).is_ok() {
-                    self.step(Step::Wavetable { module: (name).to_string(), file: file.to_string_lossy().into_owned() });
+                    self.step(Step::Wavetable {
+                        module: (name).to_string(),
+                        file: file.to_string_lossy().into_owned(),
+                    });
                 } else {
                     self.step(Step::Harmonics { module: name.into(), formula: "1 / h".into() });
                 }
@@ -609,9 +750,38 @@ impl Builder {
     fn warp(&mut self, name: &str, letter: &str, patch: &Patch, targets: &mut Targets) {
         // Over 23: Serum's list has a 24th, empty entry (the host's display, at steps of 0.001).
         let mode = (p(patch, &format!("WarpOsc{letter}")) * 23.0).round() as usize;
-        let serum = ["off", "Sync", "Sync 1/2 Win.", "Sync Window", "Bend +", "Bend -", "Bend +/-", "PWM", "Asym +", "Asym -", "Asym +/-", "Flip", "Mirror", "Remap 1", "Remap 2", "Remap 3", "Remap 4", "Quantize", "FM", "AM", "RM", "FM (Noise)", "FM (Sub)"];
+        let serum = [
+            "off",
+            "Sync",
+            "Sync 1/2 Win.",
+            "Sync Window",
+            "Bend +",
+            "Bend -",
+            "Bend +/-",
+            "PWM",
+            "Asym +",
+            "Asym -",
+            "Asym +/-",
+            "Flip",
+            "Mirror",
+            "Remap 1",
+            "Remap 2",
+            "Remap 3",
+            "Remap 4",
+            "Quantize",
+            "FM",
+            "AM",
+            "RM",
+            "FM (Noise)",
+            "FM (Sub)",
+        ];
         let other = if letter == "A" { "Osc B" } else { "Osc A" };
-        let fm_from = match mode { 18 => Some(other), 21 => Some("Noise"), 22 => Some("Sub"), _ => None };
+        let fm_from = match mode {
+            18 => Some(other),
+            21 => Some("Noise"),
+            22 => Some("Sub"),
+            _ => None,
+        };
         if let Some(from) = fm_from {
             self.fm.push((name.into(), from.into(), index(&format!("{letter} Warp"))));
             return;
@@ -641,15 +811,30 @@ impl Builder {
                     self.set(name, &format!("remap point {} halfway", k + 1), lfo::halfway(pt.curve));
                 }
             }
-            put(targets, index(&format!("{letter} Warp")), Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+            put(
+                targets,
+                index(&format!("{letter} Warp")),
+                Target { module: name.into(), input: "warp".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 },
+            );
             return;
         }
         // Bend, Asym, PWM, Mirror, and Quantize are Serum's own warps, their amounts as its
         // code gives them from the knob (reference/serum-warps.md); the steps' amount is
         // 1 - (1 - k)^5, Serum's 1022 (1 - k)^5 + 2 steps.
         const STEPS: &[(f64, f64)] = &[
-            (0.0, 0.0), (0.05, 0.2262), (0.1, 0.4095), (0.15, 0.5563), (0.2, 0.6723), (0.25, 0.7627), (0.3, 0.8319),
-            (0.4, 0.9222), (0.5, 0.9688), (0.6, 0.9898), (0.7, 0.9976), (0.8, 0.9997), (1.0, 1.0),
+            (0.0, 0.0),
+            (0.05, 0.2262),
+            (0.1, 0.4095),
+            (0.15, 0.5563),
+            (0.2, 0.6723),
+            (0.25, 0.7627),
+            (0.3, 0.8319),
+            (0.4, 0.9222),
+            (0.5, 0.9688),
+            (0.6, 0.9898),
+            (0.7, 0.9976),
+            (0.8, 0.9997),
+            (1.0, 1.0),
         ];
         let made: Option<(&str, Curve, bool)> = match mode {
             0 => None,
@@ -680,11 +865,23 @@ impl Builder {
             let k = p(patch, &format!("{letter} Warp"));
             let (below, above) = ((k - 0.25).max(0.0), (k + 0.25).min(1.0));
             let slope = (curve.at(above) - curve.at(below)) / (above - below);
-            put(targets, index(&format!("{letter} Uni Warp")), Target { module: name.into(), input: "warp spread".into(), curve: Curve::Line(-slope, slope), offset: 0.0 });
+            put(
+                targets,
+                index(&format!("{letter} Uni Warp")),
+                Target {
+                    module: name.into(),
+                    input: "warp spread".into(),
+                    curve: Curve::Line(-slope, slope),
+                    offset: 0.0,
+                },
+            );
             self.setting(name, "warp mode", ours);
             put(targets, amount, Target { module: name.into(), input: "warp".into(), curve, offset: 0.0 });
             if !measured {
-                self.say(format!("{name}: Serum's {} warp is played as CalmSynth's {ours}, not measured against it.", serum[mode]));
+                self.say(format!(
+                    "{name}: Serum's {} warp is played as CalmSynth's {ours}, not measured against it.",
+                    serum[mode]
+                ));
             }
         } else if mode != 0 {
             self.say(format!("{name}: Serum's {} warp is not made yet; the oscillator plays unwarped.", serum[mode]));
@@ -706,7 +903,12 @@ impl Builder {
             self.setting("note", "bend range", &n(range));
         }
         if (up.round() - down.round()).abs() > 0.5 {
-            self.say(format!("The pitch wheel bends {} up and {} down in Serum; here {} both ways.", n(up.round()), n(down.round()), n(range)));
+            self.say(format!(
+                "The pitch wheel bends {} up and {} down in Serum; here {} both ways.",
+                n(up.round()),
+                n(down.round()),
+                n(range)
+            ));
         }
         // Serum's portamento: mono, legato; poly, each note from the last struck, which is smart
         // glide from the last note (docs/engine/voices.md, section 7.2).
@@ -757,7 +959,8 @@ impl Builder {
             self.setting(&name, "detune curve", "0");
             self.setting(&name, "blend law", "rising");
             // The wavetable oscillator's detune laws, in Serum's order of its modes.
-            let law = ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"][patch.unison_mode[osc].min(4)];
+            let law = ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"]
+                [patch.unison_mode[osc].min(4)];
             self.setting(&name, "detune law", law);
             self.setting(&name, "interpolation", "crossfade");
             let stepped = self.table(&name, osc, patch, embedded, places);
@@ -773,11 +976,16 @@ impl Builder {
             if position_spread {
                 // The audio-rate step plays a stepped table's nearest frame as the instant step
                 // does, and lets each copy play its own.
-                self.setting(&name, "interpolation", if stepped.is_some() { "audio-rate step" } else { "audio-rate crossfade" });
+                self.setting(
+                    &name,
+                    "interpolation",
+                    if stepped.is_some() { "audio-rate step" } else { "audio-rate crossfade" },
+                );
             }
             self.setting(&name, "random phase", &n(p(patch, &format!("{letter} RandPhase"))));
             let range = f64::from(range_word(patch, osc));
-            let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
+            let t =
+                |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
             put(&mut targets, index(&format!("{letter} Octave")), t("pitch", Curve::Steps(-48.0, 12.0, 8.0)));
             put(&mut targets, index(&format!("{letter} Semi")), t("pitch", Curve::Steps(-12.0, 1.0, 24.0)));
             put(&mut targets, index(&format!("{letter} Fine")), t("pitch", Curve::Line(-1.0, 1.0)));
@@ -807,12 +1015,24 @@ impl Builder {
             let volume = format!("{name} volume");
             self.add("gain", &volume, None);
             self.connect(&name, "audio", &volume, "audio");
-            put(&mut targets, index(&format!("{letter} Vol")), Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: -VOICE });
+            put(
+                &mut targets,
+                index(&format!("{letter} Vol")),
+                Target { module: volume.clone(), input: "dB".into(), curve: Curve::Volume, offset: -VOICE },
+            );
             let pan = format!("{name} pan");
             self.add("pan", &pan, None);
             self.connect(&volume, "audio", &pan, "audio");
-            put(&mut targets, index(&format!("{letter} Pan")), Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
-            if on(&format!("Osc{letter}>Fil")) { routed.push(pan) } else { direct.push(pan) }
+            put(
+                &mut targets,
+                index(&format!("{letter} Pan")),
+                Target { module: pan.clone(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 },
+            );
+            if on(&format!("Osc{letter}>Fil")) {
+                routed.push(pan)
+            } else {
+                direct.push(pan)
+            }
             if off {
                 self.step(Step::Mute(name.clone()));
                 self.say(format!("{name}: off in Serum, made muted."));
@@ -827,18 +1047,43 @@ impl Builder {
             self.add("gain", "Noise volume", None);
             self.connect("Noise", "audio", "Noise volume", "audio");
             // 0.85 dB louder than its curve says, measured at two levels against Serum.
-            put(&mut targets, index("Noise Level"), Target { module: "Noise volume".into(), input: "dB".into(), curve: Curve::Volume, offset: 0.85 - VOICE });
+            put(
+                &mut targets,
+                index("Noise Level"),
+                Target {
+                    module: "Noise volume".into(),
+                    input: "dB".into(),
+                    curve: Curve::Volume,
+                    offset: 0.85 - VOICE,
+                },
+            );
             // The pitch knob, the noise not following the key, as Serum's is unless its key tracking
             // is on: 96 semitones over the knob's upper half and 384 over its lower, measured.
             // Tracked, C5 at the knob's middle plays the sample as recorded and the knob is 128
             // semitones; not, 96 semitones over its upper half and 384 over its lower
             // (reference/serum-preset.md, section 2.11). The sample's root is C4.
-            let pitch = if patch.noise_keytrack { Curve::Line(-76.0, 52.0) } else { Curve::Points(&[(0.0, -192.0), (0.5, 0.0), (1.0, 48.0)]) };
-            put(&mut targets, index("Noise Pitch"), Target { module: "Noise".into(), input: "pitch".into(), curve: pitch, offset: 0.0 });
+            let pitch = if patch.noise_keytrack {
+                Curve::Line(-76.0, 52.0)
+            } else {
+                Curve::Points(&[(0.0, -192.0), (0.5, 0.0), (1.0, 48.0)])
+            };
+            put(
+                &mut targets,
+                index("Noise Pitch"),
+                Target { module: "Noise".into(), input: "pitch".into(), curve: pitch, offset: 0.0 },
+            );
             self.add("pan", "Noise pan", None);
             self.connect("Noise volume", "audio", "Noise pan", "audio");
-            put(&mut targets, index("Noise Pan"), Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
-            if on("OscN>Fil") { routed.push("Noise pan".into()) } else { direct.push("Noise pan".into()) }
+            put(
+                &mut targets,
+                index("Noise Pan"),
+                Target { module: "Noise pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 },
+            );
+            if on("OscN>Fil") {
+                routed.push("Noise pan".into())
+            } else {
+                direct.push("Noise pan".into())
+            }
             if noise_off {
                 self.step(Step::Mute("Noise".into()));
                 self.say("Noise: off in Serum, made muted.");
@@ -889,13 +1134,30 @@ impl Builder {
             if shape != 3 {
                 self.set("Sub", "phase", 0.5);
             }
-            put(&mut targets, index("SubOscOctave"), Target { module: "Sub".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
+            put(
+                &mut targets,
+                index("SubOscOctave"),
+                Target {
+                    module: "Sub".into(),
+                    input: "pitch".into(),
+                    curve: Curve::Steps(-48.0, 12.0, 8.0),
+                    offset: 0.0,
+                },
+            );
             self.add("gain", "Sub volume", None);
             self.connect("Sub", "audio", "Sub volume", "audio");
-            put(&mut targets, index("Sub Osc Level"), Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::SubLevel, offset: -VOICE });
+            put(
+                &mut targets,
+                index("Sub Osc Level"),
+                Target { module: "Sub volume".into(), input: "dB".into(), curve: Curve::SubLevel, offset: -VOICE },
+            );
             self.add("pan", "Sub pan", None);
             self.connect("Sub volume", "audio", "Sub pan", "audio");
-            put(&mut targets, index("Sub Osc Pan"), Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 });
+            put(
+                &mut targets,
+                index("Sub Osc Pan"),
+                Target { module: "Sub pan".into(), input: "pan".into(), curve: Curve::Line(-1.0, 1.0), offset: 0.0 },
+            );
             if patch.sub_direct {
                 // Its Direct Out: to the master volume past the filter and the rack, wired below.
             } else if on("OscS>Fil") {
@@ -916,13 +1178,25 @@ impl Builder {
         let detuned = match tuning {
             Some(cents) => cents / 100.0,
             None => {
-                self.say("The preset's tuning is not equal temperament, which is not made; it plays in equal temperament.".to_string());
+                self.say(
+                    "The preset's tuning is not equal temperament, which is not made; it plays in equal temperament."
+                        .to_string(),
+                );
                 0.0
             }
         };
         for osc in ["Osc A", "Osc B", "Sub"] {
             if self.taken(osc) {
-                put(&mut targets, index("Mast.Tun"), Target { module: osc.into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: detuned });
+                put(
+                    &mut targets,
+                    index("Mast.Tun"),
+                    Target {
+                        module: osc.into(),
+                        input: "pitch".into(),
+                        curve: Curve::Line(-64.0, 64.0),
+                        offset: detuned,
+                    },
+                );
             }
         }
 
@@ -941,7 +1215,9 @@ impl Builder {
             // on PP 12 with its resonance high: 128 Hz at C1 and 1024 at C4 where untracked it
             // stays at 203). PP 12's second peak, set by Var, stays where it is.
             if patch.filter_keytrack && made.is_some() {
-                let tracked: Vec<(String, String)> = targets.get(&index("Fil Cutoff")).map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
+                let tracked: Vec<(String, String)> = targets
+                    .get(&index("Fil Cutoff"))
+                    .map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
                 if !tracked.is_empty() {
                     // The note's key, -69 to 58, as 0 to 1 into the function: the MIDI key is 127 x.
                     self.add("function", "Filter key", Some(true));
@@ -960,13 +1236,33 @@ impl Builder {
             // 0 to 1: each side within the 0.005 of the grid it was matched on); made as a
             // multiplier from a constant giving -1 on the left and 1 on the right, on each stereo
             // cutoff the knob reaches.
-            if made.is_some() && ((p(patch, "Fil Stereo") - 0.5).abs() > 1e-4 || modulated.contains(&index("Fil Stereo"))) {
-                let kinds: Vec<(String, String)> = self.steps.iter().filter_map(|s| match s {
-                    Step::Insert { kind, name } => Some((name.clone(), kind.clone())),
-                    _ => None,
-                }).collect();
-                let stereo = |module: &str| kinds.iter().any(|(n, k)| n == module && ["chamberlin", "digital ladder", "saturating ladder", "looped low pass", "ring modulator"].contains(&k.as_str()));
-                let cut: Vec<(String, String)> = targets.get(&index("Fil Cutoff")).map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
+            if made.is_some()
+                && ((p(patch, "Fil Stereo") - 0.5).abs() > 1e-4 || modulated.contains(&index("Fil Stereo")))
+            {
+                let kinds: Vec<(String, String)> = self
+                    .steps
+                    .iter()
+                    .filter_map(|s| match s {
+                        Step::Insert { kind, name } => Some((name.clone(), kind.clone())),
+                        _ => None,
+                    })
+                    .collect();
+                let stereo = |module: &str| {
+                    kinds.iter().any(|(n, k)| {
+                        n == module
+                            && [
+                                "chamberlin",
+                                "digital ladder",
+                                "saturating ladder",
+                                "looped low pass",
+                                "ring modulator",
+                            ]
+                            .contains(&k.as_str())
+                    })
+                };
+                let cut: Vec<(String, String)> = targets
+                    .get(&index("Fil Cutoff"))
+                    .map_or(Vec::new(), |ts| ts.iter().map(|t| (t.module.clone(), t.input.clone())).collect());
                 let (spread, single): (Vec<_>, Vec<_>) = cut.into_iter().partition(|(module, _)| stereo(module));
                 if !spread.is_empty() {
                     self.add("constant", "Filter stereo", None);
@@ -976,12 +1272,33 @@ impl Builder {
                         let name = format!("Filter stereo {}", i + 1);
                         self.modulate("Filter stereo", "out", module, input, 1.0, 1.0, &name);
                         self.step(Step::Combines { modulation: name.clone(), multiplies: true });
-                        put(&mut targets, index("Fil Stereo"), Target { module: name.clone(), input: "minimum".into(), curve: Curve::FilterStereo(false), offset: 0.0 });
-                        put(&mut targets, index("Fil Stereo"), Target { module: name, input: "maximum".into(), curve: Curve::FilterStereo(true), offset: 0.0 });
+                        put(
+                            &mut targets,
+                            index("Fil Stereo"),
+                            Target {
+                                module: name.clone(),
+                                input: "minimum".into(),
+                                curve: Curve::FilterStereo(false),
+                                offset: 0.0,
+                            },
+                        );
+                        put(
+                            &mut targets,
+                            index("Fil Stereo"),
+                            Target {
+                                module: name,
+                                input: "maximum".into(),
+                                curve: Curve::FilterStereo(true),
+                                offset: 0.0,
+                            },
+                        );
                     }
                 }
                 if !single.is_empty() {
-                    self.say("The filter's Stereo is not made for this filter type, whose cutoff is the same on both sides.".to_string());
+                    self.say(
+                        "The filter's Stereo is not made for this filter type, whose cutoff is the same on both sides."
+                            .to_string(),
+                    );
                 }
             }
             if let Some((input, out)) = made {
@@ -1015,7 +1332,16 @@ impl Builder {
                     } else {
                         self.add("gain", "Filter dry drive", None);
                         self.connect("Filter input", "audio", "Filter dry drive", "audio");
-                        put(&mut targets, index("Fil Driv"), Target { module: "Filter dry drive".into(), input: "dB".into(), curve: Curve::Points(filter::CHAMBERLIN_DRIVE), offset: -20.0 * 1.5f64.log10() });
+                        put(
+                            &mut targets,
+                            index("Fil Driv"),
+                            Target {
+                                module: "Filter dry drive".into(),
+                                input: "dB".into(),
+                                curve: Curve::Points(filter::CHAMBERLIN_DRIVE),
+                                offset: -20.0 * 1.5f64.log10(),
+                            },
+                        );
                         self.add("function", "Filter dry", None);
                         self.setting("Filter dry", "range", "-1 to 1");
                         self.setting("Filter dry", "formula", "1.5 * x - 0.5 * x ^ 3");
@@ -1023,7 +1349,16 @@ impl Builder {
                         if (39..=70).contains(&kind) {
                             self.add("gain", "Filter dry level", None);
                             self.connect("Filter dry", "out", "Filter dry level", "audio");
-                            put(&mut targets, index("Fil Reso"), Target { module: "Filter dry level".into(), input: "dB".into(), curve: Curve::Resonance, offset: 0.0 });
+                            put(
+                                &mut targets,
+                                index("Fil Reso"),
+                                Target {
+                                    module: "Filter dry level".into(),
+                                    input: "dB".into(),
+                                    curve: Curve::Resonance,
+                                    offset: 0.0,
+                                },
+                            );
                             "Filter dry level"
                         } else {
                             "Filter dry"
@@ -1035,7 +1370,16 @@ impl Builder {
                         self.connect(dry, out_of, "Filter mix", "a");
                     }
                     self.connect(&out, "audio", "Filter mix", "b");
-                    put(&mut targets, index("Fil Mix"), Target { module: "Filter mix".into(), input: "mix".into(), curve: Curve::Line(0.0, 1.0), offset: 0.0 });
+                    put(
+                        &mut targets,
+                        index("Fil Mix"),
+                        Target {
+                            module: "Filter mix".into(),
+                            input: "mix".into(),
+                            curve: Curve::Line(0.0, 1.0),
+                            offset: 0.0,
+                        },
+                    );
                     direct.push("Filter mix".into());
                 } else {
                     direct.push(out);
@@ -1085,7 +1429,8 @@ impl Builder {
             let depth = if from == "Sub" {
                 let letter = if osc == "Osc A" { "A" } else { "B" };
                 let steps = |name: &str, n: f64, from: f64| (p(patch, name) * n).round() + from;
-                let carrier = 12.0 * steps(&format!("{letter} Octave"), 8.0, -4.0) + steps(&format!("{letter} Semi"), 24.0, -12.0)
+                let carrier = 12.0 * steps(&format!("{letter} Octave"), 8.0, -4.0)
+                    + steps(&format!("{letter} Semi"), 24.0, -12.0)
                     + 128.0 * (p(patch, &format!("{letter} CoarsePit")) - 0.5);
                 let sub = 12.0 * steps("SubOscOctave", 8.0, -4.0);
                 let ratio = 2f64.powf((carrier - sub) / 12.0);
@@ -1103,8 +1448,26 @@ impl Builder {
                     if ours == "sine" {
                         self.set("Sub FM", "phase", 0.75);
                     }
-                    put(&mut targets, index("SubOscOctave"), Target { module: "Sub FM".into(), input: "pitch".into(), curve: Curve::Steps(-48.0, 12.0, 8.0), offset: 0.0 });
-                    put(&mut targets, index("Mast.Tun"), Target { module: "Sub FM".into(), input: "pitch".into(), curve: Curve::Line(-64.0, 64.0), offset: 0.0 });
+                    put(
+                        &mut targets,
+                        index("SubOscOctave"),
+                        Target {
+                            module: "Sub FM".into(),
+                            input: "pitch".into(),
+                            curve: Curve::Steps(-48.0, 12.0, 8.0),
+                            offset: 0.0,
+                        },
+                    );
+                    put(
+                        &mut targets,
+                        index("Mast.Tun"),
+                        Target {
+                            module: "Sub FM".into(),
+                            input: "pitch".into(),
+                            curve: Curve::Line(-64.0, 64.0),
+                            offset: 0.0,
+                        },
+                    );
                 }
                 self.modulate("Sub FM", "audio", &osc, "phase", 0.0, 0.0, &fm);
                 129.0 * ratio * share
@@ -1115,11 +1478,28 @@ impl Builder {
                 // The other oscillator's copies, each moving this one's copy of the same place
                 // (measured: Serum pairs them so), at unit level, its depth in cycles.
                 self.connect(&from, "copies", &osc, "copy FM");
-                put(&mut targets, knob, Target { module: osc.clone(), input: "copy FM depth".into(), curve: Curve::Fm(16.0 * std::f64::consts::PI), offset: 0.0 });
+                put(
+                    &mut targets,
+                    knob,
+                    Target {
+                        module: osc.clone(),
+                        input: "copy FM depth".into(),
+                        curve: Curve::Fm(16.0 * std::f64::consts::PI),
+                        offset: 0.0,
+                    },
+                );
                 continue;
             };
-            put(&mut targets, knob, Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 });
-            put(&mut targets, knob, Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 });
+            put(
+                &mut targets,
+                knob,
+                Target { module: fm.clone(), input: "maximum".into(), curve: Curve::Fm(depth), offset: 0.0 },
+            );
+            put(
+                &mut targets,
+                knob,
+                Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 },
+            );
         }
         // AM and RM, read from Serum's code (reference/serum-warps.md): the oscillator times
         // 1 + 2 a o for AM and (1 - a) + 2 a o for RM, o the other oscillator's sample and a the
@@ -1127,17 +1507,32 @@ impl Builder {
         // the other added from -2 a to 2 a.
         for (osc, from, knob, ring) in std::mem::take(&mut self.am) {
             if !self.names.contains(&from) {
-                self.say(format!("{osc}: its {} from {from} does nothing, as {from} is off.", if ring { "RM" } else { "AM" }));
+                self.say(format!(
+                    "{osc}: its {} from {from} does nothing, as {from} is off.",
+                    if ring { "RM" } else { "AM" }
+                ));
                 continue;
             }
             let volume = format!("{osc} volume");
             let am = format!("{osc} {}", if ring { "RM" } else { "AM" });
             self.modulate(&from, "audio", &volume, "amplitude", 0.0, 0.0, &am);
             self.step(Step::Combines { modulation: am.clone(), multiplies: false });
-            put(&mut targets, knob, Target { module: am.clone(), input: "maximum".into(), curve: Curve::Line(0.0, 2.0), offset: 0.0 });
-            put(&mut targets, knob, Target { module: am, input: "minimum".into(), curve: Curve::Line(0.0, -2.0), offset: 0.0 });
+            put(
+                &mut targets,
+                knob,
+                Target { module: am.clone(), input: "maximum".into(), curve: Curve::Line(0.0, 2.0), offset: 0.0 },
+            );
+            put(
+                &mut targets,
+                knob,
+                Target { module: am, input: "minimum".into(), curve: Curve::Line(0.0, -2.0), offset: 0.0 },
+            );
             if ring {
-                put(&mut targets, knob, Target { module: volume, input: "amplitude".into(), curve: Curve::Line(1.0, 0.0), offset: 0.0 });
+                put(
+                    &mut targets,
+                    knob,
+                    Target { module: volume, input: "amplitude".into(), curve: Curve::Line(1.0, 0.0), offset: 0.0 },
+                );
             }
         }
 
@@ -1154,13 +1549,18 @@ impl Builder {
                 2 => ("Env2 Atk", "Env2 Hld", "Env2 Dec", "Env2 Sus", "Env2 Rel"),
                 _ => ("Env3 Atk", "Env3 Hld", "Env3 Dec", "Env3 Sus", "Env3 Rel"),
             };
-            let t = |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
+            let t =
+                |input: &str, curve: Curve| Target { module: name.clone(), input: input.into(), curve, offset: 0.0 };
             put(&mut targets, index(atk), t("attack", Curve::EnvTime));
             put(&mut targets, index(dec), t("decay", Curve::EnvTime));
             put(&mut targets, index(rel), t("release", Curve::EnvTime));
             put(&mut targets, index(sus), t("sustain", Curve::Square));
             put(&mut targets, index(hold), t("hold", Curve::EnvTime));
-            for (stage, curve, input) in [("A", "attack", "attack halfway"), ("D", "decay", "decay halfway"), ("R", "release", "release halfway")] {
+            for (stage, curve, input) in [
+                ("A", "attack", "attack halfway"),
+                ("D", "decay", "decay halfway"),
+                ("R", "release", "release halfway"),
+            ] {
                 let c = p(patch, &format!("{stage} curve{e}"));
                 let _ = curve;
                 self.set(&name, input, envelope_halfway(stage, c));
@@ -1171,7 +1571,11 @@ impl Builder {
         // moves each voice. 20 log10(2 k) is the sub's curve raised by 6.02 + 3.64 dB.
         self.modulate("Env 1", "level", "voice sum", "amplitude", 0.0, 1.0, "Env 1 to amplitude");
         self.set("voice sum", "amplitude", 1.0);
-        put(&mut targets, index("Amp."), Target { module: "voice sum".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
+        put(
+            &mut targets,
+            index("Amp."),
+            Target { module: "voice sum".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 },
+        );
         // A sub sent out directly is a voice of its own past the rack, with the voice sum's
         // envelope and Amp. on it, summed into the master volume.
         let sub_direct = patch.sub_direct && self.taken("Sub pan");
@@ -1180,7 +1584,11 @@ impl Builder {
             self.connect("Sub pan", "audio", "Sub direct", "audio");
             self.modulate("Env 1", "level", "Sub direct", "amplitude", 0.0, 1.0, "Env 1 to sub direct");
             self.set("Sub direct", "amplitude", 1.0);
-            put(&mut targets, index("Amp."), Target { module: "Sub direct".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 });
+            put(
+                &mut targets,
+                index("Amp."),
+                Target { module: "Sub direct".into(), input: "dB".into(), curve: Curve::SubLevel, offset: 6.02 + 3.64 },
+            );
         }
 
         effects::chain(self, patch, &mut targets);
@@ -1203,11 +1611,23 @@ impl Builder {
         for m in &patch.mods {
             let d = m.destination as usize;
             let Some(all) = targets.get(&d).cloned() else {
-                self.say(format!("Slot {}: {} to {} is left out: {} is not made.", m.slot + 1, source_name(m.source), PARAMS[d].0, PARAMS[d].0));
+                self.say(format!(
+                    "Slot {}: {} to {} is left out: {} is not made.",
+                    m.slot + 1,
+                    source_name(m.source),
+                    PARAMS[d].0,
+                    PARAMS[d].0
+                ));
                 continue;
             };
             let Some((from, out)) = sources.get(&m.source).cloned() else {
-                self.say(format!("Slot {}: {} to {} is left out: {} is not made.", m.slot + 1, source_name(m.source), PARAMS[d].0, source_name(m.source)));
+                self.say(format!(
+                    "Slot {}: {} to {} is left out: {} is not made.",
+                    m.slot + 1,
+                    source_name(m.source),
+                    PARAMS[d].0,
+                    source_name(m.source)
+                ));
                 continue;
             };
             if m.aux_mode == AuxMode::Bypass {
@@ -1249,7 +1669,11 @@ impl Builder {
                 // anything else (lfo::quicker).
                 let quick = from.ends_with(" smoothed") && matches!(PARAMS[d].0, "A Vol" | "B Vol" | "Sub Osc Level");
                 let source = if quick { lfo::quicker(self, &from, &mut targets) } else { from.clone() };
-                let name = if ti == 0 { format!("slot {}", m.slot + 1) } else { format!("slot {} to {} {}", m.slot + 1, target.module, target.input) };
+                let name = if ti == 0 {
+                    format!("slot {}", m.slot + 1)
+                } else {
+                    format!("slot {} to {} {}", m.slot + 1, target.module, target.input)
+                };
                 self.modulate(&source, &out, &knob, "in", lo, hi, &name);
                 if m.aux != 0 {
                     if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
@@ -1287,7 +1711,11 @@ impl Builder {
     /// parameter's units, by Serum's own curve, its input at the knob's rest, the slots adding
     /// to its input in the knob's terms, and its output the target's (section 3).
     fn knob(&mut self, i: usize, ti: usize, t: &Target, rest: f64) -> String {
-        let name = if ti == 0 { format!("{} knob", PARAMS[i].0) } else { format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input) };
+        let name = if ti == 0 {
+            format!("{} knob", PARAMS[i].0)
+        } else {
+            format!("{} knob to {} {}", PARAMS[i].0, t.module, t.input)
+        };
         // A knob of the rack is global with it, so that it keeps its rest when no voice sounds and
         // a per-voice slot moves it by the newest voice, as Serum's does.
         self.add("map", &name, self.rack.contains(&t.module).then_some(false));
@@ -1414,7 +1842,12 @@ impl Builder {
             1 | 15 | 16 | 28 => {
                 // The wheel, aftertouch, poly aftertouch, and the bend, from the player's MIDI as
                 // in Serum, by way of the note.
-                let output = match s { 1 => "mod wheel", 15 => "aftertouch", 16 => "pressure", _ => "pitch bend" };
+                let output = match s {
+                    1 => "mod wheel",
+                    15 => "aftertouch",
+                    16 => "pressure",
+                    _ => "pitch bend",
+                };
                 // Serum keeps its wheel's place in the preset, and plays it there until it moves.
                 if s == 1 && patch.param("Mod Wheel") > 0.001 {
                     self.setting("note", "mod wheel at start", &n(f64::from(patch.param("Mod Wheel"))));
@@ -1476,7 +1909,51 @@ fn find(path: &str, root: &Path) -> Option<PathBuf> {
 /// table of 2,048-sample frames.
 /// Serum's sub's rounded rectangle, by the DC and the first 40 harmonics of a cycle of it folded
 /// from Serum's sub alone at 55 Hz, each (amplitude, phase) of a cosine.
-const SUB_ROUNDED: (f32, [(f32, f32); 40]) = (-0.02839, [(1.00012, -1.7159), (0.02105, 2.2362), (0.00298, 0.8849), (0.00576, -0.5247), (0.02078, 0.8574), (0.00205, -1.5408), (0.00234, -2.7244), (0.00219, 2.1486), (0.00458, -2.8197), (0.00096, -0.0305), (0.00253, -0.0435), (0.00080, -2.3992), (0.00019, 2.2585), (0.00014, 0.4460), (0.00016, 2.1712), (0.00033, 1.0837), (0.00028, 2.7501), (0.00030, -1.9675), (0.00032, -0.9191), (0.00017, 1.5177), (0.00016, 2.0518), (0.00010, -1.8789), (0.00008, -0.8046), (0.00010, 0.2442), (0.00010, 2.2888), (0.00011, 2.9736), (0.00011, -1.0370), (0.00009, -0.4157), (0.00009, 1.7494), (0.00005, 2.4895), (0.00008, -1.4388), (0.00005, -1.1670), (0.00009, 1.4989), (0.00005, 1.5210), (0.00009, -1.8608), (0.00004, -2.0136), (0.00009, 0.9304), (0.00003, 0.6995), (0.00008, -2.5086), (0.00002, -2.9183)]);
+const SUB_ROUNDED: (f32, [(f32, f32); 40]) = (
+    -0.02839,
+    [
+        (1.00012, -1.7159),
+        (0.02105, 2.2362),
+        (0.00298, 0.8849),
+        (0.00576, -0.5247),
+        (0.02078, 0.8574),
+        (0.00205, -1.5408),
+        (0.00234, -2.7244),
+        (0.00219, 2.1486),
+        (0.00458, -2.8197),
+        (0.00096, -0.0305),
+        (0.00253, -0.0435),
+        (0.00080, -2.3992),
+        (0.00019, 2.2585),
+        (0.00014, 0.4460),
+        (0.00016, 2.1712),
+        (0.00033, 1.0837),
+        (0.00028, 2.7501),
+        (0.00030, -1.9675),
+        (0.00032, -0.9191),
+        (0.00017, 1.5177),
+        (0.00016, 2.0518),
+        (0.00010, -1.8789),
+        (0.00008, -0.8046),
+        (0.00010, 0.2442),
+        (0.00010, 2.2888),
+        (0.00011, 2.9736),
+        (0.00011, -1.0370),
+        (0.00009, -0.4157),
+        (0.00009, 1.7494),
+        (0.00005, 2.4895),
+        (0.00008, -1.4388),
+        (0.00005, -1.1670),
+        (0.00009, 1.4989),
+        (0.00005, 1.5210),
+        (0.00009, -1.8608),
+        (0.00004, -2.0136),
+        (0.00009, 0.9304),
+        (0.00003, 0.6995),
+        (0.00008, -2.5086),
+        (0.00002, -2.9183),
+    ],
+);
 
 /// A triangle of 2048 samples rising for `rise` of its cycle, from its rising zero, and offset by
 /// `dc`: Serum's sub's triangle rises for 0.5105 and sits 0.028 low (fitted to a cycle folded
@@ -1497,7 +1974,11 @@ fn sub_frame_from(shape: &(f32, [(f32, f32); 40])) -> Vec<f32> {
     (0..2048)
         .map(|i| {
             let t = i as f32 / 2048.0;
-            dc + harmonics.iter().enumerate().map(|(h, &(a, phase))| a * (std::f32::consts::TAU * (h + 1) as f32 * t + phase).cos()).sum::<f32>()
+            dc + harmonics
+                .iter()
+                .enumerate()
+                .map(|(h, &(a, phase))| a * (std::f32::consts::TAU * (h + 1) as f32 * t + phase).cos())
+                .sum::<f32>()
         })
         .collect()
 }
@@ -1533,7 +2014,9 @@ fn wav(channels: &[Vec<f32>], table: bool, rate: u32) -> Vec<u8> {
         out.extend_from_slice(b"clm ");
         out.extend_from_slice(&(clm.len() as u32).to_le_bytes());
         out.extend_from_slice(clm);
-        if clm.len() % 2 == 1 { out.push(0); }
+        if clm.len() % 2 == 1 {
+            out.push(0);
+        }
     }
     out.extend_from_slice(b"data");
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
@@ -1586,9 +2069,13 @@ fn aiff(file: &[u8]) -> Option<(Vec<Vec<f32>>, u32)> {
             } else {
                 let mut x: i64 = 0;
                 if &kind == b"sowt" {
-                    for (i, &byte) in s.iter().enumerate() { x |= i64::from(byte) << (8 * i); }
+                    for (i, &byte) in s.iter().enumerate() {
+                        x |= i64::from(byte) << (8 * i);
+                    }
                 } else {
-                    for &byte in s { x = (x << 8) | i64::from(byte); }
+                    for &byte in s {
+                        x = (x << 8) | i64::from(byte);
+                    }
                 }
                 let shift = 64 - 8 * width as u32;
                 ((x << shift) >> shift) as f32 / (1i64 << (8 * width - 1)) as f32
@@ -1648,7 +2135,12 @@ mod tests {
         let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let scratch = std::env::temp_dir().join(format!("calmsynth-reject-{}-{call}", std::process::id()));
         std::fs::create_dir_all(&scratch).unwrap();
-        let steps = import(patch, &embedded, &Places { tables: scratch.clone(), noises: scratch.clone(), scratch: scratch.clone() }).steps;
+        let steps = import(
+            patch,
+            &embedded,
+            &Places { tables: scratch.clone(), noises: scratch.clone(), scratch: scratch.clone() },
+        )
+        .steps;
         let _ = std::fs::remove_dir_all(&scratch);
         steps
     }
@@ -1658,14 +2150,37 @@ mod tests {
     /// highest as the slot spans 0 to 1.
     #[test]
     fn a_note_curve_bends_the_key_on_its_way_to_a_slot() {
-        let pitch = ModSlot { slot: 0, source: 14, aux: 0, destination: index("A CoarsePit") as u16, amount: 1.0, output: 1.0, bipolar: false, aux_mode: AuxMode::Multiply };
+        let pitch = ModSlot {
+            slot: 0,
+            source: 14,
+            aux: 0,
+            destination: index("A CoarsePit") as u16,
+            amount: 1.0,
+            output: 1.0,
+            bipolar: false,
+            aux_mode: AuxMode::Multiply,
+        };
         let mut patch = bandreject(vec![pitch]);
-        patch.note_curve = Some((0..128).map(|k| if k <= 24 { 0.0 } else if k <= 48 { 0.8 * (k - 24) as f32 / 24.0 } else { 0.8 }).collect());
+        patch.note_curve = Some(
+            (0..128)
+                .map(|k| {
+                    if k <= 24 {
+                        0.0
+                    } else if k <= 48 {
+                        0.8 * (k - 24) as f32 / 24.0
+                    } else {
+                        0.8
+                    }
+                })
+                .collect(),
+        );
         let steps = imported(&patch);
-        let set = |name: &str| steps.iter().find_map(|step| match step {
-            Step::Set { module, input, value } if module == "Note# curve" && input == name => Some(*value),
-            _ => None,
-        });
+        let set = |name: &str| {
+            steps.iter().find_map(|step| match step {
+                Step::Set { module, input, value } if module == "Note# curve" && input == name => Some(*value),
+                _ => None,
+            })
+        };
         assert!(steps.iter().any(|step| matches!(step, Step::Setting { module, setting, value } if module == "Note# curve" && setting == "entries" && value == "4")));
         for (e, key, out) in [(1, 0.0, 0.0), (2, 24.0, 0.0), (3, 48.0, 0.8), (4, 127.0, 0.8)] {
             assert!((set(&format!("entry {e} in")).unwrap() - key / 127.0).abs() < 1e-9);
@@ -1680,20 +2195,39 @@ mod tests {
     /// widens and narrows with the slot; where none does, the cutoffs' maps hold w as it is.
     #[test]
     fn a_band_reject_s_var_moves_both_cutoffs_where_a_slot_moves_it() {
-        let lfo = ModSlot { slot: 0, source: 5, aux: 0, destination: index("Fil Var") as u16, amount: 0.5, output: 1.0, bipolar: false, aux_mode: AuxMode::Multiply };
+        let lfo = ModSlot {
+            slot: 0,
+            source: 5,
+            aux: 0,
+            destination: index("Fil Var") as u16,
+            amount: 0.5,
+            output: 1.0,
+            bipolar: false,
+            aux_mode: AuxMode::Multiply,
+        };
         let steps = imported(&bandreject(vec![lfo]));
         let w = |v: f64| 5.3333 * (0.01 + 0.99 * v);
         // The first target's map is named for the knob alone, the second's for where it goes too.
         for (map, sign) in [("Fil Var knob", -1.0), ("Fil Var knob to Filter 2 cutoff", 1.0)] {
             let map = map.to_string();
-            let entry = |e: usize| steps.iter().find_map(|step| match step {
-                Step::Set { module, input, value } if *module == map && *input == format!("entry {e} out") => Some(*value),
-                _ => None,
-            });
-            let ins: Vec<f64> = (1..=64).filter_map(|e| steps.iter().find_map(|step| match step {
-                Step::Set { module, input, value } if *module == map && *input == format!("entry {e} in") => Some(*value),
-                _ => None,
-            })).collect();
+            let entry = |e: usize| {
+                steps.iter().find_map(|step| match step {
+                    Step::Set { module, input, value } if *module == map && *input == format!("entry {e} out") => {
+                        Some(*value)
+                    }
+                    _ => None,
+                })
+            };
+            let ins: Vec<f64> = (1..=64)
+                .filter_map(|e| {
+                    steps.iter().find_map(|step| match step {
+                        Step::Set { module, input, value } if *module == map && *input == format!("entry {e} in") => {
+                            Some(*value)
+                        }
+                        _ => None,
+                    })
+                })
+                .collect();
             assert!(!ins.is_empty(), "{map} is made");
             for (e, &k) in ins.iter().enumerate() {
                 let out = entry(e + 1).unwrap();
@@ -1705,11 +2239,18 @@ mod tests {
             });
             assert!((rest.unwrap() - 0.25).abs() < 1e-6);
             let out = format!("{map} out");
-            assert!(steps.iter().any(|step| matches!(step, Step::Combines { modulation, multiplies: true } if *modulation == out)), "{out} multiplies");
+            assert!(
+                steps
+                    .iter()
+                    .any(|step| matches!(step, Step::Combines { modulation, multiplies: true } if *modulation == out)),
+                "{out} multiplies"
+            );
         }
         // Unmoved, no map of Var: the width is in the cutoffs.
         let still = imported(&bandreject(Vec::new()));
-        assert!(!still.iter().any(|step| matches!(step, Step::Insert { name, .. } if name.starts_with("Fil Var knob"))));
+        assert!(
+            !still.iter().any(|step| matches!(step, Step::Insert { name, .. } if name.starts_with("Fil Var knob")))
+        );
     }
 
     /// Poly with portamento is smart glide from the last note, with the glide's time, curve,

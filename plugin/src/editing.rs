@@ -20,11 +20,7 @@ pub use calmsynth_editing::catalogue;
 /// is to be told.
 pub enum ToAudio {
     Plan(Box<Handover>),
-    Rest {
-        input: End,
-        value: f32,
-        slot: Option<usize>,
-    },
+    Rest { input: End, value: f32, slot: Option<usize> },
 }
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
@@ -162,15 +158,7 @@ impl Editing {
             }
             Err(error) => Some(error),
         };
-        protocol::Reply {
-            id,
-            revision: self.revision,
-            error,
-            made: None,
-            table: None,
-            said: Vec::new(),
-            read: None,
-        }
+        protocol::Reply { id, revision: self.revision, error, made: None, table: None, said: Vec::new(), read: None }
     }
 
     /// Puts a roll on the patch, heard already off the lock (link::randomized), or says why
@@ -221,15 +209,7 @@ impl Editing {
 
     /// A reply that says only whether the request was carried out.
     fn reply(&self, id: u64, error: Option<String>) -> protocol::Reply {
-        protocol::Reply {
-            id,
-            revision: self.revision,
-            error,
-            made: None,
-            table: None,
-            said: Vec::new(),
-            read: None,
-        }
+        protocol::Reply { id, revision: self.revision, error, made: None, table: None, said: Vec::new(), read: None }
     }
 
     /// Carries out a request, and says what became of it.
@@ -292,11 +272,10 @@ impl Editing {
         if let protocol::Command::ReadTable { module, frame } = &request.command {
             let module = ModuleId::from_number(*module);
             let undo = self.tables_before.get(&module).map_or(0, Vec::len) as u32;
-            let (error, table) =
-                match calmsynth_editing::read_table(&self.document, module, *frame, undo) {
-                    Ok(table) => (None, Some(table)),
-                    Err(error) => (Some(error), None),
-                };
+            let (error, table) = match calmsynth_editing::read_table(&self.document, module, *frame, undo) {
+                Ok(table) => (None, Some(table)),
+                Err(error) => (Some(error), None),
+            };
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -327,9 +306,7 @@ impl Editing {
             };
         }
         if let protocol::Command::SaveTable { module, path } = &request.command {
-            let error =
-                calmsynth_editing::save_table(&self.document, ModuleId::from_number(*module), path)
-                    .err();
+            let error = calmsynth_editing::save_table(&self.document, ModuleId::from_number(*module), path).err();
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -348,19 +325,11 @@ impl Editing {
                 let before = if self.to_audio.slots() == 0 {
                     Err("the synthesizer is busy; try again".to_string())
                 } else {
-                    self.tables_before
-                        .get_mut(&module)
-                        .and_then(Vec::pop)
-                        .ok_or_else(|| "nothing to undo".to_string())
+                    self.tables_before.get_mut(&module).and_then(Vec::pop).ok_or_else(|| "nothing to undo".to_string())
                 };
                 return self.install_table(request.id, module, before, true);
             }
-            let made = calmsynth_editing::made_table(
-                &self.document,
-                module,
-                edit,
-                &self.surroundings(Vec::new()),
-            );
+            let made = calmsynth_editing::made_table(&self.document, module, edit, &self.surroundings(Vec::new()));
             return self.install_table(request.id, module, made, false);
         }
         // Saving changes nothing.
@@ -435,22 +404,8 @@ impl Editing {
         }
         // Rendering changes nothing. The link renders from a copy with the lock let go
         // (link::rendered); here it is done as the patch stands, with every macro at 0.
-        if let protocol::Command::Render {
-            key,
-            seconds,
-            velocity,
-            path,
-        } = &request.command
-        {
-            let error = render(
-                &self.document,
-                &self.surroundings(Vec::new()),
-                *key,
-                *seconds,
-                *velocity,
-                path,
-            )
-            .err();
+        if let protocol::Command::Render { key, seconds, velocity, path } = &request.command {
+            let error = render(&self.document, &self.surroundings(Vec::new()), *key, *seconds, *velocity, path).err();
             return protocol::Reply {
                 id: request.id,
                 revision: self.revision,
@@ -464,26 +419,16 @@ impl Editing {
         // Playing changes nothing in the patch.
         if let protocol::Command::Play { notes } = &request.command {
             let error = if notes.len() > self.to_play.slots() {
-                Some(format!(
-                    "{} keys are too many to play at once; {} can wait",
-                    notes.len(),
-                    self.to_play.slots()
-                ))
+                Some(format!("{} keys are too many to play at once; {} can wait", notes.len(), self.to_play.slots()))
             } else {
                 for note in notes {
                     let key = note.key & 0x7F;
                     let played = match (note.pedal, note.velocity) {
                         (Some(down), _) => Played::Pedal { down },
-                        (None, Some(velocity)) => Played::Pressed {
-                            key,
-                            velocity: velocity.clamp(0.0, 1.0),
-                        },
+                        (None, Some(velocity)) => Played::Pressed { key, velocity: velocity.clamp(0.0, 1.0) },
                         (None, None) => Played::Released { key },
                     };
-                    let _ = self.to_play.push(crate::playing::ToPlay::Note {
-                        seconds: note.seconds,
-                        played,
-                    });
+                    let _ = self.to_play.push(crate::playing::ToPlay::Note { seconds: note.seconds, played });
                 }
                 None
             };
@@ -514,13 +459,8 @@ impl Editing {
             };
         }
         // The controller's folders change nothing in the patch: the host's parameters follow.
-        if let protocol::Command::SetFolders {
-            wavetables,
-            samples,
-        } = &request.command
-        {
-            self.params
-                .set_folders(wavetables.as_deref(), samples.as_deref());
+        if let protocol::Command::SetFolders { wavetables, samples } = &request.command {
+            self.params.set_folders(wavetables.as_deref(), samples.as_deref());
             self.params.reconcile(&self.document);
             return protocol::Reply {
                 id: request.id,
@@ -543,9 +483,7 @@ impl Editing {
                     self.params.move_macro(index, *value);
                     None
                 }
-                Some(index) if index < calmsynth_engine::MACROS => {
-                    Some("a macro is a number from 0 to 1".to_string())
-                }
+                Some(index) if index < calmsynth_engine::MACROS => Some("a macro is a number from 0 to 1".to_string()),
                 _ => Some(format!("a macro is numbered from 1 to {}", calmsynth_engine::MACROS)),
             };
             return protocol::Reply {
@@ -597,10 +535,7 @@ impl Editing {
         }
         if let protocol::Command::SetAuthor { author, tag } = &request.command {
             let kept = |text: &Option<String>| {
-                text.as_deref()
-                    .map(str::trim)
-                    .filter(|text| !text.is_empty())
-                    .map(str::to_string)
+                text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string)
             };
             self.about.author = kept(author);
             self.about.tag = kept(tag);
@@ -633,12 +568,7 @@ impl Editing {
         let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
             (Some("the synthesizer is busy; try again".to_string()), None)
-        } else if let protocol::Command::SetRest {
-            module: id,
-            port,
-            value,
-        } = request.command
-        {
+        } else if let protocol::Command::SetRest { module: id, port, value } = request.command {
             // A knob turned: the document takes it, and the audio thread moves to it from where
             // it is, with no new plan and no note cut.
             let input = ModuleId::from_number(id).port(port as usize);
@@ -657,16 +587,12 @@ impl Editing {
             let loaded_over = match &request.command {
                 protocol::Command::LoadWavetable { module, .. } => {
                     let module = ModuleId::from_number(*module);
-                    calmsynth_editing::table_of(&self.document, module)
-                        .ok()
-                        .map(|before| (module, before))
+                    calmsynth_editing::table_of(&self.document, module).ok().map(|before| (module, before))
                 }
                 _ => None,
             };
-            let loads_patch = matches!(
-                request.command,
-                protocol::Command::LoadPatch { .. } | protocol::Command::Initialize
-            );
+            let loads_patch =
+                matches!(request.command, protocol::Command::LoadPatch { .. } | protocol::Command::Initialize);
             let mut edited = self.document.clone();
             let outcome = match request.command {
                 protocol::Command::Initialize => {
@@ -675,12 +601,7 @@ impl Editing {
                 command => calmsynth_editing::edit_saying(&mut edited, command, &Default::default()),
             };
             match outcome {
-                Ok(calmsynth_editing::Edited {
-                    made,
-                    said: told,
-                    about,
-                    macros,
-                }) => {
+                Ok(calmsynth_editing::Edited { made, said: told, about, macros }) => {
                     said = told;
                     if let Some(about) = about {
                         self.about = about;
@@ -704,8 +625,7 @@ impl Editing {
                     }
                     // The tables of modules that have gone are let go.
                     let document = &self.document;
-                    self.tables_before
-                        .retain(|module, _| document.module(*module).is_some());
+                    self.tables_before.retain(|module, _| document.module(*module).is_some());
                     if let Some((module, before)) = loaded_over {
                         self.keep_before(module, before);
                     }
@@ -714,15 +634,7 @@ impl Editing {
                 Err(error) => (Some(error), None),
             }
         };
-        protocol::Reply {
-            id: request.id,
-            revision: self.revision,
-            error,
-            made,
-            table: None,
-            said,
-            read: None,
-        }
+        protocol::Reply { id: request.id, revision: self.revision, error, made, table: None, said, read: None }
     }
 
     /// Counts a change that initializing keeps, the instance's own: a patch as saved before it
@@ -751,11 +663,7 @@ impl Editing {
 
     /// Plays a saved patch in place of this one, as the host loading its state does, with the
     /// name saved with it, and the host's slots as they were saved with it.
-    pub fn replace_with(
-        &mut self,
-        saved: &calmsynth_patchfile::SavedPatch,
-        slots: &[SavedSlot],
-    ) -> Result<(), String> {
+    pub fn replace_with(&mut self, saved: &calmsynth_patchfile::SavedPatch, slots: &[SavedSlot]) -> Result<(), String> {
         if self.to_audio.slots() == 0 {
             return Err("the synthesizer is busy".into());
         }
@@ -783,17 +691,9 @@ impl Editing {
                 return Heard::Nothing;
             }
             if !engine_has_it && self.to_audio.slots() > 0 {
-                self.send(ToAudio::Rest {
-                    input,
-                    value,
-                    slot: None,
-                });
+                self.send(ToAudio::Rest { input, value, slot: None });
             }
-            self.moved.push(protocol::RestMoved {
-                module: input.module.number(),
-                port: input.port as u32,
-                value,
-            });
+            self.moved.push(protocol::RestMoved { module: input.module.number(), port: input.port as u32, value });
             return Heard::Rest;
         }
         let Some(change) = self.params.host_change(slot, x) else {
@@ -828,10 +728,7 @@ impl Editing {
     pub fn take_moved(&mut self) -> Vec<protocol::RestMoved> {
         let mut moved: Vec<protocol::RestMoved> = Vec::new();
         for rest in self.moved.drain(..) {
-            match moved
-                .iter_mut()
-                .find(|m| m.module == rest.module && m.port == rest.port)
-            {
+            match moved.iter_mut().find(|m| m.module == rest.module && m.port == rest.port) {
                 Some(m) => m.value = rest.value,
                 None => moved.push(rest),
             }
@@ -856,10 +753,7 @@ impl Editing {
         }
         for &module in &modules {
             self.planner.renew(module);
-            let name = self
-                .document
-                .name(module)
-                .map_or_else(|| format!("module {}", module.number()), str::to_string);
+            let name = self.document.name(module).map_or_else(|| format!("module {}", module.number()), str::to_string);
             crate::log(&format!("{name} was not a number: built anew"));
         }
         let handover = self.planner.plan(&self.document);
@@ -909,9 +803,7 @@ mod tests {
         document.add(WavetableOscillator::ratio(calmsynth_engine::kinds::default_table(), 1.0));
         let editing = Editing {
             document,
-            planner: Planner::new(EngineConfig {
-                sample_rate: 48_000.0,
-            }),
+            planner: Planner::new(EngineConfig { sample_rate: 48_000.0 }),
             revision: 0,
             saved_revision: 0,
             init_path: None,
@@ -937,37 +829,16 @@ mod tests {
         let (mut editing, mut plans) = editing();
         let (to_play, mut played) = rtrb::RingBuffer::new(4);
         editing.to_play = to_play;
-        let note = |seconds, velocity| protocol::PlayedNote {
-            seconds,
-            key: 60,
-            velocity,
-            pedal: None,
-        };
-        let reply = ask(
-            &mut editing,
-            protocol::Command::Play {
-                notes: vec![note(0.0, Some(0.5)), note(1.0, None)],
-            },
-        );
+        let note = |seconds, velocity| protocol::PlayedNote { seconds, key: 60, velocity, pedal: None };
+        let reply = ask(&mut editing, protocol::Command::Play { notes: vec![note(0.0, Some(0.5)), note(1.0, None)] });
         assert_eq!((reply.error, reply.revision), (None, 0));
         assert!(plans.pop().is_err(), "playing builds no plan");
         assert_eq!(
             played.pop(),
-            Ok(crate::playing::ToPlay::Note {
-                seconds: 0.0,
-                played: Played::Pressed {
-                    key: 60,
-                    velocity: 0.5
-                }
-            })
+            Ok(crate::playing::ToPlay::Note { seconds: 0.0, played: Played::Pressed { key: 60, velocity: 0.5 } })
         );
         assert!(played.pop().is_ok());
-        let too_many = ask(
-            &mut editing,
-            protocol::Command::Play {
-                notes: vec![note(0.0, None); 5],
-            },
-        );
+        let too_many = ask(&mut editing, protocol::Command::Play { notes: vec![note(0.0, None); 5] });
         assert!(too_many.error.is_some());
         assert!(played.pop().is_err(), "a refusal sends nothing");
         let stopped = ask(&mut editing, protocol::Command::StopNotes);
@@ -1010,10 +881,7 @@ mod tests {
         assert_eq!(editing.hear_host(pitch, 0.25, false), Heard::Rest);
         assert!(matches!(plans.pop(), Ok(ToAudio::Rest { value, slot: None, .. }) if value == -24.0));
         // The controller is told of the rest once, at its last value.
-        assert_eq!(
-            editing.take_moved(),
-            vec![protocol::RestMoved { module: va.number(), port: 0, value: -24.0 }]
-        );
+        assert_eq!(editing.take_moved(), vec![protocol::RestMoved { module: va.number(), port: 0, value: -24.0 }]);
         assert!(editing.take_moved().is_empty());
         // A setting: an edit, a new plan, and the slots follow the module's new ports.
         let shape = slot_named("VA1 shape");
@@ -1039,7 +907,8 @@ mod tests {
         let output = module_called(&patch, "master").id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
+            protocol::Command::Insert {
+                flow: None,
                 place: protocol::Place::Before { module: output, port: 0 },
                 module_kind: "linear-phase splitter".into(),
             },
@@ -1048,7 +917,8 @@ mod tests {
         assert_eq!(editing.latency, 960, "0.02 s at 48 kHz");
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
+            protocol::Command::Insert {
+                flow: None,
                 place: protocol::Place::Free,
                 module_kind: "linear-phase splitter".into(),
             },
@@ -1066,11 +936,19 @@ mod tests {
         let was = phase(&editing);
         let reply = ask(
             &mut editing,
-            protocol::Command::Randomize { module: saw, category: Vec::new(), amount: 1.0, seed: 4, may_be_silent: true },
+            protocol::Command::Randomize {
+                module: saw,
+                category: Vec::new(),
+                amount: 1.0,
+                seed: 4,
+                may_be_silent: true,
+            },
         );
         assert_eq!(reply.error, None);
         assert_ne!(phase(&editing), was);
-        assert!(module_called(&editing.patch(), "VA1").inputs.iter().any(|i| i.name == "pitch" && i.pinned && i.randomized));
+        assert!(
+            module_called(&editing.patch(), "VA1").inputs.iter().any(|i| i.name == "pitch" && i.pinned && i.randomized)
+        );
         // An edit since is kept.
         ask(&mut editing, protocol::Command::Rename { module: saw, name: "lead".into() });
         assert_eq!(ask(&mut editing, protocol::Command::UndoRandomize).error, None);
@@ -1084,10 +962,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Free,
-                module_kind: "va".into(),
-            },
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "va".into() },
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
@@ -1101,10 +976,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let lfo = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Free,
-                module_kind: "va".into(),
-            },
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "va".into() },
         )
         .made
         .expect("the LFO");
@@ -1113,11 +985,7 @@ mod tests {
         // Its pitch has two channels: the LFO moves the left alone.
         let reply = ask(
             &mut editing,
-            protocol::Command::Connect {
-                from,
-                to: protocol::End { module: va, port: 0 },
-                side: protocol::Side::Left,
-            },
+            protocol::Command::Connect { from, to: protocol::End { module: va, port: 0 }, side: protocol::Side::Left },
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
@@ -1135,17 +1003,11 @@ mod tests {
             &mut editing,
             protocol::Command::Connect {
                 from,
-                to: protocol::End {
-                    module: modulation,
-                    port: 1,
-                },
+                to: protocol::End { module: modulation, port: 1 },
                 side: protocol::Side::Right,
             },
         );
-        assert_eq!(
-            refused.error.as_deref(),
-            Some("that input has one channel, and no left or right")
-        );
+        assert_eq!(refused.error.as_deref(), Some("that input has one channel, and no left or right"));
     }
 
     #[test]
@@ -1153,10 +1015,7 @@ mod tests {
         let (mut editing, _plans) = editing();
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Free,
-                module_kind: "saw".into(),
-            },
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "saw".into() },
         );
         assert_eq!(reply.error, None);
         let patch = editing.patch();
@@ -1171,19 +1030,11 @@ mod tests {
     #[test]
     fn the_instance_is_named_and_the_name_is_saved_but_plays_nothing_new() {
         let (mut editing, mut plans) = editing();
-        let reply = ask(
-            &mut editing,
-            protocol::Command::RenameInstance {
-                name: " Bass ".into(),
-            },
-        );
+        let reply = ask(&mut editing, protocol::Command::RenameInstance { name: " Bass ".into() });
         assert_eq!((reply.error, reply.revision), (None, 1));
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
         assert!(plans.pop().is_err(), "a name builds no plan");
-        let refused = ask(
-            &mut editing,
-            protocol::Command::RenameInstance { name: "  ".into() },
-        );
+        let refused = ask(&mut editing, protocol::Command::RenameInstance { name: "  ".into() });
         assert!(refused.error.is_some());
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
     }
@@ -1191,40 +1042,19 @@ mod tests {
     #[test]
     fn a_macro_set_by_the_controller_is_set_where_the_host_keeps_it_and_builds_no_plan() {
         let (mut editing, mut plans) = editing();
-        let reply = ask(
-            &mut editing,
-            protocol::Command::SetMacro {
-                number: 3,
-                value: 0.75,
-            },
-        );
+        let reply = ask(&mut editing, protocol::Command::SetMacro { number: 3, value: 0.75 });
         assert_eq!((reply.error, reply.revision), (None, 0), "not an edit to the patch");
         assert_eq!(editing.params.macro_value(2), 0.75);
         assert!(editing.params.take_macro_to_tell(2), "the host is told");
         assert!(plans.pop().is_err(), "a macro builds no plan");
-        let past = ask(
-            &mut editing,
-            protocol::Command::SetMacro {
-                number: 3,
-                value: 2.0,
-            },
-        );
+        let past = ask(&mut editing, protocol::Command::SetMacro { number: 3, value: 2.0 });
         assert_eq!(past.error, None);
         assert_eq!(editing.params.macro_value(2), 1.0, "held to 1");
         for number in [0, calmsynth_engine::MACROS as u32 + 1] {
             let refused = ask(&mut editing, protocol::Command::SetMacro { number, value: 0.5 });
-            assert_eq!(
-                refused.error.as_deref(),
-                Some("a macro is numbered from 1 to 1024")
-            );
+            assert_eq!(refused.error.as_deref(), Some("a macro is numbered from 1 to 1024"));
         }
-        let refused = ask(
-            &mut editing,
-            protocol::Command::SetMacro {
-                number: 3,
-                value: f32::NAN,
-            },
-        );
+        let refused = ask(&mut editing, protocol::Command::SetMacro { number: 3, value: f32::NAN });
         assert_eq!(refused.error.as_deref(), Some("a macro is a number from 0 to 1"));
     }
 
@@ -1239,10 +1069,7 @@ mod tests {
         assert!(plans.pop().is_err(), "a velocity add builds no plan");
         for add in [128, -128] {
             let refused = ask(&mut editing, protocol::Command::SetVelocityAdd { add });
-            assert_eq!(
-                refused.error.as_deref(),
-                Some("a velocity add is from -127 to 127")
-            );
+            assert_eq!(refused.error.as_deref(), Some("a velocity add is from -127 to 127"));
             assert_eq!(refused.revision, 1);
         }
         assert_eq!(shared.load(Ordering::Relaxed), -20);
@@ -1252,8 +1079,8 @@ mod tests {
             &mut editing,
             protocol::Command::LoadPatch {
                 path: {
-                    let path = std::env::temp_dir()
-                        .join(format!("calmsynth-velocity-{}.calmsynth", std::process::id()));
+                    let path =
+                        std::env::temp_dir().join(format!("calmsynth-velocity-{}.calmsynth", std::process::id()));
                     std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
                     path.to_string_lossy().into_owned()
                 },
@@ -1296,10 +1123,12 @@ mod tests {
         ask(&mut editing, protocol::Command::SetAuthor { author: Some("Rory".into()), tag: Some("CC".into()) });
         let set = ask(&mut editing, protocol::Command::SetInitPatch);
         assert_eq!(set.error, None);
-        let saved = calmsynth_patchfile::from_text(&std::fs::read_to_string(folder.join("init.calmsynth")).unwrap()).unwrap();
+        let saved =
+            calmsynth_patchfile::from_text(&std::fs::read_to_string(folder.join("init.calmsynth")).unwrap()).unwrap();
         assert_eq!(saved.name, None, "the instance's name is not the init patch's");
         let set_up = editing.patch().patch;
-        let modules = |patch: &protocol::Patch| patch.modules.iter().map(|module| module.name.clone()).collect::<Vec<_>>();
+        let modules =
+            |patch: &protocol::Patch| patch.modules.iter().map(|module| module.name.clone()).collect::<Vec<_>>();
 
         // Changed and initialized, it is the init patch again, credited as it was.
         ask(&mut editing, protocol::Command::SetAuthor { author: None, tag: None });
@@ -1346,7 +1175,10 @@ mod tests {
         ask(&mut editing, protocol::Command::RenameInstance { name: "Lead".into() });
         ask(&mut editing, protocol::Command::SetVelocityAdd { add: 5 });
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(
+            &mut editing,
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
         assert!(editing.patch().unsaved);
         // Renaming a changed patch leaves it changed.
         ask(&mut editing, protocol::Command::RenameInstance { name: "Lead 2".into() });
@@ -1355,13 +1187,22 @@ mod tests {
         let file = folder.join("lead.calmsynth").to_string_lossy().into_owned();
         assert_eq!(ask(&mut editing, protocol::Command::SavePatch { path: file.clone() }).error, None);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(
+            &mut editing,
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
         assert_eq!(ask(&mut editing, protocol::Command::LoadPatch { path: file }).error, None);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(
+            &mut editing,
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
         ask(&mut editing, protocol::Command::Initialize);
         assert!(!editing.patch().unsaved);
-        ask(&mut editing, protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() });
+        ask(
+            &mut editing,
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
         assert_eq!(ask(&mut editing, protocol::Command::SetInitPatch).error, None);
         assert!(!editing.patch().unsaved, "set as the init patch, initializing loses nothing");
         let _ = std::fs::remove_dir_all(&folder);
@@ -1391,12 +1232,19 @@ mod tests {
         assert_eq!(reply.error, None);
         assert!(reply.said.is_empty(), "nothing is said: {:?}", reply.said);
         let description = editing.patch().patch.description.unwrap_or_default();
-        assert!(description.starts_with("E.PIANO  1: algorithm 1, carriers 1,"), "the report is the description: {description}");
+        assert!(
+            description.starts_with("E.PIANO  1: algorithm 1, carriers 1,"),
+            "the report is the description: {description}"
+        );
         assert!(plans.pop().is_ok(), "the patch made is planned");
         // A voice the file does not hold is refused, and nothing changes.
         let before = editing.revision;
         let reply = ask(&mut editing, protocol::Command::ImportDx7 { path, voice: 33 });
-        assert!(reply.error.as_deref().is_some_and(|e| e.ends_with("holds 32 voices, not a voice 33")), "{:?}", reply.error);
+        assert!(
+            reply.error.as_deref().is_some_and(|e| e.ends_with("holds 32 voices, not a voice 33")),
+            "{:?}",
+            reply.error
+        );
         assert_eq!(reply.revision, before);
         let _ = std::fs::remove_file(&bank);
     }
@@ -1496,8 +1344,7 @@ mod tests {
             (patch.author.as_deref(), patch.author_tag.as_deref()),
             (Some("Rory A. Michie (CalmComputers)"), Some("CC"))
         );
-        let path =
-            std::env::temp_dir().join(format!("calmsynth-author-{}.calmsynth", std::process::id()));
+        let path = std::env::temp_dir().join(format!("calmsynth-author-{}.calmsynth", std::process::id()));
         let path_text = path.to_string_lossy().into_owned();
         let _ = ask(&mut editing, protocol::Command::SavePatch { path: path_text.clone() });
         let written = calmsynth_patchfile::from_text(&std::fs::read_to_string(&path).unwrap());
@@ -1508,15 +1355,13 @@ mod tests {
         let write = |saved: calmsynth_patchfile::SavedPatch| {
             std::fs::write(&path, calmsynth_patchfile::to_text(&saved)).unwrap();
         };
-        write(
-            calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), Some("Drops")).with_about(
-                &calmsynth_patchfile::About {
-                    author: Some("StaticMaster".into()),
-                    tag: Some("SM".into()),
-                    description: None,
-                },
-            ),
-        );
+        write(calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), Some("Drops")).with_about(
+            &calmsynth_patchfile::About {
+                author: Some("StaticMaster".into()),
+                tag: Some("SM".into()),
+                description: None,
+            },
+        ));
         let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
         let patch = editing.patch().patch;
         assert_eq!(
@@ -1528,13 +1373,8 @@ mod tests {
         write(calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None));
         let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text });
         assert_eq!(editing.about, calmsynth_patchfile::About::default());
-        let _ = ask(
-            &mut editing,
-            protocol::Command::SetAuthor {
-                author: Some("Someone".into()),
-                tag: Some("  ".into()),
-            },
-        );
+        let _ =
+            ask(&mut editing, protocol::Command::SetAuthor { author: Some("Someone".into()), tag: Some("  ".into()) });
         assert_eq!(editing.about.tag, None);
         let _ = std::fs::remove_file(&path);
     }
@@ -1561,7 +1401,11 @@ mod tests {
         assert_eq!(written.description.as_deref(), Some("A bass for drops.\n\nIts wobble is macro 1."));
 
         // One loaded with none clears it; loaded with one, brings it; and a blank clears it.
-        std::fs::write(&path, calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None))).unwrap();
+        std::fs::write(
+            &path,
+            calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&calmsynth_editing::saw_patch(), None)),
+        )
+        .unwrap();
         let _ = ask(&mut editing, protocol::Command::LoadPatch { path: path_text.clone() });
         assert_eq!(editing.patch().patch.description, None);
         std::fs::write(&path, calmsynth_patchfile::to_text(&written)).unwrap();
@@ -1579,23 +1423,12 @@ mod tests {
     fn a_rest_set_builds_no_plan_and_goes_to_the_audio_thread_as_it_is() {
         let (mut editing, mut plans) = editing();
         let va = module_called(&editing.patch(), "VA1").id;
-        let reply = ask(
-            &mut editing,
-            protocol::Command::SetRest {
-                module: va,
-                port: 0,
-                value: 7.0,
-            },
-        );
+        let reply = ask(&mut editing, protocol::Command::SetRest { module: va, port: 0, value: 7.0 });
         assert_eq!((reply.error, reply.revision), (None, 1));
         let input = ModuleId::from_number(va).port(0);
         assert_eq!(editing.document.rest(input), Some(7.0));
         match plans.pop() {
-            Ok(ToAudio::Rest {
-                input: sent,
-                value,
-                slot,
-            }) => {
+            Ok(ToAudio::Rest { input: sent, value, slot }) => {
                 assert_eq!((sent, value), (input, 7.0));
                 // The host's slot for the rest goes with it, so that the host is told.
                 let slot = slot.expect("the pitch has a slot");
@@ -1606,14 +1439,7 @@ mod tests {
             _ => panic!("the rest, and no plan"),
         }
         assert!(plans.pop().is_err());
-        let refused = ask(
-            &mut editing,
-            protocol::Command::SetRest {
-                module: va,
-                port: 99,
-                value: 1.0,
-            },
-        );
+        let refused = ask(&mut editing, protocol::Command::SetRest { module: va, port: 99, value: 1.0 });
         assert!(refused.error.is_some());
         assert!(plans.pop().is_err(), "a refusal sends nothing");
     }
@@ -1622,13 +1448,7 @@ mod tests {
     fn a_module_is_replaced_and_the_reply_says_by_which() {
         let (mut editing, _plans) = editing();
         let va = module_called(&editing.patch(), "VA1").id;
-        let reply = ask(
-            &mut editing,
-            protocol::Command::Replace {
-                module: va,
-                module_kind: "wavetable".into(),
-            },
-        );
+        let reply = ask(&mut editing, protocol::Command::Replace { module: va, module_kind: "wavetable".into() });
         assert_eq!(reply.error, None);
         let patch = editing.patch();
         assert_eq!(reply.made, Some(module_called(&patch, "WT2").id));
@@ -1641,7 +1461,8 @@ mod tests {
         let va = module_called(&editing.patch(), "VA1").id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
+            protocol::Command::Insert {
+                flow: None,
                 place: protocol::Place::Before { module: va, port: 0 },
                 module_kind: "va".into(),
             },
@@ -1668,10 +1489,9 @@ mod tests {
             .id;
         let reply = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Between {
-                    connection: into_output,
-                },
+            protocol::Command::Insert {
+                flow: None,
+                place: protocol::Place::Between { connection: into_output },
                 module_kind: "va".into(),
             },
         );
@@ -1683,27 +1503,27 @@ mod tests {
         let before = editing.patch().patch.connections.len();
         let joined = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Before {
-                    module: output,
-                    port: 0,
-                },
+            protocol::Command::Insert {
+                flow: None,
+                place: protocol::Place::Before { module: output, port: 0 },
                 module_kind: "va".into(),
             },
         );
         assert_eq!(joined.error, None);
         let patch = editing.patch();
         assert_eq!(patch.patch.connections.len(), before + 1);
-        assert!(patch.patch.connections.iter().any(|connection| {
-            Some(connection.from.module) == joined.made && connection.to.module == output
-        }));
+        assert!(
+            patch
+                .patch
+                .connections
+                .iter()
+                .any(|connection| { Some(connection.from.module) == joined.made && connection.to.module == output })
+        );
         let gain = ask(
             &mut editing,
-            protocol::Command::Insert { flow: None,
-                place: protocol::Place::Before {
-                    module: output,
-                    port: 0,
-                },
+            protocol::Command::Insert {
+                flow: None,
+                place: protocol::Place::Before { module: output, port: 0 },
                 module_kind: "gain".into(),
             },
         );
@@ -1730,14 +1550,7 @@ mod tests {
             .unwrap()
             .value
             .clone();
-        assert_eq!(
-            unison,
-            protocol::SettingValue::Whole {
-                value: 3,
-                least: 1,
-                most: 16
-            }
-        );
+        assert_eq!(unison, protocol::SettingValue::Whole { value: 3, least: 1, most: 16 });
         let refused = ask(
             &mut editing,
             protocol::Command::SetSetting {
@@ -1746,10 +1559,7 @@ mod tests {
                 value: protocol::SettingChange::Whole { value: 99 },
             },
         );
-        assert_eq!(
-            refused.error.as_deref(),
-            Some("that setting does not go so far")
-        );
+        assert_eq!(refused.error.as_deref(), Some("that setting does not go so far"));
     }
 
     #[test]
@@ -1758,13 +1568,9 @@ mod tests {
         let (mut editing, mut plans) = editing();
         let wavetable = module_called(&editing.patch(), "WT1").id;
         let read = |editing: &mut Editing, frame| {
-            ask(editing, Command::ReadTable { module: wavetable, frame })
-                .table
-                .expect("a table")
+            ask(editing, Command::ReadTable { module: wavetable, frame }).table.expect("a table")
         };
-        let change = |editing: &mut Editing, edit| {
-            ask(editing, Command::EditTable { module: wavetable, edit })
-        };
+        let change = |editing: &mut Editing, edit| ask(editing, Command::EditTable { module: wavetable, edit });
         let before = read(&mut editing, Some(1));
         assert_eq!((before.frames.len(), before.undo, editing.revision), (64, 0, 0));
         assert_eq!(before.frame.as_ref().map(|frame| frame.amplitudes.len()), Some(1));
@@ -1791,10 +1597,7 @@ mod tests {
         // A change refused keeps nothing to undo, and builds no plan.
         while plans.pop().is_ok() {}
         let refused = change(&mut editing, TableEdit::Remove { first: 1, last: 2 });
-        assert_eq!(
-            (refused.error.as_deref(), refused.revision),
-            (Some("a table keeps at least one frame"), 2)
-        );
+        assert_eq!((refused.error.as_deref(), refused.revision), (Some("a table keeps at least one frame"), 2));
         assert!(plans.pop().is_err());
         assert_eq!(read(&mut editing, None).undo, 2);
 
@@ -1807,10 +1610,7 @@ mod tests {
         let twice = read(&mut editing, Some(1));
         assert_eq!((twice.frames, twice.frame, twice.undo), (before.frames, before.frame, 0));
         let nothing = change(&mut editing, TableEdit::Undo);
-        assert_eq!(
-            (nothing.error.as_deref(), nothing.revision),
-            (Some("nothing to undo"), 4)
-        );
+        assert_eq!((nothing.error.as_deref(), nothing.revision), (Some("nothing to undo"), 4));
 
         // The patch played into its own table, at the planner's rate.
         let resampled = change(
@@ -1837,10 +1637,7 @@ mod tests {
         let undone = ask(&mut editing, Command::EditTable { module: va, edit: TableEdit::Undo });
         assert_eq!(undone.error.as_deref(), Some("nothing to undo"));
         let none = ask(&mut editing, Command::ReadTable { module: va, frame: None });
-        assert_eq!(
-            (none.error.as_deref(), none.table),
-            (Some("that module has no wavetable"), None)
-        );
+        assert_eq!((none.error.as_deref(), none.table), (Some("that module has no wavetable"), None));
     }
 
     #[test]
@@ -1853,9 +1650,7 @@ mod tests {
             let table = read.table.expect("a table");
             (table.name, table.undo)
         };
-        let change = |editing: &mut Editing, edit| {
-            ask(editing, Command::EditTable { module: wavetable, edit })
-        };
+        let change = |editing: &mut Editing, edit| ask(editing, Command::EditTable { module: wavetable, edit });
         let (before, _) = name(&mut editing);
         let renamed = change(&mut editing, TableEdit::Rename { name: "vowel a".into() });
         assert_eq!((renamed.error, renamed.revision), (None, 1));
@@ -1864,10 +1659,7 @@ mod tests {
         let setting = module_called(&editing.patch(), "WT1").settings[0].value.clone();
         assert_eq!(setting, protocol::SettingValue::Table { name: "vowel a".into() });
         let refused = change(&mut editing, TableEdit::Rename { name: " ".into() });
-        assert_eq!(
-            (refused.error.as_deref(), refused.revision),
-            (Some("a name has something in it"), 1)
-        );
+        assert_eq!((refused.error.as_deref(), refused.revision), (Some("a name has something in it"), 1));
         assert_eq!(change(&mut editing, TableEdit::Undo).error, None);
         assert_eq!(name(&mut editing), (before, 0));
     }
@@ -1878,15 +1670,7 @@ mod tests {
         let (mut editing, mut plans) = editing();
         let path = std::env::temp_dir().join(format!("calmsynth-render-{}.wav", std::process::id()));
         let render = |editing: &mut Editing, key, seconds| {
-            ask(
-                editing,
-                Command::Render {
-                    key,
-                    seconds,
-                    velocity: 0.8,
-                    path: path.to_string_lossy().into_owned(),
-                },
-            )
+            ask(editing, Command::Render { key, seconds, velocity: 0.8, path: path.to_string_lossy().into_owned() })
         };
         let reply = render(&mut editing, 45, 0.25);
         assert_eq!((reply.error, reply.revision), (None, 0));
@@ -1906,14 +1690,8 @@ mod tests {
 
         // What cannot be played is refused, and nothing written.
         let refused = render(&mut editing, 45, 0.0);
-        assert_eq!(
-            refused.error.as_deref(),
-            Some("a key is held for more than 0 and at most 600 seconds")
-        );
-        assert_eq!(
-            render(&mut editing, 200, 1.0).error.as_deref(),
-            Some("keys are numbered from 0 to 127")
-        );
+        assert_eq!(refused.error.as_deref(), Some("a key is held for more than 0 and at most 600 seconds"));
+        assert_eq!(render(&mut editing, 200, 1.0).error.as_deref(), Some("keys are numbered from 0 to 127"));
         assert!(!path.exists());
     }
 
@@ -1934,16 +1712,11 @@ mod tests {
         let wavetable = module_called(&editing.patch(), "WT1").id;
         let reply = ask(
             &mut editing,
-            protocol::Command::LoadWavetable {
-                module: wavetable,
-                path: path.to_string_lossy().into_owned(),
-            },
+            protocol::Command::LoadWavetable { module: wavetable, path: path.to_string_lossy().into_owned() },
         );
         let _ = std::fs::remove_file(&path);
         assert_eq!(reply.error, None);
-        let table = module_called(&editing.patch(), "WT1").settings[0]
-            .value
-            .clone();
+        let table = module_called(&editing.patch(), "WT1").settings[0].value.clone();
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
         assert_eq!(table, protocol::SettingValue::Table { name: stem });
     }

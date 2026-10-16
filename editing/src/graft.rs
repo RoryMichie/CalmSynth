@@ -46,21 +46,16 @@ fn sound_input(spec: &dyn ModuleSpec) -> Option<usize> {
 /// The module of this patch that is the core module `spec` is in another: the note, the voice
 /// sum, or the output.
 fn core_here(document: &Document, spec: &dyn ModuleSpec) -> Option<ModuleId> {
-    document
-        .modules()
-        .find(|&(id, here)| document.is_core(id) && here.name() == spec.name())
-        .map(|(id, _)| id)
+    document.modules().find(|&(id, here)| document.is_core(id) && here.name() == spec.name()).map(|(id, _)| id)
 }
 
 /// Whether `name` is what a module of its kind is called with a number, "VA1", and so is numbered
 /// afresh here.
 fn numbered(name: &str, spec: &dyn ModuleSpec) -> bool {
-    [spec.short_name().to_string(), format!("free {}", spec.short_name())]
-        .iter()
-        .any(|stem| {
-            name.strip_prefix(stem.as_str())
-                .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
-        })
+    [spec.short_name().to_string(), format!("free {}", spec.short_name())].iter().any(|stem| {
+        name.strip_prefix(stem.as_str())
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 fn macro_number(spec: &dyn ModuleSpec) -> Option<i64> {
@@ -76,12 +71,7 @@ fn macro_number(spec: &dyn ModuleSpec) -> Option<i64> {
 
 /// Adds `chosen`, modules of `from`, to `document` where `graft` says. Everything is checked
 /// before anything is added, and the caller keeps the document only where it is done.
-pub fn graft(
-    document: &mut Document,
-    from: &Document,
-    chosen: &[ModuleId],
-    graft: Graft,
-) -> Result<Grafted, String> {
+pub fn graft(document: &mut Document, from: &Document, chosen: &[ModuleId], graft: Graft) -> Result<Grafted, String> {
     graft_into(document, from, chosen, graft, None)
 }
 
@@ -129,9 +119,7 @@ pub fn graft_into(
             let joined: Vec<ModuleId> = connections
                 .iter()
                 .filter_map(|(_, c)| {
-                    (c.from.module == id)
-                        .then_some(c.to.module)
-                        .or((c.to.module == id).then_some(c.from.module))
+                    (c.from.module == id).then_some(c.to.module).or((c.to.module == id).then_some(c.from.module))
                 })
                 .collect();
             if !joined.is_empty()
@@ -175,9 +163,7 @@ pub fn graft_into(
         .iter()
         .filter_map(|&m| {
             let input = sound_input(from.module(m)?)?;
-            let fed = connections
-                .iter()
-                .any(|(_, c)| c.to == m.port(input) && brought.contains(&c.from.module));
+            let fed = connections.iter().any(|(_, c)| c.to == m.port(input) && brought.contains(&c.from.module));
             (!fed).then_some((m, input))
         })
         .collect();
@@ -235,9 +221,7 @@ pub fn graft_into(
             said.push(format!("{was} is {name} here."));
         }
         if let Some(number) = macro_number(spec) {
-            if let Some((user, _)) =
-                document.modules().find(|(_, other)| macro_number(*other) == Some(number))
-            {
+            if let Some((user, _)) = document.modules().find(|(_, other)| macro_number(*other) == Some(number)) {
                 let user = document.name(user).unwrap_or_default();
                 said.push(format!("macro {number} is used here already, by {user}."));
             }
@@ -351,11 +335,8 @@ pub fn graft_into(
             }
         }
         Graft::Insert(Insert::Beside(module)) => {
-            let leaving: Vec<Connection> = document
-                .connections()
-                .map(|(_, c)| c)
-                .filter(|c| c.from.module == module)
-                .collect();
+            let leaving: Vec<Connection> =
+                document.connections().map(|(_, c)| c).filter(|c| c.from.module == module).collect();
             for &end in &end_here {
                 join(document, end, &leaving);
             }
@@ -364,16 +345,15 @@ pub fn graft_into(
             let spec = document.module(module).expect("checked");
             let replaced = document.name(module).unwrap_or_default().to_string();
             let input = sound_input(spec);
-            let arriving: Vec<(ConnectionId, Connection)> = document
-                .connections()
-                .filter(|(_, c)| Some(c.to) == input.map(|input| module.port(input)))
-                .collect();
+            let arriving: Vec<(ConnectionId, Connection)> =
+                document.connections().filter(|(_, c)| Some(c.to) == input.map(|input| module.port(input))).collect();
             let leaving: Vec<(ConnectionId, Connection)> =
                 document.connections().filter(|(_, c)| c.from.module == module).collect();
             // What else came into it goes with it, and is said.
-            for (_, c) in document.connections().filter(|(_, c)| {
-                c.to.module == module && Some(c.to) != input.map(|input| module.port(input))
-            }) {
+            for (_, c) in document
+                .connections()
+                .filter(|(_, c)| c.to.module == module && Some(c.to) != input.map(|input| module.port(input)))
+            {
                 let mut source = c.from.module;
                 while document.module(source).is_some_and(|s| s.is_modulation()) {
                     match document.connections().find(|(_, d)| d.to == source.port(0)) {
@@ -431,11 +411,8 @@ fn lost(
         return;
     }
     let name = |id: ModuleId| from.name(id).unwrap_or_default().to_string();
-    let input = |end: End| {
-        from.module(end.module)
-            .and_then(|s| s.inputs().get(end.port).map(|i| i.name))
-            .unwrap_or_default()
-    };
+    let input =
+        |end: End| from.module(end.module).and_then(|s| s.inputs().get(end.port).map(|i| i.name)).unwrap_or_default();
     let is_modulation = |id: ModuleId| from.module(id).is_some_and(|s| s.is_modulation());
     if !is_modulation(c.from.module) {
         said.push(format!(

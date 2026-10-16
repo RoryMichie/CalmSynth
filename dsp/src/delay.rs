@@ -26,18 +26,9 @@ impl DelayRing {
 
     /// Makes a ring over `storage`, whose length must come from [`DelayRing::storage_len`].
     pub fn new(storage: Box<[f32]>, delay: usize) -> Self {
-        assert!(
-            storage.len().is_power_of_two(),
-            "the length of a ring's storage is a power of two"
-        );
+        assert!(storage.len().is_power_of_two(), "the length of a ring's storage is a power of two");
         assert!(storage.len() >= delay, "a ring's storage holds its delay");
-        Self {
-            mask: storage.len() as u64 - 1,
-            storage,
-            delay: delay as u64,
-            written: 0,
-            read: 0,
-        }
+        Self { mask: storage.len() as u64 - 1, storage, delay: delay as u64, written: 0, read: 0 }
     }
 
     pub fn delay(&self) -> usize {
@@ -65,10 +56,7 @@ impl DelayRing {
             *sample = if self.read >= self.delay {
                 let at = self.read - self.delay;
                 debug_assert!(at < self.written, "read before it was written");
-                debug_assert!(
-                    self.written - at <= self.storage.len() as u64,
-                    "read after it was overwritten"
-                );
+                debug_assert!(self.written - at <= self.storage.len() as u64, "read after it was overwritten");
                 self.storage[(at & self.mask) as usize]
             } else {
                 0.0
@@ -83,10 +71,7 @@ impl DelayRing {
             if self.read >= self.delay {
                 let at = self.read - self.delay;
                 debug_assert!(at < self.written, "read before it was written");
-                debug_assert!(
-                    self.written - at <= self.storage.len() as u64,
-                    "read after it was overwritten"
-                );
+                debug_assert!(self.written - at <= self.storage.len() as u64, "read after it was overwritten");
                 *sum += self.storage[(at & self.mask) as usize];
             }
             self.read += 1;
@@ -146,10 +131,7 @@ mod tests {
 
     #[test]
     fn reading_keeps_the_sign_of_a_zero() {
-        let mut ring = DelayRing::new(
-            vec![0.0; DelayRing::storage_len(1, 4)].into_boxed_slice(),
-            1,
-        );
+        let mut ring = DelayRing::new(vec![0.0; DelayRing::storage_len(1, 4)].into_boxed_slice(), 1);
         ring.write(&[-0.0, 1.0]);
         let mut samples = [7.0; 2];
         ring.read(&mut samples);

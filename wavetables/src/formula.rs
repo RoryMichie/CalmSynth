@@ -266,12 +266,7 @@ pub struct Formula {
 impl Formula {
     /// Reads a formula about `about`, or says in words why it cannot be read.
     pub fn parse(text: &str, about: About) -> Result<Self, FormulaError> {
-        let mut reader = Reader {
-            text: text.to_lowercase().chars().collect(),
-            at: 0,
-            about,
-            reads_wave: false,
-        };
+        let mut reader = Reader { text: text.to_lowercase().chars().collect(), at: 0, about, reads_wave: false };
         reader.spaces();
         if reader.at == reader.text.len() {
             return Err(FormulaError("the formula is empty".into()));
@@ -279,15 +274,9 @@ impl Formula {
         let root = reader.either()?;
         reader.spaces();
         if reader.at < reader.text.len() {
-            return Err(FormulaError(format!(
-                "the formula makes sense as far as \"{}\"",
-                reader.rest()
-            )));
+            return Err(FormulaError(format!("the formula makes sense as far as \"{}\"", reader.rest())));
         }
-        Ok(Self {
-            root,
-            reads_wave: reader.reads_wave,
-        })
+        Ok(Self { root, reads_wave: reader.reads_wave })
     }
 
     /// Whether it names the wave as it was, by `w` or `wave`, so that whoever works it out
@@ -320,10 +309,8 @@ impl Formula {
                 Op::Choose(a, b, c) => hears[usize::from(a)] || hears[usize::from(b)] || hears[usize::from(c)],
             };
         }
-        let order: Vec<usize> = (0..ops.len())
-            .filter(|&at| !hears[at])
-            .chain((0..ops.len()).filter(|&at| hears[at]))
-            .collect();
+        let order: Vec<usize> =
+            (0..ops.len()).filter(|&at| !hears[at]).chain((0..ops.len()).filter(|&at| hears[at])).collect();
         let mut now_at = vec![0u16; ops.len()];
         for (now, &was) in order.iter().enumerate() {
             now_at[was] = now as u16;
@@ -631,9 +618,7 @@ impl Reader {
     fn single(&mut self) -> Result<Node, FormulaError> {
         self.spaces();
         let Some(&next) = self.text.get(self.at) else {
-            return Err(FormulaError(
-                "the formula ends where a value is wanted".into(),
-            ));
+            return Err(FormulaError("the formula ends where a value is wanted".into()));
         };
         if next == '(' {
             self.at += 1;
@@ -648,20 +633,13 @@ impl Reader {
         }
         if next.is_alphabetic() {
             let start = self.at;
-            while self
-                .text
-                .get(self.at)
-                .is_some_and(|c| c.is_alphanumeric() || *c == '_')
-            {
+            while self.text.get(self.at).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
                 self.at += 1;
             }
             let name: String = self.text[start..self.at].iter().collect();
             return self.named(&name);
         }
-        Err(FormulaError(format!(
-            "a value is wanted at \"{}\"",
-            self.rest()
-        )))
+        Err(FormulaError(format!("a value is wanted at \"{}\"", self.rest())))
     }
 
     fn number(&mut self) -> Result<Node, FormulaError> {
@@ -688,10 +666,7 @@ impl Reader {
             }
         }
         let written: String = self.text[start..self.at].iter().collect();
-        written
-            .parse()
-            .map(Node::Number)
-            .map_err(|_| FormulaError(format!("\"{written}\" is not a number")))
+        written.parse().map(Node::Number).map_err(|_| FormulaError(format!("\"{written}\" is not a number")))
     }
 
     fn named(&mut self, name: &str) -> Result<Node, FormulaError> {
@@ -710,9 +685,7 @@ impl Reader {
                 return Ok(Node::Variable(variable));
             }
             if FUNCTIONS.iter().any(|(n, ..)| *n == name) {
-                return Err(FormulaError(format!(
-                    "{name} wants its values in brackets after it"
-                )));
+                return Err(FormulaError(format!("{name} wants its values in brackets after it")));
             }
             let names: Vec<&str> = self.about.names().iter().map(|(n, _)| *n).collect();
             return Err(FormulaError(format!(
@@ -721,25 +694,16 @@ impl Reader {
                 names.join(", ")
             )));
         }
-        let Some(&(_, function, fewest, most)) = FUNCTIONS.iter().find(|(n, ..)| *n == name)
-        else {
-            return Err(FormulaError(format!(
-                "there is no function called {name}"
-            )));
+        let Some(&(_, function, fewest, most)) = FUNCTIONS.iter().find(|(n, ..)| *n == name) else {
+            return Err(FormulaError(format!("there is no function called {name}")));
         };
-        if matches!(function, Function::Wave | Function::Amp | Function::Phase)
-            && !self.about.has_table()
-        {
+        if matches!(function, Function::Wave | Function::Amp | Function::Phase) && !self.about.has_table() {
             return Err(FormulaError(match self.about {
-                About::Modes => format!(
-                    "there is no {name} in a formula about modes; it has n, the mode's number, from 1"
-                ),
-                About::Function => format!(
-                    "there is no {name} in a function formula; it has x, the input"
-                ),
-                _ => format!(
-                    "there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"
-                ),
+                About::Modes => {
+                    format!("there is no {name} in a formula about modes; it has n, the mode's number, from 1")
+                }
+                About::Function => format!("there is no {name} in a function formula; it has x, the input"),
+                _ => format!("there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"),
             }));
         }
         if function == Function::Wave && self.about != About::Wave {
@@ -757,9 +721,7 @@ impl Reader {
                     break;
                 }
                 if !self.takes(",") {
-                    return Err(FormulaError(format!(
-                        "the bracket after {name} is not closed"
-                    )));
+                    return Err(FormulaError(format!("the bracket after {name} is not closed")));
                 }
             }
         }
@@ -927,7 +889,10 @@ mod tests {
                 let wanted = formula.value(&At(x, m)) as f32;
                 let got = program.at(x as f32, m as f32, &mut registers);
                 let near = (wanted - got).abs() <= 2e-5 * wanted.abs().max(1.0);
-                assert!(near || (wanted.is_nan() && got.is_nan()), "{text} at x {x}, m {m}: {got}, and the formula {wanted}");
+                assert!(
+                    near || (wanted.is_nan() && got.is_nan()),
+                    "{text} at x {x}, m {m}: {got}, and the formula {wanted}"
+                );
             }
             // Those that hear the memory are after those that do not.
             assert_eq!(program.hears_memory(), text.contains('m') && !text.starts_with("pi"), "{text}");
@@ -1026,15 +991,9 @@ mod tests {
     #[test]
     fn what_cannot_be_read_says_why() {
         assert_eq!(refused("", About::Wave), "the formula is empty");
-        assert_eq!(
-            refused("1 +", About::Wave),
-            "the formula ends where a value is wanted"
-        );
+        assert_eq!(refused("1 +", About::Wave), "the formula ends where a value is wanted");
         assert_eq!(refused("(1 + 2", About::Wave), "a bracket is not closed");
-        assert_eq!(
-            refused("1 + 2 )", About::Wave),
-            "the formula makes sense as far as \")\""
-        );
+        assert_eq!(refused("1 + 2 )", About::Wave), "the formula makes sense as far as \")\"");
         assert_eq!(
             refused("h", About::Wave),
             "there is no h in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e"
@@ -1043,22 +1002,10 @@ mod tests {
             refused("x", About::Harmonics),
             "there is no x in a harmonics formula; it has h, a, p, frame, frames, z, and the numbers pi, tau, and e"
         );
-        assert_eq!(
-            refused("log(2)", About::Wave),
-            "there is no function called log"
-        );
-        assert_eq!(
-            refused("sin(1, 2)", About::Wave),
-            "sin takes 1 value, and 2 were given"
-        );
-        assert_eq!(
-            refused("atan2(1)", About::Wave),
-            "atan2 takes 2 values, and 1 was given"
-        );
-        assert_eq!(
-            refused("sin", About::Wave),
-            "sin wants its values in brackets after it"
-        );
+        assert_eq!(refused("log(2)", About::Wave), "there is no function called log");
+        assert_eq!(refused("sin(1, 2)", About::Wave), "sin takes 1 value, and 2 were given");
+        assert_eq!(refused("atan2(1)", About::Wave), "atan2 takes 2 values, and 1 was given");
+        assert_eq!(refused("sin", About::Wave), "sin wants its values in brackets after it");
         assert_eq!(
             refused("wave(0.5)", About::Harmonics),
             "there is no wave in a harmonics formula; amp and phase read the harmonics"

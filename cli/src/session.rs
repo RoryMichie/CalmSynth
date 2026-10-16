@@ -11,7 +11,9 @@ use calmsynth_protocol::{Command, Patch};
 /// the module's name, which a patch has once.
 pub fn to_instance(copy: &Patch, instance: &Patch, mut command: Command) -> Result<Command, String> {
     let module = match &mut command {
-        Command::SetRest { module, .. } | Command::SetSetting { module, .. } | Command::LoadWavetable { module, .. } => module,
+        Command::SetRest { module, .. }
+        | Command::SetSetting { module, .. }
+        | Command::LoadWavetable { module, .. } => module,
         _ => return Ok(command),
     };
     let name = &copy
@@ -46,11 +48,7 @@ pub trait Session {
     }
     /// Reads a module's wavetable: what every frame measures, and the harmonics of `frame`,
     /// from 1, where one is named.
-    fn read_table(
-        &mut self,
-        module: u32,
-        frame: Option<u32>,
-    ) -> Result<calmsynth_protocol::TableReading, String>;
+    fn read_table(&mut self, module: u32, frame: Option<u32>) -> Result<calmsynth_protocol::TableReading, String>;
     /// The patch as the engine plays it, wavetables and all. A live instance's is saved and
     /// read back, which numbers its modules afresh: find what is in it by [`Session::copy`].
     fn document(&mut self) -> Result<Document, String>;
@@ -94,8 +92,8 @@ pub struct FileSession {
 
 impl FileSession {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let text =
+            std::fs::read_to_string(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
         let saved = calmsynth_patchfile::from_text(&text)?;
         Ok(Self {
             path: path.to_path_buf(),
@@ -156,8 +154,7 @@ impl FileSession {
 
 impl Session for FileSession {
     fn patch(&self) -> Patch {
-        let mut patch =
-            calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch;
+        let mut patch = calmsynth_editing::patch_message(&self.document, self.name.as_deref(), 0, 0).patch;
         patch.author = self.about.author.clone();
         patch.author_tag = self.about.tag.clone();
         patch.description = self.about.description.clone();
@@ -173,7 +170,8 @@ impl Session for FileSession {
     }
 
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
-        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. }) {
+        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. })
+        {
             return self.apply(command).map(|made| (made, Vec::new()));
         }
         let mut edited = self.document.clone();
@@ -193,10 +191,8 @@ impl Session for FileSession {
                 self.name = Some(name.to_string());
             }
             Command::SetAuthor { author, tag } => {
-                let kept = |text: Option<String>| {
-                    text.map(|text| text.trim().to_string())
-                        .filter(|text| !text.is_empty())
-                };
+                let kept =
+                    |text: Option<String>| text.map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
                 self.about.author = kept(author);
                 self.about.tag = kept(tag);
             }
@@ -204,16 +200,11 @@ impl Session for FileSession {
                 self.about.description = calmsynth_patchfile::About::kept_description(description.as_deref());
             }
             Command::SavePatch { path } => {
-                std::fs::write(&path, self.text())
-                    .map_err(|error| format!("could not write {path}: {error}"))?;
+                std::fs::write(&path, self.text()).map_err(|error| format!("could not write {path}: {error}"))?;
                 return Ok(None);
             }
             Command::SaveTable { module, path } => {
-                calmsynth_editing::save_table(
-                    &self.document,
-                    calmsynth_engine::ModuleId::from_number(module),
-                    &path,
-                )?;
+                calmsynth_editing::save_table(&self.document, calmsynth_engine::ModuleId::from_number(module), &path)?;
                 return Ok(None);
             }
             command @ Command::LoadPatch { .. } => {
@@ -236,17 +227,8 @@ impl Session for FileSession {
         Ok(None)
     }
 
-    fn read_table(
-        &mut self,
-        module: u32,
-        frame: Option<u32>,
-    ) -> Result<calmsynth_protocol::TableReading, String> {
-        calmsynth_editing::read_table(
-            &self.document,
-            calmsynth_engine::ModuleId::from_number(module),
-            frame,
-            0,
-        )
+    fn read_table(&mut self, module: u32, frame: Option<u32>) -> Result<calmsynth_protocol::TableReading, String> {
+        calmsynth_editing::read_table(&self.document, calmsynth_engine::ModuleId::from_number(module), frame, 0)
     }
 
     fn document(&mut self) -> Result<Document, String> {
@@ -279,13 +261,8 @@ impl Session for FileSession {
     }
 
     fn begin(&mut self) -> Result<(), String> {
-        self.kept = Some((
-            self.document.clone(),
-            self.name.clone(),
-            self.about.clone(),
-            self.macros.clone(),
-            self.changed,
-        ));
+        self.kept =
+            Some((self.document.clone(), self.name.clone(), self.about.clone(), self.macros.clone(), self.changed));
         Ok(())
     }
 
@@ -336,32 +313,17 @@ impl LiveSession {
             }
             None => {
                 let names: Vec<_> = instances.iter().map(|c| format!("\"{}\"", c.name)).collect();
-                return Err(format!(
-                    "say which instance with --instance; there are {}",
-                    names.join(", ")
-                ));
+                return Err(format!("say which instance with --instance; there are {}", names.join(", ")));
             }
         }
         .ok_or_else(|| format!("no instance is called \"{}\"", name.unwrap_or_default()))?;
-        Ok(Self {
-            stream,
-            frames,
-            connected: chosen,
-            next: 1,
-            kept: None,
-        })
+        Ok(Self { stream, frames, connected: chosen, next: 1, kept: None })
     }
 
     /// Every instance connected to the controller, and the connection that asked.
     #[allow(clippy::type_complexity)]
-    pub fn instances() -> Result<
-        (
-            uds_windows::UnixStream,
-            calmsynth_protocol::Frames,
-            Vec<calmsynth_protocol::Connected>,
-        ),
-        String,
-    > {
+    pub fn instances()
+    -> Result<(uds_windows::UnixStream, calmsynth_protocol::Frames, Vec<calmsynth_protocol::Connected>), String> {
         let path = calmsynth_protocol::client_socket_path()
             .ok_or("there is no local application data to find the controller in")?;
         Self::instances_at(&path)
@@ -370,22 +332,12 @@ impl LiveSession {
     #[allow(clippy::type_complexity)]
     fn instances_at(
         path: &Path,
-    ) -> Result<
-        (
-            uds_windows::UnixStream,
-            calmsynth_protocol::Frames,
-            Vec<calmsynth_protocol::Connected>,
-        ),
-        String,
-    > {
+    ) -> Result<(uds_windows::UnixStream, calmsynth_protocol::Frames, Vec<calmsynth_protocol::Connected>), String> {
         use calmsynth_protocol::{FromClient, PROTOCOL, ToClient};
         let mut stream = uds_windows::UnixStream::connect(path).map_err(|_| {
-            "the controller is not listening; open CalmSynth in Lightspeed, or use --patch for a file"
-                .to_string()
+            "the controller is not listening; open CalmSynth in Lightspeed, or use --patch for a file".to_string()
         })?;
-        stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
-            .map_err(|e| e.to_string())?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).map_err(|e| e.to_string())?;
         let mut frames = calmsynth_protocol::Frames::new();
         send(&mut stream, &FromClient::ClientHello { protocol: PROTOCOL })?;
         match receive(&mut stream, &mut frames)? {
@@ -398,9 +350,7 @@ impl LiveSession {
 
 fn send(stream: &mut uds_windows::UnixStream, message: &calmsynth_protocol::FromClient) -> Result<(), String> {
     use std::io::Write;
-    stream
-        .write_all(&calmsynth_protocol::frame(message))
-        .map_err(|error| format!("the controller went: {error}"))
+    stream.write_all(&calmsynth_protocol::frame(message)).map_err(|error| format!("the controller went: {error}"))
 }
 
 fn receive(
@@ -413,9 +363,7 @@ fn receive(
         if let Some(message) = frames.next::<calmsynth_protocol::ToClient>() {
             return message.map_err(|error| error.to_string());
         }
-        let read = stream.read(&mut buffer).map_err(|error| {
-            format!("the controller did not answer: {error}")
-        })?;
+        let read = stream.read(&mut buffer).map_err(|error| format!("the controller did not answer: {error}"))?;
         if read == 0 {
             return Err("the controller went".into());
         }
@@ -429,14 +377,7 @@ impl LiveSession {
         use calmsynth_protocol::{FromClient, ToClient};
         let id = self.next;
         self.next += 1;
-        send(
-            &mut self.stream,
-            &FromClient::Request {
-                instance: self.connected.instance.clone(),
-                id,
-                command,
-            },
-        )?;
+        send(&mut self.stream, &FromClient::Request { instance: self.connected.instance.clone(), id, command })?;
         loop {
             match receive(&mut self.stream, &mut self.frames)? {
                 ToClient::Reply { reply, patch, .. } if reply.id == id => {
@@ -466,33 +407,21 @@ impl Session for LiveSession {
         self.ask(command).map(|reply| (reply.made, reply.said))
     }
 
-    fn read_table(
-        &mut self,
-        module: u32,
-        frame: Option<u32>,
-    ) -> Result<calmsynth_protocol::TableReading, String> {
-        self.ask(Command::ReadTable { module, frame })?
-            .table
-            .ok_or_else(|| "the instance read no table".to_string())
+    fn read_table(&mut self, module: u32, frame: Option<u32>) -> Result<calmsynth_protocol::TableReading, String> {
+        self.ask(Command::ReadTable { module, frame })?.table.ok_or_else(|| "the instance read no table".to_string())
     }
 
     fn document(&mut self) -> Result<Document, String> {
         let path = std::env::temp_dir().join(format!("calmsynth-live-{}.calmsynth", std::process::id()));
-        self.apply(Command::SavePatch {
-            path: path.to_string_lossy().into_owned(),
-        })?;
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| format!("could not read what the instance saved: {error}"));
+        self.apply(Command::SavePatch { path: path.to_string_lossy().into_owned() })?;
+        let text =
+            std::fs::read_to_string(&path).map_err(|error| format!("could not read what the instance saved: {error}"));
         let _ = std::fs::remove_file(&path);
         calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text?)?)
     }
 
     fn rate(&self) -> Option<u32> {
-        self.connected
-            .info
-            .as_ref()
-            .map(|info| info.sample_rate.round() as u32)
-            .filter(|&rate| rate > 0)
+        self.connected.info.as_ref().map(|info| info.sample_rate.round() as u32).filter(|&rate| rate > 0)
     }
 
     /// Every macro the patch reads, as its module gives it out where the host has it now: -1
@@ -500,9 +429,10 @@ impl Session for LiveSession {
     /// which `info` leaves out.
     fn macros(&self) -> Vec<(usize, f32)> {
         let host = |number: u32| {
-            self.connected.info.as_ref().and_then(|info| {
-                info.macros.iter().find(|m| m.number == number).map(|m| m.value)
-            })
+            self.connected
+                .info
+                .as_ref()
+                .and_then(|info| info.macros.iter().find(|m| m.number == number).map(|m| m.value))
         };
         let mut read: Vec<(usize, f32)> = Vec::new();
         for module in &self.connected.patch.patch.modules {
@@ -539,14 +469,8 @@ impl Session for LiveSession {
     /// The instance saves its patch to a file of its own, which a refused batch loads back:
     /// each edit is carried out as it is asked, so the patch is put back rather than held back.
     fn begin(&mut self) -> Result<(), String> {
-        let path = std::env::temp_dir().join(format!(
-            "calmsynth-batch-{}-{}.calmsynth",
-            std::process::id(),
-            self.next
-        ));
-        self.apply(Command::SavePatch {
-            path: path.to_string_lossy().into_owned(),
-        })?;
+        let path = std::env::temp_dir().join(format!("calmsynth-batch-{}-{}.calmsynth", std::process::id(), self.next));
+        self.apply(Command::SavePatch { path: path.to_string_lossy().into_owned() })?;
         self.kept = Some(path);
         Ok(())
     }
@@ -555,9 +479,7 @@ impl Session for LiveSession {
         let Some(path) = self.kept.take() else {
             return Ok(());
         };
-        let loaded = self.apply(Command::LoadPatch {
-            path: path.to_string_lossy().into_owned(),
-        });
+        let loaded = self.apply(Command::LoadPatch { path: path.to_string_lossy().into_owned() });
         let _ = std::fs::remove_file(&path);
         loaded.map(|_| ())
     }
@@ -628,25 +550,14 @@ mod tests {
         let controller = controller(path.clone(), 2);
         let mut session = LiveSession::connect_at(&path, Some("bass")).unwrap();
         assert_eq!(session.connected.name, "Bass");
-        let command = Command::SetRest {
-            module: 2,
-            port: 0,
-            value: 12.0,
-        };
+        let command = Command::SetRest { module: 2, port: 0, value: 12.0 };
         assert_eq!(session.apply(command.clone()), Ok(None));
         assert_eq!(session.connected.patch.revision, 1);
         assert_eq!(session.apply(Command::StopNotes), Err("refused".into()));
         drop(session);
         let heard = controller.join().unwrap();
         let _ = std::fs::remove_file(&path);
-        assert_eq!(
-            heard[1],
-            FromClient::Request {
-                instance: "a".into(),
-                id: 1,
-                command
-            }
-        );
+        assert_eq!(heard[1], FromClient::Request { instance: "a".into(), id: 1, command });
     }
 
     #[test]
@@ -656,11 +567,7 @@ mod tests {
         let controller = controller(path.clone(), 3);
         let mut session = LiveSession::connect_at(&path, None).unwrap();
         session.begin().unwrap();
-        let edit = Command::SetRest {
-            module: 2,
-            port: 0,
-            value: 12.0,
-        };
+        let edit = Command::SetRest { module: 2, port: 0, value: 12.0 };
         assert_eq!(session.apply(edit.clone()), Ok(None));
         assert_eq!(session.apply(edit), Err("refused".into()));
         session.abandon().unwrap();
@@ -687,7 +594,8 @@ mod tests {
         let mut document = calmsynth_editing::saw_patch();
         let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let va = instance.modules.iter().find(|m| m.name == "VA1").unwrap().id;
-        calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() }).unwrap();
+        calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() })
+            .unwrap();
         let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
         let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();

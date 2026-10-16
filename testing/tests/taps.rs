@@ -2,20 +2,13 @@
 //! by note for a module per voice.
 
 use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape, Supertap};
-use calmsynth_engine::{
-    Combines, Document, Engine, EngineConfig, Event, Planner, Played, TapVoice, Tapped,
-};
+use calmsynth_engine::{Combines, Document, Engine, EngineConfig, Event, Planner, Played, TapVoice, Tapped};
 use calmsynth_testing::{TestOnlyHalves, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// What a tap heard: which tap, the note, where it began, and its two sides.
@@ -50,9 +43,7 @@ fn listened(
         let (mut left, mut right) = (vec![0.0; length], vec![0.0; length]);
         engine.process_tapped(&events, &mut left, &mut right, taps, &mut |tapped| {
             let press = tapped.voice.map(|voice| voice.press);
-            let found = heard
-                .iter()
-                .position(|h| h.tap == tapped.tap && h.voice.map(|v| v.press) == press);
+            let found = heard.iter().position(|h| h.tap == tapped.tap && h.voice.map(|v| v.press) == press);
             let index = found.unwrap_or_else(|| {
                 heard.push(Heard {
                     tap: tapped.tap,
@@ -135,10 +126,7 @@ fn a_module_of_two_halves_is_tapped_by_its_own_numbering() {
     // Its whole half's output is the module's second and that body's first; its own output, the
     // voice half's, is per voice.
     let mut patch = Document::new();
-    let saw = patch.add(Oscillator {
-        shape: Shape::Saw,
-        ..Oscillator::ratio(1.0)
-    });
+    let saw = patch.add(Oscillator { shape: Shape::Saw, ..Oscillator::ratio(1.0) });
     let halves = patch.add(TestOnlyHalves);
     let output = patch.output();
     patch.connect(saw.port(0), halves.port(TestOnlyHalves::AUDIO)).unwrap();

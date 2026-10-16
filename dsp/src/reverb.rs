@@ -113,11 +113,7 @@ impl Reverb {
         let longest = Self::lines_longest(size, rate);
         let diffuser = |&(length, coefficient): &(f64, f32)| {
             let length = scaled(length, 1.0, rate).round().max(1.0) as usize;
-            Allpass {
-                line: Line::new(length),
-                length,
-                coefficient,
-            }
+            Allpass { line: Line::new(length), length, coefficient }
         };
         Self {
             lines: longest.map(Line::new),
@@ -190,9 +186,7 @@ impl Reverb {
             self.filters[i] = g * (1.0 - b) * out + b * self.filters[i];
             heard[i] = self.filters[i];
         }
-        let wet = [LEFT, RIGHT].map(|taps| {
-            taps.iter().zip(&heard).map(|(t, h)| t * h).sum::<f32>() * 0.5
-        });
+        let wet = [LEFT, RIGHT].map(|taps| taps.iter().zip(&heard).map(|(t, h)| t * h).sum::<f32>() * 0.5);
         // The Hadamard matrix of order eight, by the fast transform, scaled to keep energy.
         let mut mixed = heard;
         let mut h = 1;
@@ -221,9 +215,7 @@ mod tests {
     /// The reverb of an impulse, left.
     fn tail(settings: Settings, samples: usize) -> Vec<f32> {
         let mut reverb = Reverb::new(1.0, 48_000.0);
-        (0..samples)
-            .map(|n| reverb.next(if n == 0 { [1.0, 1.0] } else { [0.0; 2] }, &settings)[0])
-            .collect()
+        (0..samples).map(|n| reverb.next(if n == 0 { [1.0, 1.0] } else { [0.0; 2] }, &settings)[0]).collect()
     }
 
     /// The level in dB of each tenth of a second.
@@ -240,12 +232,7 @@ mod tests {
     #[test]
     fn it_falls_60_db_in_its_decay() {
         for decay in [0.5f32, 1.5, 3.0] {
-            let settings = Settings {
-                decay,
-                top_decay: decay,
-                pre_delay: 0.0,
-                motion: 0.0,
-            };
+            let settings = Settings { decay, top_decay: decay, pre_delay: 0.0, motion: 0.0 };
             let samples = (decay as f64 * 48_000.0 * 1.5) as usize;
             let levels = levels(&tail(settings, samples));
             // From a quarter of a second on, the fall is a straight line in dB: the slope over
@@ -253,33 +240,14 @@ mod tests {
             let (from, to) = (3, levels.len() - 1);
             let slope = (levels[to] - levels[from]) / ((to - from) as f64 * 0.1);
             let measured = -60.0 / slope;
-            assert!(
-                (measured / f64::from(decay) - 1.0).abs() < 0.1,
-                "{decay} s decays in {measured} s"
-            );
+            assert!((measured / f64::from(decay) - 1.0).abs() < 0.1, "{decay} s decays in {measured} s");
         }
     }
 
     #[test]
     fn the_top_falls_faster_where_it_is_told_to() {
-        let dark = tail(
-            Settings {
-                decay: 2.0,
-                top_decay: 0.2,
-                pre_delay: 0.0,
-                motion: 0.3,
-            },
-            48_000,
-        );
-        let bright = tail(
-            Settings {
-                decay: 2.0,
-                top_decay: 2.0,
-                pre_delay: 0.0,
-                motion: 0.3,
-            },
-            48_000,
-        );
+        let dark = tail(Settings { decay: 2.0, top_decay: 0.2, pre_delay: 0.0, motion: 0.3 }, 48_000);
+        let bright = tail(Settings { decay: 2.0, top_decay: 2.0, pre_delay: 0.0, motion: 0.3 }, 48_000);
         // High frequencies, as differences of successive samples, a second later.
         let top = |s: &[f32]| s[24_000..].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
         assert!(top(&dark) < top(&bright) * 0.01);
@@ -287,15 +255,7 @@ mod tests {
 
     #[test]
     fn nothing_comes_out_before_the_pre_delay() {
-        let heard = tail(
-            Settings {
-                decay: 1.0,
-                top_decay: 1.0,
-                pre_delay: 0.1,
-                motion: 0.0,
-            },
-            10_000,
-        );
+        let heard = tail(Settings { decay: 1.0, top_decay: 1.0, pre_delay: 0.1, motion: 0.0 }, 10_000);
         assert!(heard[..4800].iter().all(|&s| s == 0.0));
         assert!(heard[4800..].iter().any(|&s| s != 0.0));
     }

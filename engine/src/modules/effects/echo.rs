@@ -21,13 +21,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
 
+use super::lines::{from_decibels, kept, lines_memory, one_pole, samples, seconds_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
-use super::lines::{from_decibels, kept, lines_memory, one_pole, samples, seconds_setting};
 
 /// An echo. The mix is 0 dry, 1 only the echoes. Without saturation the feedback is held at 0 dB,
 /// every repeat as loud as the last at most; with it, a tanh in the loop lets it go to +6 dB and
@@ -105,19 +105,11 @@ impl ModuleSpec for Echo {
     fn settings(&self) -> Vec<Setting> {
         vec![
             seconds_setting("longest", self.longest),
-            Setting {
-                category: "",
-                name: "saturate",
-                value: SettingValue::Switch(self.saturate),
-            },
+            Setting { category: "", name: "saturate", value: SettingValue::Switch(self.saturate) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "longest" => changed.longest = kept(change)?,
@@ -130,24 +122,15 @@ impl ModuleSpec for Echo {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::stereo_parameter("time", self.time, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.01)
-                .nudged_by(0.01),
+            Input::stereo_parameter("time", self.time, Combines::Adds).unit("seconds").depth(0.0, 0.01).nudged_by(0.01),
             Input::parameter("feedback", self.feedback, Combines::Adds)
                 .range(-60.0, 0.0)
                 .unit("dB")
                 .depth(-3.0, 3.0)
                 .nudged_by(1.0),
             Input::parameter("cross", self.cross, Combines::Adds),
-            Input::parameter("low cut", self.low_cut, Combines::Adds)
-                .unit("Hz")
-                .depth(0.0, 200.0)
-                .nudged_by(10.0),
-            Input::parameter("high cut", self.high_cut, Combines::Adds)
-                .unit("Hz")
-                .depth(-2000.0, 0.0)
-                .nudged_by(500.0),
+            Input::parameter("low cut", self.low_cut, Combines::Adds).unit("Hz").depth(0.0, 200.0).nudged_by(10.0),
+            Input::parameter("high cut", self.high_cut, Combines::Adds).unit("Hz").depth(-2000.0, 0.0).nudged_by(500.0),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }
@@ -205,10 +188,7 @@ impl Voice for EchoVoice {
             let wet = [0, 1].map(|c| self.lines[c].read(time[c][at] * self.rate - 1.0));
             let gain = self.factor(0, feedback[at].min(most), from_decibels);
             let c = cross[at].clamp(0.0, 1.0);
-            let crossed = [
-                (1.0 - c) * wet[0] + c * wet[1],
-                (1.0 - c) * wet[1] + c * wet[0],
-            ];
+            let crossed = [(1.0 - c) * wet[0] + c * wet[1], (1.0 - c) * wet[1] + c * wet[0]];
             let period = self.period;
             let high = self.factor(1, high_cut[at], |hertz| one_pole(hertz, period));
             let low = self.factor(2, low_cut[at], |hertz| one_pole(hertz, period));

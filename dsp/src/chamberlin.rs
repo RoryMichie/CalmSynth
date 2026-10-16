@@ -56,7 +56,10 @@ impl ChamberlinResponse {
     pub fn one_pole(self) -> bool {
         matches!(
             self,
-            ChamberlinResponse::LowPass6 | ChamberlinResponse::HighPass6 | ChamberlinResponse::LowShelf6 | ChamberlinResponse::HighShelf6
+            ChamberlinResponse::LowPass6
+                | ChamberlinResponse::HighPass6
+                | ChamberlinResponse::LowShelf6
+                | ChamberlinResponse::HighShelf6
         )
     }
 
@@ -184,7 +187,11 @@ impl Chamberlin {
     #[inline(always)]
     fn pole(&mut self, response: ChamberlinResponse, driving: f32, x: f32, f: f32) -> f32 {
         self.low += f * (driving - self.low);
-        if matches!(response, ChamberlinResponse::LowPass6 | ChamberlinResponse::LowShelf6) { self.low } else { x - self.low }
+        if matches!(response, ChamberlinResponse::LowPass6 | ChamberlinResponse::LowShelf6) {
+            self.low
+        } else {
+            x - self.low
+        }
     }
 
     /// Filters `input` into `output`, a sample at a time: each sample times `drive`, through the
@@ -211,7 +218,8 @@ impl Chamberlin {
         // A blend's weights glide as Serum's do, by its share a voice sample at 88.2 kHz, here a
         // pair of steps.
         let glide = 1.0 - (1.0 - BLEND_GLIDE).powf(88_200.0 * period / (STEPS / 2) as f32);
-        let samples = input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(morph).zip(amount).zip(output.iter_mut());
+        let samples =
+            input.iter().zip(cutoff).zip(q).zip(drive).zip(level).zip(morph).zip(amount).zip(output.iter_mut());
         for (((((((&x, &hertz), &q), &drive), &level), &morph), &amount), out) in samples {
             if response.blend() {
                 let target = blend_weights(morph);
@@ -631,7 +639,19 @@ mod tests {
     fn run(response: ChamberlinResponse, input: &[f32], hertz: f32, q: f32, drive: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![q; n], &vec![drive; n], &vec![1.0; n], &vec![0.5; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(
+            response,
+            input,
+            &vec![hertz; n],
+            1.0,
+            &vec![q; n],
+            &vec![drive; n],
+            &vec![1.0; n],
+            &vec![0.5; n],
+            &vec![0.0; n],
+            1.0 / 48_000.0,
+            &mut out,
+        );
         out
     }
 
@@ -650,7 +670,19 @@ mod tests {
     fn morphed_at(response: ChamberlinResponse, input: &[f32], morph: f32, hertz: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        Chamberlin::new().run(response, input, &vec![hertz; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &vec![morph; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
+        Chamberlin::new().run(
+            response,
+            input,
+            &vec![hertz; n],
+            1.0,
+            &vec![3.0; n],
+            &vec![1.0; n],
+            &vec![1.0; n],
+            &vec![morph; n],
+            &vec![0.0; n],
+            1.0 / 48_000.0,
+            &mut out,
+        );
         out
     }
 
@@ -683,10 +715,34 @@ mod tests {
         let mut out = vec![0.0; n];
         let morph: Vec<f32> = (0..n).map(|i| if i < 100 { 0.0 } else { 1.0 }).collect();
         let mut f = Chamberlin::new();
-        f.run(ChamberlinResponse::LowBandHigh, &input, &vec![900.0; n], 1.0, &vec![3.0; n], &vec![1.0; n], &vec![1.0; n], &morph, &vec![0.0; n], 1.0 / 48_000.0, &mut out);
+        f.run(
+            ChamberlinResponse::LowBandHigh,
+            &input,
+            &vec![900.0; n],
+            1.0,
+            &vec![3.0; n],
+            &vec![1.0; n],
+            &vec![1.0; n],
+            &morph,
+            &vec![0.0; n],
+            1.0 / 48_000.0,
+            &mut out,
+        );
         assert!(f.weights[2] > 0.95 && f.weights[0] < 0.01, "{:?}", f.weights);
         let mut g = Chamberlin::new();
-        g.run(ChamberlinResponse::LowBandHigh, &input[..1000], &vec![900.0; 1000], 1.0, &vec![3.0; 1000], &vec![1.0; 1000], &vec![1.0; 1000], &morph[..1000], &vec![0.0; 1000], 1.0 / 48_000.0, &mut out[..1000]);
+        g.run(
+            ChamberlinResponse::LowBandHigh,
+            &input[..1000],
+            &vec![900.0; 1000],
+            1.0,
+            &vec![3.0; 1000],
+            &vec![1.0; 1000],
+            &vec![1.0; 1000],
+            &morph[..1000],
+            &vec![0.0; 1000],
+            1.0 / 48_000.0,
+            &mut out[..1000],
+        );
         assert!(g.weights[0] > 0.3, "after 19 ms {:?}", g.weights);
     }
 
@@ -709,7 +765,18 @@ mod tests {
         let run = |hertz: f32, cutoff: f32, feedback: f32, drive: f32| {
             let input = sine(hertz, 0.05, n);
             let mut out = vec![0.0; n];
-            LoopedLowPass::new().run(&input, &vec![cutoff; n], 1.0, &vec![0.7; n], &vec![drive; n], &vec![feedback; n], &vec![0.0; n], &vec![1.0; n], 1.0 / 48_000.0, &mut out);
+            LoopedLowPass::new().run(
+                &input,
+                &vec![cutoff; n],
+                1.0,
+                &vec![0.7; n],
+                &vec![drive; n],
+                &vec![feedback; n],
+                &vec![0.0; n],
+                &vec![1.0; n],
+                1.0 / 48_000.0,
+                &mut out,
+            );
             out
         };
         let (low, high) = (run(100.0, 2000.0, 0.2, 1.0), run(8000.0, 500.0, 0.2, 1.0));
@@ -725,9 +792,21 @@ mod tests {
         for filtered in [false, true] {
             for band in [false, true] {
                 let mut comb = DistortedComb::new(48_000.0);
-                let s = DistortedCombSettings { cutoff: 2000.0, q: 0.7, frequency: 110.0, gain: 0.6, feedback: 0.5, damping: 0.5, dry: 0.0, wet: 1.0 };
+                let s = DistortedCombSettings {
+                    cutoff: 2000.0,
+                    q: 0.7,
+                    frequency: 110.0,
+                    gain: 0.6,
+                    feedback: 0.5,
+                    damping: 0.5,
+                    dry: 0.0,
+                    wet: 1.0,
+                };
                 let input = sine(220.0, 0.3, n);
-                let out: Vec<f32> = input.iter().map(|&x| comb.next(x, &s, DistortedCombForm { filtered, band }, 1.0 / 48_000.0)).collect();
+                let out: Vec<f32> = input
+                    .iter()
+                    .map(|&x| comb.next(x, &s, DistortedCombForm { filtered, band }, 1.0 / 48_000.0))
+                    .collect();
                 assert!(out.iter().all(|v| v.is_finite() && v.abs() <= 1.0));
                 assert!(rms(&out[n / 2..]) > 1e-3, "{filtered} {band}: {}", rms(&out[n / 2..]));
             }
@@ -810,7 +889,10 @@ mod tests {
             rms(&out[n - 9_600..])
         };
         let (quiet, loud) = (level(0.01), level(50.0));
-        assert!(quiet > 0.05 && (quiet / loud - 1.0).abs() < 0.05, "a quiet click rings at {quiet}, a loud one at {loud}");
+        assert!(
+            quiet > 0.05 && (quiet / loud - 1.0).abs() < 0.05,
+            "a quiet click rings at {quiet}, a loud one at {loud}"
+        );
     }
 
     #[test]
@@ -820,8 +902,26 @@ mod tests {
         let cutoff: Vec<f32> = (0..n).map(|i| 12_000.0 * (1.0 + (i as f32 * 0.37).sin())).collect();
         let q: Vec<f32> = (0..n).map(|i| [-1.0e6, 0.0, 0.5, 1.0e6][i % 4]).collect();
         let mut out = vec![0.0; n];
-        for response in [ChamberlinResponse::LowPass, ChamberlinResponse::BandPass, ChamberlinResponse::HighPass, ChamberlinResponse::Notch, ChamberlinResponse::Peak] {
-            Chamberlin::new().run(response, &input, &cutoff, 1.0, &q, &vec![4.0; n], &vec![1.0; n], &vec![0.5; n], &vec![0.0; n], 1.0 / 48_000.0, &mut out);
+        for response in [
+            ChamberlinResponse::LowPass,
+            ChamberlinResponse::BandPass,
+            ChamberlinResponse::HighPass,
+            ChamberlinResponse::Notch,
+            ChamberlinResponse::Peak,
+        ] {
+            Chamberlin::new().run(
+                response,
+                &input,
+                &cutoff,
+                1.0,
+                &q,
+                &vec![4.0; n],
+                &vec![1.0; n],
+                &vec![0.5; n],
+                &vec![0.0; n],
+                1.0 / 48_000.0,
+                &mut out,
+            );
             assert!(out.iter().all(|s| s.is_finite() && s.abs() < 1e4), "{response:?}");
         }
     }

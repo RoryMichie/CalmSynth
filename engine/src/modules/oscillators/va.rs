@@ -28,8 +28,8 @@ use calmsynth_dsp::{oscillator, pitch};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::modules::{Retrigger, same};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -153,10 +153,7 @@ impl ModuleSpec for Oscillator {
                 category: "",
                 name: "shape",
                 value: SettingValue::Choice {
-                    chosen: SHAPES_IN_ORDER
-                        .iter()
-                        .position(|&shape| shape == self.shape)
-                        .unwrap_or(0),
+                    chosen: SHAPES_IN_ORDER.iter().position(|&shape| shape == self.shape).unwrap_or(0),
                     options: options::SHAPES,
                 },
             },
@@ -164,20 +161,14 @@ impl ModuleSpec for Oscillator {
                 category: "",
                 name: "edge smoothing",
                 value: SettingValue::Choice {
-                    chosen: SMOOTHINGS_IN_ORDER
-                        .iter()
-                        .position(|&smoothing| smoothing == self.smoothing)
-                        .unwrap_or(0),
+                    chosen: SMOOTHINGS_IN_ORDER.iter().position(|&smoothing| smoothing == self.smoothing).unwrap_or(0),
                     options: options::SMOOTHINGS,
                 },
             },
             Setting {
                 category: "",
                 name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.tracking, unit: "" },
             },
             Setting {
                 category: "",
@@ -190,21 +181,14 @@ impl ModuleSpec for Oscillator {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "shape" => changed.shape = SHAPES_IN_ORDER[change.choice(options::SHAPES)?],
-            "edge smoothing" => {
-                changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?]
-            }
+            "edge smoothing" => changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?],
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
-                changed.retrigger =
-                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+                changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -225,11 +209,7 @@ impl ModuleSpec for Oscillator {
     }
 
     fn voicing(&self) -> Voicing {
-        if self.tracking == 0.0 {
-            Voicing::Global
-        } else {
-            Voicing::PerVoice
-        }
+        if self.tracking == 0.0 { Voicing::Global } else { Voicing::PerVoice }
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -248,11 +228,7 @@ impl ModuleSpec for Oscillator {
             smoothing: self.smoothing,
             period: 1.0 / config.sample_rate,
             retrigger: self.retrigger,
-            by: if self.tracking == 0.0 {
-                Oscillator::FREQUENCY
-            } else {
-                Oscillator::PITCH
-            },
+            by: if self.tracking == 0.0 { Oscillator::FREQUENCY } else { Oscillator::PITCH },
         });
         self.retrigger.wrap(module, Oscillator::TRIGGER, numbering)
     }
@@ -264,9 +240,7 @@ impl Voice for OscillatorVoice {
         let phase = inputs.stereo(Oscillator::PHASE);
         let [left, right] = outputs.stereo(0);
         // Where the two sides are alike in every bit, the right is the left, and is copied.
-        let alike = same(pitch[0], pitch[1])
-            && same(phase[0], phase[1])
-            && self.channels[0].same_as(&self.channels[1]);
+        let alike = same(pitch[0], pitch[1]) && same(phase[0], phase[1]) && self.channels[0].same_as(&self.channels[1]);
         let channels = if alike { 1 } else { 2 };
         let made = [left, right];
         for (channel, made) in made.into_iter().enumerate().take(channels) {

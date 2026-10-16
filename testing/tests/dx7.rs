@@ -4,7 +4,9 @@
 //! one Dexed's own code gives over the same grid. The checksums were made by compiling Dexed's
 //! source (master, October 2026) with a harness that runs these grids at 48 kHz.
 
-use calmsynth_engine::modules::dx7::{self, AMPLITUDE_SENSITIVITY, Dx7Lfo, Envelope, Lfo, PITCH_SENSITIVITY, PitchEnvelope};
+use calmsynth_engine::modules::dx7::{
+    self, AMPLITUDE_SENSITIVITY, Dx7Lfo, Envelope, Lfo, PITCH_SENSITIVITY, PitchEnvelope,
+};
 
 const RATE: f64 = 48_000.0;
 
@@ -71,7 +73,9 @@ fn frequencies_by_ratio_fixed_and_detune_are_dexeds() {
                         let value = if mode == 0 {
                             let logfreq = 50_857_777 + ((1 << 24) / 12) * key;
                             let octaves = f64::from(logfreq) / f64::from(1 << 24);
-                            let detuned = (f64::from(logfreq) + dx7::detune_octaves(octaves, detune - 7) * f64::from(1 << 24)) as i32;
+                            let detuned = (f64::from(logfreq)
+                                + dx7::detune_octaves(octaves, detune - 7) * f64::from(1 << 24))
+                                as i32;
                             detuned + dx7::ratio_octaves(coarse, fine)
                         } else {
                             dx7::fixed_octaves(coarse, fine, detune - 7)
@@ -183,7 +187,13 @@ fn pitch_and_amplitude_modulation_are_dexeds() {
             for depth in (0..100).step_by(11) {
                 for sensitivity in 0..8 {
                     for controllers in (0..128).step_by(31) {
-                        let value = dx7::pitch_modulation(lfo, delay, dx7::depth(depth), PITCH_SENSITIVITY[sensitivity], controllers);
+                        let value = dx7::pitch_modulation(
+                            lfo,
+                            delay,
+                            dx7::depth(depth),
+                            PITCH_SENSITIVITY[sensitivity],
+                            controllers,
+                        );
                         pitch.add(value.into());
                     }
                 }
@@ -265,12 +275,11 @@ const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
 /// below 1 and a fine one, a pitch envelope, and a delayed sine LFO on pitch and amplitude. As
 /// the single voice dump holds it, operator 6 first.
 const LAW_TEST: [u8; 155] = [
-    99, 60, 40, 70, 99, 85, 50, 0, 39, 0, 0, 0, 0, 0, 0, 3, 75, 0, 0, 50, 7, 80, 40, 30, 60, 99, 90, 60, 0,
-    39, 0, 0, 0, 0, 2, 0, 0, 70, 0, 2, 37, 12, 95, 29, 20, 50, 99, 95, 0, 0, 39, 0, 0, 0, 0, 0, 0, 6, 84, 0,
-    1, 0, 7, 95, 20, 20, 50, 99, 95, 0, 0, 60, 30, 20, 3, 0, 0, 0, 2, 97, 0, 1, 0, 4, 95, 50, 35, 78, 99, 75,
-    0, 0, 48, 0, 40, 0, 1, 3, 0, 7, 62, 0, 14, 0, 7, 96, 25, 25, 67, 99, 75, 0, 0, 39, 0, 0, 0, 0, 3, 1, 2,
-    99, 0, 1, 0, 10, 90, 60, 50, 60, 54, 50, 50, 50, 4, 6, 1, 40, 30, 20, 25, 1, 4, 4, 24, 76, 65, 87, 32,
-    84, 69, 83, 84, 32, 32,
+    99, 60, 40, 70, 99, 85, 50, 0, 39, 0, 0, 0, 0, 0, 0, 3, 75, 0, 0, 50, 7, 80, 40, 30, 60, 99, 90, 60, 0, 39, 0, 0,
+    0, 0, 2, 0, 0, 70, 0, 2, 37, 12, 95, 29, 20, 50, 99, 95, 0, 0, 39, 0, 0, 0, 0, 0, 0, 6, 84, 0, 1, 0, 7, 95, 20, 20,
+    50, 99, 95, 0, 0, 60, 30, 20, 3, 0, 0, 0, 2, 97, 0, 1, 0, 4, 95, 50, 35, 78, 99, 75, 0, 0, 48, 0, 40, 0, 1, 3, 0,
+    7, 62, 0, 14, 0, 7, 96, 25, 25, 67, 99, 75, 0, 0, 39, 0, 0, 0, 0, 3, 1, 2, 99, 0, 1, 0, 10, 90, 60, 50, 60, 54, 50,
+    50, 50, 4, 6, 1, 40, 30, 20, 25, 1, 4, 4, 24, 76, 65, 87, 32, 84, 69, 83, 84, 32, 32,
 ];
 
 /// A kit under the DX7's laws, its inputs resting at a voice's numbers, alone into the output.
@@ -285,10 +294,27 @@ fn dx7_patch_with(voice: &[u8; 155], grit: bool) -> (Document, ModuleId) {
     let output = patch.output();
     patch.connect(kit.port(FmKit::AUDIO), output.port(0)).unwrap();
     let parts = [
-        "EG rate 1", "EG rate 2", "EG rate 3", "EG rate 4", "EG level 1", "EG level 2", "EG level 3", "EG level 4",
-        "break point", "left depth", "right depth", "left curve", "right curve", "rate scaling",
-        "amplitude modulation sensitivity", "velocity sensitivity", "output level", "oscillator mode",
-        "frequency coarse", "frequency fine", "detune",
+        "EG rate 1",
+        "EG rate 2",
+        "EG rate 3",
+        "EG rate 4",
+        "EG level 1",
+        "EG level 2",
+        "EG level 3",
+        "EG level 4",
+        "break point",
+        "left depth",
+        "right depth",
+        "left curve",
+        "right curve",
+        "rate scaling",
+        "amplitude modulation sensitivity",
+        "velocity sensitivity",
+        "output level",
+        "oscillator mode",
+        "frequency coarse",
+        "frequency fine",
+        "detune",
     ];
     for k in 0..6 {
         let data = &voice[(5 - k) * 21..(6 - k) * 21];
@@ -298,9 +324,24 @@ fn dx7_patch_with(voice: &[u8; 155], grit: bool) -> (Document, ModuleId) {
         }
     }
     let names = [
-        "pitch EG rate 1", "pitch EG rate 2", "pitch EG rate 3", "pitch EG rate 4", "pitch EG level 1",
-        "pitch EG level 2", "pitch EG level 3", "pitch EG level 4", "algorithm", "feedback", "oscillator key sync",
-        "", "", "LFO pitch modulation depth", "LFO amplitude modulation depth", "", "", "LFO pitch modulation sensitivity",
+        "pitch EG rate 1",
+        "pitch EG rate 2",
+        "pitch EG rate 3",
+        "pitch EG rate 4",
+        "pitch EG level 1",
+        "pitch EG level 2",
+        "pitch EG level 3",
+        "pitch EG level 4",
+        "algorithm",
+        "feedback",
+        "oscillator key sync",
+        "",
+        "",
+        "LFO pitch modulation depth",
+        "LFO amplitude modulation depth",
+        "",
+        "",
+        "LFO pitch modulation sensitivity",
     ];
     for (place, name) in names.iter().enumerate().filter(|(_, name)| !name.is_empty()) {
         let value = f32::from(voice[126 + place]) + if *name == "algorithm" { 1.0 } else { 0.0 };
@@ -341,25 +382,40 @@ fn a_voice_plays_as_dexed_plays_it_to_a_tenth_of_a_decibel() {
     // let go at half of it, each 2400 samples' level in dB. The kit is an eighth louder, its
     // carrier at full being 1 where Dexed's is 0.125.
     let dexed: [(u8, u8, [f64; 20]); 3] = [
-        (60, 100, [
-            -22.95, -22.71, -22.39, -22.14, -22.00, -21.80, -21.89, -21.94, -22.05, -21.99, -22.66, -25.20,
-            -29.04, -32.80, -36.27, -39.56, -42.73, -45.89, -49.18, -52.36,
-        ]),
-        (84, 40, [
-            -23.78, -25.42, -28.93, -35.24, -36.27, -30.46, -27.66, -26.59, -26.76, -28.31, -32.77, -36.13,
-            -39.43, -42.67, -45.95, -49.18, -52.43, -55.66, -58.89, -62.15,
-        ]),
-        (36, 127, [
-            -16.59, -17.34, -18.11, -19.06, -19.82, -20.07, -20.59, -20.77, -20.84, -20.87, -22.42, -25.66,
-            -27.94, -31.40, -34.56, -37.76, -41.47, -44.58, -48.11, -50.98,
-        ]),
+        (
+            60,
+            100,
+            [
+                -22.95, -22.71, -22.39, -22.14, -22.00, -21.80, -21.89, -21.94, -22.05, -21.99, -22.66, -25.20, -29.04,
+                -32.80, -36.27, -39.56, -42.73, -45.89, -49.18, -52.36,
+            ],
+        ),
+        (
+            84,
+            40,
+            [
+                -23.78, -25.42, -28.93, -35.24, -36.27, -30.46, -27.66, -26.59, -26.76, -28.31, -32.77, -36.13, -39.43,
+                -42.67, -45.95, -49.18, -52.43, -55.66, -58.89, -62.15,
+            ],
+        ),
+        (
+            36,
+            127,
+            [
+                -16.59, -17.34, -18.11, -19.06, -19.82, -20.07, -20.59, -20.77, -20.84, -20.87, -22.42, -25.66, -27.94,
+                -31.40, -34.56, -37.76, -41.47, -44.58, -48.11, -50.98,
+            ],
+        ),
     ];
     for grit in [false, true] {
         let (patch, _) = dx7_patch_with(&LAW_TEST, grit);
         for (key, velocity, expected) in dexed {
             let played = render(&patch, CONFIG, &[48_000], &note(key, velocity, 24_000)).left;
             for (window, (got, want)) in levels(&played).iter().zip(expected).enumerate() {
-                assert!((got - want).abs() < 0.1, "grit {grit}, key {key}, window {window}: {got:.2} dB for Dexed's {want:.2}");
+                assert!(
+                    (got - want).abs() < 0.1,
+                    "grit {grit}, key {key}, window {window}: {got:.2} dB for Dexed's {want:.2}"
+                );
             }
         }
     }
@@ -494,6 +550,10 @@ fn a_dx7_kit_is_the_same_in_any_blocks_and_ends_its_voices_with(grit: bool) {
     // Every envelope ends at level 4, 0, within two seconds of the last release, and the voices
     // are let go: silence to the bit.
     let last = whole.iter().rposition(|&s| s != 0.0).unwrap_or(0);
-    assert!(whole[whole.len() - 2000..].iter().all(|&s| s == 0.0), "last sound at {last} of {}: {}", whole.len(), whole[last]);
+    assert!(
+        whole[whole.len() - 2000..].iter().all(|&s| s == 0.0),
+        "last sound at {last} of {}: {}",
+        whole.len(),
+        whole[last]
+    );
 }
-

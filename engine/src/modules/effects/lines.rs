@@ -24,14 +24,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 pub(crate) const LONGEST_KEPT: f64 = 30.0;
 
 pub(crate) fn seconds_setting(name: &'static str, value: f64) -> Setting {
-    Setting {
-        category: "",
-        name,
-        value: SettingValue::Number {
-            value,
-            unit: "seconds",
-        },
-    }
+    Setting { category: "", name, value: SettingValue::Number { value, unit: "seconds" } }
 }
 
 /// A setting of seconds a line keeps, from a millisecond to [`LONGEST_KEPT`].
@@ -61,11 +54,7 @@ pub(crate) fn sine(cycles: f64) -> f32 {
 /// dB to a factor; at or below -120 dB, nothing.
 #[inline(always)]
 pub(crate) fn from_decibels(decibels: f32) -> f32 {
-    if decibels <= -120.0 || decibels.is_nan() {
-        0.0
-    } else {
-        libm::powf(10.0, decibels / 20.0)
-    }
+    if decibels <= -120.0 || decibels.is_nan() { 0.0 } else { libm::powf(10.0, decibels / 20.0) }
 }
 
 /// A one-pole filter's coefficient for a cutoff: g / (1 + g) of the trapezoidal integrator, with

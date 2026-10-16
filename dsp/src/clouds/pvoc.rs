@@ -26,11 +26,7 @@ pub(crate) fn textures_for(channels: usize) -> usize {
     let fft = FFT_SIZE * size_of::<f32>();
     let analysis = (FFT_SIZE + FFT_SIZE / 2) * 2 * size_of::<i16>();
     let texture = size_of::<f32>() * BINS;
-    let free = if channels == 1 {
-        super::LARGE - 2 * fft - analysis
-    } else {
-        super::SMALL - fft - analysis
-    };
+    let free = if channels == 1 { super::LARGE - 2 * fft - analysis } else { super::SMALL - fft - analysis };
     (free / texture).min(MAX_TEXTURES)
 }
 

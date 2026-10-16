@@ -122,12 +122,7 @@ struct Nested {
 
 impl Nested {
     fn new(longest: usize) -> Self {
-        Self {
-            outer: Lines::new(longest),
-            inner: Lines::new(longest),
-            outer_state: [0.0; 4],
-            inner_state: [0.0; 4],
-        }
+        Self { outer: Lines::new(longest), inner: Lines::new(longest), outer_state: [0.0; 4], inner_state: [0.0; 4] }
     }
 
     #[inline(always)]
@@ -450,24 +445,15 @@ mod tests {
     use super::*;
 
     fn settings() -> Settings {
-        Settings {
-            size: 0.5,
-            decay: 1.0,
-            reflections: 1.0,
-            spin: 0.5,
-            damping: 8500.0,
-            chaos: 0.0,
-            knock: false,
-        }
+        Settings { size: 0.5, decay: 1.0, reflections: 1.0, spin: 0.5, damping: 8500.0, chaos: 0.0, knock: false }
     }
 
     #[test]
     fn an_impulse_rings_and_dies_away_in_about_its_decay() {
         let mut spring = Spring::new(48_000.0, 7);
         let s = settings();
-        let tail: Vec<f32> = (0..96_000)
-            .map(|n| spring.next(if n == 0 { [1.0; 2] } else { [0.0; 2] }, &s)[0])
-            .collect();
+        let tail: Vec<f32> =
+            (0..96_000).map(|n| spring.next(if n == 0 { [1.0; 2] } else { [0.0; 2] }, &s)[0]).collect();
         let rms = |part: &[f32]| (part.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / part.len() as f64).sqrt();
         let early = rms(&tail[2_400..12_000]);
         let late = rms(&tail[48_000..57_600]);

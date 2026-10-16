@@ -22,8 +22,8 @@ use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::samples::{SampleAudio, SampleChange, SampleReference};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
-use calmsynth_patchfile::formula_table;
 use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, ModuleSpec, Side, Signal, Voicing};
+use calmsynth_patchfile::formula_table;
 use calmsynth_protocol as protocol;
 
 /// The kinds of module a controller can insert, each category's together, the categories in
@@ -60,12 +60,8 @@ fn bare(oscillator: Arc<dyn ModuleSpec>) -> Document {
     let name = patch.first_free_name(oscillator.short_name());
     let oscillator = patch.add_named(oscillator, name);
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.25 });
-    patch
-        .connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))
-        .expect("the patch's own ports");
-    patch
-        .connect(end_of_voice.port(0), output.port(0))
-        .expect("the patch's own ports");
+    patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO)).expect("the patch's own ports");
+    patch.connect(end_of_voice.port(0), output.port(0)).expect("the patch's own ports");
     patch
 }
 
@@ -88,7 +84,9 @@ pub fn read_init_patch(path: Option<&std::path::Path>) -> Result<Option<calmsynt
 /// What a new instance starts with and initializing loads: the player's init patch, or the
 /// default patch where none is set; and where the one set cannot be read, the default patch and
 /// why not.
-pub fn init_patch(path: Option<&std::path::Path>) -> (Document, Option<calmsynth_patchfile::SavedPatch>, Option<String>) {
+pub fn init_patch(
+    path: Option<&std::path::Path>,
+) -> (Document, Option<calmsynth_patchfile::SavedPatch>, Option<String>) {
     match read_init_patch(path).and_then(|saved| match saved {
         Some(saved) => calmsynth_patchfile::load(&saved).map(|document| Some((document, saved))),
         None => Ok(None),
@@ -145,101 +143,105 @@ fn message(
     described: bool,
 ) -> protocol::PatchMessage {
     let about = |kind: &str, which: Part, part: &str| if described { about(kind, which, part) } else { String::new() };
-    let silenced = if described {
-        calmsynth_engine::silence::silenced(document).modules
-    } else {
-        Default::default()
-    };
+    let silenced = if described { calmsynth_engine::silence::silenced(document).modules } else { Default::default() };
     let modules = document
         .modules()
         .map(|(id, spec)| {
-        // What Randomize rolls of it outside a flow (docs/engine/randomize.md): a modulation its
-        // minimum and maximum.
-        let rolls = calmsynth_engine::rolling::module_rolls(spec);
-        protocol::Module {
-            pinned: document.pinned(id, &calmsynth_engine::PinPart::Module),
-            muted: document.muted(id),
-            soloed: document.soloed(id),
-            silenced: silenced.contains(&id),
-            bypassed: document.bypassed(id),
-            id: id.number(),
-            name: document.name(id).unwrap_or_default().to_string(),
-            kind: spec.name().to_string(),
-            description: if described {
-                calmsynth_engine::kinds::description_of(spec.name()).to_string()
-            } else {
-                String::new()
-            },
-            core: document.is_core(id),
-            modulation: spec.is_modulation(),
-            flow: document.flow(id).map(ModuleId::number),
-            face: document.flow(id).and_then(|flow| flows::face(document, flow, id)).map(|mut face| {
-                if !described {
-                    face.description.clear();
-                }
-                face
-            }),
-            // Within a flow for all voices, the flow says the voicing, and the module cannot.
-            voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
-            settings: {
-                let unused = spec.unused_settings();
-                document
-                    .settings(id)
+            // What Randomize rolls of it outside a flow (docs/engine/randomize.md): a modulation its
+            // minimum and maximum.
+            let rolls = calmsynth_engine::rolling::module_rolls(spec);
+            protocol::Module {
+                pinned: document.pinned(id, &calmsynth_engine::PinPart::Module),
+                muted: document.muted(id),
+                soloed: document.soloed(id),
+                silenced: silenced.contains(&id),
+                bypassed: document.bypassed(id),
+                id: id.number(),
+                name: document.name(id).unwrap_or_default().to_string(),
+                kind: spec.name().to_string(),
+                description: if described {
+                    calmsynth_engine::kinds::description_of(spec.name()).to_string()
+                } else {
+                    String::new()
+                },
+                core: document.is_core(id),
+                modulation: spec.is_modulation(),
+                flow: document.flow(id).map(ModuleId::number),
+                face: document.flow(id).and_then(|flow| flows::face(document, flow, id)).map(|mut face| {
+                    if !described {
+                        face.description.clear();
+                    }
+                    face
+                }),
+                // Within a flow for all voices, the flow says the voicing, and the module cannot.
+                voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
+                settings: {
+                    let unused = spec.unused_settings();
+                    document
+                        .settings(id)
+                        .into_iter()
+                        .map(|each| {
+                            let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
+                            let pinned =
+                                document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
+                            let nudge = spec.setting_nudge(each.name).unwrap_or(0.0);
+                            let unused = unused.contains(&each.name);
+                            protocol::Setting {
+                                randomized,
+                                pinned,
+                                unused,
+                                nudge,
+                                ..setting(spec.name(), each, described)
+                            }
+                        })
+                        .collect()
+                },
+                voicing: match document.voicing(id).expect("the document's own module") {
+                    _ if document.for_all_voices(id) => protocol::Voicing::Global,
+                    Voicing::PerVoice => protocol::Voicing::PerVoice,
+                    Voicing::Global => protocol::Voicing::Global,
+                    Voicing::Follow => protocol::Voicing::Follow,
+                    Voicing::PerInputNote => protocol::Voicing::PerInputNote,
+                },
+                inputs: spec
+                    .inputs()
                     .into_iter()
-                    .map(|each| {
-                        let randomized = rolls && calmsynth_engine::rolling::setting_rolls(&each);
-                        let pinned = document.pinned(id, &calmsynth_engine::PinPart::Setting(each.name.to_string()));
-                        let nudge = spec.setting_nudge(each.name).unwrap_or(0.0);
-                        let unused = unused.contains(&each.name);
-                        protocol::Setting { randomized, pinned, unused, nudge, ..setting(spec.name(), each, described) }
+                    .enumerate()
+                    .map(|(port, input)| protocol::Input {
+                        name: input.name.to_string(),
+                        stereo: input.signal == Signal::Stereo,
+                        audio: input.audio,
+                        rest: document.rest_set(id.port(port)).unwrap_or(input.rest),
+                        unit: input.unit.into(),
+                        used: input.used,
+                        nudge: input.nudge(),
+                        usually: combines(input.usually),
+                        description: about(spec.name(), Part::Input, input.name),
+                        category: input.category.to_string(),
+                        randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
+                        pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                     })
-                    .collect()
-            },
-            voicing: match document.voicing(id).expect("the document's own module") {
-                _ if document.for_all_voices(id) => protocol::Voicing::Global,
-                Voicing::PerVoice => protocol::Voicing::PerVoice,
-                Voicing::Global => protocol::Voicing::Global,
-                Voicing::Follow => protocol::Voicing::Follow,
-                Voicing::PerInputNote => protocol::Voicing::PerInputNote,
-            },
-            inputs: spec
-                .inputs()
-                .into_iter()
-                .enumerate()
-                .map(|(port, input)| protocol::Input {
-                    name: input.name.to_string(),
-                    stereo: input.signal == Signal::Stereo,
-                    audio: input.audio,
-                    rest: document.rest_set(id.port(port)).unwrap_or(input.rest),
-                    unit: input.unit.into(),
-                    used: input.used,
-                    nudge: input.nudge(),
-                    usually: combines(input.usually),
-                    description: about(spec.name(), Part::Input, input.name),
-                    category: input.category.to_string(),
-                    randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
-                    pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
-                })
-                .collect(),
-            outputs: spec
-                .outputs()
-                .into_iter()
-                .enumerate()
-                .map(|(port, output)| {
-                    let (lowest, highest) = document
-                        .output_range(id.port(port))
-                        .unwrap_or((output.lowest, output.highest));
-                    protocol::Output {
-                    name: output.name.to_string(),
-                    stereo: output.signal == Signal::Stereo,
-                    audio: output.audio,
-                    lowest,
-                    highest,
-                    description: about(spec.name(), Part::Output, output.name),
-                    category: output.category.to_string(),
-                }})
-                .collect(),
-        }})
+                    .collect(),
+                outputs: spec
+                    .outputs()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(port, output)| {
+                        let (lowest, highest) =
+                            document.output_range(id.port(port)).unwrap_or((output.lowest, output.highest));
+                        protocol::Output {
+                            name: output.name.to_string(),
+                            stereo: output.signal == Signal::Stereo,
+                            audio: output.audio,
+                            lowest,
+                            highest,
+                            description: about(spec.name(), Part::Output, output.name),
+                            category: output.category.to_string(),
+                        }
+                    })
+                    .collect(),
+            }
+        })
         .collect();
     let connections = document
         .connections()
@@ -279,10 +281,7 @@ fn combines(combines: Combines) -> protocol::Combines {
 }
 
 fn end(end: End) -> protocol::End {
-    protocol::End {
-        module: end.module.number(),
-        port: end.port as u32,
-    }
+    protocol::End { module: end.module.number(), port: end.port as u32 }
 }
 
 fn engine_end(end: protocol::End) -> End {
@@ -299,17 +298,14 @@ fn engine_side(side: protocol::Side) -> Side {
 
 /// A file's name, without its folders, as a sample is known by.
 fn file_name(path: &str) -> String {
-    std::path::Path::new(path).file_name().map_or_else(
-        || "sample".to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| "sample".to_string(), |name| name.to_string_lossy().into_owned())
 }
 
 /// What one part of a module of the kind `kind` is, or nothing where it is not yet written.
 fn about(kind: &str, which: Part, part: &str) -> String {
-    calmsynth_engine::about::part(kind, which, part)
-        .unwrap_or_default()
-        .to_string()
+    calmsynth_engine::about::part(kind, which, part).unwrap_or_default().to_string()
 }
 
 fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: bool) -> protocol::Setting {
@@ -322,13 +318,8 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
         unused: false,
         nudge: 0.0,
         value: match setting.value {
-            SettingValue::Number { value, unit } => protocol::SettingValue::Number {
-                value,
-                unit: unit.to_string(),
-            },
-            SettingValue::Whole { value, least, most } => {
-                protocol::SettingValue::Whole { value, least, most }
-            }
+            SettingValue::Number { value, unit } => protocol::SettingValue::Number { value, unit: unit.to_string() },
+            SettingValue::Whole { value, least, most } => protocol::SettingValue::Whole { value, least, most },
             SettingValue::Choice { chosen, options } => protocol::SettingValue::Choice {
                 chosen: chosen as u32,
                 options: options.iter().map(|option| option.to_string()).collect(),
@@ -346,19 +337,9 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
                 },
             },
             SettingValue::Text { text } => protocol::SettingValue::Text { text },
-            SettingValue::Sample {
-                name,
-                missing,
-                changed,
-                absolute,
-                relative,
-            } => protocol::SettingValue::Sample {
-                name,
-                missing,
-                changed,
-                absolute,
-                relative,
-            },
+            SettingValue::Sample { name, missing, changed, absolute, relative } => {
+                protocol::SettingValue::Sample { name, missing, changed, absolute, relative }
+            }
         },
     }
 }
@@ -367,9 +348,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
 fn insert_at(place: protocol::Place) -> Insert {
     let module = ModuleId::from_number;
     match place {
-        protocol::Place::Between { connection } => {
-            Insert::Between(ConnectionId::from_number(connection))
-        }
+        protocol::Place::Between { connection } => Insert::Between(ConnectionId::from_number(connection)),
         protocol::Place::Before { module: id, port } => Insert::Before(module(id).port(port as usize)),
         protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
         protocol::Place::Free => Insert::Free,
@@ -391,9 +370,10 @@ fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result
     let (mut made, said) = clip::sequencer_from_midi(&bytes)?;
     // Its timing is kept.
     made.with_host = document.module(id).is_some_and(|spec| {
-        spec.settings()
-            .iter()
-            .any(|setting| setting.name == "timing" && matches!(setting.value, calmsynth_engine::settings::SettingValue::Choice { chosen: 1, .. }))
+        spec.settings().iter().any(|setting| {
+            setting.name == "timing"
+                && matches!(setting.value, calmsynth_engine::settings::SettingValue::Choice { chosen: 1, .. })
+        })
     });
     document.replace(id, std::sync::Arc::new(made)).map_err(|error| error.to_string())?;
     Ok(said)
@@ -421,21 +401,12 @@ pub fn edit_saying(
     match command {
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
             let grafted = insert_from(document, command)?;
-            Ok(Edited {
-                made: grafted.made.first().copied(),
-                said: grafted.said,
-                about: None,
-                macros: Vec::new(),
-            })
+            Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, about: None, macros: Vec::new() })
         }
         Command::LoadPatch { path } => {
             let saved = read_saved(&path)?;
             *document = calmsynth_patchfile::load(&saved)?;
-            Ok(Edited {
-                about: Some(saved.about()),
-                macros: saved.macros(),
-                ..Edited::default()
-            })
+            Ok(Edited { about: Some(saved.about()), macros: saved.macros(), ..Edited::default() })
         }
         Command::InsertFlow { path, replace: Some(module), .. } => {
             let mut trial = document.clone();
@@ -456,10 +427,9 @@ pub fn edit_saying(
             said: vec![import_midi_clip(document, ModuleId::from_number(module), &path)?],
             ..Edited::default()
         }),
-        Command::UpdateFlow { module } => Ok(Edited {
-            said: flows::update_flow(document, ModuleId::from_number(module))?,
-            ..Edited::default()
-        }),
+        Command::UpdateFlow { module } => {
+            Ok(Edited { said: flows::update_flow(document, ModuleId::from_number(module))?, ..Edited::default() })
+        }
         command => Ok(Edited {
             made: edit_with(document, command, surroundings)?,
             said: Vec::new(),
@@ -471,17 +441,14 @@ pub fn edit_saying(
 
 /// A patch file, read.
 fn read_saved(path: &str) -> Result<calmsynth_patchfile::SavedPatch, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("could not read the file: {error}"))?;
+    let text = std::fs::read_to_string(path).map_err(|error| format!("could not read the file: {error}"))?;
     calmsynth_patchfile::from_text(&text)
 }
 
 /// An insert from a patch in a file, its modules found by their names there.
 fn insert_from(document: &mut Document, command: protocol::Command) -> Result<Grafted, String> {
     let (path, modules, how) = match command {
-        protocol::Command::InsertFrom { path, modules, place } => {
-            (path, modules, Graft::Insert(insert_at(place)))
-        }
+        protocol::Command::InsertFrom { path, modules, place } => (path, modules, Graft::Insert(insert_at(place))),
         protocol::Command::ReplaceFrom { path, modules, module } => {
             (path, modules, Graft::Replace(ModuleId::from_number(module)))
         }
@@ -503,10 +470,7 @@ fn insert_from(document: &mut Document, command: protocol::Command) -> Result<Gr
 /// Makes the change a command asks for, or says in words why not; an insert says which module
 /// it made. Where the command plays the patch, it is played as a patch in a file is: at 48 kHz,
 /// with every macro at 0.
-pub fn edit(
-    document: &mut Document,
-    command: protocol::Command,
-) -> Result<Option<ModuleId>, String> {
+pub fn edit(document: &mut Document, command: protocol::Command) -> Result<Option<ModuleId>, String> {
     edit_with(document, command, &Surroundings::default())
 }
 
@@ -519,36 +483,17 @@ pub fn edit_with(
     use protocol::Command;
     let words = |error: calmsynth_engine::EditError| error.to_string();
     let module = ModuleId::from_number;
-    let done =
-        |result: Result<(), calmsynth_engine::EditError>| result.map(|()| None).map_err(words);
+    let done = |result: Result<(), calmsynth_engine::EditError>| result.map(|()| None).map_err(words);
     match command {
-        Command::Connect { from, to, side } => done(gestures::connect_side(
-            document,
-            engine_end(from),
-            engine_end(to),
-            engine_side(side),
-        )),
-        Command::Modulate {
-            from,
-            to,
-            side,
-            minimum,
-            maximum,
-        } => done(
-            document
-                .modulate_side(
-                    engine_end(from),
-                    engine_end(to),
-                    engine_side(side),
-                    minimum,
-                    maximum,
-                )
-                .map(drop),
+        Command::Connect { from, to, side } => {
+            done(gestures::connect_side(document, engine_end(from), engine_end(to), engine_side(side)))
+        }
+        Command::Modulate { from, to, side, minimum, maximum } => done(
+            document.modulate_side(engine_end(from), engine_end(to), engine_side(side), minimum, maximum).map(drop),
         ),
-        Command::RemoveConnection { connection } => done(gestures::remove_connection(
-            document,
-            ConnectionId::from_number(connection),
-        )),
+        Command::RemoveConnection { connection } => {
+            done(gestures::remove_connection(document, ConnectionId::from_number(connection)))
+        }
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
         Command::SaveFlow { module: id, path } => flows::save_flow(document, module(id), &path).map(|()| None),
         command @ (Command::InsertFlow { .. } | Command::UpdateFlow { .. }) => {
@@ -619,16 +564,12 @@ pub fn edit_with(
             }
             Ok(Some(made))
         }
-        Command::SplitPoint { module: id, point } => done(gestures::reshape(
-            document,
-            module(id),
-            Reshape::Split(point_named(point)?),
-        )),
-        Command::RemovePoint { module: id, point } => done(gestures::reshape(
-            document,
-            module(id),
-            Reshape::Remove(point_named(point)?),
-        )),
+        Command::SplitPoint { module: id, point } => {
+            done(gestures::reshape(document, module(id), Reshape::Split(point_named(point)?)))
+        }
+        Command::RemovePoint { module: id, point } => {
+            done(gestures::reshape(document, module(id), Reshape::Remove(point_named(point)?)))
+        }
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
         Command::SetMuted { module: id, muted } => done(document.set_muted(module(id), muted)),
         Command::SetSoloed { module: id, soloed } => done(document.set_soloed(module(id), soloed)),
@@ -645,19 +586,12 @@ pub fn edit_with(
             document.clear_solos();
             Ok(None)
         }
-        Command::Replace {
-            module: id,
-            module_kind,
-        } => {
+        Command::Replace { module: id, module_kind } => {
             let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
-            gestures::replace(document, module(id), entry.make())
-                .map(Some)
-                .map_err(words)
+            gestures::replace(document, module(id), entry.make()).map(Some).map_err(words)
         }
-        Command::Duplicate { module: id } => gestures::duplicate(document, module(id))
-            .map(Some)
-            .map_err(words),
+        Command::Duplicate { module: id } => gestures::duplicate(document, module(id)).map(Some).map_err(words),
         Command::RenameInstance { .. } => Err("the instance is named elsewhere".into()),
         Command::SetAuthor { .. } => Err("the author is kept elsewhere".into()),
         Command::SetDescription { .. } => Err("the description is kept elsewhere".into()),
@@ -666,22 +600,12 @@ pub fn edit_with(
         }
         Command::SetMacro { .. } => Err("a macro is the host's, set through the plugin".into()),
         Command::SetFolders { .. } => Err("the folders are the plugin's to take, not the patch's".into()),
-        Command::SetRest {
-            module: id,
-            port,
-            value,
-        } => done(document.set_rest(module(id).port(port as usize), value)),
-        Command::SetSetting {
-            module: id,
-            setting,
-            value,
-        } => {
+        Command::SetRest { module: id, port, value } => done(document.set_rest(module(id).port(port as usize), value)),
+        Command::SetSetting { module: id, setting, value } => {
             let change = match value {
                 protocol::SettingChange::Number { value } => SettingChange::Number(value),
                 protocol::SettingChange::Whole { value } => SettingChange::Whole(value),
-                protocol::SettingChange::Choice { chosen } => {
-                    SettingChange::Choice(chosen as usize)
-                }
+                protocol::SettingChange::Choice { chosen } => SettingChange::Choice(chosen as usize),
                 protocol::SettingChange::Switch { on } => SettingChange::Switch(on),
                 protocol::SettingChange::Text { text } => SettingChange::Text(text),
                 // A formula is worked out here, into the table the engine plays, and refused
@@ -703,30 +627,19 @@ pub fn edit_with(
             change_setting(document, module(id), &setting, &change)
         }
         Command::LoadWavetable { module: id, path } => {
-            let bytes = std::fs::read(&path)
-                .map_err(|error| format!("could not read the file: {error}"))?;
-            let table =
-                Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
-            let name = std::path::Path::new(&path).file_stem().map_or_else(
-                || "wavetable".to_string(),
-                |stem| stem.to_string_lossy().into_owned(),
-            );
-            change_setting(
-                document,
-                module(id),
-                "table",
-                &SettingChange::Table(Arc::new(table), name),
-            )
+            let bytes = std::fs::read(&path).map_err(|error| format!("could not read the file: {error}"))?;
+            let table = Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
+            let name = std::path::Path::new(&path)
+                .file_stem()
+                .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
+            change_setting(document, module(id), "table", &SettingChange::Table(Arc::new(table), name))
         }
         Command::LoadTableInto { module: id, setting, path } => {
-            let bytes = std::fs::read(&path)
-                .map_err(|error| format!("could not read the file: {error}"))?;
-            let table =
-                Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
-            let name = std::path::Path::new(&path).file_stem().map_or_else(
-                || "wavetable".to_string(),
-                |stem| stem.to_string_lossy().into_owned(),
-            );
+            let bytes = std::fs::read(&path).map_err(|error| format!("could not read the file: {error}"))?;
+            let table = Wavetable::from_file_bytes(&bytes, None).map_err(|error| error.to_string())?;
+            let name = std::path::Path::new(&path)
+                .file_stem()
+                .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
             change_setting(document, module(id), &setting, &SettingChange::Table(Arc::new(table), name))
         }
         Command::EditTable { module: id, edit } => {
@@ -735,48 +648,25 @@ pub fn edit_with(
         Command::ReadTable { .. } => Err("a table is read, not changed".into()),
         Command::SaveTable { .. } => Err("a table is saved elsewhere".into()),
         Command::LoadSample { module: id, path } => {
-            let bytes = std::fs::read(&path)
-                .map_err(|error| format!("could not read the file: {error}"))?;
-            let wav = calmsynth_dsp::files::read_wav_sample(&bytes)
-                .map_err(|error| error.to_string())?;
+            let bytes = std::fs::read(&path).map_err(|error| format!("could not read the file: {error}"))?;
+            let wav = calmsynth_dsp::files::read_wav_sample(&bytes).map_err(|error| error.to_string())?;
             let audio = SampleAudio::new(wav.channels, wav.rate, wav.root, wav.looped);
-            let reference = SampleReference {
-                name: file_name(&path),
-                absolute: Some(path),
-                relative: None,
-                hash: None,
-            };
+            let reference =
+                SampleReference { name: file_name(&path), absolute: Some(path), relative: None, hash: None };
             change_setting(
                 document,
                 module(id),
                 "sample",
-                &SettingChange::Sample(SampleChange {
-                    audio: Some(Arc::new(audio)),
-                    reference,
-                    fresh: true,
-                }),
+                &SettingChange::Sample(SampleChange { audio: Some(Arc::new(audio)), reference, fresh: true }),
             )
         }
-        Command::SupplySample {
-            module: id,
-            name,
-            absolute,
-            relative,
-            fresh,
-            rate,
-            channels,
-            data,
-            root,
-            looped,
-        } => {
+        Command::SupplySample { module: id, name, absolute, relative, fresh, rate, channels, data, root, looped } => {
             use base64::Engine as _;
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(&data)
                 .map_err(|_| "the sample's audio is not base64".to_string())?;
-            let floats: Vec<f32> = bytes
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect();
+            let floats: Vec<f32> =
+                bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             let count = channels as usize;
             if count == 0 || floats.is_empty() || floats.len() % count != 0 || !(rate > 0.0) {
                 return Err("the sample's audio is not whole".into());
@@ -788,21 +678,12 @@ pub fn edit_with(
                 root,
                 looped.map(|(start, end)| (start as usize, end as usize)),
             );
-            let reference = SampleReference {
-                name,
-                absolute,
-                relative,
-                hash: None,
-            };
+            let reference = SampleReference { name, absolute, relative, hash: None };
             change_setting(
                 document,
                 module(id),
                 "sample",
-                &SettingChange::Sample(SampleChange {
-                    audio: Some(Arc::new(audio)),
-                    reference,
-                    fresh,
-                }),
+                &SettingChange::Sample(SampleChange { audio: Some(Arc::new(audio)), reference, fresh }),
             )
         }
         Command::LoadPatch { path } => {
@@ -821,32 +702,23 @@ pub fn edit_with(
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
         Command::Render { .. } => Err("the patch is rendered elsewhere".into()),
-        Command::Play { .. } | Command::StopNotes => {
-            Err("keys are played on an instance, not a patch".into())
-        }
-        Command::SetCombines {
-            connection,
-            combines,
-        } => done(document.set_combines(
+        Command::Play { .. } | Command::StopNotes => Err("keys are played on an instance, not a patch".into()),
+        Command::SetCombines { connection, combines } => done(document.set_combines(
             ConnectionId::from_number(connection),
             match combines {
                 protocol::Combines::Adds => Combines::Adds,
                 protocol::Combines::Multiplies => Combines::Multiplies,
             },
         )),
-        Command::SetDelayed {
-            connection,
-            delayed,
-        } => done(document.set_delayed(ConnectionId::from_number(connection), delayed)),
+        Command::SetDelayed { connection, delayed } => {
+            done(document.set_delayed(ConnectionId::from_number(connection), delayed))
+        }
         // Within a flow for all voices, the flow says the voicing; the module keeps its own for
         // when the flow is no longer for all voices, but it is not changed meanwhile.
         Command::SetVoicing { module: id, .. } if document.for_all_voices(module(id)) => {
             done(Err(calmsynth_engine::EditError::VoicingByFlow))
         }
-        Command::SetVoicing {
-            module: id,
-            voicing,
-        } => done(document.set_voicing(
+        Command::SetVoicing { module: id, voicing } => done(document.set_voicing(
             module(id),
             match voicing {
                 protocol::Voicing::PerVoice => Voicing::PerVoice,
@@ -860,9 +732,7 @@ pub fn edit_with(
 
 /// A point's place, from 0, from its number as its ports name it, from 1.
 fn point_named(point: u32) -> Result<usize, String> {
-    (point as usize)
-        .checked_sub(1)
-        .ok_or_else(|| calmsynth_engine::EditError::NoSuchPoint.to_string())
+    (point as usize).checked_sub(1).ok_or_else(|| calmsynth_engine::EditError::NoSuchPoint.to_string())
 }
 
 pub(crate) fn change_setting(
@@ -879,9 +749,7 @@ pub(crate) fn change_setting(
         };
         return document.set_tempo_synced(module, *on).map(|()| None).map_err(words);
     }
-    let spec = document
-        .module(module)
-        .ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
+    let spec = document.module(module).ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
     let changed = spec.with_setting(name, change).map_err(words)?;
     let forgotten = spec.forgets_rests(name, change);
     let owns_voices = changed.owns_voices();

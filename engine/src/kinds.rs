@@ -8,14 +8,22 @@ use std::sync::{Arc, OnceLock};
 use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
-use crate::settings::{SettingChange, SettingValue};
-use crate::modules::{DryWet, BinauralPan, Imager, 
-    Alternator, AlternatorOrder, ChamberlinFilter, Comparator, Counter, Envelope, EnvelopeMode, Filter, FlipFlop,
-    Gain, Ladder, Logic, MidiController, LogicOperator, Lorenz, Macro, Math, MathOperator, Modulation, Noise,
-    NoiseColour, MidiNotes, NoteSignals, Oscillator, Pan, ProbabilityGate, Probe, Retrigger, SampleAndHold, Splitter, Delay, Echo, Supertap, Chorus, UnisonEffect, QuadChorusEffect, SweepFlangerEffect, SpreadPhaserEffect, Flanger, Reverb, HallReverb, PlateReverb, Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width, EqBand, EqResponse, Formant, FrequencyShifter, Compressor, Follower, Multiband, ThreeBandCompressor, Convolver, SpectralCompressor, BufferGlitch, GranularOscillator, Granulator, DiodeLadder, DigitalLadderFilter, SaturatingLadderFilter, RingModulator, LoopedLowPassFilter, DistortedCombFilter, ScreamFilter, FeedbackCombFilter, CombReverbFilter, StagePhaserFilter, VowelFilter, Disperser, Korg35, Comb, StaticPhaser, PitchShifter, Vocoder,
-    Arpeggiator, PolySequencer, Stack, StepSequencer, TransportSignals, SummedVoices, WavetableOscillator, FrameInterpolation, FmKit, Mseg, Mallet, Pickup, Resonator, ResonatorKind, Tube, Breath, Bow,
-    Constant, Control, Flow, Function, Map, Morph, InstrumentKit, DcBlocker, PhaseInverter, MidSideSplit, MidSideJoin, Reverb1, Reverb2, SpringReverb, Nimbus,
+use crate::modules::{
+    Alternator, AlternatorOrder, Arpeggiator, BinauralPan, Bow, Breath, BufferGlitch, ChamberlinFilter, Chorus, Comb,
+    CombReverbFilter, Comparator, Compressor, Constant, Control, Convolver, Counter, Crusher, DcBlocker, Delay,
+    DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, Distortion, DistortionShape, DryWet, Echo,
+    Envelope, EnvelopeMode, EqBand, EqResponse, FeedbackCombFilter, Filter, Flanger, FlipFlop, Flow, FmKit, Follower,
+    Formant, FrameInterpolation, FrequencyShifter, Function, Gain, GranularOscillator, Granulator, HallReverb, Imager,
+    InstrumentKit, Korg35, Ladder, Logic, LogicOperator, LoopedLowPassFilter, Lorenz, Macro, Mallet, Map, Math,
+    MathOperator, MidSideJoin, MidSideSplit, MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus,
+    Noise, NoiseColour, NoteSignals, Oscillator, Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchShifter,
+    PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb,
+    Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter, SpectralCompressor, Splitter,
+    SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter, StaticPhaser, StepSequencer, StringResonator,
+    SummedVoices, Supertap, SweepFlangerEffect, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder,
+    VowelFilter, WavetableOscillator, Width,
 };
+use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
 pub struct Kind {
@@ -533,7 +541,16 @@ pub fn kinds() -> &'static [Kind] {
             title: "distortion",
             insertable: true,
             category: DISTORTION,
-            make: || Arc::new(Distortion { shape: DistortionShape::Soft, drive: 6.0, bias: 0.2, mix: 1.0, oversampling: Oversampling::Four, amount: 0.5 }),
+            make: || {
+                Arc::new(Distortion {
+                    shape: DistortionShape::Soft,
+                    drive: 6.0,
+                    bias: 0.2,
+                    mix: 1.0,
+                    oversampling: Oversampling::Four,
+                    amount: 0.5,
+                })
+            },
         },
         Kind {
             key: "bit crusher",
@@ -637,7 +654,9 @@ pub fn kinds() -> &'static [Kind] {
             title: "Korg 35",
             insertable: true,
             category: FILTERS,
-            make: || Arc::new(Korg35 { high_pass: false, cutoff: 1000.0, resonance: 0.3, saturation: 1.0, tracking: 0.0 }),
+            make: || {
+                Arc::new(Korg35 { high_pass: false, cutoff: 1000.0, resonance: 0.3, saturation: 1.0, tracking: 0.0 })
+            },
         },
         Kind {
             key: "diode ladder",
@@ -717,12 +736,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "noise",
             insertable: true,
             category: OSCILLATORS,
-            make: || {
-                Arc::new(Noise {
-                    colour: NoiseColour::White,
-                    stereo: true,
-                })
-            },
+            make: || Arc::new(Noise { colour: NoiseColour::White, stereo: true }),
         },
         Kind {
             key: "sample and hold",
@@ -770,12 +784,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "alternator",
             insertable: true,
             category: MODULATORS,
-            make: || {
-                Arc::new(Alternator {
-                    steps: 2,
-                    order: AlternatorOrder::InTurn,
-                })
-            },
+            make: || Arc::new(Alternator { steps: 2, order: AlternatorOrder::InTurn }),
         },
         Kind {
             key: "flip-flop",
@@ -783,11 +792,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "flip-flop",
             insertable: true,
             category: LOGIC,
-            make: || {
-                Arc::new(FlipFlop {
-                    retrigger: Retrigger::EveryNote,
-                })
-            },
+            make: || Arc::new(FlipFlop { retrigger: Retrigger::EveryNote }),
         },
         Kind {
             key: "lorenz",
@@ -811,12 +816,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "logic",
             insertable: true,
             category: LOGIC,
-            make: || {
-                Arc::new(Logic {
-                    operator: LogicOperator::And,
-                    invert: false,
-                })
-            },
+            make: || Arc::new(Logic { operator: LogicOperator::And, invert: false }),
         },
         Kind {
             key: "math",
@@ -824,11 +824,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "math",
             insertable: true,
             category: LOGIC,
-            make: || {
-                Arc::new(Math {
-                    operator: MathOperator::Min,
-                })
-            },
+            make: || Arc::new(Math { operator: MathOperator::Min }),
         },
         Kind {
             key: "function",
@@ -948,14 +944,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "modulation",
             insertable: false,
             category: CORE,
-            make: || {
-                Arc::new(Modulation {
-                    lowest: -1.0,
-                    highest: 1.0,
-                    minimum: 0.0,
-                    maximum: 1.0,
-                })
-            },
+            make: || Arc::new(Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 1.0 }),
         },
     ];
     KINDS
@@ -1030,11 +1019,7 @@ impl Shortcut {
             })
             .collect::<Vec<_>>()
             .join(", and ");
-        format!(
-            "A shortcut to the {} module, with {chosen}. {}",
-            kind.title,
-            description_of(kind.name)
-        )
+        format!("A shortcut to the {} module, with {chosen}. {}", kind.title, description_of(kind.name))
     }
 }
 
@@ -1208,11 +1193,11 @@ pub fn entry(key: &str) -> Option<Entry> {
 /// first).
 pub fn sine_table() -> Arc<Wavetable> {
     static TABLE: OnceLock<Arc<Wavetable>> = OnceLock::new();
-    Arc::clone(TABLE.get_or_init(|| {
-        Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
-            if harmonic == 1 { 1.0 } else { 0.0 }
-        }))
-    }))
+    Arc::clone(
+        TABLE.get_or_init(|| {
+            Arc::new(Wavetable::from_harmonics(1, |_, harmonic| if harmonic == 1 { 1.0 } else { 0.0 }))
+        }),
+    )
 }
 
 /// A table of 64 frames from a sine through a saw to a square, made once and shared: what a new

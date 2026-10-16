@@ -20,11 +20,11 @@
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::modules::Retrigger;
 use crate::module::{
     Combines, Each, EngineConfig, GATE_OPENS, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
+use crate::modules::Retrigger;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// A flip-flop, flipping each time its trigger opens, at [`GATE_OPENS`].
@@ -50,12 +50,7 @@ struct Flip {
 }
 
 impl Flip {
-    const LOW: Self = Self {
-        heard: Gate { open: false },
-        high: false,
-        was: 0.0,
-        before: -1.0,
-    };
+    const LOW: Self = Self { heard: Gate { open: false }, high: false, was: 0.0, before: -1.0 };
 
     /// Hears the trigger's next sample, and gives out the sample before: where the trigger opens,
     /// the step is smoothed by polyBLEP at the moment between the two samples where it crossed
@@ -111,26 +106,17 @@ impl ModuleSpec for FlipFlop {
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "retrigger" => Ok(Arc::new(Self {
-                retrigger: Retrigger::for_oscillator(
-                    change.choice(options::OSCILLATOR_RETRIGGERS)?,
-                ),
+                retrigger: Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?),
             })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![Input {
-            signal: Signal::Stereo,
-            ..Input::gate("trigger", 0.0, Combines::Adds)
-        }]
+        vec![Input { signal: Signal::Stereo, ..Input::gate("trigger", 0.0, Combines::Adds) }]
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -151,10 +137,7 @@ impl ModuleSpec for FlipFlop {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || FlipFlopVoice {
-            channels: [Flip::LOW; 2],
-            retrigger: self.retrigger,
-        })
+        Each::build(voices, || FlipFlopVoice { channels: [Flip::LOW; 2], retrigger: self.retrigger })
     }
 }
 

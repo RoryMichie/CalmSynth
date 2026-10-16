@@ -30,13 +30,7 @@ pub struct Drift {
 impl Drift {
     /// A wander drawing from `seed`, which is not nothing.
     pub fn new(seed: u64) -> Self {
-        let mut made = Self {
-            from: 0.0,
-            to: 0.0,
-            at: 0.0,
-            length: 1.0,
-            state: seed.max(1),
-        };
+        let mut made = Self { from: 0.0, to: 0.0, at: 0.0, length: 1.0, state: seed.max(1) };
         made.from = made.draw();
         made.to = made.draw();
         made.length = made.stretch();

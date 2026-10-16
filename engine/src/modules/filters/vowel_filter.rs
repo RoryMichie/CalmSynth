@@ -20,8 +20,8 @@ use calmsynth_dsp::formant::{Formant as Vowels, FormantSettings, FormantTable};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -121,7 +121,11 @@ impl ModuleSpec for VowelFilter {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || VowelVoice { table: self.table, rate: config.sample_rate as f32, channels: [Vowels::new(); 2] })
+        Each::build(numbering.count, || VowelVoice {
+            table: self.table,
+            rate: config.sample_rate as f32,
+            channels: [Vowels::new(); 2],
+        })
     }
 }
 
@@ -145,7 +149,14 @@ impl Voice for VowelVoice {
         let [left, right] = outputs.stereo(0);
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
-                let s = FormantSettings { frequency: frequency[at], voice: voice[at], resonance: resonance[at], gain: gain[at], dry: dry[at], wet: wet[at] };
+                let s = FormantSettings {
+                    frequency: frequency[at],
+                    voice: voice[at],
+                    resonance: resonance[at],
+                    gain: gain[at],
+                    dry: dry[at],
+                    wet: wet[at],
+                };
                 out[at] = self.channels[c].next(sound[c][at], &s, self.table, self.rate);
             }
         }

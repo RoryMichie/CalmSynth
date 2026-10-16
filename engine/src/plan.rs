@@ -60,11 +60,11 @@ use std::ops::Range;
 use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Copies, Document, End, ModuleId, Side};
-use crate::modules::Modulation;
 use crate::module::{
-    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, LANES, Layout, MACROS, MIDI_CONTROLS, MOST_LANES, Map,
-    Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
+    Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, LANES, Layout, MACROS, MIDI_CONTROLS, MOST_LANES,
+    Map, Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
 };
+use crate::modules::Modulation;
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings, fade_gain};
 
 /// Runs work on each of a handover's shards side by side: in a plugin, the host's thread pool.
@@ -679,7 +679,15 @@ pub struct Shard {
 
 impl Shard {
     /// Runs a cycle's program for the shard's sounding voices (`run_ticks`).
-    fn run_ticks(&mut self, plan: &Plan, program: &[Tick], members: Range<usize>, span: (usize, usize), rests: &[Rest], pace: f32) {
+    fn run_ticks(
+        &mut self,
+        plan: &Plan,
+        program: &[Tick],
+        members: Range<usize>,
+        span: (usize, usize),
+        rests: &[Rest],
+        pace: f32,
+    ) {
         let group = plan.slots[members.start].group;
         let Self { modules, rings, inputs, outputs, steady, changed, sounding, counts, notes, unsound, .. } = self;
         let voices = &sounding[group][..counts[group]];
@@ -688,11 +696,7 @@ impl Shard {
     }
 
     fn made(&self) -> Made<'_> {
-        Made {
-            buffers: &self.outputs,
-            steady: &self.steady,
-            changed: &self.changed,
-        }
+        Made { buffers: &self.outputs, steady: &self.steady, changed: &self.changed }
     }
 
     /// Takes up which of its voices are sounding, and their notes, from each group's.
@@ -795,9 +799,7 @@ pub struct Handover {
 const UNSOUND_HOLD_SECONDS: f64 = 1.0;
 
 fn installed<T: ?Sized>(place: &mut Option<Box<T>>) -> &mut T {
-    place
-        .as_deref_mut()
-        .expect("a handover is run only once it is installed")
+    place.as_deref_mut().expect("a handover is run only once it is installed")
 }
 
 impl Handover {
@@ -906,14 +908,7 @@ impl Handover {
                 let next = firsts.get(at + 1).copied().unwrap_or(slot.outputs.len());
                 (slot.outputs.start + firsts[at], (next - firsts[at]) / slot.voices)
             };
-            Some(TapPlace {
-                per_voice: slot.per_voice,
-                group: slot.group,
-                input,
-                first,
-                channels,
-                voices: slot.voices,
-            })
+            Some(TapPlace { per_voice: slot.per_voice, group: slot.group, input, first, channels, voices: slot.voices })
         })
     }
 
@@ -1065,15 +1060,7 @@ impl Handover {
         if self.settling == 0 {
             return;
         }
-        let Self {
-            plan,
-            main,
-            shards,
-            rests,
-            unsettled,
-            settling,
-            ..
-        } = self;
+        let Self { plan, main, shards, rests, unsettled, settling, .. } = self;
         for slot in &plan.slots {
             for index in slot.ports.clone() {
                 if !unsettled[index] {
@@ -1167,10 +1154,7 @@ impl Handover {
             slot.per_voice
                 && slot.group == group
                 && !still
-                && module
-                    .as_ref()
-                    .expect("a handover is run only once it is installed")
-                    .holds(own)
+                && module.as_ref().expect("a handover is run only once it is installed").holds(own)
         })
     }
 
@@ -1178,13 +1162,7 @@ impl Handover {
     /// what stands still for the chunk is settled, the last in the run order first; a module
     /// heard again forgets what it held.
     pub(crate) fn begin_chunk(&mut self) {
-        let Self {
-            plan,
-            main,
-            shards,
-            rests,
-            ..
-        } = self;
+        let Self { plan, main, shards, rests, .. } = self;
         for &slot in &plan.chunked {
             if plan.slots[slot].per_voice {
                 for shard in shards.iter_mut() {
@@ -1202,8 +1180,7 @@ impl Handover {
         }
         for still in &plan.stills {
             let now = plan.onward[still.onward.clone()].iter().all(|onward| {
-                main.still[onward.to]
-                    || plan.gated[onward.gates.clone()].iter().any(|&gate| main.closed[gate])
+                main.still[onward.to] || plan.gated[onward.gates.clone()].iter().any(|&gate| main.closed[gate])
             });
             if std::mem::replace(&mut main.still[still.slot], now) && !now {
                 if plan.slots[still.slot].per_voice {
@@ -1273,14 +1250,15 @@ impl Handover {
     }
 
     /// Runs the phases `phases` over the samples `from..to` of the span.
-    fn run_phases(&mut self, phases: Range<usize>, from: usize, to: usize, playing: &Playing<'_>, parallel: &dyn Parallel) {
-        let Self {
-            plan,
-            main,
-            shards,
-            rests,
-            ..
-        } = self;
+    fn run_phases(
+        &mut self,
+        phases: Range<usize>,
+        from: usize,
+        to: usize,
+        playing: &Playing<'_>,
+        parallel: &dyn Parallel,
+    ) {
+        let Self { plan, main, shards, rests, .. } = self;
         let rests = &rests[..];
         for shard in shards.iter_mut() {
             shard.hear(playing, plan.shards);
@@ -1295,14 +1273,47 @@ impl Handover {
                         // A program here is of modules for all voices (`Planner`).
                         if let Some(program) = program_of(plan, group) {
                             ready_sums(plan, group.slots.clone(), (from, to), main, shards, playing);
-                            let Main { modules, rings, inputs, outputs, steady, changed, unsound, prepared, .. } = &mut *main;
-                            run_ticks(plan, program, &[0], (from, to), modules, inputs, outputs, rings, rests, playing.global, playing.pace, prepared);
-                            ticked_soundly(plan, group.slots.clone(), outputs, steady, changed, &[0], (from, to), unsound);
+                            let Main { modules, rings, inputs, outputs, steady, changed, unsound, prepared, .. } =
+                                &mut *main;
+                            run_ticks(
+                                plan,
+                                program,
+                                &[0],
+                                (from, to),
+                                modules,
+                                inputs,
+                                outputs,
+                                rings,
+                                rests,
+                                playing.global,
+                                playing.pace,
+                                prepared,
+                            );
+                            ticked_soundly(
+                                plan,
+                                group.slots.clone(),
+                                outputs,
+                                steady,
+                                changed,
+                                &[0],
+                                (from, to),
+                                unsound,
+                            );
                             continue;
                         }
                         for sample in from..to {
                             for slot in group.slots.clone() {
-                                step_here(plan, slot, sample, sample + 1, main, shards, playing, rests, Step::WithinCycle);
+                                step_here(
+                                    plan,
+                                    slot,
+                                    sample,
+                                    sample + 1,
+                                    main,
+                                    shards,
+                                    playing,
+                                    rests,
+                                    Step::WithinCycle,
+                                );
                             }
                         }
                     } else {
@@ -1318,11 +1329,8 @@ impl Handover {
             for slot in slots.clone() {
                 prepare(plan, slot, from, to, main, shards, playing, Step::Whole);
             }
-            let prepared = Made {
-                buffers: &main.prepared,
-                steady: &main.prepared_steady,
-                changed: &main.prepared_changed,
-            };
+            let prepared =
+                Made { buffers: &main.prepared, steady: &main.prepared_steady, changed: &main.prepared_changed };
             let (given, still) = (Given::of(playing), &main.still[..]);
             // Shards are worked side by side only where more than one has a voice sounding:
             // asking the host's threads costs their waking, which in silence was the whole of
@@ -1334,7 +1342,18 @@ impl Handover {
                 for group in groups {
                     if group.one_sample_at_a_time {
                         for slot in group.slots.clone() {
-                            step_voices(plan, slot, from, to, shard, prepared, given, rests, Step::FromOutside, still[slot]);
+                            step_voices(
+                                plan,
+                                slot,
+                                from,
+                                to,
+                                shard,
+                                prepared,
+                                given,
+                                rests,
+                                Step::FromOutside,
+                                still[slot],
+                            );
                         }
                         if let Some(program) = program_of(plan, group) {
                             shard.run_ticks(plan, program, group.slots.clone(), (from, to), rests, given.pace);
@@ -1342,7 +1361,18 @@ impl Handover {
                         }
                         for sample in from..to {
                             for slot in group.slots.clone() {
-                                step_voices(plan, slot, sample, sample + 1, shard, prepared, given, rests, Step::WithinCycle, still[slot]);
+                                step_voices(
+                                    plan,
+                                    slot,
+                                    sample,
+                                    sample + 1,
+                                    shard,
+                                    prepared,
+                                    given,
+                                    rests,
+                                    Step::WithinCycle,
+                                    still[slot],
+                                );
                             }
                         }
                     } else {
@@ -1377,11 +1407,8 @@ fn step_here(
         prepare(plan, slot, from, to, main, shards, playing, step);
         let still = main.still[slot];
         for shard in shards.iter_mut() {
-            let prepared = Made {
-                buffers: &main.prepared,
-                steady: &main.prepared_steady,
-                changed: &main.prepared_changed,
-            };
+            let prepared =
+                Made { buffers: &main.prepared, steady: &main.prepared_steady, changed: &main.prepared_changed };
             step_voices(plan, slot, from, to, shard, prepared, Given::of(playing), rests, step, still);
         }
         if step.advances() {
@@ -1404,23 +1431,8 @@ fn prepare(
     playing: &Playing<'_>,
     step: Step,
 ) {
-    let Main {
-        rings,
-        outputs,
-        steady,
-        one,
-        changed,
-        prepared,
-        prepared_steady,
-        prepared_changed,
-        held,
-        ..
-    } = main;
-    let made = Made {
-        buffers: outputs,
-        steady,
-        changed,
-    };
+    let Main { rings, outputs, steady, one, changed, prepared, prepared_steady, prepared_changed, held, .. } = main;
+    let made = Made { buffers: outputs, steady, changed };
     // What a prepared buffer holds now, and whether that is new.
     let mut settle_ready = |at: usize, now: Option<f32>| {
         prepared_changed[at] = now.is_none() || prepared_steady[at].map(f32::to_bits) != now.map(f32::to_bits);
@@ -1467,7 +1479,17 @@ fn prepare(
                         let now = match source.ring {
                             Some(ring) if by_note.early => {
                                 let last = &mut held[by_note.held + at];
-                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from);
+                                by_note_voice(
+                                    source.tap,
+                                    ready,
+                                    last,
+                                    shards,
+                                    plan.shards,
+                                    voices,
+                                    voice,
+                                    (channel, port.channels),
+                                    from,
+                                );
                                 let ring = ring_of(rings, ring + at);
                                 ring.write(ready);
                                 ring.read(ready);
@@ -1479,7 +1501,17 @@ fn prepare(
                             }
                             None => {
                                 let last = &mut held[by_note.held + at];
-                                by_note_voice(source.tap, ready, last, shards, plan.shards, voices, voice, (channel, port.channels), from)
+                                by_note_voice(
+                                    source.tap,
+                                    ready,
+                                    last,
+                                    shards,
+                                    plan.shards,
+                                    voices,
+                                    voice,
+                                    (channel, port.channels),
+                                    from,
+                                )
                             }
                         };
                         settle_ready(by_note.prepared + at, now);
@@ -1541,18 +1573,8 @@ fn by_note_voice(
 
 /// Writes into their rings what a per-voice module gives beyond its voices over `from..to`: the
 /// voices added together.
-fn finish(
-    plan: &Plan,
-    slot: usize,
-    from: usize,
-    to: usize,
-    main: &mut Main,
-    shards: &[Shard],
-    playing: &Playing<'_>,
-) {
-    let Main {
-        rings, brought, one, held, ..
-    } = main;
+fn finish(plan: &Plan, slot: usize, from: usize, to: usize, main: &mut Main, shards: &[Shard], playing: &Playing<'_>) {
+    let Main { rings, brought, one, held, .. } = main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
     for feed in &plan.feeds[plan.slots[slot].feeds.clone()] {
         if feed.across == Across::Level {
@@ -1567,7 +1589,17 @@ fn finish(
                 for &voice in voices.sounding {
                     let at = by_note.at(channel, voice);
                     let last = &mut held[by_note.held + at];
-                    by_note_voice(feed.tap, brought, last, shards, plan.shards, voices, voice, (channel, feed.channels), from);
+                    by_note_voice(
+                        feed.tap,
+                        brought,
+                        last,
+                        shards,
+                        plan.shards,
+                        voices,
+                        voice,
+                        (channel, feed.channels),
+                        from,
+                    );
                     ring_of(rings, feed.ring + at).write(brought);
                 }
             }
@@ -1688,7 +1720,9 @@ fn settle(
                 let now = match ran {
                     Ran::Left => continue,
                     Ran::Once => Some(samples[0]),
-                    Ran::Compared if samples.iter().all(|sample| sample.to_bits() == samples[0].to_bits()) => Some(samples[0]),
+                    Ran::Compared if samples.iter().all(|sample| sample.to_bits() == samples[0].to_bits()) => {
+                        Some(samples[0])
+                    }
                     Ran::Compared | Ran::Whole => None,
                 };
                 // What stands still is held in every sample of the chunk, so that, kept in a
@@ -1715,15 +1749,21 @@ fn settle(
 /// Whether every output a voice of a module gives that something hears stands still through
 /// the span before, so that, hearing nothing new, a pure module may keep it; and if so, says of
 /// each that it has not changed.
-fn keep(steady: &[Option<f32>], changed: &mut [bool], firsts: &[usize], heard: &[bool], voices: usize, voice: usize) -> bool {
+fn keep(
+    steady: &[Option<f32>],
+    changed: &mut [bool],
+    firsts: &[usize],
+    heard: &[bool],
+    voices: usize,
+    voice: usize,
+) -> bool {
     let buffers = |port: usize| {
         let first = firsts[port];
         let end = firsts.get(port + 1).copied().unwrap_or(steady.len());
         (0..(end - first) / voices).map(move |channel| first + channel * voices + voice)
     };
-    let kept = (0..firsts.len())
-        .filter(|&port| heard[port])
-        .all(|port| buffers(port).all(|buffer| steady[buffer].is_some()));
+    let kept =
+        (0..firsts.len()).filter(|&port| heard[port]).all(|port| buffers(port).all(|buffer| steady[buffer].is_some()));
     if kept {
         for port in (0..firsts.len()).filter(|&port| heard[port]) {
             for buffer in buffers(port) {
@@ -1801,11 +1841,14 @@ fn take_input(
                         ring_of(rings, ring).read(brought);
                         source.take_up(heard, brought);
                     }
-                    Arriving::Straight => {
-                        source
-                            .tap
-                            .take_up_voice(source.combines, heard, made.buffers, (channel, port.channels), voice, from)
-                    }
+                    Arriving::Straight => source.tap.take_up_voice(
+                        source.combines,
+                        heard,
+                        made.buffers,
+                        (channel, port.channels),
+                        voice,
+                        from,
+                    ),
                 }
             }
         }
@@ -1820,7 +1863,13 @@ fn take_input(
 /// Whether everything a voice of a pure module hears stands still through the span, every
 /// connection into it bringing one value, but one through a ring, which may change unseen; and
 /// whether, besides, each brings what it brought the span before. Rests are not looked at here.
-fn standing(plan: &Plan, place: &Slot, (voice, number): (usize, usize), made: Made<'_>, prepared: Made<'_>) -> (bool, bool) {
+fn standing(
+    plan: &Plan,
+    place: &Slot,
+    (voice, number): (usize, usize),
+    made: Made<'_>,
+    prepared: Made<'_>,
+) -> (bool, bool) {
     let mut unchanged = true;
     for &live in &plan.live[place.live.clone()] {
         let port = &plan.ports[live];
@@ -1829,12 +1878,23 @@ fn standing(plan: &Plan, place: &Slot, (voice, number): (usize, usize), made: Ma
                 if !source.side.reaches(channel) {
                     continue;
                 }
-                let (still, same) = match Arriving::of(plan, source, port.sources.start + index, channel, voice, number, place.voices) {
+                let (still, same) = match Arriving::of(
+                    plan,
+                    source,
+                    port.sources.start + index,
+                    channel,
+                    voice,
+                    number,
+                    place.voices,
+                ) {
                     Arriving::Prepared(ready) => (prepared.steady[ready].is_some(), !prepared.changed[ready]),
                     Arriving::Ring(_) => (false, false),
                     Arriving::Straight => {
                         let channels = (channel, port.channels);
-                        (source.tap.steady(made, channels, voice).is_some(), source.tap.unchanged(made, channels, voice))
+                        (
+                            source.tap.steady(made, channels, voice).is_some(),
+                            source.tap.unchanged(made, channels, voice),
+                        )
                     }
                 };
                 if !still {
@@ -1921,14 +1981,18 @@ fn take_ports(
                 }
                 if let Some(by_note) = source.by_note {
                     for &voice in voices {
-                        let ready = &prepared.buffers[by_note.prepared + by_note.at(channel, voice * plan.shards + number)][from..to];
+                        let ready = &prepared.buffers
+                            [by_note.prepared + by_note.at(channel, voice * plan.shards + number)]
+                            [from..to];
                         source.take_up(&mut inputs[first + voice][from..to], ready);
                     }
                     continue;
                 }
                 if let Some(block) = source.block {
                     for &voice in voices {
-                        let ready = &prepared.buffers[block.prepared + channel * block.running + voice * plan.shards + number][from..to];
+                        let ready = &prepared.buffers
+                            [block.prepared + channel * block.running + voice * plan.shards + number]
+                            [from..to];
                         source.take_up(&mut inputs[first + voice][from..to], ready);
                     }
                     continue;
@@ -1949,7 +2013,14 @@ fn take_ports(
                             source.take_up(heard, brought);
                         }
                         // Straight from where it was made into where it is heard.
-                        None => source.tap.take_up_voice(source.combines, heard, made.buffers, (channel, port.channels), voice, from),
+                        None => source.tap.take_up_voice(
+                            source.combines,
+                            heard,
+                            made.buffers,
+                            (channel, port.channels),
+                            voice,
+                            from,
+                        ),
                     }
                 }
             }
@@ -2050,11 +2121,7 @@ fn step_voices(
     let (mut once_count, mut whole_count) = (0, 0);
     if trial {
         for &voice in sounding {
-            let made = Made {
-                buffers: outputs,
-                steady,
-                changed,
-            };
+            let made = Made { buffers: outputs, steady, changed };
             let (stands, unchanged) = standing(plan, place, (voice, number), made, prepared);
             if !stands {
                 whole[whole_count] = voice;
@@ -2064,7 +2131,14 @@ fn step_voices(
             stood = true;
             if place.settles
                 && unchanged
-                && keep(&steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, heard, place.voices, voice)
+                && keep(
+                    &steady[outputs_here.clone()],
+                    &mut changed[outputs_here.clone()],
+                    firsts,
+                    heard,
+                    place.voices,
+                    voice,
+                )
             {
                 continue;
             }
@@ -2073,11 +2147,7 @@ fn step_voices(
                 let (port, rest) = (&plan.ports[live], &rests[live]);
                 for channel in 0..port.channels {
                     let buffer = port.first + channel * place.voices + voice;
-                    let made = Made {
-                        buffers: outputs,
-                        steady,
-                        changed,
-                    };
+                    let made = Made { buffers: outputs, steady, changed };
                     let taken = take_input(
                         plan,
                         port,
@@ -2105,11 +2175,7 @@ fn step_voices(
     }
     // The voices run whole: those found so, or every one sounding.
     let whole: &[usize] = if trial { &whole[..whole_count] } else { sounding };
-    let made = Made {
-        buffers: outputs,
-        steady,
-        changed,
-    };
+    let made = Made { buffers: outputs, steady, changed };
     take_ports(
         plan,
         place,
@@ -2128,7 +2194,13 @@ fn step_voices(
     if step == Step::FromOutside {
         // On a cycle, nothing it gives stands still.
         for &voice in sounding {
-            forget_steady(&mut steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, place.voices, voice);
+            forget_steady(
+                &mut steady[outputs_here.clone()],
+                &mut changed[outputs_here.clone()],
+                firsts,
+                place.voices,
+                voice,
+            );
         }
     }
     if !step.advances() {
@@ -2193,11 +2265,7 @@ fn step_voices(
         }
     }
 
-    let made = Made {
-        buffers: outputs,
-        steady,
-        changed,
-    };
+    let made = Made { buffers: outputs, steady, changed };
     for feed in &plan.feeds[place.feeds.clone()] {
         if feed.across != Across::Level {
             continue;
@@ -2225,21 +2293,8 @@ fn step_global(
     rests: &[Rest],
     step: Step,
 ) {
-    let Main {
-        modules,
-        rings,
-        inputs,
-        outputs,
-        steady,
-        changed,
-        asking,
-        trying,
-        brought,
-        one,
-        unsound,
-        still,
-        ..
-    } = main;
+    let Main { modules, rings, inputs, outputs, steady, changed, asking, trying, brought, one, unsound, still, .. } =
+        main;
     let (brought, one) = (&mut brought[from..to], &mut one[from..to]);
     let place = &plan.slots[slot];
     let (sounding, notes): (&[usize], &[Note]) = (&[0], playing.global);
@@ -2256,30 +2311,37 @@ fn step_global(
         && !plan.tapped[slot]
         && trying[slot].now()
         && place.ports.clone().all(|port| !rests[port].moving());
-    let made = Made {
-        buffers: outputs,
-        steady,
-        changed,
-    };
+    let made = Made { buffers: outputs, steady, changed };
     let (pure, unchanged) = if trial { standing_here(plan, place, made) } else { (false, false) };
     if trial {
         trying[slot].found(pure);
     }
     if pure {
-        if place.settles && unchanged && keep(&steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, heard, 1, 0) {
+        if place.settles
+            && unchanged
+            && keep(&steady[outputs_here.clone()], &mut changed[outputs_here.clone()], firsts, heard, 1, 0)
+        {
             return feed_global(plan, place, from, rings, brought, one, outputs, steady, changed);
         }
         for &live in &plan.live[place.live.clone()] {
             let (port, rest) = (&plan.ports[live], &rests[live]);
             for channel in 0..port.channels {
                 let buffer = port.first + channel;
-                let made = Made {
-                    buffers: outputs,
-                    steady,
-                    changed,
-                };
+                let made = Made { buffers: outputs, steady, changed };
                 let taken = take_global_input(
-                    plan, port, rest, channel, &mut inputs[buffer][from..to], from, notes, playing, made, shards, rings, brought, one,
+                    plan,
+                    port,
+                    rest,
+                    channel,
+                    &mut inputs[buffer][from..to],
+                    from,
+                    notes,
+                    playing,
+                    made,
+                    shards,
+                    rings,
+                    brought,
+                    one,
                 );
                 if let Some(value) = taken {
                     inputs[buffer][from] = value;
@@ -2287,11 +2349,7 @@ fn step_global(
             }
         }
     } else {
-        let made = Made {
-            buffers: outputs,
-            steady,
-            changed,
-        };
+        let made = Made { buffers: outputs, steady, changed };
         for &live in &plan.live[place.live.clone()] {
             let (port, rest) = (&plan.ports[live], &rests[live]);
             if !step.takes(port) {
@@ -2377,7 +2435,8 @@ fn step_global(
                 span.0,
                 span.1,
             ),
-            Outputs::new(&mut outputs[outputs_here.clone()], Layout::new(firsts, place.voices), span.0, span.1).hearing(heard),
+            Outputs::new(&mut outputs[outputs_here.clone()], Layout::new(firsts, place.voices), span.0, span.1)
+                .hearing(heard),
         );
         let (sound, any) = settle(
             &mut outputs[outputs_here.clone()],
@@ -2414,11 +2473,7 @@ fn feed_global(
     steady: &[Option<f32>],
     changed: &[bool],
 ) {
-    let made = Made {
-        buffers: outputs,
-        steady,
-        changed,
-    };
+    let made = Made { buffers: outputs, steady, changed };
     for feed in &plan.feeds[place.feeds.clone()] {
         for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
             let channels = (channel, feed.channels);
@@ -2566,7 +2621,8 @@ fn run_ticks(
                     }
                     Tick::Rest { port, into } => {
                         let rest = &rests[port];
-                        taken[usize::from(into)] = [if rest.moving() { rest.ahead(sample) } else { rest.target() }; LANES];
+                        taken[usize::from(into)] =
+                            [if rest.moving() { rest.ahead(sample) } else { rest.target() }; LANES];
                     }
                     Tick::Straight { combines, one, other, into } => {
                         let heard = &mut taken[usize::from(into)];
@@ -2606,7 +2662,12 @@ fn run_ticks(
                     }
                     Tick::Advance { slot, inputs, places } => {
                         let places = &plan.places[places.0 as usize..places.1 as usize];
-                        installed(&mut modules[slot]).tick_lanes(lanes, notes, &taken[..usize::from(inputs)], &mut made[..places.len()]);
+                        installed(&mut modules[slot]).tick_lanes(
+                            lanes,
+                            notes,
+                            &taken[..usize::from(inputs)],
+                            &mut made[..places.len()],
+                        );
                         for (&place, made) in places.iter().zip(&made) {
                             for (lane, &voice) in lanes.iter().enumerate() {
                                 outputs[place + voice][sample] = made[lane];
@@ -2632,7 +2693,14 @@ fn run_ticks(
 /// what each connection from the voices into an input taken within the cycle brings, into the
 /// prepared buffer its `Tick::Ready` reads: the same sum, sample by sample, as the general step
 /// makes a sample at a time.
-fn ready_sums(plan: &Plan, members: Range<usize>, (from, to): (usize, usize), main: &mut Main, shards: &[Shard], playing: &Playing<'_>) {
+fn ready_sums(
+    plan: &Plan,
+    members: Range<usize>,
+    (from, to): (usize, usize),
+    main: &mut Main,
+    shards: &[Shard],
+    playing: &Playing<'_>,
+) {
     let Main { prepared, one, .. } = main;
     let one = &mut one[from..to];
     for slot in members {
@@ -2657,7 +2725,16 @@ fn ready_sums(plan: &Plan, members: Range<usize>, (from, to): (usize, usize), ma
 
 /// Says, for the members of a cycle just run by its program, whether every output they give is
 /// finite at the span's end.
-fn ticked_soundly(plan: &Plan, members: Range<usize>, outputs: &mut [Buffer], steady: &mut [Option<f32>], changed: &mut [bool], voices: &[usize], span: (usize, usize), unsound: &mut [bool]) {
+fn ticked_soundly(
+    plan: &Plan,
+    members: Range<usize>,
+    outputs: &mut [Buffer],
+    steady: &mut [Option<f32>],
+    changed: &mut [bool],
+    voices: &[usize],
+    span: (usize, usize),
+    unsound: &mut [bool],
+) {
     for slot in members {
         let place = &plan.slots[slot];
         let (sound, _) = settle(
@@ -2762,11 +2839,7 @@ fn program_member(
     if places.len() - start > TICK_OUTPUTS {
         return false;
     }
-    ticks.push(Tick::Advance {
-        slot,
-        inputs: into,
-        places: (start as u32, places.len() as u32),
-    });
+    ticks.push(Tick::Advance { slot, inputs: into, places: (start as u32, places.len() as u32) });
     for feed in &feeds[place.feeds.clone()] {
         let reaches = (0..feed.channels).filter(|&channel| feed.side.reaches(channel));
         match (feed.across, place.per_voice) {
@@ -2833,7 +2906,13 @@ impl Tap {
 
     /// What the voices `voices` of a per-voice port bring together, where they stand still
     /// through the span, as [`Tap::sum_across`] adds them: none fading, as a fade moves.
-    fn steady_across(&self, shards: &[Shard], channels: (usize, usize), playing: &Playing<'_>, voices: &[usize]) -> Option<f32> {
+    fn steady_across(
+        &self,
+        shards: &[Shard],
+        channels: (usize, usize),
+        playing: &Playing<'_>,
+        voices: &[usize],
+    ) -> Option<f32> {
         let count = shards.len();
         let group = &playing.groups[self.group];
         let mut sum = 0.0f32;
@@ -2848,14 +2927,7 @@ impl Tap {
 
     /// What one voice of the port brings to one channel of an input, the first of the three
     /// steps. `channels` is the channel of the input and how many it has.
-    fn voice(
-        &self,
-        brought: &mut [f32],
-        outputs: &[Buffer],
-        channels: (usize, usize),
-        voice: usize,
-        from: usize,
-    ) {
+    fn voice(&self, brought: &mut [f32], outputs: &[Buffer], channels: (usize, usize), voice: usize, from: usize) {
         let to = from + brought.len();
         let of = |channel: usize| &outputs[self.first + channel * self.voices + voice][from..to];
         match (self.channels, channels) {
@@ -3062,9 +3134,7 @@ fn fill_rest(heard: &mut [f32], rest: &Rest, from: usize) {
 }
 
 fn ring_of(rings: &mut [Option<DelayRing>], ring: usize) -> &mut DelayRing {
-    rings[ring]
-        .as_mut()
-        .expect("a handover is run only once it is installed")
+    rings[ring].as_mut().expect("a handover is run only once it is installed")
 }
 
 /// Where a module's state is in the last plan built, and what shape it has.
@@ -3135,11 +3205,7 @@ impl<'a> std::ops::Deref for SpecToBuild<'a> {
 }
 
 /// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
-pub fn spec_to_build<'a>(
-    document: &Document,
-    id: ModuleId,
-    spec: &'a (dyn crate::ModuleSpec + 'a),
-) -> SpecToBuild<'a> {
+pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate::ModuleSpec + 'a)) -> SpecToBuild<'a> {
     match spec.at_rests(&document.rests_of(id)) {
         Some(rested) => SpecToBuild::AtRests(rested),
         None => SpecToBuild::Own(spec),
@@ -3225,11 +3291,7 @@ impl Planner {
                 None => 0,
             })
             .collect();
-        let index_of: HashMap<ModuleId, usize> = ids
-            .iter()
-            .enumerate()
-            .map(|(index, &id)| (id, index))
-            .collect();
+        let index_of: HashMap<ModuleId, usize> = ids.iter().enumerate().map(|(index, &id)| (id, index)).collect();
 
         // Bodies. A module of one half is one body, per voice or global as the document settled
         // it; a module of two halves is two, its voice body per voice and its whole body global,
@@ -3319,11 +3381,7 @@ impl Planner {
         // Voices are numbered within their group, and split and built for as many as the engine
         // runs, spares and all; each group's voice v to shard v mod n.
         let channels = |source: ModuleId| {
-            document
-                .module(source)
-                .and_then(|spec| spec.note_channels())
-                .unwrap_or(1)
-                .min(crate::module::MOST_LANES)
+            document.module(source).and_then(|spec| spec.note_channels()).unwrap_or(1).min(crate::module::MOST_LANES)
         };
         let most_running = group_keys
             .iter()
@@ -3380,7 +3438,9 @@ impl Planner {
         // whose note has its gate in connected from something copied for a source's notes, and
         // its pitch, velocity, and pressure in, where connected, from the same; each the body and
         // output that brings it.
-        let lanes_of = |body: usize| (bodies[body].per_voice && bodies[body].group >= group_keys.len()).then_some(bodies[body].group);
+        let lanes_of = |body: usize| {
+            (bodies[body].per_voice && bodies[body].group >= group_keys.len()).then_some(bodies[body].group)
+        };
         let mut found: Vec<(usize, usize, [Option<(usize, usize)>; 4])> = Vec::new();
         for (place, &key) in group_keys.iter().enumerate() {
             let Some(note) = document.group_note(key) else { continue };
@@ -3399,7 +3459,9 @@ impl Planner {
                 joined
                     .iter()
                     .filter(|connection| connection.to == (to, port) && !connection.delayed)
-                    .find(|connection| lanes_of(connection.from.0).is_some_and(|of| lanes.is_none_or(|lanes| lanes == of)))
+                    .find(|connection| {
+                        lanes_of(connection.from.0).is_some_and(|of| lanes.is_none_or(|lanes| lanes == of))
+                    })
                     .map(|connection| connection.from)
             };
             let Some(gate) = from(ins[1], None) else { continue };
@@ -3410,7 +3472,10 @@ impl Planner {
         // Each stack's sources, block by block (engine/src/modules/notes/stack.rs): the source whose
         // copies feed the block's gate, without a delay, itself not a stack.
         let is_stack = |group: usize| {
-            voice_groups[group].notes.and_then(|source| document.module(source)).is_some_and(|spec| spec.stacked_sources() > 0)
+            voice_groups[group]
+                .notes
+                .and_then(|source| document.module(source))
+                .is_some_and(|spec| spec.stacked_sources() > 0)
         };
         let stacks: Vec<(usize, Vec<Option<usize>>)> = (0..voice_groups.len())
             .filter(|&group| is_stack(group))
@@ -3420,10 +3485,9 @@ impl Planner {
                 let blocks = (0..count)
                     .map(|k| {
                         let &(to, port) = input_body[index_of[&source]].get(crate::modules::Stack::gate(k))?;
-                        joined
-                            .iter()
-                            .filter(|connection| connection.to == (to, port) && !connection.delayed)
-                            .find_map(|connection| lanes_of(connection.from.0).filter(|&of| of != group && !is_stack(of)))
+                        joined.iter().filter(|connection| connection.to == (to, port) && !connection.delayed).find_map(
+                            |connection| lanes_of(connection.from.0).filter(|&of| of != group && !is_stack(of)),
+                        )
                     })
                     .collect();
                 (group, blocks)
@@ -3493,11 +3557,7 @@ impl Planner {
         let mut arrival = vec![0; bodies.len()];
         let mut departure = vec![0; bodies.len()];
         for &body in &order {
-            arrival[body] = from_undelayed[body]
-                .iter()
-                .map(|&from| departure[from])
-                .max()
-                .unwrap_or(0);
+            arrival[body] = from_undelayed[body].iter().map(|&from| departure[from]).max().unwrap_or(0);
             let placed = &bodies[body];
             let late = match placed.half {
                 Half::Voice => specs[placed.module].latency(&self.config),
@@ -3515,9 +3575,8 @@ impl Planner {
         let mut taps: Vec<Vec<Tap>> = Vec::with_capacity(ids.len());
         let mut firsts = Vec::new();
         let mut main_modules = Vec::with_capacity(ids.len());
-        let mut shard_modules: Vec<Vec<Option<Box<dyn Module>>>> = (0..shards)
-            .map(|_| Vec::with_capacity(ids.len()))
-            .collect();
+        let mut shard_modules: Vec<Vec<Option<Box<dyn Module>>>> =
+            (0..shards).map(|_| Vec::with_capacity(ids.len())).collect();
         let mut carried_modules = Vec::with_capacity(ids.len());
         let mut told = Vec::with_capacity(ids.len());
         // Buffers are counted apart for the audio thread's side and a shard's.
@@ -3534,9 +3593,7 @@ impl Planner {
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a
             // new module.
-            let generation = document
-                .generation(ids[module])
-                .expect("the document's own module");
+            let generation = document.generation(ids[module]).expect("the document's own module");
             let before = self.slots.get(&(ids[module], placed.half));
             let numbers = document.numbered_inputs(ids[module], &settled);
             let carried_from = before.and_then(|before| {
@@ -3548,7 +3605,7 @@ impl Planner {
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation
                     && !self.renewing.contains(&ids[module]))
-                    .then_some(before.slot)
+                .then_some(before.slot)
             });
             told.push(before.map(|before| before.slot));
             slot_of[body] = slot;
@@ -3569,13 +3626,8 @@ impl Planner {
             if voiced {
                 main_modules.push(None);
                 for (number, modules) in shard_modules.iter_mut().enumerate() {
-                    let numbering = Numbering {
-                        count: voices,
-                        first: number,
-                        stride: shards,
-                        patch: patch_voices,
-                        numbers,
-                    };
+                    let numbering =
+                        Numbering { count: voices, first: number, stride: shards, patch: patch_voices, numbers };
                     modules.push(new.then(|| spec.build(&self.config, numbering)));
                 }
                 memory += shards * spec.memory(&self.config, voices);
@@ -3591,36 +3643,18 @@ impl Planner {
                 for modules in &mut shard_modules {
                     modules.push(None);
                 }
-                memory += if whole {
-                    spec.whole_memory(&self.config)
-                } else {
-                    spec.memory(&self.config, 1)
-                };
+                memory += if whole { spec.whole_memory(&self.config) } else { spec.memory(&self.config, 1) };
             }
             carried_modules.push(carried_from);
 
-            let (input_count, output_count) = if voiced {
-                (&mut voiced_inputs, &mut voiced_outputs)
-            } else {
-                (&mut main_inputs, &mut main_outputs)
-            };
+            let (input_count, output_count) =
+                if voiced { (&mut voiced_inputs, &mut voiced_outputs) } else { (&mut main_inputs, &mut main_outputs) };
             let (inputs, outputs) = (&placed.ports.inputs, &placed.ports.outputs);
-            let input_firsts =
-                Layout::firsts(inputs.iter().map(|input| input.signal.channels()), voices);
-            let output_firsts = Layout::firsts(
-                outputs.iter().map(|output| output.signal.channels()),
-                voices,
-            );
-            let inputs_end = *input_count
-                + inputs
-                    .iter()
-                    .map(|input| input.signal.channels() * voices)
-                    .sum::<usize>();
-            let outputs_end = *output_count
-                + outputs
-                    .iter()
-                    .map(|output| output.signal.channels() * voices)
-                    .sum::<usize>();
+            let input_firsts = Layout::firsts(inputs.iter().map(|input| input.signal.channels()), voices);
+            let output_firsts = Layout::firsts(outputs.iter().map(|output| output.signal.channels()), voices);
+            let inputs_end = *input_count + inputs.iter().map(|input| input.signal.channels() * voices).sum::<usize>();
+            let outputs_end =
+                *output_count + outputs.iter().map(|output| output.signal.channels() * voices).sum::<usize>();
             taps.push(
                 outputs
                     .iter()
@@ -3647,8 +3681,7 @@ impl Planner {
                 live: 0..0,
                 heard: 0..0,
                 input_firsts: firsts.len()..firsts.len() + inputs.len(),
-                output_firsts: firsts.len() + inputs.len()
-                    ..firsts.len() + inputs.len() + outputs.len(),
+                output_firsts: firsts.len() + inputs.len()..firsts.len() + inputs.len() + outputs.len(),
                 inputs: *input_count..inputs_end,
                 outputs: *output_count..outputs_end,
                 feeds: 0..0,
@@ -3662,9 +3695,7 @@ impl Planner {
                     first: *input_count + first,
                     channels: input.signal.channels(),
                     rest: match placed.ports.input_index[index] {
-                        Some(own) => document
-                            .rest_set(ids[module].port(own))
-                            .unwrap_or(input.rest),
+                        Some(own) => document.rest_set(ids[module].port(own)).unwrap_or(input.rest),
                         None => 0.0,
                     },
                     steps: input.steps,
@@ -3707,12 +3738,9 @@ impl Planner {
             // From its own voices into a module that hears them as one, as from another group's.
             let apart = source.group != destination.group || specs[bodies[to].module].hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.
-            let by_note = voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
-            let delay = if connection.delayed {
-                1
-            } else {
-                arrival[to] - departure[from]
-            };
+            let by_note =
+                voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
+            let delay = if connection.delayed { 1 } else { arrival[to] - departure[from] };
             // Into a stack's block for the source it comes from, at once.
             let into_block = (delay == 0
                 && voice_groups[destination.group].blocks.get(to_port / 4).copied().flatten() == Some(source.group))
@@ -3734,12 +3762,8 @@ impl Planner {
             };
             let block = into_block.filter(|_| across == Across::Block).map(|block| {
                 let running = voice_groups[destination.group].running;
-                let made = StackBlock {
-                    block: block as u8,
-                    group: destination.group,
-                    running,
-                    prepared: by_note_prepared,
-                };
+                let made =
+                    StackBlock { block: block as u8, group: destination.group, running, prepared: by_note_prepared };
                 by_note_prepared += channels * running;
                 made
             });
@@ -3764,11 +3788,7 @@ impl Planner {
                     None if voiced => source.voices,
                     None => 1,
                 };
-                let first = if voiced {
-                    shard_rings[0].len()
-                } else {
-                    main_rings.len()
-                };
+                let first = if voiced { shard_rings[0].len() } else { main_rings.len() };
                 let now = RingsBefore {
                     first,
                     count: channels * voices,
@@ -3803,22 +3823,10 @@ impl Planner {
                 let copies = if voiced { shards } else { 1 };
                 memory += copies * now.count * storage * size_of::<f32>();
                 if voiced {
-                    voiced_rings.push(VoicedRings {
-                        first,
-                        channels,
-                        voices,
-                        group: source.group,
-                    });
+                    voiced_rings.push(VoicedRings { first, channels, voices, group: source.group });
                 }
                 rings_now.insert(connection.key, now);
-                fed_by[slot_of[from]].push(Feed {
-                    tap,
-                    channels,
-                    side: connection.side,
-                    ring: first,
-                    across,
-                    by_note,
-                });
+                fed_by[slot_of[from]].push(Feed { tap, channels, side: connection.side, ring: first, across, by_note });
                 first
             });
             if let Some(by_note) = by_note {
@@ -3848,9 +3856,8 @@ impl Planner {
 
         let mut sources = Vec::new();
         for (port, arriving) in ports.iter_mut().zip(arriving_at) {
-            let (adding, multiplying): (Vec<_>, Vec<_>) = arriving
-                .into_iter()
-                .partition(|source| source.combines == Combines::Adds);
+            let (adding, multiplying): (Vec<_>, Vec<_>) =
+                arriving.into_iter().partition(|source| source.combines == Combines::Adds);
             port.sources = sources.len()..sources.len() + adding.len() + multiplying.len();
             port.multiplying = sources.len() + adding.len();
             sources.extend(adding);
@@ -3859,9 +3866,8 @@ impl Planner {
         for group in groups.iter().filter(|group| group.one_sample_at_a_time) {
             for slot in group.slots.clone() {
                 for port in slots[slot].ports.clone() {
-                    ports[port].inside = sources[ports[port].sources.clone()]
-                        .iter()
-                        .any(|source| group.slots.contains(&source.from));
+                    ports[port].inside =
+                        sources[ports[port].sources.clone()].iter().any(|source| group.slots.contains(&source.from));
                 }
             }
         }
@@ -3888,9 +3894,8 @@ impl Planner {
                 continue;
             }
             let ports_here = &ports[slots[slot].ports.clone()];
-            slots[slot].settles = ports_here
-                .iter()
-                .all(|port| !matches!(port.map, Map::Pitch { .. }) && port.pace == Pace::Free);
+            slots[slot].settles =
+                ports_here.iter().all(|port| !matches!(port.map, Map::Pitch { .. }) && port.pace == Pace::Free);
             for port in ports_here {
                 for source in &sources[port.sources.clone()] {
                     slots[source.from].watched = true;
@@ -3909,9 +3914,7 @@ impl Planner {
         // sound in the same body, or adds to such a level where nothing else adds and nothing
         // maps it.
         let output_body = body_of[index_of[&document.output()]][0].expect("the output has a body");
-        let late = |connection: &Joined| {
-            connection.delayed || arrival[connection.to.0] != departure[connection.from.0]
-        };
+        let late = |connection: &Joined| connection.delayed || arrival[connection.to.0] != departure[connection.from.0];
         let mut arriving: HashMap<(usize, usize), Vec<&Joined>> = HashMap::new();
         for connection in &joined {
             arriving.entry(connection.to).or_default().push(connection);
@@ -3941,10 +3944,8 @@ impl Planner {
                     Some(port)
                 }
             };
-            let sound = specs[placed.module]
-                .silences()
-                .into_iter()
-                .find_map(|(level, sound)| (level == own).then_some(sound));
+            let sound =
+                specs[placed.module].silences().into_iter().find_map(|(level, sound)| (level == own).then_some(sound));
             let Some(&(sound_body, sound)) = sound.and_then(|sound| input_body[placed.module].get(sound)) else {
                 continue;
             };
@@ -3990,8 +3991,7 @@ impl Planner {
         // silences or into a slot that may stand still; none on a cycle, nor the output.
         let mut leaving: Vec<Vec<(usize, Option<&Vec<usize>>)>> = vec![Vec::new(); slots.len()];
         for connection in &joined {
-            leaving[slot_of[connection.from.0]]
-                .push((slot_of[connection.to.0], silenced.get(&connection.to)));
+            leaving[slot_of[connection.from.0]].push((slot_of[connection.to.0], silenced.get(&connection.to)));
         }
         let mut may = vec![false; slots.len()];
         if !gates.is_empty() {
@@ -4002,9 +4002,7 @@ impl Planner {
             }
             loop {
                 let cannot: Vec<usize> = (0..slots.len())
-                    .filter(|&slot| {
-                        may[slot] && leaving[slot].iter().any(|&(to, gated)| gated.is_none() && !may[to])
-                    })
+                    .filter(|&slot| may[slot] && leaving[slot].iter().any(|&(to, gated)| gated.is_none() && !may[to]))
                     .collect();
                 if cannot.is_empty() {
                     break;
@@ -4043,10 +4041,10 @@ impl Planner {
             })
         };
         for group in &mut groups {
-            group.within_voices = group.slots.clone().all(|slot| {
-                slots[slot].per_voice
-                    && crosses_from(slot).all(|from| !group.slots.contains(&from))
-            });
+            group.within_voices = group
+                .slots
+                .clone()
+                .all(|slot| slots[slot].per_voice && crosses_from(slot).all(|from| !group.slots.contains(&from)));
         }
         // A program for each cycle whose members all tick, within voices or all for all voices
         // (docs/engine/planning.md, section 6.1).
@@ -4072,22 +4070,17 @@ impl Planner {
             if index == split_group {
                 split_phase = Some(phases.len());
             }
-            let joins = index != split_group && phases.last().is_some_and(|phase| {
-                phase.side_by_side == group.within_voices
-                    && (!group.within_voices || {
-                        let begun = groups[phase.groups.start].slots.start;
-                        group
-                            .slots
-                            .clone()
-                            .all(|slot| crosses_from(slot).all(|from| from < begun))
-                    })
-            });
+            let joins = index != split_group
+                && phases.last().is_some_and(|phase| {
+                    phase.side_by_side == group.within_voices
+                        && (!group.within_voices || {
+                            let begun = groups[phase.groups.start].slots.start;
+                            group.slots.clone().all(|slot| crosses_from(slot).all(|from| from < begun))
+                        })
+                });
             match phases.last_mut() {
                 Some(phase) if joins => phase.groups.end = index + 1,
-                _ => phases.push(Phase {
-                    groups: index..index + 1,
-                    side_by_side: group.within_voices,
-                }),
+                _ => phases.push(Phase { groups: index..index + 1, side_by_side: group.within_voices }),
             }
         }
 
@@ -4101,7 +4094,8 @@ impl Planner {
             })
             .collect();
         let prepared = 2 * sources.len() + by_note_prepared;
-        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>() + by_note_held * size_of::<f32>()
+        memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>()
+            + by_note_held * size_of::<f32>()
             + shards * (voiced_inputs + voiced_outputs + 1) * size_of::<Buffer>();
 
         self.slots = slots_now;
@@ -4111,15 +4105,8 @@ impl Planner {
         let mut main_scratch = vec![[0.0; CHUNK]; main_inputs];
         let mut voiced_scratch = vec![[0.0; CHUNK]; voiced_inputs];
         for slot in &slots {
-            let scratch = if slot.per_voice {
-                &mut voiced_scratch
-            } else {
-                &mut main_scratch
-            };
-            for port in ports[slot.ports.clone()]
-                .iter()
-                .filter(|port| port.is_constant())
-            {
+            let scratch = if slot.per_voice { &mut voiced_scratch } else { &mut main_scratch };
+            for port in ports[slot.ports.clone()].iter().filter(|port| port.is_constant()) {
                 let buffers = port.first..port.first + port.channels * slot.voices;
                 scratch[buffers].fill([port.rest; CHUNK]);
             }
@@ -4208,12 +4195,7 @@ impl Planner {
                 closed: vec![false; gate_count],
             },
             shards: shard_state,
-            carried: Carried {
-                modules: carried_modules,
-                rings: carried_rings,
-                voiced: carried_voiced,
-                told,
-            },
+            carried: Carried { modules: carried_modules, rings: carried_rings, voiced: carried_voiced, told },
             unsettled: vec![false; rests.len()],
             rests,
             settling: 0,
@@ -4324,24 +4306,15 @@ mod tests {
     #[test]
     fn a_cycle_is_one_component() {
         let mut found = strongly_connected(&[vec![1], vec![2], vec![0, 3], vec![]]);
-        found
-            .iter_mut()
-            .for_each(|component| component.sort_unstable());
+        found.iter_mut().for_each(|component| component.sort_unstable());
         assert_eq!(found, [vec![3], vec![0, 1, 2]]);
     }
 
     #[test]
     fn a_long_chain_does_not_overflow_the_stack() {
         let length = 200_000;
-        let chain: Vec<Vec<usize>> = (0..length)
-            .map(|node| {
-                if node + 1 < length {
-                    vec![node + 1]
-                } else {
-                    vec![]
-                }
-            })
-            .collect();
+        let chain: Vec<Vec<usize>> =
+            (0..length).map(|node| if node + 1 < length { vec![node + 1] } else { vec![] }).collect();
         assert_eq!(strongly_connected(&chain).len(), length);
     }
 

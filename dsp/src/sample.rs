@@ -64,11 +64,7 @@ fn tables() -> &'static [Table] {
                     let sum: f32 = row.iter().sum();
                     values.extend(row.iter().map(|value| value / sum));
                 }
-                Table {
-                    reach,
-                    taps,
-                    values: values.into_boxed_slice(),
-                }
+                Table { reach, taps, values: values.into_boxed_slice() }
             })
             .collect()
     })
@@ -90,11 +86,8 @@ impl Kernel {
                 if x >= CROSSINGS as f64 {
                     return 0.0;
                 }
-                let sinc = if at == 0 {
-                    1.0
-                } else {
-                    libm::sin(core::f64::consts::PI * x) / (core::f64::consts::PI * x)
-                };
+                let sinc =
+                    if at == 0 { 1.0 } else { libm::sin(core::f64::consts::PI * x) / (core::f64::consts::PI * x) };
                 let r = x / CROSSINGS as f64;
                 let window = bessel_i0(BETA * libm::sqrt(1.0 - r * r)) / i0_beta;
                 (sinc * window) as f32
@@ -151,11 +144,7 @@ impl Loop {
         let end = number(end).min(frames).max(1.0);
         let start = number(start).min(end - 1.0).max(0.0);
         let crossfade = number(crossfade).min(start).min(end - start).max(0.0);
-        Self {
-            start,
-            end,
-            crossfade,
-        }
+        Self { start, end, crossfade }
     }
 
     fn length(&self) -> f64 {
@@ -174,11 +163,7 @@ impl Copy {
     fn frame(&self, channel: usize, at: isize) -> f32 {
         let place = at + PAD as isize;
         let samples = &self.channels[channel];
-        if place < 0 || place as usize >= samples.len() {
-            0.0
-        } else {
-            samples[place as usize]
-        }
+        if place < 0 || place as usize >= samples.len() { 0.0 } else { samples[place as usize] }
     }
 }
 
@@ -222,11 +207,7 @@ impl Prepared {
             length = length.div_ceil(2);
             copies.push(halved(above, length, &kernel));
         }
-        Self {
-            copies: copies.into_boxed_slice(),
-            frames: frames as f64,
-            rate,
-        }
+        Self { copies: copies.into_boxed_slice(), frames: frames as f64, rate }
     }
 
     /// The rate the sample was recorded at.
@@ -281,10 +262,8 @@ impl Prepared {
         let share = (place - phase as f64) as f32;
         // The sinc for this phase, between the table's two nearest in a line.
         let taps = table.taps;
-        let (before, after) = (
-            &table.values[phase * taps..(phase + 1) * taps],
-            &table.values[(phase + 1) * taps..(phase + 2) * taps],
-        );
+        let (before, after) =
+            (&table.values[phase * taps..(phase + 1) * taps], &table.values[(phase + 1) * taps..(phase + 2) * taps]);
         let mut kernel = [0.0f32; MOST_TAPS];
         for ((k, &b), &a) in kernel.iter_mut().zip(before).zip(after) {
             *k = b + (a - b) * share;
@@ -363,11 +342,7 @@ impl Prepared {
         }
         let copy = &self.copies[0];
         let whole = looped.crossfade <= LIKENESS_FRAMES as f64;
-        let count = if whole {
-            (libm::ceil(looped.crossfade) as usize).max(1)
-        } else {
-            LIKENESS_FRAMES
-        };
+        let count = if whole { (libm::ceil(looped.crossfade) as usize).max(1) } else { LIKENESS_FRAMES };
         let (ending, before) = (looped.end - looped.crossfade, looped.start - looped.crossfade);
         let (mut both, mut ends, mut befores) = (0.0f64, 0.0f64, 0.0f64);
         for k in 0..count {
@@ -386,11 +361,7 @@ impl Prepared {
                 befores += b * b;
             }
         }
-        if ends > 0.0 && befores > 0.0 {
-            both / libm::sqrt(ends * befores)
-        } else {
-            1.0
-        }
+        if ends > 0.0 && befores > 0.0 { both / libm::sqrt(ends * befores) } else { 1.0 }
     }
 }
 
@@ -408,10 +379,7 @@ pub struct Likeness {
 impl Default for Likeness {
     fn default() -> Self {
         // No loop is ever the NaN with every bit set, so it starts stale.
-        Self {
-            measured: [u64::MAX; 3],
-            r: 1.0,
-        }
+        Self { measured: [u64::MAX; 3], r: 1.0 }
     }
 }
 
@@ -443,9 +411,7 @@ pub fn crossfade_gains(t: f64, r: f64) -> (f64, f64) {
 fn halved(above: &Copy, length: usize, kernel: &Kernel) -> Copy {
     let cutoff = GUARD / 2.0;
     let reach = libm::ceil(CROSSINGS as f64 / cutoff) as isize;
-    let taps: Vec<f32> = (-reach..=reach)
-        .map(|tap| kernel.at(tap as f64 * cutoff))
-        .collect();
+    let taps: Vec<f32> = (-reach..=reach).map(|tap| kernel.at(tap as f64 * cutoff)).collect();
     let total: f32 = taps.iter().sum();
     let channels = (0..above.channels.len())
         .map(|channel| {
@@ -471,9 +437,7 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     fn sine(hz: f64, frames: usize) -> Vec<f32> {
-        (0..frames)
-            .map(|n| libm::sin(2.0 * core::f64::consts::PI * hz * n as f64 / RATE) as f32)
-            .collect()
+        (0..frames).map(|n| libm::sin(2.0 * core::f64::consts::PI * hz * n as f64 / RATE) as f32).collect()
     }
 
     /// Reads `count` samples at `speed` from `position`, to the sample's end.
@@ -627,10 +591,7 @@ mod tests {
     /// The largest step from one sample to the next, round the loop's end.
     fn step_round(sample: &Prepared, looped: &Loop) -> f32 {
         let heard = looping(sample, 9400.0, looped, 600);
-        heard
-            .windows(2)
-            .map(|pair| (pair[1] - pair[0]).abs())
-            .fold(0.0, f32::max)
+        heard.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max)
     }
 
     #[test]

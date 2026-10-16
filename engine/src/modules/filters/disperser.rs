@@ -30,8 +30,8 @@ use calmsynth_dsp::svf::{Coefficients, Svf};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -56,12 +56,7 @@ impl Disperser {
 
 impl Default for Disperser {
     fn default() -> Self {
-        Self {
-            stages: 8,
-            frequency: 500.0,
-            q: 1.0,
-            mix: 1.0,
-        }
+        Self { stages: 8, frequency: 500.0, q: 1.0, mix: 1.0 }
     }
 }
 
@@ -80,24 +75,13 @@ impl ModuleSpec for Disperser {
         vec![Setting {
             category: "",
             name: "stages",
-            value: SettingValue::Whole {
-                value: self.stages as i64,
-                least: 1,
-                most: Self::MOST_STAGES as i64,
-            },
+            value: SettingValue::Whole { value: self.stages as i64, least: 1, most: Self::MOST_STAGES as i64 },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "stages" => Ok(Arc::new(Self {
-                stages: change.whole(1, Self::MOST_STAGES as i64)? as usize,
-                ..*self
-            })),
+            "stages" => Ok(Arc::new(Self { stages: change.whole(1, Self::MOST_STAGES as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -106,9 +90,7 @@ impl ModuleSpec for Disperser {
         vec![
             Input::audio("audio"),
             // Held from 0 to 0.499 of the rate.
-            Input::parameter("frequency", self.frequency, Combines::Multiplies)
-                .unit("Hz")
-                .nudged_by(50.0),
+            Input::parameter("frequency", self.frequency, Combines::Multiplies).unit("Hz").nudged_by(50.0),
             // Held from 0.1 to 25 (calmsynth_dsp::svf::Coefficients).
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
             Input::parameter("mix", self.mix, Combines::Adds),
@@ -147,8 +129,7 @@ impl Voice for DisperserVoice {
 
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Disperser::AUDIO);
-        let [frequency, q, mix] =
-            [Disperser::FREQUENCY, Disperser::Q, Disperser::MIX].map(|port| inputs.mono(port));
+        let [frequency, q, mix] = [Disperser::FREQUENCY, Disperser::Q, Disperser::MIX].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let c = Coefficients::new(warped(frequency[at], self.period), q[at]);

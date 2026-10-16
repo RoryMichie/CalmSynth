@@ -23,8 +23,8 @@
 //! patchfile/tests/migrate.rs, `every_patch_comes_to_have_midi_notes`.
 
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
 /// The keys the host plays, as notes: a channel for each key, its pitch, its gate, its velocity,

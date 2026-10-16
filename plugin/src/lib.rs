@@ -22,18 +22,15 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{
-    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Reading, Serial,
-    Shard,
+    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Reading, Serial, Shard,
 };
 use calmsynth_patchfile::SavedPatch;
 use clack_extensions::audio_ports::{
-    AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts,
-    PluginAudioPortsImpl,
+    AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts, PluginAudioPortsImpl,
 };
 use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
 use clack_extensions::note_ports::{
-    NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts,
-    PluginNotePortsImpl,
+    NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts, PluginNotePortsImpl,
 };
 use clack_extensions::params::{
     HostParams, ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, ParamRescanFlags,
@@ -42,11 +39,11 @@ use clack_extensions::params::{
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
 use clack_plugin::events::event_types::{NoteExpressionType, ParamValueEvent, TransportEvent, TransportFlags};
-use clack_plugin::events::{Match, Pckn};
 use clack_plugin::events::spaces::CoreEventSpace;
-use clack_plugin::utils::Cookie;
+use clack_plugin::events::{Match, Pckn};
 use clack_plugin::prelude::*;
 use clack_plugin::stream::{InputStream, OutputStream};
+use clack_plugin::utils::Cookie;
 
 mod editing;
 mod link;
@@ -57,7 +54,6 @@ mod playing;
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
 use params::{Entry, POOL, Params, SavedSlot, slot_id, slot_of_id};
-
 
 /// Under this, about -120 dB, a block's output is silence.
 const QUIET: f32 = 1e-6;
@@ -110,15 +106,16 @@ fn macro_id(index: usize) -> u32 {
 
 /// The tempo a host's transport says, in beats a minute, where it says one.
 fn tempo_of(transport: &TransportEvent) -> Option<f32> {
-    (transport.flags.contains(TransportFlags::HAS_TEMPO) && transport.tempo > 0.0)
-        .then_some(transport.tempo as f32)
+    (transport.flags.contains(TransportFlags::HAS_TEMPO) && transport.tempo > 0.0).then_some(transport.tempo as f32)
 }
 
 /// Where the host's song is, where it says so in beats: its beat, the beat its bar began on, how
 /// many beats a bar is by its time signature (four without one), and whether it plays.
 fn position_of(transport: &TransportEvent) -> Option<Played> {
     transport.flags.contains(TransportFlags::HAS_BEATS_TIMELINE).then(|| {
-        let bar_length = if transport.flags.contains(TransportFlags::HAS_TIME_SIGNATURE) && transport.time_signature_denominator > 0 {
+        let bar_length = if transport.flags.contains(TransportFlags::HAS_TIME_SIGNATURE)
+            && transport.time_signature_denominator > 0
+        {
             f64::from(transport.time_signature_numerator) * 4.0 / f64::from(transport.time_signature_denominator)
         } else {
             4.0
@@ -214,18 +211,10 @@ impl Parallel for HostPool<'_, '_> {
         // SAFETY: the lifetime is only erased for the job's pointer, which is withdrawn before
         // this returns.
         let work: &'static (dyn Fn(&mut Shard) + Sync) = unsafe { std::mem::transmute(work) };
-        let mut job = Job {
-            shards: shards.as_mut_ptr(),
-            count: shards.len(),
-            work,
-        };
+        let mut job = Job { shards: shards.as_mut_ptr(), count: shards.len(), work };
         self.instance.job.store(&mut job, Ordering::Release);
-        let ran = self
-            .pool
-            .request_exec(&mut self.host.borrow_mut(), job.count as u32);
-        self.instance
-            .job
-            .store(std::ptr::null_mut(), Ordering::Release);
+        let ran = self.pool.request_exec(&mut self.host.borrow_mut(), job.count as u32);
+        self.instance.job.store(std::ptr::null_mut(), Ordering::Release);
         if ran.is_err() {
             // The host would not; the shards are run here, one after another.
             Serial.each(shards, &|shard| work(shard));
@@ -300,12 +289,7 @@ impl DefaultPluginFactory for CalmSynth {
         host: HostMainThreadHandle<'a>,
         shared: &'a Instance,
     ) -> Result<MainThread<'a>, PluginError> {
-        Ok(MainThread {
-            host,
-            instance: shared,
-            link: None,
-            latency: 0,
-        })
+        Ok(MainThread { host, instance: shared, link: None, latency: 0 })
     }
 }
 
@@ -352,9 +336,8 @@ impl Drop for MainThread<'_> {
 
 /// A name for this instance that no other running at the same time will have.
 fn instance_name() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos() as u64);
+    let nanos =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64);
     let place = &nanos as *const u64 as u64;
     format!("{:016x}", nanos ^ place.rotate_left(32))
 }
@@ -419,14 +402,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         instance: &'a Instance,
         audio_config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
-        let config = EngineConfig {
-            sample_rate: audio_config.sample_rate,
-        };
-        let tasks = if instance.thread_pool.is_some() {
-            tasks_wanted()
-        } else {
-            1
-        };
+        let config = EngineConfig { sample_rate: audio_config.sample_rate };
+        let tasks = if instance.thread_pool.is_some() { tasks_wanted() } else { 1 };
         log(&format!(
             "activated at {} Hz, blocks of up to {} samples; {}",
             audio_config.sample_rate,
@@ -459,11 +436,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 shared.params.restore(&slots, &document);
                 (document, credit, Default::default())
             }
-            (None, Some(before)) => (
-                before.document,
-                (before.name, before.about),
-                before.tables_before,
-            ),
+            (None, Some(before)) => (before.document, (before.name, before.about), before.tables_before),
             (None, None) => {
                 // The init patch's macros go where it had them, as a patch file's do.
                 let (document, about, macros) = patch::starting();
@@ -569,12 +542,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         }
     }
 
-    fn process(
-        &mut self,
-        process: Process,
-        mut audio: Audio,
-        events: Events,
-    ) -> Result<ProcessStatus, PluginError> {
+    fn process(&mut self, process: Process, mut audio: Audio, events: Events) -> Result<ProcessStatus, PluginError> {
         let started = std::time::Instant::now();
         let _flushed = FlushDenormals::new();
         // Plans the editing side has made, and rests set, taken up in order; what each plan
@@ -595,13 +563,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     // The host is told of a rest the controller set where a slot has it.
                     if let Some(slot) = slot {
                         let x = f64::from(self.instance.link.params.value(slot));
-                        let event = ParamValueEvent::new(
-                            0,
-                            ClapId::new(slot_id(slot)),
-                            Pckn::match_all(),
-                            x,
-                            Cookie::empty(),
-                        );
+                        let event =
+                            ParamValueEvent::new(0, ClapId::new(slot_id(slot)), Pckn::match_all(), x, Cookie::empty());
                         let _ = events.output.try_push(event);
                     }
                 }
@@ -625,10 +588,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             }
             if value.to_bits() != sent.to_bits() {
                 *sent = value;
-                self.played.push(Event {
-                    at: 0,
-                    played: Played::Macro { index, value },
-                });
+                self.played.push(Event { at: 0, played: Played::Macro { index, value } });
             }
         }
         // The host's tempo at the block's start, where it has one and it changed; a change within
@@ -637,10 +597,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             if tempo.to_bits() != self.tempo_sent.to_bits() {
                 self.tempo_sent = tempo;
                 self.instance.link.tempo.store(tempo.to_bits(), Ordering::Relaxed);
-                self.played.push(Event {
-                    at: 0,
-                    played: Played::Tempo { bpm: tempo },
-                });
+                self.played.push(Event { at: 0, played: Played::Tempo { bpm: tempo } });
             }
         }
         // Where the host's song is at the block's start, every block: the engine takes it only
@@ -677,10 +634,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 Some(CoreEventSpace::NoteExpression(expression)) => {
                     match (expression.expression_type(), expression.key()) {
                         (Some(NoteExpressionType::Pressure), Match::Specific(key)) if key < 128 => {
-                            Played::KeyPressure {
-                                key: key as u8,
-                                value: expression.value() as f32,
-                            }
+                            Played::KeyPressure { key: key as u8, value: expression.value() as f32 }
                         }
                         _ => continue,
                     }
@@ -691,36 +645,19 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     match status & 0xF0 {
                         0x90 if velocity > 0 => Played::Pressed {
                             key: key & 0x7F,
-                            velocity: with_velocity_added(
-                                f32::from(velocity) / 127.0,
-                                velocity_add,
-                            ),
+                            velocity: with_velocity_added(f32::from(velocity) / 127.0, velocity_add),
                         },
                         0x80 | 0x90 => Played::Released { key: key & 0x7F },
                         // The sustain pedal, controller 64, down from 64 up, is a controller too.
                         0xB0 => {
                             if key == 64 && self.played.len() < MOST_EVENTS {
-                                self.played.push(Event {
-                                    at,
-                                    played: Played::Pedal { down: velocity >= 64 },
-                                });
+                                self.played.push(Event { at, played: Played::Pedal { down: velocity >= 64 } });
                             }
-                            Played::Controller {
-                                channel,
-                                number: key,
-                                value: velocity,
-                            }
+                            Played::Controller { channel, number: key, value: velocity }
                         }
-                        0xA0 => Played::KeyPressure {
-                            key: key & 0x7F,
-                            value: f32::from(velocity & 0x7F) / 127.0,
-                        },
-                        0xD0 => Played::Aftertouch {
-                            value: f32::from(key & 0x7F) / 127.0,
-                        },
-                        0xE0 => Played::Bend {
-                            value: bend_of(key, velocity),
-                        },
+                        0xA0 => Played::KeyPressure { key: key & 0x7F, value: f32::from(velocity & 0x7F) / 127.0 },
+                        0xD0 => Played::Aftertouch { value: f32::from(key & 0x7F) / 127.0 },
+                        0xE0 => Played::Bend { value: bend_of(key, velocity) },
                         _ => continue,
                     }
                 }
@@ -741,37 +678,22 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         }
         // Keys a client plays, at their samples.
         while let Ok(sent) = self.to_play.pop() {
-            self.schedule
-                .take(sent, self.sample_rate, &mut self.played, MOST_EVENTS);
+            self.schedule.take(sent, self.sample_rate, &mut self.played, MOST_EVENTS);
         }
         self.schedule.due(block, &mut self.played, MOST_EVENTS);
         // The host's events come in order of time, and a client's in theirs; the macros set
         // beforehand are at 0.
         self.played.sort_by_key(|event| event.at);
 
-        let mut port = audio
-            .output_port(0)
-            .ok_or(PluginError::Message("no output port"))?;
-        let mut channels = port
-            .channels()?
-            .into_f32()
-            .ok_or(PluginError::Message("the output is not f32"))?;
+        let mut port = audio.output_port(0).ok_or(PluginError::Message("no output port"))?;
+        let mut channels = port.channels()?.into_f32().ok_or(PluginError::Message("the output is not f32"))?;
         let (mut left, mut right) = channels.split_at_mut(1);
-        let left = left
-            .channel_mut(0)
-            .ok_or(PluginError::Message("no left channel"))?;
-        let right = right
-            .channel_mut(0)
-            .ok_or(PluginError::Message("no right channel"))?;
+        let left = left.channel_mut(0).ok_or(PluginError::Message("no left channel"))?;
+        let right = right.channel_mut(0).ok_or(PluginError::Message("no right channel"))?;
         match self.instance.thread_pool {
             Some(pool) if self.engine.shards() > 1 => {
-                let parallel = HostPool {
-                    host: RefCell::new(&mut self.host),
-                    pool,
-                    instance: self.instance,
-                };
-                self.engine
-                    .process_with(&self.played, left, right, &parallel);
+                let parallel = HostPool { host: RefCell::new(&mut self.host), pool, instance: self.instance };
+                self.engine.process_with(&self.played, left, right, &parallel);
             }
             _ => self.engine.process(&self.played, left, right),
         }
@@ -872,10 +794,7 @@ impl PluginMainThreadParams for MainThread<'_> {
             let default_value = if table.macro_bipolar[index] { 0.5 } else { 0.0 };
             let (name, flags) = match &table.macro_names[index] {
                 Some(name) => (name.clone(), ParamInfoFlags::IS_AUTOMATABLE),
-                None => (
-                    format!("Macro {}", index + 1),
-                    ParamInfoFlags::IS_AUTOMATABLE | ParamInfoFlags::IS_HIDDEN,
-                ),
+                None => (format!("Macro {}", index + 1), ParamInfoFlags::IS_AUTOMATABLE | ParamInfoFlags::IS_HIDDEN),
             };
             info.set(&ParamInfo {
                 id: ClapId::new(macro_id(index)),
@@ -891,16 +810,8 @@ impl PluginMainThreadParams for MainThread<'_> {
         }
         let Entry::Slot(slot) = entry else { return };
         let (name, flags, default) = match &table.slots[slot] {
-            Some(entry) => (
-                entry.name.clone(),
-                ParamInfoFlags::IS_AUTOMATABLE,
-                f64::from(entry.default),
-            ),
-            None => (
-                format!("unused {}", slot + 1),
-                ParamInfoFlags::IS_AUTOMATABLE | ParamInfoFlags::IS_HIDDEN,
-                0.0,
-            ),
+            Some(entry) => (entry.name.clone(), ParamInfoFlags::IS_AUTOMATABLE, f64::from(entry.default)),
+            None => (format!("unused {}", slot + 1), ParamInfoFlags::IS_AUTOMATABLE | ParamInfoFlags::IS_HIDDEN, 0.0),
         };
         info.set(&ParamInfo {
             id: ClapId::new(slot_id(slot)),
@@ -922,12 +833,7 @@ impl PluginMainThreadParams for MainThread<'_> {
         Some(f64::from(self.instance.macro_value(index)))
     }
 
-    fn value_to_text(
-        &mut self,
-        id: ClapId,
-        value: f64,
-        writer: &mut ParamDisplayWriter,
-    ) -> std::fmt::Result {
+    fn value_to_text(&mut self, id: ClapId, value: f64, writer: &mut ParamDisplayWriter) -> std::fmt::Result {
         if let Some(slot) = slot_of_id(id.get()) {
             let table = self.instance.link.params.table.lock().expect("never poisoned");
             let Some(entry) = &table.slots[slot] else {
@@ -952,10 +858,8 @@ impl PluginMainThreadParams for MainThread<'_> {
         let &index = self.instance.macro_of.get(&id.get())?;
         let heard: f32 = text.trim().parse().ok()?;
         // The words are what the module gives out; the host's value is found from them.
-        let (zero, one) = (
-            self.instance.link.params.macro_heard(index, 0.0),
-            self.instance.link.params.macro_heard(index, 1.0),
-        );
+        let (zero, one) =
+            (self.instance.link.params.macro_heard(index, 0.0), self.instance.link.params.macro_heard(index, 1.0));
         Some(f64::from(((heard - zero) / (one - zero)).clamp(0.0, 1.0)))
     }
 
@@ -1003,9 +907,7 @@ impl PluginAudioProcessorParams for Processor<'_> {
 
 impl PluginStateImpl for MainThread<'_> {
     fn save(&mut self, output: &mut OutputStream) -> Result<(), PluginError> {
-        let macros: Vec<f32> = (0..MACROS)
-            .map(|index| self.instance.macro_value(index))
-            .collect();
+        let macros: Vec<f32> = (0..MACROS).map(|index| self.instance.macro_value(index)).collect();
         let slots = self
             .instance
             .link
@@ -1015,13 +917,7 @@ impl PluginStateImpl for MainThread<'_> {
             .as_ref()
             .map(Editing::saved_slots)
             .or_else(|| {
-                self.instance
-                    .link
-                    .loaded
-                    .lock()
-                    .expect("never poisoned")
-                    .as_ref()
-                    .map(|(_, slots)| slots.clone())
+                self.instance.link.loaded.lock().expect("never poisoned").as_ref().map(|(_, slots)| slots.clone())
             })
             .unwrap_or_default();
         output.write_all(&save_state(&self.instance.link.saved(), &macros, &slots))?;
@@ -1050,8 +946,7 @@ impl PluginStateImpl for MainThread<'_> {
                 }
                 // Not yet: activating takes it up.
                 None => {
-                    *self.instance.link.loaded.lock().expect("never poisoned") =
-                        Some((saved, slots));
+                    *self.instance.link.loaded.lock().expect("never poisoned") = Some((saved, slots));
                 }
             }
         }
@@ -1070,12 +965,11 @@ impl PluginStateImpl for MainThread<'_> {
                 .expect("never poisoned")
                 .as_ref()
                 .is_some_and(|(saved, _)| params.reorder(Some(&Params::named_in(saved))));
-        let flags = if reordered {
-            ParamRescanFlags::ALL
-        } else {
-            ParamRescanFlags::INFO | ParamRescanFlags::VALUES
-        };
-        log(&format!("state loaded, {}: the host rescans the parameters: {flags:?}", if inactive { "inactive" } else { "active" }));
+        let flags = if reordered { ParamRescanFlags::ALL } else { ParamRescanFlags::INFO | ParamRescanFlags::VALUES };
+        log(&format!(
+            "state loaded, {}: the host rescans the parameters: {flags:?}",
+            if inactive { "inactive" } else { "active" }
+        ));
         if let Some(host_params) = self.host.get_extension::<HostParams>() {
             host_params.rescan(&mut self.host, flags);
         }
@@ -1093,12 +987,7 @@ fn save_state(patch: &SavedPatch, macros: &[f32], slots: &[SavedSlot]) -> Vec<u8
         .iter()
         .enumerate()
         .filter(|&(_, &value)| value != 0.0)
-        .map(|(index, &value)| {
-            (
-                format!("macro{}", index + 1),
-                serde_json::json!({ "f32": value }),
-            )
-        })
+        .map(|(index, &value)| (format!("macro{}", index + 1), serde_json::json!({ "f32": value })))
         .collect();
     let json = serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -1115,16 +1004,11 @@ fn save_state(patch: &SavedPatch, macros: &[f32], slots: &[SavedSlot]) -> Vec<u8
 /// What [`save_state`] wrote, or NIH-plug did: the patch, if there is one, every macro's
 /// value, 0 where none is saved, and the slots, none where none were saved.
 fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>, Vec<SavedSlot>), String> {
-    let length: [u8; 8] = bytes
-        .get(..8)
-        .and_then(|length| length.try_into().ok())
-        .ok_or("the state is shorter than its length")?;
+    let length: [u8; 8] =
+        bytes.get(..8).and_then(|length| length.try_into().ok()).ok_or("the state is shorter than its length")?;
     let length = usize::try_from(u64::from_le_bytes(length)).map_err(|_| "too long")?;
-    let text = bytes
-        .get(8..8usize.saturating_add(length))
-        .ok_or("the state is shorter than it says")?;
-    let json: serde_json::Value =
-        serde_json::from_slice(text).map_err(|error| format!("not JSON: {error}"))?;
+    let text = bytes.get(8..8usize.saturating_add(length)).ok_or("the state is shorter than it says")?;
+    let json: serde_json::Value = serde_json::from_slice(text).map_err(|error| format!("not JSON: {error}"))?;
     let mut macros = vec![0.0; MACROS];
     if let Some(params) = json.get("params").and_then(|params| params.as_object()) {
         for (id, value) in params {
@@ -1143,11 +1027,8 @@ fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>, Vec<SavedSl
         Some(patch) => Some(calmsynth_patchfile::from_text(patch)?),
         None => None,
     };
-    let mut slots: Vec<SavedSlot> = json
-        .get("slots")
-        .cloned()
-        .and_then(|slots| serde_json::from_value(slots).ok())
-        .unwrap_or_default();
+    let mut slots: Vec<SavedSlot> =
+        json.get("slots").cloned().and_then(|slots| serde_json::from_value(slots).ok()).unwrap_or_default();
     // A slot names its module and its input as the patch's format named them; the patch is
     // brought to this format when it is loaded, and the slot's names with it.
     if let Some(patch) = &patch {
@@ -1173,14 +1054,8 @@ pub(crate) fn log(line: &str) {
     if std::fs::create_dir_all(&folder).is_err() {
         return;
     }
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(folder.join("log.txt"))
-    {
+    let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(folder.join("log.txt")) {
         let _ = writeln!(file, "{seconds} {line}");
     }
 }
@@ -1203,21 +1078,10 @@ mod tests {
         let read = calmsynth_patchfile::from_text(&text).unwrap();
         let loaded = calmsynth_patchfile::load(&read).unwrap();
         assert_eq!(calmsynth_patchfile::save(&loaded, Some("Bass")), saved);
-        let config = EngineConfig {
-            sample_rate: 48_000.0,
-        };
+        let config = EngineConfig { sample_rate: 48_000.0 };
         let played = [
-            Event {
-                at: 0,
-                played: Played::Pressed {
-                    key: 45,
-                    velocity: 0.8,
-                },
-            },
-            Event {
-                at: 2400,
-                played: Played::Released { key: 45 },
-            },
+            Event { at: 0, played: Played::Pressed { key: 45, velocity: 0.8 } },
+            Event { at: 2400, played: Played::Released { key: 45 } },
         ];
         let first = calmsynth_render::render(&patch, config, &[4800], &played).both();
         let again = calmsynth_render::render(&loaded, config, &[4800], &played).both();
@@ -1250,12 +1114,7 @@ mod tests {
         let mut macros = vec![0.0; MACROS];
         macros[0] = 0.25;
         macros[1023] = 1.0;
-        let slots = vec![SavedSlot {
-            slot: 7,
-            module: "VA1".into(),
-            rest: Some("pitch".into()),
-            setting: None,
-        }];
+        let slots = vec![SavedSlot { slot: 7, module: "VA1".into(), rest: Some("pitch".into()), setting: None }];
         let (loaded, values, kept) = load_state(&save_state(&patch, &macros, &slots)).unwrap();
         assert_eq!(loaded, Some(patch));
         assert_eq!(values, macros);
@@ -1309,9 +1168,8 @@ mod midi_tests {
 /// started together part.
 fn time_seed() -> u64 {
     static STARTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos() as u64);
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64);
     let start = STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     now ^ start.wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }

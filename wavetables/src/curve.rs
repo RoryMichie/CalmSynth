@@ -53,19 +53,13 @@ impl Scope for Along {
 /// along the segment, why, in words to be spoken.
 pub fn curve(text: &str) -> Result<Vec<f32>, FormulaError> {
     let formula = Formula::parse(text, About::Curve)?;
-    let mut along = Along {
-        t: 0.0,
-        random: Cell::new(0x4D53_4547_9E37_79B9),
-    };
+    let mut along = Along { t: 0.0, random: Cell::new(0x4D53_4547_9E37_79B9) };
     let mut table = Vec::with_capacity(TABLE + 1);
     for place in 0..=TABLE {
         along.t = place as f64 / TABLE as f64;
         let value = formula.value(&along) as f32;
         if !value.is_finite() {
-            return Err(FormulaError(format!(
-                "the formula is not a number at t = {}",
-                along.t
-            )));
+            return Err(FormulaError(format!("the formula is not a number at t = {}", along.t)));
         }
         table.push(value);
     }
@@ -80,10 +74,7 @@ pub fn curve(text: &str) -> Result<Vec<f32>, FormulaError> {
 /// has a mode to play; the resonator plays no mode that is without end, nor one at 0 or below.
 pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
     let formula = Formula::parse(text, About::Modes)?;
-    let mut along = Along {
-        t: 0.0,
-        random: Cell::new(0x4D4F_4445_9E37_79B9),
-    };
+    let mut along = Along { t: 0.0, random: Cell::new(0x4D4F_4445_9E37_79B9) };
     let mut table = Vec::with_capacity(count);
     for n in 1..=count {
         along.t = n as f64;
@@ -108,19 +99,14 @@ pub const FUNCTION_TABLE: usize = 2 * TABLE;
 /// to be spoken.
 pub fn function(text: &str) -> Result<Vec<f32>, FormulaError> {
     let formula = Formula::parse(text, About::Function)?;
-    let mut along = Along {
-        t: 0.0,
-        random: Cell::new(0x4655_4E43_9E37_79B9),
-    };
+    let mut along = Along { t: 0.0, random: Cell::new(0x4655_4E43_9E37_79B9) };
     let mut table = Vec::with_capacity(FUNCTION_TABLE + 1);
     for place in 0..=FUNCTION_TABLE {
         along.t = place as f64 / TABLE as f64 - 1.0;
         table.push(formula.value(&along) as f32);
     }
     if !table.iter().any(|value| value.is_finite()) {
-        return Err(FormulaError(
-            "the formula is not a number anywhere from -1 to 1".into(),
-        ));
+        return Err(FormulaError("the formula is not a number anywhere from -1 to 1".into()));
     }
     Ok(table)
 }
@@ -139,14 +125,8 @@ mod tests {
         assert!(root[0].is_nan() && root[TABLE] == 0.0 && root[FUNCTION_TABLE] == 1.0);
         assert_eq!(function("1 + 0.1 * rand").unwrap(), function("1 + 0.1 * rand").unwrap());
         let refused = |text: &str| function(text).unwrap_err().0;
-        assert_eq!(
-            refused("t"),
-            "there is no t in a function formula; it has x, m, and the numbers pi, tau, and e"
-        );
-        assert_eq!(
-            refused("wave(1)"),
-            "there is no wave in a function formula; it has x, the input"
-        );
+        assert_eq!(refused("t"), "there is no t in a function formula; it has x, m, and the numbers pi, tau, and e");
+        assert_eq!(refused("wave(1)"), "there is no wave in a function formula; it has x, the input");
         assert_eq!(refused("sqrt(-1 - x ^ 2)"), "the formula is not a number anywhere from -1 to 1");
         assert_eq!(refused(""), "the formula is empty");
     }
@@ -157,14 +137,8 @@ mod tests {
         assert_eq!(modes("N % 2", 3).unwrap(), [1.0, 0.0, 1.0]);
         assert_eq!(modes("1 + 0.1 * rand", 8).unwrap(), modes("1 + 0.1 * rand", 8).unwrap());
         let refused = |text: &str| modes(text, 4).unwrap_err().0;
-        assert_eq!(
-            refused("t"),
-            "there is no t in a formula about modes; it has n, and the numbers pi, tau, and e"
-        );
-        assert_eq!(
-            refused("amp(1)"),
-            "there is no amp in a formula about modes; it has n, the mode's number, from 1"
-        );
+        assert_eq!(refused("t"), "there is no t in a formula about modes; it has n, and the numbers pi, tau, and e");
+        assert_eq!(refused("amp(1)"), "there is no amp in a formula about modes; it has n, the mode's number, from 1");
         assert_eq!(refused("sqrt(2 - n)"), "the formula is not a number at n = 3");
         // Past any number is kept, for the resonator to leave out.
         assert_eq!(modes("1 / (n - 3)", 4).unwrap()[2], f32::INFINITY);
@@ -189,14 +163,8 @@ mod tests {
     #[test]
     fn a_curve_names_only_t_and_says_so() {
         let refused = |text: &str| curve(text).unwrap_err().0;
-        assert_eq!(
-            refused("x"),
-            "there is no x in a curve formula; it has t, and the numbers pi, tau, and e"
-        );
-        assert_eq!(
-            refused("amp(1)"),
-            "there is no amp in a curve formula; it has t, from 0 to 1 along the segment"
-        );
+        assert_eq!(refused("x"), "there is no x in a curve formula; it has t, and the numbers pi, tau, and e");
+        assert_eq!(refused("amp(1)"), "there is no amp in a curve formula; it has t, from 0 to 1 along the segment");
         assert_eq!(refused("1 / t"), "the formula is not a number at t = 0");
         assert_eq!(refused(""), "the formula is empty");
     }

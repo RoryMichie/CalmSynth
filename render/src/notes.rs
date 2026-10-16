@@ -3,9 +3,7 @@
 
 use std::collections::HashMap;
 
-use calmsynth_engine::{
-    Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading, TapVoice, Tapped,
-};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, Planner, Played, Reading, TapVoice, Tapped};
 
 /// A key going down or up, at a time in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,7 +17,9 @@ pub struct Timed {
 pub enum Tail {
     Seconds(f64),
     /// Until half a second below -100 dB, or the most given.
-    UntilSilent { most: f64 },
+    UntilSilent {
+        most: f64,
+    },
 }
 
 pub struct Rendered {
@@ -83,36 +83,22 @@ pub fn render(
             return Err(format!("macros are numbered from 1 to {MACROS}"));
         }
         let host = if bipolar[number - 1] { (value + 1.0) / 2.0 } else { value };
-        events.push(Event {
-            at: 0,
-            played: Played::Macro {
-                index: number - 1,
-                value: host.clamp(0.0, 1.0),
-            },
-        });
+        events.push(Event { at: 0, played: Played::Macro { index: number - 1, value: host.clamp(0.0, 1.0) } });
     }
     for index in (0..MACROS).filter(|&index| bipolar[index]) {
         if !macros.iter().any(|&(number, _)| number == index + 1) {
-            events.push(Event {
-                at: 0,
-                played: Played::Macro { index, value: 0.5 },
-            });
+            events.push(Event { at: 0, played: Played::Macro { index, value: 0.5 } });
         }
     }
     let sample = |seconds: f64| (seconds * f64::from(rate)).round().max(0.0) as usize;
     let mut sorted = played.to_vec();
     sorted.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
-    events.extend(sorted.iter().map(|t| Event {
-        at: sample(t.seconds),
-        played: t.played,
-    }));
+    events.extend(sorted.iter().map(|t| Event { at: sample(t.seconds), played: t.played }));
     let end = events.last().map_or(0, |e| e.at) + 1;
 
     let mut engine = Engine::new();
     engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
-    let mut planner = Planner::new(EngineConfig {
-        sample_rate: f64::from(rate),
-    });
+    let mut planner = Planner::new(EngineConfig { sample_rate: f64::from(rate) });
     engine.install(planner.plan(document));
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let mut readings = Vec::new();
@@ -131,10 +117,7 @@ pub fn render(
         let block = BLOCK.min(limit - done);
         block_events.clear();
         while let Some(event) = pending.next_if(|e| e.at < done + block) {
-            block_events.push(Event {
-                at: event.at - done,
-                played: event.played,
-            });
+            block_events.push(Event { at: event.at - done, played: event.played });
         }
         let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
         engine.process_tapped(&block_events, &mut l[..block], &mut r[..block], taps, &mut |heard| {
@@ -186,14 +169,7 @@ pub fn render(
         trace.left.truncate(most);
         trace.right.truncate(most);
     }
-    Ok(Rendered {
-        rate,
-        left,
-        right,
-        latency,
-        readings,
-        traces,
-    })
+    Ok(Rendered { rate, left, right, latency, readings, traces })
 }
 
 /// How long a key is held to be rendered, at most, in seconds.
@@ -218,36 +194,19 @@ pub fn held(
         return Err("keys are numbered from 0 to 127".into());
     }
     if !(seconds > 0.0 && seconds <= MOST_HELD) {
-        return Err(format!(
-            "a key is held for more than 0 and at most {MOST_HELD} seconds"
-        ));
+        return Err(format!("a key is held for more than 0 and at most {MOST_HELD} seconds"));
     }
     if rate == 0 {
         return Err("the patch is played nowhere yet".into());
     }
     let played = [
-        Timed {
-            seconds: 0.0,
-            played: Played::Tempo { bpm: tempo },
-        },
-        Timed {
-            seconds: 0.0,
-            played: Played::Pressed {
-                key,
-                velocity: velocity.clamp(0.0, 1.0),
-            },
-        },
-        Timed {
-            seconds,
-            played: Played::Released { key },
-        },
+        Timed { seconds: 0.0, played: Played::Tempo { bpm: tempo } },
+        Timed { seconds: 0.0, played: Played::Pressed { key, velocity: velocity.clamp(0.0, 1.0) } },
+        Timed { seconds, played: Played::Released { key } },
     ];
     // Macros beyond those there are were never the patch's to hear.
-    let macros: Vec<(usize, f32)> = macros
-        .iter()
-        .copied()
-        .filter(|(number, _)| (1..=MACROS).contains(number))
-        .collect();
+    let macros: Vec<(usize, f32)> =
+        macros.iter().copied().filter(|(number, _)| (1..=MACROS).contains(number)).collect();
     render(document, rate, &played, &macros, Tail::UntilSilent { most: MOST_TAIL }, &[])
 }
 

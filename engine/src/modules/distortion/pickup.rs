@@ -25,13 +25,13 @@ use std::sync::Arc;
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::shaper::{Shape, Shaper};
 
+use super::FACTORS;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::FACTORS;
 
 /// A pickup, the flux through its coil for where the tine is,
 ///
@@ -65,11 +65,7 @@ impl Pickup {
 
 impl Default for Pickup {
     fn default() -> Self {
-        Self {
-            distance: 0.25,
-            offset: 0.1,
-            oversampling: Factor::Four,
-        }
+        Self { distance: 0.25, offset: 0.1, oversampling: Factor::Four }
     }
 }
 
@@ -95,16 +91,11 @@ impl ModuleSpec for Pickup {
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "oversampling" => Ok(Arc::new(Self {
-                oversampling: FACTORS[change.choice(options::OVERSAMPLING)?],
-                ..*self
-            })),
+            "oversampling" => {
+                Ok(Arc::new(Self { oversampling: FACTORS[change.choice(options::OVERSAMPLING)?], ..*self }))
+            }
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -116,10 +107,7 @@ impl ModuleSpec for Pickup {
                 .range(0.01, 2.0)
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
-            Input::parameter("offset", self.offset, Combines::Adds)
-                .range(-1.0, 1.0)
-                .depth(0.0, 0.1)
-                .nudged_by(0.01),
+            Input::parameter("offset", self.offset, Combines::Adds).range(-1.0, 1.0).depth(0.0, 0.1).nudged_by(0.01),
         ]
     }
 
@@ -161,9 +149,8 @@ impl Voice for PickupVoice {
                 let far = if distance[at].is_finite() { distance[at].max(NEAREST) } else { 1.0 };
                 let near = 1.0 / far;
                 let bias = if offset[at].is_finite() { offset[at] * near } else { 0.0 };
-                *out = oversampler.run(self.factor, sound[channel][at], |x| {
-                    far * shaper.next(Shape::Pickup, x * near, bias)
-                });
+                *out = oversampler
+                    .run(self.factor, sound[channel][at], |x| far * shaper.next(Shape::Pickup, x * near, bias));
             }
         }
     }

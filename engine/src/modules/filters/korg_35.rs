@@ -18,13 +18,13 @@
 
 use std::sync::Arc;
 
+use super::{analog_inputs, tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{analog_inputs, tracked, tracking_setting};
 
 /// A Korg 35. The player's list shows it as two shortcuts, low pass and high pass; a new one is a
 /// low pass at 1000 Hz, resonance 0.3, saturation 1.
@@ -66,20 +66,13 @@ impl ModuleSpec for Korg35 {
             Setting {
                 category: "",
                 name: "response",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.high_pass),
-                    options: options::PASSES,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.high_pass), options: options::PASSES },
             },
             tracking_setting(self.tracking),
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "response" => changed.high_pass = change.choice(options::PASSES)? == 1,

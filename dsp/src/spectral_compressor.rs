@@ -181,9 +181,7 @@ impl SpectralCompressor {
             })
             .collect();
         let width = rate / length as f32;
-        let octaves = (0..bins)
-            .map(|k| libm::log2f(width * k.max(1) as f32))
-            .collect();
+        let octaves = (0..bins).map(|k| libm::log2f(width * k.max(1) as f32)).collect();
         let side_len = if mode.sidechain() { 2 * length } else { 0 };
         let side_work_len = if mode.sidechain() { length } else { 0 };
         let pieces = (length / 2).div_ceil(BUTTERFLIES_A_SHARE);
@@ -263,12 +261,7 @@ impl SpectralCompressor {
     /// The next sample: `sound` and `sidechain` in, compressed by `params` where a window is
     /// in at this sample; out comes the compressed sound, and the sound as it went in, as late.
     #[inline]
-    pub fn next(
-        &mut self,
-        sound: [f32; 2],
-        sidechain: [f32; 2],
-        params: &Params,
-    ) -> ([f32; 2], [f32; 2]) {
+    pub fn next(&mut self, sound: [f32; 2], sidechain: [f32; 2], params: &Params) -> ([f32; 2], [f32; 2]) {
         let mask = 2 * self.length - 1;
         let now = self.count as usize & mask;
         let wet = std::mem::take(&mut self.out[now]);
@@ -307,11 +300,7 @@ impl SpectralCompressor {
         let windows_a_second = self.rate / self.hop as f32;
         let keeps = |seconds: f32| {
             let seconds = seconds * self.settled;
-            if seconds.is_nan() || seconds <= 0.0 {
-                0.0
-            } else {
-                libm::powf(10.0, -3.0 / (seconds * windows_a_second))
-            }
+            if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * windows_a_second)) }
         };
         self.keeps = [keeps(params.attack), keeps(params.release)];
         self.settled = (self.settled + 1.0 / (SETTLING_SECONDS * windows_a_second)).min(1.0);
@@ -396,14 +385,8 @@ impl SpectralCompressor {
             let heard = [sides[0].abs() * scale, sides[1].abs() * scale];
             let side = if self.mode.sidechain() {
                 let (z, m) = (self.side_work[k], self.side_work[mirror].conj());
-                let own = [
-                    (z + m).abs() * 0.5 * scale,
-                    (z - m).abs() * 0.5 * scale,
-                ];
-                [
-                    own[0] * (1.0 - link) + own[1] * link,
-                    own[1] * (1.0 - link) + own[0] * link,
-                ]
+                let own = [(z + m).abs() * 0.5 * scale, (z - m).abs() * 0.5 * scale];
+                [own[0] * (1.0 - link) + own[1] * link, own[1] * (1.0 - link) + own[0] * link]
             } else {
                 [0.0; 2]
             };
@@ -412,20 +395,12 @@ impl SpectralCompressor {
             let rolled = self.octaves[k].max(0.0) / libm::log2f(ROLLOFF_HERTZ);
             let mut gains = [1.0f32; 2];
             for c in 0..2 {
-                let followed = if self.mode == Mode::SidechainCompress {
-                    side[c]
-                } else {
-                    heard[c]
-                };
+                let followed = if self.mode == Mode::SidechainCompress { side[c] } else { heard[c] };
                 let level = &mut self.levels[k][c];
                 let keeps = if *level > followed { falling } else { rising };
                 *level = followed + (*level - followed) * keeps;
                 let x = decibels(*level);
-                let lifted = if self.mode == Mode::SidechainMatch {
-                    decibels(side[c])
-                } else {
-                    0.0
-                };
+                let lifted = if self.mode == Mode::SidechainMatch { decibels(side[c]) } else { 0.0 };
                 let down = p.downward;
                 let lowered = x - compressed(
                     x,
@@ -477,11 +452,7 @@ fn finite_or(value: f32, otherwise: f32) -> f32 {
 /// A level in dB, with nothing at -100 dB and below.
 #[inline]
 fn decibels(level: f32) -> f32 {
-    if level > 1e-5 {
-        20.0 * std::f32::consts::LOG10_2 * libm::log2f(level)
-    } else {
-        FLOOR_DB
-    }
+    if level > 1e-5 { 20.0 * std::f32::consts::LOG10_2 * libm::log2f(level) } else { FLOOR_DB }
 }
 
 /// A ratio whose reciprocal is taken `share` of the way to 1, held at 1 or more.

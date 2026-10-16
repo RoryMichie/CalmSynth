@@ -67,11 +67,7 @@ fn a_gains_gain_is_its_amplitude_and_no_other_modules() {
     assert_eq!(rest(&now, "level", "gain"), None);
     // A band's gain was in dB already, and is its gain still.
     assert_eq!(rest(&now, "tilt", "gain"), Some(-9.0));
-    let to: Vec<(&str, &str)> = now
-        .connections
-        .iter()
-        .map(|c| (c.to.0.as_str(), c.to.1.as_str()))
-        .collect();
+    let to: Vec<(&str, &str)> = now.connections.iter().map(|c| (c.to.0.as_str(), c.to.1.as_str())).collect();
     assert!(to.contains(&("voice sum", "amplitude")));
     assert!(to.contains(&("level", "amplitude")));
     assert!(to.contains(&("tilt", "gain")));
@@ -93,11 +89,7 @@ fn a_drive_is_the_db_its_multiplier_was() {
     assert_eq!(rest(&now, "off", "drive"), Some(-200.0));
     // What multiplied the drive multiplies it still.
     let patch = load(&now).unwrap();
-    let ladder = patch
-        .modules()
-        .find(|(id, _)| patch.name(*id) == Some("ladder"))
-        .unwrap()
-        .0;
+    let ladder = patch.modules().find(|(id, _)| patch.name(*id) == Some("ladder")).unwrap().0;
     let into_drive = patch.connections().find(|(_, c)| c.to == ladder.port(3)).unwrap().1;
     assert_eq!(into_drive.combines, Combines::Multiplies);
 }
@@ -122,16 +114,19 @@ fn an_envelopes_halfways_are_shares_and_its_stages_exponential_unless_they_say()
 
 #[test]
 fn a_patch_in_format_1_loads_and_is_saved_in_this_format() {
-    let then = from_text(FORMAT_1.replace(
-        r#"{ "kind": "EQ band", "name": "tilt", "voicing": "follow", "settings": {},
+    let then = from_text(
+        FORMAT_1
+            .replace(
+                r#"{ "kind": "EQ band", "name": "tilt", "voicing": "follow", "settings": {},
       "rests": { "gain": -9.0 } },"#,
-        "",
+                "",
+            )
+            .replace(
+                r#"{ "from": ["lfo", "audio"], "to": ["tilt", "gain"], "delayed": false, "combines": "adds" },"#,
+                "",
+            )
+            .as_str(),
     )
-    .replace(
-        r#"{ "from": ["lfo", "audio"], "to": ["tilt", "gain"], "delayed": false, "combines": "adds" },"#,
-        "",
-    )
-    .as_str())
     .unwrap();
     let patch = load(&then).unwrap();
     let saved = save(&patch, then.name.as_deref());
@@ -197,17 +192,10 @@ fn a_name_the_synthesizer_made_loses_its_space_and_one_the_player_gave_is_left()
     // was first named by; and "sub 2" and a ladder filter called "VA 3" are the player's.
     assert_eq!(
         names(&now),
-        [
-            "master", "voice sum", "VA1", "VA2", "free VA1", "sub 2", "WT1", "korg1", "VA 3", "gain12",
-            "mod1"
-        ]
+        ["master", "voice sum", "VA1", "VA2", "free VA1", "sub 2", "WT1", "korg1", "VA 3", "gain12", "mod1"]
     );
     // The connections follow their modules, and the patch loads.
-    let ends: Vec<(&str, &str)> = now
-        .connections
-        .iter()
-        .map(|c| (c.from.0.as_str(), c.to.0.as_str()))
-        .collect();
+    let ends: Vec<(&str, &str)> = now.connections.iter().map(|c| (c.from.0.as_str(), c.to.0.as_str())).collect();
     assert!(ends.contains(&("VA1", "korg1")) && ends.contains(&("VA2", "korg1")));
     assert!(ends.contains(&("WT1", "VA 3")) && ends.contains(&("korg1", "gain12")));
     assert!(ends.contains(&("free VA1", "mod1")) && ends.contains(&("mod1", "VA1")));
@@ -242,10 +230,7 @@ fn a_name_that_is_taken_gives_way_to_the_first_number_free() {
     let now = migrated(&then);
     assert_eq!(
         names(&now),
-        [
-            "master", "voice sum", "VA3", "VA2", "free VA1", "VA1", "VA4", "korg1", "VA 3", "gain12",
-            "mod1"
-        ]
+        ["master", "voice sum", "VA3", "VA2", "free VA1", "VA1", "VA4", "korg1", "VA 3", "gain12", "mod1"]
     );
     assert_eq!(module_now(&then, "VA 1"), "VA3");
     assert_eq!(module_now(&then, "osc 1"), "VA4");
@@ -256,10 +241,7 @@ fn a_name_that_is_taken_gives_way_to_the_first_number_free() {
 #[test]
 fn a_patch_in_format_1_is_taken_through_every_step() {
     let then = from_text(
-        FORMAT_1
-            .replace(r#""name": "level""#, r#""name": "gain 1""#)
-            .replace(r#""level""#, r#""gain 1""#)
-            .as_str(),
+        FORMAT_1.replace(r#""name": "level""#, r#""name": "gain 1""#).replace(r#""level""#, r#""gain 1""#).as_str(),
     )
     .unwrap();
     let now = migrated(&then);
@@ -369,7 +351,10 @@ fn how_the_notes_became_voices_moves_onto_the_note_module() {
     let loaded = load(&then).unwrap();
     assert_eq!(loaded.polyphony(), calmsynth_engine::polyphony::Polyphony::MonoGlide);
     let glide = loaded.glide();
-    assert_eq!((glide.by, glide.time, glide.rate, glide.halfway, glide.always), (calmsynth_engine::polyphony::GlideBy::Rate, 0.2, 30.0, 0.25, true));
+    assert_eq!(
+        (glide.by, glide.time, glide.rate, glide.halfway, glide.always),
+        (calmsynth_engine::polyphony::GlideBy::Rate, 0.2, 30.0, 0.25, true)
+    );
     assert_eq!(loaded.held(), Some(3));
     assert!((loaded.release_hold() - 0.0125).abs() < 1e-15);
     assert_eq!(loaded.old_notes_chosen(), Some(calmsynth_engine::polyphony::OldNotes::RingOut));

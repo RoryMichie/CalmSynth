@@ -48,10 +48,7 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
 pub fn input_now<'a>(saved: &SavedPatch, module: &str, input: &'a str) -> &'a str {
     let amplitude = saved.calmsynth < 2
         && input == "gain"
-        && saved
-            .modules
-            .iter()
-            .any(|m| m.name == module && has_amplitude(&m.kind));
+        && saved.modules.iter().any(|m| m.name == module && has_amplitude(&m.kind));
     if amplitude { "amplitude" } else { input }
 }
 
@@ -116,10 +113,10 @@ fn to_format_7(patch: &mut SavedPatch) {
         Some("from last") => "from the last note",
         _ => "off",
     };
-    let window = patch.poly_glide.as_ref().map_or(
-        calmsynth_engine::polyphony::PolyGlide::default().window,
-        |glide| glide.window,
-    );
+    let window = patch
+        .poly_glide
+        .as_ref()
+        .map_or(calmsynth_engine::polyphony::PolyGlide::default().window, |glide| glide.window);
     let settings: [(&str, Value); 13] = [
         ("polyphony", Value::from(polyphony)),
         ("notes held", Value::from(patch.held.map_or("all".to_string(), |held| held.to_string()))),
@@ -138,10 +135,7 @@ fn to_format_7(patch: &mut SavedPatch) {
     let note = match patch.modules.iter().position(|module| module.kind == "note") {
         Some(place) => place,
         None => {
-            let said = crate::SavedPatch {
-                calmsynth: 6,
-                ..patch.clone()
-            };
+            let said = crate::SavedPatch { calmsynth: 6, ..patch.clone() };
             let usual = |saved: &crate::SavedPatch| {
                 saved.voices == calmsynth_engine::Document::USUAL_VOICES
                     && saved.mono.is_none()
@@ -249,9 +243,7 @@ fn to_format_4(patch: &mut SavedPatch) {
     for module in &mut patch.modules {
         if module.kind == "instrument kit" {
             let was = module.rests.get("sympathetic level").and_then(Value::as_f64).unwrap_or(-50.0);
-            module
-                .rests
-                .insert("sympathetic level".into(), Value::from((was + SYMPATHETIC_WAS) as f32));
+            module.rests.insert("sympathetic level".into(), Value::from((was + SYMPATHETIC_WAS) as f32));
         }
     }
 }
@@ -303,11 +295,8 @@ fn to_format_2(patch: &mut SavedPatch) {
                 }
                 for halfway in ["attack halfway", "decay halfway", "release halfway"] {
                     if let Some(db) = module.rests.get(halfway).and_then(Value::as_f64) {
-                        let share = if db as f32 == STRAIGHT_DB {
-                            0.5
-                        } else {
-                            libm::pow(10.0, db.min(0.0) / 20.0) as f32
-                        };
+                        let share =
+                            if db as f32 == STRAIGHT_DB { 0.5 } else { libm::pow(10.0, db.min(0.0) / 20.0) as f32 };
                         module.rests.insert(halfway.into(), Value::from(share));
                     }
                 }
@@ -328,11 +317,7 @@ fn drive_in_db(rests: &mut serde_json::Map<String, Value>, made_with: Option<f64
     let Some(drive) = rests.get("drive").and_then(Value::as_f64).or(made_with) else {
         return;
     };
-    let db = if drive > 0.0 {
-        (20.0 * libm::log10(drive)) as f32
-    } else {
-        -calmsynth_dsp::decibels::MOST
-    };
+    let db = if drive > 0.0 { (20.0 * libm::log10(drive)) as f32 } else { -calmsynth_dsp::decibels::MOST };
     rests.insert("drive".into(), Value::from(db));
 }
 
@@ -372,10 +357,8 @@ const STEMS: &[(&str, &[&str], &str)] = &[
 /// name the player gave.
 fn made_name(kind: &str, name: &str) -> Option<(String, String)> {
     let own = [kind];
-    let (was, is): (&[&str], &str) = STEMS
-        .iter()
-        .find(|(known, _, _)| *known == kind)
-        .map_or((&own, kind), |&(_, was, is)| (was, is));
+    let (was, is): (&[&str], &str) =
+        STEMS.iter().find(|(known, _, _)| *known == kind).map_or((&own, kind), |&(_, was, is)| (was, is));
     let (free, rest) = match name.strip_prefix("free ") {
         Some(rest) => ("free ", rest),
         None => ("", name),

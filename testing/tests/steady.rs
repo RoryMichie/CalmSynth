@@ -9,34 +9,20 @@ use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const SAMPLES: usize = 3000;
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 fn rest(at: usize, module: ModuleId, port: usize, value: f32) -> Event {
-    Event {
-        at,
-        played: Played::Rest {
-            input: module.port(port),
-            value,
-        },
-    }
+    Event { at, played: Played::Rest { input: module.port(port), value } }
 }
 
 /// A saw through a gain, its amplitude moved through a function for every voice by the key and

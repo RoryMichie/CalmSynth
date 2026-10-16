@@ -101,7 +101,14 @@ impl Grain {
         self.envelope_phase = phase;
     }
 
-    fn overlap_add(&mut self, buffers: &[AudioBuffer], channels: usize, out: &mut [f32], envelope: &mut [f32], size: usize) {
+    fn overlap_add(
+        &mut self,
+        buffers: &[AudioBuffer],
+        channels: usize,
+        out: &mut [f32],
+        envelope: &mut [f32],
+        size: usize,
+    ) {
         if !self.active {
             return;
         }
@@ -219,11 +226,8 @@ impl GranularPlayer {
         let active = (self.max_grains - num_available) as f32;
         let error = active - self.num_grains;
         self.num_grains += if error > 0.0 { 0.9 } else { 0.2 } * error;
-        let mut gain_normalization = if self.num_grains > 2.0 {
-            super::util::fast_rsqrt(self.num_grains - 1.0)
-        } else {
-            1.0
-        };
+        let mut gain_normalization =
+            if self.num_grains > 2.0 { super::util::fast_rsqrt(self.num_grains - 1.0) } else { 1.0 };
         let window_gain = (1.0 + 2.0 * p.granular.window_shape).clamp(1.0, 2.0);
         gain_normalization *= 1.0 + (window_gain - 1.0) * p.granular.overlap;
         for t in 0..size {

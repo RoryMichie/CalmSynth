@@ -61,12 +61,12 @@ pub fn matches(pattern: &str, name: &str) -> bool {
 }
 
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";
-const PITCH: &str ="The pitch, in semitones from the note being played: 12 is an octave up. Connect an LFO that adds for vibrato, or an oscillator for exponential FM.";
+const PITCH: &str = "The pitch, in semitones from the note being played: 12 is an octave up. Connect an LFO that adds for vibrato, or an oscillator for exponential FM.";
 const PHASE: &str = "Shifts the wave along its cycle, in cycles: 0.5 is half a cycle. Connect another oscillator here for phase modulation, the technique behind nearly everything sold as FM.";
 const FREQUENCY: &str = "The frequency in hertz, played when key tracking is 0, which is how the oscillator becomes an LFO. Below 0 the wave runs backwards.";
 const KEY_TRACKING: &str = "How far the pitch follows the keyboard, from 0 to 1. At 1 each key plays its own note. At 0 the keyboard is ignored and the frequency plays instead. In between, an octave on the keyboard moves the pitch by less than an octave.";
 const SPREAD_MODE: &str = "How the unison copies are placed across the stereo field. Sides puts every copy fully left or right, the middle copy in both, so the sound is wide at the edges; the spread narrows the two sides together. Spaced places the copies evenly from left to right, the most detuned outermost, so the middle fills too; the spread draws them all towards the centre. With three copies or fewer the two sound the same.";
-const RETRIGGER: &str ="When the wave goes back to the start of its cycle. Every note restarts it for each note, so every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be. Every trigger restarts it each time its trigger input opens, and never for a note.";
+const RETRIGGER: &str = "When the wave goes back to the start of its cycle. Every note restarts it for each note, so every note begins the same way. First note restarts it only for a note played after silence. Free running never restarts it, so each note begins wherever the wave happens to be. Every trigger restarts it each time its trigger input opens, and never for a note.";
 
 const RESTART: &str = "The gate that restarts it when the retrigger is every trigger. Each time it rises past 0.5, it starts again as a note would, at that exact sample. Connect an envelope's end output to restart it as the envelope finishes, or a rhythm to restart it on every step.";
 
@@ -92,26 +92,68 @@ static ABOUT: &[About] = &[
         name: "envelope",
         text: "An ADSR envelope: attack, decay, sustain, and release. It rises over its attack, falls to its sustain level, holds there while the key is down, and dies away when the key is released. It can also play straight through whatever the key does, or loop for as long as the key is held. Use it to shape a note's loudness, sweep a filter, or move anything else once per note.",
         inputs: &[
-            ("gate", "Opens and closes the envelope along with the key. With nothing connected it follows the key alone. Connect a gate, such as a square LFO, and the envelope is open only while the key is held and the gate is open, so rhythms play during the note and stop when it is released."),
-            ("attack", "How long it takes to rise from nothing to full, in seconds. Opened again partway, it carries on from where it is."),
-            ("decay", "How long it takes to fall from full to the sustain level, in seconds. An exponential decay counts its time as 60 dB of the way there."),
+            (
+                "gate",
+                "Opens and closes the envelope along with the key. With nothing connected it follows the key alone. Connect a gate, such as a square LFO, and the envelope is open only while the key is held and the gate is open, so rhythms play during the note and stop when it is released.",
+            ),
+            (
+                "attack",
+                "How long it takes to rise from nothing to full, in seconds. Opened again partway, it carries on from where it is.",
+            ),
+            (
+                "decay",
+                "How long it takes to fall from full to the sustain level, in seconds. An exponential decay counts its time as 60 dB of the way there.",
+            ),
             ("sustain", "The level it holds while the key is down, from 0 to 1."),
-            ("release", "How long it takes to die away after the key is released, in seconds. A timed release reaches silence exactly, and the voice can end there; an exponential one counts its time as a fall of 60 dB."),
-            ("attack halfway", "The attack's curve, as its level halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it rises quickly and eases in; nearer 0 it starts slowly and rises late. Read when the attack begins."),
-            ("decay halfway", "The decay's curve, as how much of the fall is left halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it holds high and falls late; nearer 0 it falls early and eases off. Read when the decay begins."),
-            ("release halfway", "The release's curve, as its level halfway through, from 0 to 1 of where it began. 0.5 is a straight line; nearer 1 it holds and falls away at the end, as a sample left to play out wants; nearer 0 it falls early and trails off. Read when the release begins."),
-            ("hold", "How long the level stays at full after the attack before the decay begins, in seconds. At 0 it goes straight to the decay; a few milliseconds adds punch."),
+            (
+                "release",
+                "How long it takes to die away after the key is released, in seconds. A timed release reaches silence exactly, and the voice can end there; an exponential one counts its time as a fall of 60 dB.",
+            ),
+            (
+                "attack halfway",
+                "The attack's curve, as its level halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it rises quickly and eases in; nearer 0 it starts slowly and rises late. Read when the attack begins.",
+            ),
+            (
+                "decay halfway",
+                "The decay's curve, as how much of the fall is left halfway through, from 0 to 1. 0.5 is a straight line; nearer 1 it holds high and falls late; nearer 0 it falls early and eases off. Read when the decay begins.",
+            ),
+            (
+                "release halfway",
+                "The release's curve, as its level halfway through, from 0 to 1 of where it began. 0.5 is a straight line; nearer 1 it holds and falls away at the end, as a sample left to play out wants; nearer 0 it falls early and trails off. Read when the release begins.",
+            ),
+            (
+                "hold",
+                "How long the level stays at full after the attack before the decay begins, in seconds. At 0 it goes straight to the decay; a few milliseconds adds punch.",
+            ),
         ],
         outputs: &[
             ("level", "The envelope's level, from 0 to 1."),
-            ("end", "A gate that is 1 for the single sample at which the release comes to rest. Connect it to another envelope's gate to play envelopes one after another."),
+            (
+                "end",
+                "A gate that is 1 for the single sample at which the release comes to rest. Connect it to another envelope's gate to play envelopes one after another.",
+            ),
         ],
         settings: &[
-            ("mode", "What happens after the decay. Gated holds at the sustain level until the key is released. One-shot plays attack, decay, and release straight through, whatever the key does. Looping goes back to the attack after each decay, for as long as the key is held."),
-            ("retrigger", "When a new note restarts the envelope. Every note restarts it for each note. First note restarts it only for a note played after silence, so legato notes carry on from where it is."),
-            ("retrigger on glide", "When on, the envelope starts again whenever the note glides to a new key, as if it were a fresh note."),
-            ("decay shape", "Timed reaches the sustain level in exactly its time, along the curve decay halfway sets, keeping the time it began with. Exponential falls smoothly towards the sustain level, its time 60 dB of the way, so most of the fall is heard in the first third. Timed from full is timed, but its time is a fall from full to nothing, so a decay to a higher sustain is shorter, as on an analog envelope."),
-            ("release shape", "Timed reaches silence in exactly its time, along the curve release halfway sets, keeping the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time. Timed from full is timed, but its time is a fall from full, so a release from half the level lasts half its time, as on an analog envelope."),
+            (
+                "mode",
+                "What happens after the decay. Gated holds at the sustain level until the key is released. One-shot plays attack, decay, and release straight through, whatever the key does. Looping goes back to the attack after each decay, for as long as the key is held.",
+            ),
+            (
+                "retrigger",
+                "When a new note restarts the envelope. Every note restarts it for each note. First note restarts it only for a note played after silence, so legato notes carry on from where it is.",
+            ),
+            (
+                "retrigger on glide",
+                "When on, the envelope starts again whenever the note glides to a new key, as if it were a fresh note.",
+            ),
+            (
+                "decay shape",
+                "Timed reaches the sustain level in exactly its time, along the curve decay halfway sets, keeping the time it began with. Exponential falls smoothly towards the sustain level, its time 60 dB of the way, so most of the fall is heard in the first third. Timed from full is timed, but its time is a fall from full to nothing, so a decay to a higher sustain is shorter, as on an analog envelope.",
+            ),
+            (
+                "release shape",
+                "Timed reaches silence in exactly its time, along the curve release halfway sets, keeping the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time. Timed from full is timed, but its time is a fall from full, so a release from half the level lasts half its time, as on an analog envelope.",
+            ),
         ],
     },
     About {
@@ -119,8 +161,14 @@ static ABOUT: &[About] = &[
         text: "A gain, which turns a sound up or down. It has two controls that work together. dB is the volume control: 0 leaves the sound unchanged, and every 6 down roughly halves it. Amplitude is a plain multiplier: 1 is unchanged, 0 is silent. Use dB to set a sound's level, or for tremolo with an LFO; use amplitude as a VCA with an envelope connected, or for amplitude modulation from an oscillator.",
         inputs: &[
             ("audio", "The sound to be turned up or down."),
-            ("amplitude", "What the sound is multiplied by: 1 leaves it unchanged, 0 silences it. No number of decibels reaches silence, so this is where an envelope goes."),
-            ("dB", "How much louder or quieter, in decibels, on top of the amplitude: 0 is unchanged, -6 about half, 6 about double. A connection here adds in decibels, so an LFO from -6 to 6 swings evenly either way."),
+            (
+                "amplitude",
+                "What the sound is multiplied by: 1 leaves it unchanged, 0 silences it. No number of decibels reaches silence, so this is where an envelope goes.",
+            ),
+            (
+                "dB",
+                "How much louder or quieter, in decibels, on top of the amplitude: 0 is unchanged, -6 about half, 6 about double. A connection here adds in decibels, so an LFO from -6 to 6 swings evenly either way.",
+            ),
         ],
         outputs: &[("audio", "The sound, turned up or down.")],
         settings: &[],
@@ -151,11 +199,26 @@ static ABOUT: &[About] = &[
         name: "binaural pan",
         text: "A pan that places a sound as a head hears it, rather than by turning one side down. Moved to one side, the sound reaches the far ear a fraction of a millisecond later and duller, in the head's shadow, while the near ear hears it brighter. On headphones it sounds outside your head; on speakers, wider and more natural than a plain pan. Each ear's delay can drift slowly, so the sound meanders a little, as through analog gear. Summed to mono it combs slightly, as any delay between the sides does.",
         inputs: &[
-            ("audio", "The sound to place. A stereo sound keeps its sides: the left is heard by the left ear and the right by the right."),
-            ("angle", "Where the sound is, in degrees: -90 fully left, 0 in front, 90 fully right. Each ear follows its own channel of it."),
-            ("head", "The head's radius, in centimetres; 8.75 is an average head. A larger head parts the ears further in time, for a wider, exaggerated placing."),
-            ("shadow", "How much of the head's shadow you hear: 1 as a real head, the far ear dull and the near ear bright; 0 for none, placing by time alone."),
-            ("drift", "How far each ear's delay wanders, in milliseconds. At 0 the sound is still; around 0.1 it meanders gently; near 1 it swims."),
+            (
+                "audio",
+                "The sound to place. A stereo sound keeps its sides: the left is heard by the left ear and the right by the right.",
+            ),
+            (
+                "angle",
+                "Where the sound is, in degrees: -90 fully left, 0 in front, 90 fully right. Each ear follows its own channel of it.",
+            ),
+            (
+                "head",
+                "The head's radius, in centimetres; 8.75 is an average head. A larger head parts the ears further in time, for a wider, exaggerated placing.",
+            ),
+            (
+                "shadow",
+                "How much of the head's shadow you hear: 1 as a real head, the far ear dull and the near ear bright; 0 for none, placing by time alone.",
+            ),
+            (
+                "drift",
+                "How far each ear's delay wanders, in milliseconds. At 0 the sound is still; around 0.1 it meanders gently; near 1 it swims.",
+            ),
             ("drift rate", "About how often the drift changes direction, in hertz."),
         ],
         outputs: &[("audio", "The placed sound.")],
@@ -167,7 +230,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound whose loudness is measured. It is not passed through."),
             ("attack", "How quickly the level rises as the sound gets louder, in seconds to go 60 dB of the way."),
-            ("release", "How quickly the level falls as the sound gets quieter, in seconds to go 60 dB of the way. Below about 50 milliseconds it starts to follow the individual waves of low notes rather than their loudness."),
+            (
+                "release",
+                "How quickly the level falls as the sound gets quieter, in seconds to go 60 dB of the way. Below about 50 milliseconds it starts to follow the individual waves of low notes rather than their loudness.",
+            ),
         ],
         outputs: &[("level", "How loud the sound is, from 0 to 1.")],
         settings: &[],
@@ -178,8 +244,14 @@ static ABOUT: &[About] = &[
         inputs: &[],
         outputs: &[("value", "The macro's value, from 0 to 1, or from -1 to 1 where its range says.")],
         settings: &[
-            ("macro", "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together."),
-            ("range", "What the macro gives out across the host's travel: 0 to 1, or -1 to 1 with 0 in the middle, so it can push what it modulates both ways. Changing it keeps what every modulation from it gives at each value, and puts the macro back where the patch sits as designed: the middle of -1 to 1, or the bottom of 0 to 1."),
+            (
+                "macro",
+                "Which of the host's 1024 macros this one follows. Two macro modules on the same number move together.",
+            ),
+            (
+                "range",
+                "What the macro gives out across the host's travel: 0 to 1, or -1 to 1 with 0 in the middle, so it can push what it modulates both ways. Changing it keeps what every modulation from it gives at each value, and puts the macro back where the patch sits as designed: the middle of -1 to 1, or the bottom of 0 to 1.",
+            ),
         ],
     },
     About {
@@ -189,49 +261,103 @@ static ABOUT: &[About] = &[
         outputs: &[],
         settings: &[
             ("description", "What the flow is, as its maker describes it."),
-            ("version", "The flow's version, which its maker counts up when it changes. Update flow says the version it came from and the one it goes to."),
+            (
+                "version",
+                "The flow's version, which its maker counts up when it changes. Update flow says the version it came from and the one it goes to.",
+            ),
             ("file", "The flow file it was saved to or inserted from, which Update flow reads again."),
-            ("voicing", "How the modules inside play. As its modules: each plays per voice or for all voices by its own voicing. All voices: everything inside plays once for all the voices, as an effect does, and a module that can only be per voice can't go inside. Its own voices makes it a group with a note of its own, whose polyphony settings turn its notes into voices apart from the patch's, so one part can be mono while another is poly; what comes in from outside reaches every voice, and what goes out is their sum."),
+            (
+                "voicing",
+                "How the modules inside play. As its modules: each plays per voice or for all voices by its own voicing. All voices: everything inside plays once for all the voices, as an effect does, and a module that can only be per voice can't go inside. Its own voices makes it a group with a note of its own, whose polyphony settings turn its notes into voices apart from the patch's, so one part can be mono while another is poly; what comes in from outside reaches every voice, and what goes out is their sum.",
+            ),
         ],
     },
     About {
         name: "control",
         text: "A control of a flow: one of the ports the flow shows outside, passing what it is given from one side to the other. A number is set and modulated from outside and used inside, held to its range. A choice gives the option chosen and, for each option, a level of 1 while it is chosen and 0 otherwise, fading over 5 milliseconds, so each option's modules can be faded in and out. Sound in brings sound into the flow, and out takes sound or any signal out of it. Outside the flow it shows by its label, under its category.",
         inputs: &[
-            ("value", "The number, in the control's unit, that the flow shows outside: set it, nudge it, and modulate it like any parameter."),
+            (
+                "value",
+                "The number, in the control's unit, that the flow shows outside: set it, nudge it, and modulate it like any parameter.",
+            ),
             ("choice", "Which option is chosen, from 1. A modulation steps through the options in turn."),
             ("audio", "What the control passes through."),
         ],
         outputs: &[
             ("value", "The number, held between the control's lowest and highest."),
             ("choice", "The option chosen, from 1."),
-            ("option #", "1 while this option is chosen and 0 otherwise, fading over 5 milliseconds when the choice changes: multiply whatever belongs to the option by it."),
+            (
+                "option #",
+                "1 while this option is chosen and 0 otherwise, fading over 5 milliseconds when the choice changes: multiply whatever belongs to the option by it.",
+            ),
             ("audio", "What came in, unchanged."),
         ],
         settings: &[
-            ("type", "What the control carries: a number; a choice; sound into the flow; or anything out of it. Exposed shows a part of a module inside the flow as it is. Wavetable offers a choice of whole wavetables for an oscillator inside the flow, with custom last. Section is a category of the flow, by its own category setting, with a description and a condition for everything in it."),
+            (
+                "type",
+                "What the control carries: a number; a choice; sound into the flow; or anything out of it. Exposed shows a part of a module inside the flow as it is. Wavetable offers a choice of whole wavetables for an oscillator inside the flow, with custom last. Section is a category of the flow, by its own category setting, with a description and a condition for everything in it.",
+            ),
             ("label", "What the control is called outside the flow; the module's own name when empty."),
-            ("category", "Where the flow shows it: a category, or categories within categories separated by commas, such as Oscillators, Oscillator 2."),
-            ("description", "What Alt+Space says of it outside the flow. A formula in braces is worked out each time it is said, from the control's value and any other control by its label: {2 ^ value * 20} Hz."),
+            (
+                "category",
+                "Where the flow shows it: a category, or categories within categories separated by commas, such as Oscillators, Oscillator 2.",
+            ),
+            (
+                "description",
+                "What Alt+Space says of it outside the flow. A formula in braces is worked out each time it is said, from the control's value and any other control by its label: {2 ^ value * 20} Hz.",
+            ),
             ("unit", "The number's unit, said after it."),
             ("lowest", "The lowest the number goes. Every modulation from it takes this as its bottom."),
             ("highest", "The highest the number goes."),
             ("options", "The choice's options, separated by commas, at most 16."),
-            ("exposes", "The module inside the flow that it shows, by name; for a wavetable control, the wavetable oscillator it picks a table for."),
+            (
+                "exposes",
+                "The module inside the flow that it shows, by name; for a wavetable control, the wavetable oscillator it picks a table for.",
+            ),
             ("tables", "How many tables it holds, from 1 to 16; a new one is a sine."),
             ("table #", "One of the control's tables, by name: load a wavetable into it from a file."),
-            ("shown by", "The label of a choice control in the same flow that decides when this control, or for a section everything in its category, is shown: only while that choice is on one of the options in shown on. Empty, it is always shown."),
-            ("shown on", "The options of the choice named in shown by, separated by commas, on which this is shown. On any other it is hidden from the tree but keeps its value, its connections, and its host parameter."),
-            ("randomized", "Whether Randomize rolls this control, as its maker says. A new number or choice is randomized; a new wavetable control is not, as swapping a table can click."),
-            ("pinned", "Whether the player has pinned this control, which keeps it where it is through every Randomize, whatever its maker says. Kept through Update flow."),
-            ("distribution", "How Randomize draws the number. Uniform: any value in its range is as likely as any other. Normal: around its mean by its sigma, drawn again until it lands in the range. Hertz, times, and multipliers are drawn in equal ratios, as they are heard."),
+            (
+                "shown by",
+                "The label of a choice control in the same flow that decides when this control, or for a section everything in its category, is shown: only while that choice is on one of the options in shown on. Empty, it is always shown.",
+            ),
+            (
+                "shown on",
+                "The options of the choice named in shown by, separated by commas, on which this is shown. On any other it is hidden from the tree but keeps its value, its connections, and its host parameter.",
+            ),
+            (
+                "randomized",
+                "Whether Randomize rolls this control, as its maker says. A new number or choice is randomized; a new wavetable control is not, as swapping a table can click.",
+            ),
+            (
+                "pinned",
+                "Whether the player has pinned this control, which keeps it where it is through every Randomize, whatever its maker says. Kept through Update flow.",
+            ),
+            (
+                "distribution",
+                "How Randomize draws the number. Uniform: any value in its range is as likely as any other. Normal: around its mean by its sigma, drawn again until it lands in the range. Hertz, times, and multipliers are drawn in equal ratios, as they are heard.",
+            ),
             ("random lowest", "The lowest Randomize draws, in the control's unit; the control's own lowest until set."),
             ("random highest", "The highest Randomize draws; the control's own highest until set."),
-            ("mean", "Where a normal draw centres, as a share of the way from the random lowest to the random highest, counted in octaves for hertz and times: 0.5 is the middle."),
-            ("sigma", "How widely a normal draw spreads, as a share of the way from the random lowest to the random highest: 0.1 keeps most draws within a fifth of it."),
-            ("weights", "How likely Randomize is to choose each option, separated by commas, in order: 1, 1, 3 makes the third three times as likely as either other, and 0 means never. An option left out weighs 1, except a wavetable control's custom, which weighs 0."),
-            ("chosen", "Which table the oscillator plays, or custom, a table of the player's own. Choosing a table puts it into the oscillator whole, replacing what it had."),
-            ("part", "The input or setting of the exposed module it shows, by name; empty, the whole module, points and all for an MSEG."),
+            (
+                "mean",
+                "Where a normal draw centres, as a share of the way from the random lowest to the random highest, counted in octaves for hertz and times: 0.5 is the middle.",
+            ),
+            (
+                "sigma",
+                "How widely a normal draw spreads, as a share of the way from the random lowest to the random highest: 0.1 keeps most draws within a fifth of it.",
+            ),
+            (
+                "weights",
+                "How likely Randomize is to choose each option, separated by commas, in order: 1, 1, 3 makes the third three times as likely as either other, and 0 means never. An option left out weighs 1, except a wavetable control's custom, which weighs 0.",
+            ),
+            (
+                "chosen",
+                "Which table the oscillator plays, or custom, a table of the player's own. Choosing a table puts it into the oscillator whole, replacing what it had.",
+            ),
+            (
+                "part",
+                "The input or setting of the exposed module it shows, by name; empty, the whole module, points and all for an MSEG.",
+            ),
         ],
     },
     About {
@@ -243,7 +369,10 @@ static ABOUT: &[About] = &[
             ("snapshots", "How many snapshots, from 2 to 8, evenly spaced along the position."),
             ("targets", "How many targets the morph moves, from 1 to 16."),
             ("target # snapshot #", "The target's value at this snapshot."),
-            ("target # space", "How the target moves between snapshots. Straight, in equal steps, suits decibels, semitones, and plain numbers. Exponential, in equal ratios, suits hertz, times, and multipliers, so equal moves are heard as equal steps."),
+            (
+                "target # space",
+                "How the target moves between snapshots. Straight, in equal steps, suits decibels, semitones, and plain numbers. Exponential, in equal ratios, suits hertz, times, and multipliers, so equal moves are heard as equal steps.",
+            ),
             ("target # unit", "The unit its values are said in."),
         ],
     },
@@ -251,25 +380,43 @@ static ABOUT: &[About] = &[
         name: "alternator",
         text: "A note alternator. It counts the notes played on the whole instrument and gives each note a step of its own, in turn or at random. With two steps, alternate notes get 0 and 1. Use it to vary each note, such as switching between two timbres, or panning notes left and right in turn.",
         inputs: &[],
-        outputs: &[("step", "The step of this voice's note, from 0 for the first to 1 for the last, evenly spaced between.")],
+        outputs: &[(
+            "step",
+            "The step of this voice's note, from 0 for the first to 1 for the last, evenly spaced between.",
+        )],
         settings: &[
             ("steps", "How many steps it counts through, from 2 to 128."),
-            ("order", "How each note's step is chosen. In turn counts through the steps and starts again. At random picks any step for each note."),
+            (
+                "order",
+                "How each note's step is chosen. In turn counts through the steps and starts again. At random picks any step for each note.",
+            ),
         ],
     },
     About {
         name: "flip-flop",
         text: "A flip-flop, which jumps between -1 and 1 each time its trigger opens. Its jumps are smoothed so it doesn't alias, so it can be heard as sound. Fed a square wave, it gives a square an octave lower, which is how classic synthesizers made their sub-oscillators. Use it for sub-oscillators, or to halve the rate of any rhythm or gate.",
         inputs: &[("trigger", TRIGGER)],
-        outputs: &[("audio", "The output, jumping between -1 and 1. It runs one sample late, which lets it smooth each jump.")],
-        settings: &[("retrigger", "When a note sends it back to -1. Every note does so for each note. First note does so only for a note played after silence. Free running never does.")],
+        outputs: &[(
+            "audio",
+            "The output, jumping between -1 and 1. It runs one sample late, which lets it smooth each jump.",
+        )],
+        settings: &[(
+            "retrigger",
+            "When a note sends it back to -1. Every note does so for each note. First note does so only for a note played after silence. Free running never does.",
+        )],
     },
     About {
         name: "Lorenz",
         text: "A Lorenz attractor, the classic system of chaos theory, run in real time. Its three outputs wander endlessly and smoothly, never repeating yet never running away. Use it as an LFO that never loops, for slow organic drift, or at high speeds for a chaotic, buzzing tone.",
-        inputs: &[("speed", "How fast the system runs. At 1 it swings from one side to the other about once a second; doubling it doubles the pace.")],
+        inputs: &[(
+            "speed",
+            "How fast the system runs. At 1 it swings from one side to the other about once a second; doubling it doubles the pace.",
+        )],
         outputs: &[
-            ("x", "The system's first value, from about -1 to 1. It swings between two sides, lingering on each before jumping across."),
+            (
+                "x",
+                "The system's first value, from about -1 to 1. It swings between two sides, lingering on each before jumping across.",
+            ),
             ("y", "The system's second value, from about -1 to 1. It moves much like x, a little ahead of it."),
             ("z", "The system's third value, from about -1 to 1. It rises and falls in loops, without crossing sides."),
         ],
@@ -278,12 +425,12 @@ static ABOUT: &[About] = &[
     About {
         name: "comparator",
         text: "A comparator. It gives out 1 while one signal is at or above another, and 0 once it falls clearly below, so it doesn't chatter when the two are close. Use it to turn any signal into a gate: open whenever an LFO is above a level, or whenever one sound is louder than another.",
-        inputs: &[
-            ("a", "The signal being compared."),
-            ("b", "The level it is compared against."),
-        ],
+        inputs: &[("a", "The signal being compared."), ("b", "The level it is compared against.")],
         outputs: &[("out", "1 while a is at or above b, and 0 once a falls more than the hysteresis below b.")],
-        settings: &[("hysteresis", "How far a must fall below b before the output turns off again. A little keeps a noisy signal near b from flickering.")],
+        settings: &[(
+            "hysteresis",
+            "How far a must fall below b before the output turns off again. A little keeps a noisy signal near b from flickering.",
+        )],
     },
     About {
         name: "logic",
@@ -291,8 +438,14 @@ static ABOUT: &[About] = &[
         inputs: &[("a", GATE_A), ("b", GATE_B)],
         outputs: &[("out", "The result, 1 or 0.")],
         settings: &[
-            ("operator", "How the two gates are combined. And is 1 when both are open; or, when either is; xor, when exactly one is. A passes on the first gate alone, which is useful with invert."),
-            ("invert", "When on, the output is turned over: and becomes nand, or becomes nor, xor becomes xnor, and a becomes not a."),
+            (
+                "operator",
+                "How the two gates are combined. And is 1 when both are open; or, when either is; xor, when exactly one is. A passes on the first gate alone, which is useful with invert.",
+            ),
+            (
+                "invert",
+                "When on, the output is turned over: and becomes nand, or becomes nor, xor becomes xnor, and a becomes not a.",
+            ),
         ],
     },
     About {
@@ -304,21 +457,45 @@ static ABOUT: &[About] = &[
             ("mix", "How far the crossfade has gone from a to b, from 0 for only a to 1 for only b."),
         ],
         outputs: &[("out", "The result.")],
-        settings: &[("operator", "What is done. Min gives the smaller of a and b, and max the larger; on signals from 0 to 1, min works like a soft and, max like a soft or. Difference gives a minus b. Absolute value gives a without its sign. Crossfade blends from a to b by the mix.")],
+        settings: &[(
+            "operator",
+            "What is done. Min gives the smaller of a and b, and max the larger; on signals from 0 to 1, min works like a soft and, max like a soft or. Difference gives a minus b. Absolute value gives a without its sign. Crossfade blends from a to b by the mix.",
+        )],
     },
     About {
         name: "function",
         text: "A function, which gives out a formula of its input. You type a formula of x, such as x ^ 2 or 0.0001 * 100 ^ x, and the output is that formula of whatever comes in. Use it to bend a straight modulation into a curve: a velocity curve, or a number that should change a hundredfold across the keyboard, as a piano's inharmonicity does. To bring a key or velocity to 0 to 1, modulate x with a minimum of 0 and a maximum of 1; the output then declares the formula's lowest and highest over its range, so a modulation from it knows its ends too. Where the formula has no finite answer, as the square root of a negative has none, the output is 0.",
         inputs: &[
-            ("x", "What the formula is a formula of, taken as it is. Modulate it from 0 to 1 to bring a key or a velocity into the range."),
-            ("reset", "Clears the memory each time it rises through 0.5: a square LFO, a gate, or a counter here empties it in time."),
+            (
+                "x",
+                "What the formula is a formula of, taken as it is. Modulate it from 0 to 1 to bring a key or a velocity into the range.",
+            ),
+            (
+                "reset",
+                "Clears the memory each time it rises through 0.5: a square LFO, a gate, or a counter here empties it in time.",
+            ),
         ],
-        outputs: &[("out", "The formula of x. With a range of -1 to 1 or 0 to 1 and no memory, x is held to the range, so the output stays within the formula's lowest and highest; with any, or with a memory, it is not held.")],
+        outputs: &[(
+            "out",
+            "The formula of x. With a range of -1 to 1 or 0 to 1 and no memory, x is held to the range, so the output stays within the formula's lowest and highest; with any, or with a memory, it is not held.",
+        )],
         settings: &[
-            ("formula", "The formula of x, written as the wavetable and MSEG formulas are: x ^ 2 and sqrt(x) for velocity curves, 1 - x to turn it over, if(x < 0.5, 0, 1) for a switch, 0.0001 * 100 ^ x for a piano's inharmonicity across the keyboard. The snippets beside the box have these."),
-            ("range", "What x runs over: -1 to 1, or 0 to 1, with the ends held beyond them; or any, where the formula is worked out live for whatever comes in, a key as a key or a frequency in hertz, at a little more cost. The output declares the formula's lowest and highest over the range, or -1 to 1 for any, so choose the range the input will use."),
-            ("memory", "What the function remembers of what it has given. Off remembers nothing. Max gives the highest the formula has reached since it was last reset, and min the lowest: the hardest note of a phrase, or the furthest a wheel has been pushed. Formula lets the formula hear what it gave the sample before as m: max(x, m * 0.9995) is a peak that falls away, m + (x - m) * 0.01 smooths, and m + x counts up."),
-            ("reset", "When the memory is cleared. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it, so a joined-up phrase shares one memory. Reset input: when that input rises."),
+            (
+                "formula",
+                "The formula of x, written as the wavetable and MSEG formulas are: x ^ 2 and sqrt(x) for velocity curves, 1 - x to turn it over, if(x < 0.5, 0, 1) for a switch, 0.0001 * 100 ^ x for a piano's inharmonicity across the keyboard. The snippets beside the box have these.",
+            ),
+            (
+                "range",
+                "What x runs over: -1 to 1, or 0 to 1, with the ends held beyond them; or any, where the formula is worked out live for whatever comes in, a key as a key or a frequency in hertz, at a little more cost. The output declares the formula's lowest and highest over the range, or -1 to 1 for any, so choose the range the input will use.",
+            ),
+            (
+                "memory",
+                "What the function remembers of what it has given. Off remembers nothing. Max gives the highest the formula has reached since it was last reset, and min the lowest: the hardest note of a phrase, or the furthest a wheel has been pushed. Formula lets the formula hear what it gave the sample before as m: max(x, m * 0.9995) is a peak that falls away, m + (x - m) * 0.01 smooths, and m + x counts up.",
+            ),
+            (
+                "reset",
+                "When the memory is cleared. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it, so a joined-up phrase shares one memory. Reset input: when that input rises.",
+            ),
         ],
     },
     About {
@@ -331,8 +508,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("out", "The entry found for the input. It declares the lowest and highest of the entries' outs.")],
         settings: &[
-            ("entries", "How many entries there are, from 1. A new one is added after the last; one taken away is forgotten."),
-            ("lookup", "How the input is found among the entries. Nearest takes the entry whose in is nearest, so entries can be in any order and moved freely; it snaps a pitch to a scale. Step takes the entry with the greatest in at or below the input and holds it, for layers and splits. Linear draws a straight line between the entries either side, for a curve of a few points. Below every entry, step and linear give the lowest entry's out, and above every entry, the highest's."),
+            (
+                "entries",
+                "How many entries there are, from 1. A new one is added after the last; one taken away is forgotten.",
+            ),
+            (
+                "lookup",
+                "How the input is found among the entries. Nearest takes the entry whose in is nearest, so entries can be in any order and moved freely; it snaps a pitch to a scale. Step takes the entry with the greatest in at or below the input and holds it, for layers and splits. Linear draws a straight line between the entries either side, for a curve of a few points. Below every entry, step and linear give the lowest entry's out, and above every entry, the highest's.",
+            ),
         ],
     },
     About {
@@ -340,32 +523,48 @@ static ABOUT: &[About] = &[
         text: "A constant: a number given out, resting at 1. Its value is an input, so it is also an offset and a summing point: connect two modulators to its value and the output is their sum, or modulate it to move a number nothing else drives. A modulation from it maps its range onto its minimum and maximum, so a constant of 0.3 over 0 to 1 gives 0.3 of the way.",
         inputs: &[
             ("value", "The number given out, resting at 1. Whatever is connected adds to it."),
-            ("spread", "How far the two sides part, resting at 0: taken from the left and added to the right. With the value at 0 and the spread at 1, the left gives -1 and the right 1, so a modulation from it reaches its minimum on the left and its maximum on the right, spreading whatever it moves across the stereo field."),
+            (
+                "spread",
+                "How far the two sides part, resting at 0: taken from the left and added to the right. With the value at 0 and the spread at 1, the left gives -1 and the right 1, so a modulation from it reaches its minimum on the left and its maximum on the right, spreading whatever it moves across the stereo field.",
+            ),
         ],
         outputs: &[("out", "The value, less the spread on the left and plus it on the right, held to the range.")],
-        settings: &[
-            ("range", "What the value runs over: -1 to 1, or 0 to 1, with the ends held beyond them; or any, where nothing is held. A modulation from it maps the range onto its minimum and maximum, and any maps -1 to 1. A new constant's range is any."),
-        ],
+        settings: &[(
+            "range",
+            "What the value runs over: -1 to 1, or 0 to 1, with the ends held beyond them; or any, where nothing is held. A modulation from it maps the range onto its minimum and maximum, and any maps -1 to 1. A new constant's range is any.",
+        )],
     },
     About {
         name: "counter",
         text: "A counter, or clock divider. It counts the times its trigger opens and lets through one in every so many, and gives out where it is in the count. Use it to make slower rhythms from faster ones, or to step through a sequence of values.",
         inputs: &[
             ("trigger", TRIGGER),
-            ("reset", "When this gate opens, the count starts again, so the next opening of the trigger is let through."),
+            (
+                "reset",
+                "When this gate opens, the count starts again, so the next opening of the trigger is let through.",
+            ),
         ],
         outputs: &[
-            ("out", "The trigger itself, for every opening let through: the first after a reset, then one in every count after it."),
+            (
+                "out",
+                "The trigger itself, for every opening let through: the first after a reset, then one in every count after it.",
+            ),
             ("step", "Where in the count the latest opening fell, from 0 for the first to 1 for the last."),
         ],
-        settings: &[("count", "How many openings of the trigger it counts before letting one through again, from 1 to 128. At 1 every opening gets through.")],
+        settings: &[(
+            "count",
+            "How many openings of the trigger it counts before letting one through again, from 1 to 128. At 1 every opening gets through.",
+        )],
     },
     About {
         name: "probability gate",
         text: "A probability gate, often called a Bernoulli gate. Each time its trigger opens, it sends the gate to one output or the other, by chance. Use it to make rhythms that vary, with hits skipped or moved at random, or to choose between two sounds at random.",
         inputs: &[
             ("trigger", TRIGGER),
-            ("probability", "The chance that an opening goes to a rather than b, from 0 to 1. At 0.5 it is a coin toss."),
+            (
+                "probability",
+                "The chance that an opening goes to a rather than b, from 0 to 1. At 0.5 it is a coin toss.",
+            ),
         ],
         outputs: &[
             ("a", "The trigger, for the openings sent this way."),
@@ -378,35 +577,74 @@ static ABOUT: &[About] = &[
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
             ("audio", "The signal to be measured, passed through untouched."),
-            ("trigger", "When it speaks at trigger, it speaks a reading each time this gate opens, summing up everything since the last."),
+            (
+                "trigger",
+                "When it speaks at trigger, it speaks a reading each time this gate opens, summing up everything since the last.",
+            ),
         ],
         outputs: &[("audio", "The signal, untouched.")],
         settings: &[
-            ("reads", "What it measures. Value is the latest value. Mean is the average. Range is the lowest and highest. Peak is the loudest point and RMS the average loudness, both in decibels. Note is the nearest note and how many cents off it is; frequency is in hertz."),
-            ("when", "When it speaks. Once speaks one reading after its windup. Every interval speaks again and again. At trigger speaks whenever its trigger opens."),
-            ("windup", "How long it waits after a note starts before its first reading, in seconds, so the note's attack doesn't colour the reading."),
-            ("interval", "How long each reading covers, in seconds, and how often it speaks when set to every interval."),
-            ("voices", "Which voices it reports. Latest note reports only the most recently played note. Every voice reports each voice that is sounding."),
+            (
+                "reads",
+                "What it measures. Value is the latest value. Mean is the average. Range is the lowest and highest. Peak is the loudest point and RMS the average loudness, both in decibels. Note is the nearest note and how many cents off it is; frequency is in hertz.",
+            ),
+            (
+                "when",
+                "When it speaks. Once speaks one reading after its windup. Every interval speaks again and again. At trigger speaks whenever its trigger opens.",
+            ),
+            (
+                "windup",
+                "How long it waits after a note starts before its first reading, in seconds, so the note's attack doesn't colour the reading.",
+            ),
+            (
+                "interval",
+                "How long each reading covers, in seconds, and how often it speaks when set to every interval.",
+            ),
+            (
+                "voices",
+                "Which voices it reports. Latest note reports only the most recently played note. Every voice reports each voice that is sounding.",
+            ),
         ],
     },
     About {
         name: "step sequencer",
         text: "A loop of steps that plays notes of its own while a key is held, in time with the host: one note at a time, each step a note, a rest, or a glide, from the key you hold or from a key of its own. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys; or use them anywhere a signal goes. It starts from its first step when a key goes down with none held, and stops when the last key comes up.",
         inputs: &[
-            ("step length", "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with."),
-            ("gate length", "How much of its step a note sounds, from 0 to 1: a half to begin with. At 1 the notes join with no gap, each still a note of its own."),
+            (
+                "step length",
+                "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with.",
+            ),
+            (
+                "gate length",
+                "How much of its step a note sounds, from 0 to 1: a half to begin with. At 1 the notes join with no gap, each still a note of its own.",
+            ),
         ],
         outputs: &[
-            ("pitch", "The note's pitch, in semitones from the A at 440 Hz: the root plus the step's semitones. It stays where it was through a rest."),
-            ("gate", "While a note sounds, its number: 1 for the first, 2 for the next, and so on, a glide keeping the number of the note it ties from. 0 between notes."),
+            (
+                "pitch",
+                "The note's pitch, in semitones from the A at 440 Hz: the root plus the step's semitones. It stays where it was through a rest.",
+            ),
+            (
+                "gate",
+                "While a note sounds, its number: 1 for the first, 2 for the next, and so on, a glide keeping the number of the note it ties from. 0 between notes.",
+            ),
             ("velocity", "The held key's velocity, times the step's."),
         ],
         settings: &[
             ("steps", "How many steps the loop has, 1 to 64. A step added copies the last one."),
-            ("timing", "When it plays. From the first key starts it from the beginning whenever a key goes down with none held. With the host lines it up with the host's song while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key."),
-            ("root", "Where the steps' semitones count from: the key held most recently, so the pattern follows your hand, or a fixed key."),
+            (
+                "timing",
+                "When it plays. From the first key starts it from the beginning whenever a key goes down with none held. With the host lines it up with the host's song while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key.",
+            ),
+            (
+                "root",
+                "Where the steps' semitones count from: the key held most recently, so the pattern follows your hand, or a fixed key.",
+            ),
             ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
-            ("step # kind", "What the step does. A note begins a new note. A rest is silent. A glide ties the note before it on into this step at this step's pitch; after a rest, it begins a note."),
+            (
+                "step # kind",
+                "What the step does. A note begins a new note. A rest is silent. A glide ties the note before it on into this step at this step's pitch; after a rest, it begins a note.",
+            ),
             ("step # semitones", "The step's pitch, in semitones from the root, -48 to 48."),
             ("step # velocity", "The step's velocity, from 0 to 1, multiplied by the held key's: for accents."),
         ],
@@ -417,14 +655,26 @@ static ABOUT: &[About] = &[
         inputs: &[],
         outputs: &[
             ("pitch", "The note's pitch, in semitones from the A at 440 Hz: the root plus the note's semitones."),
-            ("gate", "While a note sounds, its number, counted across every channel in the order the notes start, every time round the loop. 0 between notes."),
+            (
+                "gate",
+                "While a note sounds, its number, counted across every channel in the order the notes start, every time round the loop. 0 between notes.",
+            ),
             ("velocity", "The held key's velocity, times the note's."),
         ],
         settings: &[
-            ("loop length", "How long the loop is, in beats of the host's tempo, from a quarter to 1024. A note that runs past the end carries on into the start of the next time round."),
+            (
+                "loop length",
+                "How long the loop is, in beats of the host's tempo, from a quarter to 1024. A note that runs past the end carries on into the start of the next time round.",
+            ),
             ("notes", "How many notes there are, 1 to 1024. A note added copies the last one, a beat later."),
-            ("timing", "When it plays. From the first key starts it from the beginning whenever a key goes down with none held. With the host lines it up with the host's song while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key."),
-            ("root", "Where the notes' semitones count from: the key held most recently, so the pattern follows your hand, or a fixed key, as an imported clip has."),
+            (
+                "timing",
+                "When it plays. From the first key starts it from the beginning whenever a key goes down with none held. With the host lines it up with the host's song while the song plays, so its notes fall on the host's beats and bars wherever you press a key; while the song is stopped it plays from the first key.",
+            ),
+            (
+                "root",
+                "Where the notes' semitones count from: the key held most recently, so the pattern follows your hand, or a fixed key, as an imported clip has.",
+            ),
             ("root key", "The fixed root, as a MIDI key number: 60 is middle C."),
             ("note # start", "Where the note starts in the loop, in beats from its start."),
             ("note # length", "How long the note sounds, in beats."),
@@ -436,12 +686,21 @@ static ABOUT: &[About] = &[
         name: "arpeggiator",
         text: "An arpeggiator: it plays the keys you hold one at a time, a step each, in time with the host, in the order you pressed them, every key at each octave before the next octave up. Each note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding starts it again. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys. It starts again when a key goes down with none held.",
         inputs: &[
-            ("step length", "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with."),
+            (
+                "step length",
+                "How long each step is, in beats of the host's tempo: 0.25, a sixteenth note, to begin with.",
+            ),
             ("note length", "How long each note sounds, in seconds, unless its key is let go first."),
             ("lowest key", "The lowest key it plays, as a MIDI key number; keys below are left alone."),
             ("highest key", "The highest key it plays, as a MIDI key number; keys above are left alone."),
-            ("octaves", "How many octaves it climbs, 1 to 4: every key at the first octave, then every key an octave up, and so on."),
-            ("pattern", "Turns the step pattern on, at 0.5 and above: a step whose place among the sixteen is off then plays nothing, the pattern going round with the steps. With no place on, it plays the keys as they are held."),
+            (
+                "octaves",
+                "How many octaves it climbs, 1 to 4: every key at the first octave, then every key an octave up, and so on.",
+            ),
+            (
+                "pattern",
+                "Turns the step pattern on, at 0.5 and above: a step whose place among the sixteen is off then plays nothing, the pattern going round with the steps. With no place on, it plays the keys as they are held.",
+            ),
             ("step #", "Whether this place in the pattern plays: on at 0.5 and above."),
         ],
         outputs: &[
@@ -450,10 +709,22 @@ static ABOUT: &[About] = &[
             ("velocity", "The velocity its key was struck with."),
         ],
         settings: &[
-            ("mode", "The order of the steps. Off plays the keys as you hold them, each its own note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then again; back plays them the other way. Forward and back goes up and down, turning at the ends without playing them twice; back and forward starts from the top. The ends twice modes play each end twice as they turn."),
-            ("timing", "When it plays. From the first key starts its steps when a key goes down with none held. With the host lines them up with the host's song while it plays, so they fall on the host's beats."),
-            ("keys sound until played", "On, a key sounds as itself from the moment you press it until the arpeggiator first reaches it at its own octave, where it begins again for its note length; off, a key sounds only when it is played."),
-            ("notes at once", "How many notes it carries at once, 1 to 32: its channels. A step that comes when every channel is taken plays nothing."),
+            (
+                "mode",
+                "The order of the steps. Off plays the keys as you hold them, each its own note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then again; back plays them the other way. Forward and back goes up and down, turning at the ends without playing them twice; back and forward starts from the top. The ends twice modes play each end twice as they turn.",
+            ),
+            (
+                "timing",
+                "When it plays. From the first key starts its steps when a key goes down with none held. With the host lines them up with the host's song while it plays, so they fall on the host's beats.",
+            ),
+            (
+                "keys sound until played",
+                "On, a key sounds as itself from the moment you press it until the arpeggiator first reaches it at its own octave, where it begins again for its note length; off, a key sounds only when it is played.",
+            ),
+            (
+                "notes at once",
+                "How many notes it carries at once, 1 to 32: its channels. A step that comes when every channel is taken plays nothing.",
+            ),
         ],
     },
     About {
@@ -461,7 +732,10 @@ static ABOUT: &[About] = &[
         text: "Joins sources of notes into one. Each source, such as the keys or a sequencer, has a block of inputs: connect its pitch, gate, and velocity there. Every note that begins in any block takes the stack's lowest free channel until it ends, its pitch moved by its block's semitones, so what follows the stack is copied for each channel and a note's voices play them all. Three blocks of the keys at 0, 4, and 7 semitones play every key you hold as a major chord; a sequencer's block beside the keys' plays both together.",
         inputs: &[
             ("source # pitch", "The pitch of the block's source, in semitones from the A at 440 Hz."),
-            ("source # gate", "The gate of the block's source, its notes' numbers. What is connected here says which source the block carries."),
+            (
+                "source # gate",
+                "The gate of the block's source, its notes' numbers. What is connected here says which source the block carries.",
+            ),
             ("source # velocity", "The velocity of the block's source, from 0 to 1."),
             ("source # pressure", "The pressure of the block's source, from 0 to 1."),
         ],
@@ -473,7 +747,10 @@ static ABOUT: &[About] = &[
         ],
         settings: &[
             ("sources", "How many sources it joins, 2 to 8, each a block of inputs."),
-            ("notes at once", "How many notes it carries at once, 1 to 128: its channels. A note beginning when every channel is taken is dropped. A sequencer's channels are taken from the start, for good."),
+            (
+                "notes at once",
+                "How many notes it carries at once, 1 to 128: its channels. A note beginning when every channel is taken is dropped. A sequencer's channels are taken from the start, for good.",
+            ),
             ("source # semitones", "How far the block's notes are moved, in semitones, -48 to 48."),
         ],
     },
@@ -482,8 +759,14 @@ static ABOUT: &[About] = &[
         text: "Where the host's song is, as signals: its position, how far through the bar and the beat it is, whether it is playing, and its tempo. Use it to lock an LFO or a sequence to the song, or to change a sound as the song plays.",
         inputs: &[],
         outputs: &[
-            ("position", "The song's position in beats from its start, counted in quarter notes as hosts count them. It stands still while the song is stopped."),
-            ("bar phase", "How far through its bar the song is, from 0 at the bar's start to just below 1 at its end, by the host's time signature."),
+            (
+                "position",
+                "The song's position in beats from its start, counted in quarter notes as hosts count them. It stands still while the song is stopped.",
+            ),
+            (
+                "bar phase",
+                "How far through its bar the song is, from 0 at the bar's start to just below 1 at its end, by the host's time signature.",
+            ),
             ("beat phase", "How far through its beat the song is, from 0 to just below 1."),
             ("playing", "1 while the song plays, and 0 while it is stopped."),
             ("tempo", "The host's tempo, in beats a minute."),
@@ -496,7 +779,10 @@ static ABOUT: &[About] = &[
         inputs: &[],
         outputs: &[
             ("pitch", "The key's pitch, in semitones from the A at 440 Hz."),
-            ("gate", "While the key is held, the note's number: 1 for the first note played, 2 for the next, and so on. 0 once the key is let go. A new number is a new note, so a key played again needs no gap, and the same number with a moving pitch is one note gliding."),
+            (
+                "gate",
+                "While the key is held, the note's number: 1 for the first note played, 2 for the next, and so on. 0 once the key is let go. A new number is a new note, so a key played again needs no gap, and the same number with a moving pitch is one note gliding.",
+            ),
             ("velocity", "How hard the key was struck, from 0 to 1."),
             ("pressure", "How hard the key is pressed after it is struck, from 0 to 1: polyphonic aftertouch."),
         ],
@@ -506,45 +792,132 @@ static ABOUT: &[About] = &[
         name: "note",
         text: "The note being played, as signals: its pitch, gate, velocity, the wheels, and more. Use it to send velocity to a filter's cutoff, the pitch to an effect's time, or the mod wheel anywhere. With notes from MIDI notes connected to its gate in, the voices play those notes in place of the keys, so you can transpose them or let only some through on the way. Every patch has one, and it cannot be removed.",
         inputs: &[
-            ("pitch in", "The pitch of each note coming in, in semitones from the A at 440 Hz. A held note follows it straight, without a glide, updated every 32 samples. With nothing connected, each note plays at its key."),
-            ("gate in", "Where the notes come in, as MIDI notes' gate gives them: each new whole number is a new note, and 0 lets it go. Release hold and the sustain pedal work on them as on keys. With nothing connected, the voices play the keys."),
-            ("velocity in", "How hard each note coming in was struck, from 0 to 1, taken when it begins. With nothing connected, the key's own."),
-            ("pressure in", "How hard each note coming in is pressed, from 0 to 1. With nothing connected, the key's own."),
+            (
+                "pitch in",
+                "The pitch of each note coming in, in semitones from the A at 440 Hz. A held note follows it straight, without a glide, updated every 32 samples. With nothing connected, each note plays at its key.",
+            ),
+            (
+                "gate in",
+                "Where the notes come in, as MIDI notes' gate gives them: each new whole number is a new note, and 0 lets it go. Release hold and the sustain pedal work on them as on keys. With nothing connected, the voices play the keys.",
+            ),
+            (
+                "velocity in",
+                "How hard each note coming in was struck, from 0 to 1, taken when it begins. With nothing connected, the key's own.",
+            ),
+            (
+                "pressure in",
+                "How hard each note coming in is pressed, from 0 to 1. With nothing connected, the key's own.",
+            ),
         ],
         outputs: &[
             ("velocity", "How hard the key was struck, from 0 to 1."),
             ("gate", "1 while the key is held, and 0 once it is released."),
-            ("key", "The key played, in whole semitones from the A at 440 Hz. It jumps straight to each new key, even while the pitch glides."),
-            ("pitch", "The pitch of the note, in semitones from the A at 440 Hz. It glides between keys when glide is on, and bends with the pitch wheel."),
-            ("pedal", "1 while the sustain pedal is down, 0 when it is up. The pedal already holds every key's release without this; it's for a patch that wants more, such as a damper that follows the pedal."),
-            ("mod wheel", "Where the mod wheel is, from 0 to 1, on any channel. It glides a few milliseconds to each new position so it doesn't click. For other controllers, use a MIDI controller module."),
-            ("pitch bend", "Where the pitch wheel is, from -1 to 1, resting at 0. Every note already bends by the bend range; this is for sending the wheel elsewhere, such as to a filter."),
-            ("aftertouch", "How hard the keys are pressed after they are struck, from 0 to 1: channel pressure, the same for every note."),
-            ("pressure", "How hard this note's own key is pressed after it is struck, from 0 to 1: polyphonic aftertouch. It starts at 0 with each note."),
-            ("random", "A random number from -1 to 1, drawn when the note begins and held for its whole length, different for every note."),
-            ("random 2", "A second random number from -1 to 1, drawn apart from the first, for a second thing to vary by chance."),
-            ("order", "Which note this is among those playing when it began: 1 for a note on its own, 2 for one played while another was held, and so on, fixed for the note's length. Use it to spread a chord across the stereo field, or to play each note of a chord differently."),
+            (
+                "key",
+                "The key played, in whole semitones from the A at 440 Hz. It jumps straight to each new key, even while the pitch glides.",
+            ),
+            (
+                "pitch",
+                "The pitch of the note, in semitones from the A at 440 Hz. It glides between keys when glide is on, and bends with the pitch wheel.",
+            ),
+            (
+                "pedal",
+                "1 while the sustain pedal is down, 0 when it is up. The pedal already holds every key's release without this; it's for a patch that wants more, such as a damper that follows the pedal.",
+            ),
+            (
+                "mod wheel",
+                "Where the mod wheel is, from 0 to 1, on any channel. It glides a few milliseconds to each new position so it doesn't click. For other controllers, use a MIDI controller module.",
+            ),
+            (
+                "pitch bend",
+                "Where the pitch wheel is, from -1 to 1, resting at 0. Every note already bends by the bend range; this is for sending the wheel elsewhere, such as to a filter.",
+            ),
+            (
+                "aftertouch",
+                "How hard the keys are pressed after they are struck, from 0 to 1: channel pressure, the same for every note.",
+            ),
+            (
+                "pressure",
+                "How hard this note's own key is pressed after it is struck, from 0 to 1: polyphonic aftertouch. It starts at 0 with each note.",
+            ),
+            (
+                "random",
+                "A random number from -1 to 1, drawn when the note begins and held for its whole length, different for every note.",
+            ),
+            (
+                "random 2",
+                "A second random number from -1 to 1, drawn apart from the first, for a second thing to vary by chance.",
+            ),
+            (
+                "order",
+                "Which note this is among those playing when it began: 1 for a note on its own, 2 for one played while another was held, and so on, fixed for the note's length. Use it to spread a chord across the stereo field, or to play each note of a chord differently.",
+            ),
         ],
         settings: &[
-            ("bend range", "How far the pitch wheel bends every note at its ends, in semitones, from 0 to 48. 2 to begin with, as on most synthesizers."),
-            ("mod wheel at start", "Where the mod wheel sits, from 0 to 1, until the host moves it. 0 to begin with; a patch imported from Serum takes its preset's position."),
-            ("random seed", "Where the random numbers come from. By time draws them afresh each time the instance is loaded, so they differ between sessions. Fixed draws them from the seed, the same every time."),
+            (
+                "bend range",
+                "How far the pitch wheel bends every note at its ends, in semitones, from 0 to 48. 2 to begin with, as on most synthesizers.",
+            ),
+            (
+                "mod wheel at start",
+                "Where the mod wheel sits, from 0 to 1, until the host moves it. 0 to begin with; a patch imported from Serum takes its preset's position.",
+            ),
+            (
+                "random seed",
+                "Where the random numbers come from. By time draws them afresh each time the instance is loaded, so they differ between sessions. Fixed draws them from the seed, the same every time.",
+            ),
             ("seed", "Which series of random numbers a fixed seed gives, a whole number from 0 to 1,000,000."),
-            ("order counts", "What a note's order counts. Held keys counts the keys held down, or by the sustain pedal, so a new phrase starts again at 1 while old notes ring out. Sounding voices counts every note still sounding, released tails too."),
-            ("polyphony", "How many notes play at once. Mono with glide plays one note legato, gliding to each new key; mono retriggering plays one note, each key afresh; or 1 to 64 voices. 16 to begin with."),
-            ("notes held", "The most notes held at once, all or 1 to 64. A note beyond them lets go of the one held longest, which rings out. For plucks, 1 holds one note and lets the rest ring."),
-            ("smart glide", "How a chord's notes glide from the chord before. Off, they don't. Retargeting pairs each new note with a voice of the last chord so they move least, and re-pairs as more notes arrive. Nearest gives each new note the free voice nearest it. From the last note glides every note from the pitch of the note struck last, as Serum's poly portamento does."),
-            ("chord window", "How long after a chord's first note its other notes still count as part of it, in milliseconds."),
-            ("glide by", "Whether every glide takes the same time, by time, or moves at the same speed, by rate, so a wide leap takes longer."),
+            (
+                "order counts",
+                "What a note's order counts. Held keys counts the keys held down, or by the sustain pedal, so a new phrase starts again at 1 while old notes ring out. Sounding voices counts every note still sounding, released tails too.",
+            ),
+            (
+                "polyphony",
+                "How many notes play at once. Mono with glide plays one note legato, gliding to each new key; mono retriggering plays one note, each key afresh; or 1 to 64 voices. 16 to begin with.",
+            ),
+            (
+                "notes held",
+                "The most notes held at once, all or 1 to 64. A note beyond them lets go of the one held longest, which rings out. For plucks, 1 holds one note and lets the rest ring.",
+            ),
+            (
+                "smart glide",
+                "How a chord's notes glide from the chord before. Off, they don't. Retargeting pairs each new note with a voice of the last chord so they move least, and re-pairs as more notes arrive. Nearest gives each new note the free voice nearest it. From the last note glides every note from the pitch of the note struck last, as Serum's poly portamento does.",
+            ),
+            (
+                "chord window",
+                "How long after a chord's first note its other notes still count as part of it, in milliseconds.",
+            ),
+            (
+                "glide by",
+                "Whether every glide takes the same time, by time, or moves at the same speed, by rate, so a wide leap takes longer.",
+            ),
             ("glide time", "How long a glide takes, in seconds."),
             ("glide rate", "How fast a glide moves, in semitones a second."),
-            ("glide halfway", "How far the pitch has gone halfway through a glide, from 0 to 1. 0.5 is a straight line in semitones; less hangs back and then rushes in; more leaves at once and settles slowly."),
-            ("glide always", "On, a note played with no key held still glides from where the last note was; off, it starts at its key. Mono retriggering glides only with this on."),
-            ("release hold", "How long, in milliseconds, a key's release is held back, so a note stays held a little after its key comes up and a chord played soon after can take it up. 0 to begin with."),
-            ("old notes", "What happens to earlier notes when one begins. Ring out lets them ring through their release. Fade out fades every one not held, over the fade time, as most mono synthesizers do. As the polyphony suits fades them in a mono patch and lets them ring in a poly one."),
-            ("spares", "Extra voices beyond the polyphony, 1 to 32, for released notes to ring out in and taken notes to fade out in. 8 to begin with. With more notes ringing than spares, the oldest fades."),
+            (
+                "glide halfway",
+                "How far the pitch has gone halfway through a glide, from 0 to 1. 0.5 is a straight line in semitones; less hangs back and then rushes in; more leaves at once and settles slowly.",
+            ),
+            (
+                "glide always",
+                "On, a note played with no key held still glides from where the last note was; off, it starts at its key. Mono retriggering glides only with this on.",
+            ),
+            (
+                "release hold",
+                "How long, in milliseconds, a key's release is held back, so a note stays held a little after its key comes up and a chord played soon after can take it up. 0 to begin with.",
+            ),
+            (
+                "old notes",
+                "What happens to earlier notes when one begins. Ring out lets them ring through their release. Fade out fades every one not held, over the fade time, as most mono synthesizers do. As the polyphony suits fades them in a mono patch and lets them ring in a poly one.",
+            ),
+            (
+                "spares",
+                "Extra voices beyond the polyphony, 1 to 32, for released notes to ring out in and taken notes to fade out in. 8 to begin with. With more notes ringing than spares, the oldest fades.",
+            ),
             ("fade time", "How long a taken note takes to fade out, in milliseconds, from 0.1 to 50. 3 to begin with."),
-            ("reuse old voice if key is played again", "On, a key played again while its last note still sounds takes over that note's voice and carries on from where it is, as on a synthesizer with a voice per key; it doesn't count as a first note, so whatever restarts only on a first note runs on. Off, it gets a voice of its own and the old note rings out beside it."),
+            (
+                "reuse old voice if key is played again",
+                "On, a key played again while its last note still sounds takes over that note's voice and carries on from where it is, as on a synthesizer with a voice per key; it doesn't count as a first note, so whatever restarts only on a first note runs on. Off, it gets a voice of its own and the old note rings out beside it.",
+            ),
         ],
     },
     About {
@@ -553,7 +926,10 @@ static ABOUT: &[About] = &[
         inputs: &[],
         outputs: &[("value", "Where the controller is, from 0 to 1.")],
         settings: &[
-            ("controller", "Which controller number it follows, from 0 to 127: 1 is the mod wheel, 2 breath, 4 foot, 7 volume, 11 expression, 64 the sustain pedal, 74 brightness."),
+            (
+                "controller",
+                "Which controller number it follows, from 0 to 127: 1 is the mod wheel, 2 breath, 4 foot, 7 volume, 11 expression, 64 the sustain pedal, 74 brightness.",
+            ),
             ("channel", "Which MIDI channel it listens on, 1 to 16, or any."),
         ],
     },
@@ -562,8 +938,14 @@ static ABOUT: &[About] = &[
         text: "Where all the voices are added together. Everything before it runs once for each note, and everything after it once for the whole instrument, so put shared effects such as a reverb after it, where one room serves every note. Every patch has one, and it cannot be removed.",
         inputs: &[
             ("audio", "The sound of each voice."),
-            ("amplitude", "What each voice is multiplied by before they are added. At 0 the voice is silent, so this is where the envelope that shapes each note goes."),
-            ("dB", "How much louder or quieter each voice is, in decibels, on top of the amplitude. 0 leaves it unchanged; turn it down to keep chords from growing too loud."),
+            (
+                "amplitude",
+                "What each voice is multiplied by before they are added. At 0 the voice is silent, so this is where the envelope that shapes each note goes.",
+            ),
+            (
+                "dB",
+                "How much louder or quieter each voice is, in decibels, on top of the amplitude. 0 leaves it unchanged; turn it down to keep chords from growing too loud.",
+            ),
         ],
         outputs: &[("audio", "All the voices, added together.")],
         settings: &[],
@@ -573,8 +955,14 @@ static ABOUT: &[About] = &[
         text: "A modulation: it maps a modulator onto an input in a straight line, from its minimum where the modulator is lowest to its maximum where the modulator is highest. One is made for you whenever you connect a modulator to a parameter.",
         inputs: &[
             ("signal", "The modulator."),
-            ("minimum", "What it gives out when the modulator is at its lowest, in the units of the input it modulates."),
-            ("maximum", "What it gives out when the modulator is at its highest, in the units of the input it modulates."),
+            (
+                "minimum",
+                "What it gives out when the modulator is at its lowest, in the units of the input it modulates.",
+            ),
+            (
+                "maximum",
+                "What it gives out when the modulator is at its highest, in the units of the input it modulates.",
+            ),
         ],
         outputs: &[("modulation", "The mapped value, which goes on to the input being modulated.")],
         settings: &[
@@ -594,7 +982,10 @@ static ABOUT: &[About] = &[
         text: "A plain delay line: the sound again, a set time later, and nothing more. Any time is exact, and moving the time bends the pitch the way tape does. It's a building block rather than a finished effect: use it for feedback loops of your own, to offset one sound against another, or for flanging and vibrato when its time is modulated.",
         inputs: &[
             ("audio", "The sound to be delayed."),
-            ("time", "How long the sound is delayed, in seconds, up to the longest setting. Sweeping it bends the pitch."),
+            (
+                "time",
+                "How long the sound is delayed, in seconds, up to the longest setting. Sweeping it bends the pitch.",
+            ),
         ],
         outputs: &[("audio", "The delayed sound, with none of the original mixed in.")],
         settings: &[("longest", LONGEST)],
@@ -605,16 +996,31 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be echoed."),
             ("time", "The time between repeats, in seconds."),
-            ("feedback", "How much quieter each repeat is than the one before, in dB. At -6 each is half as loud; at 0 they never fade. With saturate on it can go up to 6, where the repeats grow until the saturation holds them."),
-            ("cross", "How much each repeat crosses to the other side, from 0 to 1. At 0 each side echoes on its own; at 1 every repeat swaps sides, which is ping pong."),
-            ("low cut", "Below this frequency, in hertz, each repeat loses a little more, so the repeats grow thinner."),
-            ("high cut", "Above this frequency, in hertz, each repeat loses a little more, so the repeats grow darker."),
+            (
+                "feedback",
+                "How much quieter each repeat is than the one before, in dB. At -6 each is half as loud; at 0 they never fade. With saturate on it can go up to 6, where the repeats grow until the saturation holds them.",
+            ),
+            (
+                "cross",
+                "How much each repeat crosses to the other side, from 0 to 1. At 0 each side echoes on its own; at 1 every repeat swaps sides, which is ping pong.",
+            ),
+            (
+                "low cut",
+                "Below this frequency, in hertz, each repeat loses a little more, so the repeats grow thinner.",
+            ),
+            (
+                "high cut",
+                "Above this frequency, in hertz, each repeat loses a little more, so the repeats grow darker.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The sound with its echoes.")],
         settings: &[
             ("longest", LONGEST),
-            ("saturate", "On, the feedback passes through a soft saturation and may go above 0 dB, so the repeats build up and distort gently instead of running away."),
+            (
+                "saturate",
+                "On, the feedback passes through a soft saturation and may go above 0 dB, so the repeats build up and distort gently instead of running away.",
+            ),
         ],
     },
     About {
@@ -623,27 +1029,66 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be echoed."),
             ("dry", "How loud the sound itself is in the main output, in dB."),
-            ("tap # time", "How far back this tap reads, in seconds: the time to its first echo and between its repeats. Reversed, the length of each piece played backwards."),
-            ("tap # feedback", "How much quieter each repeat of this tap is than the one before, in dB. At -6 each is half as loud; at 0 they never fade. With saturate on it can go up to 6. On one tape, the heads together are held back so the repeats never grow unless saturate is on."),
-            ("tap # cross", "How much each repeat of this tap crosses to the other side, from 0 to 1. At 1 every repeat swaps sides, which is ping pong."),
-            ("tap # low cut", "Below this frequency, in hertz, this tap's echoes are thinned, each repeat a little more. With the filter set to band, the band's lower edge."),
-            ("tap # high cut", "Above this frequency, in hertz, this tap's echoes are darkened, each repeat a little more. With the filter set to band, the band's upper edge."),
+            (
+                "tap # time",
+                "How far back this tap reads, in seconds: the time to its first echo and between its repeats. Reversed, the length of each piece played backwards.",
+            ),
+            (
+                "tap # feedback",
+                "How much quieter each repeat of this tap is than the one before, in dB. At -6 each is half as loud; at 0 they never fade. With saturate on it can go up to 6. On one tape, the heads together are held back so the repeats never grow unless saturate is on.",
+            ),
+            (
+                "tap # cross",
+                "How much each repeat of this tap crosses to the other side, from 0 to 1. At 1 every repeat swaps sides, which is ping pong.",
+            ),
+            (
+                "tap # low cut",
+                "Below this frequency, in hertz, this tap's echoes are thinned, each repeat a little more. With the filter set to band, the band's lower edge.",
+            ),
+            (
+                "tap # high cut",
+                "Above this frequency, in hertz, this tap's echoes are darkened, each repeat a little more. With the filter set to band, the band's upper edge.",
+            ),
             ("tap # level", "How loud this tap is, in dB, at its own output and in the main output."),
-            ("tap # pan", "Where this tap sits, from -1 for left to 1 for right. Moving to one side turns the other down, so at -1 only the tap's left is heard."),
+            (
+                "tap # pan",
+                "Where this tap sits, from -1 for left to 1 for right. Moving to one side turns the other down, so at -1 only the tap's left is heard.",
+            ),
         ],
         outputs: &[
             ("audio", "The dry sound and every summed tap together."),
             ("tap #", "This tap alone, exactly as it's added to the main output: after its filters, level and pan."),
         ],
         settings: &[
-            ("taps", "How many taps there are, from 1 to 64. 2 to begin with. A new tap copies the last one, an eighth of a second later and panned to the other side."),
-            ("lines", "What the taps read from. Separate gives each tap its own delay line, so the taps are echoes side by side. One tape makes them heads on a single tape, each feeding its repeats back onto it, so every head hears every other's repeats."),
+            (
+                "taps",
+                "How many taps there are, from 1 to 64. 2 to begin with. A new tap copies the last one, an eighth of a second later and panned to the other side.",
+            ),
+            (
+                "lines",
+                "What the taps read from. Separate gives each tap its own delay line, so the taps are echoes side by side. One tape makes them heads on a single tape, each feeding its repeats back onto it, so every head hears every other's repeats.",
+            ),
             ("longest", LONGEST),
-            ("saturate", "On, the feedback passes through a soft saturation and may go above 0 dB, so the repeats build up and distort gently instead of running away."),
-            ("latency", "How late the whole module runs, in seconds, which the host makes up so you never hear it. 0 to begin with. It's for reversed taps: a reversed tap whose time is no longer than the latency plays each piece backwards over the very stretch it came from, so a reversed note sounds where the note was. A reversed tap's time is held to it. It stays as set whatever the tempo."),
-            ("tap # summed", "Whether this tap is heard in the main output. Off, it's heard only at its own output, to send elsewhere. On one tape, an unsummed head still feeds the tape, shaping the rhythm without being heard."),
-            ("tap # filter", "How this tap's cuts filter its echoes. Cuts thins below the low cut and darkens above the high cut, gently. Band keeps a band between them: brought close together, they make a narrow band that rings, so the echoes take on its pitch, as on an old delay."),
-            ("tap # reverse", "Whether this tap plays backwards, in pieces as long as its time, each reversed and crossfaded into the next. Its repeats are reversed again, so they turn forwards and backwards in turn. A reversed tap uses twice the memory."),
+            (
+                "saturate",
+                "On, the feedback passes through a soft saturation and may go above 0 dB, so the repeats build up and distort gently instead of running away.",
+            ),
+            (
+                "latency",
+                "How late the whole module runs, in seconds, which the host makes up so you never hear it. 0 to begin with. It's for reversed taps: a reversed tap whose time is no longer than the latency plays each piece backwards over the very stretch it came from, so a reversed note sounds where the note was. A reversed tap's time is held to it. It stays as set whatever the tempo.",
+            ),
+            (
+                "tap # summed",
+                "Whether this tap is heard in the main output. Off, it's heard only at its own output, to send elsewhere. On one tape, an unsummed head still feeds the tape, shaping the rhythm without being heard.",
+            ),
+            (
+                "tap # filter",
+                "How this tap's cuts filter its echoes. Cuts thins below the low cut and darkens above the high cut, gently. Band keeps a band between them: brought close together, they make a narrow band that rings, so the echoes take on its pitch, as on an old delay.",
+            ),
+            (
+                "tap # reverse",
+                "Whether this tap plays backwards, in pieces as long as its time, each reversed and crossfaded into the next. Its repeats are reversed again, so they turn forwards and backwards in turn. A reversed tap uses twice the memory.",
+            ),
         ],
     },
     About {
@@ -652,10 +1097,16 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", PROCESSED),
             ("rate", SWEEP_RATE),
-            ("delay", "The delay the copies swing around, in milliseconds. Longer delays sound more like separate players."),
+            (
+                "delay",
+                "The delay the copies swing around, in milliseconds. Longer delays sound more like separate players.",
+            ),
             ("depth", "How far the delay swings either way, in milliseconds. More depth, more detuning."),
             ("mix", MIX),
-            ("rate spread", "How far apart the copies' rates are, from 0 to 1. At 0 they all swing at the rate and the pattern repeats; higher, each gets its own rate around it, so the copies drift through one another and never quite repeat."),
+            (
+                "rate spread",
+                "How far apart the copies' rates are, from 0 to 1. At 0 they all swing at the rate and the pattern repeats; higher, each gets its own rate around it, so the copies drift through one another and never quite repeat.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[("copies", "How many delayed copies play, from 1 to 16. More copies sound richer and smoother.")],
@@ -668,7 +1119,10 @@ static ABOUT: &[About] = &[
             ("rate", SWEEP_RATE),
             ("delay", "The delay the copy swings around, in milliseconds."),
             ("depth", "How far the delay swings either way, in milliseconds."),
-            ("feedback", "How much of the copy is fed back into itself, from -0.95 to 0.95. More makes the notches sharper and the sound more metallic; negative moves the notches, for a hollower tone."),
+            (
+                "feedback",
+                "How much of the copy is fed back into itself, from -0.95 to 0.95. More makes the notches sharper and the sound more metallic; negative moves the notches, for a hollower tone.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
@@ -680,13 +1134,25 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be placed in the room."),
             ("decay", "How long the tail lasts, in seconds, until it has faded by 60 dB."),
-            ("top decay", "How long the highest frequencies last, in seconds. Shorter than the decay, the tail darkens as it fades, as real rooms do."),
-            ("pre-delay", "How long, in seconds, before the reverb begins. A little keeps a voice clear of its own room."),
-            ("motion", "How much the room drifts, from 0 to 1. A little keeps long tails from ringing on one note; a lot makes them wobble."),
+            (
+                "top decay",
+                "How long the highest frequencies last, in seconds. Shorter than the decay, the tail darkens as it fades, as real rooms do.",
+            ),
+            (
+                "pre-delay",
+                "How long, in seconds, before the reverb begins. A little keeps a voice clear of its own room.",
+            ),
+            (
+                "motion",
+                "How much the room drifts, from 0 to 1. A little keeps long tails from ringing on one note; a lot makes them wobble.",
+            ),
             ("mix", "How much reverb is heard, from 0 for only the dry sound to 1 for only the reverb."),
         ],
         outputs: &[("audio", "The sound with its reverb.")],
-        settings: &[("size", "How big the room is, from 0.25 to 2. Larger rooms spread their echoes further apart. Changing it cuts off any tail that's sounding.")],
+        settings: &[(
+            "size",
+            "How big the room is, from 0.25 to 2. Larger rooms spread their echoes further apart. Changing it cuts off any tail that's sounding.",
+        )],
     },
     About {
         name: "classic reverb",
@@ -695,8 +1161,14 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be placed in the room."),
             ("pre-delay", "How long, in seconds, before the reverb begins."),
             ("decay", "How long the tail lasts, in seconds, until it has faded by 60 dB."),
-            ("damping", "How dark the tail grows as it fades, as a frequency in hertz: lower is darker. 12 kHz to begin with."),
-            ("low cut", "A high pass on the reverb, in hertz, so the low end stays dry and clear. 110 Hz to begin with; 0 for none."),
+            (
+                "damping",
+                "How dark the tail grows as it fades, as a frequency in hertz: lower is darker. 12 kHz to begin with.",
+            ),
+            (
+                "low cut",
+                "A high pass on the reverb, in hertz, so the low end stays dry and clear. 110 Hz to begin with; 0 for none.",
+            ),
             ("peak frequency", "Where the EQ's bell is, in hertz. It is two octaves wide."),
             ("peak gain", "How much the bell lifts or cuts the reverb, in dB. 0 leaves it flat."),
             ("high cut", "A low pass on the reverb, in hertz. It begins above what you can hear, doing nothing."),
@@ -717,11 +1189,20 @@ static ABOUT: &[About] = &[
             ("pre-delay", "How long, in seconds, before the reverb begins."),
             ("size", "How big the room is, from 0.5 to 2. It can be moved as it plays."),
             ("decay", "How long the tail lasts, in seconds, until it has faded by 60 dB."),
-            ("diffusion", "How much the sound is smeared before the tail, from 0 to 1. At 0 the first echoes are heard apart."),
+            (
+                "diffusion",
+                "How much the sound is smeared before the tail, from 0 to 1. At 0 the first echoes are heard apart.",
+            ),
             ("buildup", "How quickly the tail thickens, from 0 to 1. At 1 it's dense at once."),
-            ("modulation", "How far the delays swing, in seconds, up to 5 ms. A little keeps a long tail from ringing on one pitch; a lot makes it waver."),
+            (
+                "modulation",
+                "How far the delays swing, in seconds, up to 5 ms. A little keeps a long tail from ringing on one pitch; a lot makes it waver.",
+            ),
             ("damping", "How dark the tail grows, as a frequency in hertz. Lower is darker."),
-            ("low damping", "How thin the tail grows, as a frequency in hertz. Higher takes more of the low end away as it fades."),
+            (
+                "low damping",
+                "How thin the tail grows, as a frequency in hertz. Higher takes more of the low end away as it fades.",
+            ),
             ("width", "How wide the reverb is: 0 is mono, 1 as it was."),
             ("mix", "How much reverb is heard, from 0 for only the dry sound to 1 for only the reverb."),
         ],
@@ -733,13 +1214,22 @@ static ABOUT: &[About] = &[
         text: "A spring reverb, like the springs in a guitar amplifier, with the drip and chirp a spring makes as its high notes arrive before its low. It can wander, and it can be knocked, as if the amplifier were bumped. Use it for surf guitar, dub, and vintage organs, on drums for a boing, or knocked on its own as a sound. Based on Jatin Chowdhury's spring reverb in Surge XT.",
         inputs: &[
             ("audio", "The sound sent into the springs."),
-            ("size", "How long the springs are, from 0 to 1. Longer springs have later echoes and a lower, longer chirp."),
+            (
+                "size",
+                "How long the springs are, from 0 to 1. Longer springs have later echoes and a lower, longer chirp.",
+            ),
             ("decay", "How long the tail lasts, in seconds, until it has faded by 60 dB."),
-            ("reflections", "How much of the early reflections, from 0 to 1: the first bounces before the springs' own sound."),
+            (
+                "reflections",
+                "How much of the early reflections, from 0 to 1: the first bounces before the springs' own sound.",
+            ),
             ("spin", "How much the springs chirp, from 0 to 1. Less spin is a stronger, more watery chirp."),
             ("damping", "How dark the springs are, as a frequency from 4 to 18 kHz. Lower is darker."),
             ("chaos", "How much the springs wander, from 0 to 1, which warbles the tail."),
-            ("knock", "A gate: as it opens, the springs are knocked, a short thump that sets them ringing with nothing put in."),
+            (
+                "knock",
+                "A gate: as it opens, the springs are knocked, a short thump that sets them ringing with nothing put in.",
+            ),
             ("mix", "How much reverb is heard, from 0 for only the dry sound to 1 for only the springs."),
         ],
         outputs: &[("audio", "The sound with its springs.")],
@@ -750,22 +1240,49 @@ static ABOUT: &[About] = &[
         text: "A granular texture processor. It keeps recording the last second or so of what goes in and plays it back as a cloud of grains, a pitch shifter and time stretcher, a looping delay, or a spectral processor, then through its own diffuser, filters, reverb, and feedback. Freeze stops the recording and plays on over what it holds. Most controls do something different in each mode. Use it for clouds and pads from anything, frozen textures, stretched and shifted voices, glitchy loops, and smeared washes. Based on Mutable Instruments' Clouds, by Emilie Gillet, as Surge XT's Nimbus runs it.",
         inputs: &[
             ("audio", "The sound recorded and played back."),
-            ("position", "From 0 to 1: how far back in the recording it plays from, 0 the newest. In the looping delay, the delay's time; in the spectral mode, which stored spectrum."),
-            ("size", "From 0 to 1: how long each grain is, from 32 ms to half a second. In the pitch shifter, its window, smaller grainier; in the looping delay, the loop's length when frozen; in the spectral mode, a warp of the frequencies."),
+            (
+                "position",
+                "From 0 to 1: how far back in the recording it plays from, 0 the newest. In the looping delay, the delay's time; in the spectral mode, which stored spectrum.",
+            ),
+            (
+                "size",
+                "From 0 to 1: how long each grain is, from 32 ms to half a second. In the pitch shifter, its window, smaller grainier; in the looping delay, the loop's length when frozen; in the spectral mode, a warp of the frequencies.",
+            ),
             ("pitch", "How far the playback is shifted, in semitones, from -48 to 48."),
-            ("density", "From -1 to 1. For grains, how many: none at 0, more either way, evenly to the left and at random to the right. In the pitch shifter and looping delay, how much the sound is diffused. In the spectral mode, how often the spectrum is taken and how far its phases scatter."),
-            ("texture", "From -1 to 1. For grains, their shape, from a box through a triangle to a smooth bell, with diffusion added past a half. In the pitch shifter and looping delay, a filter: low pass to the left, high pass to the right. In the spectral mode, how the spectrum is quantized and warped."),
+            (
+                "density",
+                "From -1 to 1. For grains, how many: none at 0, more either way, evenly to the left and at random to the right. In the pitch shifter and looping delay, how much the sound is diffused. In the spectral mode, how often the spectrum is taken and how far its phases scatter.",
+            ),
+            (
+                "texture",
+                "From -1 to 1. For grains, their shape, from a box through a triangle to a smooth bell, with diffusion added past a half. In the pitch shifter and looping delay, a filter: low pass to the left, high pass to the right. In the spectral mode, how the spectrum is quantized and warped.",
+            ),
             ("spread", "From 0 to 1: how far the grains are scattered across the stereo field."),
-            ("feedback", "From 0 to 1: how much of what comes out is recorded again. High, it builds and smears; with freeze it fades into the reverb."),
+            (
+                "feedback",
+                "From 0 to 1: how much of what comes out is recorded again. High, it builds and smears; with freeze it fades into the reverb.",
+            ),
             ("reverb", "From 0 to 1: how much of its own reverb."),
-            ("freeze", "A gate: while it's open, recording stops and it plays on over what it holds. In the spectral mode, it glitches the held spectrum too."),
-            ("trigger", "A gate: as it opens, a grain plays at once; in the pitch shifter, the window starts again; in the looping delay, two triggers tap the loop's length."),
+            (
+                "freeze",
+                "A gate: while it's open, recording stops and it plays on over what it holds. In the spectral mode, it glitches the held spectrum too.",
+            ),
+            (
+                "trigger",
+                "A gate: as it opens, a grain plays at once; in the pitch shifter, the window starts again; in the looping delay, two triggers tap the loop's length.",
+            ),
             ("mix", "How much is heard of Nimbus, from 0 for only the dry sound to 1 for only Nimbus."),
         ],
         outputs: &[("audio", "The sound with Nimbus.")],
         settings: &[
-            ("mode", "Granularizer, pitch shifter, looping delay, or spectral madness. Changing it starts the recording afresh."),
-            ("quality", "How it records: at 32 kHz and 16 bits, or grittier at 16 kHz and 8 bits, which holds more time; in stereo, or in mono, which holds twice the time. Changing it starts the recording afresh."),
+            (
+                "mode",
+                "Granularizer, pitch shifter, looping delay, or spectral madness. Changing it starts the recording afresh.",
+            ),
+            (
+                "quality",
+                "How it records: at 32 kHz and 16 bits, or grittier at 16 kHz and 8 bits, which holds more time; in stereo, or in mono, which holds twice the time. Changing it starts the recording afresh.",
+            ),
         ],
     },
     About {
@@ -776,8 +1293,14 @@ static ABOUT: &[About] = &[
             ("rate", SWEEP_RATE),
             ("low", "The lowest frequency the sweep reaches, in hertz."),
             ("high", "The highest frequency the sweep reaches, in hertz."),
-            ("feedback", "How much of the output is fed back into the chain, from -0.95 to 0.95. More makes the notches sharper and the sweep stronger."),
-            ("mix", "How much of the swept sound is mixed with the original, from 0 to 1. At 0.5 the notches are deepest."),
+            (
+                "feedback",
+                "How much of the output is fed back into the chain, from -0.95 to 0.95. More makes the notches sharper and the sweep stronger.",
+            ),
+            (
+                "mix",
+                "How much of the swept sound is mixed with the original, from 0 to 1. At 0.5 the notches are deepest.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[("stages", "How many filters are in the chain, from 2 to 12. Every two stages make one notch.")],
@@ -798,15 +1321,27 @@ static ABOUT: &[About] = &[
         text: "A stereo widener that leaves the mono sum exactly as it was: summed to mono, nothing is lost, combed, or quieter. In the lows both sides stay equally loud and bright and only their phase is spread; in the highs, ranges of frequencies lean left and right in turn, and drift can let them wander slowly. Use it to widen pads, leads, and mono synths with no worry about how they'll sound on a club system or a phone.",
         inputs: &[
             ("audio", "The sound to widen. A stereo sound keeps its own width, and the imager's is added to it."),
-            ("width", "How much width is added, 0 for none, 1 for as much side as middle. Wider is louder in stereo, by 1 dB at 0.5 and 3 dB at 1, and never louder in mono."),
-            ("mono below", "Below this frequency, in hertz, the sound is made mono, so bass stays centred. At 0 nothing is."),
+            (
+                "width",
+                "How much width is added, 0 for none, 1 for as much side as middle. Wider is louder in stereo, by 1 dB at 0.5 and 3 dB at 1, and never louder in mono.",
+            ),
+            (
+                "mono below",
+                "Below this frequency, in hertz, the sound is made mono, so bass stays centred. At 0 nothing is.",
+            ),
             ("drift", "How far, in octaves, the leaning ranges wander either way. At 0 they stay still."),
             ("drift rate", "About how often the drift changes direction, in hertz."),
         ],
         outputs: &[("audio", "The widened sound.")],
         settings: &[
-            ("spread above", "The frequency, in hertz, above which the highs lean left and right; below it both sides stay even. At 20 kHz the whole sound stays even and only its phase is spread. 1 kHz to begin with."),
-            ("density", "How many times an octave the highs switch sides, from 1 to 8: low for a broad spread, with whole ranges left or right, high for a fine, diffuse one."),
+            (
+                "spread above",
+                "The frequency, in hertz, above which the highs lean left and right; below it both sides stay even. At 20 kHz the whole sound stays even and only its phase is spread. 1 kHz to begin with.",
+            ),
+            (
+                "density",
+                "How many times an octave the highs switch sides, from 1 to 8: low for a broad spread, with whole ranges left or right, high for a fine, diffuse one.",
+            ),
         ],
     },
     About {
@@ -814,7 +1349,10 @@ static ABOUT: &[About] = &[
         text: "A DC blocker: it takes out a constant offset, where the sound swings about some value other than 0. You can't hear the offset, but it uses up headroom, thumps where a note starts or stops, and changes what a compressor or distortion after it does; a frozen granular cloud can make one. It's a gentle high pass, so nothing you can hear is lost.",
         inputs: &[
             ("audio", PROCESSED),
-            ("frequency", "Where it is 3 dB down, in hertz. 5 to begin with. Raise it to clear rumble as well, or lower it for the deepest sub."),
+            (
+                "frequency",
+                "Where it is 3 dB down, in hertz. 5 to begin with. Raise it to clear rumble as well, or lower it for the deepest sub.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[],
@@ -851,15 +1389,30 @@ static ABOUT: &[About] = &[
         text: "A distortion, or waveshaper, with a choice of curves from warm saturation to hard clipping, folding, and rectifying. It's oversampled, so even heavy drive stays free of harsh aliasing. Use it to add warmth and grit, turn a sine into something rich, or make a sound snarl. Many of its shapes are based on Serum's.",
         inputs: &[
             ("audio", "The sound to be distorted."),
-            ("drive", "How hard the sound is pushed into the shape, in dB. At 0 quiet sounds pass almost cleanly; higher distorts more. Modulation here adds in dB."),
-            ("bias", "How far the lopsided curve is offset. More adds more even harmonics, for a warmer, tube-like sound."),
+            (
+                "drive",
+                "How hard the sound is pushed into the shape, in dB. At 0 quiet sounds pass almost cleanly; higher distorts more. Modulation here adds in dB.",
+            ),
+            (
+                "bias",
+                "How far the lopsided curve is offset. More adds more even harmonics, for a warmer, tube-like sound.",
+            ),
             ("mix", MIX),
-            ("amount", "How hard the shape bites, from 0 to 1, as Serum's drive knob does. The drive still pushes the sound into it."),
+            (
+                "amount",
+                "How hard the shape bites, from 0 to 1, as Serum's drive knob does. The drive still pushes the sound into it.",
+            ),
         ],
         outputs: &[("audio", "The distorted sound.")],
         settings: &[
-            ("shape", "The curve the sound is shaped by. Soft rounds off the peaks and sounds warm. Hard cuts them flat and sounds harsh. Fold bends the peaks back down, adding bright, shifting harmonics as the drive rises. Lopsided treats top and bottom differently, adding even harmonics. The rest bend harder as the amount rises. Tube saturates warmly and evenly. Soft knee is clean until halfway, then rounds off. Diode is a gentle curve that thickens. Diode sine is a sine bend that clips lopsidedly. Linear fold and sine fold fold the peaks back many times over. Zero square pushes towards a square wave. Asymmetric is lopsided, for even harmonics. Rectify folds the bottom half up, an octave higher. Sine shaper folds through a sine, glassy and bright. Stomp box is clean, then rises gently, like a guitar pedal. Tape is clean to two thirds, then rounds off and folds back past the top."),
-            ("oversampling", "How many times over the sample rate it runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times to begin with; none is the cheapest."),
+            (
+                "shape",
+                "The curve the sound is shaped by. Soft rounds off the peaks and sounds warm. Hard cuts them flat and sounds harsh. Fold bends the peaks back down, adding bright, shifting harmonics as the drive rises. Lopsided treats top and bottom differently, adding even harmonics. The rest bend harder as the amount rises. Tube saturates warmly and evenly. Soft knee is clean until halfway, then rounds off. Diode is a gentle curve that thickens. Diode sine is a sine bend that clips lopsidedly. Linear fold and sine fold fold the peaks back many times over. Zero square pushes towards a square wave. Asymmetric is lopsided, for even harmonics. Rectify folds the bottom half up, an octave higher. Sine shaper folds through a sine, glassy and bright. Stomp box is clean, then rises gently, like a guitar pedal. Tape is clean to two thirds, then rounds off and folds back past the top.",
+            ),
+            (
+                "oversampling",
+                "How many times over the sample rate it runs, to keep its new harmonics from aliasing. More sounds cleaner and costs more processing. Four times to begin with; none is the cheapest.",
+            ),
         ],
     },
     About {
@@ -867,7 +1420,10 @@ static ABOUT: &[About] = &[
         text: "A bit crusher: it rounds every sample to a coarser set of steps, as old samplers and game consoles did, adding a gritty digital buzz that grows harsher as the bits go down. Use it for lo-fi drums, chiptune textures, and digital grit. For a lower sample rate as well, put a sample and hold before it.",
         inputs: &[
             ("audio", "The sound to be crushed."),
-            ("bits", "How many bits each sample is rounded to. 16 is nearly clean, 8 audibly crunchy, and 2 or 3 very harsh. It needn't be a whole number, so it can be swept smoothly."),
+            (
+                "bits",
+                "How many bits each sample is rounded to. 16 is nearly clean, 8 audibly crunchy, and 2 or 3 very harsh. It needn't be a whole number, so it can be swept smoothly.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The crushed sound.")],
@@ -878,7 +1434,10 @@ static ABOUT: &[About] = &[
         text: "A frequency shifter: it moves every frequency in the sound up or down by the same number of hertz. Unlike a pitch shifter, this breaks the harmonic relationships, so tones turn clangorous and bell-like; small shifts, a few hertz different on each side, make a slow, swirling phasing. Use it for metallic and alien sounds, barber-pole effects, or subtle stereo movement.",
         inputs: &[
             ("audio", "The sound to be shifted."),
-            ("shift", "How far every frequency is moved, in hertz: up for positive, down for negative. The two sides can be shifted differently."),
+            (
+                "shift",
+                "How far every frequency is moved, in hertz: up for positive, down for negative. The two sides can be shifted differently.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The shifted sound.")],
@@ -890,29 +1449,62 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be compressed."),
             ("threshold", "The level, in dB, above which it begins to work."),
-            ("ratio", "How strongly it compresses. At 4, a sound 4 dB over the threshold comes out 1 dB over it. At 1 it does nothing."),
-            ("attack", "How quickly it turns the sound down, in seconds. This is about seven times the figure most compressors show: 20 ms here is like 3 ms on most others."),
+            (
+                "ratio",
+                "How strongly it compresses. At 4, a sound 4 dB over the threshold comes out 1 dB over it. At 1 it does nothing.",
+            ),
+            (
+                "attack",
+                "How quickly it turns the sound down, in seconds. This is about seven times the figure most compressors show: 20 ms here is like 3 ms on most others.",
+            ),
             ("release", "How quickly it lets the sound back up, in seconds, measured the same way as the attack."),
-            ("knee", "How gradually compression begins around the threshold, in dB. 0 is abrupt; wider eases in smoothly."),
+            (
+                "knee",
+                "How gradually compression begins around the threshold, in dB. 0 is abrupt; wider eases in smoothly.",
+            ),
             ("makeup", "How much the sound is turned up after compressing, in dB."),
-            ("sidechain", "The sound it listens to when the sidechain setting is on. A kick drum here makes it duck the main sound in time with the kick."),
-            ("upward threshold", "The level, in dB, below which quiet sound is raised: upward compression, as OTT does. Quiet tails, room, and faint partials are brought up toward it."),
-            ("upward ratio", "How strongly quiet sound is raised. At 4, a sound 4 dB under the upward threshold comes out 1 dB under it. At 1, no upward compression."),
-            ("upward limit", "The most the sound is raised, in dB, so silence and noise aren't raised without end. 24 to begin with."),
+            (
+                "sidechain",
+                "The sound it listens to when the sidechain setting is on. A kick drum here makes it duck the main sound in time with the kick.",
+            ),
+            (
+                "upward threshold",
+                "The level, in dB, below which quiet sound is raised: upward compression, as OTT does. Quiet tails, room, and faint partials are brought up toward it.",
+            ),
+            (
+                "upward ratio",
+                "How strongly quiet sound is raised. At 4, a sound 4 dB under the upward threshold comes out 1 dB under it. At 1, no upward compression.",
+            ),
+            (
+                "upward limit",
+                "The most the sound is raised, in dB, so silence and noise aren't raised without end. 24 to begin with.",
+            ),
         ],
         outputs: &[
             ("audio", "The compressed sound."),
-            ("reduction", "How much the sound is being turned down at each moment, in dB; below 0 where it's being raised. Use it to drive other modulation, such as a filter that closes as the sound is compressed."),
+            (
+                "reduction",
+                "How much the sound is being turned down at each moment, in dB; below 0 where it's being raised. Use it to drive other modulation, such as a filter that closes as the sound is compressed.",
+            ),
         ],
-        settings: &[("sidechain", "On, it listens to its sidechain input to decide how much to turn the sound down, instead of the sound itself.")],
+        settings: &[(
+            "sidechain",
+            "On, it listens to its sidechain input to decide how much to turn the sound down, instead of the sound itself.",
+        )],
     },
     About {
         name: "pitch shifter",
         text: "A pitch shifter: it moves a sound up or down in pitch while keeping its timing. It has a slightly grainy, shimmering character, more so at large shifts. Use it for octave doubling, harmonies, and shimmering textures, above all in a feedback loop with a reverb.",
         inputs: &[
             ("audio", "The sound to be shifted."),
-            ("shift", "How far the pitch moves, in semitones. 12 is an octave up, -12 an octave down. The two sides can be shifted differently."),
-            ("window", "How long each grain is, in milliseconds, from 5 to 195. Longer windows smear less but add a slight echo; shorter ones are tighter but rougher."),
+            (
+                "shift",
+                "How far the pitch moves, in semitones. 12 is an octave up, -12 an octave down. The two sides can be shifted differently.",
+            ),
+            (
+                "window",
+                "How long each grain is, in milliseconds, from 5 to 195. Longer windows smear less but add a slight echo; shorter ones are tighter but rougher.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The shifted sound.")],
@@ -922,15 +1514,27 @@ static ABOUT: &[About] = &[
         name: "vocoder",
         text: "A vocoder: it makes one sound speak with the shape of another. With a voice as the modulator and a bright synth as the carrier, the synth seems to talk. Use it for robot voices, talking synths, and rhythmic textures with a drum loop as the modulator.",
         inputs: &[
-            ("carrier", "The sound you hear, shaped by the modulator. Bright sounds with many harmonics, like a saw or a chord, work best."),
-            ("modulator", "The sound whose shape is laid on the carrier, such as a voice or a drum loop. It isn't heard itself."),
+            (
+                "carrier",
+                "The sound you hear, shaped by the modulator. Bright sounds with many harmonics, like a saw or a chord, work best.",
+            ),
+            (
+                "modulator",
+                "The sound whose shape is laid on the carrier, such as a voice or a drum loop. It isn't heard itself.",
+            ),
             ("low", "The lowest band's frequency, in hertz."),
             ("high", "The highest band's frequency, in hertz."),
             ("attack", "How quickly each band follows the modulator getting louder, in seconds."),
-            ("release", "How quickly each band follows the modulator getting quieter, in seconds. Longer is smoother but less clear."),
+            (
+                "release",
+                "How quickly each band follows the modulator getting quieter, in seconds. Longer is smoother but less clear.",
+            ),
         ],
         outputs: &[("audio", "The carrier, shaped by the modulator.")],
-        settings: &[("bands", "How many bands the sounds are split into, from 4 to 1024; 16 to begin with. More bands are clearer and cost more. Past a hundred or so the bands ring, and the carrier takes on the modulator's pitches: a smeared, resonant, spectral sound.")],
+        settings: &[(
+            "bands",
+            "How many bands the sounds are split into, from 4 to 1024; 16 to begin with. More bands are clearer and cost more. Past a hundred or so the bands ring, and the carrier takes on the modulator's pitches: a smeared, resonant, spectral sound.",
+        )],
     },
     About {
         name: "filter",
@@ -938,11 +1542,17 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("Q", "How sharply the filter resonates at its cutoff, from 0.1 to a million. 0.707 is flat; higher values add a peak that grows narrower and louder and rings longer. From about 10,000 it rings on until the note ends, whistling at its cutoff like an analogue filter at full resonance."),
+            (
+                "Q",
+                "How sharply the filter resonates at its cutoff, from 0.1 to a million. 0.707 is flat; higher values add a peak that grows narrower and louder and rings longer. From about 10,000 it rings on until the note ends, whistling at its cutoff like an analogue filter at full resonance.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass. Low pass keeps what is below the cutoff, high pass what is above. Band pass keeps a band around the cutoff. Notch removes that band. Peak keeps everything and boosts the cutoff. Low pass 6 dB and high pass 6 dB are gentle slopes with no resonance; the 6 dB low pass also works to smooth a modulation."),
+            (
+                "response",
+                "Which frequencies pass. Low pass keeps what is below the cutoff, high pass what is above. Band pass keeps a band around the cutoff. Notch removes that band. Peak keeps everything and boosts the cutoff. Low pass 6 dB and high pass 6 dB are gentle slopes with no resonance; the 6 dB low pass also works to smooth a modulation.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -952,12 +1562,21 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("Q", "How strongly the filter resonates at its cutoff, from 0.25 to 400. 0.707 is flat. Higher values bring a resonant peak; at the top it rings for over a second, but stops just short of ringing on its own."),
-            ("drive", "How hard the sound is pushed into the filter's saturation, in dB. At 0 quiet sounds pass cleanly; higher values saturate loud sounds more while quiet ones stay as they were."),
+            (
+                "Q",
+                "How strongly the filter resonates at its cutoff, from 0.25 to 400. 0.707 is flat. Higher values bring a resonant peak; at the top it rings for over a second, but stops just short of ringing on its own.",
+            ),
+            (
+                "drive",
+                "How hard the sound is pushed into the filter's saturation, in dB. At 0 quiet sounds pass cleanly; higher values saturate loud sounds more while quiet ones stay as they were.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass. The 24 dB low pass is the classic ladder sound, steep and heavy. The 12 dB low pass is gentler and brighter. Band pass keeps a band around the cutoff, and high pass keeps what is above it."),
+            (
+                "response",
+                "Which frequencies pass. The 24 dB low pass is the classic ladder sound, steep and heavy. The 12 dB low pass is gentler and brighter. Band pass keeps a band around the cutoff, and high pass keeps what is above it.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -967,15 +1586,33 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("Q", "How sharply the filter resonates. 0.707 is flat; higher rings longer and louder. At 0 or below, it whistles at the cutoff even with no sound coming in."),
-            ("drive", "How hard the sound hits the soft clip before the filter, in dB. At 0 quiet sounds pass untouched and loud ones are rounded off at their peaks."),
-            ("level", "The level going into the filter after the clip, in dB. Turn it down to keep a high resonance from ringing so loud, without changing the clip."),
-            ("morph", "Where a blend sits between its three responses, from 0 to 1: the first at 0, the second at a half, the third at 1, gliding smoothly between. With add bass, how much of the original sound is kept beside the added low."),
-            ("amount", "How much of the low, band, or high is added to the sound, as a plain multiplier. -1 takes it out, 0 leaves the sound alone, and 8 lifts it about 19 dB."),
+            (
+                "Q",
+                "How sharply the filter resonates. 0.707 is flat; higher rings longer and louder. At 0 or below, it whistles at the cutoff even with no sound coming in.",
+            ),
+            (
+                "drive",
+                "How hard the sound hits the soft clip before the filter, in dB. At 0 quiet sounds pass untouched and loud ones are rounded off at their peaks.",
+            ),
+            (
+                "level",
+                "The level going into the filter after the clip, in dB. Turn it down to keep a high resonance from ringing so loud, without changing the clip.",
+            ),
+            (
+                "morph",
+                "Where a blend sits between its three responses, from 0 to 1: the first at 0, the second at a half, the third at 1, gliding smoothly between. With add bass, how much of the original sound is kept beside the added low.",
+            ),
+            (
+                "amount",
+                "How much of the low, band, or high is added to the sound, as a plain multiplier. -1 takes it out, 0 leaves the sound alone, and 8 lifts it about 19 dB.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which part of the filter you hear. Low pass, high pass, band pass, notch, and peak are the usual 12 dB responses; band pass and peak get louder as Q rises. The 6 dB low and high passes are gentler and don't resonate. The blends (low band high, low peak high, low notch high, band peak notch) fade from one response to the next as the morph moves. The shelves and bell boost or cut the lows, a band, or the highs by the amount. Add bass thickens the low end with added low harmonics."),
+            (
+                "response",
+                "Which part of the filter you hear. Low pass, high pass, band pass, notch, and peak are the usual 12 dB responses; band pass and peak get louder as Q rises. The 6 dB low and high passes are gentler and don't resonate. The blends (low band high, low peak high, low notch high, band peak notch) fade from one response to the next as the morph moves. The shelves and bell boost or cut the lows, a band, or the highs by the amount. Add bass thickens the low end with added low harmonics.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -984,12 +1621,24 @@ static ABOUT: &[About] = &[
         text: "A multiband compressor that splits the sound into lows, mids and highs, and both squashes the loud parts and lifts the quiet ones in each. The result is dense, bright and even, with the quiet edges of every band brought forward: the over-the-top sound of so much modern electronic music. Based on Serum's multiband compressor.",
         inputs: &[
             ("audio", "The sound to be compressed."),
-            ("low threshold", "The level above which the lows are turned down, in dB. A little below it, they are lifted instead."),
+            (
+                "low threshold",
+                "The level above which the lows are turned down, in dB. A little below it, they are lifted instead.",
+            ),
             ("mid threshold", "The same for the mids, in dB."),
             ("high threshold", "The same for the highs, in dB."),
-            ("ratio", "How hard each band is turned down above its threshold: at 4 a band rises a quarter as much as it would."),
-            ("attack", "How quickly a band is turned down when it gets loud, in seconds. Short times let transients through barely touched."),
-            ("release", "How quickly a band recovers when the sound gets quieter, in seconds. Shorter releases pump more."),
+            (
+                "ratio",
+                "How hard each band is turned down above its threshold: at 4 a band rises a quarter as much as it would.",
+            ),
+            (
+                "attack",
+                "How quickly a band is turned down when it gets loud, in seconds. Short times let transients through barely touched.",
+            ),
+            (
+                "release",
+                "How quickly a band recovers when the sound gets quieter, in seconds. Shorter releases pump more.",
+            ),
             ("gain", "How much louder the bands come out, in dB."),
             ("dry", "How loud the sound itself is, as a plain multiplier."),
             ("wet", "How loud the compressed sound is, as a plain multiplier."),
@@ -1003,7 +1652,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be placed in the room."),
             ("size", "How big the room is, from 0 to 1. Larger rooms ring longer, with their echoes further apart."),
-            ("pre-delay", "How long before the reverb begins after the sound, in seconds, up to a quarter of a second."),
+            (
+                "pre-delay",
+                "How long before the reverb begins after the sound, in seconds, up to a quarter of a second.",
+            ),
             ("damping", "How much the tail darkens as it fades, from 0 to 1."),
             ("low cut", "Where the lows going into the room are thinned, in hertz."),
             ("high cut", "Where the highs going into the room are darkened, in hertz."),
@@ -1059,7 +1711,10 @@ static ABOUT: &[About] = &[
             ("wet", "How loud the multiplied sound is, as a plain multiplier."),
         ],
         outputs: &[("audio", "The multiplied sound.")],
-        settings: &[("rings", "One sine, or two multiplied in turn for a denser, harsher clang."), ("key tracking", FILTER_TRACKING)],
+        settings: &[
+            ("rings", "One sine, or two multiplied in turn for a denser, harsher clang."),
+            ("key tracking", FILTER_TRACKING),
+        ],
     },
     About {
         name: "looped low pass",
@@ -1085,13 +1740,22 @@ static ABOUT: &[About] = &[
             ("Q", "That filter's resonance, as the Chamberlin filter's Q."),
             ("frequency", "The comb's pitch, in hertz."),
             ("gain", "How strongly the comb rings, from -1 to 1."),
-            ("feedback", "How much of the comb's output comes back, and so how hard it is driven into the clip, from 0 to 2."),
+            (
+                "feedback",
+                "How much of the comb's output comes back, and so how hard it is driven into the clip, from 0 to 2.",
+            ),
             ("damping", "How bright the comb's lines are, from 0 to 1: lower is darker."),
             ("dry", "How loud the sound itself is, as a plain multiplier."),
             ("wet", "How loud the combed sound is, as a plain multiplier."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
-        settings: &[("lines", "Nested or filtered: two flavours of the comb, Serum's Dist.Comb 1 and 2. Filtered is darker, with damping to shape it."), ("response", "Low pass or band pass: which part of the filter after the comb is heard.")],
+        settings: &[
+            (
+                "lines",
+                "Nested or filtered: two flavours of the comb, Serum's Dist.Comb 1 and 2. Filtered is darker, with damping to shape it.",
+            ),
+            ("response", "Low pass or band pass: which part of the filter after the comb is heard."),
+        ],
     },
     About {
         name: "scream",
@@ -1114,14 +1778,20 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be shaped."),
             ("frequency", "Which vowel, in hertz: the higher it is, the further through the table's vowels."),
-            ("voice", "Who is singing, from 0 to 1: in the sung table, from bass to soprano; in the spoken, one of four speakers; in the shifted, every formant moved down or up together."),
+            (
+                "voice",
+                "Who is singing, from 0 to 1: in the sung table, from bass to soprano; in the spoken, one of four speakers; in the shifted, every formant moved down or up together.",
+            ),
             ("resonance", "How narrow and vocal the formants are, from 0 to 1."),
             ("gain", "How loud each formant is at its peak, in dB."),
             ("dry", "How loud the sound itself is, as a plain multiplier."),
             ("wet", "How loud the formants are, as a plain multiplier."),
         ],
         outputs: &[("audio", "The shaped sound.")],
-        settings: &[("table", "Sung: five singers' a, e, i, o, u. Spoken: four speakers' vowels, plainer. Shifted: six vowels, moved together by the voice.")],
+        settings: &[(
+            "table",
+            "Sung: five singers' a, e, i, o, u. Spoken: four speakers' vowels, plainer. Shifted: six vowels, moved together by the voice.",
+        )],
     },
     About {
         name: "stage phaser",
@@ -1147,14 +1817,23 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be reverberated."),
             ("frequency", "How small the room is, in hertz: doubling the frequency halves the room."),
-            ("feedback", "How long the reverb rings, from 0 to just under 1. With allpasses only, how strongly they smear."),
-            ("damping", "How much the tail darkens as it rings, from 0 for none to 1, where nothing comes round at all."),
+            (
+                "feedback",
+                "How long the reverb rings, from 0 to just under 1. With allpasses only, how strongly they smear.",
+            ),
+            (
+                "damping",
+                "How much the tail darkens as it rings, from 0 for none to 1, where nothing comes round at all.",
+            ),
             ("drive", "How hard the sound hits the soft clip before the reverb, in dB."),
             ("dry", "How loud the sound itself is, as a plain multiplier."),
             ("wet", "How loud the reverb is, as a plain multiplier."),
         ],
         outputs: &[("audio", "The reverberated sound.")],
-        settings: &[("form", "Combs and allpasses is the full reverb. Combs alone rings more, a more metallic sound. Allpasses alone is a smeared, diffuse sound with little ring.")],
+        settings: &[(
+            "form",
+            "Combs and allpasses is the full reverb. Combs alone rings more, a more metallic sound. Allpasses alone is a smeared, diffuse sound with little ring.",
+        )],
     },
     About {
         name: "feedback comb",
@@ -1162,7 +1841,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be combed."),
             ("frequency", "The pitch the comb rings at, in hertz."),
-            ("feedback", "How long it rings, from -1 to 1; longer toward either end. Negative rings an octave down and hollow. Even at 1 it doesn't grow without end."),
+            (
+                "feedback",
+                "How long it rings, from -1 to 1; longer toward either end. Negative rings an octave down and hollow. Even at 1 it doesn't grow without end.",
+            ),
             ("filter", "How far from the frequency the loop's filter sits, in octaves."),
             ("drive", "How hard the sound hits the soft clip before the comb, in dB."),
             ("dry", "How loud the sound itself is, as a plain multiplier."),
@@ -1170,8 +1852,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The combed sound.")],
         settings: &[
-            ("form", "Rings hears only the ringing, so with no feedback the wet is silent. Flange hears the delayed sound itself, so with the dry it cuts flanger-like notches even with no feedback."),
-            ("loop filter", "A filter inside the loop, acting again on every return so the ring changes as it dies: none, low pass for a ring that darkens, high pass for one that thins, or both."),
+            (
+                "form",
+                "Rings hears only the ringing, so with no feedback the wet is silent. Flange hears the delayed sound itself, so with the dry it cuts flanger-like notches even with no feedback.",
+            ),
+            (
+                "loop filter",
+                "A filter inside the loop, acting again on every return so the ring changes as it dies: none, low pass for a ring that darkens, high pass for one that thins, or both.",
+            ),
             ("phased", "When on, each return is smeared, bending the comb's even teeth into a phaser's notches."),
         ],
     },
@@ -1181,13 +1869,22 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
-            ("feedback", "The resonance, as a plain multiplier: 0 for none, and at 4 the filter rings on by itself. The passband gets quieter as it rises."),
-            ("drive", "How hard the sound hits the soft clip before the filter, in dB. At 0 quiet sounds pass untouched and loud ones are rounded off at their peaks."),
+            (
+                "feedback",
+                "The resonance, as a plain multiplier: 0 for none, and at 4 the filter rings on by itself. The passband gets quieter as it rises.",
+            ),
+            (
+                "drive",
+                "How hard the sound hits the soft clip before the filter, in dB. At 0 quiet sounds pass untouched and loud ones are rounded off at their peaks.",
+            ),
             ("level", "The level going into the filter after the clip, in dB."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "How steeply it falls above the cutoff, from 6 to 24 dB an octave. The resonance is the same in each."),
+            (
+                "response",
+                "How steeply it falls above the cutoff, from 6 to 24 dB an octave. The resonance is the same in each.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -1199,7 +1896,10 @@ static ABOUT: &[About] = &[
             ("rate", "How fast the sweep moves, in hertz."),
             ("depth", "How far the delay sweeps, in milliseconds."),
             ("feedback", "How much of the delayed sound is fed back, for sharper, ringing notches."),
-            ("stereo", "How far apart the left and right sweeps are, in cycles, from 0 for both alike to a half for opposite."),
+            (
+                "stereo",
+                "How far apart the left and right sweeps are, in cycles, from 0 for both alike to a half for opposite.",
+            ),
             ("dry", "How loud the sound itself stays, as a plain multiplier."),
             ("wet", "How loud the delayed sound is, as a plain multiplier."),
         ],
@@ -1215,7 +1915,10 @@ static ABOUT: &[About] = &[
             ("frequency", "Where the sweep starts, in hertz."),
             ("depth", "How far the sweep goes up, in octaves."),
             ("feedback", "How much is fed back, for sharper, ringing notches; negative feedback moves them."),
-            ("stereo", "How far apart the left and right sweeps are, in cycles, from 0 for both alike to a half for opposite."),
+            (
+                "stereo",
+                "How far apart the left and right sweeps are, in cycles, from 0 for both alike to a half for opposite.",
+            ),
             ("dry", "How loud the sound itself stays, as a plain multiplier."),
             ("wet", "How loud the phased sound is, as a plain multiplier."),
         ],
@@ -1244,7 +1947,10 @@ static ABOUT: &[About] = &[
         text: "A unison effect: up to seven detuned copies of the sound laid over it, beating against it like unison voices rather than wobbling like a chorus, then spread wide. The bass stays solid, since the copies leave the lows alone. Use it to thicken a single note into a supersaw-like wall, widen pads, or, with few copies and a slow rate, add a gentle shimmer. Based on Serum's Hyper and Dimension.",
         inputs: &[
             ("audio", "The sound to be thickened."),
-            ("rate", "How fast the copies move between sharp and flat, in hertz. Each runs at its own multiple, so they never line up."),
+            (
+                "rate",
+                "How fast the copies move between sharp and flat, in hertz. Each runs at its own multiple, so they never line up.",
+            ),
             ("depth", "How far the copies swing, in milliseconds. Detune grows with depth times rate."),
             ("dry", "How loud the sound itself stays, as a plain multiplier."),
             ("wet", "How loud each copy is, as a plain multiplier, so more copies are louder."),
@@ -1253,8 +1959,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The sound with its copies and spread.")],
         settings: &[
-            ("copies", "How many copies are laid over the sound, from 0 to 7. At 0 only the dry sound and the spread are heard."),
-            ("retrigger", "When on, each new note starts every copy afresh, so every note begins alike. Off, the copies run on from note to note."),
+            (
+                "copies",
+                "How many copies are laid over the sound, from 0 to 7. At 0 only the dry sound and the spread are heard.",
+            ),
+            (
+                "retrigger",
+                "When on, each new note starts every copy afresh, so every note begins alike. Off, the copies run on from note to note.",
+            ),
         ],
     },
     About {
@@ -1264,25 +1976,30 @@ static ABOUT: &[About] = &[
             ("audio", FILTERED),
             ("cutoff", CUTOFF),
             ("resonance", RESONANCE),
-            ("saturation", "How much the filter saturates inside, from 0 to 4. At 0 it is clean; higher makes the resonance grittier and more aggressive."),
+            (
+                "saturation",
+                "How much the filter saturates inside, from 0 to 4. At 0 it is clean; higher makes the resonance grittier and more aggressive.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass. Low pass keeps what is below the cutoff, falling 12 dB an octave. High pass keeps what is above it, falling a gentler 6 dB an octave."),
+            (
+                "response",
+                "Which frequencies pass. Low pass keeps what is below the cutoff, falling 12 dB an octave. High pass keeps what is above it, falling a gentler 6 dB an octave.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
     About {
         name: "diode ladder",
         text: "The diode ladder filter of the Roland TB-303. Its resonance is thinner and squelchier than a Moog ladder's, with slopes of 6 to 24 dB an octave. Use it for acid basslines above all, and for any sound that wants a rubbery, liquid resonance. Based on Surge XT's diode ladder.",
-        inputs: &[
-            ("audio", FILTERED),
-            ("cutoff", CUTOFF),
-            ("resonance", RESONANCE),
-        ],
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "How steeply the filter falls above its cutoff, from 6 to 24 dB an octave. The steeper slopes are darker and closer to the classic sound."),
+            (
+                "response",
+                "How steeply the filter falls above its cutoff, from 6 to 24 dB an octave. The steeper slopes are darker and closer to the classic sound.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -1293,10 +2010,16 @@ static ABOUT: &[About] = &[
             ("audio", FILTERED),
             ("frequency", "Where the band is centred, in hertz. For a shelf, where it is halfway."),
             ("gain", "How much the band boosts or cuts, in dB, from -36 to 36."),
-            ("Q", "How narrow the bell is: low values touch a wide range, high values a narrow band. For a shelf, how steeply it rises."),
+            (
+                "Q",
+                "How narrow the bell is: low values touch a wide range, high values a narrow band. For a shelf, how steeply it rises.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
-        settings: &[("band", "A bell boosts or cuts around its frequency and leaves everything far away alone. A low shelf boosts or cuts everything below its frequency, and a high shelf everything above it.")],
+        settings: &[(
+            "band",
+            "A bell boosts or cuts around its frequency and leaves everything far away alone. A low shelf boosts or cuts everything below its frequency, and a high shelf everything above it.",
+        )],
     },
     About {
         name: "formant filter",
@@ -1316,14 +2039,23 @@ static ABOUT: &[About] = &[
             ("audio", PROCESSED),
             ("pitch", "The pitch it rings at, in semitones from the note being played."),
             ("frequency", "The frequency it rings at, in hertz."),
-            ("decay", "How long it rings, in seconds, until it has faded by 60 dB. Longer decays ring more sharply at the pitch."),
+            (
+                "decay",
+                "How long it rings, in seconds, until it has faded by 60 dB. Longer decays ring more sharply at the pitch.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("form", "Rings hears only the ringing. Flange mixes the sound back in, cutting deep notches between the same peaks; with a short decay it is a flanger standing still."),
+            (
+                "form",
+                "Rings hears only the ringing. Flange mixes the sound back in, cutting deep notches between the same peaks; with a short decay it is a flanger standing still.",
+            ),
             ("negative", "When on, it rings at only the odd harmonics, an octave lower, and sounds hollow."),
-            ("key tracking", "When on, it rings at its pitch, which follows the note played. When off, it rings at its frequency whatever is played."),
+            (
+                "key tracking",
+                "When on, it rings at its pitch, which follows the note played. When off, it rings at its frequency whatever is played.",
+            ),
             ("lowest", LOWEST_NOTE),
         ],
     },
@@ -1334,65 +2066,155 @@ static ABOUT: &[About] = &[
             ("audio", PROCESSED),
             ("pitch", "Where the notches and peaks sit, in semitones from the note being played."),
             ("frequency", "Where the notches and peaks sit, in hertz, whatever note is played."),
-            ("feedback", "How strongly the peaks ring, from 0 to 1. At 0 the notches are plain; higher, the peaks between them grow and ring longer. The notches stay deep whatever it is."),
+            (
+                "feedback",
+                "How strongly the peaks ring, from 0 to 1. At 0 the notches are plain; higher, the peaks between them grow and ring longer. The notches stay deep whatever it is.",
+            ),
             ("mix", MIX),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("stages", "How many allpass stages, from 1 to 16. Two make one notch or one peak; every two more add another notch and peak around it."),
-            ("negative", "Off, two stages cut a notch at the pitch. On, they ring a peak there instead, and every notch and peak changes places."),
-            ("key tracking", "On, the notches follow the note played, set by the pitch. Off, they stay at the frequency whatever is played."),
+            (
+                "stages",
+                "How many allpass stages, from 1 to 16. Two make one notch or one peak; every two more add another notch and peak around it.",
+            ),
+            (
+                "negative",
+                "Off, two stages cut a notch at the pitch. On, they ring a peak there instead, and every notch and peak changes places.",
+            ),
+            (
+                "key tracking",
+                "On, the notches follow the note played, set by the pitch. Off, they stay at the frequency whatever is played.",
+            ),
         ],
     },
     About {
         name: "string",
         text: "A plucked, struck, or bowed string, physically modelled. It rings at the note's pitch when sound is put into it: a short burst of noise plucks it, a short pulse strikes it like a piano's hammer, and a steady sound bows it. It dies away as a real string does, highs first, and made stiff, its partials stretch sharp as a piano's do. Use it for pianos, guitars, harps, and bowed textures, or as a resonator that gives any sound a pitched body. Based on the Karplus-Strong algorithm.",
         inputs: &[
-            ("audio", "The sound that excites the string. A short burst of noise shaped by a quick envelope makes a clean pluck."),
+            (
+                "audio",
+                "The sound that excites the string. A short burst of noise shaped by a quick envelope makes a clean pluck.",
+            ),
             ("pitch", "The pitch the string plays, in semitones from the note being played."),
             ("decay", "How long the string rings, in seconds, until its fundamental has faded by 60 dB."),
-            ("top decay", "How long the string's highs ring, in seconds, until the sound around 4 kHz has faded by 60 dB. Short sounds soft, like nylon; long sounds bright and steely. It is never longer than the decay."),
-            ("inharmonicity", "How stiff the string is, which tunes its upper partials sharp. 0 is perfectly flexible, with exact harmonics. A piano runs from about 0.0001 in the bass to 0.01 at the top, and above 0.001 a bell-like shimmer comes in."),
-            ("strike point", "Where along the string the sound goes in, from 0 to 1. Partials with a still point there go missing: at 0.5, the middle, every even partial is gone and it sounds hollow. A piano is struck about an eighth of the way along, 0.125. At 0 the whole string is driven at once."),
-            ("pickup point", "Where along the string it is heard, from 0 to 1. Near an end, at 0.1, it is thin and bright like a guitar's bridge pickup; nearer the middle it is rounder. At 0 the whole string is heard."),
-            ("detune", "How far the outermost strings of the unison are from the note, in semitones, one flat and one sharp. A piano's are a few hundredths of a semitone apart, which gives its slow beating."),
-            ("damped decay", "How long the string rings once the key is let go and the damper comes down, in seconds. It is never longer than the decay."),
-            ("damper point", "Where along the string the damper comes down, from 0 to 1. Partials with a still point there ring on: damped at the middle, 0.5, the even partials stay, which is how a harmonic is played. At 0 the damper presses on the whole string."),
+            (
+                "top decay",
+                "How long the string's highs ring, in seconds, until the sound around 4 kHz has faded by 60 dB. Short sounds soft, like nylon; long sounds bright and steely. It is never longer than the decay.",
+            ),
+            (
+                "inharmonicity",
+                "How stiff the string is, which tunes its upper partials sharp. 0 is perfectly flexible, with exact harmonics. A piano runs from about 0.0001 in the bass to 0.01 at the top, and above 0.001 a bell-like shimmer comes in.",
+            ),
+            (
+                "strike point",
+                "Where along the string the sound goes in, from 0 to 1. Partials with a still point there go missing: at 0.5, the middle, every even partial is gone and it sounds hollow. A piano is struck about an eighth of the way along, 0.125. At 0 the whole string is driven at once.",
+            ),
+            (
+                "pickup point",
+                "Where along the string it is heard, from 0 to 1. Near an end, at 0.1, it is thin and bright like a guitar's bridge pickup; nearer the middle it is rounder. At 0 the whole string is heard.",
+            ),
+            (
+                "detune",
+                "How far the outermost strings of the unison are from the note, in semitones, one flat and one sharp. A piano's are a few hundredths of a semitone apart, which gives its slow beating.",
+            ),
+            (
+                "damped decay",
+                "How long the string rings once the key is let go and the damper comes down, in seconds. It is never longer than the decay.",
+            ),
+            (
+                "damper point",
+                "Where along the string the damper comes down, from 0 to 1. Partials with a still point there ring on: damped at the middle, 0.5, the even partials stay, which is how a harmonic is played. At 0 the damper presses on the whole string.",
+            ),
         ],
         outputs: &[
             ("audio", "The sound of the string."),
-            ("struck", "What the string does where it is struck. Connect it to a mallet's string input so the hammer feels the string; the two run as a cycle, a sample late."),
+            (
+                "struck",
+                "What the string does where it is struck. Connect it to a mallet's string input so the hammer feels the string; the two run as a cycle, a sample late.",
+            ),
         ],
         settings: &[
-            ("damper", "On, a damper comes down when the key is let go and the string fades over its damped decay, as a piano's does; the sustain pedal holds it off. Off, the string rings on until it dies away, as a harp's does."),
+            (
+                "damper",
+                "On, a damper comes down when the key is let go and the string fades over its damped decay, as a piano's does; the sustain pedal holds it off. Off, the string rings on until it dies away, as a harp's does.",
+            ),
             ("lowest", LOWEST_NOTE),
-            ("unison", "How many strings sound for each note, from 1 to 8, detuned so they beat together, as a piano has three for most notes. Each costs as much as the string alone."),
+            (
+                "unison",
+                "How many strings sound for each note, from 1 to 8, detuned so they beat together, as a piano has three for most notes. Each costs as much as the string alone.",
+            ),
         ],
     },
     About {
         name: "resonator",
         text: "A resonator: the ringing body of an instrument, as a bar, a tine, a drum skin, a plate, a string, a tube, or pitches set by a formula. It makes no sound of its own: strike it with a mallet, scrape it with noise, or play any sound through it and the sound takes on its ring. Struck, a bar sounds like a marimba or a chime, a tine like an electric piano, a membrane like a drum, and a plate like a gong. Use it for mallets, bells, and drums, as the body of another sound, or to build an instrument that could not exist.",
         inputs: &[
-            ("audio", "The sound that rings it. A mallet gives a clean strike, a burst of noise a rougher one, and a steady sound is heard through it as through a body."),
+            (
+                "audio",
+                "The sound that rings it. A mallet gives a clean strike, a burst of noise a rougher one, and a steady sound is heard through it as through a body.",
+            ),
             ("pitch", "The pitch of its lowest mode, in semitones from the note being played."),
-            ("frequency", "The frequency of its lowest mode, in hertz, whatever key is played: for a body every note shares."),
-            ("decay", "How long it rings, in seconds, until its lowest mode has faded by 60 dB. Wood is about half a second; metal and glass ring for many seconds."),
-            ("top decay", "How long its highs ring, in seconds, until the sound around 4 kHz has faded by 60 dB. Short sounds like wood or felt, long like metal or glass. It is never longer than the decay."),
-            ("strike point", "Where along it the sound goes in, from 0 to 1. Modes with a still point there are not heard: a string struck at 0.5 loses its even partials. For a bar, 0 and 1 are the free ends; for a tine, 0 is the held end and 1 the tip; for a membrane, 0 is the centre and 1 the edge; for a plate, 0 and 1 are opposite corners; for a closed tube, 0 is the closed end."),
-            ("pickup point", "Where along it the sound is heard, from 0 to 1, with the same places as the strike point. An electric piano's pickup is at the tip of the tine, 1."),
-            ("inharmonicity", "How stiff the string is, which tunes its upper partials sharp, as on the string module. 0 is perfectly flexible."),
+            (
+                "frequency",
+                "The frequency of its lowest mode, in hertz, whatever key is played: for a body every note shares.",
+            ),
+            (
+                "decay",
+                "How long it rings, in seconds, until its lowest mode has faded by 60 dB. Wood is about half a second; metal and glass ring for many seconds.",
+            ),
+            (
+                "top decay",
+                "How long its highs ring, in seconds, until the sound around 4 kHz has faded by 60 dB. Short sounds like wood or felt, long like metal or glass. It is never longer than the decay.",
+            ),
+            (
+                "strike point",
+                "Where along it the sound goes in, from 0 to 1. Modes with a still point there are not heard: a string struck at 0.5 loses its even partials. For a bar, 0 and 1 are the free ends; for a tine, 0 is the held end and 1 the tip; for a membrane, 0 is the centre and 1 the edge; for a plate, 0 and 1 are opposite corners; for a closed tube, 0 is the closed end.",
+            ),
+            (
+                "pickup point",
+                "Where along it the sound is heard, from 0 to 1, with the same places as the strike point. An electric piano's pickup is at the tip of the tine, 1.",
+            ),
+            (
+                "inharmonicity",
+                "How stiff the string is, which tunes its upper partials sharp, as on the string module. 0 is perfectly flexible.",
+            ),
             ("damped decay", "How long it rings once the key is let go and the damper comes down, in seconds."),
-            ("damper point", "Where along it the damper comes down, from 0 to 1, with the same places as the strike point. Modes with a still point there ring on: a string touched at its middle, 0.5, keeps its even partials, as a harmonic is played."),
+            (
+                "damper point",
+                "Where along it the damper comes down, from 0 to 1, with the same places as the strike point. Modes with a still point there ring on: a string touched at its middle, 0.5, keeps its even partials, as a harmonic is played.",
+            ),
         ],
         outputs: &[("audio", "The sound of the part ringing.")],
         settings: &[
-            ("kind", "What the part is. Bar, free at both ends, is a marimba or a chime. Tine, held at one end, is an electric piano or a kalimba. Membrane is a round drum skin. Plate is dense and clangorous, like a gong. String has every harmonic, stretched by its stiffness. Closed tube has only the odd harmonics, hollow like a clarinet. Formula puts the modes where you say."),
-            ("modes", "How many modes it has, from the lowest up. More is brighter and richer and costs a little more. Modes above half the sample rate are not played."),
-            ("key tracking", "On, the lowest mode follows the keyboard by its pitch, one for each voice. Off, it stays at its frequency, as an instrument's body does, and rings with whatever is fed into it."),
-            ("damper", "On, a damper comes down when the key is let go and the part fades over its damped decay. Off, it rings on until it dies away, as a bell or a marimba does."),
-            ("aspect", "How long the plate is for its width, from 1, a square, to 16. A square plate has many modes paired at one pitch; an oblong one spreads them out."),
-            ("ratio formula", "Where each mode is, as a multiple of the pitch, by a formula of n, the mode's number from 1. n gives every harmonic, as a string; 2 * n - 1 the odd ones; n ^ 2 spreads them as a bar's."),
-            ("level formula", "How loud each mode is, by a formula of n, the mode's number from 1. 1 leaves them all as they are; 1 / n makes the higher ones quieter; n % 2 keeps only the odd-numbered ones."),
+            (
+                "kind",
+                "What the part is. Bar, free at both ends, is a marimba or a chime. Tine, held at one end, is an electric piano or a kalimba. Membrane is a round drum skin. Plate is dense and clangorous, like a gong. String has every harmonic, stretched by its stiffness. Closed tube has only the odd harmonics, hollow like a clarinet. Formula puts the modes where you say.",
+            ),
+            (
+                "modes",
+                "How many modes it has, from the lowest up. More is brighter and richer and costs a little more. Modes above half the sample rate are not played.",
+            ),
+            (
+                "key tracking",
+                "On, the lowest mode follows the keyboard by its pitch, one for each voice. Off, it stays at its frequency, as an instrument's body does, and rings with whatever is fed into it.",
+            ),
+            (
+                "damper",
+                "On, a damper comes down when the key is let go and the part fades over its damped decay. Off, it rings on until it dies away, as a bell or a marimba does.",
+            ),
+            (
+                "aspect",
+                "How long the plate is for its width, from 1, a square, to 16. A square plate has many modes paired at one pitch; an oblong one spreads them out.",
+            ),
+            (
+                "ratio formula",
+                "Where each mode is, as a multiple of the pitch, by a formula of n, the mode's number from 1. n gives every harmonic, as a string; 2 * n - 1 the odd ones; n ^ 2 spreads them as a bar's.",
+            ),
+            (
+                "level formula",
+                "How loud each mode is, by a formula of n, the mode's number from 1. 1 leaves them all as they are; 1 / n makes the higher ones quieter; n % 2 keeps only the odd-numbered ones.",
+            ),
         ],
     },
     About {
@@ -1400,34 +2222,76 @@ static ABOUT: &[About] = &[
         text: "A mallet or hammer: one short pulse for each note. By itself it is a click or a thump; put into a resonator or a string, it strikes them as a stick or a piano hammer would, and its hardness sets how bright the note is. Louder notes strike harder and brighter without anything connected. Use it for pianos, mallet percussion, bells, and drums, or to ping a filter.",
         inputs: &[
             ("amplitude", "How strong the blow is, as a plain multiplier."),
-            ("hardness", "How hard the mallet is, in hertz: higher is brighter. 200 is soft felt, 1000 rubber, and 5000 hard wood or brass. The blow lasts one over this, so 1000 is a millisecond."),
-            ("dynamics", "How much softer the softest note is struck than the hardest, in dB. At 0 every note is struck alike."),
-            ("stiffening", "How much softer the mallet is for the softest note than the hardest, in octaves of hardness, as felt hardens the further it is pressed. At 1 the softest note has half the hardness. This is what makes loud notes brighter; at 0 every note is equally hard."),
-            ("noise", "How much of the blow is noise, from 0 to 1: the rasp of felt or the click of wood. It brightens the strike, and no two blows are quite alike."),
-            ("bounce time", "How long after the blow the mallet falls back onto what it struck, in seconds, for the hardest note; softer notes bounce sooner. At 0 it does not bounce."),
-            ("bounciness", "How much each bounce keeps of the one before, from 0 to 0.95, in strength and in time to the next, as a dropped ball's bounces quicken and fade. Does nothing at a bounce time of 0."),
-            ("trigger", "A gate that strikes when it opens, as well as each note, so a square LFO here plays a roll. It opens when it rises to 0.5 and closes below 0.45."),
-            ("string", "Connect a string's struck output here so the felt feels the string. A string that gives way lengthens and softens the blow, and in the treble its returning wave chops the blow into bumps that brighten it, as a real piano hammer's does. The two run as a cycle, a sample late."),
-            ("give", "How far the string moves the felt: 0 for a string that does not move, 1 as the string is, and more for a lighter string that gives more, as a piano's treble strings do."),
+            (
+                "hardness",
+                "How hard the mallet is, in hertz: higher is brighter. 200 is soft felt, 1000 rubber, and 5000 hard wood or brass. The blow lasts one over this, so 1000 is a millisecond.",
+            ),
+            (
+                "dynamics",
+                "How much softer the softest note is struck than the hardest, in dB. At 0 every note is struck alike.",
+            ),
+            (
+                "stiffening",
+                "How much softer the mallet is for the softest note than the hardest, in octaves of hardness, as felt hardens the further it is pressed. At 1 the softest note has half the hardness. This is what makes loud notes brighter; at 0 every note is equally hard.",
+            ),
+            (
+                "noise",
+                "How much of the blow is noise, from 0 to 1: the rasp of felt or the click of wood. It brightens the strike, and no two blows are quite alike.",
+            ),
+            (
+                "bounce time",
+                "How long after the blow the mallet falls back onto what it struck, in seconds, for the hardest note; softer notes bounce sooner. At 0 it does not bounce.",
+            ),
+            (
+                "bounciness",
+                "How much each bounce keeps of the one before, from 0 to 0.95, in strength and in time to the next, as a dropped ball's bounces quicken and fade. Does nothing at a bounce time of 0.",
+            ),
+            (
+                "trigger",
+                "A gate that strikes when it opens, as well as each note, so a square LFO here plays a roll. It opens when it rises to 0.5 and closes below 0.45.",
+            ),
+            (
+                "string",
+                "Connect a string's struck output here so the felt feels the string. A string that gives way lengthens and softens the blow, and in the treble its returning wave chops the blow into bumps that brighten it, as a real piano hammer's does. The two run as a cycle, a sample late.",
+            ),
+            (
+                "give",
+                "How far the string moves the felt: 0 for a string that does not move, 1 as the string is, and more for a lighter string that gives more, as a piano's treble strings do.",
+            ),
         ],
         outputs: &[("audio", "The blow: a short pulse, the same on both sides.")],
-        settings: &[("blow", "The shape of the blow. Round is one smooth hump that falls away steeply above the hardness: a soft mallet on a bar. Felt is a piano hammer's: it rises steeply and peaks sharply, keeping far more brightness above the hardness, which is where a piano's upper partials come from, and it feels the string at its string input.")],
+        settings: &[(
+            "blow",
+            "The shape of the blow. Round is one smooth hump that falls away steeply above the hardness: a soft mallet on a bar. Felt is a piano hammer's: it rises steeply and peaks sharply, keeping far more brightness above the hardness, which is where a piano's upper partials come from, and it feels the string at its string input.",
+        )],
     },
     About {
         name: "tube",
         text: "A tube, the bore of a clarinet or a flute, to be blown by a breath. Connect a breath into it and its back output to the breath's back input, and the two sound at the tube's pitch: with the mouth closed, a clarinet's hollow odd harmonics; open, a flute's every harmonic. It rings on a little after the breath stops. Use it for clarinets, flutes, and pipes, or blow it with noise or a saw for a tube that is not an instrument.",
         inputs: &[
             ("audio", "The wave going into the mouth: a breath's output, or any sound to send down the tube."),
-            ("pitch", "The note the tube plays, in semitones from the note being played, when a breath blows it. A reed pulls it a little flat."),
-            ("decay", "How long the tube rings, in seconds, until it has faded by 60 dB when nothing blows it. Longer speaks more readily and holds its note more firmly."),
+            (
+                "pitch",
+                "The note the tube plays, in semitones from the note being played, when a breath blows it. A reed pulls it a little flat.",
+            ),
+            (
+                "decay",
+                "How long the tube rings, in seconds, until it has faded by 60 dB when nothing blows it. Longer speaks more readily and holds its note more firmly.",
+            ),
             ("bell", "The bell's cutoff, in hertz. Lower is duller and hollower; higher is brighter and thinner."),
         ],
         outputs: &[
             ("audio", "What the bell lets out: the tube's sound."),
-            ("back", "What comes back to the mouth. Connect it to a breath's back input to blow the tube; the two run as a cycle, a sample late, which the tube allows for in its tuning."),
+            (
+                "back",
+                "What comes back to the mouth. Connect it to a breath's back input to blow the tube; the two run as a cycle, a sample late, which the tube allows for in its tuning.",
+            ),
         ],
         settings: &[
-            ("mouth", "Closed, as a reed closes it, the tube plays only the odd harmonics, like a clarinet. Open, as a flute's mouth is, it plays every harmonic, like a flute. A jet into a closed tube, or a reed into an open one, is an instrument that could not exist."),
+            (
+                "mouth",
+                "Closed, as a reed closes it, the tube plays only the odd harmonics, like a clarinet. Open, as a flute's mouth is, it plays every harmonic, like a flute. A jet into a closed tube, or a reed into an open one, is an instrument that could not exist.",
+            ),
             ("lowest", LOWEST_NOTE),
         ],
     },
@@ -1435,24 +2299,48 @@ static ABOUT: &[About] = &[
         name: "breath",
         text: "A breath that blows a tube: a clarinet's reed or a flute's jet of air across an edge. Connect it to a tube's audio input, and the tube's back output to its back input. It blows while the key is held, starting and stopping over 15 milliseconds as a tongue does, so it needs no envelope. Blown harder, the tube overblows by itself: a flute jumps the octave, a clarinet the twelfth, and beyond come squeals and multiphonics. Without a tube, a jet gives only a faint breath and a reed nothing worth hearing, so always blow one into a tube.",
         inputs: &[
-            ("pressure", "How hard the breath blows, where 1 shuts a reed. A reed speaks from about 0.5 and plays up to 1; harder, it overblows, then chokes. A jet speaks softly from about 0.3 and jumps the octave as it is blown harder."),
+            (
+                "pressure",
+                "How hard the breath blows, where 1 shuts a reed. A reed speaks from about 0.5 and plays up to 1; harder, it overblows, then chokes. A jet speaks softly from about 0.3 and jumps the octave as it is blown harder.",
+            ),
             ("back", "What comes back from the tube: connect the tube's back output here."),
-            ("noise", "How much turbulence is in the breath, from 0 to 1. A little is the air in a flute's tone; more is breathy and overblown."),
-            ("pitch", "The note the jet is made for, in semitones from the note being played. Set it as the tube's pitch is set."),
-            ("jet", "How long the air takes to cross from the lips to the edge, as a share of the note's period, from 0.05 to 1; a third to begin with. Shorter favours the higher registers."),
+            (
+                "noise",
+                "How much turbulence is in the breath, from 0 to 1. A little is the air in a flute's tone; more is breathy and overblown.",
+            ),
+            (
+                "pitch",
+                "The note the jet is made for, in semitones from the note being played. Set it as the tube's pitch is set.",
+            ),
+            (
+                "jet",
+                "How long the air takes to cross from the lips to the edge, as a share of the note's period, from 0.05 to 1; a third to begin with. Shorter favours the higher registers.",
+            ),
         ],
         outputs: &[("audio", "The wave the breath sends into the tube: connect it to a tube's audio input.")],
         settings: &[
-            ("kind", "What blows. A reed, as a clarinet's, gives the odd harmonics with a closed tube. A jet, as a flute's, air across an edge, gives every harmonic with an open tube."),
-            ("lowest", "The lowest note the jet can play, in hertz. It sets how much memory is set aside, and changing it rebuilds the module."),
+            (
+                "kind",
+                "What blows. A reed, as a clarinet's, gives the odd harmonics with a closed tube. A jet, as a flute's, air across an edge, gives every harmonic with an open tube.",
+            ),
+            (
+                "lowest",
+                "The lowest note the jet can play, in hertz. It sets how much memory is set aside, and changing it rebuilds the module.",
+            ),
         ],
     },
     About {
         name: "bow",
         text: "A bow for a string. Connect it to the string's audio input, and the string's output to the bow's string input. While the key is held the bow drags across the string, which sticks and tears loose over and over, and that is how a bowed note sustains. Too light or too slow and it whistles on a harmonic; too hard, it growls and crunches; too fast, it slips and falls silent. It bows at the string's end, so leave the string's strike and pickup points at 0. Use it for bowed strings, or bow a resonator or anything else that rings.",
         inputs: &[
-            ("velocity", "How fast the bow moves. About 0.5 sings from the low notes to the middle; the highest notes want more. Too slow whistles on a harmonic, and too fast slips and falls silent."),
-            ("force", "How hard the bow presses, from 0 to 1. Light is thin and whistling, heavy is rough and scratchy, and about 0.5 is the note."),
+            (
+                "velocity",
+                "How fast the bow moves. About 0.5 sings from the low notes to the middle; the highest notes want more. Too slow whistles on a harmonic, and too fast slips and falls silent.",
+            ),
+            (
+                "force",
+                "How hard the bow presses, from 0 to 1. Light is thin and whistling, heavy is rough and scratchy, and about 0.5 is the note.",
+            ),
             ("string", "The string under the bow: connect the string's output here."),
         ],
         outputs: &[("audio", "What the bow adds to the string: connect it to the string's audio input.")],
@@ -1463,13 +2351,20 @@ static ABOUT: &[About] = &[
         text: "An electric piano's pickup: what a magnet and coil make of a tine swinging past them. A sound that swings a little way comes through nearly as it is; one that swings far, or a pickup brought near, barks with harmonics; a sound swinging right across the middle comes out an octave up, like a bell. Use it after a resonator's tine for electric pianos, or on any sound as a distortion that answers to how loud the sound is.",
         inputs: &[
             ("audio", "The sound that swings past the pickup: a tine, or anything else."),
-            ("distance", "How far the pickup is from the sound, where 1 is as far as a full-scale sound swings. Nearer is more harmonics. A struck resonator swings about a quarter, so 0.25 is a moderate bark and 0.1 a fierce one. A quiet sound stays about as loud whatever the distance."),
-            ("offset", "How far to one side of the pickup the sound rests, measured as the distance is. At 0 it swings across the middle and comes out an octave up, like a bell. Further off, the note itself comes through, and at a little over half the distance a quiet sound comes out as loud as it went in."),
+            (
+                "distance",
+                "How far the pickup is from the sound, where 1 is as far as a full-scale sound swings. Nearer is more harmonics. A struck resonator swings about a quarter, so 0.25 is a moderate bark and 0.1 a fierce one. A quiet sound stays about as loud whatever the distance.",
+            ),
+            (
+                "offset",
+                "How far to one side of the pickup the sound rests, measured as the distance is. At 0 it swings across the middle and comes out an octave up, like a bell. Further off, the note itself comes through, and at a little over half the distance a quiet sound comes out as loud as it went in.",
+            ),
         ],
         outputs: &[("audio", "The sound as the pickup hears it.")],
-        settings: &[
-            ("oversampling", "How many times over the sample rate the pickup runs, to keep its harmonics from aliasing. More is cleaner and costs more. Four times is the default."),
-        ],
+        settings: &[(
+            "oversampling",
+            "How many times over the sample rate the pickup runs, to keep its harmonics from aliasing. More is cleaner and costs more. Four times is the default.",
+        )],
     },
     About {
         name: "convolver",
@@ -1477,13 +2372,25 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be convolved."),
             ("gain", "How much the convolved sound is turned up or down, in dB, before it is mixed."),
-            ("mix", "How much of the convolved sound is heard, from 0 for only the original to 1 for only the convolved. Around 0.3 for a reverb."),
+            (
+                "mix",
+                "How much of the convolved sound is heard, from 0 for only the original to 1 for only the convolved. Around 0.3 for a reverb.",
+            ),
         ],
         outputs: &[("audio", "The sound through the impulse response.")],
         settings: &[
-            ("sample", "The impulse response, a WAV file. A mono file is heard on both sides; a stereo one, each side its own. It is cut at 30 seconds."),
-            ("normalize", "On, the impulse response is brought to a standard loudness, so the sound comes out about as loud as it went in whatever the file's level. Off, it is as loud as the file."),
-            ("embedded", "On, the impulse response is saved inside the patch, so the patch carries it wherever it goes."),
+            (
+                "sample",
+                "The impulse response, a WAV file. A mono file is heard on both sides; a stereo one, each side its own. It is cut at 30 seconds.",
+            ),
+            (
+                "normalize",
+                "On, the impulse response is brought to a standard loudness, so the sound comes out about as loud as it went in whatever the file's level. Off, it is as loud as the file.",
+            ),
+            (
+                "embedded",
+                "On, the impulse response is saved inside the patch, so the patch carries it wherever it goes.",
+            ),
         ],
     },
     About {
@@ -1493,29 +2400,65 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be compressed."),
             ("sidechain", "The sound whose spectrum sets the thresholds or the levels."),
             ("threshold", "The threshold at the centre frequency, in dB. 0 dB is white noise at full scale."),
-            ("centre", "The frequency, in hertz, where the threshold curve is at its threshold; the slope and curve turn around it."),
-            ("slope", "How much the threshold falls, or rises, for every octave above the centre, in dB. At -3, the default, it follows pink noise. With a sidechain, 0 brings the sound to the sidechain's own spectrum."),
-            ("curve", "A bend in the threshold curve, in dB per octave squared. Above 0 the thresholds rise away from the centre; below 0 they fall, so only frequencies near the centre are left alone."),
-            ("attack", "How fast each band reacts as it gets louder, in seconds to go 60 dB of the way. Short is crisp and smeary; long evens out the spectrum over a passage."),
+            (
+                "centre",
+                "The frequency, in hertz, where the threshold curve is at its threshold; the slope and curve turn around it.",
+            ),
+            (
+                "slope",
+                "How much the threshold falls, or rises, for every octave above the centre, in dB. At -3, the default, it follows pink noise. With a sidechain, 0 brings the sound to the sidechain's own spectrum.",
+            ),
+            (
+                "curve",
+                "A bend in the threshold curve, in dB per octave squared. Above 0 the thresholds rise away from the centre; below 0 they fall, so only frequencies near the centre are left alone.",
+            ),
+            (
+                "attack",
+                "How fast each band reacts as it gets louder, in seconds to go 60 dB of the way. Short is crisp and smeary; long evens out the spectrum over a passage.",
+            ),
             ("release", "How fast each band reacts as it gets quieter, in seconds to go 60 dB of the way."),
             ("output gain", "How much the compressed sound is turned up or down, in dB, before it is mixed."),
-            ("mix", "How much of the compressed sound is heard, from 0 for only the original to 1 for only the compressed. Below 0 the compressed sound is taken away from the original instead, leaving only what the compression changed: in sidechain compress mode, at -1, a vocoder of thousands of bands."),
-            ("link", "How much each side of the sidechain hears of the other, from 0 for its own alone to 1 for the two alike."),
+            (
+                "mix",
+                "How much of the compressed sound is heard, from 0 for only the original to 1 for only the compressed. Below 0 the compressed sound is taken away from the original instead, leaving only what the compression changed: in sidechain compress mode, at -1, a vocoder of thousands of bands.",
+            ),
+            (
+                "link",
+                "How much each side of the sidechain hears of the other, from 0 for its own alone to 1 for the two alike.",
+            ),
             ("upward from", "The frequency, in hertz, below which nothing is brought up, so low rumble stays down."),
             ("downward threshold", "Where downward compression begins, in dB from the threshold curve."),
-            ("downward ratio", "How hard loud bands are turned down: 1 dB out for every so many in above the threshold. 1 does nothing."),
-            ("downward rolloff", "How much gentler the downward ratio gets toward the highest frequencies, from 0 for the same everywhere to 1 for none at the top. Gentler highs are less harsh."),
+            (
+                "downward ratio",
+                "How hard loud bands are turned down: 1 dB out for every so many in above the threshold. 1 does nothing.",
+            ),
+            (
+                "downward rolloff",
+                "How much gentler the downward ratio gets toward the highest frequencies, from 0 for the same everywhere to 1 for none at the top. Gentler highs are less harsh.",
+            ),
             ("downward knee", "How gradually downward compression begins, in dB either side of the threshold."),
             ("upward threshold", "Where upward compression begins, in dB from the threshold curve."),
-            ("upward ratio", "How hard quiet bands are brought up: 1 dB short for every so many below the threshold. 1 does nothing."),
-            ("upward rolloff", "How much gentler the upward ratio gets toward the highest frequencies, from 0 for the same everywhere to 1 for none at the top. It begins at 0.75, so hiss is not brought up much."),
+            (
+                "upward ratio",
+                "How hard quiet bands are brought up: 1 dB short for every so many below the threshold. 1 does nothing.",
+            ),
+            (
+                "upward rolloff",
+                "How much gentler the upward ratio gets toward the highest frequencies, from 0 for the same everywhere to 1 for none at the top. It begins at 0.75, so hiss is not brought up much.",
+            ),
             ("upward knee", "How gradually upward compression begins, in dB either side of the threshold."),
         ],
         outputs: &[("audio", "The compressed sound.")],
         settings: &[
-            ("window", "How many samples each analysis takes, from 64 to 32768. Longer sees finer frequencies but blurs time and adds latency: 2048, the default, is about 45 milliseconds at 48 kHz."),
+            (
+                "window",
+                "How many samples each analysis takes, from 64 to 32768. Longer sees finer frequencies but blurs time and adds latency: 2048, the default, is about 45 milliseconds at 48 kHz.",
+            ),
             ("overlap", "How many times the windows overlap, from 4 to 32. More is smoother and costs more."),
-            ("mode", "What sets the thresholds. Curve: the threshold curve alone. Sidechain match: the sidechain's spectrum, bringing the sound toward the sidechain's tone colour. Sidechain compress: each band is compressed by the sidechain's level instead of its own, ducking the sound where the sidechain is loud and lifting it where the sidechain has holes."),
+            (
+                "mode",
+                "What sets the thresholds. Curve: the threshold curve alone. Sidechain match: the sidechain's spectrum, bringing the sound toward the sidechain's tone colour. Sidechain compress: each band is compressed by the sidechain's level instead of its own, ducking the sound where the sidechain is loud and lifting it where the sidechain has holes.",
+            ),
         ],
     },
     About {
@@ -1524,51 +2467,111 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to catch, usually from outside the voices: a loop, a beat, or another instrument."),
             ("pitch", "The pitch the catch repeats at, in semitones from the note played."),
-            ("crossfade", "How long, in seconds, the start of the loop is blended with the incoming sound the second time round, so that it does not click."),
+            (
+                "crossfade",
+                "How long, in seconds, the start of the loop is blended with the incoming sound the second time round, so that it does not click.",
+            ),
             ("attack", "How fast the loop fades in when the key goes down, in seconds to go 60 dB of the way."),
             ("release", "How fast the loop fades out when the key comes up, in seconds to go 60 dB of the way."),
-            ("feedback", "How much of the loop is kept each time round, from -1 to 1. 1, the default, repeats it unchanged forever; lower, it fades like a plucked string; negative, it sounds an octave down with only the odd harmonics."),
-            ("tone", "A low pass in the loop, in hertz, so each repeat is darker than the last. At 20000 or above, the default, the loop is left as it is."),
-            ("input", "How much of the incoming sound is added to the loop each time round after the first, so the string keeps ringing with it. 0, the default, is the catch alone."),
+            (
+                "feedback",
+                "How much of the loop is kept each time round, from -1 to 1. 1, the default, repeats it unchanged forever; lower, it fades like a plucked string; negative, it sounds an octave down with only the odd harmonics.",
+            ),
+            (
+                "tone",
+                "A low pass in the loop, in hertz, so each repeat is darker than the last. At 20000 or above, the default, the loop is left as it is.",
+            ),
+            (
+                "input",
+                "How much of the incoming sound is added to the loop each time round after the first, so the string keeps ringing with it. 0, the default, is the catch alone.",
+            ),
         ],
         outputs: &[
             ("audio", "The loop, through its envelope."),
             ("envelope", "The loop's envelope, from 0 to 1: use it to duck the original sound while the loop plays."),
         ],
         settings: &[
-            ("tuning", "Whole samples, as the original plugin does, rounds the loop to a whole number of samples, so high notes are slightly flat and step as the pitch moves. Exact plays every pitch in tune."),
-            ("lowest", "The lowest pitch the loop can repeat at, in hertz. 2, the default, catches up to half a second. Lower takes more memory."),
+            (
+                "tuning",
+                "Whole samples, as the original plugin does, rounds the loop to a whole number of samples, so high notes are slightly flat and step as the pitch moves. Exact plays every pitch in tune.",
+            ),
+            (
+                "lowest",
+                "The lowest pitch the loop can repeat at, in hertz. 2, the default, catches up to half a second. Lower takes more memory.",
+            ),
         ],
     },
     About {
         name: "granular oscillator",
         text: "A granular oscillator: it plays a sample as a cloud of short overlapping grains, each a fragment faded in and out. A playhead moves through the sample and the grains are taken from around it, so the recording can be slowed, frozen, or scrubbed without changing its pitch, and played at any pitch without changing its speed. The cloud mode scatters grains at random for textures, pads, and shimmering clouds. The pitch synchronous mode plays a voice at any note with its formants where they were, so a vocal stays a person rather than a chipmunk high up; the formant input moves them on their own. It does not hold a note by itself: put an envelope on it.",
         inputs: &[
-            ("pitch", "The pitch, in semitones. In the cloud, the speed each grain plays at, as a sampler's pitch; pitch synchronous, the note played."),
+            (
+                "pitch",
+                "The pitch, in semitones. In the cloud, the speed each grain plays at, as a sampler's pitch; pitch synchronous, the note played.",
+            ),
             ("position", "Where in the sample the playhead starts, in seconds."),
-            ("start point", "Where in the sample the playhead's stretch begins, in seconds; it wraps round to here from the end point."),
-            ("end point", "Where in the sample the playhead's stretch ends, in seconds, so silence at the end of a file can be left out. A new sample sets it to the sample's end."),
-            ("scan", "How fast the playhead moves through the sample: 1, the default, as recorded; 0 freezes on one moment; negative goes backwards."),
+            (
+                "start point",
+                "Where in the sample the playhead's stretch begins, in seconds; it wraps round to here from the end point.",
+            ),
+            (
+                "end point",
+                "Where in the sample the playhead's stretch ends, in seconds, so silence at the end of a file can be left out. A new sample sets it to the sample's end.",
+            ),
+            (
+                "scan",
+                "How fast the playhead moves through the sample: 1, the default, as recorded; 0 freezes on one moment; negative goes backwards.",
+            ),
             ("formant", "Moves the formants, in semitones, without moving the pitch. 0 keeps them as recorded."),
-            ("periods", "How long each grain is, in cycles of the recording. 2, the default, keeps the formants as they were. Longer, the recording's own pitch rings through beside the note's, metallic and chordal; shorter, the formants blur toward a bright, even pulse."),
-            ("density", "How many grains begin each second. The density times the length is how many sound at once, up to the grain limit; keep it under the limit, or grains are dropped, which at an even regularity adds a pitch of its own."),
-            ("length", "How long each grain lasts, in seconds. The cloud keeps the sound's own level however many grains overlap."),
-            ("regularity", "From 0, the default, grains begin at random, like raindrops; at 1 they begin evenly, which at an audible density makes a pitch of its own."),
-            ("taper", "How each grain fades in and out, from 0, a hard box that clicks, to 1, the default, a smooth rise and fall over its whole length. Between, the grain is flat in its middle."),
-            ("position spread", "Each grain begins up to this many seconds later in the sample than the position, at random. 0 takes every grain from one place."),
+            (
+                "periods",
+                "How long each grain is, in cycles of the recording. 2, the default, keeps the formants as they were. Longer, the recording's own pitch rings through beside the note's, metallic and chordal; shorter, the formants blur toward a bright, even pulse.",
+            ),
+            (
+                "density",
+                "How many grains begin each second. The density times the length is how many sound at once, up to the grain limit; keep it under the limit, or grains are dropped, which at an even regularity adds a pitch of its own.",
+            ),
+            (
+                "length",
+                "How long each grain lasts, in seconds. The cloud keeps the sound's own level however many grains overlap.",
+            ),
+            (
+                "regularity",
+                "From 0, the default, grains begin at random, like raindrops; at 1 they begin evenly, which at an audible density makes a pitch of its own.",
+            ),
+            (
+                "taper",
+                "How each grain fades in and out, from 0, a hard box that clicks, to 1, the default, a smooth rise and fall over its whole length. Between, the grain is flat in its middle.",
+            ),
+            (
+                "position spread",
+                "Each grain begins up to this many seconds later in the sample than the position, at random. 0 takes every grain from one place.",
+            ),
             ("pitch spread", "Each grain's pitch is moved up to this many semitones either way, at random."),
-            ("pan spread", "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other."),
+            (
+                "pan spread",
+                "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other.",
+            ),
             ("reverse", "The chance, from 0 to 1, that a grain plays backwards."),
             ("trigger", RESTART),
         ],
         outputs: &[("audio", "The grains.")],
         settings: &[
             ("sample", "The recording the grains are taken from. Enter chooses one."),
-            ("mode", "Cloud begins grains at the density, scattered as the spreads say. Pitch synchronous begins one each cycle of the note, keeping the recording's formants."),
-            ("grain limit", "The most grains that sound at once: 64, the default, 128, or 256. A grain begun while this many sound is not played. Twice the limit can be twice the processing."),
+            (
+                "mode",
+                "Cloud begins grains at the density, scattered as the spreads say. Pitch synchronous begins one each cycle of the note, keeping the recording's formants.",
+            ),
+            (
+                "grain limit",
+                "The most grains that sound at once: 64, the default, 128, or 256. A grain begun while this many sound is not played. Twice the limit can be twice the processing.",
+            ),
             ("root key", "The key at which the sample sounds as it was recorded."),
             ("key tracking", "How far the pitch follows the keyboard, from 0 to 1."),
-            ("retrigger", "Every note starts the playhead from the position again. First note starts it only when no other key is held, so a legato line carries on through the recording. Every trigger starts it each time its trigger input opens and never for a note, so it is silent until then."),
+            (
+                "retrigger",
+                "Every note starts the playhead from the position again. First note starts it only when no other key is held, so a legato line carries on through the recording. Every trigger starts it each time its trigger input opens and never for a note, so it is silent until then.",
+            ),
             ("embedded", "On, a saved patch carries the recording itself, not only where it was found."),
         ],
     },
@@ -1577,23 +2580,47 @@ static ABOUT: &[About] = &[
         text: "A granular effect: it keeps the last few seconds of the sound going through it and plays them back as a cloud of short overlapping grains, each a fragment faded in and out. The grains can be pitched, reversed, and spread in time, pitch, and stereo at random. Freeze stops it taking in more, so the grains play on over what it held: a pad from a single moment. Use it for smeared, shimmering textures after a pluck or a voice, stuttering rhythms from a few long grains, clouds of pitched echoes, or drones from whatever was playing.",
         inputs: &[
             ("audio", "The sound to be granulated."),
-            ("position", "How far back, in seconds, each grain begins. A long or high-pitched grain begins a little further back, so it can be read whole."),
+            (
+                "position",
+                "How far back, in seconds, each grain begins. A long or high-pitched grain begins a little further back, so it can be read whole.",
+            ),
             ("pitch", "Moves every grain's pitch, in semitones."),
             ("freeze", "A gate: while it is open, nothing more is taken in, and the grains play what was held."),
             ("mix", "How much of the grains against the sound, from 0, the sound alone, to 1, the grains alone."),
-            ("density", "How many grains begin each second. The density times the length is how many sound at once, up to the grain limit; keep it under the limit, or grains are dropped, which at an even regularity adds a pitch of its own."),
-            ("length", "How long each grain lasts, in seconds. The cloud keeps the sound's own level however many grains overlap."),
-            ("regularity", "From 0, the default, grains begin at random, like raindrops; at 1 they begin evenly, which at an audible density makes a pitch of its own."),
-            ("taper", "How each grain fades in and out, from 0, a hard box that clicks, to 1, the default, a smooth rise and fall over its whole length. Between, the grain is flat in its middle."),
-            ("position spread", "Each grain begins up to this many seconds further back than the position, at random. 0 takes every grain from one place."),
+            (
+                "density",
+                "How many grains begin each second. The density times the length is how many sound at once, up to the grain limit; keep it under the limit, or grains are dropped, which at an even regularity adds a pitch of its own.",
+            ),
+            (
+                "length",
+                "How long each grain lasts, in seconds. The cloud keeps the sound's own level however many grains overlap.",
+            ),
+            (
+                "regularity",
+                "From 0, the default, grains begin at random, like raindrops; at 1 they begin evenly, which at an audible density makes a pitch of its own.",
+            ),
+            (
+                "taper",
+                "How each grain fades in and out, from 0, a hard box that clicks, to 1, the default, a smooth rise and fall over its whole length. Between, the grain is flat in its middle.",
+            ),
+            (
+                "position spread",
+                "Each grain begins up to this many seconds further back than the position, at random. 0 takes every grain from one place.",
+            ),
             ("pitch spread", "Each grain's pitch is moved up to this many semitones either way, at random."),
-            ("pan spread", "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other."),
+            (
+                "pan spread",
+                "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other.",
+            ),
             ("reverse", "The chance, from 0 to 1, that a grain plays backwards."),
         ],
         outputs: &[("audio", "The sound mixed with the grains.")],
         settings: &[
             ("memory", "How many seconds of sound it keeps, from 1 to 30. More takes more memory."),
-            ("grain limit", "The most grains that sound at once: 64, the default, 128, or 256. A grain begun while this many sound is not played. Twice the limit can be twice the processing."),
+            (
+                "grain limit",
+                "The most grains that sound at once: 64, the default, 128, or 256. A grain begun while this many sound is not played. Twice the limit can be twice the processing.",
+            ),
         ],
     },
     About {
@@ -1601,28 +2628,52 @@ static ABOUT: &[About] = &[
         text: "A multiband compressor that splits the sound into bands and both squashes the loud parts and lifts the quiet ones in each. Each band is evened out on its own, so the result is dense, bright, and very even, and a note out of silence comes through with a short, bright edge; heavily used, it is the hyper-compressed sound of modern bass music. It starts with three bands set as OTT is, and can have up to 1024. Use it on basses and leads for aggression and detail, on pads and drums to bring up their tails, and when resampling a wavetable over and over, to stop the spectrum drifting. Based on Xfer's OTT.",
         inputs: &[
             ("audio", "The sound to be compressed."),
-            ("input gain", "How much the sound is turned up before it is compressed, in dB. Turning it up pushes more of the sound over the thresholds."),
+            (
+                "input gain",
+                "How much the sound is turned up before it is compressed, in dB. Turning it up pushes more of the sound over the thresholds.",
+            ),
             ("output gain", "How much the whole is turned up after the bands are added back together, in dB."),
             ("depth", "How much of the compression is heard, from 0 for none to 1 for all of it."),
             ("time", "Multiplies every band's attack and release: 0.5 is twice as fast, 2 half as fast."),
             ("downward", "How much of the downward compression is used, from 0 for none to 1 for all of it."),
             ("upward", "How much of the upward compression is used, from 0 for none to 1 for all of it."),
-            ("upward limit", "The most any band is brought up, in dB, so silence and noise are not raised without end."),
+            (
+                "upward limit",
+                "The most any band is brought up, in dB, so silence and noise are not raised without end.",
+            ),
             ("knee", "How gradually compression begins around each threshold, in dB. At 0 it starts abruptly."),
             ("band # from", "The frequency where this band begins and the one below it ends, in hertz."),
             ("band # threshold", "The level, in dB, above which this band is turned down."),
-            ("band # ratio", "How strongly this band is turned down above its threshold. At 4, a band 4 dB over comes out 1 dB over; at 20 and beyond it is all but held at the threshold. 1 does nothing."),
+            (
+                "band # ratio",
+                "How strongly this band is turned down above its threshold. At 4, a band 4 dB over comes out 1 dB over; at 20 and beyond it is all but held at the threshold. 1 does nothing.",
+            ),
             ("band # upward threshold", "The level, in dB, below which this band is brought up."),
-            ("band # upward ratio", "How strongly this band is brought up below its upward threshold. At 4, a band 4 dB under comes out 1 dB under. 1 does nothing."),
-            ("band # attack", "How quickly this band reacts as it gets louder, in seconds to go 60 dB of the way, which is about seven times the figure most compressors show."),
+            (
+                "band # upward ratio",
+                "How strongly this band is brought up below its upward threshold. At 4, a band 4 dB under comes out 1 dB under. 1 does nothing.",
+            ),
+            (
+                "band # attack",
+                "How quickly this band reacts as it gets louder, in seconds to go 60 dB of the way, which is about seven times the figure most compressors show.",
+            ),
             ("band # release", "How quickly this band reacts as it gets quieter, in seconds to go 60 dB of the way."),
             ("band # gain", "How much this band is turned up after it is compressed, in dB."),
         ],
         outputs: &[("audio", "The compressed sound.")],
         settings: &[
-            ("bands", "How many bands, from 2 to 1024; 3 to begin with. A new band begins two octaves above the one below and is set as that one is. It cannot be lowered while a band that would be lost is connected."),
-            ("sum", "How the bands are split, as in the band splitter. Exact bands slope gently and add back up to the original precisely. Linkwitz-Riley, the default, slope steeply and add up with the phase turned a little. Linear phase is steep and precise, but adds latency."),
-            ("latency", "How late the linear-phase bands are, in seconds, from 0.001 to 0.1. Longer makes the crossovers sharper, as in the band splitter."),
+            (
+                "bands",
+                "How many bands, from 2 to 1024; 3 to begin with. A new band begins two octaves above the one below and is set as that one is. It cannot be lowered while a band that would be lost is connected.",
+            ),
+            (
+                "sum",
+                "How the bands are split, as in the band splitter. Exact bands slope gently and add back up to the original precisely. Linkwitz-Riley, the default, slope steeply and add up with the phase turned a little. Linear phase is steep and precise, but adds latency.",
+            ),
+            (
+                "latency",
+                "How late the linear-phase bands are, in seconds, from 0.001 to 0.1. Longer makes the crossovers sharper, as in the band splitter.",
+            ),
         ],
     },
     About {
@@ -1632,11 +2683,23 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be split."),
             ("band # up to", "The frequency where this band ends and the next begins, in hertz."),
         ],
-        outputs: &[("band #", "One band of the sound, counted from the lowest. The last band reaches to the top of hearing.")],
+        outputs: &[(
+            "band #",
+            "One band of the sound, counted from the lowest. The last band reaches to the top of hearing.",
+        )],
         settings: &[
-            ("bands", "How many bands, from 2 to 1024. It cannot be lowered while a band that would be lost is connected."),
-            ("sum", "How the bands are split. Exact slopes gently, 6 dB an octave, and adds back up to precisely the original. Linkwitz-Riley slopes steeply, 24 dB an octave, and adds up with the phase turned a little. Linear phase is steep and adds back up precisely, but late by the latency, which the host is told about."),
-            ("latency", "How late the linear-phase bands are, in seconds, from 0.001 to 0.1; 0.02 to begin with. It also sets how sharp they are: at 0.02 each crossover changes over about 140 Hz, so a low crossover needs a longer latency. Longer costs more."),
+            (
+                "bands",
+                "How many bands, from 2 to 1024. It cannot be lowered while a band that would be lost is connected.",
+            ),
+            (
+                "sum",
+                "How the bands are split. Exact slopes gently, 6 dB an octave, and adds back up to precisely the original. Linkwitz-Riley slopes steeply, 24 dB an octave, and adds up with the phase turned a little. Linear phase is steep and adds back up precisely, but late by the latency, which the host is told about.",
+            ),
+            (
+                "latency",
+                "How late the linear-phase bands are, in seconds, from 0.001 to 0.1; 0.02 to begin with. It also sets how sharp they are: at 0.02 each crossover changes over about 140 Hz, so a low crossover needs a longer latency. Longer costs more.",
+            ),
         ],
     },
     About {
@@ -1645,11 +2708,20 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", PROCESSED),
             ("frequency", "The frequency delayed the most, in hertz."),
-            ("Q", "How narrow each stage is, from 0.1 to 25. Higher delays a narrower band by more and rings like a spring; lower spreads a smaller delay over more of the sound."),
-            ("mix", "How much of the dispersed sound is heard, from 0 for only the original to 1 for only the dispersed. In between, the two partly cancel, carving notches like a still phaser."),
+            (
+                "Q",
+                "How narrow each stage is, from 0.1 to 25. Higher delays a narrower band by more and rings like a spring; lower spreads a smaller delay over more of the sound.",
+            ),
+            (
+                "mix",
+                "How much of the dispersed sound is heard, from 0 for only the original to 1 for only the dispersed. In between, the two partly cancel, carving notches like a still phaser.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
-        settings: &[("stages", "How many allpass filters are in the chain, from 1 to 1024; 8 to begin with. More draw the chirp out longer, and each costs a little more.")],
+        settings: &[(
+            "stages",
+            "How many allpass filters are in the chain, from 1 to 1024; 8 to begin with. More draw the chirp out longer, and each costs a little more.",
+        )],
     },
     About {
         name: "VA oscillator",
@@ -1657,42 +2729,99 @@ static ABOUT: &[About] = &[
         inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY), ("trigger", RESTART)],
         outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
         settings: &[
-            ("shape", "Which wave it plays. Sine is pure, with no harmonics. Triangle is soft and flute-like. Saw is bright and buzzing, with every harmonic. Square is hollow, with only the odd harmonics."),
+            (
+                "shape",
+                "Which wave it plays. Sine is pure, with no harmonics. Triangle is soft and flute-like. Saw is bright and buzzing, with every harmonic. Square is hollow, with only the odd harmonics.",
+            ),
             ("key tracking", KEY_TRACKING),
             ("retrigger", RETRIGGER),
-            ("edge smoothing", "Smooth rounds off the jumps and corners so high notes do not alias: right for a sound. None draws the shape exactly: right for an LFO, as smoothing leaves a brief in-between value at each jump that a sample and hold or a comparator would catch as a click. Inserted free, an oscillator has none; inserted as a sound, smooth."),
+            (
+                "edge smoothing",
+                "Smooth rounds off the jumps and corners so high notes do not alias: right for a sound. None draws the shape exactly: right for an LFO, as smoothing leaves a brief in-between value at each jump that a sample and hold or a comparator would catch as a click. Inserted free, an oscillator has none; inserted as a sound, smooth.",
+            ),
         ],
     },
     About {
         name: "sampler",
         text: "A sampler: it plays a recording once or in a loop, following the keyboard from its root key, trimmed to its start and end points. A loop can crossfade into itself so its seam does not click. The points are inputs, so they can move while a note plays: sweep the loop through the recording, or give each note its own start. It does not hold a note by itself: put an envelope after it, and to let a one-shot play out after the key is released, add its remaining output to the envelope's release. Use it for drums, sampled instruments, vocal chops, and textures.",
         inputs: &[
-            ("pitch", "The pitch, in semitones. With key tracking at 1, each key plays a semitone higher, and the root key plays the recording as it was made."),
-            ("start point", "Where a note starts, in seconds into the file. It is read when the note begins, so velocity or a random source here gives each note its own start."),
-            ("end point", "Where a one-shot stops, in seconds into the file. Moving it earlier while the recording plays cuts the note short."),
+            (
+                "pitch",
+                "The pitch, in semitones. With key tracking at 1, each key plays a semitone higher, and the root key plays the recording as it was made.",
+            ),
+            (
+                "start point",
+                "Where a note starts, in seconds into the file. It is read when the note begins, so velocity or a random source here gives each note its own start.",
+            ),
+            (
+                "end point",
+                "Where a one-shot stops, in seconds into the file. Moving it earlier while the recording plays cuts the note short.",
+            ),
             ("loop start", "Where the loop goes back to, in seconds into the file."),
-            ("loop end", "Where the loop goes back from, in seconds into the file. Moving both loop points together sweeps the loop through the recording; a loop a few milliseconds long plays like a single-cycle wave."),
-            ("crossfade", "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. It is held to the loop's length and to the recording before the loop start."),
+            (
+                "loop end",
+                "Where the loop goes back from, in seconds into the file. Moving both loop points together sweeps the loop through the recording; a loop a few milliseconds long plays like a single-cycle wave.",
+            ),
+            (
+                "crossfade",
+                "How many seconds before the loop end it starts fading into what comes before the loop start, so the seam is smooth. It is held to the loop's length and to the recording before the loop start.",
+            ),
             ("detune", "How far the outermost unison copies are from the note, in semitones, one flat and one sharp."),
-            ("blend", "How loud the middle copies are against the rest, from 0, the middle alone, to 1, the rest alone."),
-            ("spread", "How wide the copies are, from 0, both channels the same, to 1, as wide as the spread mode places them."),
+            (
+                "blend",
+                "How loud the middle copies are against the rest, from 0, the middle alone, to 1, the rest alone.",
+            ),
+            (
+                "spread",
+                "How wide the copies are, from 0, both channels the same, to 1, as wide as the spread mode places them.",
+            ),
             ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),
-            ("remaining", "How many seconds of the recording are left at the speed it is playing. Nothing while it loops or is silent. Added to a timed release, it lets the voice end just as the recording does."),
+            (
+                "remaining",
+                "How many seconds of the recording are left at the speed it is playing. Nothing while it loops or is silent. Added to a timed release, it lets the voice end just as the recording does.",
+            ),
         ],
         settings: &[
-            ("sample", "The recording. Press Enter to choose a file. If the recording cannot be found, the sampler is silent and says it is missing."),
-            ("mode", "One-shot plays from the start point to the end point and stops. Loop plays to the loop end, then goes back to the loop start for as long as the note sounds."),
-            ("root key", "The key at which the recording plays as it was made, with middle C as C 4. Type it as C 4, C sharp 4, C#4, Db4, or a MIDI number. Taken from the file when the file says."),
-            ("key tracking", "How far the pitch follows the keyboard, from 0 to 1. At 0, every key plays the recording as it was made."),
-            ("retrigger", "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on. Every trigger starts it each time its trigger input opens and never for a note, so it is silent until then; a one-shot so started keeps its voice sounding until it ends, so a key's release noise started as the envelope finishes is heard whole."),
-            ("unison", "How many copies of the recording play at once, from 1 to 16, detuned and spread across the channels. Each copy costs as much as the sampler alone."),
-            ("detune curve", "How the copies between are spaced toward the outermost: 0 evenly, and more bunches them toward the middle."),
+            (
+                "sample",
+                "The recording. Press Enter to choose a file. If the recording cannot be found, the sampler is silent and says it is missing.",
+            ),
+            (
+                "mode",
+                "One-shot plays from the start point to the end point and stops. Loop plays to the loop end, then goes back to the loop start for as long as the note sounds.",
+            ),
+            (
+                "root key",
+                "The key at which the recording plays as it was made, with middle C as C 4. Type it as C 4, C sharp 4, C#4, Db4, or a MIDI number. Taken from the file when the file says.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keyboard, from 0 to 1. At 0, every key plays the recording as it was made.",
+            ),
+            (
+                "retrigger",
+                "When a note starts the recording again. Every note starts it for each note. First note starts it only after silence, so legato notes carry on. Every trigger starts it each time its trigger input opens and never for a note, so it is silent until then; a one-shot so started keeps its voice sounding until it ends, so a key's release noise started as the envelope finishes is heard whole.",
+            ),
+            (
+                "unison",
+                "How many copies of the recording play at once, from 1 to 16, detuned and spread across the channels. Each copy costs as much as the sampler alone.",
+            ),
+            (
+                "detune curve",
+                "How the copies between are spaced toward the outermost: 0 evenly, and more bunches them toward the middle.",
+            ),
             ("spread mode", SPREAD_MODE),
-            ("random start", "Up to how many seconds after the start point each copy starts, at random, so unison copies do not start in step and even one copy differs a little each note. 0 starts every copy at the start point."),
-            ("embedded", "On, a saved patch carries the recording itself, so it plays wherever the patch goes. Off, the patch keeps only where the file is."),
+            (
+                "random start",
+                "Up to how many seconds after the start point each copy starts, at random, so unison copies do not start in step and even one copy differs a little each note. 0 starts every copy at the start point.",
+            ),
+            (
+                "embedded",
+                "On, a saved patch carries the recording itself, so it plays wherever the patch goes. Off, the patch keeps only where the file is.",
+            ),
         ],
     },
     About {
@@ -1701,55 +2830,160 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", PITCH),
             ("phase", PHASE),
-            ("frame", "Which wave of the table plays, from 0 for the first to 1 for the last. Between two waves it plays a mixture, made as the interpolation says. Sweeping it with an envelope or an LFO is the classic wavetable sound."),
-            ("detune", "How far the outermost unison copies are from the note, in semitones. A fifth of a semitone is a gentle chorus; a whole semitone is a thick supersaw."),
-            ("blend", "The balance between the middle of the unison and its outer copies, from 0, the middle alone, to 1, the outer copies alone."),
-            ("spread", "How wide the unison is, from 0, both channels the same, to 1, as wide as the spread mode places the copies."),
+            (
+                "frame",
+                "Which wave of the table plays, from 0 for the first to 1 for the last. Between two waves it plays a mixture, made as the interpolation says. Sweeping it with an envelope or an LFO is the classic wavetable sound.",
+            ),
+            (
+                "detune",
+                "How far the outermost unison copies are from the note, in semitones. A fifth of a semitone is a gentle chorus; a whole semitone is a thick supersaw.",
+            ),
+            (
+                "blend",
+                "The balance between the middle of the unison and its outer copies, from 0, the middle alone, to 1, the outer copies alone.",
+            ),
+            (
+                "spread",
+                "How wide the unison is, from 0, both channels the same, to 1, as wide as the spread mode places the copies.",
+            ),
             ("warp", "How strongly the phase warp bends the wave, from 0 to 1."),
-            ("warp phase", "Moves where in the cycle the phase warp is centred, in cycles. Swept slowly, a warped wave shifts and turns."),
+            (
+                "warp phase",
+                "Moves where in the cycle the phase warp is centred, in cycles. Swept slowly, a warped wave shifts and turns.",
+            ),
             ("spectral warp", "How strongly the spectral warp reshapes the harmonics, from 0 to 1."),
             ("frequency", FREQUENCY),
-            ("sweep", "How the harmonics change over between two frames, from -1 to 1. Above 0 the low harmonics go first, like a filter opening from one wave into the next; below 0 the high ones go first. 0 is a plain crossfade."),
-            ("sync", "Connect another oscillator's phase output here for hard sync: each time it rises through 0, this oscillator restarts or turns round, as the sync setting says. It stays clean at high pitches. A wave that crosses 0 several times a cycle syncs it several times."),
-            ("sync window", "How near the end of its own cycle the oscillator must be for the sync to restart it, from 0 for never to 1 for always. In between, a gentler sync that pulls it into step without restarting it every time."),
-            ("copy FM", "Connect another wavetable oscillator's copies output here, and nothing else: each unison copy is phase modulated by the other's matching copy, so detuned copies each carry clean sidebands of their own instead of a smear. With one copy each, it is plain FM. An oscillator's own copies may come back into it, a sample late."),
-            ("copy FM depth", "How far the copy FM moves each copy's phase, in cycles: 0.25 to begin with; 1 is bright and metallic, and more is harsher still."),
-            ("warp spread", "How far the unison copies' warp amounts are spread from the warp, from -1 to 1, 0 for none, as the spread law places them. It thickens the sound and sets the copies moving against each other."),
-            ("frame spread", "How far the unison copies' frames are spread from the frame, from -1 to 1, 0 for none, so each copy plays a different place in the table, as the spread law places them."),
-            ("remap point # start", "Where in the wave this point of the remap curve reads, from 0, the wave's start, to 1, its end. A straight line from 0 to 1 plays the wave as it is."),
-            ("remap point # length", "How wide this point's segment of the remap curve is, as a share: all the widths but the last make one cycle, so two points of 1 and 3 put the second a quarter of the way through. 0 is a jump."),
-            ("remap point # halfway", "For a curved segment, how far to the next point it has gone at half its width, from 0 to 1; 0.5 is straight."),
+            (
+                "sweep",
+                "How the harmonics change over between two frames, from -1 to 1. Above 0 the low harmonics go first, like a filter opening from one wave into the next; below 0 the high ones go first. 0 is a plain crossfade.",
+            ),
+            (
+                "sync",
+                "Connect another oscillator's phase output here for hard sync: each time it rises through 0, this oscillator restarts or turns round, as the sync setting says. It stays clean at high pitches. A wave that crosses 0 several times a cycle syncs it several times.",
+            ),
+            (
+                "sync window",
+                "How near the end of its own cycle the oscillator must be for the sync to restart it, from 0 for never to 1 for always. In between, a gentler sync that pulls it into step without restarting it every time.",
+            ),
+            (
+                "copy FM",
+                "Connect another wavetable oscillator's copies output here, and nothing else: each unison copy is phase modulated by the other's matching copy, so detuned copies each carry clean sidebands of their own instead of a smear. With one copy each, it is plain FM. An oscillator's own copies may come back into it, a sample late.",
+            ),
+            (
+                "copy FM depth",
+                "How far the copy FM moves each copy's phase, in cycles: 0.25 to begin with; 1 is bright and metallic, and more is harsher still.",
+            ),
+            (
+                "warp spread",
+                "How far the unison copies' warp amounts are spread from the warp, from -1 to 1, 0 for none, as the spread law places them. It thickens the sound and sets the copies moving against each other.",
+            ),
+            (
+                "frame spread",
+                "How far the unison copies' frames are spread from the frame, from -1 to 1, 0 for none, so each copy plays a different place in the table, as the spread law places them.",
+            ),
+            (
+                "remap point # start",
+                "Where in the wave this point of the remap curve reads, from 0, the wave's start, to 1, its end. A straight line from 0 to 1 plays the wave as it is.",
+            ),
+            (
+                "remap point # length",
+                "How wide this point's segment of the remap curve is, as a share: all the widths but the last make one cycle, so two points of 1 and 3 put the second a quarter of the way through. 0 is a jump.",
+            ),
+            (
+                "remap point # halfway",
+                "For a curved segment, how far to the next point it has gone at half its width, from 0 to 1; 0.5 is straight.",
+            ),
             ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The oscillator's sound, from -1 to 1, in stereo."),
-            ("phase", "Where the note is in its cycle, rising from -0.5 to 0.5 and passing 0 at the cycle's start, without the unison detune. Connect it to another oscillator's sync input to sync that one to this one."),
-            ("copies", "Each unison copy's wave on its own, for another wavetable oscillator's copy FM input, the only input it joins."),
+            (
+                "phase",
+                "Where the note is in its cycle, rising from -0.5 to 0.5 and passing 0 at the cycle's start, without the unison detune. Connect it to another oscillator's sync input to sync that one to this one.",
+            ),
+            (
+                "copies",
+                "Each unison copy's wave on its own, for another wavetable oscillator's copy FM input, the only input it joins.",
+            ),
         ],
         settings: &[
-            ("table", "The table of waves. A new oscillator has one frame, a sine. Press Enter to load another from a Serum or Surge file, or open the wavetable editor to write one. The table is saved inside the patch."),
+            (
+                "table",
+                "The table of waves. A new oscillator has one frame, a sine. Press Enter to load another from a Serum or Surge file, or open the wavetable editor to write one. The table is saved inside the patch.",
+            ),
             ("key tracking", KEY_TRACKING),
             ("retrigger", RETRIGGER),
-            ("unison", "How many copies of the wave play at once, from 1 to 16. More is thicker, and each costs a little more."),
-            ("detune curve", "How the copies between the outermost are spaced. 0 is even; higher gathers them toward the middle, which keeps the centre of the note clear while the outer copies shimmer. Vital uses 1.5."),
+            (
+                "unison",
+                "How many copies of the wave play at once, from 1 to 16. More is thicker, and each costs a little more.",
+            ),
+            (
+                "detune curve",
+                "How the copies between the outermost are spaced. 0 is even; higher gathers them toward the middle, which keeps the centre of the note clear while the outer copies shimmer. Vital uses 1.5.",
+            ),
             ("spread mode", SPREAD_MODE),
-            ("blend law", "How the blend shares loudness between the copies. Even keeps the whole equally loud at every blend, as Vital does. Rising lets it grow louder as the blend brings in the outer copies, as Serum does; Serum imports use it."),
-            ("detune law", "How the copies are spaced in pitch. By the detune curve is Vital's spacing; at a curve of 0 it is Serum's linear unison. The rest are Serum's unison modes, and ignore the detune curve. Super keeps the inner copies close and flings the outermost wide. Towards the middle gathers them near the note, Serum's exp. Towards the edges pushes them toward the outermost, Serum's inv. Scattered places them unevenly but always the same way, Serum's random. Serum imports keep their mode."),
-            ("spread law", "How the warp spread and frame spread move the copies. By place, the default, moves the flat copies one way and the sharp the other, the outermost furthest and the middle not at all. Serum's keeps the flattest copy where it is and alternates the rest either side, each pair half as far as the last, as Serum's Uni Warp and Uni WTPos do. Serum imports use Serum's."),
-            ("remap points", "How many points the remap curve has, from 2 to 256. The remap warps read the wave through this curve, drawn and edited as an MSEG's points are."),
-            ("remap point # curve", "How this point's segment of the remap curve reaches the next point, as an MSEG's curves do."),
+            (
+                "blend law",
+                "How the blend shares loudness between the copies. Even keeps the whole equally loud at every blend, as Vital does. Rising lets it grow louder as the blend brings in the outer copies, as Serum does; Serum imports use it.",
+            ),
+            (
+                "detune law",
+                "How the copies are spaced in pitch. By the detune curve is Vital's spacing; at a curve of 0 it is Serum's linear unison. The rest are Serum's unison modes, and ignore the detune curve. Super keeps the inner copies close and flings the outermost wide. Towards the middle gathers them near the note, Serum's exp. Towards the edges pushes them toward the outermost, Serum's inv. Scattered places them unevenly but always the same way, Serum's random. Serum imports keep their mode.",
+            ),
+            (
+                "spread law",
+                "How the warp spread and frame spread move the copies. By place, the default, moves the flat copies one way and the sharp the other, the outermost furthest and the middle not at all. Serum's keeps the flattest copy where it is and alternates the rest either side, each pair half as far as the last, as Serum's Uni Warp and Uni WTPos do. Serum imports use Serum's.",
+            ),
+            (
+                "remap points",
+                "How many points the remap curve has, from 2 to 256. The remap warps read the wave through this curve, drawn and edited as an MSEG's points are.",
+            ),
+            (
+                "remap point # curve",
+                "How this point's segment of the remap curve reaches the next point, as an MSEG's curves do.",
+            ),
             ("remap point # steps", "How many treads this point's staircase has, as an MSEG's."),
             ("remap point # formula", "This point's segment of the remap curve as a formula of t, as an MSEG's."),
-            ("random phase", "How much each copy's starting point in its cycle is scattered, from 0 to 1. At 0 every copy starts together, a hard, identical attack on every note; at 1 they start anywhere, more like an ensemble. It matters only when the wave restarts with a note."),
-            ("random seed", "Where the random phases come from. By time, the default, they differ every note, every session, and every resample, as Serum's do. By note, each voice draws the same series every time the patch plays from the start, so a resample gets the same phases every time."),
-            ("seed", "Which series the random phases are drawn from, a whole number from 0 to 1,000,000. Each seed gives its own phases, the same every time."),
-            ("warp mode", "Which phase warp reshapes the wave. Sync imitates hard sync, replaying the start of the wave faster. Formant squeezes each cycle into its start, adding a vocal peak. Quantize turns the wave into steps. Bend pushes the wave toward one end of its cycle; squeeze pinches it toward the middle. Pulse width squeezes the wave into a pulse with silence after it. Half curves bends each half of the cycle, the wave rushing then dawdling. Midpoint moves the middle of the wave earlier or later. Mirror plays the wave forwards then backwards each cycle. Front pulse squeezes the whole wave into the start of the cycle and holds its first value after. Steps reads the wave in steps, fewer as the amount rises, down to two. Flip turns part of the wave upside down, growing from the start and then shrinking toward the end. Sync at start, sync tapered, and sync windowed replay the wave up to sixteen times a cycle, Serum's syncs; tapered and windowed fade each restart so it does not click. The four remaps read the wave through the remap curve, mixed with the wave by the amount; twice, three times, and four times repeat the curve that many times a cycle, the last mirrored."),
-            ("spectral warp mode", "Which spectral warp reshapes the harmonics. Vocode keeps the formants fixed as the pitch moves. Formant scale moves the formants up or down. Harmonic stretch spreads the harmonics apart while keeping them in tune; inharmonic stretch spreads them into bell-like tones. Smear blurs the harmonics into one another. Random amplitudes gives each harmonic a level of its own. Low pass and high pass remove the harmonics above or below a point. Phase disperse turns the harmonics' phases, which changes the wave's shape but hardly its tone, though a distortion after it will notice. Skew reads the higher harmonics from further along the table."),
-            ("quality", "How closely the harmonics kept follow the pitch. Exact follows it perfectly. Coarser steps rebuild the wave less often as the pitch moves, saving processing; eighth-octave steps, the default, lose nothing audible. Aliased keeps every harmonic, so high notes fold back into gritty, inharmonic tones like the earliest digital wavetable synthesizers."),
-            ("interpolation", "How the wave between two frames is made. Crossfade mixes the two waves. Audio-rate crossfade mixes them afresh at every sample, so an LFO or another oscillator can move the frame at audio rates for growls and sidebands; it takes much more memory, and the spectral warp does nothing. Smoothed step plays only the nearer frame, gliding to the next over a few milliseconds, as the PPG did; instant step jumps at once, with a click if the waves differ. Spectral morphs each harmonic's level and phase, so nothing dips halfway, which keeps morphs between tables made from recordings full. Sweep changes the harmonics over one after another, as the sweep input says. Audio-rate step plays the nearest frame afresh at every sample, so each unison copy can play its own frame with the frame spread."),
-            ("rebuild time", "How often the oscillator rebuilds its wave from its inputs, in milliseconds. 3, the default, follows envelopes and LFOs smoothly up to about 67 Hz. Moving the frame or the spectral warp faster than about 200 divided by this, in hertz, blurs the movement into a slower wobble; at 1 millisecond, a 200 Hz movement comes through cleanly. Shorter costs more."),
-            ("sync", "What the sync input does. Off ignores it. Hard restarts the wave each time: the classic tearing sync sound as the pitch is swept. Reverse turns the wave round instead, a softer sync that hardly aliases. Window is hard sync that happens only near the end of the oscillator's own cycle, as the sync window says."),
-            ("sync smoothing", "Smooth smooths each sync restart, cutting the aliasing it makes by 20 dB or more where it is heard most. None leaves every restart raw and gritty."),
+            (
+                "random phase",
+                "How much each copy's starting point in its cycle is scattered, from 0 to 1. At 0 every copy starts together, a hard, identical attack on every note; at 1 they start anywhere, more like an ensemble. It matters only when the wave restarts with a note.",
+            ),
+            (
+                "random seed",
+                "Where the random phases come from. By time, the default, they differ every note, every session, and every resample, as Serum's do. By note, each voice draws the same series every time the patch plays from the start, so a resample gets the same phases every time.",
+            ),
+            (
+                "seed",
+                "Which series the random phases are drawn from, a whole number from 0 to 1,000,000. Each seed gives its own phases, the same every time.",
+            ),
+            (
+                "warp mode",
+                "Which phase warp reshapes the wave. Sync imitates hard sync, replaying the start of the wave faster. Formant squeezes each cycle into its start, adding a vocal peak. Quantize turns the wave into steps. Bend pushes the wave toward one end of its cycle; squeeze pinches it toward the middle. Pulse width squeezes the wave into a pulse with silence after it. Half curves bends each half of the cycle, the wave rushing then dawdling. Midpoint moves the middle of the wave earlier or later. Mirror plays the wave forwards then backwards each cycle. Front pulse squeezes the whole wave into the start of the cycle and holds its first value after. Steps reads the wave in steps, fewer as the amount rises, down to two. Flip turns part of the wave upside down, growing from the start and then shrinking toward the end. Sync at start, sync tapered, and sync windowed replay the wave up to sixteen times a cycle, Serum's syncs; tapered and windowed fade each restart so it does not click. The four remaps read the wave through the remap curve, mixed with the wave by the amount; twice, three times, and four times repeat the curve that many times a cycle, the last mirrored.",
+            ),
+            (
+                "spectral warp mode",
+                "Which spectral warp reshapes the harmonics. Vocode keeps the formants fixed as the pitch moves. Formant scale moves the formants up or down. Harmonic stretch spreads the harmonics apart while keeping them in tune; inharmonic stretch spreads them into bell-like tones. Smear blurs the harmonics into one another. Random amplitudes gives each harmonic a level of its own. Low pass and high pass remove the harmonics above or below a point. Phase disperse turns the harmonics' phases, which changes the wave's shape but hardly its tone, though a distortion after it will notice. Skew reads the higher harmonics from further along the table.",
+            ),
+            (
+                "quality",
+                "How closely the harmonics kept follow the pitch. Exact follows it perfectly. Coarser steps rebuild the wave less often as the pitch moves, saving processing; eighth-octave steps, the default, lose nothing audible. Aliased keeps every harmonic, so high notes fold back into gritty, inharmonic tones like the earliest digital wavetable synthesizers.",
+            ),
+            (
+                "interpolation",
+                "How the wave between two frames is made. Crossfade mixes the two waves. Audio-rate crossfade mixes them afresh at every sample, so an LFO or another oscillator can move the frame at audio rates for growls and sidebands; it takes much more memory, and the spectral warp does nothing. Smoothed step plays only the nearer frame, gliding to the next over a few milliseconds, as the PPG did; instant step jumps at once, with a click if the waves differ. Spectral morphs each harmonic's level and phase, so nothing dips halfway, which keeps morphs between tables made from recordings full. Sweep changes the harmonics over one after another, as the sweep input says. Audio-rate step plays the nearest frame afresh at every sample, so each unison copy can play its own frame with the frame spread.",
+            ),
+            (
+                "rebuild time",
+                "How often the oscillator rebuilds its wave from its inputs, in milliseconds. 3, the default, follows envelopes and LFOs smoothly up to about 67 Hz. Moving the frame or the spectral warp faster than about 200 divided by this, in hertz, blurs the movement into a slower wobble; at 1 millisecond, a 200 Hz movement comes through cleanly. Shorter costs more.",
+            ),
+            (
+                "sync",
+                "What the sync input does. Off ignores it. Hard restarts the wave each time: the classic tearing sync sound as the pitch is swept. Reverse turns the wave round instead, a softer sync that hardly aliases. Window is hard sync that happens only near the end of the oscillator's own cycle, as the sync window says.",
+            ),
+            (
+                "sync smoothing",
+                "Smooth smooths each sync restart, cutting the aliasing it makes by 20 dB or more where it is heard most. None leaves every restart raw and gritty.",
+            ),
         ],
     },
     About {
@@ -1758,25 +2992,49 @@ static ABOUT: &[About] = &[
         inputs: &[],
         outputs: &[("audio", "The noise, from -1 to 1, in stereo.")],
         settings: &[
-            ("colour", "Which noise it plays. White is bright hiss, pink is softer and even to the ear, and brown is deep and rumbling."),
-            ("stereo", "On, each channel plays its own noise, which sounds wide. Off, both channels play the same noise, in the middle."),
+            (
+                "colour",
+                "Which noise it plays. White is bright hiss, pink is softer and even to the ear, and brown is deep and rumbling.",
+            ),
+            (
+                "stereo",
+                "On, each channel plays its own noise, which sounds wide. Off, both channels play the same noise, in the middle.",
+            ),
         ],
     },
     About {
         name: "sample and hold",
         text: "A sample and hold: at a steady rate it takes a new value and holds it until the next. The value is random or taken from its sound input. Slow and random, it gives the stepped, wandering modulation of classic analogue synthesizers. Put in the path of a sound, it lowers the sample rate for a gritty, lo-fi effect.",
         inputs: &[
-            ("pitch", "The rate at which it takes values, as a pitch in semitones from the note being played, so the rate follows the keyboard."),
-            ("phase", "Moves it along its cycle, in cycles. It takes a new value each time its cycle passes the start, so moving the phase takes one early or late."),
-            ("frequency", "How many values it takes each second, in hertz, when key tracking is 0. At 8000 in the path of a sound, it brings the sound down to a sample rate of 8 kHz."),
+            (
+                "pitch",
+                "The rate at which it takes values, as a pitch in semitones from the note being played, so the rate follows the keyboard.",
+            ),
+            (
+                "phase",
+                "Moves it along its cycle, in cycles. It takes a new value each time its cycle passes the start, so moving the phase takes one early or late.",
+            ),
+            (
+                "frequency",
+                "How many values it takes each second, in hertz, when key tracking is 0. At 8000 in the path of a sound, it brings the sound down to a sample rate of 8 kHz.",
+            ),
             ("audio", "The sound it takes its values from."),
             ("trigger", RESTART),
         ],
         outputs: &[("audio", "The value it holds, from -1 to 1. It can go to a parameter or be heard directly.")],
         settings: &[
-            ("source", "Where its values come from. Random draws each value at random from -1 to 1. Input takes whatever its sound input is at that moment."),
-            ("key tracking", "How far its rate follows the keyboard, from 0 to 1. At 1, a key an octave higher takes values twice as fast. At 0 the keyboard is ignored, and the frequency sets the rate."),
-            ("retrigger", "When its cycle restarts. Every note takes a new value at once for each note. First note does so only for a note played after silence. Free running ignores notes. Every trigger takes a new value each time its trigger input opens, and never for a note."),
+            (
+                "source",
+                "Where its values come from. Random draws each value at random from -1 to 1. Input takes whatever its sound input is at that moment.",
+            ),
+            (
+                "key tracking",
+                "How far its rate follows the keyboard, from 0 to 1. At 1, a key an octave higher takes values twice as fast. At 0 the keyboard is ignored, and the frequency sets the rate.",
+            ),
+            (
+                "retrigger",
+                "When its cycle restarts. Every note takes a new value at once for each note. First note does so only for a note played after silence. Free running ignores notes. Every trigger takes a new value each time its trigger input opens, and never for a note.",
+            ),
             ("stereo", "On, each channel draws its own random values. Off, both channels hold the same value."),
         ],
     },
@@ -1784,26 +3042,71 @@ static ABOUT: &[About] = &[
         name: "MSEG",
         text: "A multi-segment envelope you draw as points, which works as an LFO, an envelope, or an oscillator. Each point has a level, a length in seconds, and a curve to the next point. Looping, it repeats as a custom LFO; as a oneshot it plays through once, an envelope with any number of stages. With key tracking on, one second of the drawing becomes one cycle of the note, so a loop whose lengths add up to 1 plays in tune as a waveform you drew: two square points make a square wave, two linear points a triangle. Split a point to add one halfway along its segment, and remove one with Delete.",
         inputs: &[
-            ("speed", "How fast the drawing plays, as a multiplier: 1 as written, 2 twice as fast, 0 stops it. With key tracking on it is a ratio of the note, so 2 is an octave up and 1.01 a slight detune. A connection that multiplies from 1 upward gives vibrato or a pitch sweep."),
-            ("point # start", "The level this point's segment starts from. Sound runs from -1 to 1, and an envelope usually from 0 to 1. The segment before ends here. Connect a modulator to move this one point while the rest stays."),
-            ("point # length", "How long this point's segment takes to reach the next point, in seconds of the drawing; with key tracking, 1 second is one cycle of the note. 0 jumps straight to the next point. Changing a length changes the whole loop's length, and so its pitch when it tracks the keyboard."),
-            ("point # halfway", "For a curved segment, how far to the next point it has gone at half its time, from 0 to 1. 0.5 is straight; below starts slowly and finishes fast; above starts fast and eases in."),
+            (
+                "speed",
+                "How fast the drawing plays, as a multiplier: 1 as written, 2 twice as fast, 0 stops it. With key tracking on it is a ratio of the note, so 2 is an octave up and 1.01 a slight detune. A connection that multiplies from 1 upward gives vibrato or a pitch sweep.",
+            ),
+            (
+                "point # start",
+                "The level this point's segment starts from. Sound runs from -1 to 1, and an envelope usually from 0 to 1. The segment before ends here. Connect a modulator to move this one point while the rest stays.",
+            ),
+            (
+                "point # length",
+                "How long this point's segment takes to reach the next point, in seconds of the drawing; with key tracking, 1 second is one cycle of the note. 0 jumps straight to the next point. Changing a length changes the whole loop's length, and so its pitch when it tracks the keyboard.",
+            ),
+            (
+                "point # halfway",
+                "For a curved segment, how far to the next point it has gone at half its time, from 0 to 1. 0.5 is straight; below starts slowly and finishes fast; above starts fast and eases in.",
+            ),
             ("trigger", RESTART),
         ],
         outputs: &[
-            ("audio", "The drawn shape. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its range from the range setting."),
-            ("ended", "A gate, open once a oneshot reaches its last point and until a note restarts it; always closed when it loops. Use it to start something as an envelope finishes."),
+            (
+                "audio",
+                "The drawn shape. Heard directly it is a waveform; connected to a parameter it is an LFO or an envelope. A modulation made from it takes its range from the range setting.",
+            ),
+            (
+                "ended",
+                "A gate, open once a oneshot reaches its last point and until a note restarts it; always closed when it loops. Use it to start something as an envelope finishes.",
+            ),
         ],
         settings: &[
-            ("points", "How many points the shape has, from 2. A new point is added at the end, at the last one's level. It cannot be lowered while a point that would be lost is connected. To add a point in the middle, split the one before it."),
-            ("mode", "Loop goes round, returning to the first point after the last and repeating. Oneshot plays through once and stays at the last point's level."),
-            ("key tracking", "On, one second of the drawing is one cycle of the note, so the shape plays as a pitched waveform, one for each voice. Off, the seconds are played as written, for an LFO or an envelope."),
-            ("retrigger", "When the shape goes back to its first point. Every note restarts it with each note, as an envelope needs. First note restarts it only after silence. Free running ignores notes, as a steady LFO does. Every trigger restarts it each time its trigger input opens, and never for a note."),
-            ("range", "What the levels run between, which sets where a modulation made from it has its minimum. -1 to 1 for sound and for an LFO that swings both ways; 0 to 1 for an envelope, so a level of 0 leaves the parameter at its minimum."),
-            ("edge smoothing", "Smooth rounds off the jumps and corners between segments so a drawn wave played in tune does not alias. None draws the shape exactly: right for modulating, as smoothing leaves a brief in-between value at each jump. Inserted free, an MSEG has none; inserted as a sound, smooth."),
-            ("point # curve", "How this point's segment reaches the next. Linear is a straight line. Square holds this level and jumps at the end. Slow start/end eases at both ends. Fast start covers most of the way at once, then eases in. Fast end barely moves, then rushes. Curved bends by its halfway. Steps is a staircase. Formula is a curve you type."),
-            ("point # steps", "How many treads the staircase has, from 2 to 64, each the same length, the first at this point's level."),
-            ("point # formula", "The curve as a formula of t, from 0 at the segment's start to 1 at its end. A result of 0 is this point's level and 1 the next point's, and it may go beyond them. For example t^2 starts slowly, sin(t * pi) rises to the next level and comes back, and t + 0.1 * sin(t * tau * 8) is a line with a wobble."),
+            (
+                "points",
+                "How many points the shape has, from 2. A new point is added at the end, at the last one's level. It cannot be lowered while a point that would be lost is connected. To add a point in the middle, split the one before it.",
+            ),
+            (
+                "mode",
+                "Loop goes round, returning to the first point after the last and repeating. Oneshot plays through once and stays at the last point's level.",
+            ),
+            (
+                "key tracking",
+                "On, one second of the drawing is one cycle of the note, so the shape plays as a pitched waveform, one for each voice. Off, the seconds are played as written, for an LFO or an envelope.",
+            ),
+            (
+                "retrigger",
+                "When the shape goes back to its first point. Every note restarts it with each note, as an envelope needs. First note restarts it only after silence. Free running ignores notes, as a steady LFO does. Every trigger restarts it each time its trigger input opens, and never for a note.",
+            ),
+            (
+                "range",
+                "What the levels run between, which sets where a modulation made from it has its minimum. -1 to 1 for sound and for an LFO that swings both ways; 0 to 1 for an envelope, so a level of 0 leaves the parameter at its minimum.",
+            ),
+            (
+                "edge smoothing",
+                "Smooth rounds off the jumps and corners between segments so a drawn wave played in tune does not alias. None draws the shape exactly: right for modulating, as smoothing leaves a brief in-between value at each jump. Inserted free, an MSEG has none; inserted as a sound, smooth.",
+            ),
+            (
+                "point # curve",
+                "How this point's segment reaches the next. Linear is a straight line. Square holds this level and jumps at the end. Slow start/end eases at both ends. Fast start covers most of the way at once, then eases in. Fast end barely moves, then rushes. Curved bends by its halfway. Steps is a staircase. Formula is a curve you type.",
+            ),
+            (
+                "point # steps",
+                "How many treads the staircase has, from 2 to 64, each the same length, the first at this point's level.",
+            ),
+            (
+                "point # formula",
+                "The curve as a formula of t, from 0 at the segment's start to 1 at its end. A result of 0 is this point's level and 1 the next point's, and it may go beyond them. For example t^2 starts slowly, sin(t * pi) rises to the next level and comes back, and t + 0.1 * sin(t * tau * 8) is a line with a wobble.",
+            ),
         ],
     },
     About {
@@ -1811,69 +3114,204 @@ static ABOUT: &[About] = &[
         text: "A classic FM synthesizer in one module, like the DX7: a set of sine operators, each at a ratio of the note, feeding the phase of an operator below it or the output, with feedback. It makes the bells, electric pianos, basses, brass, and glassy pads FM is known for, and instead of fixed algorithms you choose how many operators there are and what each one feeds. Every operator also has its own phase input and output, so anything the settings do not reach can be connected, and two kits can be joined. Switched to the DX7's laws, it plays a DX7 voice as the DX7 did, in the DX7's own numbers.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note being played, which every operator's ratio multiplies."),
-            ("operator # ratio", "The operator's frequency as a multiple of the pitch: 1 plays the note, 2 an octave above, 0.5 an octave below. Whole numbers are harmonic; slightly off, such as 1.01, beats slowly; far off gives bells and metal."),
-            ("operator # frequency", "The operator's frequency in hertz, the same whatever note is played: a modulator that colours every note alike, or a slow one for vibrato."),
-            ("operator # index", "How much the operator puts out. Feeding another operator, it is the modulation index: 0 leaves the operator below a plain wave, 1 adds a few sidebands, 5 or more is bright and harsh. Feeding the output, it is the gain, 1 being full scale. An envelope here makes an FM sound brighten with its attack and dull as it fades."),
-            ("operator # feedback", "How much of the feedback source is fed into this operator's phase. Feedback from itself turns a sine toward a saw as it rises, and into noise beyond about 1.5."),
-            ("operator # phase", "Moves the operator's wave along its cycle, in cycles. Connect another oscillator, or an operator of another kit, for phase modulation from outside. One cycle here is 6.28 of index."),
-            ("operator # oscillator mode", "0 for ratio, a multiple of the note, or 1 for fixed, a frequency in hertz whatever the key."),
-            ("operator # frequency coarse", "The operator's frequency, 0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, repeating every four."),
-            ("operator # frequency fine", "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio, so coarse 1 and fine 41 is 1.41; fixed, up to nearly ten times the coarse frequency."),
-            ("operator # detune", "-7 to 7: the operator a little sharp or flat, about a cent a step around A 440. Two operators detuned apart beat slowly, which is much of the DX7's warmth."),
-            ("operator # EG rate #", "How fast the operator's envelope moves toward this segment's level, 0 to 99: 99 is instant, 0 takes minutes. Rates 1 to 3 run while the key is held, rate 4 after it is let go."),
-            ("operator # EG level #", "The level this envelope segment goes to, 0 to 99, each step about three quarters of a dB. Level 3 is held while the key is; level 4 is where the release ends, and above 0 it sounds on after the key is let go, like an organ."),
-            ("operator # break point", "The key where keyboard level scaling begins, 0 to 99: 0 is A-1, 39 is C3 (middle C), 99 is C8."),
-            ("operator # left curve", "How the level changes below the break point: 0 falls in a straight line, 1 falls exponentially, 2 rises exponentially, 3 rises in a straight line."),
-            ("operator # right curve", "How the level changes above the break point: 0 falls in a straight line, 1 falls exponentially, 2 rises exponentially, 3 rises in a straight line."),
-            ("operator # left depth", "How far the level changes below the break point, 0 to 99. At 99 a straight curve changes about 24 dB an octave."),
-            ("operator # right depth", "How far the level changes above the break point, 0 to 99. A modulator falling to the right keeps the treble from turning harsh."),
-            ("operator # rate scaling", "0 to 7: how much faster the envelope runs on higher keys, as a piano's high notes die sooner."),
-            ("operator # output level", "The operator's level, 0 to 99, each step about three quarters of a dB; 0 is silent. On a carrier it is loudness; on a modulator, brightness: at 99 it is a deep, bright modulation."),
-            ("operator # velocity sensitivity", "0 to 7: how much the operator's level follows how hard the key is struck. At 7 a middling touch is about 10 dB below a hard one, and the softest all but silent."),
-            ("operator # amplitude modulation sensitivity", "0 to 3: how much the LFO's amplitude modulation, and controllers set to amplitude, reach this operator. On a carrier it is tremolo; on a modulator, a shimmer of brightness."),
-            ("algorithm", "Which of the DX7's 32 algorithms the six operators play in, 1 to 32: which are carriers, heard, and which modulate which. Algorithm 1 is two stacks; 32 is six carriers, an organ. Each has one operator with feedback."),
-            ("feedback", "0 to 7: how much the algorithm's feedback operator feeds back into itself, turning its sine toward a saw at 6 and into noise at 7."),
-            ("oscillator key sync", "1 to start every operator at the beginning of its cycle at each note, so every note begins the same; 0 to let them run on."),
+            (
+                "operator # ratio",
+                "The operator's frequency as a multiple of the pitch: 1 plays the note, 2 an octave above, 0.5 an octave below. Whole numbers are harmonic; slightly off, such as 1.01, beats slowly; far off gives bells and metal.",
+            ),
+            (
+                "operator # frequency",
+                "The operator's frequency in hertz, the same whatever note is played: a modulator that colours every note alike, or a slow one for vibrato.",
+            ),
+            (
+                "operator # index",
+                "How much the operator puts out. Feeding another operator, it is the modulation index: 0 leaves the operator below a plain wave, 1 adds a few sidebands, 5 or more is bright and harsh. Feeding the output, it is the gain, 1 being full scale. An envelope here makes an FM sound brighten with its attack and dull as it fades.",
+            ),
+            (
+                "operator # feedback",
+                "How much of the feedback source is fed into this operator's phase. Feedback from itself turns a sine toward a saw as it rises, and into noise beyond about 1.5.",
+            ),
+            (
+                "operator # phase",
+                "Moves the operator's wave along its cycle, in cycles. Connect another oscillator, or an operator of another kit, for phase modulation from outside. One cycle here is 6.28 of index.",
+            ),
+            (
+                "operator # oscillator mode",
+                "0 for ratio, a multiple of the note, or 1 for fixed, a frequency in hertz whatever the key.",
+            ),
+            (
+                "operator # frequency coarse",
+                "The operator's frequency, 0 to 31. In ratio mode, the multiple of the note, 0 being a half; fixed, 1, 10, 100, or 1000 hertz, repeating every four.",
+            ),
+            (
+                "operator # frequency fine",
+                "0 to 99. In ratio mode, up to 99 hundredths more of the coarse ratio, so coarse 1 and fine 41 is 1.41; fixed, up to nearly ten times the coarse frequency.",
+            ),
+            (
+                "operator # detune",
+                "-7 to 7: the operator a little sharp or flat, about a cent a step around A 440. Two operators detuned apart beat slowly, which is much of the DX7's warmth.",
+            ),
+            (
+                "operator # EG rate #",
+                "How fast the operator's envelope moves toward this segment's level, 0 to 99: 99 is instant, 0 takes minutes. Rates 1 to 3 run while the key is held, rate 4 after it is let go.",
+            ),
+            (
+                "operator # EG level #",
+                "The level this envelope segment goes to, 0 to 99, each step about three quarters of a dB. Level 3 is held while the key is; level 4 is where the release ends, and above 0 it sounds on after the key is let go, like an organ.",
+            ),
+            (
+                "operator # break point",
+                "The key where keyboard level scaling begins, 0 to 99: 0 is A-1, 39 is C3 (middle C), 99 is C8.",
+            ),
+            (
+                "operator # left curve",
+                "How the level changes below the break point: 0 falls in a straight line, 1 falls exponentially, 2 rises exponentially, 3 rises in a straight line.",
+            ),
+            (
+                "operator # right curve",
+                "How the level changes above the break point: 0 falls in a straight line, 1 falls exponentially, 2 rises exponentially, 3 rises in a straight line.",
+            ),
+            (
+                "operator # left depth",
+                "How far the level changes below the break point, 0 to 99. At 99 a straight curve changes about 24 dB an octave.",
+            ),
+            (
+                "operator # right depth",
+                "How far the level changes above the break point, 0 to 99. A modulator falling to the right keeps the treble from turning harsh.",
+            ),
+            (
+                "operator # rate scaling",
+                "0 to 7: how much faster the envelope runs on higher keys, as a piano's high notes die sooner.",
+            ),
+            (
+                "operator # output level",
+                "The operator's level, 0 to 99, each step about three quarters of a dB; 0 is silent. On a carrier it is loudness; on a modulator, brightness: at 99 it is a deep, bright modulation.",
+            ),
+            (
+                "operator # velocity sensitivity",
+                "0 to 7: how much the operator's level follows how hard the key is struck. At 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.",
+            ),
+            (
+                "operator # amplitude modulation sensitivity",
+                "0 to 3: how much the LFO's amplitude modulation, and controllers set to amplitude, reach this operator. On a carrier it is tremolo; on a modulator, a shimmer of brightness.",
+            ),
+            (
+                "algorithm",
+                "Which of the DX7's 32 algorithms the six operators play in, 1 to 32: which are carriers, heard, and which modulate which. Algorithm 1 is two stacks; 32 is six carriers, an organ. Each has one operator with feedback.",
+            ),
+            (
+                "feedback",
+                "0 to 7: how much the algorithm's feedback operator feeds back into itself, turning its sine toward a saw at 6 and into noise at 7.",
+            ),
+            (
+                "oscillator key sync",
+                "1 to start every operator at the beginning of its cycle at each note, so every note begins the same; 0 to let them run on.",
+            ),
             ("pitch EG rate #", "How fast the pitch envelope moves toward this segment's level, 0 to 99."),
-            ("pitch EG level #", "Where the pitch envelope's segment goes, 0 to 99: 50 is the note as played, 0 four octaves below and 99 about four above, finest around 50. It starts from level 4 and returns there after the key is let go."),
-            ("LFO", "The LFO's wave: connect a DX7 LFO module's LFO output here. The DX7 has one LFO shared by every voice, so it is a module of its own."),
-            ("LFO fade", "How far the LFO has faded in after its delay: connect a DX7 LFO module's fade output here. At 0 the LFO depths do nothing."),
-            ("LFO pitch modulation depth", "How much the LFO bends the pitch of every operator in ratio mode, 0 to 99: vibrato."),
-            ("LFO amplitude modulation depth", "How much the LFO takes from each operator's level, 0 to 99, by its amplitude modulation sensitivity: tremolo, or a shimmer of brightness."),
-            ("LFO pitch modulation sensitivity", "0 to 7: how far the LFO's pitch modulation reaches, and controllers set to pitch. At 3 the deepest vibrato is about a semitone and a half either way; at 7 about an octave."),
+            (
+                "pitch EG level #",
+                "Where the pitch envelope's segment goes, 0 to 99: 50 is the note as played, 0 four octaves below and 99 about four above, finest around 50. It starts from level 4 and returns there after the key is let go.",
+            ),
+            (
+                "LFO",
+                "The LFO's wave: connect a DX7 LFO module's LFO output here. The DX7 has one LFO shared by every voice, so it is a module of its own.",
+            ),
+            (
+                "LFO fade",
+                "How far the LFO has faded in after its delay: connect a DX7 LFO module's fade output here. At 0 the LFO depths do nothing.",
+            ),
+            (
+                "LFO pitch modulation depth",
+                "How much the LFO bends the pitch of every operator in ratio mode, 0 to 99: vibrato.",
+            ),
+            (
+                "LFO amplitude modulation depth",
+                "How much the LFO takes from each operator's level, 0 to 99, by its amplitude modulation sensitivity: tremolo, or a shimmer of brightness.",
+            ),
+            (
+                "LFO pitch modulation sensitivity",
+                "0 to 7: how far the LFO's pitch modulation reaches, and controllers set to pitch. At 3 the deepest vibrato is about a semitone and a half either way; at 7 about an octave.",
+            ),
             ("modulation wheel range", "How far the modulation wheel reaches, 0 to 99, on whatever it is set to."),
             ("modulation wheel pitch", "1 for the modulation wheel to bring in vibrato from the LFO."),
             ("modulation wheel amplitude", "1 for the modulation wheel to bring in the LFO's amplitude modulation."),
-            ("modulation wheel EG bias", "1 for the modulation wheel to set the level of operators with an amplitude modulation sensitivity: silent with the wheel down, full with it up."),
-            ("aftertouch range", "How far pressing a held key harder reaches, 0 to 99, on whatever aftertouch is set to."),
+            (
+                "modulation wheel EG bias",
+                "1 for the modulation wheel to set the level of operators with an amplitude modulation sensitivity: silent with the wheel down, full with it up.",
+            ),
+            (
+                "aftertouch range",
+                "How far pressing a held key harder reaches, 0 to 99, on whatever aftertouch is set to.",
+            ),
             ("aftertouch pitch", "1 for aftertouch to bring in vibrato from the LFO."),
             ("aftertouch amplitude", "1 for aftertouch to bring in the LFO's amplitude modulation."),
-            ("aftertouch EG bias", "1 for aftertouch to set the level of operators with an amplitude modulation sensitivity, as the wheel's EG bias does."),
+            (
+                "aftertouch EG bias",
+                "1 for aftertouch to set the level of operators with an amplitude modulation sensitivity, as the wheel's EG bias does.",
+            ),
             ("trigger", RESTART),
         ],
         outputs: &[
             ("audio", "The kit's sound: every operator that feeds the output, added together."),
-            ("operator #", "This operator's output on its own, whatever it feeds inside the kit: to filter one operator, or modulate something else with it."),
+            (
+                "operator #",
+                "This operator's output on its own, whatever it feeds inside the kit: to filter one operator, or modulate something else with it.",
+            ),
         ],
         settings: &[
-            ("laws", "Free is the kit's own: each operator's ratio, index, and feedback are inputs, its routing is set here, and envelopes are connected from outside. DX7 is the Yamaha DX7: six operators in one of its 32 algorithms, each with the DX7's own envelope, level, keyboard scaling, and frequency in its own numbers, with its pitch envelope and LFO depths inside the kit, so a DX7 voice plays as it did."),
-            ("grit", "On, the DX7 Mark I's low-resolution arithmetic: a faint noise floor and a little aliasing, the DX7's grit. Off, a clean sine."),
-            ("operators", "How many operators, from 1. A new operator feeds the one below it, so the kit grows as a stack. It cannot be lowered while an operator that would be lost is connected."),
-            ("retrigger", "When every operator's wave goes back to the start of its cycle. Every note restarts them for each note, so every note begins alike, as the DX7 did. First note restarts them only after silence. Free running never restarts them. Every trigger restarts them each time the trigger input opens and never for a note; under the DX7's laws, a trigger begins the note again as a key does, envelopes and all."),
-            ("operator # fixed", "On, the operator plays its frequency in hertz whatever note is played, instead of its ratio of the pitch."),
-            ("operator # destination", "Where the operator's output goes: the kit's output, as a carrier you hear, or the phase of an operator below it, as a modulator shaping that operator's tone. Several may feed the same one, but each feeds only one; to feed two, duplicate the operator or connect its own output onward."),
-            ("operator # feedback from", "Whose output is fed back into this operator's phase: itself, or another operator, which is how a loop through several operators is made. The signal is a sample late, as feedback must be."),
-            ("operator # wave", "The operator's wave, the TX81Z's eight. Sine is pure. Sine squared is a little brighter. Half sine and its square play only the first half of the cycle, silent for the rest. The double waves play twice over the first half and are silent over the second; double bumps turn both halves up. The others are brighter and more hollow than the sine, the TX81Z's edge."),
+            (
+                "laws",
+                "Free is the kit's own: each operator's ratio, index, and feedback are inputs, its routing is set here, and envelopes are connected from outside. DX7 is the Yamaha DX7: six operators in one of its 32 algorithms, each with the DX7's own envelope, level, keyboard scaling, and frequency in its own numbers, with its pitch envelope and LFO depths inside the kit, so a DX7 voice plays as it did.",
+            ),
+            (
+                "grit",
+                "On, the DX7 Mark I's low-resolution arithmetic: a faint noise floor and a little aliasing, the DX7's grit. Off, a clean sine.",
+            ),
+            (
+                "operators",
+                "How many operators, from 1. A new operator feeds the one below it, so the kit grows as a stack. It cannot be lowered while an operator that would be lost is connected.",
+            ),
+            (
+                "retrigger",
+                "When every operator's wave goes back to the start of its cycle. Every note restarts them for each note, so every note begins alike, as the DX7 did. First note restarts them only after silence. Free running never restarts them. Every trigger restarts them each time the trigger input opens and never for a note; under the DX7's laws, a trigger begins the note again as a key does, envelopes and all.",
+            ),
+            (
+                "operator # fixed",
+                "On, the operator plays its frequency in hertz whatever note is played, instead of its ratio of the pitch.",
+            ),
+            (
+                "operator # destination",
+                "Where the operator's output goes: the kit's output, as a carrier you hear, or the phase of an operator below it, as a modulator shaping that operator's tone. Several may feed the same one, but each feeds only one; to feed two, duplicate the operator or connect its own output onward.",
+            ),
+            (
+                "operator # feedback from",
+                "Whose output is fed back into this operator's phase: itself, or another operator, which is how a loop through several operators is made. The signal is a sample late, as feedback must be.",
+            ),
+            (
+                "operator # wave",
+                "The operator's wave, the TX81Z's eight. Sine is pure. Sine squared is a little brighter. Half sine and its square play only the first half of the cycle, silent for the rest. The double waves play twice over the first half and are silent over the second; double bumps turn both halves up. The others are brighter and more hollow than the sine, the TX81Z's edge.",
+            ),
         ],
     },
     About {
         name: "DX7 LFO",
         text: "The Yamaha DX7's LFO, for a classic FM kit under the DX7's laws: connect its LFO and fade outputs to the kit's inputs of the same names. It is shared by every voice, as on the DX7, so every note of a chord moves together and a new key pressed while others are held does not restart it. Its depths and sensitivities are set on the kit, and its numbers are the DX7's own. Based on Dexed's LFO.",
         inputs: &[
-            ("speed", "How fast it runs, 0 to 99: about a sixteenth of a hertz at 0, about 6 Hz at 35, and about 50 Hz at 99."),
-            ("delay", "How long it waits after a key pressed after silence before fading in, 0 to 99: 0 at once, 99 nearly three seconds, then most of a second more to fade in."),
-            ("key sync", "1 to start the wave from the top of its cycle at a key pressed after silence; 0 to let it run on."),
-            ("wave", "Its wave, 0 to 5: triangle, saw down, saw up, square, sine, and sample and hold, a new random level each cycle."),
+            (
+                "speed",
+                "How fast it runs, 0 to 99: about a sixteenth of a hertz at 0, about 6 Hz at 35, and about 50 Hz at 99.",
+            ),
+            (
+                "delay",
+                "How long it waits after a key pressed after silence before fading in, 0 to 99: 0 at once, 99 nearly three seconds, then most of a second more to fade in.",
+            ),
+            (
+                "key sync",
+                "1 to start the wave from the top of its cycle at a key pressed after silence; 0 to let it run on.",
+            ),
+            (
+                "wave",
+                "Its wave, 0 to 5: triangle, saw down, saw up, square, sine, and sample and hold, a new random level each cycle.",
+            ),
         ],
         outputs: &[
             ("LFO", "The wave, from -1 to 1."),
@@ -1886,80 +3324,248 @@ static ABOUT: &[About] = &[
         text: "A physically modelled acoustic instrument in one module: an exciter, such as a hammer, a pluck, a bow, a reed, or a jet of air, acting on a part for each note, such as strings, a bar, a tine, a drum skin, a plate, or a bore, all heard through a shared soundboard. It starts as a piano, a marimba, a clarinet, a flute, a pan flute, or a bowed string, and any exciter will act on any part, which is how instruments that could not exist are made. Most numbers come in pairs, one for the bass end of the keyboard and one for the treble, with the keys between following the line between them, so the bass can have heavy, dull strings that ring for seconds and the treble light, bright ones that stop. A chord costs little more than a single note. Use it for pianos, harpsichords, harps, dulcimers, mallets, winds, and bowed strings.",
         inputs: &[
             ("pitch", PITCH),
-            ("bass hardness", "How hard the hammer is at the bass end, in hertz, as the mallet's hardness: higher is brighter. 150 is a soft bass hammer."),
+            (
+                "bass hardness",
+                "How hard the hammer is at the bass end, in hertz, as the mallet's hardness: higher is brighter. 150 is a soft bass hammer.",
+            ),
             ("treble hardness", "How hard the hammer is at the treble end, in hertz. 9000 is a hard treble hammer."),
-            ("dynamics", "How much softer the softest note is than the hardest, in dB. At 0 every note is alike in loudness."),
-            ("stiffening", "How much softer the hammer is for the softest note than the hardest, in octaves of hardness, as felt hardens the further it is pressed. This is what makes loud notes brighter."),
+            (
+                "dynamics",
+                "How much softer the softest note is than the hardest, in dB. At 0 every note is alike in loudness.",
+            ),
+            (
+                "stiffening",
+                "How much softer the hammer is for the softest note than the hardest, in octaves of hardness, as felt hardens the further it is pressed. This is what makes loud notes brighter.",
+            ),
             ("noise", "How much of the blow is noise, from 0 to 1: the rasp of the felt."),
-            ("bass give", "How far the string moves the felt at the bass end: 0 for a string that does not move, 1 as the string is."),
-            ("treble give", "How far the string moves the felt at the treble end. A piano's light treble strings give more, which chops the blow into bumps and brightens it."),
-            ("bounce time", "How long after the blow the hammer falls back onto the string, in seconds, for the hardest note. At 0 it does not bounce."),
-            ("bounciness", "How much each bounce keeps of the one before, from 0 to 0.95. Does nothing at a bounce time of 0."),
-            ("pressure", "How hard the reed or jet is blown, where 1 shuts the reed. A reed speaks from about 0.5 and chokes above 1, and a jet likewise."),
-            ("jet", "How long the air takes to cross from the mouth to the edge, as a share of the note's period. A half rings truest; much below 0.35 the flute jumps the octave. Blowing harder shortens it, sharpening the note a little, as a flute's does."),
-            ("jet offset", "How far from the edge the jet rests, from 0 to 1. On the edge, at 0, only the odd harmonics sound, hollow like a pan flute; off it, the even ones come in, like a concert flute. 0.1 for the pan flute, 0.2 for the flute; much further and the note thins and stops."),
-            ("jet cutoff", "How far up the jet follows the bore, in multiples of the note. At 1 the tone is rounder, with the even harmonics ringing; at 16 it is hollow and bright. 1 for the flute, 16 for the pan flute."),
-            ("velocity", "How fast the bow moves: faster is louder, and wants more force with it. 0.2 at a force of 0.9 sings and settles soonest; 0.15 at 0.5 sings more gently; too fast for its force whistles on a harmonic."),
-            ("force", "How hard the bow presses, from 0 to 1. Harder is rougher. Too light for the bow's speed whistles on a harmonic; too heavy for a string whose top rings long squeals."),
-            ("detune", "How far the outermost strings of a note are from its pitch, in semitones, either side: a piano's strings a few cents apart beat slowly against one another."),
-            ("bass stiffness", "How stiff the strings are at the bass end, which tunes their upper partials sharp. 0.0001 is a piano's bass."),
-            ("treble stiffness", "How stiff the strings are at the treble end. 0.01 is a piano's top, whose short, thick strings are the stiffest."),
-            ("bass decay", "How long a string at the bass end rings with the key held, in seconds, until it has faded by 60 dB. 12 is a piano's bass."),
-            ("treble decay", "How long a string at the treble end rings, in seconds. A piano's top notes last about a second."),
-            ("bass top decay", "How long the highs around 4 kHz last at the bass end, in seconds, never longer than the decay: the brightness dies before the body."),
+            (
+                "bass give",
+                "How far the string moves the felt at the bass end: 0 for a string that does not move, 1 as the string is.",
+            ),
+            (
+                "treble give",
+                "How far the string moves the felt at the treble end. A piano's light treble strings give more, which chops the blow into bumps and brightens it.",
+            ),
+            (
+                "bounce time",
+                "How long after the blow the hammer falls back onto the string, in seconds, for the hardest note. At 0 it does not bounce.",
+            ),
+            (
+                "bounciness",
+                "How much each bounce keeps of the one before, from 0 to 0.95. Does nothing at a bounce time of 0.",
+            ),
+            (
+                "pressure",
+                "How hard the reed or jet is blown, where 1 shuts the reed. A reed speaks from about 0.5 and chokes above 1, and a jet likewise.",
+            ),
+            (
+                "jet",
+                "How long the air takes to cross from the mouth to the edge, as a share of the note's period. A half rings truest; much below 0.35 the flute jumps the octave. Blowing harder shortens it, sharpening the note a little, as a flute's does.",
+            ),
+            (
+                "jet offset",
+                "How far from the edge the jet rests, from 0 to 1. On the edge, at 0, only the odd harmonics sound, hollow like a pan flute; off it, the even ones come in, like a concert flute. 0.1 for the pan flute, 0.2 for the flute; much further and the note thins and stops.",
+            ),
+            (
+                "jet cutoff",
+                "How far up the jet follows the bore, in multiples of the note. At 1 the tone is rounder, with the even harmonics ringing; at 16 it is hollow and bright. 1 for the flute, 16 for the pan flute.",
+            ),
+            (
+                "velocity",
+                "How fast the bow moves: faster is louder, and wants more force with it. 0.2 at a force of 0.9 sings and settles soonest; 0.15 at 0.5 sings more gently; too fast for its force whistles on a harmonic.",
+            ),
+            (
+                "force",
+                "How hard the bow presses, from 0 to 1. Harder is rougher. Too light for the bow's speed whistles on a harmonic; too heavy for a string whose top rings long squeals.",
+            ),
+            (
+                "detune",
+                "How far the outermost strings of a note are from its pitch, in semitones, either side: a piano's strings a few cents apart beat slowly against one another.",
+            ),
+            (
+                "bass stiffness",
+                "How stiff the strings are at the bass end, which tunes their upper partials sharp. 0.0001 is a piano's bass.",
+            ),
+            (
+                "treble stiffness",
+                "How stiff the strings are at the treble end. 0.01 is a piano's top, whose short, thick strings are the stiffest.",
+            ),
+            (
+                "bass decay",
+                "How long a string at the bass end rings with the key held, in seconds, until it has faded by 60 dB. 12 is a piano's bass.",
+            ),
+            (
+                "treble decay",
+                "How long a string at the treble end rings, in seconds. A piano's top notes last about a second.",
+            ),
+            (
+                "bass top decay",
+                "How long the highs around 4 kHz last at the bass end, in seconds, never longer than the decay: the brightness dies before the body.",
+            ),
             ("treble top decay", "How long the highs around 4 kHz last at the treble end, in seconds."),
-            ("bass prompt decay", "How fast a note's strings fall at first, while they still move together, at the bass end, in seconds to fade by 60 dB. As they drift apart they ring on for the decay, so a piano note falls fast and then slowly. At or above the decay there is no fast fall."),
+            (
+                "bass prompt decay",
+                "How fast a note's strings fall at first, while they still move together, at the bass end, in seconds to fade by 60 dB. As they drift apart they ring on for the decay, so a piano note falls fast and then slowly. At or above the decay there is no fast fall.",
+            ),
             ("treble prompt decay", "The same at the treble end."),
-            ("bass strike point", "Where along the part it is struck at the bass end, from 0 to 1; partials with a still point there are not heard. A piano is struck about an eighth of the way along; for strings, 0 strikes the string as a whole. A bow plays at this point from the bridge: nearer the bridge is brighter and wants more force."),
-            ("treble strike point", "Where along the part it is struck at the treble end, from 0 to 1. A piano's treble is struck nearer the end than its bass."),
+            (
+                "bass strike point",
+                "Where along the part it is struck at the bass end, from 0 to 1; partials with a still point there are not heard. A piano is struck about an eighth of the way along; for strings, 0 strikes the string as a whole. A bow plays at this point from the bridge: nearer the bridge is brighter and wants more force.",
+            ),
+            (
+                "treble strike point",
+                "Where along the part it is struck at the treble end, from 0 to 1. A piano's treble is struck nearer the end than its bass.",
+            ),
             ("bass pickup point", "Where along a part of modes it is heard at the bass end, from 0 to 1."),
             ("treble pickup point", "Where along a part of modes it is heard at the treble end, from 0 to 1."),
-            ("bass bell", "The bore's bell at the bass end, in hertz: higher is brighter and thinner. 1500 is a clarinet's, 3000 a flute's."),
+            (
+                "bass bell",
+                "The bore's bell at the bass end, in hertz: higher is brighter and thinner. 1500 is a clarinet's, 3000 a flute's.",
+            ),
             ("treble bell", "The bore's bell at the treble end, in hertz."),
-            ("bass level", "How loud the part is at the bass end, in dB. Strings are evened across the keyboard already, and this tilts that."),
+            (
+                "bass level",
+                "How loud the part is at the bass end, in dB. Strings are evened across the keyboard already, and this tilts that.",
+            ),
             ("treble level", "How loud the part is at the treble end, in dB."),
-            ("knock", "How loud the knock of the hammer and key is at each note, in dB: a low thud and a breath of noise, softer for a softer note. -60 is none; the piano has -18."),
-            ("damper noise", "How loud the dampers' fall is as a key is let go, in dB: a soft, low thump. -60 is none."),
-            ("tube level", "How loud each note's tube is beside its part, in dB. At 0, once it rings up, it about doubles the note's fundamental."),
-            ("tube decay", "How long a tube rings, in seconds, until it has faded by 60 dB, which is also how slowly it rings up: a quarter of a second blooms just after the stroke."),
-            ("bass damped decay", "How long a string at the bass end rings once its damper comes down, in seconds, never longer than the decay. The damper comes down when the key is let go with the pedal up."),
-            ("treble damped decay", "How long a string at the treble end rings once its damper comes down, in seconds."),
-            ("width", "How far the keys are spread across the stereo field, from 0, mono, to 1: bass on the left and treble on the right, as a piano sounds from the keyboard."),
-            ("spacing", "How late a note reaches the far side, in seconds, up to 0.002, as spaced microphones over a piano hear it: the bass late on the right and the treble on the left. This places notes far more clearly than the width alone. 0 is none. It does not apply to the soundboard."),
-            ("soundboard frequency", "The soundboard's lowest resonance, in hertz. A piano's board resonates from about 80 Hz up."),
-            ("soundboard decay", "How long the soundboard rings, in seconds, until it has faded by 60 dB; short, as a board is heavy and damped."),
-            ("soundboard top decay", "How long the soundboard's highs around 4 kHz last, in seconds, never longer than its decay."),
-            ("soundboard strike point", "Where along the soundboard the strings drive it, from 0 to 1, as the resonator's strike point."),
+            (
+                "knock",
+                "How loud the knock of the hammer and key is at each note, in dB: a low thud and a breath of noise, softer for a softer note. -60 is none; the piano has -18.",
+            ),
+            (
+                "damper noise",
+                "How loud the dampers' fall is as a key is let go, in dB: a soft, low thump. -60 is none.",
+            ),
+            (
+                "tube level",
+                "How loud each note's tube is beside its part, in dB. At 0, once it rings up, it about doubles the note's fundamental.",
+            ),
+            (
+                "tube decay",
+                "How long a tube rings, in seconds, until it has faded by 60 dB, which is also how slowly it rings up: a quarter of a second blooms just after the stroke.",
+            ),
+            (
+                "bass damped decay",
+                "How long a string at the bass end rings once its damper comes down, in seconds, never longer than the decay. The damper comes down when the key is let go with the pedal up.",
+            ),
+            (
+                "treble damped decay",
+                "How long a string at the treble end rings once its damper comes down, in seconds.",
+            ),
+            (
+                "width",
+                "How far the keys are spread across the stereo field, from 0, mono, to 1: bass on the left and treble on the right, as a piano sounds from the keyboard.",
+            ),
+            (
+                "spacing",
+                "How late a note reaches the far side, in seconds, up to 0.002, as spaced microphones over a piano hear it: the bass late on the right and the treble on the left. This places notes far more clearly than the width alone. 0 is none. It does not apply to the soundboard.",
+            ),
+            (
+                "soundboard frequency",
+                "The soundboard's lowest resonance, in hertz. A piano's board resonates from about 80 Hz up.",
+            ),
+            (
+                "soundboard decay",
+                "How long the soundboard rings, in seconds, until it has faded by 60 dB; short, as a board is heavy and damped.",
+            ),
+            (
+                "soundboard top decay",
+                "How long the soundboard's highs around 4 kHz last, in seconds, never longer than its decay.",
+            ),
+            (
+                "soundboard strike point",
+                "Where along the soundboard the strings drive it, from 0 to 1, as the resonator's strike point.",
+            ),
             ("soundboard pickup point", "Where along the soundboard it is heard, from 0 to 1."),
-            ("soundboard level", "How loud the soundboard is beside the strings, in dB. At 0 it is as loud as they are; the strings carry the attack, so the board usually sits under them."),
-            ("soundboard strings level", "How loud the part itself is in the audio output beside the soundboard, in dB: 0 as it comes, -60 not heard, so the instrument is heard through its soundboard alone, as a real one is. The bowed string starts so, its body taking the edge off the bow. The strings output is unaffected."),
-            ("sympathetic level", "How loud the sympathetic strings are beside the notes that ring them, in dB. At 0 with the pedal down they are a full halo, about as loud as the notes; -6 is lighter, and -20 hardly there. With the pedal up they are much quieter."),
-            ("soundboard width", "How different the board sounds on the two sides, from 0, the same, to 1, alike in the bass and apart in the treble, as two ears hear a large board."),
-            ("soundboard coincidence", "Where the board's sound starts to fall away, in hertz, from 200 to 8000: level below it, falling 6 dB an octave above. About 1500 for a spruce board."),
+            (
+                "soundboard level",
+                "How loud the soundboard is beside the strings, in dB. At 0 it is as loud as they are; the strings carry the attack, so the board usually sits under them.",
+            ),
+            (
+                "soundboard strings level",
+                "How loud the part itself is in the audio output beside the soundboard, in dB: 0 as it comes, -60 not heard, so the instrument is heard through its soundboard alone, as a real one is. The bowed string starts so, its body taking the edge off the bow. The strings output is unaffected.",
+            ),
+            (
+                "sympathetic level",
+                "How loud the sympathetic strings are beside the notes that ring them, in dB. At 0 with the pedal down they are a full halo, about as loud as the notes; -6 is lighter, and -20 hardly there. With the pedal up they are much quieter.",
+            ),
+            (
+                "soundboard width",
+                "How different the board sounds on the two sides, from 0, the same, to 1, alike in the bass and apart in the treble, as two ears hear a large board.",
+            ),
+            (
+                "soundboard coincidence",
+                "Where the board's sound starts to fall away, in hertz, from 200 to 8000: level below it, falling 6 dB an octave above. About 1500 for a spruce board.",
+            ),
         ],
         outputs: &[
             ("audio", "The instrument: the strings and the soundboard together, every note summed."),
-            ("strings", "The strings alone, every note summed, without the soundboard: for a body of your own, or none."),
-            ("voice", "Each note's strings on their own, per voice: for a filter or an EQ that follows the key, applied to each note before the voice sum. Summed over the voices it is the strings output."),
-            ("body", "The soundboard and the sympathetic strings alone, every note summed: alongside the voice output, the rest of the instrument."),
+            (
+                "strings",
+                "The strings alone, every note summed, without the soundboard: for a body of your own, or none.",
+            ),
+            (
+                "voice",
+                "Each note's strings on their own, per voice: for a filter or an EQ that follows the key, applied to each note before the voice sum. Summed over the voices it is the strings output.",
+            ),
+            (
+                "body",
+                "The soundboard and the sympathetic strings alone, every note summed: alongside the voice output, the rest of the instrument.",
+            ),
         ],
         settings: &[
-            ("preset", "What the kit starts as, every setting and number with it: a piano, felt hammers on strings under a soundboard; a marimba, yarn mallets on bars; a clarinet, a reed on a closed bore; a flute, a jet across an open bore; a pan flute, the same jet nearer its edge, hollow like a square wave; or a bowed string. Choosing one starts afresh."),
-            ("exciter", "What acts on the part. Felt hammer is a piano's, feeling the string it strikes. Round hammer is a smooth pulse, a stick or yarn mallet. Pluck is bright, like a plectrum. Bow drags across the part while the key is held. Reed and jet blow while the key is held, a clarinet's and a flute's, and overblow by themselves when pushed harder."),
-            ("part", "What the exciter acts on for each note. Strings are one to three piano-like strings with a damper. The parts of modes are the resonator's: a bar like a marimba's, a tine like an electric piano's, a membrane, a plate, a string of modes, or a closed tube. A bore is a blown tube, heard from its bell."),
-            ("mouth", "Closed, as a reed closes it, the bore plays the odd harmonics an octave low, like a clarinet. Open, as a flute's mouth is, it plays every harmonic."),
+            (
+                "preset",
+                "What the kit starts as, every setting and number with it: a piano, felt hammers on strings under a soundboard; a marimba, yarn mallets on bars; a clarinet, a reed on a closed bore; a flute, a jet across an open bore; a pan flute, the same jet nearer its edge, hollow like a square wave; or a bowed string. Choosing one starts afresh.",
+            ),
+            (
+                "exciter",
+                "What acts on the part. Felt hammer is a piano's, feeling the string it strikes. Round hammer is a smooth pulse, a stick or yarn mallet. Pluck is bright, like a plectrum. Bow drags across the part while the key is held. Reed and jet blow while the key is held, a clarinet's and a flute's, and overblow by themselves when pushed harder.",
+            ),
+            (
+                "part",
+                "What the exciter acts on for each note. Strings are one to three piano-like strings with a damper. The parts of modes are the resonator's: a bar like a marimba's, a tine like an electric piano's, a membrane, a plate, a string of modes, or a closed tube. A bore is a blown tube, heard from its bell.",
+            ),
+            (
+                "mouth",
+                "Closed, as a reed closes it, the bore plays the odd harmonics an octave low, like a clarinet. Open, as a flute's mouth is, it plays every harmonic.",
+            ),
             ("part modes", "How many modes a part of modes has, from 1. 24 is plenty for a bar."),
             ("part aspect", "A plate's length over its width, from 1 to 16."),
-            ("strings", "The most strings a note has, from 1 to 3. A piano has three in its treble; a harpsichord or a harp has one."),
-            ("two strings from", "The key from which notes have two strings, where the most allows. A piano's lowest notes have one string, then two, then three."),
+            (
+                "strings",
+                "The most strings a note has, from 1 to 3. A piano has three in its treble; a harpsichord or a harp has one.",
+            ),
+            (
+                "two strings from",
+                "The key from which notes have two strings, where the most allows. A piano's lowest notes have one string, then two, then three.",
+            ),
             ("three strings from", "The key from which notes have three strings, where the most allows."),
-            ("dampers to", "The highest key with a damper. Strings above it ring until they die away whatever the key does, as a piano's top two octaves do."),
-            ("body", "What every note is heard through. Plate is a simple soundboard. None leaves the strings as they are. Board is a piano's full soundboard, wide in the treble, meant to be heard alone with the strings level at -60."),
-            ("soundboard modes", "How many modes the soundboard has, from 1. More is fuller and costs more; 48 is plenty for a piano."),
+            (
+                "dampers to",
+                "The highest key with a damper. Strings above it ring until they die away whatever the key does, as a piano's top two octaves do.",
+            ),
+            (
+                "body",
+                "What every note is heard through. Plate is a simple soundboard. None leaves the strings as they are. Board is a piano's full soundboard, wide in the treble, meant to be heard alone with the strings level at -60.",
+            ),
+            (
+                "soundboard modes",
+                "How many modes the soundboard has, from 1. More is fuller and costs more; 48 is plenty for a piano.",
+            ),
             ("soundboard aspect", "The soundboard's length over its width, from 1, a square, to 16."),
-            ("tubes", "On, each note has a tube under it tuned to the note, as a marimba's bars have, which takes up the fundamental and gives it back fuller and a little later. No preset has them on."),
-            ("sympathetic", "On, every key's string rings in sympathy with what is played, as a piano's do: free while its key is held, while the pedal is down, or above the dampers, and damped otherwise. It costs a little more with the pedal down."),
-            ("sympathetic modes", "How many modes each sympathetic string has, from 1 to 64. 8 is plenty for the halo; more is brighter and costs more."),
+            (
+                "tubes",
+                "On, each note has a tube under it tuned to the note, as a marimba's bars have, which takes up the fundamental and gives it back fuller and a little later. No preset has them on.",
+            ),
+            (
+                "sympathetic",
+                "On, every key's string rings in sympathy with what is played, as a piano's do: free while its key is held, while the pedal is down, or above the dampers, and damped otherwise. It costs a little more with the pedal down.",
+            ),
+            (
+                "sympathetic modes",
+                "How many modes each sympathetic string has, from 1 to 64. 8 is plenty for the halo; more is brighter and costs more.",
+            ),
         ],
     },
 ];

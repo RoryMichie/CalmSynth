@@ -38,8 +38,8 @@ use calmsynth_dsp::crossover::warped;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -69,15 +69,7 @@ impl StaticPhaser {
 
 impl Default for StaticPhaser {
     fn default() -> Self {
-        Self {
-            pitch: 0.0,
-            frequency: 220.0,
-            feedback: 0.5,
-            mix: 1.0,
-            stages: 2,
-            negative: false,
-            tracking: true,
-        }
+        Self { pitch: 0.0, frequency: 220.0, feedback: 0.5, mix: 1.0, stages: 2, negative: false, tracking: true }
     }
 }
 
@@ -100,30 +92,14 @@ impl ModuleSpec for StaticPhaser {
             Setting {
                 category: "",
                 name: "stages",
-                value: SettingValue::Whole {
-                    value: self.stages as i64,
-                    least: 1,
-                    most: Self::MOST_STAGES as i64,
-                },
+                value: SettingValue::Whole { value: self.stages as i64, least: 1, most: Self::MOST_STAGES as i64 },
             },
-            Setting {
-                category: "",
-                name: "negative",
-                value: SettingValue::Switch(self.negative),
-            },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Switch(self.tracking),
-            },
+            Setting { category: "", name: "negative", value: SettingValue::Switch(self.negative) },
+            Setting { category: "", name: "key tracking", value: SettingValue::Switch(self.tracking) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "stages" => changed.stages = change.whole(1, Self::MOST_STAGES as i64)? as usize,
@@ -180,11 +156,7 @@ impl Voice for StaticPhaserVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(StaticPhaser::AUDIO);
         // In hertz, the map having taken the pitch from semitones.
-        let pitch = inputs.stereo(if self.tracking {
-            StaticPhaser::PITCH
-        } else {
-            StaticPhaser::FREQUENCY
-        });
+        let pitch = inputs.stereo(if self.tracking { StaticPhaser::PITCH } else { StaticPhaser::FREQUENCY });
         let feedback = inputs.mono(StaticPhaser::FEEDBACK);
         let mix = inputs.mono(StaticPhaser::MIX);
         let [left, right] = outputs.stereo(0);

@@ -20,8 +20,8 @@ use calmsynth_dsp::comb_reverb::{CombReverb, ReverbForm, ReverbSettings};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -142,7 +142,14 @@ impl Voice for CombReverbVoice {
         let [left, right] = outputs.stereo(0);
         for (c, out) in [left, right].into_iter().enumerate() {
             for at in 0..sound[c].len() {
-                let s = ReverbSettings { frequency: frequency[at], feedback: feedback[at], damping: damping[at], drive: drive[at], dry: dry[at], wet: wet[at] };
+                let s = ReverbSettings {
+                    frequency: frequency[at],
+                    feedback: feedback[at],
+                    damping: damping[at],
+                    drive: drive[at],
+                    dry: dry[at],
+                    wet: wet[at],
+                };
                 out[at] = self.channels[c].next(sound[c][at], &s, self.form);
             }
         }

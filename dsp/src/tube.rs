@@ -255,7 +255,8 @@ pub fn jet_tuning(hertz: f32, rate: f32, share: f32, cutoff: f32, decay: f32, be
     // The high pass on what returns: (1 - z^-1) / (1 - p z^-1), which leads.
     let p = f64::from(block_pole);
     let (block_re, block_im) = (1.0 - p * cos, p * sin);
-    let block_size = libm::sqrt((1.0 - cos) * (1.0 - cos) + sin * sin) / libm::sqrt(block_re * block_re + block_im * block_im);
+    let block_size =
+        libm::sqrt((1.0 - cos) * (1.0 - cos) + sin * sin) / libm::sqrt(block_re * block_re + block_im * block_im);
     let block_lead = libm::atan2(sin, 1.0 - cos) - libm::atan2(block_im, block_re);
     let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
     let loss = libm::pow(10.0, -3.0 * period / (rate * decay)).min(0.99999);
@@ -268,11 +269,7 @@ pub fn jet_tuning(hertz: f32, rate: f32, share: f32, cutoff: f32, decay: f32, be
     let cutoff = finite(cutoff, 64.0).clamp(0.25, 64.0) * hertz;
     let pole = libm::exp(-TAU * cutoff.min(0.45 * rate) / rate);
     let (_, angle) = low_pass(pole);
-    JetTuning {
-        stretch: (trip / period).clamp(0.5, 2.0) as f32,
-        pole: pole as f32,
-        lag: (-angle / w) as f32,
-    }
+    JetTuning { stretch: (trip / period).clamp(0.5, 2.0) as f32, pole: pole as f32, lag: (-angle / w) as f32 }
 }
 
 #[cfg(test)]
@@ -369,7 +366,8 @@ mod tests {
     fn a_jet_speaks_at_the_note_whatever_its_travel_and_its_offset_gives_the_even_harmonics() {
         for hertz in [130.81f32, 261.63, 523.25, 1046.5, 2093.0] {
             // The concert flute and the pan flute, as the kit has them, and a shorter travel.
-            for (share, offset, cutoff, within) in [(0.5, 0.2, 1.0, 6.0), (0.5, 0.1, 16.0, 15.0), (0.4, 0.2, 1.0, 15.0)] {
+            for (share, offset, cutoff, within) in [(0.5, 0.2, 1.0, 6.0), (0.5, 0.1, 16.0, 15.0), (0.4, 0.2, 1.0, 15.0)]
+            {
                 let sound = jetted(hertz, share, offset, cutoff, 48_000);
                 let piece = &sound[24_000..];
                 let loud = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));

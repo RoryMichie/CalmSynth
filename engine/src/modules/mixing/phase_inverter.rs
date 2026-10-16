@@ -13,8 +13,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -47,21 +46,10 @@ impl ModuleSpec for PhaseInverter {
             [false, true] => 2,
             _ => 0,
         };
-        vec![Setting {
-            category: "",
-            name: "sides",
-            value: SettingValue::Choice {
-                chosen,
-                options: INVERTED_SIDES,
-            },
-        }]
+        vec![Setting { category: "", name: "sides", value: SettingValue::Choice { chosen, options: INVERTED_SIDES } }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "sides" => Ok(Arc::new(PhaseInverter {
                 inverted: match change.choice(INVERTED_SIDES)? {

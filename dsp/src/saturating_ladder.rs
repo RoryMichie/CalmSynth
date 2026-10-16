@@ -109,7 +109,17 @@ mod tests {
     fn run(input: &[f32], hertz: f32, k: f32) -> Vec<f32> {
         let n = input.len();
         let mut out = vec![0.0; n];
-        SaturatingLadder::new().run(input, &vec![hertz; n], 1.0, &vec![k; n], &vec![1.0; n], &vec![0.0; n], &vec![1.0; n], 1.0 / 44_100.0, &mut out);
+        SaturatingLadder::new().run(
+            input,
+            &vec![hertz; n],
+            1.0,
+            &vec![k; n],
+            &vec![1.0; n],
+            &vec![0.0; n],
+            &vec![1.0; n],
+            1.0 / 44_100.0,
+            &mut out,
+        );
         out
     }
 
@@ -158,7 +168,17 @@ mod tests {
         let input: Vec<f32> = (0..n).map(|i| ((i * 7919) % 97) as f32 / 48.0 - 1.0).collect();
         let cutoff: Vec<f32> = (0..n).map(|i| 11_000.0 * (1.0 + (i as f32 * 0.37).sin())).collect();
         let mut out = vec![0.0; n];
-        SaturatingLadder::new().run(&input, &cutoff, 1.0, &vec![5.0; n], &vec![16.0; n], &vec![0.0; n], &vec![1.0; n], 1.0 / 44_100.0, &mut out);
+        SaturatingLadder::new().run(
+            &input,
+            &cutoff,
+            1.0,
+            &vec![5.0; n],
+            &vec![16.0; n],
+            &vec![0.0; n],
+            &vec![1.0; n],
+            1.0 / 44_100.0,
+            &mut out,
+        );
         assert!(out.iter().all(|s| s.is_finite() && s.abs() < 10.0));
     }
 }

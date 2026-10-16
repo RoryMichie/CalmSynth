@@ -58,39 +58,23 @@ impl ModuleSpec for Counter {
         vec![Setting {
             category: "",
             name: "count",
-            value: SettingValue::Whole {
-                value: i64::from(self.count),
-                least: 1,
-                most: i64::from(MOST_COUNT),
-            },
+            value: SettingValue::Whole { value: i64::from(self.count), least: 1, most: i64::from(MOST_COUNT) },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "count" => Ok(Arc::new(Self {
-                count: change.whole(1, i64::from(MOST_COUNT))? as u32,
-            })),
+            "count" => Ok(Arc::new(Self { count: change.whole(1, i64::from(MOST_COUNT))? as u32 })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![
-            Input::gate("trigger", 0.0, Combines::Adds),
-            Input::gate("reset", 0.0, Combines::Adds),
-        ]
+        vec![Input::gate("trigger", 0.0, Combines::Adds), Input::gate("reset", 0.0, Combines::Adds)]
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::mono("out", 0.0, 1.0).sound(),
-            Output::mono("step", 0.0, 1.0).sound(),
-        ]
+        vec![Output::mono("out", 0.0, 1.0).sound(), Output::mono("step", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -129,19 +113,11 @@ impl Voice for CounterVoice {
                 self.passing = false;
             }
             if self.trigger.hear(trigger[at]) {
-                self.at = if self.started {
-                    (self.at + 1) % self.count
-                } else {
-                    0
-                };
+                self.at = if self.started { (self.at + 1) % self.count } else { 0 };
                 self.started = true;
                 self.passing = self.at == 0;
             }
-            *out = if self.passing && self.trigger.open {
-                1.0
-            } else {
-                0.0
-            };
+            *out = if self.passing && self.trigger.open { 1.0 } else { 0.0 };
             *step = self.at as f32 / last;
         }
     }

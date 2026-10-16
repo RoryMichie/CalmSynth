@@ -61,7 +61,10 @@ impl StagePhaser {
             CombLoop::Plain => (0.0, 0.0),
             CombLoop::LowPass => (0.0, Self::coefficient(s.frequency * s.filter.exp2(), rate)),
             CombLoop::HighPass => (Self::coefficient(s.frequency * s.filter.exp2(), rate), 0.0),
-            CombLoop::Both => (Self::coefficient(s.frequency * (-s.filter).exp2(), rate), Self::coefficient(s.frequency * s.filter.exp2(), rate)),
+            CombLoop::Both => (
+                Self::coefficient(s.frequency * (-s.filter).exp2(), rate),
+                Self::coefficient(s.frequency * s.filter.exp2(), rate),
+            ),
         };
         let mut sum = 0.0;
         for _ in 0..2 {
@@ -99,7 +102,8 @@ mod tests {
     fn with_no_feedback_its_stages_pass_every_frequency_at_its_level() {
         for hz in [200.0f32, 2_000.0, 8_000.0] {
             let mut p = StagePhaser::new();
-            let s = StagePhaserSettings { frequency: 1_000.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0 };
+            let s =
+                StagePhaserSettings { frequency: 1_000.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.0, wet: 1.0 };
             let (mut a, mut b) = (0.0f64, 0.0f64);
             for i in 0..48_000 {
                 let x = 0.01 * (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin();
@@ -119,10 +123,17 @@ mod tests {
         for k in 0..60 {
             let hz = 50.0 * 1.1f32.powi(k);
             let mut p = StagePhaser::new();
-            let s = StagePhaserSettings { frequency: 1_000.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5 };
+            let s =
+                StagePhaserSettings { frequency: 1_000.0, feedback: 0.0, filter: 0.0, drive: 1.0, dry: 0.5, wet: 0.5 };
             let mut e = 0.0;
             for i in 0..24_000 {
-                let y = p.next(0.01 * (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin(), &s, CombLoop::Plain, 2, 48_000.0);
+                let y = p.next(
+                    0.01 * (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin(),
+                    &s,
+                    CombLoop::Plain,
+                    2,
+                    48_000.0,
+                );
                 if i >= 12_000 {
                     e += y * y;
                 }
@@ -136,7 +147,14 @@ mod tests {
     fn it_stays_finite_with_everything_at_its_most() {
         for kind in [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both] {
             let mut p = StagePhaser::new();
-            let s = StagePhaserSettings { frequency: 24_000.0, feedback: 1.0, filter: 3.0, drive: 16.0, dry: 1.0, wet: 1.0 };
+            let s = StagePhaserSettings {
+                frequency: 24_000.0,
+                feedback: 1.0,
+                filter: 3.0,
+                drive: 16.0,
+                dry: 1.0,
+                wet: 1.0,
+            };
             for i in 0..50_000 {
                 let y = p.next(if i % 37 < 18 { 1.0 } else { -1.0 }, &s, kind, 8, 48_000.0);
                 assert!(y.is_finite() && y.abs() < 10.0, "{kind:?} at {i}: {y}");

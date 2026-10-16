@@ -2,24 +2,15 @@
 //! at the ends of their mix.
 
 use calmsynth_engine::modules::{
-    Chorus, Delay, Echo, Flanger, Math, MathOperator, MidSideJoin, MidSideSplit, NoteSignals,
-    Oscillator, Pan, Shape,
+    Chorus, Delay, Echo, Flanger, Math, MathOperator, MidSideJoin, MidSideSplit, NoteSignals, Oscillator, Pan, Shape,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize) -> Event {
-    Event {
-        at,
-        played: Played::Pressed {
-            key: 60,
-            velocity: 1.0,
-        },
-    }
+    Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }
 }
 
 /// A patch whose `impulse` gives 1 at the sample a key is pressed and nothing else: the note's
@@ -27,13 +18,8 @@ fn pressed(at: usize) -> Event {
 fn with_impulse() -> (Document, ModuleId) {
     let mut patch = Document::new();
     let note = patch.add(NoteSignals::default());
-    let later = patch.add(Delay {
-        time: 0.0,
-        longest: 0.01,
-    });
-    let difference = patch.add(Math {
-        operator: MathOperator::Difference,
-    });
+    let later = patch.add(Delay { time: 0.0, longest: 0.01 });
+    let difference = patch.add(Math { operator: MathOperator::Difference });
     patch.set_voicing(note, Voicing::Global).unwrap();
     patch.connect(note.port(NoteSignals::GATE), difference.port(0)).unwrap();
     patch.connect(note.port(NoteSignals::GATE), later.port(Delay::AUDIO)).unwrap();
@@ -56,10 +42,7 @@ fn a_delay_is_its_time_late() {
     let (mut patch, impulse) = with_impulse();
     // Half a second is 24000 samples exactly; a time that is not a whole number of samples, as
     // 0.001 seconds is not in single precision, is read between them by the cubic.
-    let delay = patch.add(Delay {
-        time: 0.5,
-        longest: 1.0,
-    });
+    let delay = patch.add(Delay { time: 0.5, longest: 1.0 });
     let output = patch.output();
     patch.connect(impulse.port(0), delay.port(Delay::AUDIO)).unwrap();
     patch.connect(delay.port(0), output.port(0)).unwrap();
@@ -73,12 +56,7 @@ fn a_delay_is_its_time_late() {
 fn echoes_panned(echo: Echo, samples: usize, pan: f32) -> (Vec<f32>, Vec<f32>) {
     let (mut patch, impulse) = with_impulse();
     let panner = patch.add(Pan { pan });
-    let echo = patch.add(Echo {
-        low_cut: 0.0,
-        high_cut: 20_000.0,
-        mix: 1.0,
-        ..echo
-    });
+    let echo = patch.add(Echo { low_cut: 0.0, high_cut: 20_000.0, mix: 1.0, ..echo });
     let output = patch.output();
     patch.connect(impulse.port(0), panner.port(Pan::AUDIO)).unwrap();
     patch.connect(panner.port(0), echo.port(Echo::AUDIO)).unwrap();
@@ -93,21 +71,12 @@ fn echoes(echo: Echo, samples: usize) -> (Vec<f32>, Vec<f32>) {
 
 /// The sum of each repeat's samples, a repeat every `every` samples from the first at `every`.
 fn repeats(samples: &[f32], every: usize, count: usize) -> Vec<f32> {
-    (1..=count)
-        .map(|k| samples[k * every - every / 2..k * every + every / 2].iter().sum())
-        .collect()
+    (1..=count).map(|k| samples[k * every - every / 2..k * every + every / 2].iter().sum()).collect()
 }
 
 #[test]
 fn each_echo_is_the_feedback_quieter_than_the_one_before() {
-    let (left, _) = echoes(
-        Echo {
-            time: 0.01,
-            feedback: -6.0,
-            ..Echo::default()
-        },
-        4000,
-    );
+    let (left, _) = echoes(Echo { time: 0.01, feedback: -6.0, ..Echo::default() }, 4000);
     // The loop's high cut passes all of a repeat's sum, so each is 6 dB below the last.
     let heard = repeats(&left, 480, 6);
     for pair in heard.windows(2) {
@@ -121,16 +90,7 @@ fn each_echo_is_the_feedback_quieter_than_the_one_before() {
 fn crossed_the_echoes_go_from_side_to_side() {
     // The impulse on the left alone: the first echo is on the left, the second on the right,
     // the third on the left again.
-    let (left, right) = echoes_panned(
-        Echo {
-            time: 0.01,
-            feedback: 0.0,
-            cross: 1.0,
-            ..Echo::default()
-        },
-        2000,
-        -1.0,
-    );
+    let (left, right) = echoes_panned(Echo { time: 0.01, feedback: 0.0, cross: 1.0, ..Echo::default() }, 2000, -1.0);
     let (l, r) = (repeats(&left, 480, 3), repeats(&right, 480, 3));
     let on = |x: f32| (x - 1.0).abs() < 1e-3;
     let off = |x: f32| x.abs() < 1e-3;
@@ -141,24 +101,9 @@ fn crossed_the_echoes_go_from_side_to_side() {
 
 #[test]
 fn without_saturation_the_feedback_goes_no_higher_than_nothing() {
-    let (left, _) = echoes(
-        Echo {
-            time: 0.002,
-            feedback: 12.0,
-            ..Echo::default()
-        },
-        48_000,
-    );
+    let (left, _) = echoes(Echo { time: 0.002, feedback: 12.0, ..Echo::default() }, 48_000);
     assert!(left.iter().all(|s| s.is_finite() && s.abs() <= 1.0 + 1e-3));
-    let (saturated, _) = echoes(
-        Echo {
-            time: 0.002,
-            feedback: 6.0,
-            saturate: true,
-            ..Echo::default()
-        },
-        48_000,
-    );
+    let (saturated, _) = echoes(Echo { time: 0.002, feedback: 6.0, saturate: true, ..Echo::default() }, 48_000);
     assert!(saturated.iter().all(|s| s.is_finite() && s.abs() <= 2.0));
 }
 
@@ -175,10 +120,7 @@ fn through(module: impl calmsynth_engine::ModuleSpec + 'static) -> (Vec<f32>, Ve
     let output = patch.output();
     patch.connect(saw.port(0), effect.port(0)).unwrap();
     patch.connect(effect.port(0), output.port(0)).unwrap();
-    (
-        render(&patch, CONFIG, &[4800], &played).left,
-        render(&plain, CONFIG, &[4800], &played).left,
-    )
+    (render(&patch, CONFIG, &[4800], &played).left, render(&plain, CONFIG, &[4800], &played).left)
 }
 
 /// A sine at middle C, 261.6 Hz, over an offset, through a DC blocker at `frequency`.
@@ -242,9 +184,7 @@ fn a_phase_inverter_turns_over_the_sides_it_is_set_to() {
         patch.connect(inverter.port(0), output.port(0)).unwrap();
         let turned = render(&patch, CONFIG, &[4800], &played);
         assert!(plain.left.iter().any(|&x| x != 0.0));
-        for (side, (heard, was)) in [(&turned.left, &plain.left), (&turned.right, &plain.right)]
-            .into_iter()
-            .enumerate()
+        for (side, (heard, was)) in [(&turned.left, &plain.left), (&turned.right, &plain.right)].into_iter().enumerate()
         {
             let sign = if inverted[side] { -1.0 } else { 1.0 };
             assert!(heard.iter().zip(was).all(|(&h, &w)| h == sign * w), "{inverted:?} side {side}");
@@ -254,27 +194,15 @@ fn a_phase_inverter_turns_over_the_sides_it_is_set_to() {
 
 #[test]
 fn a_chorus_or_flanger_mixed_to_nothing_is_the_sound() {
-    let (chorus, saw) = through(Chorus {
-        mix: 0.0,
-        ..Chorus::default()
-    });
+    let (chorus, saw) = through(Chorus { mix: 0.0, ..Chorus::default() });
     assert_eq!(chorus, saw);
-    let (flanger, saw) = through(Flanger {
-        mix: 0.0,
-        ..Flanger::default()
-    });
+    let (flanger, saw) = through(Flanger { mix: 0.0, ..Flanger::default() });
     assert_eq!(flanger, saw);
 }
 
 #[test]
 fn a_chorus_with_no_depth_is_its_delay_late() {
-    let (chorus, saw) = through(Chorus {
-        mix: 1.0,
-        depth: 0.0,
-        delay: 1.0,
-        copies: 3,
-        ..Chorus::default()
-    });
+    let (chorus, saw) = through(Chorus { mix: 1.0, depth: 0.0, delay: 1.0, copies: 3, ..Chorus::default() });
     for n in 48..4800 {
         assert!((chorus[n] - saw[n - 48]).abs() < 1e-5, "sample {n}");
     }
@@ -289,13 +217,8 @@ fn a_chorus_has_up_to_sixteen_copies() {
         assert_eq!(taken.is_ok(), takes, "{copies} copies");
     }
     // Sixteen with no depth are still the sound its delay late, their mean taken.
-    let (sixteen, saw) = through(Chorus {
-        mix: 1.0,
-        depth: 0.0,
-        delay: 1.0,
-        copies: Chorus::MOST_COPIES,
-        ..Chorus::default()
-    });
+    let (sixteen, saw) =
+        through(Chorus { mix: 1.0, depth: 0.0, delay: 1.0, copies: Chorus::MOST_COPIES, ..Chorus::default() });
     for n in 48..4800 {
         assert!((sixteen[n] - saw[n - 48]).abs() < 1e-5, "sample {n}");
     }
@@ -303,27 +226,10 @@ fn a_chorus_has_up_to_sixteen_copies() {
 
 #[test]
 fn a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before() {
-    let wet = |spread: f32| {
-        through(Chorus {
-            rate: 4.0,
-            delay: 2.0,
-            depth: 1.0,
-            mix: 1.0,
-            copies: 7,
-            rate_spread: spread,
-        })
-        .0
-    };
+    let wet =
+        |spread: f32| through(Chorus { rate: 4.0, delay: 2.0, depth: 1.0, mix: 1.0, copies: 7, rate_spread: spread }).0;
     let (still, spread) = (wet(0.0), wet(0.5));
-    let unspread = through(Chorus {
-        rate: 4.0,
-        delay: 2.0,
-        depth: 1.0,
-        mix: 1.0,
-        copies: 7,
-        ..Chorus::default()
-    })
-    .0;
+    let unspread = through(Chorus { rate: 4.0, delay: 2.0, depth: 1.0, mix: 1.0, copies: 7, ..Chorus::default() }).0;
     assert_eq!(still, unspread, "no spread is the chorus as it was");
     assert_ne!(still, spread);
     // Each copy's phase parts from the shared one at its own rate, so the spread chorus strays
@@ -339,18 +245,11 @@ use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Oversampli
 fn a_string_plays_the_note() {
     // Plucked by the impulse at A 440, dark, so that its zero crossings are its fundamental's.
     let (mut patch, impulse) = with_impulse();
-    let string = patch.add(StringResonator {
-        top_decay: 0.02,
-        decay: 4.0,
-        ..StringResonator::default()
-    });
+    let string = patch.add(StringResonator { top_decay: 0.02, decay: 4.0, ..StringResonator::default() });
     let output = patch.output();
     patch.connect(impulse.port(0), string.port(StringResonator::AUDIO)).unwrap();
     patch.connect(string.port(0), output.port(0)).unwrap();
-    let played = [Event {
-        at: 0,
-        played: Played::Pressed { key: 69, velocity: 1.0 },
-    }];
+    let played = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 1.0 } }];
     let left = render(&patch, CONFIG, &[48_000], &played).left;
     let mut crossings = Vec::new();
     for n in 12_000..48_000 {
@@ -385,25 +284,15 @@ fn damped_string(string: StringResonator) -> Vec<f32> {
     patch.connect(impulse.port(0), string.port(StringResonator::AUDIO)).unwrap();
     patch.connect(string.port(0), output.port(0)).unwrap();
     let played = [
-        Event {
-            at: 0,
-            played: Played::Pressed { key: 57, velocity: 1.0 },
-        },
-        Event {
-            at: 48_000,
-            played: Played::Released { key: 57 },
-        },
+        Event { at: 0, played: Played::Pressed { key: 57, velocity: 1.0 } },
+        Event { at: 48_000, played: Played::Released { key: 57 } },
     ];
     render(&patch, CONFIG, &[96_000], &played).left
 }
 
 #[test]
 fn a_strings_damper_comes_down_with_the_key() {
-    let long = StringResonator {
-        decay: 6.0,
-        top_decay: 2.0,
-        ..StringResonator::default()
-    };
+    let long = StringResonator { decay: 6.0, top_decay: 2.0, ..StringResonator::default() };
     // Over a quarter of a second after the key, the fundamental falls 2.5 dB with no damper,
     // more than 60 dB damped at no point, and damped at the middle likewise while the second
     // partial, still there, falls as with no damper.
@@ -465,9 +354,7 @@ fn width_of_nothing_is_mono_and_of_one_is_as_it_was() {
 
 /// The two sides split into mid and side and joined again, with `between` wired from the split's
 /// outputs to the join's inputs: `between(patch, split, join)`.
-fn split_and_joined(
-    between: impl FnOnce(&mut Document, ModuleId, ModuleId),
-) -> ([Vec<f32>; 2], [Vec<f32>; 2]) {
+fn split_and_joined(between: impl FnOnce(&mut Document, ModuleId, ModuleId)) -> ([Vec<f32>; 2], [Vec<f32>; 2]) {
     let played = [pressed(0)];
     let (mut through, [l, r]) = two_sides();
     let split = through.add(MidSideSplit);
@@ -543,7 +430,8 @@ fn a_mono_sound_has_no_side() {
 fn below_its_frequency_the_bass_is_mono() {
     // A mono below far above the saws: the sides differ by little.
     let ([l, r], [pl, pr]) = wide_through(Width { width: 1.0, mono_below: 20_000.0 });
-    let side = |a: &[f32], b: &[f32]| a[2400..].iter().zip(&b[2400..]).map(|(x, y)| f64::from(x - y).powi(2)).sum::<f64>();
+    let side =
+        |a: &[f32], b: &[f32]| a[2400..].iter().zip(&b[2400..]).map(|(x, y)| f64::from(x - y).powi(2)).sum::<f64>();
     assert!(side(&l, &r) < side(&pl, &pr) * 0.05);
 }
 
@@ -563,21 +451,13 @@ fn one_bit_is_three_steps_and_nothing_mixed_is_the_sound() {
         amount: 0.5,
     });
     assert_eq!(dry, saw);
-    let (dry, saw) = through(Phaser {
-        mix: 0.0,
-        ..Phaser::default()
-    });
+    let (dry, saw) = through(Phaser { mix: 0.0, ..Phaser::default() });
     assert_eq!(dry, saw);
 }
 
 #[test]
 fn a_phaser_fed_back_hard_stays_finite_and_moves() {
-    let (phased, saw) = through(Phaser {
-        feedback: 0.95,
-        stages: 12,
-        rate: 5.0,
-        ..Phaser::default()
-    });
+    let (phased, saw) = through(Phaser { feedback: 0.95, stages: 12, rate: 5.0, ..Phaser::default() });
     assert!(phased.iter().all(|s| s.is_finite() && s.abs() < 20.0));
     assert!(phased.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
 }
@@ -601,10 +481,7 @@ fn steady_through(level: f32, module: impl calmsynth_engine::ModuleSpec + 'stati
 #[test]
 fn a_compressor_holds_a_steady_sound_to_its_curve() {
     // 0.5 is -6.02 dB; above -18 dB by 4 to 1, hard, it comes out 11.98 / 4 above -18.
-    let compressor = Compressor {
-        knee: 0.0,
-        ..Compressor::default()
-    };
+    let compressor = Compressor { knee: 0.0, ..Compressor::default() };
     let x = 20.0 * 0.5f32.log10();
     let expected = -18.0 + (x + 18.0) / 4.0;
     assert!((calmsynth_engine::modules::compressed(x, -18.0, 4.0, 0.0) - expected).abs() < 1e-5);
@@ -621,12 +498,7 @@ fn a_compressor_holds_a_steady_sound_to_its_curve() {
 fn a_compressor_raises_a_quiet_sound_to_its_upward_curve_and_no_further_than_its_limit() {
     use calmsynth_engine::modules::raised;
     // 0.01 is -40 dB; under -30 dB by 4 to 1, hard, it is raised by three quarters of 10 dB.
-    let compressor = Compressor {
-        knee: 0.0,
-        upward_threshold: -30.0,
-        upward_ratio: 4.0,
-        ..Compressor::default()
-    };
+    let compressor = Compressor { knee: 0.0, upward_threshold: -30.0, upward_ratio: 4.0, ..Compressor::default() };
     assert!((raised(-40.0, -30.0, 4.0, 0.0, 24.0) - 7.5).abs() < 1e-5);
     let heard = 20.0 * steady_through(0.01, compressor, 0)[23_999].log10();
     assert!((heard - -32.5).abs() < 0.01, "{heard} dB, not -32.5");
@@ -657,12 +529,7 @@ fn a_follower_rises_60_db_of_the_way_in_its_attack() {
 #[test]
 fn an_eq_band_of_no_gain_is_the_sound() {
     for band in [EqResponse::Bell, EqResponse::LowShelf, EqResponse::HighShelf] {
-        let (eq, saw) = through(EqBand {
-            band,
-            frequency: 800.0,
-            gain: 0.0,
-            q: 2.0,
-        });
+        let (eq, saw) = through(EqBand { band, frequency: 800.0, gain: 0.0, q: 2.0 });
         assert!(eq.iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5), "{band:?}");
     }
 }
@@ -693,19 +560,11 @@ fn a_comb_repeats_a_period_apart_falling_as_its_decay_says() {
     // At A 440, a period is 48000 / 440 samples; an impulse through a comb all wet.
     for negative in [false, true] {
         let (mut patch, impulse) = with_impulse();
-        let comb = patch.add(Comb {
-            decay: 0.1,
-            mix: 1.0,
-            negative,
-            ..Comb::default()
-        });
+        let comb = patch.add(Comb { decay: 0.1, mix: 1.0, negative, ..Comb::default() });
         let output = patch.output();
         patch.connect(impulse.port(0), comb.port(Comb::AUDIO)).unwrap();
         patch.connect(comb.port(0), output.port(0)).unwrap();
-        let played = [Event {
-            at: 0,
-            played: Played::Pressed { key: 69, velocity: 1.0 },
-        }];
+        let played = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 1.0 } }];
         let left = render(&patch, CONFIG, &[2000], &played).left;
         let period = 48_000.0 / 440.0;
         let repeat = |k: usize| -> f32 {
@@ -729,10 +588,7 @@ fn comb_heard(comb: Comb, samples: usize) -> Vec<f32> {
     let output = patch.output();
     patch.connect(impulse.port(0), comb.port(Comb::AUDIO)).unwrap();
     patch.connect(comb.port(0), output.port(0)).unwrap();
-    let played = [Event {
-        at: 0,
-        played: Played::Pressed { key: 69, velocity: 1.0 },
-    }];
+    let played = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 1.0 } }];
     render(&patch, CONFIG, &[samples], &played).left
 }
 
@@ -774,10 +630,7 @@ fn through_static_phaser(phaser: StaticPhaser, hertz: f64) -> f32 {
     let output = patch.output();
     patch.connect(sine.port(0), phaser.port(0)).unwrap();
     patch.connect(phaser.port(0), output.port(0)).unwrap();
-    let played = [Event {
-        at: 0,
-        played: Played::Pressed { key: 69, velocity: 1.0 },
-    }];
+    let played = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 1.0 } }];
     let left = render(&patch, CONFIG, &[24_000], &played).left;
     left[12_000..].iter().fold(0.0f32, |most, s| most.max(s.abs()))
 }
@@ -802,12 +655,8 @@ fn a_static_phaser_of_two_stages_notches_its_pitch_or_rings_there() {
 #[test]
 fn a_static_phaser_fed_back_hardest_through_every_stage_stays_finite() {
     for negative in [false, true] {
-        let phaser = StaticPhaser {
-            feedback: 1.0,
-            stages: StaticPhaser::MOST_STAGES,
-            negative,
-            ..StaticPhaser::default()
-        };
+        let phaser =
+            StaticPhaser { feedback: 1.0, stages: StaticPhaser::MOST_STAGES, negative, ..StaticPhaser::default() };
         for hertz in [30.0, 440.0, 15_000.0] {
             let heard = through_static_phaser(phaser, hertz);
             assert!(heard.is_finite() && heard < 200.0, "{hertz} Hz: {heard}");
@@ -819,11 +668,7 @@ fn a_static_phaser_fed_back_hardest_through_every_stage_stays_finite() {
 fn a_pitch_shifter_an_octave_up_is_mostly_the_octave() {
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::hertz(440.0).shaped(Shape::Sine));
-    let shifter = patch.add(PitchShifter {
-        shift: 12.0,
-        window: 40.0,
-        mix: 1.0,
-    });
+    let shifter = patch.add(PitchShifter { shift: 12.0, window: 40.0, mix: 1.0 });
     let output = patch.output();
     patch.connect(sine.port(0), shifter.port(0)).unwrap();
     patch.connect(shifter.port(0), output.port(0)).unwrap();
@@ -986,18 +831,12 @@ fn a_disperser_mixed_to_nothing_is_the_sound() {
 use calmsynth_engine::modules::{Multiband, Split};
 
 fn exact_multiband() -> Multiband {
-    Multiband {
-        split: Split::Exact,
-        ..Multiband::three()
-    }
+    Multiband { split: Split::Exact, ..Multiband::three() }
 }
 
 #[test]
 fn a_multiband_compressor_of_no_depth_adds_up_to_the_sound() {
-    let (heard, saw) = through(Multiband {
-        depth: 0.0,
-        ..exact_multiband()
-    });
+    let (heard, saw) = through(Multiband { depth: 0.0, ..exact_multiband() });
     assert!(heard.iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5));
     let (heard, saw) = through(exact_multiband());
     assert!(heard.iter().zip(&saw).any(|(a, b)| (a - b).abs() > 0.01));
@@ -1024,18 +863,14 @@ fn sine_through_db(level: f32, module: impl calmsynth_engine::ModuleSpec + 'stat
 fn a_multiband_compressor_holds_a_steady_band_to_the_compressors_curves() {
     // Two exact bands split at 20 kHz, the second neither compressing nor raised: a 200 Hz sine
     // is all but all in the first, 40 dB down in the second, and its amplitude is read whole.
-    let mut multiband = Multiband {
-        knee: 0.0,
-        ..exact_multiband()
-    };
+    let mut multiband = Multiband { knee: 0.0, ..exact_multiband() };
     multiband.bands.truncate(2);
     multiband.bands[1].from = 20_000.0;
     multiband.bands[1].ratio = 1.0;
     multiband.bands[1].upward_ratio = 1.0;
     multiband.bands[1].gain = 0.0;
     let band = &mut multiband.bands[0];
-    (band.threshold, band.ratio, band.upward_threshold, band.upward_ratio, band.gain) =
-        (-18.0, 4.0, -30.0, 4.0, 0.0);
+    (band.threshold, band.ratio, band.upward_threshold, band.upward_ratio, band.gain) = (-18.0, 4.0, -30.0, 4.0, 0.0);
     let x = 20.0 * 0.5f32.log10();
     let expected = -18.0 + (x + 18.0) / 4.0;
     let heard = sine_through_db(0.5, multiband.clone());

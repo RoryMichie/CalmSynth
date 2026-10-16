@@ -43,29 +43,16 @@ pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditEr
 
 /// As [`connect`], to one side of an input with two channels, or to both: the left and right of
 /// a cutoff, say, each moved by a modulator of its own.
-pub fn connect_side(
-    document: &mut Document,
-    from: End,
-    to: End,
-    side: Side,
-) -> Result<(), EditError> {
-    let output = *spec(document, from.module)?
-        .outputs()
-        .get(from.port)
-        .ok_or(EditError::NoSuchPort)?;
-    let input = *spec(document, to.module)?
-        .inputs()
-        .get(to.port)
-        .ok_or(EditError::NoSuchPort)?;
+pub fn connect_side(document: &mut Document, from: End, to: End, side: Side) -> Result<(), EditError> {
+    let output = *spec(document, from.module)?.outputs().get(from.port).ok_or(EditError::NoSuchPort)?;
+    let input = *spec(document, to.module)?.inputs().get(to.port).ok_or(EditError::NoSuchPort)?;
     if output.in_units && !input.audio {
         take_up(document, from, to, side)
     } else if (output.audio && input.audio) || input.straight || output.numbers {
         document.connect_side(from, to, side).map(drop)
     } else {
         let (minimum, maximum) = input.depth;
-        document
-            .modulate_side(from, to, side, minimum, maximum)
-            .map(drop)
+        document.modulate_side(from, to, side, minimum, maximum).map(drop)
     }
 }
 
@@ -87,9 +74,7 @@ fn take_up(document: &mut Document, from: End, to: End, side: Side) -> Result<()
     let snapshots = morph
         .settings()
         .into_iter()
-        .filter(|setting| {
-            setting.name.starts_with(&format!("target {target} snapshot "))
-        })
+        .filter(|setting| setting.name.starts_with(&format!("target {target} snapshot ")))
         .map(|setting| setting.name)
         .collect::<Vec<_>>();
     let unit = crate::modules::unit_index(input.unit);
@@ -129,9 +114,7 @@ fn sound_through(
     let leaving = document
         .connections()
         .map(|(_, connection)| connection)
-        .filter(|connection| {
-            connection.from.module == module && outputs[connection.from.port].audio
-        })
+        .filter(|connection| connection.from.module == module && outputs[connection.from.port].audio)
         .collect();
     Ok((arriving, leaving))
 }
@@ -141,8 +124,7 @@ fn sound_through(
 fn brings_voices(document: &Document, per_voice: &BTreeSet<ModuleId>, output: End) -> bool {
     per_voice.contains(&output.module)
         && document.module(output.module).is_some_and(|spec| {
-            !spec.sums_voices()
-                && spec.outputs().get(output.port).is_none_or(|port| port.half == Half::Voice)
+            !spec.sums_voices() && spec.outputs().get(output.port).is_none_or(|port| port.half == Half::Voice)
         })
 }
 
@@ -158,11 +140,7 @@ fn joinable(
     leaving: &[crate::Connection],
 ) -> Vec<crate::Connection> {
     let voices = brings_voices(document, per_voice, from);
-    leaving
-        .iter()
-        .filter(|went| !voices || per_voice.contains(&went.to.module))
-        .copied()
-        .collect()
+    leaving.iter().filter(|went| !voices || per_voice.contains(&went.to.module)).copied().collect()
 }
 
 /// Joins `from` to where `leaving` went, each as it went there, to the same side, adding or
@@ -216,10 +194,8 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
     }
     let (arriving, leaving) = sound_through(document, module)?;
     let per_voice = document.per_voice();
-    let joins: Vec<_> = arriving
-        .iter()
-        .map(|came| (came.from, joinable(document, &per_voice, came.from, &leaving)))
-        .collect();
+    let joins: Vec<_> =
+        arriving.iter().map(|came| (came.from, joinable(document, &per_voice, came.from, &leaving))).collect();
     // A flow goes with everything within it, and its neighbours are theirs.
     let mut gone = document.within(module);
     gone.push(module);
@@ -271,9 +247,7 @@ pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<()
     let sound = spec(document, connection.from.module)?.outputs()[connection.from.port].audio
         && spec(document, connection.to.module)?.inputs()[connection.to.port].audio;
     document.disconnect(id)?;
-    let lonely = !document
-        .connections()
-        .any(|(_, other)| other.from.module == connection.from.module);
+    let lonely = !document.connections().any(|(_, other)| other.from.module == connection.from.module);
     if sound && lonely {
         join(document, connection.from, &leaving);
     }
@@ -283,11 +257,7 @@ pub fn remove_connection(document: &mut Document, id: ConnectionId) -> Result<()
 /// Splits one of a module's points in two, or takes one out (Rory, 2 October 2026): an MSEG's.
 /// What was connected to the points after it moves with them, and what was connected to a point
 /// taken out goes with it, a modulation left moving nothing deleted as a connection's is.
-pub fn reshape(
-    document: &mut Document,
-    module: ModuleId,
-    change: crate::settings::Reshape,
-) -> Result<(), EditError> {
+pub fn reshape(document: &mut Document, module: ModuleId, change: crate::settings::Reshape) -> Result<(), EditError> {
     let spec = spec(document, module)?;
     let rests: Vec<f32> = spec
         .inputs()
@@ -308,10 +278,7 @@ pub fn reshape(
 /// first.
 fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
     let inputs = spec.inputs();
-    inputs
-        .iter()
-        .position(|input| input.audio && input.used)
-        .or((!inputs.is_empty()).then_some(0))
+    inputs.iter().position(|input| input.audio && input.used).or((!inputs.is_empty()).then_some(0))
 }
 
 /// The flow a module inserted so belongs in: between two modules, the nearest that holds both;
@@ -319,9 +286,9 @@ fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
 /// a module, that module's; free, the patch itself, the caller putting it into a flow after.
 pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
     match how {
-        Insert::Between(connection) => document
-            .connection(connection)
-            .and_then(|c| document.shared_flow(c.from.module, c.to.module)),
+        Insert::Between(connection) => {
+            document.connection(connection).and_then(|c| document.shared_flow(c.from.module, c.to.module))
+        }
         Insert::Before(end) => crate::flows::flow_feeding(document, end),
         Insert::Beside(module) => document.flow(module),
         Insert::Free => None,
@@ -330,21 +297,13 @@ pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
 
 /// Adds a module and joins it where `how` says, named by its kind and the first free number, or
 /// for [`Insert::Free`] with "free" before its kind.
-pub fn insert(
-    document: &mut Document,
-    how: Insert,
-    new: Arc<dyn ModuleSpec>,
-) -> Result<ModuleId, EditError> {
+pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) -> Result<ModuleId, EditError> {
     if new.is_core() {
         return Err(EditError::Core);
     }
     // Before a parameter, the new module modulates it, and is made as Insert free makes it.
     let parameter = match how {
-        Insert::Before(end) => !spec(document, end.module)?
-            .inputs()
-            .get(end.port)
-            .ok_or(EditError::NoSuchPort)?
-            .audio,
+        Insert::Before(end) => !spec(document, end.module)?.inputs().get(end.port).ok_or(EditError::NoSuchPort)?.audio,
         _ => false,
     };
     // Into a path of sound, a module is made to take the sound up.
@@ -364,9 +323,7 @@ pub fn insert(
     let has_output = !new.outputs().is_empty();
     match how {
         Insert::Between(connection) => {
-            document
-                .connection(connection)
-                .ok_or(EditError::NoSuchConnection)?;
+            document.connection(connection).ok_or(EditError::NoSuchConnection)?;
             if input.is_none() || !has_output {
                 return Err(EditError::NoSuchPort);
             }
@@ -395,10 +352,7 @@ pub fn insert(
         _ if !new.is_oscillator() || parameter => None,
         Insert::Beside(module) => Some(module),
         Insert::Between(connection) => document.connection(connection).map(|c| c.from.module),
-        Insert::Before(end) => document
-            .connections()
-            .find(|(_, c)| c.to == end)
-            .map(|(_, c)| c.from.module),
+        Insert::Before(end) => document.connections().find(|(_, c)| c.to == end).map(|(_, c)| c.from.module),
         Insert::Free => None,
     }
     .filter(|&module| threaded || spec(document, module).is_ok_and(|s| s.is_oscillator()))
@@ -426,10 +380,8 @@ pub fn insert(
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
         Insert::Before(end) => {
             if let Some(input) = sound_input {
-                let arriving: Vec<(ConnectionId, crate::Connection)> = document
-                    .connections()
-                    .filter(|(_, connection)| connection.to == end)
-                    .collect();
+                let arriving: Vec<(ConnectionId, crate::Connection)> =
+                    document.connections().filter(|(_, connection)| connection.to == end).collect();
                 for (id, came) in arriving {
                     document.disconnect(id)?;
                     document.connect(came.from, added.port(input))?;
@@ -474,10 +426,7 @@ pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, 
     let name = if stem.len() < name.len() && !stem.is_empty() {
         document.first_free_name(stem)
     } else {
-        (2..)
-            .map(|number| format!("{name} {number}"))
-            .find(|name| !taken(name))
-            .expect("some number is free")
+        (2..).map(|number| format!("{name} {number}")).find(|name| !taken(name)).expect("some number is free")
     };
     if document.is_flow(module) {
         return copy_flow(document, module, name);
@@ -599,8 +548,7 @@ fn copy_of(
             Some(index) if index > mine => continue,
             Some(_) => {}
             None if spec(document, other)?.is_modulation()
-                && (was.from.module == other
-                    || was.to == other.port(crate::modules::Modulation::SIGNAL)) =>
+                && (was.from.module == other || was.to == other.port(crate::modules::Modulation::SIGNAL)) =>
             {
                 let name = document.first_free_name(spec(document, other)?.short_name());
                 copy_of(document, other, name, copied)?;
@@ -609,10 +557,7 @@ fn copy_of(
             None => {}
         }
         let swap = |end: End| {
-            copied
-                .iter()
-                .find(|&&(module, _)| module == end.module)
-                .map_or(end, |&(_, copy)| copy.port(end.port))
+            copied.iter().find(|&&(module, _)| module == end.module).map_or(end, |&(_, copy)| copy.port(end.port))
         };
         let made = document.connect_side(swap(was.from), swap(was.to), was.side)?;
         document.set_combines(made.id, was.combines)?;
@@ -631,11 +576,7 @@ fn copy_of(
 /// nothing, is deleted, as it would do nothing. The new module keeps the old one's name where the
 /// player gave it one, and is otherwise named as its own kind is: "VA1" replaced by a wavetable
 /// becomes "WT1", and "free VA1" "free WT1". A core module is neither replaced nor made.
-pub fn replace(
-    document: &mut Document,
-    module: ModuleId,
-    new: Arc<dyn ModuleSpec>,
-) -> Result<ModuleId, EditError> {
+pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpec>) -> Result<ModuleId, EditError> {
     let old = spec(document, module)?;
     if document.is_core(module) || new.is_core() {
         return Err(EditError::Core);
@@ -686,10 +627,8 @@ pub fn replace(
         .collect();
 
     // A name made for the old kind is made again for the new.
-    let numbered = |stem: &str| {
-        name.strip_prefix(stem)
-            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-    };
+    let numbered =
+        |stem: &str| name.strip_prefix(stem).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
     let made_for_kind = if numbered(old_stem) {
         Some(new.short_name().to_string())
     } else if numbered(&format!("free {old_stem}")) {
@@ -715,11 +654,7 @@ pub fn replace(
         }
     }
     let end = |end: End, map: &[Option<usize>]| {
-        if end.module == module {
-            map[end.port].map(|port| added.port(port))
-        } else {
-            Some(end)
-        }
+        if end.module == module { map[end.port].map(|port| added.port(port)) } else { Some(end) }
     };
     let mut neighbours = Vec::new();
     for was in &touching {
@@ -732,9 +667,7 @@ pub fn replace(
             continue;
         };
         // To the side it was, or to both where the new input has one channel.
-        let made = document
-            .connect_side(from, to, was.side)
-            .or_else(|_| document.connect(from, to));
+        let made = document.connect_side(from, to, was.side).or_else(|_| document.connect(from, to));
         if let Ok(made) = made {
             document.set_combines(made.id, was.combines)?;
             if was.delayed && !made.delayed {

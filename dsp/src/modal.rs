@@ -205,9 +205,7 @@ impl Modes {
             Body::Free => 1.0,
             Body::String => sine((k + 1) as f32),
             // cos(pi (2k + 1) x / 2): a quarter of a cycle on from the sine.
-            Body::ClosedTube => {
-                sin_of_phase(offset_of((2 * k + 1) as f32 * x * 0.25).wrapping_add(QUARTER))
-            }
+            Body::ClosedTube => sin_of_phase(offset_of((2 * k + 1) as f32 * x * 0.25).wrapping_add(QUARTER)),
             Body::Plate { .. } => {
                 let [along, across] = self.waves[k];
                 sine(along) * sine(across)
@@ -460,10 +458,7 @@ impl Tuned {
             }
             let r = kept[l].min(MOST_KEPT) as f32;
             let phase = step_of(cycles[l]);
-            let (c, s) = (
-                r * sin_of_phase(phase.wrapping_add(QUARTER)),
-                r * sin_of_phase(phase),
-            );
+            let (c, s) = (r * sin_of_phase(phase.wrapping_add(QUARTER)), r * sin_of_phase(phase));
             // Along (s, 1 - c), which puts the response's zero at no frequency at all; 1 - c
             // is exact in single precision, c being within a half of 1 wherever it matters.
             let (along, across) = (s, 1.0 - c);
@@ -479,13 +474,7 @@ impl Tuned {
 /// to `output`: one sample out for each in, none late. Sound that is not a number goes in as
 /// silence, and sound beyond a million as a million, so that the modes stay numbers.
 #[inline]
-pub fn run(
-    state: &mut [Lane],
-    tuned: &[Tuned],
-    heard: &[[f32; LANES]],
-    input: &[f32],
-    output: &mut [f32],
-) {
+pub fn run(state: &mut [Lane], tuned: &[Tuned], heard: &[[f32; LANES]], input: &[f32], output: &mut [f32]) {
     for (&x, out) in input.iter().zip(output) {
         let x = if x.is_nan() { 0.0 } else { x.clamp(-1e6, 1e6) };
         let mut sums = [0.0f32; LANES];
@@ -515,10 +504,8 @@ pub fn ring(state: &mut [Lane], tuned: &[Tuned], heard: &[[f32; LANES]], output:
         let mut sums = [0.0f32; LANES];
         for ((lane, tuned), heard) in state.iter_mut().zip(tuned).zip(heard) {
             let (re, im) = (lane.re, lane.im);
-            let turned_re: [f32; LANES] =
-                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
-            let turned_im: [f32; LANES] =
-                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
+            let turned_re: [f32; LANES] = std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
+            let turned_im: [f32; LANES] = std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
             lane.re = turned_re;
             lane.im = turned_im;
             sums = std::array::from_fn(|l| sums[l] + heard[l] * turned_re[l]);
@@ -570,23 +557,15 @@ pub fn run_stereo(
 
 /// As [`ring`], heard at two places: [`run_stereo`] with silence put in, to the bit.
 #[inline]
-pub fn ring_stereo(
-    state: &mut [Lane],
-    tuned: &[Tuned],
-    left: &[Heard],
-    right: &[Heard],
-    output: [&mut [f32]; 2],
-) {
+pub fn ring_stereo(state: &mut [Lane], tuned: &[Tuned], left: &[Heard], right: &[Heard], output: [&mut [f32]; 2]) {
     let [out_left, out_right] = output;
     for (out_l, out_r) in out_left.iter_mut().zip(out_right) {
         let mut sums_l = [0.0f32; LANES];
         let mut sums_r = [0.0f32; LANES];
         for (((lane, tuned), left), right) in state.iter_mut().zip(tuned).zip(left).zip(right) {
             let (re, im) = (lane.re, lane.im);
-            let turned_re: [f32; LANES] =
-                std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
-            let turned_im: [f32; LANES] =
-                std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
+            let turned_re: [f32; LANES] = std::array::from_fn(|l| tuned.c[l] * re[l] - tuned.s[l] * im[l]);
+            let turned_im: [f32; LANES] = std::array::from_fn(|l| tuned.s[l] * re[l] + tuned.c[l] * im[l]);
             lane.re = turned_re;
             lane.im = turned_im;
             sums_l = std::array::from_fn(|l| sums_l[l] + left.re[l] * turned_re[l] + left.im[l] * turned_im[l]);
@@ -614,9 +593,7 @@ pub fn read(state: &[Lane], weights: &[[f32; LANES]]) -> f32 {
 pub fn ahead(state: &[Lane], tuned: &[Tuned], weights: &[[f32; LANES]]) -> f32 {
     let mut sums = [0.0f32; LANES];
     for ((lane, tuned), weights) in state.iter().zip(tuned).zip(weights) {
-        sums = std::array::from_fn(|l| {
-            sums[l] + weights[l] * (tuned.c[l] * lane.re[l] - tuned.s[l] * lane.im[l])
-        });
+        sums = std::array::from_fn(|l| sums[l] + weights[l] * (tuned.c[l] * lane.re[l] - tuned.s[l] * lane.im[l]));
     }
     (sums[0] + sums[1]) + (sums[2] + sums[3])
 }
@@ -665,11 +642,7 @@ mod tests {
     /// One mode at `hertz` falling 60 dB in `decay` seconds, rung by `input` and then silence.
     fn rung(hertz: f64, decay: f64, input: &[f32], samples: usize) -> Vec<f32> {
         let mut tuned = [Tuned::default()];
-        tuned[0].set(
-            &[hertz / RATE, 0.6, 0.6, 0.6],
-            &[1.0 / (decay * RATE); LANES],
-            &[1.0; LANES],
-        );
+        tuned[0].set(&[hertz / RATE, 0.6, 0.6, 0.6], &[1.0 / (decay * RATE); LANES], &[1.0; LANES]);
         let mut state = [Lane::default()];
         let mut sound = vec![0.0f32; samples];
         sound[..input.len()].copy_from_slice(input);
@@ -722,9 +695,8 @@ mod tests {
             let out = rung(hertz, decay, &[1.0], samples);
             let window = (decay * RATE * 0.1) as usize;
             let (early, late) = (window, window + (decay * RATE * 0.5) as usize);
-            let fall = 20.0
-                * (level(&out[early..early + window], hertz) / level(&out[late..late + window], hertz))
-                    .log10();
+            let fall =
+                20.0 * (level(&out[early..early + window], hertz) / level(&out[late..late + window], hertz)).log10();
             assert!((fall - 30.0).abs() < 0.3, "{hertz} Hz: {fall} dB in half its decay");
         }
     }
@@ -857,11 +829,13 @@ mod tests {
     fn bessel_functions_are_the_tables() {
         let mut values = [0.0f64; 6];
         bessel(1.0, &mut values);
-        for (m, wanted) in [0.765_197_686_6, 0.440_050_585_7, 0.114_903_484_9, 0.019_563_354_0].into_iter().enumerate() {
+        for (m, wanted) in [0.765_197_686_6, 0.440_050_585_7, 0.114_903_484_9, 0.019_563_354_0].into_iter().enumerate()
+        {
             assert!(close(values[m], wanted, 1e-9), "J_{m}(1) = {}", values[m]);
         }
         bessel(10.0, &mut values);
-        for (m, wanted) in [-0.245_935_764_5, 0.043_472_746_2, 0.254_630_313_7, 0.058_379_379_3].into_iter().enumerate() {
+        for (m, wanted) in [-0.245_935_764_5, 0.043_472_746_2, 0.254_630_313_7, 0.058_379_379_3].into_iter().enumerate()
+        {
             assert!(close(values[m], wanted, 1e-9), "J_{m}(10) = {}", values[m]);
         }
         bessel(60.0, &mut values);
@@ -873,9 +847,7 @@ mod tests {
     #[test]
     fn a_drums_modes_are_the_zeros_of_the_bessel_functions() {
         let skin = Modes::new(Body::Membrane, 12);
-        let wanted = [
-            1.0, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173, 3.1555, 3.5001, 3.5985, 3.6475, 4.0589, 4.1317,
-        ];
+        let wanted = [1.0, 1.5933, 2.1355, 2.2954, 2.6531, 2.9173, 3.1555, 3.5001, 3.5985, 3.6475, 4.0589, 4.1317];
         for (k, wanted) in wanted.into_iter().enumerate() {
             assert!(close(skin.ratio(k, 0.0), wanted, 1e-3), "{k}: {}", skin.ratio(k, 0.0));
         }

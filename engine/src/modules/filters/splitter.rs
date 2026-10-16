@@ -27,8 +27,8 @@ use calmsynth_dsp::crossover::{self, LinearPhase, Section, Split};
 
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output,
-    Voice, VoiceInputs, VoiceOutputs, Voicing, lasting,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing, lasting,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -77,20 +77,9 @@ impl Splitter {
         let bands = bands.clamp(2, MOST_BANDS);
         let crossovers = bands - 1;
         let tops = (0..crossovers)
-            .map(|k| {
-                if crossovers == 1 {
-                    1000.0
-                } else {
-                    200.0 * 25f32.powf(k as f32 / (crossovers - 1) as f32)
-                }
-            })
+            .map(|k| if crossovers == 1 { 1000.0 } else { 200.0 * 25f32.powf(k as f32 / (crossovers - 1) as f32) })
             .collect();
-        Self {
-            bands,
-            split: Split::Exact,
-            tops,
-            latency: LATENCY,
-        }
+        Self { bands, split: Split::Exact, tops, latency: LATENCY }
     }
 
     /// The same, split as `split` says.
@@ -138,12 +127,7 @@ impl Splitting {
 
     /// For as many bands as one more than the tops, linear-phase kernels built for the tops,
     /// which are gathered in its own scratch so that nothing else is allocated.
-    pub(crate) fn new(
-        split: Split,
-        tops: impl ExactSizeIterator<Item = f32>,
-        m: usize,
-        config: &EngineConfig,
-    ) -> Self {
+    pub(crate) fn new(split: Split, tops: impl ExactSizeIterator<Item = f32>, m: usize, config: &EngineConfig) -> Self {
         let crossovers = tops.len();
         let mut g = vec![0.0; crossovers].into_boxed_slice();
         for (g, top) in g.iter_mut().zip(tops) {
@@ -218,11 +202,7 @@ impl ModuleSpec for Splitter {
             Setting {
                 category: "",
                 name: "bands",
-                value: SettingValue::Whole {
-                    value: self.bands as i64,
-                    least: 2,
-                    most: MOST_BANDS as i64,
-                },
+                value: SettingValue::Whole { value: self.bands as i64, least: 2, most: MOST_BANDS as i64 },
             },
             Setting {
                 category: "",
@@ -239,20 +219,13 @@ impl ModuleSpec for Splitter {
             settings.push(Setting {
                 category: "",
                 name: "latency",
-                value: SettingValue::Number {
-                    value: self.latency,
-                    unit: "seconds",
-                },
+                value: SettingValue::Number { value: self.latency, unit: "seconds" },
             });
         }
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "bands" => {
@@ -285,9 +258,7 @@ impl ModuleSpec for Splitter {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        (0..self.bands)
-            .map(|k| Output::audio(lasting(&format!("band {}", k + 1))))
-            .collect()
+        (0..self.bands).map(|k| Output::audio(lasting(&format!("band {}", k + 1)))).collect()
     }
 
     fn voicing(&self) -> Voicing {

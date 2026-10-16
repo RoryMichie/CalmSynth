@@ -10,18 +10,10 @@ use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize) -> Event {
-    Event {
-        at,
-        played: Played::Pressed {
-            key: 60,
-            velocity: 1.0,
-        },
-    }
+    Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }
 }
 
 /// A decaying noise, as a room's response is, `frames` long.
@@ -40,10 +32,7 @@ fn response(frames: usize, seed: u64) -> Vec<f32> {
 
 fn convolver(channels: Vec<Vec<f32>>, rate: f64) -> Convolver {
     let audio = Arc::new(SampleAudio::new(channels, rate, None, None));
-    let reference = SampleReference {
-        name: "room.wav".into(),
-        ..SampleReference::default()
-    };
+    let reference = SampleReference { name: "room.wav".into(), ..SampleReference::default() };
     Convolver::with(audio, reference)
 }
 
@@ -56,13 +45,8 @@ fn set(patch: &mut Document, module: ModuleId, name: &str, change: SettingChange
 fn impulse_through(module: Convolver) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let note = patch.add(NoteSignals::default());
-    let later = patch.add(Delay {
-        time: 0.0,
-        longest: 0.01,
-    });
-    let difference = patch.add(Math {
-        operator: MathOperator::Difference,
-    });
+    let later = patch.add(Delay { time: 0.0, longest: 0.01 });
+    let difference = patch.add(Math { operator: MathOperator::Difference });
     patch.set_voicing(note, Voicing::Global).unwrap();
     patch.connect(note.port(NoteSignals::GATE), difference.port(0)).unwrap();
     patch.connect(note.port(NoteSignals::GATE), later.port(Delay::AUDIO)).unwrap();
@@ -138,8 +122,5 @@ fn an_embedded_response_is_saved_and_loaded_whole() {
     )
     .unwrap();
     let played = [pressed(0)];
-    assert_eq!(
-        render(&patch, CONFIG, &[5000], &played).left,
-        render(&loaded, CONFIG, &[5000], &played).left
-    );
+    assert_eq!(render(&patch, CONFIG, &[5000], &played).left, render(&loaded, CONFIG, &[5000], &played).left);
 }

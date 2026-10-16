@@ -29,17 +29,17 @@
 
 use std::sync::{Arc, OnceLock};
 
-use calmsynth_dsp::grains::{self, Births, Cloud, Grain, Marks, MOST_GRAINS};
+use calmsynth_dsp::grains::{self, Births, Cloud, Grain, MOST_GRAINS, Marks};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::sample::Prepared;
 
-use crate::modules::Retrigger;
-use crate::modules::random::{draw, seed};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::Retrigger;
+use crate::modules::random::{draw, seed};
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -123,10 +123,7 @@ impl GranularOscillator {
     /// One with no sample, which is silent.
     pub fn empty() -> Self {
         Self {
-            reference: SampleReference {
-                name: "no sample".into(),
-                ..SampleReference::default()
-            },
+            reference: SampleReference { name: "no sample".into(), ..SampleReference::default() },
             audio: None,
             embedded: false,
             changed: false,
@@ -174,10 +171,7 @@ impl GranularOscillator {
             self.start = 0.0;
             self.end = audio.seconds() as f32;
         }
-        self.reference = SampleReference {
-            hash: Some(audio.hash),
-            ..reference
-        };
+        self.reference = SampleReference { hash: Some(audio.hash), ..reference };
         self.audio = Some(audio);
     }
 
@@ -190,9 +184,8 @@ impl GranularOscillator {
                 let prepared = Prepared::new(&channels, audio.rate);
                 // The marks are found in the channels' mean.
                 let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
-                let mean: Vec<f32> = (0..frames)
-                    .map(|n| channels.iter().map(|c| c[n]).sum::<f32>() / channels.len() as f32)
-                    .collect();
+                let mean: Vec<f32> =
+                    (0..frames).map(|n| channels.iter().map(|c| c[n]).sum::<f32>() / channels.len() as f32).collect();
                 let marks = Marks::find(&mean, audio.rate);
                 Some(Arc::new(Source { prepared, marks }))
             })
@@ -238,23 +231,13 @@ impl ModuleSpec for GranularOscillator {
             Setting {
                 category: "",
                 name: "mode",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.synchronous),
-                    options: MODES,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.synchronous), options: MODES },
             },
-            Setting {
-                category: "",
-                name: "root key",
-                value: SettingValue::Key { value: self.root },
-            },
+            Setting { category: "", name: "root key", value: SettingValue::Key { value: self.root } },
             Setting {
                 category: "",
                 name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.tracking, unit: "" },
             },
             Setting {
                 category: "",
@@ -264,30 +247,20 @@ impl ModuleSpec for GranularOscillator {
                     options: options::SOURCE_RETRIGGERS,
                 },
             },
-            Setting {
-                category: "",
-                name: "embedded",
-                value: SettingValue::Switch(self.embedded),
-            },
+            Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ];
         // Pitch synchronous grains of many periods overlap as many, so the limit is both modes'.
         settings.insert(2, grain_limit(self.most_grains));
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "sample" => match change {
-                SettingChange::Sample(sample) => changed.take(
-                    sample.audio.clone(),
-                    sample.reference.clone(),
-                    sample.fresh,
-                ),
+                SettingChange::Sample(sample) => {
+                    changed.take(sample.audio.clone(), sample.reference.clone(), sample.fresh)
+                }
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "mode" => changed.synchronous = change.choice(MODES)? == 1,
@@ -331,9 +304,7 @@ impl ModuleSpec for GranularOscillator {
                 .range(0.0, 60.0)
                 .depth(-0.1, 0.0)
                 .nudged_by(0.01),
-            Input::parameter("scan", self.scan, Combines::Adds)
-                .range(-4.0, 4.0)
-                .nudged_by(0.1),
+            Input::parameter("scan", self.scan, Combines::Adds).range(-4.0, 4.0).nudged_by(0.1),
             Input::parameter("formant", self.formant, Combines::Adds)
                 .unit("semitones")
                 .range(-24.0, 24.0)
@@ -362,9 +333,7 @@ impl ModuleSpec for GranularOscillator {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<GranularVoice>::memory(voices)
-            + cloud_memory(self.most_grains, voices)
-            + self.retrigger.memory(voices)
+        Each::<GranularVoice>::memory(voices) + cloud_memory(self.most_grains, voices) + self.retrigger.memory(voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -372,9 +341,7 @@ impl ModuleSpec for GranularOscillator {
         // As the sampler's: the pitch reaches the module as hertz from the note tracked, and the
         // root tracked alike is where the sample plays as it was recorded.
         let reference = pitch::tracked(pitch::frequency_of_key(self.root), self.tracking);
-        let per_hertz = source
-            .as_ref()
-            .map_or(0.0, |s| s.prepared.rate() / config.sample_rate / reference);
+        let per_hertz = source.as_ref().map_or(0.0, |s| s.prepared.rate() / config.sample_rate / reference);
         let mut voice = 0;
         let module = Each::build(numbering.count, || GranularVoice {
             random: {
@@ -422,20 +389,11 @@ impl Voice for GranularVoice {
         type G = GranularOscillator;
         let hertz = inputs.stereo(G::PITCH);
         let [start_point, end_point] = [G::START, G::END].map(|port| inputs.mono(port));
-        let [position, scan, formant, periods, density, length, regularity, taper] = [
-            G::POSITION,
-            G::SCAN,
-            G::FORMANT,
-            G::PERIODS,
-            G::DENSITY,
-            G::LENGTH,
-            G::REGULARITY,
-            G::TAPER,
-        ]
-        .map(|port| inputs.mono(port));
-        let [spread, pitch_spread, pan_spread, reverse] =
-            [G::POSITION_SPREAD, G::PITCH_SPREAD, G::PAN_SPREAD, G::REVERSE]
+        let [position, scan, formant, periods, density, length, regularity, taper] =
+            [G::POSITION, G::SCAN, G::FORMANT, G::PERIODS, G::DENSITY, G::LENGTH, G::REGULARITY, G::TAPER]
                 .map(|port| inputs.mono(port));
+        let [spread, pitch_spread, pan_spread, reverse] =
+            [G::POSITION_SPREAD, G::PITCH_SPREAD, G::PAN_SPREAD, G::REVERSE].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let Some(source) = self.source.clone() else {
             left.fill(0.0);
@@ -498,9 +456,7 @@ impl Voice for GranularVoice {
             } else {
                 let density = number(density[n], 20.0).max(0.01);
                 let random = &mut self.random;
-                if self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || {
-                    uniform(random)
-                }) {
+                if self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || uniform(random)) {
                     let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
                     let speed = f64::from(hertz[0][n]) * self.per_hertz * pitch::exp2(d.semitones / 12.0);
                     let speed = if speed.is_finite() { speed.abs() } else { 0.0 };

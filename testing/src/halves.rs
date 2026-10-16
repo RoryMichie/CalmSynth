@@ -4,8 +4,8 @@
 //! offset. So the whole output is what a gain into the summed voices gives, plus the offset.
 
 use calmsynth_engine::{
-    Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Numbering, Output,
-    Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+    Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Numbering, Output, Outputs, Voice,
+    VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 
 #[derive(Clone, Copy, Debug, Default)]

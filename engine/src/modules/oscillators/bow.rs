@@ -24,8 +24,8 @@
 use super::breath::TONGUE;
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// A bow, which bows a string: it hears the string moving under it at its "string" input and
@@ -50,10 +50,7 @@ impl Bow {
 
 impl Default for Bow {
     fn default() -> Self {
-        Self {
-            velocity: 0.5,
-            force: 0.5,
-        }
+        Self { velocity: 0.5, force: 0.5 }
     }
 }
 
@@ -80,13 +77,8 @@ impl ModuleSpec for Bow {
 
     fn inputs(&self) -> Vec<Input> {
         vec![
-            Input::parameter("velocity", self.velocity, Combines::Adds)
-                .range(0.0, 1.0)
-                .depth(0.0, 0.1)
-                .nudged_by(0.05),
-            Input::parameter("force", self.force, Combines::Adds)
-                .depth(0.0, 0.2)
-                .nudged_by(0.05),
+            Input::parameter("velocity", self.velocity, Combines::Adds).range(0.0, 1.0).depth(0.0, 0.1).nudged_by(0.05),
+            Input::parameter("force", self.force, Combines::Adds).depth(0.0, 0.2).nudged_by(0.05),
             Input::audio("string"),
         ]
     }
@@ -109,10 +101,7 @@ impl ModuleSpec for Bow {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
-        Each::build(numbering.count, || BowVoice {
-            down: 0.0,
-            step: 1.0 / (TONGUE * rate).max(1.0),
-        })
+        Each::build(numbering.count, || BowVoice { down: 0.0, step: 1.0 / (TONGUE * rate).max(1.0) })
     }
 }
 

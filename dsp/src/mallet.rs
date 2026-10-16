@@ -72,10 +72,7 @@ impl FeltShape {
                 break;
             }
         }
-        Self {
-            contact: t as f32,
-            peak: peak as f32,
-        }
+        Self { contact: t as f32, peak: peak as f32 }
     }
 }
 
@@ -142,11 +139,7 @@ const FELT_STEPS: u32 = 4;
 impl Blow {
     /// A blow given by the felt's law.
     pub fn felt() -> Self {
-        Self {
-            shape: BlowShape::Felt,
-            felt: Some(FeltShape::find()),
-            ..Self::default()
-        }
+        Self { shape: BlowShape::Felt, felt: Some(FeltShape::find()), ..Self::default() }
     }
 
     /// A blow given as `shape` says.
@@ -154,21 +147,14 @@ impl Blow {
         match shape {
             BlowShape::Round => Self::default(),
             BlowShape::Felt => Self::felt(),
-            BlowShape::Pluck => Self {
-                shape: BlowShape::Pluck,
-                ..Self::default()
-            },
+            BlowShape::Pluck => Self { shape: BlowShape::Pluck, ..Self::default() },
         }
     }
 
     /// Over and at rest, as when it was made, keeping how it is shaped: for a voice let go.
     pub fn reset(&mut self) {
         let (shape, felt) = (self.shape, self.felt);
-        *self = Self {
-            shape,
-            felt,
-            ..Self::default()
-        };
+        *self = Self { shape, felt, ..Self::default() };
     }
 
     /// Begins a blow in touch for `length` samples, `peak` tall, with a share of `noise`. One
@@ -218,11 +204,7 @@ impl Blow {
         let mut force = 0.0;
         for _ in 0..FELT_STEPS {
             let compression = self.position - give * string;
-            force = if compression > 0.0 {
-                self.k * compression * compression * compression.sqrt()
-            } else {
-                0.0
-            };
+            force = if compression > 0.0 { self.k * compression * compression * compression.sqrt() } else { 0.0 };
             self.velocity -= force / self.m * dt;
             self.position += self.velocity * dt;
         }
@@ -271,11 +253,7 @@ impl Blow {
         let mut force = 0.0;
         for _ in 0..FELT_STEPS {
             let compression = self.position - give * self.part;
-            force = if compression > 0.0 {
-                self.k * compression * compression * compression.sqrt()
-            } else {
-                0.0
-            };
+            force = if compression > 0.0 { self.k * compression * compression * compression.sqrt() } else { 0.0 };
             self.velocity -= force / self.m * dt;
             self.position += self.velocity * dt;
             self.part += (speed + yields * force) * measure * dt;

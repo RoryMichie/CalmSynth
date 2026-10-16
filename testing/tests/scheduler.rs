@@ -8,9 +8,7 @@ use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits, patches};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// Block sizes adding up to `samples`, going round `sizes` for as long as it takes.
 fn blocks(samples: usize, sizes: &[usize]) -> Vec<usize> {
@@ -36,12 +34,8 @@ fn feedback_patch() -> Document {
     let aside = patch.add(Pan { pan: -0.5 });
     let output = patch.output();
     let phase = oscillator.port(Oscillator::PHASE);
-    patch
-        .modulate(modulator.port(0), phase, -0.05, 0.05)
-        .unwrap();
-    let feedback = patch
-        .modulate(oscillator.port(0), phase, -0.2, 0.2)
-        .unwrap();
+    patch.modulate(modulator.port(0), phase, -0.05, 0.05).unwrap();
+    let feedback = patch.modulate(oscillator.port(0), phase, -0.2, 0.2).unwrap();
     assert!(feedback.to.delayed);
     patch.connect(oscillator.port(0), late.port(0)).unwrap();
     patch.connect(late.port(0), output.port(0)).unwrap();
@@ -57,11 +51,7 @@ fn reference(patch: &Document, samples: usize, played: &[calmsynth_engine::Event
 #[test]
 fn the_feedback_patch_makes_a_sound_and_more_of_it_on_the_left() {
     let rendered = render(&feedback_patch(), CONFIG, &[4800], &[]);
-    let loudest = |samples: &[f32]| {
-        samples
-            .iter()
-            .fold(0.0f32, |most, sample| most.max(sample.abs()))
-    };
+    let loudest = |samples: &[f32]| samples.iter().fold(0.0f32, |most, sample| most.max(sample.abs()));
     assert!(loudest(&rendered.left) > 1.5);
     assert!(loudest(&rendered.right) > 1.0);
     assert!(loudest(&rendered.right) < loudest(&rendered.left));
@@ -71,15 +61,7 @@ fn the_feedback_patch_makes_a_sound_and_more_of_it_on_the_left() {
 fn the_feedback_patch_is_the_same_in_blocks_of_any_size() {
     let patch = feedback_patch();
     let whole = render(&patch, CONFIG, &[4800], &[]).both();
-    for sizes in [
-        &[1][..],
-        &[32],
-        &[31],
-        &[33],
-        &[64],
-        &[480],
-        &[7, 1, 100, 32, 3],
-    ] {
+    for sizes in [&[1][..], &[32], &[31], &[33], &[64], &[480], &[7, 1, 100, 32, 3]] {
         let cut = render(&patch, CONFIG, &blocks(4800, sizes), &[]).both();
         assert_same_bits(&whole, &cut);
     }

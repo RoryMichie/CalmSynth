@@ -16,9 +16,9 @@
 
 use calmsynth_dsp::line::Line;
 
-use crate::module::{Combines, EngineConfig, Input};
-use super::lines::{lines_memory, samples, sine};
 use super::chorus::Chorus;
+use super::lines::{lines_memory, samples, sine};
+use crate::module::{Combines, EngineConfig, Input};
 
 /// A chorus's or flanger's voice: a line a channel, the swing's phase, each copy's phase ahead of
 /// it from its rate of its own, and what was fed back.
@@ -87,8 +87,7 @@ impl SwingVoice {
             line.push(x[channel] + feedback * self.back[channel]);
             let mut sum = 0.0;
             for copy in 0..self.copies {
-                let at = self.phase + copy as f64 / self.copies as f64 + self.ahead[copy]
-                    - 0.25 * channel as f64;
+                let at = self.phase + copy as f64 / self.copies as f64 + self.ahead[copy] - 0.25 * channel as f64;
                 let ms = (delay + depth * sine(at)).clamp(0.0, longest);
                 sum += line.read(ms * 0.001 * self.rate);
             }
@@ -117,13 +116,7 @@ pub(super) fn swing_inputs(rate: f32, delay: f32, depth: f32) -> Vec<Input> {
     vec![
         Input::audio("audio"),
         Input::parameter("rate", rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),
-        Input::parameter("delay", delay, Combines::Adds)
-            .unit("milliseconds")
-            .depth(-1.0, 1.0)
-            .nudged_by(0.5),
-        Input::parameter("depth", depth, Combines::Adds)
-            .unit("milliseconds")
-            .depth(0.0, 1.0)
-            .nudged_by(0.5),
+        Input::parameter("delay", delay, Combines::Adds).unit("milliseconds").depth(-1.0, 1.0).nudged_by(0.5),
+        Input::parameter("depth", depth, Combines::Adds).unit("milliseconds").depth(0.0, 1.0).nudged_by(0.5),
     ]
 }

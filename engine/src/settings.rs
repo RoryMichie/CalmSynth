@@ -32,10 +32,7 @@ pub enum SettingValue {
     /// A whole number from `least` to `most`.
     Whole { value: i64, least: i64, most: i64 },
     /// One of a list of options.
-    Choice {
-        chosen: usize,
-        options: &'static [&'static str],
-    },
+    Choice { chosen: usize, options: &'static [&'static str] },
     /// On or off.
     Switch(bool),
     /// A wavetable, by the name it was given.
@@ -47,13 +44,7 @@ pub enum SettingValue {
     /// through the controller nor at its path; whether it was found changed since the patch was
     /// saved, by its hash; and its paths, absolute and within the controller's sample folder,
     /// for the controller to find it by.
-    Sample {
-        name: String,
-        missing: bool,
-        changed: bool,
-        absolute: Option<String>,
-        relative: Option<String>,
-    },
+    Sample { name: String, missing: bool, changed: bool, absolute: Option<String>, relative: Option<String> },
     /// A formula, as the player typed it, and what it is a formula of.
     Formula { text: String, about: FormulaAbout },
     /// Words of the player's: a flow's control's label, category, or description.
@@ -180,17 +171,29 @@ pub(crate) mod options {
     pub const STAGE_SHAPES: &[&str] = &["timed", "exponential", "timed from full"];
     /// Whether a sampler plays its sample once or loops it.
     pub const SAMPLE_MODES: &[&str] = &["one-shot", "loop"];
-    pub const MATH_OPERATORS: &[&str] =
-        &["min", "max", "difference", "absolute value", "crossfade"];
+    pub const MATH_OPERATORS: &[&str] = &["min", "max", "difference", "absolute value", "crossfade"];
     /// How a map looks its input up among its entries, in the order of modules::Lookup.
     pub const LOOKUPS: &[&str] = &["nearest", "step", "linear"];
     pub const LOGIC_OPERATORS: &[&str] = &["and", "or", "xor", "a"];
-    pub const PROBE_READS: &[&str] =
-        &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
+    pub const PROBE_READS: &[&str] = &["value", "mean", "range", "peak", "RMS", "note", "frequency"];
     pub const PROBE_WHENS: &[&str] = &["once", "every interval", "at trigger"];
     pub const DISTORTIONS: &[&str] = &[
-        "soft", "hard", "fold", "lopsided", "tube", "soft knee", "diode", "diode sine", "linear fold", "sine fold", "zero square",
-        "asymmetric", "rectify", "sine shaper", "stomp box", "tape",
+        "soft",
+        "hard",
+        "fold",
+        "lopsided",
+        "tube",
+        "soft knee",
+        "diode",
+        "diode sine",
+        "linear fold",
+        "sine fold",
+        "zero square",
+        "asymmetric",
+        "rectify",
+        "sine shaper",
+        "stomp box",
+        "tape",
     ];
     /// A tube's mouth, in the order of calmsynth_dsp::tube::Mouth.
     pub const MOUTHS: &[&str] = &["closed", "open"];
@@ -200,13 +203,11 @@ pub(crate) mod options {
     pub const BLOWS: &[&str] = &["round", "felt"];
     /// The instrument kit's exciters, and what every note of it is heard through.
     pub const EXCITERS: &[&str] = &["felt hammer", "round hammer", "pluck", "bow", "reed", "jet"];
-    pub const PARTS: &[&str] =
-        &["strings", "bar", "tine", "membrane", "plate", "modal string", "closed tube", "bore"];
+    pub const PARTS: &[&str] = &["strings", "bar", "tine", "membrane", "plate", "modal string", "closed tube", "bore"];
     pub const BODIES: &[&str] = &["plate", "none", "board"];
     pub const INSTRUMENTS: &[&str] = &["piano", "marimba", "clarinet", "flute", "pan flute", "bowed string"];
     /// What a resonator is, in the order of modules::ResonatorKind.
-    pub const RESONATOR_KINDS: &[&str] =
-        &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];
+    pub const RESONATOR_KINDS: &[&str] = &["bar", "tine", "membrane", "plate", "string", "closed tube", "formula"];
     pub const EQ_BANDS: &[&str] = &["bell", "low shelf", "high shelf"];
     pub const PASSES: &[&str] = &["low pass", "high pass"];
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
@@ -220,16 +221,8 @@ pub(crate) mod options {
     pub const ORDER_COUNTS: &[&str] = &["held keys", "sounding voices"];
     /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of
     /// an envelope's points, where it has them, and in its order.
-    pub const MSEG_CURVES: &[&str] = &[
-        "linear",
-        "square",
-        "slow start/end",
-        "fast start",
-        "fast end",
-        "curved",
-        "steps",
-        "formula",
-    ];
+    pub const MSEG_CURVES: &[&str] =
+        &["linear", "square", "slow start/end", "fast start", "fast end", "curved", "steps", "formula"];
     pub const MSEG_MODES: &[&str] = &["loop", "oneshot"];
     /// What an MSEG's levels run between, which is what it declares as its lowest and highest.
     pub const MSEG_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
@@ -253,9 +246,29 @@ pub(crate) mod options {
     pub const FM_LAWS: &[&str] = &["free", "DX7"];
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
-    pub const RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
-    pub const CHAMBERLIN_RESPONSES: &[&str] = &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB", "low band high", "low peak high", "low notch high", "band peak notch", "add bass", "low shelf", "bell", "high shelf", "low shelf 6 dB", "high shelf 6 dB"];
-    pub const DIGITAL_LADDER_RESPONSES: &[&str] = &["low pass 6 dB", "low pass 12 dB", "low pass 18 dB", "low pass 24 dB"];
+    pub const RESPONSES: &[&str] =
+        &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
+    pub const CHAMBERLIN_RESPONSES: &[&str] = &[
+        "low pass",
+        "band pass",
+        "high pass",
+        "notch",
+        "peak",
+        "low pass 6 dB",
+        "high pass 6 dB",
+        "low band high",
+        "low peak high",
+        "low notch high",
+        "band peak notch",
+        "add bass",
+        "low shelf",
+        "bell",
+        "high shelf",
+        "low shelf 6 dB",
+        "high shelf 6 dB",
+    ];
+    pub const DIGITAL_LADDER_RESPONSES: &[&str] =
+        &["low pass 6 dB", "low pass 12 dB", "low pass 18 dB", "low pass 24 dB"];
     pub const COMB_LOOP_FILTERS: &[&str] = &["none", "low pass", "high pass", "both"];
     pub const PHASER_STAGES: &[&str] = &["2", "4", "6", "8"];
     pub const RINGS: &[&str] = &["one", "two"];
@@ -289,22 +302,10 @@ pub(crate) mod options {
         "remap four times",
     ];
     /// A wavetable oscillator's quality: how finely the harmonics its waves keep follow the pitch.
-    pub const QUALITIES: &[&str] = &[
-        "exact",
-        "sixteenth octave steps",
-        "eighth octave steps",
-        "quarter octave steps",
-        "aliased",
-    ];
-    pub const FRAME_INTERPOLATIONS: &[&str] = &[
-        "crossfade",
-        "audio-rate crossfade",
-        "smoothed step",
-        "instant step",
-        "spectral",
-        "sweep",
-        "audio-rate step",
-    ];
+    pub const QUALITIES: &[&str] =
+        &["exact", "sixteenth octave steps", "eighth octave steps", "quarter octave steps", "aliased"];
+    pub const FRAME_INTERPOLATIONS: &[&str] =
+        &["crossfade", "audio-rate crossfade", "smoothed step", "instant step", "spectral", "sweep", "audio-rate step"];
     pub const SYNC_MODES: &[&str] = &["off", "hard", "reverse", "window"];
     /// Whether a jump is smoothed over the sample either side: an oscillator's or an MSEG's
     /// edges, or a wavetable oscillator's sync.
@@ -322,7 +323,8 @@ pub(crate) mod options {
     pub const SPREAD_LAWS: &[&str] = &["by place", "Serum's"];
     /// How a unison's copies are placed in pitch towards the outermost: by Vital's curve, or as
     /// one of Serum's unison modes, its linear being Vital's curve at 0.
-    pub const DETUNE_LAWS: &[&str] = &["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"];
+    pub const DETUNE_LAWS: &[&str] =
+        &["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"];
     pub const SPECTRAL_WARPS: &[&str] = &[
         "none",
         "vocode",

@@ -3,14 +3,11 @@
 //! (engine/src/modules/effects/granulator.rs), which plays grains of the sound going through it.
 //! Both are a cloud of grains (calmsynth_dsp::grains) read from a sound of their own.
 
-
 use calmsynth_dsp::grains::{Grain, MOST_GRAINS};
 
 use super::random::draw;
 use crate::document::EditError;
-use crate::module::{
-    Combines, Input,
-};
+use crate::module::{Combines, Input};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// How grains are begun: at a density, or once for every period of the note.
@@ -58,14 +55,8 @@ pub(crate) fn number(x: f32, or: f64) -> f64 {
 /// The inputs both modules share, in the order both have them from `density` on.
 pub(crate) fn grain_inputs(rests: &GrainRests, cloud: bool) -> [Input; 8] {
     [
-        Input::parameter("density", rests.density, Combines::Multiplies)
-            .unit("Hz")
-            .range(0.5, 200.0)
-            .used(cloud),
-        Input::parameter("length", rests.length, Combines::Multiplies)
-            .unit("seconds")
-            .range(0.005, 1.0)
-            .used(cloud),
+        Input::parameter("density", rests.density, Combines::Multiplies).unit("Hz").range(0.5, 200.0).used(cloud),
+        Input::parameter("length", rests.length, Combines::Multiplies).unit("seconds").range(0.005, 1.0).used(cloud),
         Input::parameter("regularity", rests.regularity, Combines::Adds).used(cloud),
         // Pitch synchronous grains always have Hann's window, so the taper is hidden there.
         Input::parameter("taper", rests.taper, Combines::Adds).used(cloud),
@@ -137,10 +128,5 @@ pub(crate) fn drawn(random: &mut u64, spread: f32, pitch_spread: f32, pan_spread
     let semitones = draw(random) * number(pitch_spread, 0.0);
     let pan = draw(random) * number(pan_spread, 0.0).clamp(0.0, 1.0);
     let backwards = uniform(random) < number(reverse, 0.0);
-    Drawn {
-        later,
-        semitones,
-        pan,
-        backwards,
-    }
+    Drawn { later, semitones, pan, backwards }
 }

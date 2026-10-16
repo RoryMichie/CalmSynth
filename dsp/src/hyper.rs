@@ -197,7 +197,9 @@ mod tests {
         let mut h = Hyper::new(rate);
         let s = HyperSettings { copies: 1, rate: 1.0, depth: 10.0, ..settings(1) };
         let n = 48_000;
-        let out: Vec<f32> = (0..n).map(|i| h.next([(std::f64::consts::TAU * 1000.0 * i as f64 / rate).sin() as f32; 2], &s)[0]).collect();
+        let out: Vec<f32> = (0..n)
+            .map(|i| h.next([(std::f64::consts::TAU * 1000.0 * i as f64 / rate).sin() as f32; 2], &s)[0])
+            .collect();
         // The copy's delay |p - 1/2| D changes by D = 480 samples a cycle of its phase, at 0.98 Hz:
         // 470.6 samples a second, a pitch 0.98 percent off either way.
         let crossings = |a: &[f32]| a.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count() as f64;
@@ -232,7 +234,15 @@ mod tests {
     #[test]
     fn it_stays_finite_however_far_it_is_pushed() {
         let mut h = Hyper::new(44_100.0);
-        let s = HyperSettings { copies: 7, rate: 1.0, depth: 40.4, dry: 1.0, wet: 1.0, dimension: 115.0, dimension_mix: 1.0 };
+        let s = HyperSettings {
+            copies: 7,
+            rate: 1.0,
+            depth: 40.4,
+            dry: 1.0,
+            wet: 1.0,
+            dimension: 115.0,
+            dimension_mix: 1.0,
+        };
         for i in 0..100_000 {
             let x = if i % 97 < 48 { 1.0 } else { -1.0 };
             let y = h.next([x, x], &s);

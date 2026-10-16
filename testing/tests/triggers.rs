@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, FmKit, Mseg, Oscillator, Retrigger, SampleAndHold,
-    Sampler, Shape, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, FmKit, Mseg, Oscillator, Retrigger, SampleAndHold, Sampler, Shape,
+    WavetableOscillator,
 };
 use calmsynth_engine::samples::{SampleAudio, SampleReference};
 use calmsynth_engine::settings::SettingChange;
@@ -15,35 +15,23 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A sampler of 4800 frames of a 1 kHz sine at its root key, begun by every note or by every
 /// trigger, added to `patch`.
 fn sampler(patch: &mut Document, by_trigger: bool) -> ModuleId {
-    let sine: Vec<f32> = (0..4800)
-        .map(|n| libm::sin(2.0 * core::f64::consts::PI * 1000.0 * n as f64 / 48_000.0) as f32)
-        .collect();
+    let sine: Vec<f32> =
+        (0..4800).map(|n| libm::sin(2.0 * core::f64::consts::PI * 1000.0 * n as f64 / 48_000.0) as f32).collect();
     let audio = Arc::new(SampleAudio::new(vec![sine], 48_000.0, Some(69), None));
-    let reference = SampleReference {
-        name: "sine.wav".into(),
-        ..SampleReference::default()
-    };
+    let reference = SampleReference { name: "sine.wav".into(), ..SampleReference::default() };
     let module = patch.add(Sampler::playing(audio, reference));
     let chosen = if by_trigger { 2 } else { 0 };
     let changed = patch.module(module).unwrap().with_setting("retrigger", &SettingChange::Choice(chosen)).unwrap();
@@ -90,10 +78,7 @@ fn an_oscillator_begins_again_at_the_very_sample_its_trigger_opens() {
     // gives what it gave at the note's first sample, and at the next its second.
     let square = || Oscillator::hertz(37.0).shaped(Shape::Square);
     let mut patch = Document::new();
-    let saw = patch.add(Oscillator {
-        retrigger: Retrigger::Trigger,
-        ..Oscillator::ratio(1.0).shaped(Shape::Saw)
-    });
+    let saw = patch.add(Oscillator { retrigger: Retrigger::Trigger, ..Oscillator::ratio(1.0).shaped(Shape::Saw) });
     let trigger = patch.add(square());
     let output = patch.output();
     patch.connect(trigger.port(0), saw.port(Oscillator::TRIGGER)).unwrap();

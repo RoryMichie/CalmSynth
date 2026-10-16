@@ -74,7 +74,13 @@ impl PhaseWarp {
         match self {
             Self::None | Self::Quantize | Self::PulseWidth | Self::FrontPulse | Self::Steps | Self::Flip => 0.0,
             Self::SyncAtStart | Self::SyncTapered | Self::SyncWindowed | Self::Remap(_) => 0.0,
-            Self::Sync | Self::Formant | Self::Bend | Self::Squeeze | Self::HalfCurves | Self::Midpoint | Self::Mirror => 0.5,
+            Self::Sync
+            | Self::Formant
+            | Self::Bend
+            | Self::Squeeze
+            | Self::HalfCurves
+            | Self::Midpoint
+            | Self::Mirror => 0.5,
         }
     }
 }
@@ -114,9 +120,7 @@ impl Warp {
         let a = f64::from(amount.clamp(0.0, 1.0));
         let value = match warp {
             PhaseWarp::None => 1.0,
-            PhaseWarp::Sync | PhaseWarp::Formant => {
-                pitch::semitones_from(1.0, 12.0 * (8.0 * a - 4.0))
-            }
+            PhaseWarp::Sync | PhaseWarp::Formant => pitch::semitones_from(1.0, 12.0 * (8.0 * a - 4.0)),
             PhaseWarp::Quantize => {
                 let rough = (1.0 - a) * (1.0 - a) * (1.0 - a);
                 pitch::semitones_from(1.0, 12.0 * (0.85 * 32.0 * rough + 1.0))
@@ -181,20 +185,12 @@ impl Warp {
                 let k = self.value;
                 let f = signed(at.wrapping_sub(offset));
                 let size = f.abs();
-                let squeezed = if size <= k / 4.0 {
-                    size / k
-                } else {
-                    0.5 - (0.5 - size) / (2.0 - k)
-                };
+                let squeezed = if size <= k / 4.0 { size / k } else { 0.5 - (0.5 - size) / (2.0 - k) };
                 (phase(squeezed.copysign(f)).wrapping_add(offset), 1.0)
             }
             PhaseWarp::PulseWidth => {
                 let v = signed(at) * self.value;
-                if v.abs() >= 0.5 {
-                    (at, 0.0)
-                } else {
-                    (phase(v).wrapping_add(offset), 1.0)
-                }
+                if v.abs() >= 0.5 { (at, 0.0) } else { (phase(v).wrapping_add(offset), 1.0) }
             }
             PhaseWarp::HalfCurves => {
                 let a = self.value;
@@ -397,9 +393,8 @@ mod tests {
 
     #[test]
     fn quantize_at_most_is_two_steps() {
-        let mut seen: Vec<u64> = (0..100)
-            .map(|n| (warped(PhaseWarp::Quantize, 1.0, n as f64 / 100.0).0 * 1e6).round() as u64)
-            .collect();
+        let mut seen: Vec<u64> =
+            (0..100).map(|n| (warped(PhaseWarp::Quantize, 1.0, n as f64 / 100.0).0 * 1e6).round() as u64).collect();
         seen.sort_unstable();
         seen.dedup();
         assert_eq!(seen.len(), 2, "{seen:?}");

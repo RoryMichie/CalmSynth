@@ -31,7 +31,12 @@ fn main() {
         notes.push(((parts[0] * rate) as usize, parts[1] as u8, parts[2] as u8, (parts[3] * rate) as usize));
     }
     let [left, _] = plugin.render(&notes, length, 64);
-    let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
     let mut writer = hound::WavWriter::create(&args[6], spec).unwrap();
     for s in &left {
         writer.write_sample(*s).unwrap();

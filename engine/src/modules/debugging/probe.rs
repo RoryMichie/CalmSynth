@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Report,
-    Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Report, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -111,13 +111,7 @@ impl Probe {
 
 impl Default for Probe {
     fn default() -> Self {
-        Self {
-            reads: ProbeReads::Value,
-            when: ProbeWhen::Once,
-            windup: 0.5,
-            interval: 1.0,
-            every_voice: false,
-        }
+        Self { reads: ProbeReads::Value, when: ProbeWhen::Once, windup: 0.5, interval: 1.0, every_voice: false }
     }
 }
 
@@ -243,14 +237,7 @@ impl ProbeVoice {
 }
 
 fn seconds_setting(name: &'static str, value: f64) -> Setting {
-    Setting {
-        category: "",
-        name,
-        value: SettingValue::Number {
-            value,
-            unit: "seconds",
-        },
-    }
+    Setting { category: "", name, value: SettingValue::Number { value, unit: "seconds" } }
 }
 
 impl ModuleSpec for Probe {
@@ -264,10 +251,7 @@ impl ModuleSpec for Probe {
 
     fn threaded(&self) -> Option<Arc<dyn ModuleSpec>> {
         // In a path of sound, how loud it is.
-        Some(Arc::new(Self {
-            reads: ProbeReads::Peak,
-            ..*self
-        }))
+        Some(Arc::new(Self { reads: ProbeReads::Peak, ..*self }))
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -293,19 +277,12 @@ impl ModuleSpec for Probe {
             Setting {
                 category: "",
                 name: "voices",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.every_voice),
-                    options: options::PROBE_VOICES,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.every_voice), options: options::PROBE_VOICES },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "reads" => changed.reads = READS[change.choice(options::PROBE_READS)?],
@@ -315,9 +292,7 @@ impl ModuleSpec for Probe {
                 _ => return Err(EditError::OutOfRange),
             },
             "interval" => match change.number()? {
-                seconds if seconds.is_finite() && seconds >= Self::SHORTEST => {
-                    changed.interval = seconds
-                }
+                seconds if seconds.is_finite() && seconds >= Self::SHORTEST => changed.interval = seconds,
                 _ => return Err(EditError::OutOfRange),
             },
             "voices" => changed.every_voice = change.choice(options::PROBE_VOICES)? == 1,
@@ -329,10 +304,7 @@ impl ModuleSpec for Probe {
     fn inputs(&self) -> Vec<Input> {
         vec![
             // Taken as it is, so that a modulator connected to it is heard in its own units.
-            Input {
-                straight: true,
-                ..Input::audio("audio")
-            },
+            Input { straight: true, ..Input::audio("audio") },
             Input::gate("trigger", 0.0, Combines::Adds).used(self.when == ProbeWhen::Trigger),
         ]
     }

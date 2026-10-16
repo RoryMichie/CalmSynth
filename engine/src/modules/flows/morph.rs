@@ -230,10 +230,7 @@ impl ModuleSpec for Morph {
                 let values = &target.at[..self.snapshots];
                 let lowest = values.iter().copied().fold(f64::INFINITY, f64::min) as f32;
                 let highest = values.iter().copied().fold(f64::NEG_INFINITY, f64::max) as f32;
-                Output {
-                    in_units: true,
-                    ..Output::mono(Self::category(k), lowest, highest).sound()
-                }
+                Output { in_units: true, ..Output::mono(Self::category(k), lowest, highest).sound() }
             })
             .collect()
     }

@@ -29,11 +29,11 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
 use crate::modules::dynamics::{FollowerVoice, seconds_input};
+use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A compressor. The upward limit keeps silence and a noise floor from being raised without end;
 /// an upward ratio of 1 does nothing, and is where it rests.
@@ -136,41 +136,23 @@ impl ModuleSpec for Compressor {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "sidechain",
-            value: SettingValue::Switch(self.sidechain),
-        }]
+        vec![Setting { category: "", name: "sidechain", value: SettingValue::Switch(self.sidechain) }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "sidechain" => Ok(Arc::new(Self {
-                sidechain: change.switch()?,
-                ..*self
-            })),
+            "sidechain" => Ok(Arc::new(Self { sidechain: change.switch()?, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let decibels = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("dB")
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0)
-        };
+        let decibels =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0);
         vec![
             Input::audio("audio"),
             decibels("threshold", self.threshold),
-            Input::parameter("ratio", self.ratio, Combines::Adds)
-                .range(1.0, 20.0)
-                .depth(0.0, 2.0)
-                .nudged_by(0.5),
+            Input::parameter("ratio", self.ratio, Combines::Adds).range(1.0, 20.0).depth(0.0, 2.0).nudged_by(0.5),
             seconds_input("attack", self.attack, 0.001),
             seconds_input("release", self.release, 0.01),
             decibels("knee", self.knee),
@@ -187,10 +169,7 @@ impl ModuleSpec for Compressor {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::audio("audio"),
-            Output::mono("reduction", 0.0, 24.0).sound(),
-        ]
+        vec![Output::audio("audio"), Output::mono("reduction", 0.0, 24.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -216,11 +195,7 @@ impl ModuleSpec for Compressor {
 impl Voice for CompressorVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Compressor::AUDIO);
-        let listened = inputs.stereo(if self.sidechain {
-            Compressor::SIDECHAIN
-        } else {
-            Compressor::AUDIO
-        });
+        let listened = inputs.stereo(if self.sidechain { Compressor::SIDECHAIN } else { Compressor::AUDIO });
         let [threshold, ratio, attack, release, knee, makeup, up_threshold, up_ratio, up_limit] = [
             Compressor::THRESHOLD,
             Compressor::RATIO,
@@ -238,15 +213,12 @@ impl Voice for CompressorVoice {
             let [left, right] = outputs.stereo(0);
             for at in 0..sound[0].len() {
                 let size = listened[0][at].abs().max(listened[1][at].abs());
-                let x = if size > 1e-10 && size.is_finite() {
-                    20.0 * size.log10()
-                } else {
-                    -200.0
-                };
+                let x = if size > 1e-10 && size.is_finite() { 20.0 * size.log10() } else { -200.0 };
                 let knee = knee[at].max(0.0);
                 // dB of reduction, below 0 to raise; so the raising goes in the attack as the
                 // sound rises and comes in the release as it falls.
-                let target = x - compressed(x, threshold[at], ratio[at], knee)
+                let target = x
+                    - compressed(x, threshold[at], ratio[at], knee)
                     - raised(x, up_threshold[at], up_ratio[at], knee, up_limit[at]);
                 // The reduction rises in the attack and falls in the release.
                 let reduced = self.follower.follow(target, attack[at], release[at]);

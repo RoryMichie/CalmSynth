@@ -22,11 +22,7 @@ pub struct Counted {
 }
 
 impl Counted {
-    pub const NOTHING: Self = Self {
-        allocations: 0,
-        frees: 0,
-        bytes: 0,
-    };
+    pub const NOTHING: Self = Self { allocations: 0, frees: 0, bytes: 0 };
 }
 
 fn count(allocations: usize, frees: usize, bytes: usize) {

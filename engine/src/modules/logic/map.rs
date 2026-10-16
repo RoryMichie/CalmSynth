@@ -72,10 +72,7 @@ impl Map {
 
     /// Two entries, 0 to 0 and 1 to 1, looked up by nearest.
     pub fn new() -> Self {
-        Self {
-            entries: vec![(0.0, 0.0), (1.0, 1.0)],
-            lookup: Lookup::Nearest,
-        }
+        Self { entries: vec![(0.0, 0.0), (1.0, 1.0)], lookup: Lookup::Nearest }
     }
 
     /// The same, with these entries and this lookup.
@@ -130,11 +127,7 @@ impl ModuleSpec for Map {
             Setting {
                 category: "",
                 name: "entries",
-                value: SettingValue::Whole {
-                    value: self.entries.len() as i64,
-                    least: 1,
-                    most: MOST_ENTRIES as i64,
-                },
+                value: SettingValue::Whole { value: self.entries.len() as i64, least: 1, most: MOST_ENTRIES as i64 },
             },
             Setting {
                 category: "",
@@ -147,11 +140,7 @@ impl ModuleSpec for Map {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "entries" => {
@@ -287,15 +276,14 @@ impl Voice for MapVoice {
         // voice for 16 still entries, about 11 points of the piano patch's load
         // (docs/engine/performance.md, section 8). An in that stands for the span, as a key does,
         // is looked up once.
-        let standing = (0..self.now.len()).all(|k| {
-            match (inputs.steady(Map::entry_in(k)), inputs.steady(Map::entry_out(k))) {
+        let standing =
+            (0..self.now.len()).all(|k| match (inputs.steady(Map::entry_in(k)), inputs.steady(Map::entry_out(k))) {
                 (Some(entry_in), Some(entry_out)) => {
                     self.now[k] = (entry_in, entry_out);
                     true
                 }
                 _ => false,
-            }
-        });
+            });
         let alike = crate::modules::same(x[0], x[1]);
         for (channel, made) in [left, right].into_iter().enumerate().take(if alike { 1 } else { 2 }) {
             let x = x[channel];

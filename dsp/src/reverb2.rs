@@ -155,11 +155,7 @@ impl Reverb2 {
     pub fn storage(rate: f64) -> usize {
         Line::storage_len(Self::pre_longest(rate))
             + INPUT_ALLPASSES.iter().map(|&ms| Line::storage_len(Self::longest(ms, rate))).sum::<usize>()
-            + BLOCK_ALLPASSES
-                .iter()
-                .flatten()
-                .map(|&ms| Line::storage_len(Self::longest(ms, rate)))
-                .sum::<usize>()
+            + BLOCK_ALLPASSES.iter().flatten().map(|&ms| Line::storage_len(Self::longest(ms, rate))).sum::<usize>()
             + DELAYS
                 .iter()
                 .map(|&ms| Line::storage_len(Self::longest(ms, rate) + Self::swing_longest(rate)))
@@ -260,10 +256,7 @@ impl Reverb2 {
         }
         self.countdown -= 1;
         let (decay, diffusion, buildup) = (self.decay.advance(), self.diffusion.advance(), self.buildup.advance());
-        let (hdc, ldc) = (
-            self.damping.advance().clamp(0.01, 0.99),
-            self.low_damping.advance().clamp(0.01, 0.99),
-        );
+        let (hdc, ldc) = (self.damping.advance().clamp(0.01, 0.99), self.low_damping.advance().clamp(0.01, 0.99));
         let swing = self.modulation.advance();
         let width = self.width.advance();
         let mut input = self.pre.at(self.pre_samples - 1);
@@ -346,12 +339,9 @@ mod tests {
         let run = |width: f32| {
             let mut reverb = Reverb2::new(48_000.0);
             let s = Settings { width, ..settings(2.0) };
-            (0..24_000)
-                .map(|n| reverb.next(if n == 0 { [1.0; 2] } else { [0.0; 2] }, &s))
-                .collect::<Vec<_>>()
+            (0..24_000).map(|n| reverb.next(if n == 0 { [1.0; 2] } else { [0.0; 2] }, &s)).collect::<Vec<_>>()
         };
         assert!(run(1.0).iter().any(|[l, r]| (l - r).abs() > 1e-4));
         assert!(run(0.0).iter().all(|[l, r]| l == r));
     }
 }
-

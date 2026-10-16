@@ -232,10 +232,8 @@ mod tests {
                         &mut output,
                     );
                     let tail = &output[samples / 2..];
-                    let level = (tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>()
-                        / tail.len() as f64
-                        * 2.0)
-                        .sqrt();
+                    let level =
+                        (tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64 * 2.0).sqrt();
                     let w = (std::f64::consts::PI * frequency / rate).tan()
                         / (std::f64::consts::PI * f64::from(cutoff) / rate).tan();
                     let expected = analog(response, w, f64::from(q));
@@ -299,9 +297,7 @@ mod tests {
     fn it_stays_finite_under_a_cutoff_swept_at_audio_rate() {
         let samples = 48_000;
         let input: Vec<f32> = (0..samples).map(|n| ((n * 7919) % 97) as f32 / 48.0 - 1.0).collect();
-        let cutoff: Vec<f32> = (0..samples)
-            .map(|n| 12_000.0 * (1.0 + (n as f32 * 0.37).sin()))
-            .collect();
+        let cutoff: Vec<f32> = (0..samples).map(|n| 12_000.0 * (1.0 + (n as f32 * 0.37).sin())).collect();
         let q: Vec<f32> = (0..samples).map(|n| if n % 2 == 0 { MOST_Q } else { 0.0 }).collect();
         let mut output = vec![0.0; samples];
         Svf::new().run(Response::LowPass, &input, &cutoff, 1.0, &q, 1.0 / 48_000.0, &mut output);

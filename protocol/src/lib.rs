@@ -34,11 +34,7 @@ pub const MOST_FRAME: usize = 256 * 1024 * 1024;
 /// there is no local application data to put it in.
 pub fn socket_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA")?;
-    Some(
-        std::path::Path::new(&base)
-            .join("CalmSynth")
-            .join("controller.sock"),
-    )
+    Some(std::path::Path::new(&base).join("CalmSynth").join("controller.sock"))
 }
 
 /// The player's init patch, what a new instance starts with and `initialize` loads:
@@ -504,14 +500,26 @@ impl FormulaAbout {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SettingChange {
-    Number { value: f64 },
-    Whole { value: i64 },
-    Choice { chosen: u32 },
-    Switch { on: bool },
+    Number {
+        value: f64,
+    },
+    Whole {
+        value: i64,
+    },
+    Choice {
+        chosen: u32,
+    },
+    Switch {
+        on: bool,
+    },
     /// A formula; one that cannot be read is refused in the words of why.
-    Formula { text: String },
+    Formula {
+        text: String,
+    },
     /// Words.
-    Text { text: String },
+    Text {
+        text: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -645,20 +653,10 @@ pub enum TableEdit {
         phase: Option<String>,
     },
     /// Sets one harmonic of one frame.
-    Harmonic {
-        frame: u32,
-        harmonic: u32,
-        amplitude: f64,
-        phase: f64,
-    },
+    Harmonic { frame: u32, harmonic: u32, amplitude: f64, phase: f64 },
     /// Puts frames `first` to `last` in the order of what `key`, a formula about a frame, gives
     /// for each: the least first, or the greatest where `descending`.
-    Sort {
-        first: u32,
-        last: u32,
-        key: String,
-        descending: bool,
-    },
+    Sort { first: u32, last: u32, key: String, descending: bool },
     /// A copy of a frame, put after it.
     Duplicate { frame: u32 },
     /// Takes frames away; a table keeps at least one.
@@ -673,13 +671,7 @@ pub enum TableEdit {
     /// Brings frames `first` to `last` toward a slope of `slope` dB an octave, each harmonic
     /// measured against it over `width` octaves about it and moved `amount` of the way, from 0
     /// to 1; each frame keeps its power. Since version 22.
-    Flatten {
-        first: u32,
-        last: u32,
-        slope: f64,
-        amount: f64,
-        width: f64,
-    },
+    Flatten { first: u32, last: u32, slope: f64, amount: f64, width: f64 },
     /// Plays the patch as Serum resamples it and makes the table from what it played: one key
     /// held, at a rate where its period is exactly a frame, frame after frame a period each, from
     /// the left channel. `length` is how long that is: in seconds, which chooses the key, the one
@@ -1124,11 +1116,7 @@ pub enum FromClient {
     /// First and once.
     ClientHello { protocol: u32 },
     /// A request for one instance, by the name its hello gave it.
-    Request {
-        instance: String,
-        id: u64,
-        command: Command,
-    },
+    Request { instance: String, id: u64, command: Command },
 }
 
 /// What the controller sends a client.
@@ -1138,11 +1126,7 @@ pub enum ToClient {
     /// In answer to the hello: every instance connected.
     Instances { instances: Vec<Connected> },
     /// What became of a request, with the patch after it.
-    Reply {
-        instance: String,
-        reply: Reply,
-        patch: PatchMessage,
-    },
+    Reply { instance: String, reply: Reply, patch: PatchMessage },
     /// The hello was refused, or a request named no instance, and why.
     Refused { error: String },
 }

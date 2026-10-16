@@ -26,13 +26,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::chamberlin::{Chamberlin, ChamberlinResponse};
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{tracked, tracking_setting};
 
 const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 17] = [
     ChamberlinResponse::LowPass,
@@ -76,12 +76,7 @@ impl ChamberlinFilter {
 
     /// A low pass at `cutoff` hertz, as flat as it can be, following nothing.
     pub fn low_pass(cutoff: f32) -> Self {
-        Self {
-            response: ChamberlinResponse::LowPass,
-            cutoff,
-            q: std::f32::consts::FRAC_1_SQRT_2,
-            tracking: 0.0,
-        }
+        Self { response: ChamberlinResponse::LowPass, cutoff, q: std::f32::consts::FRAC_1_SQRT_2, tracking: 0.0 }
     }
 }
 
@@ -107,10 +102,7 @@ impl ModuleSpec for ChamberlinFilter {
                 category: "",
                 name: "response",
                 value: SettingValue::Choice {
-                    chosen: CHAMBERLIN_RESPONSES
-                        .iter()
-                        .position(|&r| r == self.response)
-                        .unwrap_or(0),
+                    chosen: CHAMBERLIN_RESPONSES.iter().position(|&r| r == self.response).unwrap_or(0),
                     options: options::CHAMBERLIN_RESPONSES,
                 },
             },
@@ -118,11 +110,7 @@ impl ModuleSpec for ChamberlinFilter {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "response" => changed.response = CHAMBERLIN_RESPONSES[change.choice(options::CHAMBERLIN_RESPONSES)?],

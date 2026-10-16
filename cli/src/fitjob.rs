@@ -292,17 +292,13 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
     let mut parameters = Vec::new();
     let mut spreads = Vec::new();
     for p in &setup.parameters {
-        let found = knob::find(&patch, &macros, &p.module, &p.what)?
-            .ok_or_else(|| format!("\"{}\" \"{}\" is not a number; choose among its options instead", p.module, p.what))?;
+        let found = knob::find(&patch, &macros, &p.module, &p.what)?.ok_or_else(|| {
+            format!("\"{}\" \"{}\" is not a number; choose among its options instead", p.module, p.what)
+        })?;
         if p.low >= p.high {
             return Err(format!("{}: a range runs from the lower to the higher", found.full));
         }
-        let mut parameter = Parameter {
-            ratio: knob::by_ratio(&found.unit, p.low),
-            found,
-            low: p.low,
-            high: p.high,
-        };
+        let mut parameter = Parameter { ratio: knob::by_ratio(&found.unit, p.low), found, low: p.low, high: p.high };
         if let Some(expected) = p.expected {
             parameter.found.now = expected;
         }
@@ -378,7 +374,8 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
         0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
         t => t,
     };
-    let per_generation = one * (population * targets.len()).div_ceil(threads) as f64 * if table.is_some() { 2.0 } else { 1.0 };
+    let per_generation =
+        one * (population * targets.len()).div_ceil(threads) as f64 * if table.is_some() { 2.0 } else { 1.0 };
     let budget = ((setup.minutes * 60.0 / per_generation) as usize * population).max(population * 2);
     settings.options.budget = budget;
     say(&Line::Started {
@@ -425,12 +422,7 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
         let mut done = 0;
         fit::choose(&document, &macros, &parameters, &targets, aim, &brief, &choices, &baseline, |options, value| {
             done += 1;
-            say(&Line::Choice {
-                options: options.to_string(),
-                value,
-                done,
-                of: combinations,
-            });
+            say(&Line::Choice { options: options.to_string(), value, done, of: combinations });
         })?
     };
 
@@ -438,63 +430,64 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
     let mut last_heard: Option<f64> = None;
     let mut listened_at: (f64, Instant) = (1.0, Instant::now());
     let mut listened = 0usize;
-    let fitted = fit::fit(&document, &macros, &parameters, &targets, aim, &settings, Some(&baseline), |g, audition| {
-        for (i, f) in follows.iter_mut().enumerate() {
-            let xs: Vec<f64> = g.candidates.iter().map(|c| c[i]).collect();
-            let finite: Vec<f64> = g.values.iter().map(|v| v.min(10.0)).collect();
-            *f = 0.7 * *f + 0.3 * correlation(&xs, &finite).abs();
-        }
-        // Every fifth generation, and whenever the best has come a tenth nearer than when it
-        // was last heard, the best is played and measured; heard only after three seconds.
-        let improved = g.best < 0.9 * listened_at.0;
-        if g.number % 5 == 1 || improved {
-            if let Some((sound, heard)) = audition(g.best_at) {
-                last_heard = Some(heard);
-                if improved && listened_at.1.elapsed().as_secs_f64() >= 3.0 {
-                    if let Some(folder) = &setup.listen {
-                        listened += 1;
-                        let file = folder.join(format!("best {listened}.wav"));
-                        if calmsynth_render::wav::write(&file, sound.rate, &sound.left, &sound.right).is_ok() {
-                            say(&Line::Listen { file, best: g.best, heard });
+    let fitted =
+        fit::fit(&document, &macros, &parameters, &targets, aim, &settings, Some(&baseline), |g, audition| {
+            for (i, f) in follows.iter_mut().enumerate() {
+                let xs: Vec<f64> = g.candidates.iter().map(|c| c[i]).collect();
+                let finite: Vec<f64> = g.values.iter().map(|v| v.min(10.0)).collect();
+                *f = 0.7 * *f + 0.3 * correlation(&xs, &finite).abs();
+            }
+            // Every fifth generation, and whenever the best has come a tenth nearer than when it
+            // was last heard, the best is played and measured; heard only after three seconds.
+            let improved = g.best < 0.9 * listened_at.0;
+            if g.number % 5 == 1 || improved {
+                if let Some((sound, heard)) = audition(g.best_at) {
+                    last_heard = Some(heard);
+                    if improved && listened_at.1.elapsed().as_secs_f64() >= 3.0 {
+                        if let Some(folder) = &setup.listen {
+                            listened += 1;
+                            let file = folder.join(format!("best {listened}.wav"));
+                            if calmsynth_render::wav::write(&file, sound.rate, &sound.left, &sound.right).is_ok() {
+                                say(&Line::Listen { file, best: g.best, heard });
+                            }
                         }
+                        listened_at = (g.best, Instant::now());
                     }
-                    listened_at = (g.best, Instant::now());
                 }
             }
-        }
-        let said = parameters
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                let spread = g.spreads.get(i).copied().unwrap_or(0.0);
-                let state = if spread < 0.03 {
-                    "settled"
-                } else if g.number >= 5 && follows[i] < 0.15 {
-                    "little difference"
-                } else {
-                    "searching"
-                };
-                Said {
-                    name: p.found.full.clone(),
-                    heading: p.value(g.mean.get(i).copied().unwrap_or(0.0)),
-                    best: p.value(g.best_at.get(i).copied().unwrap_or(0.0)),
-                    unit: p.found.unit.clone(),
-                    spread,
-                    follows: follows[i],
-                    state,
-                }
-            })
-            .collect();
-        say(&Line::Generation {
-            number: g.number,
-            evaluations: g.evaluations,
-            budget,
-            best: g.best,
-            heard: last_heard,
-            seconds: began.elapsed().as_secs_f64(),
-            parameters: said,
-        });
-    })?;
+            let said = parameters
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    let spread = g.spreads.get(i).copied().unwrap_or(0.0);
+                    let state = if spread < 0.03 {
+                        "settled"
+                    } else if g.number >= 5 && follows[i] < 0.15 {
+                        "little difference"
+                    } else {
+                        "searching"
+                    };
+                    Said {
+                        name: p.found.full.clone(),
+                        heading: p.value(g.mean.get(i).copied().unwrap_or(0.0)),
+                        best: p.value(g.best_at.get(i).copied().unwrap_or(0.0)),
+                        unit: p.found.unit.clone(),
+                        spread,
+                        follows: follows[i],
+                        state,
+                    }
+                })
+                .collect();
+            say(&Line::Generation {
+                number: g.number,
+                evaluations: g.evaluations,
+                budget,
+                best: g.best,
+                heard: last_heard,
+                seconds: began.elapsed().as_secs_f64(),
+                parameters: said,
+            });
+        })?;
 
     // What was found, for the controller to keep or not.
     let found = parameters
@@ -503,12 +496,7 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
         .map(|(p, &place)| {
             let value = p.value(place);
             let module = p.found.full.strip_suffix(&p.found.short).unwrap_or(&p.found.full).trim().to_string();
-            Found {
-                module,
-                what: p.found.short.clone(),
-                value,
-                command: p.found.knob.command(&p.found, value),
-            }
+            Found { module, what: p.found.short.clone(), value, command: p.found.knob.command(&p.found, value) }
         })
         .collect();
     let chosen = choices
@@ -539,8 +527,9 @@ fn fit_from(session: &mut dyn Session, path: &std::path::Path) -> Result<(), Str
         after = tablefit::with_table(&after, t.module, std::sync::Arc::new(solved.to_wavetable()), "fitted")?;
     }
     let heard = |d: &calmsynth_engine::Document, m: &[(usize, f32)], target: &Target| {
-        fit::played(d, m, target, &settings)
-            .map_or(f64::NAN, |sound| crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db)
+        fit::played(d, m, target, &settings).map_or(f64::NAN, |sound| {
+            crate::regions::regions(&sound.mid(), &target.sound.mid(), target.sound.rate).mean_db
+        })
     };
     let notes = targets
         .iter()

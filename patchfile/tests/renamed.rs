@@ -62,9 +62,7 @@ fn a_strings_brightness_is_passed_over() {
     let mut document = Document::new();
     let oscillator = document.add(Oscillator::hertz(2.0));
     let string = document.add(StringResonator::default());
-    document
-        .connect(oscillator.port(0), string.port(StringResonator::AUDIO))
-        .unwrap();
+    document.connect(oscillator.port(0), string.port(StringResonator::AUDIO)).unwrap();
     let now = save(&document, None);
     let mut then = now.clone();
     then.modules[2].rests.insert("brightness".into(), Value::from(8.0));

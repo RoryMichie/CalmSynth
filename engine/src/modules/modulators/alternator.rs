@@ -11,12 +11,9 @@
 
 use std::sync::Arc;
 
-use crate::modules::random::{draw, seed};
 use crate::document::EditError;
-use crate::module::{
-    EngineConfig, Input, Inputs, Module, ModuleSpec,
-    Numbering, Output, Outputs, Voices, Voicing,
-};
+use crate::module::{EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
+use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// How an alternator picks each note's step.
@@ -72,11 +69,7 @@ impl ModuleSpec for Alternator {
             Setting {
                 category: "",
                 name: "steps",
-                value: SettingValue::Whole {
-                    value: i64::from(self.steps),
-                    least: 2,
-                    most: i64::from(MOST_STEPS),
-                },
+                value: SettingValue::Whole { value: i64::from(self.steps), least: 2, most: i64::from(MOST_STEPS) },
             },
             Setting {
                 category: "",
@@ -89,11 +82,7 @@ impl ModuleSpec for Alternator {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "steps" => {

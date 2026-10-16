@@ -8,24 +8,16 @@ use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const SAMPLES: usize = 3000;
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A plucked string in every voice, as RMPx CL builds it: a saw into a gain, two delays of
@@ -73,13 +65,7 @@ fn a_cycle_of_modules_that_tick_sounds_as_the_reference() {
     let played = [
         pressed(0, 48),
         pressed(100, 55),
-        Event {
-            at: 900,
-            played: Played::Rest {
-                input: feedback.port(Gain::AMPLITUDE),
-                value: 0.5,
-            },
-        },
+        Event { at: 900, played: Played::Rest { input: feedback.port(Gain::AMPLITUDE), value: 0.5 } },
         released(1500, 48),
         pressed(2000, 67),
     ];

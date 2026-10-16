@@ -44,15 +44,13 @@ use calmsynth_dsp::crossover::Split;
 use calmsynth_dsp::hilbert::Shifter as Hilbert;
 
 use super::compressor::{compressed, raised};
-use crate::modules::dynamics::{FollowerVoice, seconds_input};
-use crate::modules::filters::splitter::{
-    LATENCY, LEAST_LATENCY, MOST_BANDS, MOST_LATENCY, SPLITS, Splitting, late_by,
-};
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing, lasting,
+    CHUNK, Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing, lasting,
 };
+use crate::modules::dynamics::{FollowerVoice, seconds_input};
+use crate::modules::filters::splitter::{LATENCY, LEAST_LATENCY, MOST_BANDS, MOST_LATENCY, SPLITS, Splitting, late_by};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// One band's rests: where it begins, in hertz, unused for the first, which begins at nothing;
@@ -129,17 +127,15 @@ impl Multiband {
     /// 1 kHz and 0.73 at 8 kHz, where a smoothed gain comes 1.14 and 0.95, unable to have both
     /// OTT's edge out of silence and its overshoot on a jump.
     pub fn three() -> Self {
-        let band = |from, threshold, ratio, upward_threshold, upward_ratio, attack, release, gain| {
-            MultibandBand {
-                from,
-                threshold,
-                ratio,
-                upward_threshold,
-                upward_ratio,
-                attack,
-                release,
-                gain,
-            }
+        let band = |from, threshold, ratio, upward_threshold, upward_ratio, attack, release, gain| MultibandBand {
+            from,
+            threshold,
+            ratio,
+            upward_threshold,
+            upward_ratio,
+            attack,
+            release,
+            gain,
         };
         Self {
             split: Split::LinkwitzRiley,
@@ -191,11 +187,7 @@ impl ModuleSpec for Multiband {
             Setting {
                 category: "",
                 name: "bands",
-                value: SettingValue::Whole {
-                    value: self.bands.len() as i64,
-                    least: 2,
-                    most: MOST_BANDS as i64,
-                },
+                value: SettingValue::Whole { value: self.bands.len() as i64, least: 2, most: MOST_BANDS as i64 },
             },
             Setting {
                 category: "",
@@ -210,20 +202,13 @@ impl ModuleSpec for Multiband {
             settings.push(Setting {
                 category: "",
                 name: "latency",
-                value: SettingValue::Number {
-                    value: self.latency,
-                    unit: "seconds",
-                },
+                value: SettingValue::Number { value: self.latency, unit: "seconds" },
             });
         }
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "bands" => {
@@ -233,10 +218,9 @@ impl ModuleSpec for Multiband {
                 changed.bands.truncate(bands);
                 while changed.bands.len() < bands {
                     let below = *changed.bands.last().expect("at least two bands");
-                    changed.bands.push(MultibandBand {
-                        from: (below.from.max(250.0 / 4.0) * 4.0).min(20_000.0),
-                        ..below
-                    });
+                    changed
+                        .bands
+                        .push(MultibandBand { from: (below.from.max(250.0 / 4.0) * 4.0).min(20_000.0), ..below });
                 }
             }
             "sum" => changed.split = SPLITS[change.choice(options::SPLITS)?],
@@ -247,26 +231,16 @@ impl ModuleSpec for Multiband {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let decibels = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("dB")
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0)
-        };
-        let ratio = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .range(1.0, 100.0)
-                .depth(0.0, 2.0)
-                .nudged_by(0.5)
-        };
+        let decibels =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0);
+        let ratio =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).range(1.0, 100.0).depth(0.0, 2.0).nudged_by(0.5);
         let mut inputs = vec![
             Input::audio("audio"),
             decibels("input gain", self.input_gain),
             decibels("output gain", self.output_gain),
             Input::parameter("depth", self.depth, Combines::Adds),
-            Input::parameter("time", self.time, Combines::Multiplies)
-                .range(0.1, 10.0)
-                .nudged_by(0.1),
+            Input::parameter("time", self.time, Combines::Multiplies).range(0.1, 10.0).nudged_by(0.1),
             Input::parameter("downward", self.downward, Combines::Adds),
             Input::parameter("upward", self.upward, Combines::Adds),
             decibels("upward limit", self.upward_limit).range(0.0, 60.0),
@@ -286,9 +260,7 @@ impl ModuleSpec for Multiband {
             }
             inputs.push(decibels(named("threshold"), band.threshold).in_category(category));
             inputs.push(ratio(named("ratio"), band.ratio).in_category(category));
-            inputs.push(
-                decibels(named("upward threshold"), band.upward_threshold).in_category(category),
-            );
+            inputs.push(decibels(named("upward threshold"), band.upward_threshold).in_category(category));
             inputs.push(ratio(named("upward ratio"), band.upward_ratio).in_category(category));
             inputs.push(seconds_input(named("attack"), band.attack, 0.001).in_category(category));
             inputs.push(seconds_input(named("release"), band.release, 0.01).in_category(category));
@@ -388,17 +360,12 @@ impl Voice for MultibandVoice {
             let k = knee[at].max(0.0);
             let time = time[at].max(0.0);
             let mut sum = [0.0f32; 2];
-            for (band, (follower, hilberts)) in
-                self.followers.iter_mut().zip(self.hilberts.iter_mut()).enumerate()
-            {
+            for (band, (follower, hilberts)) in self.followers.iter_mut().zip(self.hilberts.iter_mut()).enumerate() {
                 let first = Multiband::threshold(band);
                 let own = |n: usize| inputs.mono(first + n)[at];
                 let (threshold, ratio, up_threshold, up_ratio) = (own(0), own(1), own(2), own(3));
                 let (attack, release, gain) = (own(4) * time, own(5) * time, own(6));
-                let (l, r) = (
-                    self.split[band * CHUNK + at],
-                    self.split[(bands + band) * CHUNK + at],
-                );
+                let (l, r) = (self.split[band * CHUNK + at], self.split[(bands + band) * CHUNK + at]);
                 // The band's level followed, and its gain read from the curves there.
                 // The amplitude, sqrt(i^2 + q^2), so that a sine reads as its amplitude and not
                 // its size from moment to moment (followed as its size it reads nearer its mean,

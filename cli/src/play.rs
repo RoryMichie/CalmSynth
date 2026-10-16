@@ -41,10 +41,7 @@ pub fn key(name: &str) -> Result<u8, String> {
     }
     let octave: i32 = rest.parse().map_err(|_| bad())?;
     let number = (octave + 1) * 12 + semitone;
-    u8::try_from(number)
-        .ok()
-        .filter(|&k| k < 128)
-        .ok_or_else(|| format!("{name} is beyond the keys MIDI has"))
+    u8::try_from(number).ok().filter(|&k| k < 128).ok_or_else(|| format!("{name} is beyond the keys MIDI has"))
 }
 
 /// Notes written out: steps one after another, each a chord of keys joined by + or a rest
@@ -70,10 +67,7 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
         };
         if marked != pedal {
             pedal = marked;
-            timed.push(Timed {
-                seconds: at,
-                played: Played::Pedal { down: marked },
-            });
+            timed.push(Timed { seconds: at, played: Played::Pedal { down: marked } });
         }
         let (keys, held) = match step.split_once(':') {
             Some((keys, held)) => (
@@ -88,14 +82,8 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
         if keys != "_" {
             for name in keys.split('+') {
                 let key = key(name)?;
-                timed.push(Timed {
-                    seconds: at,
-                    played: Played::Pressed { key, velocity },
-                });
-                timed.push(Timed {
-                    seconds: at + held,
-                    played: Played::Released { key },
-                });
+                timed.push(Timed { seconds: at, played: Played::Pressed { key, velocity } });
+                timed.push(Timed { seconds: at + held, played: Played::Released { key } });
             }
         }
         at += held + gap;
@@ -105,10 +93,7 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
     // the render plays to its last event.
     let end = (at - gap).max(0.0);
     if pedal || timed.iter().all(|t| t.seconds < end) {
-        timed.push(Timed {
-            seconds: if pedal { at } else { end },
-            played: Played::Pedal { down: false },
-        });
+        timed.push(Timed { seconds: if pedal { at } else { end }, played: Played::Pedal { down: false } });
     }
     if !timed.iter().any(|t| matches!(t.played, Played::Pressed { .. })) {
         return Err("no notes to play".into());
@@ -120,8 +105,7 @@ pub fn notes(text: &str, length: f64, gap: f64, velocity: f32) -> Result<Vec<Tim
 /// the sustain pedal, controller 64, down from 64 up.
 pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
     use midly::{MetaMessage, MidiMessage, Timing, TrackEventKind};
-    let bytes =
-        std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let smf = midly::Smf::parse(&bytes).map_err(|error| format!("not a MIDI file: {error}"))?;
     // Every event with its tick counted from the start; tempo changes in any track apply to all.
     let mut events = Vec::new();
@@ -150,24 +134,13 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
             TrackEventKind::Midi { channel, message } => match message {
                 MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => timed.push(Timed {
                     seconds,
-                    played: Played::Pressed {
-                        key: key.as_int(),
-                        velocity: f32::from(vel.as_int()) / 127.0,
-                    },
+                    played: Played::Pressed { key: key.as_int(), velocity: f32::from(vel.as_int()) / 127.0 },
                 }),
                 MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. } => {
-                    timed.push(Timed {
-                        seconds,
-                        played: Played::Released { key: key.as_int() },
-                    })
+                    timed.push(Timed { seconds, played: Played::Released { key: key.as_int() } })
                 }
                 MidiMessage::Controller { controller, value } if controller.as_int() == 64 => {
-                    timed.push(Timed {
-                        seconds,
-                        played: Played::Pedal {
-                            down: value.as_int() >= 64,
-                        },
-                    })
+                    timed.push(Timed { seconds, played: Played::Pedal { down: value.as_int() >= 64 } })
                 }
                 MidiMessage::Controller { controller, value } => timed.push(Timed {
                     seconds,
@@ -179,14 +152,11 @@ pub fn midi(path: &Path) -> Result<Vec<Timed>, String> {
                 }),
                 MidiMessage::PitchBend { bend } => timed.push(Timed {
                     seconds,
-                    played: Played::Bend {
-                        value: ((f32::from(bend.0.as_int()) - 8192.0) / 8192.0).clamp(-1.0, 1.0),
-                    },
+                    played: Played::Bend { value: ((f32::from(bend.0.as_int()) - 8192.0) / 8192.0).clamp(-1.0, 1.0) },
                 }),
-                MidiMessage::ChannelAftertouch { vel } => timed.push(Timed {
-                    seconds,
-                    played: Played::Aftertouch { value: f32::from(vel.as_int()) / 127.0 },
-                }),
+                MidiMessage::ChannelAftertouch { vel } => {
+                    timed.push(Timed { seconds, played: Played::Aftertouch { value: f32::from(vel.as_int()) / 127.0 } })
+                }
                 MidiMessage::Aftertouch { key, vel } => timed.push(Timed {
                     seconds,
                     played: Played::KeyPressure { key: key.as_int(), value: f32::from(vel.as_int()) / 127.0 },
@@ -253,9 +223,8 @@ mod tests {
 
     #[test]
     fn a_phrase_ending_in_a_rest_lasts_to_the_end_of_the_rest() {
-        let ends = |text: &str, gap: f64| {
-            notes(text, 1.0, gap, 0.5).unwrap().iter().map(|t| t.seconds).fold(0.0, f64::max)
-        };
+        let ends =
+            |text: &str, gap: f64| notes(text, 1.0, gap, 0.5).unwrap().iter().map(|t| t.seconds).fold(0.0, f64::max);
         assert_eq!(ends("C3:0.25 _:3", 0.0), 3.25);
         assert_eq!(ends("C3:0.25 _:3", 0.5), 3.75);
         // A phrase ending in a note ends with it, as before.

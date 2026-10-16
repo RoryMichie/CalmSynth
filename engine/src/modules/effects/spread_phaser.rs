@@ -22,8 +22,8 @@
 use calmsynth_dsp::spread_phaser::{PhaserSettings, SpreadPhaser};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Serum's phaser: eight allpass stages in pairs at multiples of a frequency, swept up by a

@@ -48,15 +48,9 @@ fn patch() -> (Document, ModuleId) {
         .find(|module| module.kind == "VA oscillator")
         .expect("the saw patch's oscillator")
         .id;
-    let made = edit(
-        &mut document,
-        Command::Replace {
-            module: oscillator,
-            module_kind: "wavetable".into(),
-        },
-    )
-    .unwrap()
-    .expect("the wavetable oscillator");
+    let made = edit(&mut document, Command::Replace { module: oscillator, module_kind: "wavetable".into() })
+        .unwrap()
+        .expect("the wavetable oscillator");
     (document, made)
 }
 
@@ -101,11 +95,7 @@ fn every_snippet_is_a_formula_the_table_takes_on_one_frame_and_over_many() {
         for snippet in &all {
             // On a table of four saws, so that one that changes what is there has something.
             let (mut document, module) = patch();
-            let saw = Snippet {
-                name: "saw".into(),
-                formula: "1 / h".into(),
-                phase: Some("0".into()),
-            };
+            let saw = Snippet { name: "saw".into(), formula: "1 / h".into(), phase: Some("0".into()) };
             run(&mut document, module, TableAbout::Harmonics, &saw, 1, 4).unwrap();
             for (first, last) in [(2, 2), (1, 4), (3, 8)] {
                 if let Err(why) = run(&mut document, module, about, snippet, first, last) {

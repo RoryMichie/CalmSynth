@@ -62,7 +62,12 @@ fn main() {
     set(v("LFO pitch modulation sensitivity"), f32::from(d[at::PITCH_SENSITIVITY]));
     set(Some(FmKit::PITCH), f32::from(d[at::TRANSPOSE]) - 24.0);
     let lfo = patch.add(Dx7Lfo);
-    for (port, place) in [(Dx7Lfo::SPEED, at::LFO_SPEED), (Dx7Lfo::DELAY, at::LFO_DELAY), (Dx7Lfo::KEY_SYNC, at::LFO_SYNC), (Dx7Lfo::WAVE, at::LFO_WAVE)] {
+    for (port, place) in [
+        (Dx7Lfo::SPEED, at::LFO_SPEED),
+        (Dx7Lfo::DELAY, at::LFO_DELAY),
+        (Dx7Lfo::KEY_SYNC, at::LFO_SYNC),
+        (Dx7Lfo::WAVE, at::LFO_WAVE),
+    ] {
         patch.set_rest(lfo.port(port), f32::from(d[place])).unwrap();
     }
     patch.connect(lfo.port(Dx7Lfo::OUT), kit.port(v("LFO").unwrap())).unwrap();
@@ -73,7 +78,12 @@ fn main() {
     ];
     let config = EngineConfig { sample_rate: rate };
     let rendered = calmsynth_render::render(&patch, config, &[length], &played);
-    let spec = hound::WavSpec { channels: 1, sample_rate: 48_000, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
     let mut writer = hound::WavWriter::create(&args[6], spec).unwrap();
     for s in &rendered.left {
         writer.write_sample(*s / 8.0).unwrap();

@@ -6,19 +6,16 @@ use std::sync::Arc;
 use calmsynth_dsp::spectral::{SpectralWarp, TABLE_FUNDAMENTAL};
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_dsp::wavetable::Wavetable;
-use calmsynth_engine::modules::{
-    ALIASED, FrameInterpolation, Oscillator, Shape, SpreadMode, SyncMode, SyncSmoothing,
-    WavetableOscillator,
-};
-use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played, gestures};
 use calmsynth_engine::modules::MsegPoint;
+use calmsynth_engine::modules::{
+    ALIASED, FrameInterpolation, Oscillator, Shape, SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
+};
 use calmsynth_engine::settings::Reshape;
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played, gestures};
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// What a module at the output gives, left and right, over so many samples, with nothing played.
 fn alone(spec: impl ModuleSpec + 'static, samples: usize) -> (Vec<f32>, Vec<f32>) {
@@ -32,10 +29,7 @@ fn alone(spec: impl ModuleSpec + 'static, samples: usize) -> (Vec<f32>, Vec<f32>
 
 #[test]
 fn a_table_of_one_sine_plays_as_the_sine_oscillator_does() {
-    let sine = Arc::new(Wavetable::from_harmonics(
-        1,
-        |_, h| if h == 1 { 1.0 } else { 0.0 },
-    ));
+    let sine = Arc::new(Wavetable::from_harmonics(1, |_, h| if h == 1 { 1.0 } else { 0.0 }));
     let (table, _) = alone(WavetableOscillator::hertz(sine, 330.0), 4800);
     let (oscillator, _) = alone(Oscillator::hertz(330.0), 4800);
     for (n, (a, b)) in table.iter().zip(&oscillator).enumerate() {
@@ -61,10 +55,7 @@ fn a_saw_near_half_the_sample_rate_folds_back_almost_nothing() {
     // fold back to 23 kHz, its sixth to 18. 4800 samples hold exactly 500 cycles, so each
     // harmonic falls in a bin of its own, a multiple of 500, and anything folded back falls
     // between them.
-    let saw = WavetableOscillator {
-        frame: 0.5,
-        ..WavetableOscillator::hertz(test_table(), 5000.0)
-    };
+    let saw = WavetableOscillator { frame: 0.5, ..WavetableOscillator::hertz(test_table(), 5000.0) };
     let (played, _) = alone(saw, 4800 + 4800);
     // The first 7 ms are its first wave, played at once; take a whole second stretch.
     let played = &played[4800..];
@@ -77,67 +68,33 @@ fn a_saw_near_half_the_sample_rate_folds_back_almost_nothing() {
     for harmonic in [5, 6, 7] {
         let bin = (harmonic * 500usize).abs_diff(4800);
         let folded = level(played, bin);
-        assert!(
-            folded < 1e-4,
-            "harmonic {harmonic}, folded to bin {bin}, at {folded}"
-        );
+        assert!(folded < 1e-4, "harmonic {harmonic}, folded to bin {bin}, at {folded}");
     }
 }
 
 #[test]
 fn sweeping_the_frame_never_jumps_more_than_the_frames_themselves() {
-    let steepest = |samples: &[f32]| {
-        samples
-            .windows(2)
-            .map(|pair| (pair[1] - pair[0]).abs())
-            .fold(0.0f32, f32::max)
-    };
+    let steepest = |samples: &[f32]| samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0f32, f32::max);
     let frames = [0.0, 0.5, 1.0].map(|frame| {
-        let (played, _) = alone(
-            WavetableOscillator {
-                frame,
-                ..WavetableOscillator::hertz(test_table(), 110.0)
-            },
-            9600,
-        );
+        let (played, _) = alone(WavetableOscillator { frame, ..WavetableOscillator::hertz(test_table(), 110.0) }, 9600);
         steepest(&played[1000..])
     });
     let bound = frames.iter().copied().fold(0.0, f32::max) * 1.05;
 
     // The frame swept from end to end and back twice a second.
     let mut patch = Document::new();
-    let table = patch.add(WavetableOscillator {
-        frame: 0.5,
-        ..WavetableOscillator::hertz(test_table(), 110.0)
-    });
+    let table = patch.add(WavetableOscillator { frame: 0.5, ..WavetableOscillator::hertz(test_table(), 110.0) });
     let sweep = patch.add(Oscillator::hertz(2.0));
     let output = patch.output();
     patch.connect(table.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(
-            sweep.port(0),
-            table.port(WavetableOscillator::FRAME),
-            -0.5,
-            0.5,
-        )
-        .unwrap();
+    patch.modulate(sweep.port(0), table.port(WavetableOscillator::FRAME), -0.5, 0.5).unwrap();
     let rendered = render(&patch, CONFIG, &[48_000], &[]);
     let swept = steepest(&rendered.left);
     assert!(swept <= bound, "{swept} beyond {bound}");
     // And it did move: the sound is not the middle frame's all through.
-    let (middle, _) = alone(
-        WavetableOscillator {
-            frame: 0.5,
-            ..WavetableOscillator::hertz(test_table(), 110.0)
-        },
-        48_000,
-    );
-    let apart = rendered
-        .left
-        .iter()
-        .zip(&middle)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0f32, f32::max);
+    let (middle, _) =
+        alone(WavetableOscillator { frame: 0.5, ..WavetableOscillator::hertz(test_table(), 110.0) }, 48_000);
+    let apart = rendered.left.iter().zip(&middle).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     assert!(apart > 0.1, "the sweep changed nothing: {apart}");
 }
 
@@ -152,24 +109,12 @@ fn a_jump_in_the_frame_is_faded_over_from_the_next_wave() {
     let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
     let output = patch.output();
     patch.connect(table.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(
-            step.port(0),
-            table.port(WavetableOscillator::FRAME),
-            1.0,
-            0.0,
-        )
-        .unwrap();
+    patch.modulate(step.port(0), table.port(WavetableOscillator::FRAME), 1.0, 0.0).unwrap();
     let rendered = render(&patch, CONFIG, &[30_000], &[]).left;
 
     let at_frame = |frame: f32| {
-        let (played, _) = alone(
-            WavetableOscillator {
-                frame,
-                ..WavetableOscillator::hertz(test_table(), 110.0)
-            },
-            30_000,
-        );
+        let (played, _) =
+            alone(WavetableOscillator { frame, ..WavetableOscillator::hertz(test_table(), 110.0) }, 30_000);
         played
     };
     let (sine, square) = (at_frame(0.0), at_frame(1.0));
@@ -186,32 +131,16 @@ fn a_jump_in_the_frame_is_faded_over_from_the_next_wave() {
         } else {
             square[n]
         };
-        assert_eq!(
-            rendered[n].to_bits(),
-            (0.0 + expected).to_bits(),
-            "at {n}: {} and {expected}",
-            rendered[n]
-        );
+        assert_eq!(rendered[n].to_bits(), (0.0 + expected).to_bits(), "at {n}: {} and {expected}", rendered[n]);
     }
 }
 
 fn one_sine() -> Arc<Wavetable> {
-    Arc::new(Wavetable::from_harmonics(
-        1,
-        |_, h| {
-            if h == 1 { 1.0 } else { 0.0 }
-        },
-    ))
+    Arc::new(Wavetable::from_harmonics(1, |_, h| if h == 1 { 1.0 } else { 0.0 }))
 }
 
 /// The A above middle C, from the start, held.
-const A_HELD: [Event; 1] = [Event {
-    at: 0,
-    played: Played::Pressed {
-        key: 69,
-        velocity: 0.8,
-    },
-}];
+const A_HELD: [Event; 1] = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 0.8 } }];
 
 fn played(spec: WavetableOscillator, samples: usize) -> (Vec<f32>, Vec<f32>) {
     let mut patch = Document::new();
@@ -228,13 +157,7 @@ fn pressed_after(spec: WavetableOscillator, wait: usize) -> Vec<f32> {
     let module = patch.add(spec);
     let output = patch.output();
     patch.connect(module.port(0), output.port(0)).unwrap();
-    let press = [Event {
-        at: wait,
-        played: Played::Pressed {
-            key: 69,
-            velocity: 0.8,
-        },
-    }];
+    let press = [Event { at: wait, played: Played::Pressed { key: 69, velocity: 0.8 } }];
     render(&patch, CONFIG, &[wait + 4800], &press).left[wait..].to_vec()
 }
 
@@ -257,10 +180,7 @@ fn random_phases_by_note_are_the_same_whenever_the_note_and_by_time_are_not() {
     assert_ne!(now, later);
     assert_eq!(now, pressed_after(scattered(true), chunks(30)));
     // And with nothing scattered, when the note comes and how changes nothing.
-    let still = |by_time: bool| WavetableOscillator {
-        random_phase: 0.0,
-        ..scattered(by_time)
-    };
+    let still = |by_time: bool| WavetableOscillator { random_phase: 0.0, ..scattered(by_time) };
     assert_eq!(pressed_after(still(true), 0), pressed_after(still(false), chunks(25)));
 }
 
@@ -295,16 +215,7 @@ fn the_unison_and_the_warps_are_in_categories_and_old_names_load() {
         let setting = oscillator.settings().into_iter().find(|s| s.name == name).map(|s| s.category);
         input.or(setting).unwrap_or_else(|| panic!("no {name}"))
     };
-    for name in [
-        "unison",
-        "detune",
-        "blend",
-        "spread",
-        "spread mode",
-        "detune curve",
-        "random phase",
-        "random seed",
-    ] {
+    for name in ["unison", "detune", "blend", "spread", "spread mode", "detune curve", "random phase", "random seed"] {
         assert_eq!(category(name), "unison", "{name}");
     }
     for name in ["warp", "warp phase", "warp mode"] {
@@ -339,19 +250,13 @@ fn copies_not_detuned_add_up_by_the_blend() {
     let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
     for copies in [3, 5] {
         let (together, _) = played(
-            WavetableOscillator {
-                detune: 0.0,
-                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(copies)
-            },
+            WavetableOscillator { detune: 0.0, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(copies) },
             2000,
         );
         let (middle, rest) = gains(0.8, copies.div_ceil(2));
         let scale = middle + rest * (copies.div_ceil(2) - 1) as f32;
         for (n, (a, b)) in together.iter().zip(&alone).enumerate() {
-            assert!(
-                (a - b * scale).abs() < 1e-5,
-                "{copies} copies, at {n}: {a} and {b}"
-            );
+            assert!((a - b * scale).abs() < 1e-5, "{copies} copies, at {n}: {a} and {b}");
         }
     }
 }
@@ -392,7 +297,13 @@ fn serums_pan_keeps_its_middle_copy_whole_and_leans_the_rest() {
     let whole = 0.5 * 10f32.powf(-3.0 / 80.0);
     let (middle, rest) = (0.957_95 * 0.997_85, 0.957_95 * 0.044_37);
     let (left, right) = played(
-        WavetableOscillator { detune: 0.0, blend: 0.0, spread: 0.0, serum_blend: true, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3) },
+        WavetableOscillator {
+            detune: 0.0,
+            blend: 0.0,
+            spread: 0.0,
+            serum_blend: true,
+            ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3)
+        },
         2000,
     );
     let scale = whole * (middle + 2.0 * rest);
@@ -400,7 +311,10 @@ fn serums_pan_keeps_its_middle_copy_whole_and_leans_the_rest() {
         assert!((a - c * scale).abs() < 1e-4 && (b - c * scale).abs() < 1e-4, "at {n}: {a} {b} and {c}");
     }
     for spread in [0.0f32, 0.5, 1.0] {
-        let (one, _) = played(WavetableOscillator { spread, serum_blend: true, ..WavetableOscillator::ratio(one_sine(), 1.0) }, 2000);
+        let (one, _) = played(
+            WavetableOscillator { spread, serum_blend: true, ..WavetableOscillator::ratio(one_sine(), 1.0) },
+            2000,
+        );
         for (n, (a, c)) in one.iter().zip(&alone).enumerate() {
             assert!((a - c).abs() < 1e-5, "spread {spread}, at {n}: {a} and {c}");
         }
@@ -422,34 +336,17 @@ fn level_at(samples: &[f32], frequency: f64) -> f64 {
 fn detuned_copies_sound_where_they_should() {
     // Three copies a semitone out: the middle one in both channels, the sharp one on the left
     // and the flat one on the right, as the first detuned pair is.
-    let (left, right) = played(
-        WavetableOscillator {
-            detune: 1.0,
-            ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3)
-        },
-        48_000,
-    );
+    let (left, right) =
+        played(WavetableOscillator { detune: 1.0, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(3) }, 48_000);
     let (middle, rest) = gains(0.8, 2);
     let (sharp, flat) = (440.0 * 2f64.powf(1.0 / 12.0), 440.0 / 2f64.powf(1.0 / 12.0));
     let near = |a: f64, b: f32| (a - f64::from(b)).abs() < 0.02;
-    for (side, (samples, here, there)) in [(&left, sharp, flat), (&right, flat, sharp)]
-        .into_iter()
-        .enumerate()
-    {
-        let (at_note, at_here, at_there) = (
-            level_at(samples, 440.0),
-            level_at(samples, here),
-            level_at(samples, there),
-        );
+    for (side, (samples, here, there)) in [(&left, sharp, flat), (&right, flat, sharp)].into_iter().enumerate() {
+        let (at_note, at_here, at_there) =
+            (level_at(samples, 440.0), level_at(samples, here), level_at(samples, there));
         assert!(near(at_note, middle), "side {side}: {at_note} at the note");
-        assert!(
-            near(at_here, rest),
-            "side {side}: {at_here} where its copy is"
-        );
-        assert!(
-            at_there < 0.02,
-            "side {side}: {at_there} where the other's is"
-        );
+        assert!(near(at_here, rest), "side {side}: {at_here} where its copy is");
+        assert!(at_there < 0.02, "side {side}: {at_there} where the other's is");
     }
 }
 
@@ -460,10 +357,9 @@ fn serums_detune_laws_place_the_copies_as_serum_does() {
     // on the left and the inner pair's flat one, as measured on its renders. Two by
     // Serum's random: the left 0.7305 of the way up and the right 0.262 down, as measured.
     let at = |semitones: f64| 440.0 * 2f64.powf(semitones / 12.0);
-    for (law, copies, left_at, right_at) in [
-        (2, 5, vec![-0.5, 2.0], vec![0.5, -2.0]),
-        (4, 2, vec![0.7305 * 2.0], vec![-0.262 * 2.0]),
-    ] {
+    for (law, copies, left_at, right_at) in
+        [(2, 5, vec![-0.5, 2.0], vec![0.5, -2.0]), (4, 2, vec![0.7305 * 2.0], vec![-0.262 * 2.0])]
+    {
         let (left, right) = played(
             WavetableOscillator {
                 detune: 2.0,
@@ -486,11 +382,7 @@ fn serums_detune_laws_place_the_copies_as_serum_does() {
 #[test]
 fn no_spread_makes_the_two_channels_the_same() {
     let (left, right) = played(
-        WavetableOscillator {
-            detune: 1.0,
-            spread: 0.0,
-            ..WavetableOscillator::ratio(one_sine(), 1.0).copies(4)
-        },
+        WavetableOscillator { detune: 1.0, spread: 0.0, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(4) },
         4000,
     );
     assert!(left.iter().any(|sample| sample.abs() > 0.1));
@@ -561,11 +453,7 @@ fn spaced_and_sides_are_the_same_up_to_three_copies_and_with_no_spread() {
         )
     };
     for copies in [1, 2, 3] {
-        assert_eq!(
-            with(copies, 0.6, SpreadMode::Sides),
-            with(copies, 0.6, SpreadMode::Spaced),
-            "{copies} copies"
-        );
+        assert_eq!(with(copies, 0.6, SpreadMode::Sides), with(copies, 0.6, SpreadMode::Spaced), "{copies} copies");
     }
     for copies in [4, 7, 16] {
         let (sides, spaced) = (with(copies, 0.0, SpreadMode::Sides), with(copies, 0.0, SpreadMode::Spaced));
@@ -591,12 +479,7 @@ fn a_synced_spaced_unison_with_no_spread_is_the_synced_sides() {
             ..WavetableOscillator::ratio(test_table(), 1.7).copies(6)
         });
         let output = patch.output();
-        patch
-            .connect(
-                leader.port(WavetableOscillator::PHASE_OUT),
-                follower.port(WavetableOscillator::SYNC),
-            )
-            .unwrap();
+        patch.connect(leader.port(WavetableOscillator::PHASE_OUT), follower.port(WavetableOscillator::SYNC)).unwrap();
         patch.connect(follower.port(0), output.port(0)).unwrap();
         let rendered = render(&patch, CONFIG, &[4000], &A_HELD);
         (rendered.left, rendered.right)
@@ -613,22 +496,14 @@ fn random_phases_take_copies_apart() {
     // Two copies at no detune are one on each side, alike unless their phases are drawn.
     let pair = |random_phase| {
         played(
-            WavetableOscillator {
-                detune: 0.0,
-                random_phase,
-                ..WavetableOscillator::ratio(one_sine(), 1.0).copies(2)
-            },
+            WavetableOscillator { detune: 0.0, random_phase, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(2) },
             2000,
         )
     };
     let (left, right) = pair(0.0);
     assert_eq!(left, right);
     let (left, right) = pair(1.0);
-    let apart = left
-        .iter()
-        .zip(&right)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0f32, f32::max);
+    let apart = left.iter().zip(&right).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     assert!(apart > 0.01, "the two sides are {apart} apart at most");
 }
 
@@ -639,11 +514,7 @@ fn the_sharpest_copy_folds_nothing_back() {
     // 23.3 kHz; built for the sharpest, it keeps three.
     let sharp = 5500.0 * 2f64.powf(2.0 / 12.0);
     let (left, _) = alone(
-        WavetableOscillator {
-            frame: 0.5,
-            detune: 2.0,
-            ..WavetableOscillator::hertz(test_table(), 5500.0).copies(3)
-        },
+        WavetableOscillator { frame: 0.5, detune: 2.0, ..WavetableOscillator::hertz(test_table(), 5500.0).copies(3) },
         48_000,
     );
     let at_sharp = level_at(&left, sharp);
@@ -705,10 +576,7 @@ fn pulse_width_is_silent_between_its_pulses() {
             assert_eq!(sample.abs(), 0.0, "at {n}, {u} of the cycle: {sample}");
         }
     }
-    let pulse = played
-        .iter()
-        .map(|sample| sample.abs())
-        .fold(0.0f32, f32::max);
+    let pulse = played.iter().map(|sample| sample.abs()).fold(0.0f32, f32::max);
     assert!(pulse > 0.9, "the pulse reaches {pulse}");
 }
 
@@ -717,22 +585,13 @@ fn vocode_keeps_a_formant_where_it_is_in_hertz() {
     // A table whose only harmonic is its ninth, 388 Hz at the table's own fundamental. Played
     // at three times that fundamental, vocode reads harmonic 3 from the table's 9: the formant
     // stays at 388 Hz, where plain playing would put it at 1163.
-    let ninth = Arc::new(Wavetable::from_harmonics(
-        1,
-        |_, h| if h == 9 { 1.0 } else { 0.0 },
-    ));
+    let ninth = Arc::new(Wavetable::from_harmonics(1, |_, h| if h == 9 { 1.0 } else { 0.0 }));
     let played = 3.0 * TABLE_FUNDAMENTAL;
-    let (vocoded, _) = alone(
-        WavetableOscillator::hertz(ninth, played).spectrally(SpectralWarp::Vocode),
-        48_000,
-    );
+    let (vocoded, _) = alone(WavetableOscillator::hertz(ninth, played).spectrally(SpectralWarp::Vocode), 48_000);
     let formant = level_at(&vocoded[4800..], 9.0 * TABLE_FUNDAMENTAL);
     assert!(formant > 0.5, "the formant is at {formant}");
     let where_plain_would_be = level_at(&vocoded[4800..], 9.0 * played);
-    assert!(
-        where_plain_would_be < 1e-2,
-        "{where_plain_would_be} at the ninth of the note"
-    );
+    assert!(where_plain_would_be < 1e-2, "{where_plain_would_be} at the ninth of the note");
 }
 
 #[test]
@@ -751,28 +610,12 @@ fn a_jump_in_the_spectral_warp_is_heard() {
     patch.connect(table.port(0), output.port(0)).unwrap();
     // The amount rests at nothing, and from its highest to its lowest the modulation runs from
     // 1 to 0.1: a cut at 3.
-    patch
-        .modulate(
-            step.port(0),
-            table.port(WavetableOscillator::SPECTRAL),
-            0.1,
-            1.0,
-        )
-        .unwrap();
+    patch.modulate(step.port(0), table.port(WavetableOscillator::SPECTRAL), 0.1, 1.0).unwrap();
     let played = render(&patch, CONFIG, &[48_000], &[]).left;
     let (before, after) = (&played[4800..24_000], &played[28_800..48_000]);
-    assert!(
-        level_at(before, 550.0) > 0.05,
-        "the fifth harmonic before the jump"
-    );
-    assert!(
-        level_at(after, 550.0) < 1e-3,
-        "the fifth harmonic after the jump"
-    );
-    assert!(
-        level_at(after, 110.0) > 0.3,
-        "the fundamental after the jump"
-    );
+    assert!(level_at(before, 550.0) > 0.05, "the fifth harmonic before the jump");
+    assert!(level_at(after, 550.0) < 1e-3, "the fifth harmonic after the jump");
+    assert!(level_at(after, 110.0) > 0.3, "the fundamental after the jump");
 }
 
 #[test]
@@ -795,17 +638,8 @@ fn quality_in_steps_keeps_the_count_of_harmonics_at_the_step_below() {
 }
 
 /// A wavetable oscillator at a fixed frequency, with its interpolation.
-fn between(
-    table: Arc<Wavetable>,
-    hertz: f64,
-    frame: f32,
-    how: FrameInterpolation,
-) -> WavetableOscillator {
-    WavetableOscillator {
-        frame,
-        interpolation: how,
-        ..WavetableOscillator::hertz(table, hertz)
-    }
+fn between(table: Arc<Wavetable>, hertz: f64, frame: f32, how: FrameInterpolation) -> WavetableOscillator {
+    WavetableOscillator { frame, interpolation: how, ..WavetableOscillator::hertz(table, hertz) }
 }
 
 #[test]
@@ -813,21 +647,9 @@ fn a_smoothed_step_plays_the_nearer_frame_alone() {
     // The test table's frames are a sine, a saw, and a square: 0.2 is nearer the sine, and 0.3
     // nearer the saw.
     for (frame, nearest) in [(0.2, 0.0), (0.3, 0.5), (0.9, 1.0)] {
-        let (stepped, _) = alone(
-            between(test_table(), 110.0, frame, FrameInterpolation::SmoothedStep),
-            2000,
-        );
-        let (plain, _) = alone(
-            between(test_table(), 110.0, nearest, FrameInterpolation::Crossfade),
-            2000,
-        );
-        assert!(
-            stepped
-                .iter()
-                .zip(&plain)
-                .all(|(a, b)| a.to_bits() == b.to_bits()),
-            "at {frame}"
-        );
+        let (stepped, _) = alone(between(test_table(), 110.0, frame, FrameInterpolation::SmoothedStep), 2000);
+        let (plain, _) = alone(between(test_table(), 110.0, nearest, FrameInterpolation::Crossfade), 2000);
+        assert!(stepped.iter().zip(&plain).all(|(a, b)| a.to_bits() == b.to_bits()), "at {frame}");
     }
 }
 
@@ -838,32 +660,14 @@ fn an_instant_step_goes_to_its_new_frame_at_once() {
     // sample either side, where the frame passes the saw, the nearest frame to a half.
     let every = 336;
     let mut patch = Document::new();
-    let table = patch.add(between(
-        test_table(),
-        110.0,
-        0.0,
-        FrameInterpolation::InstantStep,
-    ));
+    let table = patch.add(between(test_table(), 110.0, 0.0, FrameInterpolation::InstantStep));
     let step = patch.add(Oscillator::hertz(1.0).shaped(Shape::Square));
     let output = patch.output();
     patch.connect(table.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(
-            step.port(0),
-            table.port(WavetableOscillator::FRAME),
-            1.0,
-            0.0,
-        )
-        .unwrap();
+    patch.modulate(step.port(0), table.port(WavetableOscillator::FRAME), 1.0, 0.0).unwrap();
     let rendered = render(&patch, CONFIG, &[30_000], &[]).left;
-    let (sine, _) = alone(
-        between(test_table(), 110.0, 0.0, FrameInterpolation::Crossfade),
-        30_000,
-    );
-    let (square, _) = alone(
-        between(test_table(), 110.0, 1.0, FrameInterpolation::Crossfade),
-        30_000,
-    );
+    let (sine, _) = alone(between(test_table(), 110.0, 0.0, FrameInterpolation::Crossfade), 30_000);
+    let (square, _) = alone(between(test_table(), 110.0, 1.0, FrameInterpolation::Crossfade), 30_000);
     for n in 2 * every..30_000 {
         let expected = match n {
             ..23_999 => sine[n],
@@ -883,26 +687,12 @@ fn spectral_interpolation_keeps_a_harmonic_whose_phase_turns_over() {
         (1, 1) => -1.0,
         _ => 0.0,
     }));
-    let (faded, _) = alone(
-        between(
-            Arc::clone(&table),
-            480.0,
-            0.5,
-            FrameInterpolation::Crossfade,
-        ),
-        4800,
-    );
-    let (turned, _) = alone(
-        between(table, 480.0, 0.5, FrameInterpolation::Spectral),
-        4800,
-    );
+    let (faded, _) = alone(between(Arc::clone(&table), 480.0, 0.5, FrameInterpolation::Crossfade), 4800);
+    let (turned, _) = alone(between(table, 480.0, 0.5, FrameInterpolation::Spectral), 4800);
     let loudest = faded.iter().fold(0.0f32, |most, x| most.max(x.abs()));
     assert!(loudest < 1e-5, "crossfaded, the sine is at {loudest}");
     let level = level(&turned, 48);
-    assert!(
-        (level - 1.0).abs() < 1e-3,
-        "spectrally, the sine is at {level}"
-    );
+    assert!((level - 1.0).abs() < 1e-3, "spectrally, the sine is at {level}");
 }
 
 #[test]
@@ -910,39 +700,22 @@ fn a_sweep_takes_the_low_harmonics_over_first_or_last() {
     // The first frame has the first and the 32nd harmonics, five octaves apart; the second has
     // nothing. At a sweep of 1, each harmonic steps over at its octave's tenth of the way, the
     // first at once and the 32nd halfway; at -1, the 32nd halfway and the first at the end.
-    let table = Arc::new(Wavetable::from_harmonics(2, |frame, h| {
-        if frame == 0 && (h == 1 || h == 32) {
-            1.0
-        } else {
-            0.0
-        }
-    }));
+    let table =
+        Arc::new(Wavetable::from_harmonics(2, |frame, h| if frame == 0 && (h == 1 || h == 32) { 1.0 } else { 0.0 }));
     let swept = |frame: f32, sweep: f32| {
         let (played, _) = alone(
-            WavetableOscillator {
-                sweep,
-                ..between(Arc::clone(&table), 100.0, frame, FrameInterpolation::Sweep)
-            },
+            WavetableOscillator { sweep, ..between(Arc::clone(&table), 100.0, frame, FrameInterpolation::Sweep) },
             4800,
         );
         (level(&played, 10), level(&played, 320))
     };
     let (first, last) = swept(0.25, 1.0);
-    assert!(
-        first < 1e-4 && (last - 1.0).abs() < 1e-3,
-        "lows first: {first} and {last}"
-    );
+    assert!(first < 1e-4 && (last - 1.0).abs() < 1e-3, "lows first: {first} and {last}");
     let (first, last) = swept(0.75, -1.0);
-    assert!(
-        (first - 1.0).abs() < 1e-3 && last < 1e-4,
-        "highs first: {first} and {last}"
-    );
+    assert!((first - 1.0).abs() < 1e-3 && last < 1e-4, "highs first: {first} and {last}");
     // At 0 it is a crossfade.
     let (first, last) = swept(0.25, 0.0);
-    assert!(
-        (first - 0.75).abs() < 1e-3 && (last - 0.75).abs() < 1e-3,
-        "{first} and {last}"
-    );
+    assert!((first - 0.75).abs() < 1e-3 && (last - 0.75).abs() < 1e-3, "{first} and {last}");
 }
 
 #[test]
@@ -958,17 +731,12 @@ fn aliased_quality_keeps_what_folds_back() {
     let folded = level(&played[4800..], 2300);
     let expected = 2.0 / (std::f64::consts::PI * 5.0);
     // The 43rd folds to the same place, so the level is only near the fifth's.
-    assert!(
-        (folded - expected).abs() < 0.01,
-        "the fifth harmonic folded is at {folded}"
-    );
+    assert!((folded - expected).abs() < 0.01, "the fifth harmonic folded is at {folded}");
 }
 
 /// A table of a sine and then silence: between them, the sine at 1 minus the frame.
 fn sine_to_silence() -> Arc<Wavetable> {
-    Arc::new(Wavetable::from_harmonics(2, |frame, h| {
-        if frame == 0 && h == 1 { 1.0 } else { 0.0 }
-    }))
+    Arc::new(Wavetable::from_harmonics(2, |frame, h| if frame == 0 && h == 1 { 1.0 } else { 0.0 }))
 }
 
 /// `spec` at 1 kHz on [`sine_to_silence`], its frame moved from 0 to 1 by a sine at `hertz`, a
@@ -979,14 +747,7 @@ fn frame_moved(spec: WavetableOscillator, hertz: f64) -> Vec<f32> {
     let mover = patch.add(Oscillator::hertz(hertz));
     let output = patch.output();
     patch.connect(table.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(
-            mover.port(0),
-            table.port(WavetableOscillator::FRAME),
-            0.0,
-            1.0,
-        )
-        .unwrap();
+    patch.modulate(mover.port(0), table.port(WavetableOscillator::FRAME), 0.0, 1.0).unwrap();
     render(&patch, CONFIG, &[52_800], &[]).left[4800..].to_vec()
 }
 
@@ -999,10 +760,7 @@ fn sinc(x: f64) -> f64 {
 fn the_audio_rate_crossfade_follows_a_frame_moved_at_150_hz() {
     // The sine at 1 kHz times 1 - (0.5 + 0.5 sin 150 Hz): the carrier at a half and sidebands at
     // 850 and 1150 Hz, a quarter each, and nothing folded back to 950 or 1050.
-    let played = frame_moved(
-        between(sine_to_silence(), 1000.0, 0.0, FrameInterpolation::AudioRateCrossfade),
-        150.0,
-    );
+    let played = frame_moved(between(sine_to_silence(), 1000.0, 0.0, FrameInterpolation::AudioRateCrossfade), 150.0);
     let carrier = level(&played, 1000);
     assert!((carrier - 0.5).abs() < 1e-3, "the carrier at {carrier}");
     for side in [850, 1150] {
@@ -1031,10 +789,7 @@ fn a_frame_moved_past_half_the_rebuild_rate_folds_back() {
     for (sides, expected) in [([950, 1050], 0.25 * sinc(0.25).powi(2)), ([850, 1150], 0.25 * sinc(0.75).powi(2))] {
         for side in sides {
             let heard = level(&played, side);
-            assert!(
-                (heard - expected).abs() < 0.01 * expected,
-                "{side} Hz at {heard}, where {expected} was expected"
-            );
+            assert!((heard - expected).abs() < 0.01 * expected, "{side} Hz at {heard}, where {expected} was expected");
         }
     }
 }
@@ -1057,10 +812,7 @@ fn a_rebuild_time_of_1_ms_follows_a_frame_moved_at_200_hz() {
     let images = 0.25 * sinc(1.8).powi(2);
     for side in [800, 1200] {
         let heard = level(&played, side);
-        assert!(
-            (heard - expected).abs() < images + 1e-4,
-            "{side} Hz at {heard}, where {expected} was expected"
-        );
+        assert!((heard - expected).abs() < images + 1e-4, "{side} Hz at {heard}, where {expected} was expected");
     }
 }
 
@@ -1070,19 +822,9 @@ fn the_audio_rate_crossfade_on_a_still_frame_plays_as_the_crossfade_does() {
     // and differ only by rounding; at 2 kHz the saw's 11 harmonics are kept in 256 samples, and
     // the cubic's error is under a thousandth of the highest.
     for (hertz, bound) in [(110.0, 1e-5), (2000.0, 2e-4)] {
-        let (mipmapped, _) = alone(
-            between(test_table(), hertz, 0.3, FrameInterpolation::AudioRateCrossfade),
-            9600,
-        );
-        let (built, _) = alone(
-            between(test_table(), hertz, 0.3, FrameInterpolation::Crossfade),
-            9600,
-        );
-        let apart = mipmapped
-            .iter()
-            .zip(&built)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0f32, f32::max);
+        let (mipmapped, _) = alone(between(test_table(), hertz, 0.3, FrameInterpolation::AudioRateCrossfade), 9600);
+        let (built, _) = alone(between(test_table(), hertz, 0.3, FrameInterpolation::Crossfade), 9600);
+        let apart = mipmapped.iter().zip(&built).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
         assert!(apart < bound, "at {hertz} Hz they are {apart} apart");
     }
 }
@@ -1090,10 +832,7 @@ fn the_audio_rate_crossfade_on_a_still_frame_plays_as_the_crossfade_does() {
 #[test]
 fn the_audio_rate_crossfade_folds_back_almost_nothing() {
     // As a_saw_near_half_the_sample_rate_folds_back_almost_nothing, from the mipmaps.
-    let (played, _) = alone(
-        between(test_table(), 5000.0, 0.5, FrameInterpolation::AudioRateCrossfade),
-        4800 + 4800,
-    );
+    let (played, _) = alone(between(test_table(), 5000.0, 0.5, FrameInterpolation::AudioRateCrossfade), 4800 + 4800);
     let played = &played[4800..];
     assert!(level(played, 500) > 0.5);
     for bin in (50..2400).step_by(50).filter(|bin| bin % 500 != 0) {
@@ -1127,26 +866,14 @@ fn the_rebuild_time_is_any_time_above_nothing() {
     use calmsynth_engine::settings::SettingChange;
     let spec = WavetableOscillator::hertz(test_table(), 220.0);
     for refused in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        assert!(
-            spec.with_setting("rebuild time", &SettingChange::Number(refused)).is_err(),
-            "{refused}"
-        );
+        assert!(spec.with_setting("rebuild time", &SettingChange::Number(refused)).is_err(), "{refused}");
     }
     for taken in [1e-6, 0.25, 7.0, 1000.0] {
-        let changed = spec
-            .with_setting("rebuild time", &SettingChange::Number(taken))
-            .unwrap();
-        let shown = changed
-            .settings()
-            .into_iter()
-            .find(|setting| setting.name == "rebuild time")
-            .unwrap();
+        let changed = spec.with_setting("rebuild time", &SettingChange::Number(taken)).unwrap();
+        let shown = changed.settings().into_iter().find(|setting| setting.name == "rebuild time").unwrap();
         assert_eq!(
             shown.value,
-            calmsynth_engine::settings::SettingValue::Number {
-                value: taken,
-                unit: "milliseconds"
-            }
+            calmsynth_engine::settings::SettingValue::Number { value: taken, unit: "milliseconds" }
         );
     }
 }
@@ -1163,11 +890,7 @@ fn alone_from(spec: impl ModuleSpec + 'static, port: usize, samples: usize) -> V
 #[test]
 fn the_phase_output_rises_through_0_at_the_start_of_each_cycle() {
     // At 480 Hz a cycle is 100 samples.
-    let phase = alone_from(
-        WavetableOscillator::hertz(one_sine(), 480.0),
-        WavetableOscillator::PHASE_OUT,
-        1000,
-    );
+    let phase = alone_from(WavetableOscillator::hertz(one_sine(), 480.0), WavetableOscillator::PHASE_OUT, 1000);
     for (n, &at) in phase.iter().enumerate() {
         let u = (n % 100) as f32 / 100.0;
         let expected = if u < 0.5 { u } else { u - 1.0 };
@@ -1177,14 +900,7 @@ fn the_phase_output_rises_through_0_at_the_start_of_each_cycle() {
 
 /// A saw at `hertz`, synced as `mode` and `smoothing` have it to a sine oscillator's phase at
 /// `master` hertz, left, over so many samples.
-fn synced(
-    hertz: f64,
-    master: f64,
-    mode: SyncMode,
-    smoothing: SyncSmoothing,
-    window: f32,
-    samples: usize,
-) -> Vec<f32> {
+fn synced(hertz: f64, master: f64, mode: SyncMode, smoothing: SyncSmoothing, window: f32, samples: usize) -> Vec<f32> {
     let mut patch = Document::new();
     let leader = patch.add(WavetableOscillator::hertz(one_sine(), master));
     let follower = patch.add(WavetableOscillator {
@@ -1195,12 +911,7 @@ fn synced(
         ..WavetableOscillator::hertz(test_table(), hertz)
     });
     let output = patch.output();
-    patch
-        .connect(
-            leader.port(WavetableOscillator::PHASE_OUT),
-            follower.port(WavetableOscillator::SYNC),
-        )
-        .unwrap();
+    patch.connect(leader.port(WavetableOscillator::PHASE_OUT), follower.port(WavetableOscillator::SYNC)).unwrap();
     patch.connect(follower.port(0), output.port(0)).unwrap();
     render(&patch, CONFIG, &[samples], &[]).left
 }
@@ -1208,43 +919,18 @@ fn synced(
 #[test]
 fn hard_sync_repeats_at_the_leaders_period() {
     // The leader at 300 Hz, 160 samples a cycle; the saw at 1234.5 Hz, 4.115 cycles in 160.
-    let hard = synced(
-        1234.5,
-        300.0,
-        SyncMode::Hard,
-        SyncSmoothing::None,
-        0.5,
-        4000,
-    );
+    let hard = synced(1234.5, 300.0, SyncMode::Hard, SyncSmoothing::None, 0.5, 4000);
     let free = synced(1234.5, 300.0, SyncMode::Off, SyncSmoothing::None, 0.5, 4000);
-    let apart = |played: &[f32], by: usize| {
-        (1000..3500)
-            .map(|n| (played[n] - played[n + by]).abs())
-            .fold(0.0f32, f32::max)
-    };
-    assert!(
-        apart(&hard, 160) < 1e-5,
-        "synced, {} apart",
-        apart(&hard, 160)
-    );
+    let apart =
+        |played: &[f32], by: usize| (1000..3500).map(|n| (played[n] - played[n + by]).abs()).fold(0.0f32, f32::max);
+    assert!(apart(&hard, 160) < 1e-5, "synced, {} apart", apart(&hard, 160));
     assert!(apart(&free, 160) > 0.1, "free, {} apart", apart(&free, 160));
 }
 
 #[test]
 fn reverse_sync_repeats_at_twice_the_leaders_period() {
-    let reverse = synced(
-        1234.5,
-        300.0,
-        SyncMode::Reverse,
-        SyncSmoothing::None,
-        0.5,
-        4000,
-    );
-    let apart = |by: usize| {
-        (1000..3500)
-            .map(|n| (reverse[n] - reverse[n + by]).abs())
-            .fold(0.0f32, f32::max)
-    };
+    let reverse = synced(1234.5, 300.0, SyncMode::Reverse, SyncSmoothing::None, 0.5, 4000);
+    let apart = |by: usize| (1000..3500).map(|n| (reverse[n] - reverse[n + by]).abs()).fold(0.0f32, f32::max);
     assert!(apart(320) < 1e-5, "{} apart at two cycles", apart(320));
     assert!(apart(160) > 0.1, "{} apart at one", apart(160));
 }
@@ -1266,33 +952,17 @@ fn smoothing_a_reset_folds_back_less() {
     let folded = |smoothing, top: usize| {
         let played = synced(2700.0, 1010.0, SyncMode::Hard, smoothing, 0.5, 9600);
         let played = &played[4800..];
-        (1..top)
-            .filter(|bin| bin % 101 != 0)
-            .map(|bin| level(played, bin).powi(2))
-            .sum::<f64>()
+        (1..top).filter(|bin| bin % 101 != 0).map(|bin| level(played, bin).powi(2)).sum::<f64>()
     };
     for (top, by) in [(200, 100.0), (1200, 30.0), (2400, 3.0)] {
-        let (raw, smooth) = (
-            folded(SyncSmoothing::None, top),
-            folded(SyncSmoothing::Smooth, top),
-        );
-        assert!(
-            smooth * by < raw,
-            "to bin {top}: raw {raw:e}, smoothed {smooth:e}"
-        );
+        let (raw, smooth) = (folded(SyncSmoothing::None, top), folded(SyncSmoothing::Smooth, top));
+        assert!(smooth * by < raw, "to bin {top}: raw {raw:e}, smoothed {smooth:e}");
     }
 }
 
 #[test]
 fn smoothing_is_on_time_and_changes_nothing_without_a_reset() {
-    let smooth = synced(
-        1234.5,
-        0.0,
-        SyncMode::Hard,
-        SyncSmoothing::Smooth,
-        0.5,
-        1000,
-    );
+    let smooth = synced(1234.5, 0.0, SyncMode::Hard, SyncSmoothing::Smooth, 0.5, 1000);
     let raw = synced(1234.5, 0.0, SyncMode::Hard, SyncSmoothing::None, 0.5, 1000);
     let free = synced(1234.5, 0.0, SyncMode::Off, SyncSmoothing::None, 0.5, 1000);
     let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
@@ -1309,16 +979,10 @@ fn reverse_sync_is_smoothed_where_it_turns() {
         // Reversing, the wave repeats every two cycles of the leader, at 505 Hz: in 9600
         // samples, five hertz a bin, every 101st bin. Below 2 kHz.
         let played = &played[4800..];
-        (1..400)
-            .filter(|bin| bin % 101 != 0)
-            .map(|bin| level(played, bin).powi(2))
-            .sum::<f64>()
+        (1..400).filter(|bin| bin % 101 != 0).map(|bin| level(played, bin).powi(2)).sum::<f64>()
     };
     let (raw, smooth) = (folded(SyncSmoothing::None), folded(SyncSmoothing::Smooth));
-    assert!(
-        raw < 1e-6 && smooth < 0.8 * raw,
-        "raw {raw:e}, smoothed {smooth:e}"
-    );
+    assert!(raw < 1e-6 && smooth < 0.8 * raw, "raw {raw:e}, smoothed {smooth:e}");
 }
 
 #[test]
@@ -1349,7 +1013,12 @@ fn a_newly_chosen_spectral_warp_starts_at_its_neutral_amount_whatever_rest_the_p
 
 /// A carrier and a source, the source's copies into the carrier's copy FM at `depth`, the
 /// carrier heard; or, `by_phase`, the source's sound into the carrier's phase instead.
-fn copy_fm(carrier: WavetableOscillator, source: WavetableOscillator, depth: f32, by_phase: bool) -> (Vec<f32>, Vec<f32>) {
+fn copy_fm(
+    carrier: WavetableOscillator,
+    source: WavetableOscillator,
+    depth: f32,
+    by_phase: bool,
+) -> (Vec<f32>, Vec<f32>) {
     let mut patch = Document::new();
     let source = patch.add(source);
     let carrier = patch.add(carrier);
@@ -1357,7 +1026,9 @@ fn copy_fm(carrier: WavetableOscillator, source: WavetableOscillator, depth: f32
     if by_phase {
         patch.connect(source.port(WavetableOscillator::AUDIO_OUT), carrier.port(WavetableOscillator::PHASE)).unwrap();
     } else {
-        patch.connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM)).unwrap();
+        patch
+            .connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM))
+            .unwrap();
     }
     patch.set_rest(carrier.port(WavetableOscillator::COPY_FM_DEPTH), depth).unwrap();
     patch.connect(carrier.port(0), output.port(0)).unwrap();
@@ -1407,8 +1078,14 @@ fn an_oscillator_s_copies_join_only_copy_fm() {
     let copies = source.port(WavetableOscillator::COPIES_OUT);
     assert_eq!(patch.connect(copies, output.port(0)).err(), Some(EditError::Copies));
     assert_eq!(patch.connect(copies, carrier.port(WavetableOscillator::PHASE)).err(), Some(EditError::Copies));
-    assert_eq!(patch.connect(source.port(0), carrier.port(WavetableOscillator::COPY_FM)).err(), Some(EditError::Copies));
-    assert_eq!(patch.modulate(copies, carrier.port(WavetableOscillator::FRAME), 0.0, 1.0).err(), Some(EditError::Copies));
+    assert_eq!(
+        patch.connect(source.port(0), carrier.port(WavetableOscillator::COPY_FM)).err(),
+        Some(EditError::Copies)
+    );
+    assert_eq!(
+        patch.modulate(copies, carrier.port(WavetableOscillator::FRAME), 0.0, 1.0).err(),
+        Some(EditError::Copies)
+    );
     assert!(patch.connect(copies, carrier.port(WavetableOscillator::COPY_FM)).is_ok());
     // Its own copies into itself close a cycle, made delayed.
     assert!(patch.connect(copies, source.port(WavetableOscillator::COPY_FM)).unwrap().delayed);
@@ -1419,8 +1096,10 @@ fn copy_fm_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
     // Copies carried channel for channel, each copy its own: a source of three copies into a
     // carrier of five, and the carrier's copies back into the source, delayed.
     let mut patch = Document::new();
-    let source = patch.add(WavetableOscillator { detune: 0.7, ..WavetableOscillator::ratio(one_sine(), 1.5).copies(3) });
-    let carrier = patch.add(WavetableOscillator { detune: 0.4, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(5) });
+    let source =
+        patch.add(WavetableOscillator { detune: 0.7, ..WavetableOscillator::ratio(one_sine(), 1.5).copies(3) });
+    let carrier =
+        patch.add(WavetableOscillator { detune: 0.4, ..WavetableOscillator::ratio(one_sine(), 1.0).copies(5) });
     let output = patch.output();
     patch.connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM)).unwrap();
     patch.connect(carrier.port(WavetableOscillator::COPIES_OUT), source.port(WavetableOscillator::COPY_FM)).unwrap();
@@ -1467,8 +1146,18 @@ fn a_frame_spread_by_place_plays_each_copy_at_a_frame_of_its_own() {
     );
     let r = 2f64.powf(1.0 / 12.0);
     let (flat, sharp) = (440.0 / r, 440.0 * r);
-    assert!(level_at(&left, flat) > 0.95 && level_at(&left, 2.0 * flat) < 0.02, "{} {}", level_at(&left, flat), level_at(&left, 2.0 * flat));
-    assert!(level_at(&right, 2.0 * sharp) > 0.95 && level_at(&right, sharp) < 0.02, "{} {}", level_at(&right, 2.0 * sharp), level_at(&right, sharp));
+    assert!(
+        level_at(&left, flat) > 0.95 && level_at(&left, 2.0 * flat) < 0.02,
+        "{} {}",
+        level_at(&left, flat),
+        level_at(&left, 2.0 * flat)
+    );
+    assert!(
+        level_at(&right, 2.0 * sharp) > 0.95 && level_at(&right, sharp) < 0.02,
+        "{} {}",
+        level_at(&right, 2.0 * sharp),
+        level_at(&right, sharp)
+    );
 }
 
 #[test]
@@ -1537,7 +1226,8 @@ fn spreads_are_the_same_in_any_blocks_and_as_the_reference_has_it() {
         let whole = render(&patch, CONFIG, &[4800], &A_HELD).both();
         let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &A_HELD).both();
         calmsynth_testing::assert_same_bits(&whole, &cut);
-        let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
+        let reference =
+            calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &A_HELD).concat();
         calmsynth_testing::assert_same_bits(&whole, &reference);
     }
 }
@@ -1555,7 +1245,10 @@ fn the_audio_rate_step_plays_the_nearest_frame_as_the_instant_step_does() {
         let worst = audio_rate[..9600].iter().zip(&instant[..9600]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
         assert!(worst < 1e-3, "{frame}: {worst}");
         let (note, above) = (level_at(&audio_rate, 440.0), level_at(&audio_rate, 880.0));
-        assert!(if octave { above > 0.95 && note < 0.01 } else { note > 0.95 && above < 0.01 }, "{frame}: {note} {above}");
+        assert!(
+            if octave { above > 0.95 && note < 0.01 } else { note > 0.95 && above < 0.01 },
+            "{frame}: {note} {above}"
+        );
     }
 }
 
@@ -1574,7 +1267,12 @@ fn a_straight_remap_twice_plays_an_octave_up_at_any_amount_and_once_plays_the_wa
     let straight = || vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 0.0)];
     for amount in [1.0, 0.3] {
         let twice = remapped(PhaseWarp::Remap(2), amount, straight());
-        assert!(level_at(&twice, 880.0) > 0.95 && level_at(&twice, 440.0) < 0.01, "{} {}", level_at(&twice, 880.0), level_at(&twice, 440.0));
+        assert!(
+            level_at(&twice, 880.0) > 0.95 && level_at(&twice, 440.0) < 0.01,
+            "{} {}",
+            level_at(&twice, 880.0),
+            level_at(&twice, 440.0)
+        );
     }
     // Once, a drawn curve at no amount is the wave as it is.
     let none = remapped(PhaseWarp::Remap(1), 0.0, vec![MsegPoint::new(0.3, 1.0), MsegPoint::new(0.9, 0.0)]);
@@ -1589,7 +1287,11 @@ fn a_remap_reads_the_wave_where_its_curve_says() {
     let flat = remapped(PhaseWarp::Remap(1), 1.0, vec![MsegPoint::new(0.5, 1.0), MsegPoint::new(0.5, 0.0)]);
     assert!(flat.iter().all(|s| s.abs() < 1e-3));
     // Two straight segments, the first three times as wide, make one straight line again.
-    let bent = remapped(PhaseWarp::Remap(1), 1.0, vec![MsegPoint::new(0.0, 3.0), MsegPoint::new(0.75, 1.0), MsegPoint::new(1.0, 0.0)]);
+    let bent = remapped(
+        PhaseWarp::Remap(1),
+        1.0,
+        vec![MsegPoint::new(0.0, 3.0), MsegPoint::new(0.75, 1.0), MsegPoint::new(1.0, 0.0)],
+    );
     assert!(level_at(&bent, 440.0) > 0.95 && level_at(&bent, 880.0) < 0.01);
 }
 
@@ -1606,7 +1308,10 @@ fn a_remap_point_is_split_and_removed_as_an_mseg_s_is() {
     assert_eq!(patch.rest(module.port(WavetableOscillator::REMAP_FIRST + 6)), Some(0.8));
     assert!((patch.rest(module.port(WavetableOscillator::REMAP_FIRST + 3)).unwrap() - 0.4).abs() < 1e-6);
     gestures::reshape(&mut patch, module, Reshape::Remove(1)).unwrap();
-    assert_eq!(patch.module(module).unwrap().inputs().iter().filter(|input| input.name.starts_with("remap point")).count(), 6);
+    assert_eq!(
+        patch.module(module).unwrap().inputs().iter().filter(|input| input.name.starts_with("remap point")).count(),
+        6
+    );
 }
 
 #[test]
@@ -1637,11 +1342,17 @@ fn a_plain_oscillator_plays_what_the_whole_loop_plays() {
     // too, at each way of moving between frames that builds its waves.
     use WavetableOscillator as W;
     let swings: [&[usize]; 4] = [&[], &[W::PITCH], &[W::PHASE, W::FRAME], &[W::PITCH, W::PHASE, W::FRAME, W::DETUNE]];
-    for interpolation in [FrameInterpolation::InstantStep, FrameInterpolation::Crossfade, FrameInterpolation::SmoothedStep] {
+    for interpolation in
+        [FrameInterpolation::InstantStep, FrameInterpolation::Crossfade, FrameInterpolation::SmoothedStep]
+    {
         for swung in swings {
             let rendered = |heard: bool, blocks: &[usize]| {
                 let mut patch = Document::new();
-                let plain = patch.add(WavetableOscillator { frame: 0.3, interpolation, ..WavetableOscillator::ratio(sine_then_octave(), 1.0) });
+                let plain = patch.add(WavetableOscillator {
+                    frame: 0.3,
+                    interpolation,
+                    ..WavetableOscillator::ratio(sine_then_octave(), 1.0)
+                });
                 let other = patch.add(WavetableOscillator::ratio(one_sine(), 1.5));
                 let output = patch.output();
                 let swing = patch.add(Oscillator::hertz(7.0));
@@ -1649,7 +1360,9 @@ fn a_plain_oscillator_plays_what_the_whole_loop_plays() {
                     patch.connect(swing.port(0), plain.port(port)).unwrap();
                 }
                 if heard {
-                    patch.connect(plain.port(WavetableOscillator::COPIES_OUT), other.port(WavetableOscillator::COPY_FM)).unwrap();
+                    patch
+                        .connect(plain.port(WavetableOscillator::COPIES_OUT), other.port(WavetableOscillator::COPY_FM))
+                        .unwrap();
                     patch.set_rest(other.port(WavetableOscillator::COPY_FM_DEPTH), 0.0).unwrap();
                 }
                 patch.connect(plain.port(0), output.port(0)).unwrap();

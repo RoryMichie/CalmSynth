@@ -59,12 +59,12 @@ use std::sync::Arc;
 
 use calmsynth_dsp::spectral_compressor::{Mode, Params, SpectralCompressor as Core, Way};
 
-use crate::modules::dynamics::seconds_input;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::dynamics::seconds_input;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// The windows a spectral compressor may have, in samples, and its overlaps.
@@ -150,18 +150,8 @@ impl Default for SpectralCompressor {
             mix: 1.0,
             link: 0.8,
             upward_from: 20.0,
-            downward: SpectralWay {
-                threshold: 0.0,
-                ratio: 2.0,
-                rolloff: 0.0,
-                knee: 6.0,
-            },
-            upward: SpectralWay {
-                threshold: 0.0,
-                ratio: 2.0,
-                rolloff: 0.75,
-                knee: 6.0,
-            },
+            downward: SpectralWay { threshold: 0.0, ratio: 2.0, rolloff: 0.0, knee: 6.0 },
+            upward: SpectralWay { threshold: 0.0, ratio: 2.0, rolloff: 0.75, knee: 6.0 },
         }
     }
 }
@@ -180,27 +170,16 @@ impl ModuleSpec for SpectralCompressor {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let choice = |name, chosen, options| Setting {
-            category: "",
-            name,
-            value: SettingValue::Choice { chosen, options },
-        };
+        let choice =
+            |name, chosen, options| Setting { category: "", name, value: SettingValue::Choice { chosen, options } };
         vec![
             choice("window", (self.bits - 6) as usize, WINDOWS),
             choice("overlap", self.overlap.trailing_zeros() as usize - 2, OVERLAPS),
-            choice(
-                "mode",
-                MODES_IN_ORDER.iter().position(|&m| m == self.mode).unwrap_or(0),
-                MODES,
-            ),
+            choice("mode", MODES_IN_ORDER.iter().position(|&m| m == self.mode).unwrap_or(0), MODES),
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "window" => changed.bits = change.choice(WINDOWS)? as u32 + 6,
@@ -219,18 +198,10 @@ impl ModuleSpec for SpectralCompressor {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let decibels = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("dB")
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0)
-        };
-        let ratio = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .range(1.0, 100.0)
-                .depth(0.0, 2.0)
-                .nudged_by(0.5)
-        };
+        let decibels =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0);
+        let ratio =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).range(1.0, 100.0).depth(0.0, 2.0).nudged_by(0.5);
         let share = |name, rest| Input::parameter(name, rest, Combines::Adds);
         let sidechain = self.mode.sidechain();
         let (down, up) = (self.downward, self.upward);
@@ -238,9 +209,7 @@ impl ModuleSpec for SpectralCompressor {
             Input::audio("audio"),
             Input::audio("sidechain").used(sidechain),
             decibels("threshold", self.threshold),
-            Input::parameter("centre", self.centre, Combines::Multiplies)
-                .unit("Hz")
-                .range(20.0, 20_000.0),
+            Input::parameter("centre", self.centre, Combines::Multiplies).unit("Hz").range(20.0, 20_000.0),
             Input::parameter("slope", self.slope, Combines::Adds)
                 .unit("dB an octave")
                 .range(-36.0, 36.0)
@@ -284,8 +253,7 @@ impl ModuleSpec for SpectralCompressor {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<SpectralVoice>::memory(voices)
-            + voices * Core::memory(self.bits, self.overlap, self.mode)
+        Each::<SpectralVoice>::memory(voices) + voices * Core::memory(self.bits, self.overlap, self.mode)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -314,20 +282,10 @@ impl Voice for SpectralVoice {
             S::UPWARD_FROM,
         ]
         .map(at_each);
-        let [down_threshold, down_ratio, down_rolloff, down_knee] = [
-            S::DOWNWARD_THRESHOLD,
-            S::DOWNWARD_RATIO,
-            S::DOWNWARD_ROLLOFF,
-            S::DOWNWARD_KNEE,
-        ]
-        .map(at_each);
-        let [up_threshold, up_ratio, up_rolloff, up_knee] = [
-            S::UPWARD_THRESHOLD,
-            S::UPWARD_RATIO,
-            S::UPWARD_ROLLOFF,
-            S::UPWARD_KNEE,
-        ]
-        .map(at_each);
+        let [down_threshold, down_ratio, down_rolloff, down_knee] =
+            [S::DOWNWARD_THRESHOLD, S::DOWNWARD_RATIO, S::DOWNWARD_ROLLOFF, S::DOWNWARD_KNEE].map(at_each);
+        let [up_threshold, up_ratio, up_rolloff, up_knee] =
+            [S::UPWARD_THRESHOLD, S::UPWARD_RATIO, S::UPWARD_ROLLOFF, S::UPWARD_KNEE].map(at_each);
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let params = Params {
@@ -352,11 +310,7 @@ impl Voice for SpectralVoice {
                 release: release[at],
                 link: link[at],
             };
-            let (wet, dry) = self.core.next(
-                [sound[0][at], sound[1][at]],
-                [side[0][at], side[1][at]],
-                &params,
-            );
+            let (wet, dry) = self.core.next([sound[0][at], sound[1][at]], [side[0][at], side[1][at]], &params);
             // From 0 to 1 a mix of the two; from 0 to -1 the compressed taken away from the
             // sound, all of it at -1, which leaves only what compressing changed (in sidechain
             // compress, the sound where the sidechain is loud). The dry is as late as the wet.

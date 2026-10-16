@@ -7,22 +7,14 @@ use calmsynth_engine::{Document, End, EngineConfig, Event, Played};
 use calmsynth_render::render;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 fn mono(polyphony: Polyphony, glide: Glide) -> Document {
@@ -39,7 +31,12 @@ fn heard(patch: &mut Document, from: End, played: &[Event], samples: usize) -> V
     // The reference agrees, bit for bit.
     let [reference, _] = render_one_sample_at_a_time(patch, CONFIG, samples, played);
     let first = left.iter().zip(&reference).position(|(a, b)| a.to_bits() != b.to_bits());
-    assert!(first.is_none(), "the engine and the reference differ from {first:?}: {:?} against {:?}", first.map(|f| &left[f..(f + 4).min(left.len())]), first.map(|f| &reference[f..(f + 4).min(reference.len())]));
+    assert!(
+        first.is_none(),
+        "the engine and the reference differ from {first:?}: {:?} against {:?}",
+        first.map(|f| &left[f..(f + 4).min(left.len())]),
+        first.map(|f| &reference[f..(f + 4).min(reference.len())])
+    );
     left
 }
 
@@ -62,26 +59,15 @@ fn the_key_jumps_where_the_pitch_glides() {
 }
 
 fn by_time(seconds: f64) -> Glide {
-    Glide {
-        by: GlideBy::Time,
-        time: seconds,
-        rate: 24.0,
-        ..Glide::default()
-    }
+    Glide { by: GlideBy::Time, time: seconds, rate: 24.0, ..Glide::default() }
 }
 
 fn bent(seconds: f64, halfway: f64) -> Glide {
-    Glide {
-        halfway,
-        ..by_time(seconds)
-    }
+    Glide { halfway, ..by_time(seconds) }
 }
 
 fn always(seconds: f64) -> Glide {
-    Glide {
-        always: true,
-        ..by_time(seconds)
-    }
+    Glide { always: true, ..by_time(seconds) }
 }
 
 /// The glide's curve as the formula has it, worked here and not by the engine's code:
@@ -117,11 +103,7 @@ fn a_bent_glide_follows_the_curve_and_arrives_exactly() {
 #[test]
 fn a_bent_glide_by_rate_takes_the_rates_time() {
     // An octave at 24 semitones a second: half a second, 750 chunks, bent.
-    let glide = Glide {
-        by: GlideBy::Rate,
-        rate: 24.0,
-        ..bent(0.0, 0.25)
-    };
+    let glide = Glide { by: GlideBy::Rate, rate: 24.0, ..bent(0.0, 0.25) };
     let played = [pressed(0, 60), pressed(1000, 72)];
     let key = key(Polyphony::MonoGlide, glide, &played, 1024 + 750 * 32 + 64);
     let halfway = 1024 + 374 * 32;
@@ -132,11 +114,15 @@ fn a_bent_glide_by_rate_takes_the_rates_time() {
 
 #[test]
 fn a_bent_glide_and_always_are_the_same_in_any_blocks() {
-    let played = [pressed(0, 60), pressed(1000, 72), released(1500, 60), released(1500, 72), pressed(2100, 55), pressed(2900, 62)];
-    let glide = Glide {
-        always: true,
-        ..bent(0.02, 0.3)
-    };
+    let played = [
+        pressed(0, 60),
+        pressed(1000, 72),
+        released(1500, 60),
+        released(1500, 72),
+        pressed(2100, 55),
+        pressed(2900, 62),
+    ];
+    let glide = Glide { always: true, ..bent(0.02, 0.3) };
     let mut patch = mono(Polyphony::MonoGlide, glide);
     let note = patch.add(NoteSignals::default());
     let output = patch.output();
@@ -323,12 +309,23 @@ fn a_key_played_again_takes_the_voice_still_sounding_it_where_the_note_says() {
     use calmsynth_engine::modules::{Oscillator, Shape};
     use calmsynth_engine::settings::SettingChange;
     // A saw under an envelope with a long release; the C let go and played again while it rings.
-    let played = [pressed(0, 60), released(1000, 60), pressed(2000, 60), pressed(2000, 64), released(4000, 60), released(4000, 64)];
+    let played = [
+        pressed(0, 60),
+        released(1000, 60),
+        pressed(2000, 60),
+        pressed(2000, 64),
+        released(4000, 60),
+        released(4000, 64),
+    ];
     let patch = |reuse: bool| {
         let mut patch = Document::new();
         patch.set_polyphony(Polyphony::Poly(8)).unwrap();
         let note = patch.group_note(None).unwrap();
-        let changed = patch.module(note).unwrap().with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse)).unwrap();
+        let changed = patch
+            .module(note)
+            .unwrap()
+            .with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse))
+            .unwrap();
         patch.replace(note, changed).unwrap();
         let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
         let envelope = patch.add(Envelope {
@@ -371,7 +368,11 @@ fn a_voice_reused_is_no_first_note_so_a_first_note_oscillator_runs_on() {
         let mut patch = Document::new();
         patch.set_polyphony(Polyphony::Poly(8)).unwrap();
         let note = patch.group_note(None).unwrap();
-        let changed = patch.module(note).unwrap().with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse)).unwrap();
+        let changed = patch
+            .module(note)
+            .unwrap()
+            .with_setting("reuse old voice if key is played again", &SettingChange::Switch(reuse))
+            .unwrap();
         patch.replace(note, changed).unwrap();
         let saw = patch.add(Oscillator { retrigger, ..Oscillator::ratio(1.0).shaped(Shape::Saw) });
         let envelope = patch.add(Envelope {
@@ -398,5 +399,8 @@ fn a_voice_reused_is_no_first_note_so_a_first_note_oscillator_runs_on() {
     calmsynth_testing::assert_same_bits(&first, &heard_with(Retrigger::Never, true));
     assert_ne!(first[2000..2400], heard_with(Retrigger::EveryNote, true)[2000..2400]);
     // Not reusing, the C played again takes a voice of its own, a first note, and restarts.
-    calmsynth_testing::assert_same_bits(&heard_with(Retrigger::FirstNote, false), &heard_with(Retrigger::EveryNote, false));
+    calmsynth_testing::assert_same_bits(
+        &heard_with(Retrigger::FirstNote, false),
+        &heard_with(Retrigger::EveryNote, false),
+    );
 }

@@ -57,21 +57,13 @@ impl ModuleSpec for Flow {
 
     fn settings(&self) -> Vec<Setting> {
         vec![
-            Setting {
-                category: "",
-                name: "description",
-                value: SettingValue::Text { text: self.description.clone() },
-            },
+            Setting { category: "", name: "description", value: SettingValue::Text { text: self.description.clone() } },
             Setting {
                 category: "",
                 name: "version",
                 value: SettingValue::Whole { value: self.version, least: 0, most: MOST_VERSION },
             },
-            Setting {
-                category: "",
-                name: "file",
-                value: SettingValue::Text { text: self.file.clone() },
-            },
+            Setting { category: "", name: "file", value: SettingValue::Text { text: self.file.clone() } },
             Setting {
                 category: "",
                 name: "voicing",

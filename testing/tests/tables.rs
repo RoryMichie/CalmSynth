@@ -15,27 +15,14 @@ fn patch() -> (Document, ModuleId) {
         .find(|module| module.kind == "VA oscillator")
         .expect("the saw patch's oscillator")
         .id;
-    let made = edit(
-        &mut document,
-        Command::Replace {
-            module: oscillator,
-            module_kind: "wavetable".into(),
-        },
-    )
-    .unwrap()
-    .expect("the wavetable oscillator");
+    let made = edit(&mut document, Command::Replace { module: oscillator, module_kind: "wavetable".into() })
+        .unwrap()
+        .expect("the wavetable oscillator");
     (document, made)
 }
 
 fn change(document: &mut Document, module: ModuleId, edit_asked: TableEdit) -> Result<(), String> {
-    edit(
-        document,
-        Command::EditTable {
-            module: module.number(),
-            edit: edit_asked,
-        },
-    )
-    .map(drop)
+    edit(document, Command::EditTable { module: module.number(), edit: edit_asked }).map(drop)
 }
 
 fn harmonics(first: u32, last: u32, formula: &str, phase: Option<&str>) -> TableEdit {
@@ -68,12 +55,7 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
     assert_eq!((before.frames[0].harmonics, before.frames[0].highest), (1, 1));
 
     // A square in frame 2 alone, at a quarter of the level, as cosines.
-    change(
-        &mut document,
-        module,
-        harmonics(2, 2, "if(h % 2 == 1, 0.25 / h, 0)", Some("0.25")),
-    )
-    .unwrap();
+    change(&mut document, module, harmonics(2, 2, "if(h % 2 == 1, 0.25 / h, 0)", Some("0.25"))).unwrap();
     let after = read(&document, module, 2);
     assert_eq!(after.frames.len(), 2);
     let square = after.frame.unwrap();
@@ -115,20 +97,10 @@ fn frames_are_set_sorted_copied_moved_resized_and_brought_to_full_scale() {
     for edit_asked in [
         TableEdit::Resize { frames: 3 },
         harmonics(1, 3, "if(h == mod(frame + 1, 3) + 1, 0.5, 0)", None),
-        TableEdit::Sort {
-            first: 1,
-            last: 3,
-            key: "brightness".into(),
-            descending: false,
-        },
+        TableEdit::Sort { first: 1, last: 3, key: "brightness".into(), descending: false },
         TableEdit::Duplicate { frame: 3 },
         TableEdit::Move { from: 4, to: 1 },
-        TableEdit::Harmonic {
-            frame: 2,
-            harmonic: 7,
-            amplitude: 0.25,
-            phase: 0.5,
-        },
+        TableEdit::Harmonic { frame: 2, harmonic: 7, amplitude: 0.25, phase: 0.5 },
         TableEdit::Normalize { each: true },
     ] {
         change(&mut document, module, edit_asked).unwrap();
@@ -158,37 +130,18 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
         "in the phase formula, the formula ends where a value is wanted"
     );
     assert_eq!(refused(harmonics(0, 1, "1", None)), "frames are numbered from 1");
+    assert_eq!(refused(harmonics(1, 1, "1 / (h - 1)", None)), "the formula is not a number at harmonic 1, in frame 1");
     assert_eq!(
-        refused(harmonics(1, 1, "1 / (h - 1)", None)),
-        "the formula is not a number at harmonic 1, in frame 1"
-    );
-    assert_eq!(
-        refused(TableEdit::Harmonic {
-            frame: 2,
-            harmonic: 1,
-            amplitude: 1.0,
-            phase: 0.0,
-        }),
+        refused(TableEdit::Harmonic { frame: 2, harmonic: 1, amplitude: 1.0, phase: 0.0 }),
         "the table has 1 frame"
     );
     assert_eq!(
-        refused(TableEdit::Harmonic {
-            frame: 1,
-            harmonic: 1025,
-            amplitude: 1.0,
-            phase: 0.0,
-        }),
+        refused(TableEdit::Harmonic { frame: 1, harmonic: 1025, amplitude: 1.0, phase: 0.0 }),
         "harmonics are numbered from 1 to 1024"
     );
     assert_eq!(refused(TableEdit::Resize { frames: 0 }), "a table keeps at least one frame");
-    assert_eq!(
-        refused(TableEdit::Remove { first: 1, last: 1 }),
-        "a table keeps at least one frame"
-    );
-    assert_eq!(
-        refused(TableEdit::Undo),
-        "a table's changes are undone on an instance in a host"
-    );
+    assert_eq!(refused(TableEdit::Remove { first: 1, last: 1 }), "a table keeps at least one frame");
+    assert_eq!(refused(TableEdit::Undo), "a table's changes are undone on an instance in a host");
     assert_eq!(calmsynth_patchfile::save(&document, None), before);
     // A module with no table, and no module.
     let output = document.output();
@@ -196,14 +149,8 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
         change(&mut document, output, TableEdit::Normalize { each: false }).unwrap_err(),
         "that module has no wavetable"
     );
-    assert_eq!(
-        read_table(&document, ModuleId::from_number(999), None, 0).unwrap_err(),
-        "there is no such module"
-    );
-    assert_eq!(
-        read_table(&document, module, Some(2), 0).unwrap_err(),
-        "the table has 1 frame"
-    );
+    assert_eq!(read_table(&document, ModuleId::from_number(999), None, 0).unwrap_err(), "there is no such module");
+    assert_eq!(read_table(&document, module, Some(2), 0).unwrap_err(), "the table has 1 frame");
 }
 
 #[test]
@@ -234,10 +181,7 @@ fn a_table_is_renamed_and_is_the_same_table() {
         .collect();
     assert_eq!(tables, ["vowel a"]);
     // A name of nothing is refused, and the name stays.
-    assert_eq!(
-        change(&mut document, module, rename("  ")).unwrap_err(),
-        "a name has something in it"
-    );
+    assert_eq!(change(&mut document, module, rename("  ")).unwrap_err(), "a name has something in it");
     assert_eq!(read(&document, module, 1).name, "vowel a");
     assert!(!calmsynth_editing::is_slow(&rename("x")));
 }
@@ -288,14 +232,7 @@ fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
         .map(|(id, connection)| (id, connection.from))
         .unwrap();
     chorused.disconnect(into_output).unwrap();
-    let chorus = chorused.add(Chorus {
-        rate: 3.0,
-        delay: 1.1,
-        depth: 1.0,
-        mix: 0.5,
-        copies: 7,
-        rate_spread: 1.0,
-    });
+    let chorus = chorused.add(Chorus { rate: 3.0, delay: 1.1, depth: 1.0, mix: 0.5, copies: 7, rate_spread: 1.0 });
     chorused.connect(last, chorus.port(Chorus::AUDIO)).unwrap();
     chorused.connect(chorus.port(0), output.port(0)).unwrap();
     let start = resampled_after(&chorused, module, None);
@@ -311,15 +248,8 @@ fn a_pre_roll_meets_what_runs_freely_where_it_has_got_to() {
             ("random phase", SettingChange::Number { value: 1.0 }),
             ("random seed", SettingChange::Choice { chosen: seed }),
         ] {
-            edit(
-                &mut document,
-                Command::SetSetting {
-                    module: module.number(),
-                    setting: setting.into(),
-                    value,
-                },
-            )
-            .unwrap();
+            edit(&mut document, Command::SetSetting { module: module.number(), setting: setting.into(), value })
+                .unwrap();
         }
         document
     };
@@ -345,15 +275,8 @@ fn each_resample_draws_its_own_random_phases() {
             ("random phase", SettingChange::Number { value: 1.0 }),
             ("random seed", SettingChange::Choice { chosen: u32::from(by_time) }),
         ] {
-            edit(
-                &mut document,
-                Command::SetSetting {
-                    module: module.number(),
-                    setting: setting.into(),
-                    value,
-                },
-            )
-            .unwrap();
+            edit(&mut document, Command::SetSetting { module: module.number(), setting: setting.into(), value })
+                .unwrap();
         }
         document
     };
@@ -392,10 +315,7 @@ fn each_resample_draws_its_own_random_phases() {
 /// keep theirs.
 #[test]
 fn a_resample_keeps_its_frames_levels_unless_asked() {
-    let asked: TableEdit = serde_json::from_str(
-        r#"{"kind":"resample","length":2,"frames":8,"velocity":0.8}"#,
-    )
-    .unwrap();
+    let asked: TableEdit = serde_json::from_str(r#"{"kind":"resample","length":2,"frames":8,"velocity":0.8}"#).unwrap();
     assert!(matches!(asked, TableEdit::Resample { normalize: ResampleNormalize::Table, seed: None, .. }), "{asked:?}");
 }
 
@@ -459,12 +379,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
     change(
         &mut document,
         module,
-        harmonics(
-            1,
-            1,
-            "if(h == 1, 0.5, if(h == 2, 0.25, if(h == 5, 0.125, 0)))",
-            Some("if(h == 2, 0.25, 0)"),
-        ),
+        harmonics(1, 1, "if(h == 1, 0.5, if(h == 2, 0.25, if(h == 5, 0.125, 0)))", Some("if(h == 2, 0.25, 0)")),
     )
     .unwrap();
     let resample = |length, tempo_sync, frames, normalize| TableEdit::Resample {
@@ -489,14 +404,8 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         let mut played = document.clone();
         edit_with(
             &mut played,
-            Command::EditTable {
-                module: module.number(),
-                edit: asked.clone(),
-            },
-            &Surroundings {
-                sample_rate,
-                ..Surroundings::default()
-            },
+            Command::EditTable { module: module.number(), edit: asked.clone() },
+            &Surroundings { sample_rate, ..Surroundings::default() },
         )
         .unwrap();
         let table = read(&played, module, 1);
@@ -546,15 +455,7 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
         .find(|module| module.kind == "summed voices")
         .expect("the voice sum")
         .id;
-    edit(
-        &mut document,
-        Command::SetRest {
-            module: voice_sum,
-            port: 1,
-            value: 0.0,
-        },
-    )
-    .unwrap();
+    edit(&mut document, Command::SetRest { module: voice_sum, port: 1, value: 0.0 }).unwrap();
     for normalize in [each, whole, off] {
         assert_eq!(
             change(&mut document, module, resample(2.0, true, 8, normalize)).unwrap_err(),
@@ -580,23 +481,14 @@ fn a_patch_that_is_only_its_table_resamples_to_its_table() {
 fn a_table_saved_to_a_file_is_cut_back_into_its_frames() {
     let (mut document, module) = patch();
     change(&mut document, module, TableEdit::Resize { frames: 6 }).unwrap();
-    change(
-        &mut document,
-        module,
-        harmonics(1, 6, "if(h == frame, 0.5, if(h == 9, 0.25, 0))", None),
-    )
-    .unwrap();
+    change(&mut document, module, harmonics(1, 6, "if(h == frame, 0.5, if(h == 9, 0.25, 0))", None)).unwrap();
     let path = std::env::temp_dir().join(format!("calmsynth-table-{}.wav", std::process::id()));
     let path_text = path.to_string_lossy().into_owned();
     calmsynth_editing::save_table(&document, module, &path_text).unwrap();
     let before: Vec<_> = (1..=6).map(|frame| read(&document, module, frame).frame.unwrap()).collect();
 
     // With its pitch said: a frame is 2048 samples of the file's 44100 a second.
-    let slice = |hertz| TableEdit::Slice {
-        path: path_text.clone(),
-        hertz,
-        frames: 256,
-    };
+    let slice = |hertz| TableEdit::Slice { path: path_text.clone(), hertz, frames: 256 };
     let (mut sliced, sliced_module) = patch();
     change(&mut sliced, sliced_module, slice(Some(44_100.0 / 2048.0))).unwrap();
     let table = read(&sliced, sliced_module, 1);
@@ -613,11 +505,7 @@ fn a_table_saved_to_a_file_is_cut_back_into_its_frames() {
     change(
         &mut sliced,
         sliced_module,
-        TableEdit::Slice {
-            path: path_text.clone(),
-            hertz: Some(44_100.0 / 2048.0),
-            frames: 3,
-        },
+        TableEdit::Slice { path: path_text.clone(), hertz: Some(44_100.0 / 2048.0), frames: 3 },
     )
     .unwrap();
     assert_eq!(read(&sliced, sliced_module, 1).frames.len(), 3);
@@ -634,11 +522,7 @@ fn a_table_saved_to_a_file_is_cut_back_into_its_frames() {
     let heard = found.frame.unwrap();
     assert!(close(heard.amplitudes[1], 0.5, 1e-2) && close(heard.amplitudes[2], 0.25, 1e-2));
     assert_eq!(no_pitch.unwrap_err(), "a frequency is above 0");
-    assert!(
-        change(&mut sliced, sliced_module, slice(None))
-            .unwrap_err()
-            .starts_with("could not read the file")
-    );
+    assert!(change(&mut sliced, sliced_module, slice(None)).unwrap_err().starts_with("could not read the file"));
 }
 
 /// `table history` reads what a resample of a known unison records: two copies 5 cents either
@@ -650,10 +534,9 @@ fn a_tables_history_reads_its_unison_and_passes() {
     use calmsynth_protocol::SettingChange;
     use calmsynth_wavetables::history::history;
     let (mut document, module) = patch();
-    for (setting, value) in [
-        ("unison", SettingChange::Whole { value: 2 }),
-        ("random phase", SettingChange::Number { value: 1.0 }),
-    ] {
+    for (setting, value) in
+        [("unison", SettingChange::Whole { value: 2 }), ("random phase", SettingChange::Number { value: 1.0 })]
+    {
         edit(&mut document, Command::SetSetting { module: module.number(), setting: setting.into(), value }).unwrap();
     }
     let inputs = patch_message(&document, None, 0, 0)

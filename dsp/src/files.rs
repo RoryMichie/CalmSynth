@@ -62,15 +62,13 @@ impl fmt::Display for LoadError {
         match self {
             Self::NotAWavetable => write!(f, "this is not a WAV or .wt file"),
             Self::Truncated => write!(f, "the file ends sooner than it says it does"),
-            Self::UnreadableFormat { format, bits } => write!(
-                f,
-                "its samples are {bits}-bit, in WAV format {format}, which is not read"
-            ),
+            Self::UnreadableFormat { format, bits } => {
+                write!(f, "its samples are {bits}-bit, in WAV format {format}, which is not read")
+            }
             Self::Empty => write!(f, "the file has no samples"),
-            Self::FrameLength(length) => write!(
-                f,
-                "its frames are {length} samples, where a power of two from 2 to 4096 is wanted"
-            ),
+            Self::FrameLength(length) => {
+                write!(f, "its frames are {length} samples, where a power of two from 2 to 4096 is wanted")
+            }
             Self::TooManyFrames(frames) => {
                 write!(f, "it has {frames} frames, more than {MOST_FRAMES}")
             }
@@ -88,10 +86,7 @@ struct Bytes<'a> {
 
 impl Bytes<'_> {
     fn take<const N: usize>(&self, at: usize) -> Result<[u8; N], LoadError> {
-        self.bytes
-            .get(at..at + N)
-            .and_then(|slice| slice.try_into().ok())
-            .ok_or(LoadError::Truncated)
+        self.bytes.get(at..at + N).and_then(|slice| slice.try_into().ok()).ok_or(LoadError::Truncated)
     }
 
     fn u16(&self, at: usize) -> Result<u16, LoadError> {
@@ -106,10 +101,7 @@ impl Bytes<'_> {
 impl Wavetable {
     /// Reads a wavetable from the bytes of a WAV or .wt file, whichever they are. See the
     /// module's documentation for `frame_if_absent`.
-    pub fn from_file_bytes(
-        bytes: &[u8],
-        frame_if_absent: Option<usize>,
-    ) -> Result<Self, LoadError> {
+    pub fn from_file_bytes(bytes: &[u8], frame_if_absent: Option<usize>) -> Result<Self, LoadError> {
         match bytes.get(..4) {
             Some(b"RIFF") => Self::from_wav(bytes, frame_if_absent),
             Some(b"vawt") => Self::from_wt(bytes),
@@ -150,14 +142,8 @@ impl Wavetable {
                 b"data" => data = Some(chunk),
                 b"clm " => {
                     let text = chunk.get(3..).unwrap_or(&[]);
-                    let digits: Vec<u8> = text
-                        .iter()
-                        .copied()
-                        .take_while(u8::is_ascii_digit)
-                        .collect();
-                    clm = std::str::from_utf8(&digits)
-                        .ok()
-                        .and_then(|digits| digits.parse().ok());
+                    let digits: Vec<u8> = text.iter().copied().take_while(u8::is_ascii_digit).collect();
+                    clm = std::str::from_utf8(&digits).ok().and_then(|digits| digits.parse().ok());
                 }
                 b"uhWT" => clm = Some(2048),
                 b"srge" | b"srgo" => {
@@ -178,12 +164,7 @@ impl Wavetable {
         if samples.is_empty() {
             return Err(LoadError::Empty);
         }
-        let length = clm
-            .or(cue)
-            .or(srge)
-            .or(smpl)
-            .or(frame_if_absent)
-            .unwrap_or(FRAME);
+        let length = clm.or(cue).or(srge).or(smpl).or(frame_if_absent).unwrap_or(FRAME);
         Self::from_run(&samples, length)
     }
 
@@ -209,15 +190,10 @@ impl Wavetable {
         let count = length * frames;
         let body = &bytes[12..];
         let samples: Vec<f32> = if flags & 4 != 0 {
-            let scale = if flags & 8 != 0 {
-                1.0 / 32768.0
-            } else {
-                1.0 / 16384.0
-            };
+            let scale = if flags & 8 != 0 { 1.0 / 32768.0 } else { 1.0 / 16384.0 };
             (0..count)
                 .map(|n| {
-                    body.get(2 * n..2 * n + 2)
-                        .map_or(0.0, |s| f32::from(i16::from_le_bytes([s[0], s[1]])) * scale)
+                    body.get(2 * n..2 * n + 2).map_or(0.0, |s| f32::from(i16::from_le_bytes([s[0], s[1]])) * scale)
                 })
                 .collect()
         } else {
@@ -273,11 +249,7 @@ impl Wavetable {
 }
 
 fn check_length(length: usize) -> Result<(), LoadError> {
-    if length.is_power_of_two() && (2..=4096).contains(&length) {
-        Ok(())
-    } else {
-        Err(LoadError::FrameLength(length))
-    }
+    if length.is_power_of_two() && (2..=4096).contains(&length) { Ok(()) } else { Err(LoadError::FrameLength(length)) }
 }
 
 /// The spacing of a `cue ` chunk's points, where they are evenly spaced. Each point is 24 bytes,
@@ -286,14 +258,9 @@ fn regular_cues(chunk: &[u8]) -> Option<usize> {
     let read = Bytes { bytes: chunk };
     let declared = read.u32(0).ok()? as usize;
     let count = declared.min(chunk.len().saturating_sub(4) / 24);
-    let starts: Vec<u32> = (0..count)
-        .filter_map(|n| read.u32(4 + 24 * n + 20).ok())
-        .collect();
+    let starts: Vec<u32> = (0..count).filter_map(|n| read.u32(4 + 24 * n + 20).ok()).collect();
     let spacing = starts.get(1)?.checked_sub(starts[0])?;
-    starts
-        .windows(2)
-        .all(|pair| pair[1].checked_sub(pair[0]) == Some(spacing))
-        .then_some(spacing as usize)
+    starts.windows(2).all(|pair| pair[1].checked_sub(pair[0]) == Some(spacing)).then_some(spacing as usize)
 }
 
 /// The length of a `smpl` chunk's first loop: 36 bytes of header, the loop count at byte 28, and
@@ -387,22 +354,11 @@ pub fn read_wav_sample(bytes: &[u8]) -> Result<WavSample, LoadError> {
         let end = chunk.u32(36 + 12).ok()? as usize + 1;
         (start < end && end <= frames).then_some((start, end))
     });
-    Ok(WavSample {
-        channels: read_channels,
-        rate: f64::from(rate),
-        root,
-        looped,
-    })
+    Ok(WavSample { channels: read_channels, rate: f64::from(rate), root, looped })
 }
 
 /// One channel of a WAV's samples, as floats.
-fn decode_channel(
-    data: &[u8],
-    code: u16,
-    channels: u16,
-    bits: u16,
-    channel: u16,
-) -> Result<Vec<f32>, LoadError> {
+fn decode_channel(data: &[u8], code: u16, channels: u16, bits: u16, channel: u16) -> Result<Vec<f32>, LoadError> {
     let width = usize::from(bits / 8);
     let stride = width * usize::from(channels);
     let unreadable = || LoadError::UnreadableFormat { format: code, bits };
@@ -410,23 +366,13 @@ fn decode_channel(
         return Err(unreadable());
     }
     let skip = width * usize::from(channel);
-    let frames = data
-        .chunks_exact(stride)
-        .map(|frame| &frame[skip..skip + width]);
+    let frames = data.chunks_exact(stride).map(|frame| &frame[skip..skip + width]);
     let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
     Ok(match (code, bits) {
-        (1, 16) => frames
-            .map(|s| f32::from(i16::from_le_bytes([s[0], s[1]])) / 32768.0)
-            .collect(),
-        (1, 24) => frames
-            .map(|s| (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0)
-            .collect(),
-        (1, 32) => frames
-            .map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32 / 2_147_483_648.0)
-            .collect(),
-        (3, 32) => frames
-            .map(|s| finite(f32::from_le_bytes([s[0], s[1], s[2], s[3]])))
-            .collect(),
+        (1, 16) => frames.map(|s| f32::from(i16::from_le_bytes([s[0], s[1]])) / 32768.0).collect(),
+        (1, 24) => frames.map(|s| (i32::from_le_bytes([0, s[0], s[1], s[2]]) >> 8) as f32 / 8_388_608.0).collect(),
+        (1, 32) => frames.map(|s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32 / 2_147_483_648.0).collect(),
+        (3, 32) => frames.map(|s| finite(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))).collect(),
         (3, 64) => frames
             .map(|s| {
                 let bytes: [u8; 8] = s.try_into().expect("eight bytes");
@@ -473,10 +419,7 @@ mod tests {
         let data: Vec<u8> = if float {
             samples.iter().flat_map(|x| x.to_le_bytes()).collect()
         } else {
-            samples
-                .iter()
-                .flat_map(|x| ((x * 32767.0).round() as i16).to_le_bytes())
-                .collect()
+            samples.iter().flat_map(|x| ((x * 32767.0).round() as i16).to_le_bytes()).collect()
         };
         put(b"data", &data);
         let mut file = b"RIFF".to_vec();
@@ -525,10 +468,7 @@ mod tests {
         fmt.extend((44_100 * 6u32).to_le_bytes());
         fmt.extend(6u16.to_le_bytes());
         fmt.extend(16u16.to_le_bytes());
-        let frame: Vec<u8> = [8192i16, -8192, 16384]
-            .iter()
-            .flat_map(|s| s.to_le_bytes())
-            .collect();
+        let frame: Vec<u8> = [8192i16, -8192, 16384].iter().flat_map(|s| s.to_le_bytes()).collect();
         let data = frame.repeat(4);
         let mut body = b"WAVE".to_vec();
         for (id, chunk) in [(b"fmt ", fmt), (b"data", data)] {
@@ -572,10 +512,7 @@ mod tests {
                 let u = n as f64 / 40.0 + 0.003;
                 let expected = (0.5 * libm::sin(TAU * (frame + 1) as f64 * u)) as f32;
                 let got = played(table, position, u);
-                assert!(
-                    (got - expected).abs() < tolerance,
-                    "frame {frame} at {u}: {got} and {expected}"
-                );
+                assert!((got - expected).abs() < tolerance, "frame {frame} at {u}: {got} and {expected}");
             }
         }
     }
@@ -623,10 +560,7 @@ mod tests {
         let mut srge = 1u32.to_le_bytes().to_vec();
         srge.extend(600u32.to_le_bytes());
         let file = wav(&sines(2, 600), true, &[(b"srge", srge)]);
-        assert_eq!(
-            Wavetable::from_wav(&file, None).err(),
-            Some(LoadError::FrameLength(600))
-        );
+        assert_eq!(Wavetable::from_wav(&file, None).err(), Some(LoadError::FrameLength(600)));
     }
 
     /// A Surge .wt file of so many frames of `length`, as floats, or as 16-bit whole numbers
@@ -681,13 +615,7 @@ mod tests {
 
     #[test]
     fn nonsense_is_refused_without_a_panic() {
-        for bytes in [
-            &b""[..],
-            b"RIFF",
-            b"RIFF\x04\x00\x00\x00WAVE",
-            b"vawt\x00\x08\x00\x00",
-            b"hello, world",
-        ] {
+        for bytes in [&b""[..], b"RIFF", b"RIFF\x04\x00\x00\x00WAVE", b"vawt\x00\x08\x00\x00", b"hello, world"] {
             assert!(Wavetable::from_file_bytes(bytes, None).is_err());
         }
     }
@@ -696,8 +624,7 @@ mod tests {
     /// cloned beside this repository.
     #[test]
     fn every_wavetable_surge_ships_reads() {
-        let data =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../surge/resources/data");
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../surge/resources/data");
         if !data.exists() {
             eprintln!("Surge's wavetables are not at {}; skipped.", data.display());
             return;
@@ -725,19 +652,14 @@ mod tests {
                 }
             }
         }
-        eprintln!(
-            "Read {read} of Surge's wavetables; refused {}.",
-            refused.len()
-        );
+        eprintln!("Read {read} of Surge's wavetables; refused {}.", refused.len());
         for refusal in &refused {
             eprintln!("  {refusal}");
         }
         // Surge's own reader refuses its one-shot samples as wavetables too; everything else must
         // read.
         assert!(
-            refused
-                .iter()
-                .all(|refusal| refusal.ends_with(&LoadError::OneShot.to_string())),
+            refused.iter().all(|refusal| refusal.ends_with(&LoadError::OneShot.to_string())),
             "refused more than one-shots"
         );
         assert!(read > 900, "only {read} read");

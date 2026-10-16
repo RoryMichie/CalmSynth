@@ -10,22 +10,14 @@ use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// Attack in 48 samples, decay for 480 towards `sustain`, release in 480.
@@ -209,7 +201,11 @@ fn a_function_declares_its_lowest_and_highest_over_its_range() {
     let bipolar = identity.with_setting("range", &SettingChange::Choice(0)).unwrap();
     assert_eq!((bipolar.outputs()[0].lowest, bipolar.outputs()[0].highest), (-1.0, 1.0));
     // A table of the wrong length is refused.
-    assert!(identity.with_setting("formula", &SettingChange::Formula(std::sync::Arc::from(vec![0.0; 3]), "x".into())).is_err());
+    assert!(
+        identity
+            .with_setting("formula", &SettingChange::Formula(std::sync::Arc::from(vec![0.0; 3]), "x".into()))
+            .is_err()
+    );
 }
 
 /// A function of `text` with its program beside its table, as the patch file and the
@@ -219,7 +215,8 @@ fn running(text: &str, range: &str, memory: &str, reset: &str) -> std::sync::Arc
     let table = calmsynth_wavetables::function(text).unwrap();
     let change = calmsynth_patchfile::formula_change(text, FormulaAbout::Function, table);
     assert!(matches!(change, SettingChange::Program(..)), "{text} has no program");
-    let choice = |options: &[&str], words: &str| SettingChange::Choice(options.iter().position(|o| *o == words).unwrap());
+    let choice =
+        |options: &[&str], words: &str| SettingChange::Choice(options.iter().position(|o| *o == words).unwrap());
     Function::identity()
         .with_setting("formula", &change)
         .unwrap()
@@ -345,7 +342,8 @@ fn a_function_on_a_steady_x_gives_what_it_gives_a_sample_at_a_time() {
 #[test]
 fn a_function_with_a_memory_is_saved_and_loaded_as_it_was() {
     let mut patch = Document::new();
-    let function = patch.add_named(running("max(abs(x), m * 0.9995)", "any", "formula", "all notes released"), "fn".into());
+    let function =
+        patch.add_named(running("max(abs(x), m * 0.9995)", "any", "formula", "all notes released"), "fn".into());
     let output = patch.output();
     patch.connect(function.port(0), output.port(0)).unwrap();
     let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
@@ -692,8 +690,6 @@ fn lorenz_per_voice_wanders_its_own_way_in_every_voice() {
     let one = lorenz(8.0, Voicing::PerVoice, &[pressed(0, 60)], 96_000);
     let two = lorenz(8.0, Voicing::PerVoice, &[pressed(0, 60), pressed(0, 64)], 96_000);
     // The second voice alone is the sum less the first.
-    let apart = (48_000..96_000)
-        .filter(|&at| (two[0][at] - one[0][at] - one[0][at]).abs() > 0.1)
-        .count();
+    let apart = (48_000..96_000).filter(|&at| (two[0][at] - one[0][at] - one[0][at]).abs() > 0.1).count();
     assert!(apart > 10_000, "{apart}");
 }

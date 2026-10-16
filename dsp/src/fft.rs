@@ -40,10 +40,7 @@ impl Complex {
 
     /// The point `share` of the way from `self` to `other`, as a straight line.
     pub fn lerp(self, other: Self, share: f32) -> Self {
-        Self::new(
-            self.re + (other.re - self.re) * share,
-            self.im + (other.im - self.im) * share,
-        )
+        Self::new(self.re + (other.re - self.re) * share, self.im + (other.im - self.im) * share)
     }
 
     /// e to the i times `angle`, in double precision and then rounded.
@@ -69,10 +66,7 @@ impl Sub for Complex {
 impl Mul for Complex {
     type Output = Self;
     fn mul(self, other: Self) -> Self {
-        Self::new(
-            self.re * other.re - self.im * other.im,
-            self.re * other.im + self.im * other.re,
-        )
+        Self::new(self.re * other.re - self.im * other.im, self.re * other.im + self.im * other.re)
     }
 }
 
@@ -100,18 +94,9 @@ impl ComplexFft {
             Direction::Forward => -1.0,
             Direction::Inverse => 1.0,
         };
-        let twiddles = (0..length / 2)
-            .map(|j| Complex::unit(sign * TAU * j as f64 / length as f64))
-            .collect();
-        let reversed = (0..length as u32)
-            .map(|n| {
-                if bits == 0 {
-                    0
-                } else {
-                    n.reverse_bits() >> (32 - bits)
-                }
-            })
-            .collect();
+        let twiddles = (0..length / 2).map(|j| Complex::unit(sign * TAU * j as f64 / length as f64)).collect();
+        let reversed =
+            (0..length as u32).map(|n| if bits == 0 { 0 } else { n.reverse_bits() >> (32 - bits) }).collect();
         Self { twiddles, reversed }
     }
 
@@ -237,10 +222,7 @@ pub struct RealInverse {
 impl RealInverse {
     /// A transform of 2 to the `bits` samples. It must be at least 8.
     pub fn new(bits: u32) -> Self {
-        assert!(
-            bits >= 3,
-            "a real transform here has at least eight samples"
-        );
+        assert!(bits >= 3, "a real transform here has at least eight samples");
         let length = 1usize << bits;
         let half = length / 2;
         let half_bits = bits - 1;
@@ -301,11 +283,7 @@ impl RealInverse {
         let (re, im) = scratch.split_at_mut(half);
         let bin = |k: usize| {
             let x = spectrum[k];
-            if k == 0 || k == half {
-                Complex::new(x.re, 0.0)
-            } else {
-                x
-            }
+            if k == 0 || k == half { Complex::new(x.re, 0.0) } else { x }
         };
         for k in 0..half {
             let a = bin(k);
@@ -413,10 +391,7 @@ mod tests {
             let fast = forward_real(&samples);
             for (k, (&x, (re, im))) in fast.iter().zip(slow_dft(&samples)).enumerate() {
                 let error = (f64::from(x.re) - re).abs() + (f64::from(x.im) - im).abs();
-                assert!(
-                    error < 1e-3 * (1 << bits) as f64,
-                    "bits {bits}, bin {k}: {error}"
-                );
+                assert!(error < 1e-3 * (1 << bits) as f64, "bits {bits}, bin {k}: {error}");
             }
         }
     }
@@ -446,10 +421,7 @@ mod tests {
         RealInverse::new(4).run(&spectrum, &mut made, &mut scratch);
         for (n, &sample) in made.iter().enumerate() {
             let expected = libm::cos(TAU * 3.0 * n as f64 / 16.0) as f32;
-            assert!(
-                (sample - expected).abs() < 1e-6,
-                "{n}: {sample} and {expected}"
-            );
+            assert!((sample - expected).abs() < 1e-6, "{n}: {sample} and {expected}");
         }
     }
 }

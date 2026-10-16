@@ -157,7 +157,8 @@ mod tests {
         let tail = |feedback: f32, damping: f32| {
             let mut r = CombReverb::new(44_100.0);
             let s = ReverbSettings { damping, ..settings(500.0, feedback) };
-            let out: Vec<f32> = (0..44_100).map(|i| r.next(if i == 0 { 0.5 } else { 0.0 }, &s, ReverbForm::Both)).collect();
+            let out: Vec<f32> =
+                (0..44_100).map(|i| r.next(if i == 0 { 0.5 } else { 0.0 }, &s, ReverbForm::Both)).collect();
             out[8_000..12_000].iter().map(|v| v * v).sum::<f32>()
         };
         assert!(tail(0.9, 0.0) > 10.0 * tail(0.5, 0.0));
@@ -168,7 +169,8 @@ mod tests {
     fn it_stays_finite_with_everything_at_its_most() {
         for form in [ReverbForm::Both, ReverbForm::Combs, ReverbForm::Allpasses] {
             let mut r = CombReverb::new(48_000.0);
-            let s = ReverbSettings { frequency: 20_000.0, feedback: 1.0, damping: 0.0, drive: 16.0, dry: 1.0, wet: 1.0 };
+            let s =
+                ReverbSettings { frequency: 20_000.0, feedback: 1.0, damping: 0.0, drive: 16.0, dry: 1.0, wet: 1.0 };
             for i in 0..50_000 {
                 let x = if i % 41 < 20 { 1.0 } else { -1.0 };
                 let y = r.next(x, &s, form);

@@ -154,9 +154,7 @@ impl C {
 pub fn history(frames: &[Vec<(f64, f64)>]) -> History {
     let count = frames.len();
     let width = frames.iter().map(Vec::len).max().unwrap_or(0);
-    let at = |k: usize, h: usize| -> C {
-        frames[k].get(h - 1).map_or(C(0.0, 0.0), |&(a, p)| C::of(a, p))
-    };
+    let at = |k: usize, h: usize| -> C { frames[k].get(h - 1).map_or(C(0.0, 0.0), |&(a, p)| C::of(a, p)) };
     let power = |k: usize, h: usize| at(k, h).norm();
     let (detune, centre) = detune_spectrum(count, width, &at);
     let coherence = COHERENCE_BANDS
@@ -228,21 +226,13 @@ pub fn history(frames: &[Vec<(f64, f64)>]) -> History {
             db(band) - db(mean[1])
         })
         .collect();
-    let fitted: Vec<(f64, f64)> = octaves
-        .iter()
-        .enumerate()
-        .skip(1)
-        .filter(|(_, v)| v.is_finite())
-        .map(|(j, &v)| (j as f64, v))
-        .collect();
+    let fitted: Vec<(f64, f64)> =
+        octaves.iter().enumerate().skip(1).filter(|(_, v)| v.is_finite()).map(|(j, &v)| (j as f64, v)).collect();
     let slope = if fitted.len() < 2 {
         f64::NAN
     } else {
         let n = fitted.len() as f64;
-        let (mx, my) = (
-            fitted.iter().map(|p| p.0).sum::<f64>() / n,
-            fitted.iter().map(|p| p.1).sum::<f64>() / n,
-        );
+        let (mx, my) = (fitted.iter().map(|p| p.0).sum::<f64>() / n, fitted.iter().map(|p| p.1).sum::<f64>() / n);
         fitted.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum::<f64>()
             / fitted.iter().map(|p| (p.0 - mx).powi(2)).sum::<f64>()
     };
@@ -274,21 +264,19 @@ fn wobble(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> Vec<Wob
     if count < 8 {
         return WOBBLE_BANDS.iter().map(|_| none.clone()).collect();
     }
-    let mean_power: Vec<f64> = (1..=width).map(|h| (0..count).map(|k| at(k, h).norm()).sum::<f64>() / count as f64).collect();
+    let mean_power: Vec<f64> =
+        (1..=width).map(|h| (0..count).map(|k| at(k, h).norm()).sum::<f64>() / count as f64).collect();
     let loudest_power = mean_power.iter().copied().fold(0.0, f64::max);
-    let loudest = (0..count)
-        .flat_map(|k| (1..=width).map(move |h| (k, h)))
-        .map(|(k, h)| at(k, h).norm())
-        .fold(0.0, f64::max);
+    let loudest =
+        (0..count).flat_map(|k| (1..=width).map(move |h| (k, h))).map(|(k, h)| at(k, h).norm()).fold(0.0, f64::max);
     let floor = loudest * 1e-12;
-    let window: Vec<f64> = (0..count)
-        .map(|k| 0.5 - 0.5 * libm::cos(TAU * k as f64 / (count - 1) as f64))
-        .collect();
+    let window: Vec<f64> = (0..count).map(|k| 0.5 - 0.5 * libm::cos(TAU * k as f64 / (count - 1) as f64)).collect();
     WOBBLE_BANDS
         .iter()
         .map(|&first| {
             let last = (2 * first - 1).min(width);
-            let heard: Vec<usize> = (first..=last).filter(|&h| loudest_power > 0.0 && mean_power[h - 1] > loudest_power * 1e-8).collect();
+            let heard: Vec<usize> =
+                (first..=last).filter(|&h| loudest_power > 0.0 && mean_power[h - 1] > loudest_power * 1e-8).collect();
             if heard.is_empty() {
                 return none.clone();
             }
@@ -303,7 +291,8 @@ fn wobble(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> Vec<Wob
                 let deviations: Vec<f64> = levels.iter().map(|l| l - mean).collect();
                 let spread = libm::sqrt(deviations.iter().map(|d| d * d).sum::<f64>() / count as f64);
                 depth += share * spread;
-                step += share * levels.windows(2).map(|pair| (pair[1] - pair[0]).abs()).sum::<f64>() / (count - 1) as f64;
+                step +=
+                    share * levels.windows(2).map(|pair| (pair[1] - pair[0]).abs()).sum::<f64>() / (count - 1) as f64;
                 // The phase's turn from each frame to the next, as the shortest way round.
                 let turns: Vec<f64> = (0..count - 1)
                     .map(|k| {
@@ -365,9 +354,7 @@ fn detune_spectrum(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -
     if count < 8 {
         return (f64::NAN, f64::NAN);
     }
-    let window: Vec<f64> = (0..count)
-        .map(|k| 0.5 - 0.5 * libm::cos(TAU * (k as f64 + 0.5) / count as f64))
-        .collect();
+    let window: Vec<f64> = (0..count).map(|k| 0.5 - 0.5 * libm::cos(TAU * (k as f64 + 0.5) / count as f64)).collect();
     let steps = 4 * count;
     let spectrum = |moved: &[C]| -> Vec<(f64, f64)> {
         (0..steps)
@@ -453,11 +440,7 @@ fn steps(count: usize, width: usize, at: &dyn Fn(usize, usize) -> C) -> Option<(
                 picked.iter().sum::<f64>() / picked.len() as f64
             })
             .collect();
-        let (place, &top) = phases
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .expect("two phases at least");
+        let (place, &top) = phases.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).expect("two phases at least");
         let rest = phases.iter().enumerate().filter(|&(r, _)| r != place).map(|(_, v)| v).sum::<f64>() / (m - 1) as f64;
         let times = top / mean;
         if times > 2.0 && top > 2.0 * rest && best.is_none_or(|(_, was)| times > 1.1 * was) {
@@ -548,7 +531,10 @@ mod tests {
         // its wobble is quicker.
         let faster = history(&chorus(248, 0.43, 2.0));
         let (slow, fast) = (&sliding.wobble[5], &faster.wobble[5]);
-        assert!(fast.step > 1.1 * slow.step && fast.phase > 1.1 * slow.phase && fast.rate > 1.1 * slow.rate, "{slow:?} {fast:?}");
+        assert!(
+            fast.step > 1.1 * slow.step && fast.phase > 1.1 * slow.phase && fast.rate > 1.1 * slow.rate,
+            "{slow:?} {fast:?}"
+        );
         // A table stands nowhere from itself, near another unison like it, and far from a
         // chorus.
         assert_eq!(sliding.wobble_distance(&sliding), 0.0);
@@ -579,7 +565,10 @@ mod tests {
         assert!(close(h.lumpiness, 0.0, 0.15), "{h:?}");
         assert!(close(h.slope, -6.0, 0.4), "{h:?}");
         // A saw's power 1 / h^2: the fundamental 10 log10(6 / pi^2) of it, its odd share 3/4.
-        assert!(close(h.fundamental, 10.0 * libm::log10(6.0 / (std::f64::consts::PI * std::f64::consts::PI)), 0.05), "{h:?}");
+        assert!(
+            close(h.fundamental, 10.0 * libm::log10(6.0 / (std::f64::consts::PI * std::f64::consts::PI)), 0.05),
+            "{h:?}"
+        );
         assert!(close(h.odd, 0.75, 0.01), "{h:?}");
         assert_eq!(h.steps, None);
     }

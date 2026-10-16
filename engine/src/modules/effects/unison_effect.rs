@@ -23,8 +23,8 @@ use calmsynth_dsp::hyper::{self, Hyper, HyperSettings};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -49,7 +49,16 @@ impl Default for UnisonEffect {
     /// Serum's Hyper as it starts: four copies, its rate at 0.4 and detune at 0.25, half wet,
     /// and the Dimension at half size and not mixed in.
     fn default() -> Self {
-        Self { copies: 4, retrigger: false, rate: 0.16, depth: 10.4, dry: 0.7222, wet: 0.5, dimension: 65.0, dimension_mix: 0.0 }
+        Self {
+            copies: 4,
+            retrigger: false,
+            rate: 0.16,
+            depth: 10.4,
+            dry: 0.7222,
+            wet: 0.5,
+            dimension: 65.0,
+            dimension_mix: 0.0,
+        }
     }
 }
 
@@ -103,10 +112,17 @@ impl ModuleSpec for UnisonEffect {
         vec![
             Input::audio("audio"),
             Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 2.0).used(self.copies > 0),
-            Input::parameter("depth", self.depth, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DEPTH_MS as f32).nudged_by(0.5).used(self.copies > 0),
+            Input::parameter("depth", self.depth, Combines::Adds)
+                .unit("milliseconds")
+                .range(0.0, hyper::LONGEST_DEPTH_MS as f32)
+                .nudged_by(0.5)
+                .used(self.copies > 0),
             Input::parameter("dry", self.dry, Combines::Adds),
             Input::parameter("wet", self.wet, Combines::Adds).used(self.copies > 0),
-            Input::parameter("dimension", self.dimension, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DIMENSION_MS as f32).nudged_by(1.0),
+            Input::parameter("dimension", self.dimension, Combines::Adds)
+                .unit("milliseconds")
+                .range(0.0, hyper::LONGEST_DIMENSION_MS as f32)
+                .nudged_by(1.0),
             Input::parameter("dimension mix", self.dimension_mix, Combines::Adds),
         ]
     }

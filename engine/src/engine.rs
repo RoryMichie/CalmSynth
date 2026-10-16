@@ -3,12 +3,14 @@
 use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
-use crate::module::{CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place};
+use crate::module::{
+    CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place,
+};
 use crate::modules::stack::{MOST_SOURCES, MOST_STACKED};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
 use crate::polyphony::{
-    ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, PolyGlide,
-    OldNotes, Polyphony, SmartGlide, fade_samples,
+    ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, OldNotes, PolyGlide,
+    Polyphony, SmartGlide, fade_samples,
 };
 
 /// What a player did.
@@ -332,7 +334,10 @@ impl StackBoard {
     /// block, and every key held one for each block of the keys.
     fn configure(&mut self, blocks: &[Option<usize>], channels: usize, sources: &Sources, keys: &[usize]) {
         let count = blocks.len().min(MOST_SOURCES);
-        if self.blocks[..self.count_blocks] == blocks[..count] && self.count_blocks == count && self.channels == channels {
+        if self.blocks[..self.count_blocks] == blocks[..count]
+            && self.count_blocks == count
+            && self.channels == channels
+        {
             return;
         }
         *self = Self::new();
@@ -372,7 +377,11 @@ impl StackBoard {
             if self.blocks[k] != Some(keys_group) {
                 continue;
             }
-            let carried = (0..self.channels).any(|channel| self.used[channel] && usize::from(self.block_of[channel]) == k && usize::from(self.lane_of[channel]) == lane);
+            let carried = (0..self.channels).any(|channel| {
+                self.used[channel]
+                    && usize::from(self.block_of[channel]) == k
+                    && usize::from(self.lane_of[channel]) == lane
+            });
             if !carried {
                 let first = !self.used[..self.channels].iter().any(|&used| used);
                 if let Some(channel) = self.give(k, lane) {
@@ -514,11 +523,7 @@ impl Keys {
 
     /// The notes as the modules hear them, as a group's are heard; and every stack's channels.
     fn hear(&mut self, host: &Host, sources: &Sources) {
-        let bent = if host.bend == 0.0 {
-            1.0
-        } else {
-            libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
-        };
+        let bent = if host.bend == 0.0 { 1.0 } else { libm::exp2(f64::from(host.bend * host.bend_range) / 12.0) };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
         let heard = |note: &Note| Note {
             frequency: note.frequency * bent,
@@ -742,11 +747,7 @@ impl VoiceBoard {
                     keys.notes[lane].gate && keys.notes[lane].number == note.number
                 };
         }
-        let bent = if host.bend == 0.0 {
-            1.0
-        } else {
-            libm::exp2(f64::from(host.bend * host.bend_range) / 12.0)
-        };
+        let bent = if host.bend == 0.0 { 1.0 } else { libm::exp2(f64::from(host.bend * host.bend_range) / 12.0) };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
         let heard = |note: &Note, pressure: f32| Note {
             frequency: note.frequency * bent,
@@ -759,7 +760,8 @@ impl VoiceBoard {
         for place in 0..self.count {
             let voice = self.sounding[place];
             let note = &self.notes[voice];
-            let pressure = if self.cabled { self.pressure[voice] } else { host.key_pressure[usize::from(note.key & 0x7F)] };
+            let pressure =
+                if self.cabled { self.pressure[voice] } else { host.key_pressure[usize::from(note.key & 0x7F)] };
             self.heard[voice] = heard(note, pressure);
         }
         let global = &self.global[0];
@@ -839,27 +841,8 @@ impl VoiceBoard {
 
     /// The chords, and what they see of the voices, borrowed apart.
     fn chords_and_view(&mut self) -> (&mut Chords, ChordView<'_>) {
-        let Self {
-            chords,
-            voices,
-            sounding,
-            count,
-            fades,
-            notes,
-            keys,
-            gliders,
-            let_go,
-            ..
-        } = self;
-        let view = ChordView {
-            voices: *voices,
-            sounding: &sounding[..*count],
-            fades,
-            notes,
-            keys,
-            gliders,
-            let_go,
-        };
+        let Self { chords, voices, sounding, count, fades, notes, keys, gliders, let_go, .. } = self;
+        let view = ChordView { voices: *voices, sounding: &sounding[..*count], fades, notes, keys, gliders, let_go };
         (chords, view)
     }
 
@@ -870,11 +853,7 @@ impl VoiceBoard {
     }
 
     fn oldest(&self, which: impl Fn(usize) -> bool) -> Option<usize> {
-        self.sounding()
-            .iter()
-            .copied()
-            .filter(|&voice| which(voice))
-            .min_by_key(|&voice| self.began[voice])
+        self.sounding().iter().copied().filter(|&voice| which(voice)).min_by_key(|&voice| self.began[voice])
     }
 
     /// Gives a voice to a key, and says which voice and whether it is a first note: no key held
@@ -903,7 +882,9 @@ impl VoiceBoard {
         let played_key = self.key_of(key);
         let reused = self
             .reuse
-            .then(|| self.newest_of(|board, voice| board.fades[voice].is_none() && board.notes[voice].key == played_key))
+            .then(|| {
+                self.newest_of(|board, voice| board.fades[voice].is_none() && board.notes[voice].key == played_key)
+            })
             .flatten();
         // A voice reused carries its note on, as a legato note does: nothing first restarts.
         let first = first && reused.is_none();
@@ -1167,37 +1148,29 @@ impl Engine {
     /// turned while the patch plays, with no new plan. Says whether the patch has the input; a
     /// plan built after the setting has the value from the document, which is the same.
     pub fn set_rest(&mut self, input: End, value: f32) -> bool {
-        self.running
-            .as_mut()
-            .is_some_and(|running| running.set_rest(input, value))
+        self.running.as_mut().is_some_and(|running| running.set_rest(input, value))
     }
 
     /// How many samples late the output is.
     pub fn latency(&self) -> usize {
-        self.running
-            .as_ref()
-            .map_or(0, |running| running.plan().latency())
+        self.running.as_ref().map_or(0, |running| running.plan().latency())
     }
 
     /// How many notes the plan running can sound at once, in every group.
     pub fn voices(&self) -> usize {
-        self.running.as_ref().map_or(0, |running| {
-            running.plan().voice_groups().iter().map(|group| group.settings.voices()).sum()
-        })
+        self.running
+            .as_ref()
+            .map_or(0, |running| running.plan().voice_groups().iter().map(|group| group.settings.voices()).sum())
     }
 
     /// How many bytes the plan running and its state take, as the modules declare.
     pub fn memory(&self) -> usize {
-        self.running
-            .as_ref()
-            .map_or(0, |running| running.plan().memory())
+        self.running.as_ref().map_or(0, |running| running.plan().memory())
     }
 
     /// How many shards the voices of the plan running are split among.
     pub fn shards(&self) -> usize {
-        self.running
-            .as_ref()
-            .map_or(1, |running| running.plan().shards())
+        self.running.as_ref().map_or(1, |running| running.plan().shards())
     }
 
     /// Each voice of the patch's own group sounding, by its number: the key it plays or is
@@ -1228,13 +1201,7 @@ impl Engine {
     }
 
     /// As [`Engine::process`], with the shards of the voices run side by side by `parallel`.
-    pub fn process_with(
-        &mut self,
-        events: &[Event],
-        left: &mut [f32],
-        right: &mut [f32],
-        parallel: &dyn Parallel,
-    ) {
+    pub fn process_with(&mut self, events: &[Event], left: &mut [f32], right: &mut [f32], parallel: &dyn Parallel) {
         self.process_listening(events, left, right, parallel, None);
     }
 
@@ -1315,7 +1282,15 @@ impl Engine {
                 }
             }
             while let Some(event) = events.next_if(|event| event.at <= done) {
-                hear(&mut self.boards[..groups], &mut self.keys, self.sources, &mut self.host, running, event.played, self.now);
+                hear(
+                    &mut self.boards[..groups],
+                    &mut self.keys,
+                    self.sources,
+                    &mut self.host,
+                    running,
+                    event.played,
+                    self.now,
+                );
             }
             let to_event = events.peek().map_or(usize::MAX, |event| event.at - done);
             let next_held_back = self.boards[..groups]
@@ -1324,25 +1299,54 @@ impl Engine {
                 .flat_map(|board| board.held_back.iter().flatten())
                 .min()
                 .copied();
-            let to_held_back = next_held_back.map_or(usize::MAX, |next| usize::try_from(next - self.now).unwrap_or(usize::MAX));
-            let span = (CHUNK - self.into_chunk)
-                .min(block - done)
-                .min(to_event)
-                .min(to_held_back);
+            let to_held_back =
+                next_held_back.map_or(usize::MAX, |next| usize::try_from(next - self.now).unwrap_or(usize::MAX));
+            let span = (CHUNK - self.into_chunk).min(block - done).min(to_event).min(to_held_back);
             self.keys.hear(&self.host, &self.sources);
             if running.cabled().is_empty() {
                 for board in &mut self.boards[..groups] {
                     board.hear(&self.host, &self.keys);
                 }
                 let playing = playing_of(&self.boards, &self.keys, self.sources, groups);
-                running.run(span, &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false, self.now), parallel);
+                running.run(
+                    span,
+                    &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false, self.now),
+                    parallel,
+                );
             } else {
-                run_cabled(&mut self.boards[..groups], &self.keys, self.sources, &mut self.host, running, span, chunk_begins, self.now, parallel);
+                run_cabled(
+                    &mut self.boards[..groups],
+                    &self.keys,
+                    self.sources,
+                    &mut self.host,
+                    running,
+                    span,
+                    chunk_begins,
+                    self.now,
+                    parallel,
+                );
             }
             if let Some((taps, heard)) = listening.as_mut() {
-                tell_taps(taps, &mut **heard, &self.boards[..groups], &self.keys, self.sources, running, span, self.now);
+                tell_taps(
+                    taps,
+                    &mut **heard,
+                    &self.boards[..groups],
+                    &self.keys,
+                    self.sources,
+                    running,
+                    span,
+                    self.now,
+                );
             }
-            gather(&mut self.readings, &mut self.dropped, &self.boards[..groups], &self.keys, self.sources, running, self.now);
+            gather(
+                &mut self.readings,
+                &mut self.dropped,
+                &self.boards[..groups],
+                &self.keys,
+                self.sources,
+                running,
+                self.now,
+            );
             let (unsound, readings, now) = (&mut self.unsound, &mut self.readings, self.now);
             running.unsound(now, &mut |module| {
                 if unsound.len() < unsound.capacity() {
@@ -1378,7 +1382,15 @@ impl Engine {
         // is played late and not lost.
         for event in events {
             debug_assert!(block == 0, "an event falls on a sample of its block");
-            hear(&mut self.boards[..groups], &mut self.keys, self.sources, &mut self.host, running, event.played, self.now);
+            hear(
+                &mut self.boards[..groups],
+                &mut self.keys,
+                self.sources,
+                &mut self.host,
+                running,
+                event.played,
+                self.now,
+            );
         }
     }
 }
@@ -1394,11 +1406,7 @@ struct Pedal {
 
 impl Default for Pedal {
     fn default() -> Self {
-        Self {
-            down: false,
-            kept: [false; 256],
-            keeping: 0,
-        }
+        Self { down: false, kept: [false; 256], keeping: 0 }
     }
 }
 
@@ -1406,7 +1414,12 @@ impl Default for Pedal {
 /// the key, or as the patch hears what is not a key or the pedal.
 /// What each group's voices, and the keys' channels, are playing, in the plan's order of the
 /// groups.
-fn playing_of<'a>(boards: &'a [VoiceBoard], keys: &'a Keys, sources: Sources, groups: usize) -> [GroupPlaying<'a>; MOST_GROUPS] {
+fn playing_of<'a>(
+    boards: &'a [VoiceBoard],
+    keys: &'a Keys,
+    sources: Sources,
+    groups: usize,
+) -> [GroupPlaying<'a>; MOST_GROUPS] {
     std::array::from_fn(|group| {
         if sources.stack[group] {
             keys.stacks[group].playing()
@@ -1431,11 +1444,7 @@ struct Sources {
 }
 
 impl Sources {
-    const NONE: Self = Self {
-        keys: None,
-        channels: [0; MOST_GROUPS],
-        stack: [false; MOST_GROUPS],
-    };
+    const NONE: Self = Self { keys: None, channels: [0; MOST_GROUPS], stack: [false; MOST_GROUPS] };
 
     fn of(plan: &crate::plan::Plan, groups: usize) -> Self {
         let mut sources = Self::NONE;
@@ -1456,7 +1465,14 @@ impl Sources {
 
 /// What is played, as a plan is told it: the groups', and what is the patch's, the note global
 /// modules hear being the keys' where the patch's own group plays its cables' notes.
-fn with_host<'a>(groups: &'a [GroupPlaying<'a>], boards: &'a [VoiceBoard], keys: &'a Keys, host: &'a Host, keyed: bool, now: u64) -> Playing<'a> {
+fn with_host<'a>(
+    groups: &'a [GroupPlaying<'a>],
+    boards: &'a [VoiceBoard],
+    keys: &'a Keys,
+    host: &'a Host,
+    keyed: bool,
+    now: u64,
+) -> Playing<'a> {
     Playing {
         groups,
         global: if keyed { &keys.heard_global } else { &boards[0].heard_global },
@@ -1598,7 +1614,9 @@ fn run_cabled(
                     }
                     continue;
                 }
-                if let Some(changed) = (at..next).find(|&sample| gate_at(running, cabled, lane, sample).to_bits() != was.to_bits()) {
+                if let Some(changed) =
+                    (at..next).find(|&sample| gate_at(running, cabled, lane, sample).to_bits() != was.to_bits())
+                {
                     next = changed;
                 }
             }
@@ -1640,8 +1658,11 @@ fn run_cabled(
         for &(number, cabled, lane) in &begun[..count] {
             let (cabled, lane) = (usize::from(cabled), usize::from(lane));
             let group = running.cabled()[cabled].group;
-            let (pitch, velocity, pressure) =
-                (part(running, cabled, 0, lane, next), part(running, cabled, 2, lane, next), part(running, cabled, 3, lane, next));
+            let (pitch, velocity, pressure) = (
+                part(running, cabled, 0, lane, next),
+                part(running, cabled, 2, lane, next),
+                part(running, cabled, 3, lane, next),
+            );
             let board = &mut boards[group];
             board.pitch_of[lane] = f64::from(pitch);
             board.number_of[lane] = number;
@@ -1677,7 +1698,9 @@ fn hear(
                     if let Some(group) = notes_group {
                         running.note_on(group, usize::from(key & 0x7F), first, now, host.time_seed);
                         // Each stack gives the key a channel in each block of the keys.
-                        for (stack, board) in keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack]) {
+                        for (stack, board) in
+                            keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack])
+                        {
                             board.press(group, usize::from(key & 0x7F), &mut |channel, first| {
                                 running.note_on(stack, channel, first, now, host.time_seed)
                             });
@@ -1692,8 +1715,12 @@ fn hear(
                     if keys.release(key) {
                         if let Some(group) = notes_group {
                             running.voice_ended(group, usize::from(key & 0x7F));
-                            for (stack, board) in keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack]) {
-                                board.release(group, usize::from(key & 0x7F), &mut |channel| running.voice_ended(stack, channel));
+                            for (stack, board) in
+                                keys.stacks.iter_mut().enumerate().filter(|&(stack, _)| sources.stack[stack])
+                            {
+                                board.release(group, usize::from(key & 0x7F), &mut |channel| {
+                                    running.voice_ended(stack, channel)
+                                });
                             }
                         }
                     }
@@ -1708,7 +1735,9 @@ fn hear(
             }
             // A group that plays its cables' notes hears the pedal, and not the keys.
             let pedal = matches!(played, Played::Pedal { .. });
-            for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| Some(group) != notes_group && sources.channels[group] == 0 && !sources.stack[group]) {
+            for (group, board) in boards.iter_mut().enumerate().filter(|&(group, _)| {
+                Some(group) != notes_group && sources.channels[group] == 0 && !sources.stack[group]
+            }) {
                 if pedal || !board.cabled {
                     hold_back(board, group, host, running, played, now);
                 }
@@ -1804,19 +1833,13 @@ fn tell_taps(
     let notes_group = sources.keys;
     for (tap, &tapped) in taps.iter().enumerate() {
         let Some(place) = running.tap_place(tapped) else { continue };
-        let side = |voice: usize, channel: usize| {
-            running.tapped(place, voice, channel.min(place.channels - 1), span)
-        };
+        let side = |voice: usize, channel: usize| running.tapped(place, voice, channel.min(place.channels - 1), span);
         if place.per_voice && Some(place.group) == notes_group {
             for &lane in keys.sounding() {
                 heard(TapHeard {
                     tap,
                     at: now,
-                    voice: Some(TapVoice {
-                        voice: lane,
-                        key: keys.notes[lane].key,
-                        press: keys.began[lane],
-                    }),
+                    voice: Some(TapVoice { voice: lane, key: keys.notes[lane].key, press: keys.began[lane] }),
                     left: side(lane, 0),
                     right: side(lane, 1),
                 });
@@ -1826,11 +1849,7 @@ fn tell_taps(
                 heard(TapHeard {
                     tap,
                     at: now,
-                    voice: Some(TapVoice {
-                        voice: lane,
-                        key: keys.global[0].key,
-                        press: 0,
-                    }),
+                    voice: Some(TapVoice { voice: lane, key: keys.global[0].key, press: 0 }),
                     left: side(lane, 0),
                     right: side(lane, 1),
                 });
@@ -1841,23 +1860,13 @@ fn tell_taps(
                 heard(TapHeard {
                     tap,
                     at: now,
-                    voice: Some(TapVoice {
-                        voice,
-                        key: voices.keys[voice],
-                        press: voices.began[voice],
-                    }),
+                    voice: Some(TapVoice { voice, key: voices.keys[voice], press: voices.began[voice] }),
                     left: side(voice, 0),
                     right: side(voice, 1),
                 });
             }
         } else {
-            heard(TapHeard {
-                tap,
-                at: now,
-                voice: None,
-                left: side(0, 0),
-                right: side(0, 1),
-            });
+            heard(TapHeard { tap, at: now, voice: None, left: side(0, 0), right: side(0, 1) });
         }
     }
 }
@@ -1897,11 +1906,7 @@ fn gather(
             *dropped += 1;
             return;
         }
-        readings.push(Reading {
-            module,
-            time: now + report.at as u64,
-            report,
-        });
+        readings.push(Reading { module, time: now + report.at as u64, report });
     });
 }
 
@@ -2015,7 +2020,14 @@ impl ChordVoices for ChordView<'_> {
 /// Does what a chord asks: a voice taken glides to its key legato, told its note has moved the
 /// first time the chord takes it; a note started is pressed as any is, and one begun from a pitch
 /// sets out from there.
-fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, moves: &ChordMoves, now: u64) {
+fn make_moves(
+    voices: &mut VoiceBoard,
+    group: usize,
+    host: &mut Host,
+    running: &mut Handover,
+    moves: &ChordMoves,
+    now: u64,
+) {
     for change in moves.iter() {
         match change {
             ChordMove::Take { voice, key, fresh } => {
@@ -2041,12 +2053,7 @@ fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &
                 let (voice, first) = voices.press(key, velocity, host);
                 running.note_on(group, voice, first, now, host.time_seed);
             }
-            ChordMove::Begin {
-                key,
-                velocity,
-                glider,
-                slot,
-            } => {
+            ChordMove::Begin { key, velocity, glider, slot } => {
                 let (voice, first) = voices.press(key, velocity, host);
                 voices.gliders[voice] = glider;
                 voices.notes[voice].frequency = glider.frequency();
@@ -2062,7 +2069,14 @@ fn make_moves(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &
 /// What a key does to a mono patch's one voice. A note begun is a note pressed as poly presses
 /// it; a move retriggered is the voice told of a note again, at the new key's pitch and
 /// velocity; a move legato changes only where the pitch is going, and tells nothing.
-fn play_mono(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &mut Handover, change: MonoChange, now: u64) {
+fn play_mono(
+    voices: &mut VoiceBoard,
+    group: usize,
+    host: &mut Host,
+    running: &mut Handover,
+    change: MonoChange,
+    now: u64,
+) {
     // Retriggering, a move is a note begun afresh, gliding from where the note before was.
     let change = match change {
         MonoChange::Move { key, velocity, .. } if voices.polyphony == Polyphony::MonoRetrigger => {
@@ -2071,12 +2085,7 @@ fn play_mono(voices: &mut VoiceBoard, group: usize, host: &mut Host, running: &m
         change => change,
     };
     match change {
-        MonoChange::Begin { key, velocity }
-        | MonoChange::Move {
-            key,
-            velocity,
-            retrigger: true,
-        } => {
+        MonoChange::Begin { key, velocity } | MonoChange::Move { key, velocity, retrigger: true } => {
             // A note begun or retriggered takes a voice of its own, the one before fading out.
             let (voice, first) = voices.press(key, velocity, host);
             voices.notes[voice].frequency = voices.mono.frequency();

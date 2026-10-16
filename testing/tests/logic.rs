@@ -3,29 +3,21 @@
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Alternator, AlternatorOrder, Envelope, EnvelopeCurves, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator, Retrigger,
-    SampleAndHold, Shape, Smoothing, SummedVoices,
+    Alternator, AlternatorOrder, Envelope, EnvelopeCurves, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator,
+    Retrigger, SampleAndHold, Shape, Smoothing, SummedVoices,
 };
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, EngineConfig, Event, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// An envelope that is its gate: at full as soon as it opens, and nothing as soon as it closes.
@@ -65,12 +57,7 @@ fn runs_above_half(samples: &[f32]) -> Vec<(usize, usize)> {
 
 /// Where the value changes.
 fn changes(samples: &[f32]) -> Vec<usize> {
-    samples
-        .windows(2)
-        .enumerate()
-        .filter(|(_, w)| w[0] != w[1])
-        .map(|(at, _)| at + 1)
-        .collect()
+    samples.windows(2).enumerate().filter(|(_, w)| w[0] != w[1]).map(|(at, _)| at + 1).collect()
 }
 
 /// An envelope gated by a square LFO of 100 Hz, straight to the output. The square's edges are
@@ -78,18 +65,11 @@ fn changes(samples: &[f32]) -> Vec<usize> {
 /// jump, as the timings below count.
 fn gated_envelope() -> Document {
     let mut patch = Document::new();
-    let rhythm = patch.add(Oscillator {
-        smoothing: Smoothing::Smooth,
-        ..Oscillator::hertz(100.0).shaped(Shape::Square)
-    });
+    let rhythm =
+        patch.add(Oscillator { smoothing: Smoothing::Smooth, ..Oscillator::hertz(100.0).shaped(Shape::Square) });
     let envelope = patch.add(square_envelope());
     let output = patch.output();
-    gestures::connect(
-        &mut patch,
-        rhythm.port(0),
-        envelope.port(Envelope::GATE),
-    )
-    .unwrap();
+    gestures::connect(&mut patch, rhythm.port(0), envelope.port(Envelope::GATE)).unwrap();
     patch.connect(envelope.port(0), output.port(0)).unwrap();
     patch
 }
@@ -157,9 +137,7 @@ fn alternator(steps: u32, order: AlternatorOrder) -> Document {
 /// Plays one note after another, each held 100 samples with 100 between, and gives what each
 /// sounded at.
 fn one_after_another(patch: &Document, notes: usize) -> Vec<f32> {
-    let played: Vec<Event> = (0..notes)
-        .flat_map(|n| [pressed(200 * n, 60), released(200 * n + 100, 60)])
-        .collect();
+    let played: Vec<Event> = (0..notes).flat_map(|n| [pressed(200 * n, 60), released(200 * n + 100, 60)]).collect();
     let left = render(patch, CONFIG, &[200 * notes], &played).left;
     (0..notes).map(|n| left[200 * n + 50]).collect()
 }
@@ -199,9 +177,7 @@ fn an_alternator_at_random_gives_only_its_steps_and_not_always_the_same() {
 fn flipped(hertz: f64, samples: usize) -> (Vec<f32>, Vec<f32>) {
     let mut patch = Document::new();
     let square = patch.add(Oscillator::hertz(hertz).shaped(Shape::Square));
-    let flip = patch.add(FlipFlop {
-        retrigger: Retrigger::Never,
-    });
+    let flip = patch.add(FlipFlop { retrigger: Retrigger::Never });
     let output = patch.output();
     patch.connect(square.port(0), flip.port(FlipFlop::TRIGGER)).unwrap();
     patch.connect(flip.port(0), output.port(0)).unwrap();
@@ -236,13 +212,8 @@ fn a_flip_flop_halves_a_square() {
 fn a_flip_flop_is_one_sample_late() {
     let mut patch = Document::new();
     // Smoothed, as an LFO's square is not to begin with, so that its rise falls between samples.
-    let square = patch.add(Oscillator {
-        smoothing: Smoothing::Smooth,
-        ..Oscillator::hertz(1.0).shaped(Shape::Square)
-    });
-    let flip = patch.add(FlipFlop {
-        retrigger: Retrigger::Never,
-    });
+    let square = patch.add(Oscillator { smoothing: Smoothing::Smooth, ..Oscillator::hertz(1.0).shaped(Shape::Square) });
+    let flip = patch.add(FlipFlop { retrigger: Retrigger::Never });
     let output = patch.output();
     patch.connect(square.port(0), flip.port(FlipFlop::TRIGGER)).unwrap();
     patch.connect(flip.port(0), output.port(0)).unwrap();
@@ -258,10 +229,7 @@ fn a_flip_flop_is_one_sample_late() {
 fn sample_and_hold_holds_what_its_input_hears() {
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::hertz(440.0));
-    let hold = patch.add(SampleAndHold {
-        source: HoldSource::Input,
-        ..SampleAndHold::hertz(1000.0)
-    });
+    let hold = patch.add(SampleAndHold { source: HoldSource::Input, ..SampleAndHold::hertz(1000.0) });
     let output = patch.output();
     patch.connect(sine.port(0), hold.port(SampleAndHold::AUDIO)).unwrap();
     patch.connect(hold.port(0), output.port(0)).unwrap();
@@ -286,12 +254,8 @@ fn sample_and_hold_holds_what_its_input_hears() {
 
 #[test]
 fn sample_and_hold_follows_the_keyboard_as_an_oscillator() {
-    let tracked = SampleAndHold {
-        pitch: 0.0,
-        tracking: 1.0,
-        retrigger: Retrigger::EveryNote,
-        ..SampleAndHold::hertz(0.0)
-    };
+    let tracked =
+        SampleAndHold { pitch: 0.0, tracking: 1.0, retrigger: Retrigger::EveryNote, ..SampleAndHold::hertz(0.0) };
     let count = |key| {
         let mut patch = Document::new();
         let hold = patch.add(tracked);
@@ -322,20 +286,11 @@ fn sample_and_hold_put_into_a_path_of_sound_holds_that_sound() {
     let gain = patch.add(Gain { amplitude: 1.0 });
     patch.connect(oscillator.port(0), gain.port(0)).unwrap();
     let connection = patch.connections().next().unwrap().0;
-    let hold = gestures::insert(
-        &mut patch,
-        Insert::Between(connection),
-        std::sync::Arc::new(SampleAndHold::hertz(2.0)),
-    )
-    .unwrap();
+    let hold =
+        gestures::insert(&mut patch, Insert::Between(connection), std::sync::Arc::new(SampleAndHold::hertz(2.0)))
+            .unwrap();
     let spec = patch.module(hold).unwrap();
-    let setting = |name| {
-        spec.settings()
-            .into_iter()
-            .find(|s| s.name == name)
-            .unwrap()
-            .value
-    };
+    let setting = |name| spec.settings().into_iter().find(|s| s.name == name).unwrap().value;
     assert!(matches!(setting("source"), SettingValue::Choice { chosen: 1, .. }));
     // Its sound in from the oscillator, its sound out to the gain.
     let ends: Vec<(End, End)> = patch.connections().map(|(_, c)| (c.from, c.to)).collect();

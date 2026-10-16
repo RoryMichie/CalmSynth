@@ -11,8 +11,8 @@
 //! Tested in testing/tests/kinds.rs and allocation.rs, as every kind.
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// A dry sound and a wet one mixed, each at its own level.

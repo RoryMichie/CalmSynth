@@ -30,12 +30,12 @@ use std::sync::Arc;
 use calmsynth_dsp::crossover::warped;
 use calmsynth_dsp::imager::{self, MOST_CORNERS};
 
-use crate::modules::random::seed;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::random::seed;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A stereo imager whose mono sum is the sound.
@@ -69,14 +69,7 @@ impl Imager {
 
 impl Default for Imager {
     fn default() -> Self {
-        Self {
-            width: 0.5,
-            mono_below: 100.0,
-            drift: 0.0,
-            drift_rate: 0.2,
-            spread: 1000.0,
-            density: 3,
-        }
+        Self { width: 0.5, mono_below: 100.0, drift: 0.0, drift_rate: 0.2, spread: 1000.0, density: 3 }
     }
 }
 
@@ -95,42 +88,25 @@ impl ModuleSpec for Imager {
             Setting {
                 category: "",
                 name: "spread above",
-                value: SettingValue::Number {
-                    value: f64::from(self.spread),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.spread), unit: "Hz" },
             },
             Setting {
                 category: "",
                 name: "density",
-                value: SettingValue::Whole {
-                    value: self.density as i64,
-                    least: 1,
-                    most: Self::MOST_DENSITY as i64,
-                },
+                value: SettingValue::Whole { value: self.density as i64, least: 1, most: Self::MOST_DENSITY as i64 },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "spread above" => match change.number()? {
                 hertz if (Self::LOWEST_SPREAD..=Self::HIGHEST_SPREAD).contains(&hertz) => {
-                    Ok(Arc::new(Self {
-                        spread: hertz as f32,
-                        ..*self
-                    }))
+                    Ok(Arc::new(Self { spread: hertz as f32, ..*self }))
                 }
                 _ => Err(EditError::OutOfRange),
             },
-            "density" => Ok(Arc::new(Self {
-                density: change.whole(1, Self::MOST_DENSITY as i64)? as usize,
-                ..*self
-            })),
+            "density" => Ok(Arc::new(Self { density: change.whole(1, Self::MOST_DENSITY as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -181,12 +157,7 @@ impl ModuleSpec for Imager {
             let number = numbering.number(voice) + 1;
             voice += 1;
             ImagerVoice {
-                imager: imager::Imager::new(
-                    f64::from(self.spread),
-                    density,
-                    config.sample_rate,
-                    seed(number),
-                ),
+                imager: imager::Imager::new(f64::from(self.spread), density, config.sample_rate, seed(number)),
                 period: (1.0 / config.sample_rate) as f32,
             }
         })
@@ -202,14 +173,8 @@ impl Voice for ImagerVoice {
         let drift_rate = inputs.mono(Imager::DRIFT_RATE);
         let [left, right] = outputs.stereo(0);
         for at in 0..l.len() {
-            let g = if below[at] > 0.0 {
-                warped(below[at], self.period)
-            } else {
-                0.0
-            };
-            [left[at], right[at]] =
-                self.imager
-                    .next(l[at], r[at], width[at], g, drift[at], drift_rate[at]);
+            let g = if below[at] > 0.0 { warped(below[at], self.period) } else { 0.0 };
+            [left[at], right[at]] = self.imager.next(l[at], r[at], width[at], g, drift[at], drift_rate[at]);
         }
     }
 

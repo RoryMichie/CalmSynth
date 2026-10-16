@@ -2,17 +2,13 @@
 //! wheel, channel pressure, and each key's pressure on the note's outputs, a random number and an
 //! order for each note, and the MIDI controller module.
 
-use calmsynth_engine::modules::{
-    Envelope, EnvelopeMode, Gain, MidiController, NoteSignals, Retrigger, SummedVoices,
-};
+use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, MidiController, NoteSignals, Retrigger, SummedVoices};
 use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn at(at: usize, played: Played) -> Event {
     Event { at, played }
@@ -58,19 +54,12 @@ fn signal(port: usize, played: &[Event], samples: usize) -> Vec<f32> {
 
 #[test]
 fn the_pitch_wheel_bends_every_note_by_the_bend_range() {
-    let played = [
-        pressed(0, 69),
-        at(100, Played::Bend { value: 0.5 }),
-        at(200, Played::Bend { value: -1.0 }),
-    ];
+    let played = [pressed(0, 69), at(100, Played::Bend { value: 0.5 }), at(200, Played::Bend { value: -1.0 })];
     let pitch = signal(NoteSignals::PITCH, &played, 300);
     assert_eq!(pitch[50], 0.0);
     assert!((pitch[150] - 1.0).abs() < 1e-5, "{}", pitch[150]);
     assert!((pitch[250] + 2.0).abs() < 1e-5, "{}", pitch[250]);
-    let wide = NoteSignals {
-        bend_range: 12.0,
-        ..NoteSignals::default()
-    };
+    let wide = NoteSignals { bend_range: 12.0, ..NoteSignals::default() };
     let pitch = summed(wide, NoteSignals::PITCH, &played, 300);
     assert!((pitch[150] - 6.0).abs() < 1e-4, "{}", pitch[150]);
     let bend = signal(NoteSignals::PITCH_BEND, &played, 300);
@@ -83,10 +72,7 @@ fn the_bend_range_is_a_setting_of_the_note_from_0_to_48_semitones() {
     assert_eq!(note.bend_range(), Some(2.0));
     let wide = note.with_setting("bend range", &SettingChange::Number(24.0)).unwrap();
     assert_eq!(wide.bend_range(), Some(24.0));
-    assert_eq!(
-        note.with_setting("bend range", &SettingChange::Number(49.0)).err(),
-        Some(EditError::OutOfRange)
-    );
+    assert_eq!(note.with_setting("bend range", &SettingChange::Number(49.0)).err(), Some(EditError::OutOfRange));
     let mut patch = Document::new();
     let id = patch.add(note);
     assert_eq!(patch.bend_range(), 2.0);
@@ -96,17 +82,8 @@ fn the_bend_range_is_a_setting_of_the_note_from_0_to_48_semitones() {
 
 #[test]
 fn the_mod_wheel_glides_to_its_value_and_takes_its_fine_part() {
-    let wheel = |number: u8, value: u8| Played::Controller {
-        channel: 3,
-        number,
-        value,
-    };
-    let played = [
-        pressed(0, 60),
-        at(100, wheel(1, 127)),
-        at(1000, wheel(1, 64)),
-        at(2000, wheel(33, 127)),
-    ];
+    let wheel = |number: u8, value: u8| Played::Controller { channel: 3, number, value };
+    let played = [pressed(0, 60), at(100, wheel(1, 127)), at(1000, wheel(1, 64)), at(2000, wheel(33, 127))];
     let heard = signal(NoteSignals::MOD_WHEEL, &played, 3000);
     assert_eq!(heard[50], 0.0);
     // A few milliseconds on the way, then there.
@@ -119,19 +96,13 @@ fn the_mod_wheel_glides_to_its_value_and_takes_its_fine_part() {
 #[test]
 fn the_mod_wheel_starts_where_the_note_says_until_it_is_moved() {
     let note = NoteSignals { wheel_start: 0.75, ..NoteSignals::default() };
-    let played = [
-        pressed(0, 60),
-        at(1000, Played::Controller { channel: 1, number: 1, value: 0 }),
-    ];
+    let played = [pressed(0, 60), at(1000, Played::Controller { channel: 1, number: 1, value: 0 })];
     let heard = summed(note, NoteSignals::MOD_WHEEL, &played, 2000);
     assert_eq!(heard[50], 0.75);
     assert_eq!(heard[1900], 0.0);
     // A setting from 0 to 1.
     assert!(note.with_setting("mod wheel at start", &SettingChange::Number(1.0)).is_ok());
-    assert_eq!(
-        note.with_setting("mod wheel at start", &SettingChange::Number(1.5)).err(),
-        Some(EditError::OutOfRange)
-    );
+    assert_eq!(note.with_setting("mod wheel at start", &SettingChange::Number(1.5)).err(), Some(EditError::OutOfRange));
 }
 
 #[test]
@@ -191,10 +162,7 @@ fn a_note_s_order_counts_the_keys_held_or_the_voices_sounding() {
     assert_eq!(held[5], 1.0);
     assert_eq!(held[50], 6.0, "1, 2, and 3");
     assert_eq!(held[250], 7.0, "the three still sounding, and the fourth from 1");
-    let sounding = NoteSignals {
-        order_sounding: true,
-        ..NoteSignals::default()
-    };
+    let sounding = NoteSignals { order_sounding: true, ..NoteSignals::default() };
     let counted = summed(sounding, NoteSignals::ORDER, &played, 300);
     assert_eq!(counted[250], 10.0, "the fourth is the fourth sounding");
 }
@@ -206,28 +174,15 @@ fn a_midi_controller_follows_its_number_and_channel() {
         let midi = patch.add(controller);
         let output = patch.output();
         patch.connect(midi.port(0), output.port(0)).unwrap();
-        let cc = |channel, number, value| Played::Controller {
-            channel,
-            number,
-            value,
-        };
+        let cc = |channel, number, value| Played::Controller { channel, number, value };
         let played = [at(0, cc(2, 11, 127)), at(1000, cc(5, 11, 0)), at(2000, cc(5, 2, 127))];
         render(&patch, CONFIG, &[3000], &played).left
     };
-    let any = heard(MidiController {
-        number: 11,
-        channel: None,
-    });
+    let any = heard(MidiController { number: 11, channel: None });
     assert_eq!((any[900], any[1900]), (1.0, 0.0), "the latest on any channel");
-    let two = heard(MidiController {
-        number: 11,
-        channel: Some(2),
-    });
+    let two = heard(MidiController { number: 11, channel: Some(2) });
     assert_eq!((two[900], two[1900]), (1.0, 1.0), "channel 2 alone");
-    let breath = heard(MidiController {
-        number: 2,
-        channel: Some(5),
-    });
+    let breath = heard(MidiController { number: 2, channel: Some(5) });
     assert_eq!((breath[1900], breath[2900]), (0.0, 1.0));
     let spec = MidiController::default();
     let changed = spec.with_setting("controller", &SettingChange::Choice(74)).unwrap();

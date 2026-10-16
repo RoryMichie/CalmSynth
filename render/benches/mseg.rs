@@ -34,9 +34,7 @@ use std::hint::black_box;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use calmsynth_engine::modules::{
-    Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape, SummedVoices,
-};
+use calmsynth_engine::modules::{Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Voicing};
 
 const RATE: f64 = 48_000.0;
@@ -68,9 +66,7 @@ fn of(spec: impl ModuleSpec + 'static) -> (Document, ModuleId) {
 fn zigzag(points: usize, curve: MsegCurve) -> Mseg {
     let length = 1.0 / points as f32;
     Mseg::triangle().with_points(
-        (0..points)
-            .map(|k| MsegPoint::new(if k % 2 == 0 { -1.0 } else { 1.0 }, length).curved(curve))
-            .collect(),
+        (0..points).map(|k| MsegPoint::new(if k % 2 == 0 { -1.0 } else { 1.0 }, length).curved(curve)).collect(),
     )
 }
 
@@ -87,10 +83,7 @@ fn formulas(points: usize) -> Mseg {
     let with_formulas = drawn
         .points
         .iter()
-        .map(|point| MsegPoint {
-            formula: Some((Arc::from("t^2"), Arc::clone(&table))),
-            ..point.clone()
-        })
+        .map(|point| MsegPoint { formula: Some((Arc::from("t^2"), Arc::clone(&table))), ..point.clone() })
         .collect();
     drawn.with_points(with_formulas)
 }
@@ -108,13 +101,7 @@ fn measure(patch: &Document, lowest: u8) -> Times {
     engine.install(Planner::new(config).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     let chord: Vec<Event> = (0..VOICES as u8)
-        .map(|voice| Event {
-            at: 0,
-            played: Played::Pressed {
-                key: lowest + voice,
-                velocity: 0.8,
-            },
-        })
+        .map(|voice| Event { at: 0, played: Played::Pressed { key: lowest + voice, velocity: 0.8 } })
         .collect();
     engine.process(&chord, &mut left, &mut right);
     assert_eq!(engine.sounding(), VOICES);
@@ -130,19 +117,12 @@ fn measure(patch: &Document, lowest: u8) -> Times {
         .collect();
     assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
     times.sort_unstable();
-    Times {
-        median: times[BLOCKS / 2],
-        high: times[BLOCKS * 99 / 100],
-        worst: times[BLOCKS - 1],
-    }
+    Times { median: times[BLOCKS / 2], high: times[BLOCKS * 99 / 100], worst: times[BLOCKS - 1] }
 }
 
 fn report(name: &str, patch: &Document, lowest: u8, empty: Duration) {
     // The best of three runs' medians, as the machine's other work only ever adds.
-    let times = (0..3)
-        .map(|_| measure(patch, lowest))
-        .min_by_key(|times| times.median)
-        .expect("three runs");
+    let times = (0..3).map(|_| measure(patch, lowest)).min_by_key(|times| times.median).expect("three runs");
     let real = BLOCK as f64 / RATE;
     let share = |time: Duration| 100.0 * time.as_secs_f64() / real;
     let each = (times.median.as_secs_f64() - empty.as_secs_f64()) * 1e9 / (BLOCK * VOICES) as f64;
@@ -160,19 +140,13 @@ fn main() {
         "Blocks of {BLOCK} samples at {RATE} Hz, {VOICES} voices sounding, one module a voice, \
          one thread. Keys from 36 up unless said."
     );
-    let empty = (0..3)
-        .map(|_| measure(&voice().0, 36).median)
-        .min()
-        .expect("three runs");
+    let empty = (0..3).map(|_| measure(&voice().0, 36).median).min().expect("three runs");
     report("Nothing in the voice", &voice().0, 36, empty);
 
     println!("\nThe VA oscillator, for comparison.");
-    for (name, shape) in [
-        ("sine", Shape::Sine),
-        ("triangle", Shape::Triangle),
-        ("saw", Shape::Saw),
-        ("square", Shape::Square),
-    ] {
+    for (name, shape) in
+        [("sine", Shape::Sine), ("triangle", Shape::Triangle), ("saw", Shape::Saw), ("square", Shape::Square)]
+    {
         report(&format!("VA {name}"), &of(Oscillator::ratio(1.0).shaped(shape)).0, 36, empty);
     }
 
@@ -189,10 +163,7 @@ fn main() {
 
     // What many points cost is the points passed, not the points there are: the same thousand,
     // for every voice still, but a second long as they are written.
-    let (mut patch, module) = of(Mseg {
-        tracking: false,
-        ..zigzag(1024, MsegCurve::Linear)
-    });
+    let (mut patch, module) = of(Mseg { tracking: false, ..zigzag(1024, MsegCurve::Linear) });
     patch.set_voicing(module, Voicing::PerVoice).unwrap();
     report("1024 points, free of the keyboard, a second long", &patch, 36, empty);
     println!("And the memory of the whole patch, every voice's:");
@@ -250,12 +221,7 @@ fn main() {
     report("the mover alone, connected to nothing", &patch, 36, empty);
     report("every start moved", &moved(&|point| vec![Mseg::start(point)]), 36, empty);
     report("every length moved", &moved(&|point| vec![Mseg::length(point)]), 36, empty);
-    report(
-        "every start and length moved",
-        &moved(&|point| vec![Mseg::start(point), Mseg::length(point)]),
-        36,
-        empty,
-    );
+    report("every start and length moved", &moved(&|point| vec![Mseg::start(point), Mseg::length(point)]), 36, empty);
     let (mut patch, module) = of(zigzag(8, MsegCurve::Linear));
     let mover = patch.add(Oscillator::hertz(3.0));
     patch.set_voicing(mover, Voicing::PerVoice).unwrap();

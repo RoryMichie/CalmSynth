@@ -4,15 +4,10 @@ use calmsynth_engine::modules::{Noise, NoiseColour, Retrigger, SampleAndHold};
 use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn noise(colour: NoiseColour, stereo: bool, samples: usize) -> [Vec<f32>; 2] {
@@ -63,10 +58,7 @@ fn stereo_noise_differs_between_channels_and_mono_does_not() {
 
 fn held(frequency: f32, retrigger: Retrigger, played: &[Event], samples: usize) -> Vec<f32> {
     let mut patch = Document::new();
-    let hold = patch.add(SampleAndHold {
-        retrigger,
-        ..SampleAndHold::hertz(frequency)
-    });
+    let hold = patch.add(SampleAndHold { retrigger, ..SampleAndHold::hertz(frequency) });
     patch.set_voicing(hold, Voicing::Global).unwrap();
     let output = patch.output();
     patch.connect(hold.port(0), output.port(0)).unwrap();
@@ -75,12 +67,7 @@ fn held(frequency: f32, retrigger: Retrigger, played: &[Event], samples: usize) 
 
 /// Where the value changes.
 fn changes(samples: &[f32]) -> Vec<usize> {
-    samples
-        .windows(2)
-        .enumerate()
-        .filter(|(_, w)| w[0] != w[1])
-        .map(|(at, _)| at + 1)
-        .collect()
+    samples.windows(2).enumerate().filter(|(_, w)| w[0] != w[1]).map(|(at, _)| at + 1).collect()
 }
 
 #[test]

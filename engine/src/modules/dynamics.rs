@@ -9,11 +9,7 @@ use crate::module::{Combines, Input};
 /// What a time in seconds leaves of the way each sample: nothing for no time.
 #[inline(always)]
 fn left_each_sample(seconds: f32, rate: f32) -> f32 {
-    if seconds.is_nan() || seconds <= 0.0 {
-        0.0
-    } else {
-        libm::powf(10.0, -3.0 / (seconds * rate))
-    }
+    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * rate)) }
 }
 
 pub(crate) struct FollowerVoice {
@@ -25,20 +21,12 @@ pub(crate) struct FollowerVoice {
 }
 
 pub(crate) fn seconds_input(name: &'static str, rest: f32, nudge: f32) -> Input {
-    Input::parameter(name, rest, Combines::Adds)
-        .unit("seconds")
-        .depth(0.0, 0.1)
-        .nudged_by(nudge)
+    Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(nudge)
 }
 
 impl FollowerVoice {
     pub(crate) fn new(rate: f32) -> Self {
-        Self {
-            level: 0.0,
-            rate,
-            heard: [f32::NAN; 2],
-            left: [0.0; 2],
-        }
+        Self { level: 0.0, rate, heard: [f32::NAN; 2], left: [0.0; 2] }
     }
 
     #[inline]

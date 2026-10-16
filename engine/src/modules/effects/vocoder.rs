@@ -23,8 +23,8 @@ use calmsynth_dsp::svf::{Svf, fast_tan};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -52,13 +52,7 @@ impl Vocoder {
 
 impl Default for Vocoder {
     fn default() -> Self {
-        Self {
-            bands: 16,
-            low: 100.0,
-            high: 8000.0,
-            attack: 0.01,
-            release: 0.1,
-        }
+        Self { bands: 16, low: 100.0, high: 8000.0, attack: 0.01, release: 0.1 }
     }
 }
 
@@ -86,35 +80,20 @@ impl ModuleSpec for Vocoder {
         vec![Setting {
             category: "",
             name: "bands",
-            value: SettingValue::Whole {
-                value: self.bands as i64,
-                least: 4,
-                most: Self::MOST_BANDS as i64,
-            },
+            value: SettingValue::Whole { value: self.bands as i64, least: 4, most: Self::MOST_BANDS as i64 },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "bands" => Ok(Arc::new(Self {
-                bands: change.whole(4, Self::MOST_BANDS as i64)? as usize,
-                ..*self
-            })),
+            "bands" => Ok(Arc::new(Self { bands: change.whole(4, Self::MOST_BANDS as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
 
     fn inputs(&self) -> Vec<Input> {
-        let seconds = |name, rest| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.1)
-                .nudged_by(0.005)
-        };
+        let seconds =
+            |name, rest| Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(0.005);
         vec![
             Input::audio("carrier"),
             Input::audio("modulator"),
@@ -156,17 +135,12 @@ impl Voice for VocoderVoice {
         let carrier = inputs.stereo(Vocoder::CARRIER);
         let [ml, mr] = inputs.stereo(Vocoder::MODULATOR);
         let [low, high, attack, release] =
-            [Vocoder::LOW, Vocoder::HIGH, Vocoder::ATTACK, Vocoder::RELEASE]
-                .map(|port| inputs.mono(port));
+            [Vocoder::LOW, Vocoder::HIGH, Vocoder::ATTACK, Vocoder::RELEASE].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let bands = self.bands;
         // What is left of the way each sample: 10^(-3 / (seconds * rate)), 60 dB in the seconds.
         let left_each = |seconds: f32| {
-            if seconds.is_nan() || seconds <= 0.0 {
-                0.0
-            } else {
-                libm::powf(10.0, -3.0 / (seconds * self.rate))
-            }
+            if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * self.rate)) }
         };
         for at in 0..carrier[0].len() {
             let (lo, hi) = (low[at].max(10.0), high[at].max(20.0));

@@ -4,7 +4,9 @@
 //! filters, distortion, effects, and mixing.
 
 use calmsynth_engine::kinds::kinds;
-use calmsynth_engine::{Buffer, CHUNK, EngineConfig, Inputs, Layout, MACROS, Module, ModuleSpec, Note, Numbering, Outputs, Voices};
+use calmsynth_engine::{
+    Buffer, CHUNK, EngineConfig, Inputs, Layout, MACROS, Module, ModuleSpec, Note, Numbering, Outputs, Voices,
+};
 
 const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
@@ -21,7 +23,9 @@ struct Running {
 
 impl Running {
     fn new(spec: std::sync::Arc<dyn ModuleSpec>) -> Self {
-        let channels = |signals: Vec<usize>| (Layout::firsts(signals.iter().copied(), 1), vec![[0.0; CHUNK]; signals.iter().sum()]);
+        let channels = |signals: Vec<usize>| {
+            (Layout::firsts(signals.iter().copied(), 1), vec![[0.0; CHUNK]; signals.iter().sum()])
+        };
         let (input_firsts, inputs) = channels(spec.inputs().iter().map(|input| input.signal.channels()).collect());
         let (output_firsts, outputs) = channels(spec.outputs().iter().map(|output| output.signal.channels()).collect());
         let mut module = spec.build(&CONFIG, Numbering::all(1));
@@ -59,7 +63,10 @@ impl Running {
 #[test]
 fn a_module_that_forgets_holds_nothing_of_the_sound_before() {
     let mut keeps = Vec::new();
-    for kind in kinds().iter().filter(|kind| kind.insertable && matches!(kind.category, "filters" | "distortion" | "effects" | "mixing")) {
+    for kind in kinds()
+        .iter()
+        .filter(|kind| kind.insertable && matches!(kind.category, "filters" | "distortion" | "effects" | "mixing"))
+    {
         let spec = (kind.make)();
         if spec.link_channels() > 0 || !spec.inputs().iter().any(|input| input.audio) {
             continue;

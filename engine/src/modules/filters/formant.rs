@@ -10,8 +10,8 @@
 use calmsynth_dsp::svf::{Svf, fast_tan};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// A tenor's five formants for each vowel, a, e, i, o, u: hertz, bandwidth in hertz, and level in
@@ -55,14 +55,8 @@ impl ModuleSpec for Formant {
         vec![
             Input::audio("audio"),
             // 0 (a), 1 (e), 2 (i), 3 (o), 4 (u), and between.
-            Input::parameter("vowel", self.vowel, Combines::Adds)
-                .range(0.0, 4.0)
-                .depth(0.0, 1.0)
-                .nudged_by(0.25),
-            Input::parameter("shift", self.shift, Combines::Adds)
-                .unit("semitones")
-                .depth(-1.0, 1.0)
-                .nudged_by(1.0),
+            Input::parameter("vowel", self.vowel, Combines::Adds).range(0.0, 4.0).depth(0.0, 1.0).nudged_by(0.25),
+            Input::parameter("shift", self.shift, Combines::Adds).unit("semitones").depth(-1.0, 1.0).nudged_by(1.0),
         ]
     }
 

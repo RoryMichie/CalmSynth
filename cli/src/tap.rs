@@ -81,26 +81,16 @@ fn parse_words(patch: &Patch, words: &[&str], side: Option<bool>) -> Result<Tap,
                 continue;
             }
         };
-        let end = End {
-            module: ModuleId::from_number(found.id),
-            port: if take_input { input? } else { output? } as usize,
-        };
+        let end =
+            End { module: ModuleId::from_number(found.id), port: if take_input { input? } else { output? } as usize };
         let (tapped, port_name, what) = if take_input {
             let input = &found.inputs[end.port];
-            let unit = if input.unit.is_empty() {
-                String::new()
-            } else {
-                format!(", in {}", input.unit)
-            };
+            let unit = if input.unit.is_empty() { String::new() } else { format!(", in {}", input.unit) };
             (Tapped::Input(end), &input.name, format!("input as the module hears it{unit}"))
         } else {
             (Tapped::Output(end), &found.outputs[end.port].name, "output".to_string())
         };
-        return Ok(Tap {
-            tapped,
-            name: format!("\"{}\" {port_name}", found.name),
-            what,
-        });
+        return Ok(Tap { tapped, name: format!("\"{}\" {port_name}", found.name), what });
     }
     if let Some(refused) = refused {
         return Err(refused);
@@ -108,7 +98,9 @@ fn parse_words(patch: &Patch, words: &[&str], side: Option<bool>) -> Result<Tap,
     // No module began it: say so, and the modules there are, as naming one would.
     let first = words.first().copied().unwrap_or_default();
     match show::find_module(patch, first) {
-        Err(no_module) => Err(format!("{no_module}; a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"")),
+        Err(no_module) => Err(format!(
+            "{no_module}; a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\""
+        )),
         Ok(_) => Err(format!(
             "a tap is a module and then one of its inputs or outputs, such as \"filter1 cutoff\"; \"{}\" names none",
             words.join(" ")
@@ -151,18 +143,12 @@ fn number(value: f64) -> String {
     }
     let digits = (3 - value.abs().log10().floor() as i32).max(0) as usize;
     let text = format!("{value:.digits$}");
-    let text = if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        text
-    };
+    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text };
     if text == "-0" { "0".into() } else { text }
 }
 
 /// The seconds after a trace's start it is told at, as far as it lasts.
-const TOLD_AT: [f64; 15] = [
-    0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0,
-];
+const TOLD_AT: [f64; 15] = [0.0, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
 
 /// What one side of a trace did, in words, without saying when it was.
 fn side(samples: &[f32], rate: u32) -> String {
@@ -203,10 +189,7 @@ fn side(samples: &[f32], rate: u32) -> String {
             .iter()
             .filter(|&&t| t < length)
             .map(|&t| format!("{t} s {}", number(f64::from(samples[(t * rate_f) as usize]))))
-            .chain(std::iter::once(format!(
-                "the end {}",
-                number(f64::from(samples[samples.len() - 1]))
-            )))
+            .chain(std::iter::once(format!("the end {}", number(f64::from(samples[samples.len() - 1])))))
             .collect();
         text.push_str(&told.join(", "));
         text.push_str(&repeats(samples, rate));
@@ -222,12 +205,9 @@ fn side(samples: &[f32], rate: u32) -> String {
 /// does; said after a semicolon, or nothing where it does not.
 fn repeats(samples: &[f32], rate: u32) -> String {
     let mut said = String::new();
-    let mean = samples.iter().filter(|s| s.is_finite()).map(|&s| f64::from(s)).sum::<f64>()
-        / samples.len() as f64;
-    let centred: Vec<f32> = samples
-        .iter()
-        .map(|&s| if s.is_finite() { (f64::from(s) - mean) as f32 } else { 0.0 })
-        .collect();
+    let mean = samples.iter().filter(|s| s.is_finite()).map(|&s| f64::from(s)).sum::<f64>() / samples.len() as f64;
+    let centred: Vec<f32> =
+        samples.iter().map(|&s| if s.is_finite() { (f64::from(s) - mean) as f32 } else { 0.0 }).collect();
     if let Some(pitch) = analysis::pitch(&centred, rate, 0, centred.len()) {
         if pitch.hertz > 0.0 && pitch.periodicity > 0.8 {
             // What moves slowly within a sound is the modulation spectrum's to find, not this.
@@ -289,11 +269,7 @@ fn running_mean(samples: &[f64], length: usize) -> Vec<f64> {
 /// What a trace did, both sides, without saying when or whose it was.
 fn body(trace: &Trace, rate: u32) -> String {
     let left = side(&trace.left, rate);
-    if trace.left == trace.right {
-        left
-    } else {
-        format!("left {left}; right {}", side(&trace.right, rate))
-    }
+    if trace.left == trace.right { left } else { format!("left {left}; right {}", side(&trace.right, rate)) }
 }
 
 /// What the taps heard, as a tree: a branch for each tap, under it a line for its global trace,
@@ -303,10 +279,7 @@ pub fn said(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<Said> {
     for (index, tap) in taps.iter().enumerate() {
         let of: Vec<&Trace> = traces.iter().filter(|t| t.tap == index).collect();
         if of.is_empty() {
-            said.push(Said::leaf(format!(
-                "tap {}, {}: heard nothing",
-                tap.name, tap.what
-            )));
+            said.push(Said::leaf(format!("tap {}, {}: heard nothing", tap.name, tap.what)));
             continue;
         }
         let mut heard: Vec<(String, Vec<String>)> = Vec::new();
@@ -329,26 +302,18 @@ pub fn said(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<Said> {
                 let mut line = format!("{}: {body}", whose[0]);
                 if whose.len() > 1 {
                     const NAMED: usize = 8;
-                    let others: Vec<&str> =
-                        whose[1..].iter().take(NAMED).map(String::as_str).collect();
+                    let others: Vec<&str> = whose[1..].iter().take(NAMED).map(String::as_str).collect();
                     line.push_str(&format!(
                         ". Alike for {} more: {}{}",
                         whose.len() - 1,
                         others.join("; "),
-                        if whose.len() - 1 > NAMED {
-                            "; and more"
-                        } else {
-                            ""
-                        }
+                        if whose.len() - 1 > NAMED { "; and more" } else { "" }
                     ));
                 }
                 Said::leaf(line)
             })
             .collect();
-        said.push(Said::branch(
-            format!("tap {}, {}", tap.name, tap.what),
-            notes,
-        ));
+        said.push(Said::branch(format!("tap {}, {}", tap.name, tap.what), notes));
     }
     said
 }
@@ -356,16 +321,11 @@ pub fn said(taps: &[Tap], traces: &[Trace], rate: u32) -> Vec<Said> {
 /// Writes each trace as a WAV file in `folder`, its numbers as they are, named for its tap and
 /// note; says each file written.
 pub fn write(folder: &Path, taps: &[Tap], traces: &[Trace], rate: u32) -> Result<(), String> {
-    std::fs::create_dir_all(folder)
-        .map_err(|error| format!("could not make {}: {error}", folder.display()))?;
+    std::fs::create_dir_all(folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
     let mut counts = std::collections::HashMap::new();
     for trace in traces {
         let tap = &taps[trace.tap];
-        let mut name: String = tap
-            .name
-            .chars()
-            .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
-            .collect();
+        let mut name: String = tap.name.chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').collect();
         if let Some(voice) = trace.voice {
             name.push(' ');
             name.push_str(&key_name(voice.key).replace('#', " sharp"));
@@ -425,9 +385,8 @@ mod tests {
     #[test]
     fn a_slow_sine_repeats_at_its_rate() {
         let rate = 48_000;
-        let samples: Vec<f32> = (0..rate * 2)
-            .map(|n| (std::f64::consts::TAU * 4.0 * n as f64 / f64::from(rate)).sin() as f32)
-            .collect();
+        let samples: Vec<f32> =
+            (0..rate * 2).map(|n| (std::f64::consts::TAU * 4.0 * n as f64 / f64::from(rate)).sin() as f32).collect();
         let said = repeats(&samples, rate);
         assert!(said.contains("every 0.25 s, 4 Hz"), "{said}");
     }
@@ -435,9 +394,8 @@ mod tests {
     #[test]
     fn a_saw_repeats_at_its_pitch_alone() {
         let rate = 48_000;
-        let samples: Vec<f32> = (0..rate)
-            .map(|n| (2.0 * (130.81 * n as f64 / f64::from(rate)).fract() - 1.0) as f32)
-            .collect();
+        let samples: Vec<f32> =
+            (0..rate).map(|n| (2.0 * (130.81 * n as f64 / f64::from(rate)).fract() - 1.0) as f32).collect();
         let said = repeats(&samples, rate);
         assert!(said.contains("C3"), "{said}");
         assert!(!said.contains("every"), "{said}");

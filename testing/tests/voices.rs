@@ -1,29 +1,23 @@
 //! Voices: which modules have one for every note, what passes between those and the rest, when a
 //! voice begins and ends, and when an envelope begins again.
 
+use calmsynth_engine::modules::{
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices,
+};
 use calmsynth_engine::polyphony::{OldNotes, fade_gain};
-use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, Retrigger, SummedVoices};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleSpec, Planner, Played, Voicing, random_of};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
     let velocity = 0.8;
-    Event {
-        at,
-        played: Played::Pressed { key, velocity },
-    }
+    Event { at, played: Played::Pressed { key, velocity } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 fn envelope(retrigger: Retrigger) -> Envelope {
@@ -68,16 +62,12 @@ fn voice_patch(quieter: Voicing) -> Document {
     let output = patch.output();
     patch.set_voicing(turned_down, quieter).unwrap();
     for bent in [oscillator, octave] {
-        patch
-            .modulate(wobble.port(0), bent.port(Oscillator::PHASE), -0.05, 0.05)
-            .unwrap();
+        patch.modulate(wobble.port(0), bent.port(Oscillator::PHASE), -0.05, 0.05).unwrap();
     }
     patch.connect(octave.port(0), turned_down.port(0)).unwrap();
     patch.connect(oscillator.port(0), end.port(0)).unwrap();
     patch.connect(turned_down.port(0), end.port(0)).unwrap();
-    patch
-        .connect(envelope.port(0), end.port(SummedVoices::AMPLITUDE))
-        .unwrap();
+    patch.connect(envelope.port(0), end.port(SummedVoices::AMPLITUDE)).unwrap();
     patch.connect(end.port(0), output.port(0)).unwrap();
     patch
 }
@@ -87,13 +77,9 @@ fn together_and_apart(patch: &Document) -> (Vec<f32>, Vec<f32>) {
     let keys = [57, 61, 64];
     let chord: Vec<Event> = keys.iter().map(|&key| pressed(100, key)).collect();
     let together = render(patch, CONFIG, &[3000], &chord).both();
-    let apart: Vec<Vec<f32>> = keys
-        .iter()
-        .map(|&key| render(patch, CONFIG, &[3000], &[pressed(100, key)]).both())
-        .collect();
-    let summed = (0..together.len())
-        .map(|sample| (apart[0][sample] + apart[1][sample]) + apart[2][sample])
-        .collect();
+    let apart: Vec<Vec<f32>> =
+        keys.iter().map(|&key| render(patch, CONFIG, &[3000], &[pressed(100, key)]).both()).collect();
+    let summed = (0..together.len()).map(|sample| (apart[0][sample] + apart[1][sample]) + apart[2][sample]).collect();
     (together, summed)
 }
 
@@ -270,12 +256,7 @@ fn global_envelope(retrigger: Retrigger) -> Vec<f32> {
     let output = patch.output();
     patch.set_voicing(envelope, Voicing::Global).unwrap();
     patch.connect(envelope.port(0), output.port(0)).unwrap();
-    let played = [
-        pressed(0, 57),
-        pressed(2000, 61),
-        released(3000, 57),
-        released(4000, 61),
-    ];
+    let played = [pressed(0, 57), pressed(2000, 61), released(3000, 57), released(4000, 61)];
     render(&patch, CONFIG, &[6000], &played).left
 }
 
@@ -291,11 +272,7 @@ fn a_global_envelope_can_begin_again_only_at_the_first_note() {
     let level = global_envelope(Retrigger::FirstNote);
     assert!((level[1999] - 0.5).abs() < 0.01);
     assert!(level[2000..3000].windows(2).all(|pair| pair[1] <= pair[0]));
-    assert!(
-        level[2000..3000]
-            .iter()
-            .all(|&level| (level - 0.5).abs() < 0.01)
-    );
+    assert!(level[2000..3000].iter().all(|&level| (level - 0.5).abs() < 0.01));
 }
 
 #[test]
@@ -313,11 +290,7 @@ fn an_oscillator_starts_its_wave_with_the_note_unless_it_runs_free() {
     let sounded = |free: bool| {
         let mut patch = Document::new();
         let oscillator = patch.add(Oscillator {
-            retrigger: if free {
-                Retrigger::Never
-            } else {
-                Retrigger::EveryNote
-            },
+            retrigger: if free { Retrigger::Never } else { Retrigger::EveryNote },
             ..Oscillator::ratio(1.0)
         });
         let output = patch.output();
@@ -349,9 +322,7 @@ fn a_module_added_under_a_held_note_joins_it() {
 
     let unedited = render(&bare_patch(), CONFIG, &[2000], &[pressed(0, 69)]).left;
     assert_same_bits(&before, &unedited[..1000]);
-    let added: Vec<f32> = (0..1000)
-        .map(|at| after[at] - unedited[1000 + at])
-        .collect();
+    let added: Vec<f32> = (0..1000).map(|at| after[at] - unedited[1000 + at]).collect();
     assert!(added[0] > 0.0 && added[0] < 0.01);
     assert!((added[239] - 1.0).abs() < 0.01);
     assert!((added[999] - 0.5).abs() < 0.01);
@@ -388,27 +359,11 @@ fn the_note_module_sends_each_voice_s_own_velocity_gate_and_key() {
         } else {
             note
         };
-        let from = if voicing == Voicing::PerVoice {
-            0
-        } else {
-            port
-        };
+        let from = if voicing == Voicing::PerVoice { 0 } else { port };
         patch.connect(heard.port(from), output.port(0)).unwrap();
         let played = [
-            Event {
-                at: 0,
-                played: Played::Pressed {
-                    key: 69,
-                    velocity: 0.25,
-                },
-            },
-            Event {
-                at: 100,
-                played: Played::Pressed {
-                    key: 81,
-                    velocity: 0.5,
-                },
-            },
+            Event { at: 0, played: Played::Pressed { key: 69, velocity: 0.25 } },
+            Event { at: 100, played: Played::Pressed { key: 81, velocity: 0.5 } },
             released(200, 69),
         ];
         render(&patch, CONFIG, &[300], &played).left
@@ -492,7 +447,14 @@ fn a_modulation_from_every_voice_into_a_global_module_brings_the_newest_voice() 
     let output = patch.output();
     patch.connect(gain.port(0), output.port(0)).unwrap();
     let pressed_at = |at: usize, key: u8, velocity: f32| Event { at, played: Played::Pressed { key, velocity } };
-    let played = [pressed_at(0, 69, 0.25), pressed_at(100, 81, 0.5), pressed_at(200, 57, 0.125), released(300, 57), released(400, 69), released(400, 81)];
+    let played = [
+        pressed_at(0, 69, 0.25),
+        pressed_at(100, 81, 0.5),
+        pressed_at(200, 57, 0.125),
+        released(300, 57),
+        released(400, 69),
+        released(400, 81),
+    ];
     let heard = render(&patch, CONFIG, &[600], &played).left;
     // Each newest in turn; the newest let go and ended, the newest still sounding; then none.
     assert_eq!((heard[50], heard[150], heard[250], heard[350], heard[500]), (0.25, 0.5, 0.125, 0.5, 0.0));
@@ -503,20 +465,11 @@ fn a_modulation_from_every_voice_into_a_global_module_brings_the_newest_voice() 
 /// key pressed again at 1111.
 fn global_oscillator(retrigger: Retrigger) -> Vec<f32> {
     let mut patch = Document::new();
-    let oscillator = patch.add(Oscillator {
-        retrigger,
-        ..Oscillator::hertz(100.0)
-    });
+    let oscillator = patch.add(Oscillator { retrigger, ..Oscillator::hertz(100.0) });
     patch.set_voicing(oscillator, Voicing::Global).unwrap();
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
-    let played = [
-        pressed(0, 60),
-        pressed(300, 64),
-        released(600, 60),
-        released(600, 64),
-        pressed(1111, 60),
-    ];
+    let played = [pressed(0, 60), pressed(300, 64), released(600, 60), released(600, 64), pressed(1111, 60)];
     render(&patch, CONFIG, &[2000], &played).left
 }
 
@@ -540,7 +493,6 @@ fn a_global_oscillator_goes_back_to_its_start_with_every_note_the_first_note_or_
     assert!(never[1111..1400] != every[..289]);
 }
 
-
 #[test]
 fn a_release_held_back_is_heard_as_the_key_coming_up_so_much_later() {
     let plain = voice_patch(Voicing::Follow);
@@ -559,20 +511,12 @@ fn a_key_pressed_again_while_its_release_is_held_back_is_released_first() {
     holding.set_release_hold(0.05).unwrap();
     let played = [pressed(0, 57), released(1000, 57), pressed(2000, 57), released(3000, 57)];
     let held = render(&holding, CONFIG, &[8000], &played).both();
-    let by_hand = [
-        pressed(0, 57),
-        released(2000, 57),
-        pressed(2000, 57),
-        released(5400, 57),
-    ];
+    let by_hand = [pressed(0, 57), released(2000, 57), pressed(2000, 57), released(5400, 57)];
     assert_same_bits(&held, &render(&plain, CONFIG, &[8000], &by_hand).both());
 }
 
 fn pedal(at: usize, down: bool) -> Event {
-    Event {
-        at,
-        played: Played::Pedal { down },
-    }
+    Event { at, played: Played::Pedal { down } }
 }
 
 #[test]
@@ -583,14 +527,8 @@ fn a_release_under_the_pedal_is_heard_when_the_pedal_comes_up() {
     let later = render(&patch, CONFIG, &[6400], &[pressed(0, 57), released(3400, 57)]).both();
     assert_same_bits(&held, &later);
     // Two keys kept come up together, in the order of their keys, as one pressed then does.
-    let two = [
-        pedal(0, true),
-        pressed(0, 60),
-        pressed(0, 57),
-        released(500, 60),
-        released(1000, 57),
-        pedal(2000, false),
-    ];
+    let two =
+        [pedal(0, true), pressed(0, 60), pressed(0, 57), released(500, 60), released(1000, 57), pedal(2000, false)];
     let by_hand = [pressed(0, 60), pressed(0, 57), released(2000, 57), released(2000, 60)];
     assert_same_bits(
         &render(&patch, CONFIG, &[100; 40], &two).both(),
@@ -601,14 +539,8 @@ fn a_release_under_the_pedal_is_heard_when_the_pedal_comes_up() {
 #[test]
 fn a_key_pressed_again_under_the_pedal_is_released_first() {
     let patch = voice_patch(Voicing::Follow);
-    let played = [
-        pedal(0, true),
-        pressed(0, 57),
-        released(1000, 57),
-        pressed(2000, 57),
-        pedal(3000, false),
-        released(3500, 57),
-    ];
+    let played =
+        [pedal(0, true), pressed(0, 57), released(1000, 57), pressed(2000, 57), pedal(3000, false), released(3500, 57)];
     let by_hand = [pressed(0, 57), released(2000, 57), pressed(2000, 57), released(3500, 57)];
     assert_same_bits(
         &render(&patch, CONFIG, &[8000], &played).both(),
@@ -681,12 +613,8 @@ fn an_envelope_told_to_begins_again_when_its_note_glides() {
     let level = |on_glide: bool| {
         let mut patch = Document::new();
         patch.set_polyphony(Polyphony::MonoGlide).unwrap();
-        let shape = Envelope {
-            attack: 0.001,
-            hold: 0.0,
-            retrigger_on_glide: on_glide,
-            ..envelope(Retrigger::EveryNote)
-        };
+        let shape =
+            Envelope { attack: 0.001, hold: 0.0, retrigger_on_glide: on_glide, ..envelope(Retrigger::EveryNote) };
         let envelope = patch.add(shape);
         let output = patch.output();
         patch.connect(envelope.port(0), output.port(0)).unwrap();

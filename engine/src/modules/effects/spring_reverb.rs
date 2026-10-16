@@ -40,12 +40,12 @@
 
 use calmsynth_dsp::spring;
 
-use crate::modules::random::seed;
-use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
-};
 use super::surge::{hertz, mixed, seconds};
+use crate::module::{
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
+use crate::modules::random::seed;
 
 /// Surge XT's spring reverb. The decay is seconds to fall 60 dB; the damping, held from 4 to
 /// 18 kHz, is the low pass on the output; the reflections, from 0 to 1, how much of the early
@@ -78,16 +78,7 @@ impl Default for SpringReverb {
     /// Surge's defaults: half size, half decay, which rings for 1.2 seconds counted truly, all
     /// the reflections, half spin, half damping, 8.5 kHz, no chaos, and half mixed.
     fn default() -> Self {
-        Self {
-            size: 0.5,
-            decay: 1.2,
-            reflections: 1.0,
-            spin: 0.5,
-            damping: 8_500.0,
-            chaos: 0.0,
-            knock: 0.0,
-            mix: 0.5,
-        }
+        Self { size: 0.5, decay: 1.2, reflections: 1.0, spin: 0.5, damping: 8_500.0, chaos: 0.0, knock: 0.0, mix: 0.5 }
     }
 }
 
@@ -128,8 +119,7 @@ impl ModuleSpec for SpringReverb {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<SpringVoice>::memory(voices)
-            + voices * spring::Spring::storage(config.sample_rate) * size_of::<f32>()
+        Each::<SpringVoice>::memory(voices) + voices * spring::Spring::storage(config.sample_rate) * size_of::<f32>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -154,17 +144,9 @@ impl Voice for SpringVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type S = SpringReverb;
         let sound = inputs.stereo(S::AUDIO);
-        let [size, decay, reflections, spin, damping, chaos, knock, mix] = [
-            S::SIZE,
-            S::DECAY,
-            S::REFLECTIONS,
-            S::SPIN,
-            S::DAMPING,
-            S::CHAOS,
-            S::KNOCK,
-            S::MIX,
-        ]
-        .map(|port| inputs.mono(port));
+        let [size, decay, reflections, spin, damping, chaos, knock, mix] =
+            [S::SIZE, S::DECAY, S::REFLECTIONS, S::SPIN, S::DAMPING, S::CHAOS, S::KNOCK, S::MIX]
+                .map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let x = [sound[0][at], sound[1][at]];

@@ -19,8 +19,8 @@
 use calmsynth_dsp::sweep_flanger::{FlangerSettings, SweepFlanger};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Serum's flanger, as its code builds it (dsp/src/sweep_flanger.rs): each channel through a soft

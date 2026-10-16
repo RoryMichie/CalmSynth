@@ -2,41 +2,23 @@
 //! adds to the sum; heads on one tape hearing each other's repeats and never gaining; a reversed
 //! tap playing pieces backwards; the same in any blocks; and its taps raised and lowered.
 
-use calmsynth_engine::modules::{
-    Delay, Gain, Math, MathOperator, NoteSignals, Oscillator, Shape, Supertap, Tap, Tape,
-};
+use calmsynth_engine::modules::{Delay, Gain, Math, MathOperator, NoteSignals, Oscillator, Shape, Supertap, Tap, Tape};
 use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize) -> Event {
-    Event {
-        at,
-        played: Played::Pressed {
-            key: 60,
-            velocity: 1.0,
-        },
-    }
+    Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }
 }
 
 /// A tap with its filters out of the way but for the high cut at 20 kHz, no feedback, at 0 dB,
 /// in the middle.
 fn open(time: f32) -> Tap {
-    Tap {
-        time,
-        feedback: -120.0,
-        low_cut: 0.0,
-        high_cut: 20_000.0,
-        level: 0.0,
-        pan: 0.0,
-        ..Tap::default()
-    }
+    Tap { time, feedback: -120.0, low_cut: 0.0, high_cut: 20_000.0, level: 0.0, pan: 0.0, ..Tap::default() }
 }
 
 /// A patch whose `impulse` gives 1 at the sample a key is pressed and nothing else, as in
@@ -44,13 +26,8 @@ fn open(time: f32) -> Tap {
 fn with_impulse() -> (Document, ModuleId) {
     let mut patch = Document::new();
     let note = patch.add(NoteSignals::default());
-    let later = patch.add(Delay {
-        time: 0.0,
-        longest: 0.01,
-    });
-    let difference = patch.add(Math {
-        operator: MathOperator::Difference,
-    });
+    let later = patch.add(Delay { time: 0.0, longest: 0.01 });
+    let difference = patch.add(Math { operator: MathOperator::Difference });
     patch.set_voicing(note, Voicing::Global).unwrap();
     patch.connect(note.port(NoteSignals::GATE), difference.port(0)).unwrap();
     patch.connect(note.port(NoteSignals::GATE), later.port(Delay::AUDIO)).unwrap();
@@ -61,10 +38,7 @@ fn with_impulse() -> (Document, ModuleId) {
 /// An impulse through `supertap`, with no dry sound; what is heard at `port`.
 fn heard(supertap: Supertap, port: usize, samples: usize) -> (Vec<f32>, Vec<f32>) {
     let (mut patch, impulse) = with_impulse();
-    let taps = patch.add(Supertap {
-        dry: -120.0,
-        ..supertap
-    });
+    let taps = patch.add(Supertap { dry: -120.0, ..supertap });
     let output = patch.output();
     patch.connect(impulse.port(0), taps.port(Supertap::AUDIO)).unwrap();
     patch.connect(taps.port(port), output.port(0)).unwrap();
@@ -93,10 +67,7 @@ fn each_tap_is_its_time_late_and_on_its_side() {
 
 #[test]
 fn each_repeat_is_the_feedback_quieter_than_the_one_before() {
-    let supertap = Supertap {
-        taps: vec![Tap { feedback: -6.0, ..open(0.01) }],
-        ..Supertap::default()
-    };
+    let supertap = Supertap { taps: vec![Tap { feedback: -6.0, ..open(0.01) }], ..Supertap::default() };
     let (left, _) = heard(supertap, 0, 4000);
     let repeats: Vec<f32> = (1..=6).map(|k| around(&left, 480 * k)).collect();
     assert!((repeats[0] - 1.0).abs() < 1e-4, "the first echo is the sound: {repeats:?}");
@@ -110,10 +81,7 @@ fn each_repeat_is_the_feedback_quieter_than_the_one_before() {
 fn the_filters_shape_the_first_echo_too() {
     // A high cut at 1 kHz smooths the first echo's impulse, where the echo's loop filter leaves
     // it whole: its peak is far under 1 though its sum is 1.
-    let supertap = Supertap {
-        taps: vec![Tap { high_cut: 1000.0, ..open(0.01) }],
-        ..Supertap::default()
-    };
+    let supertap = Supertap { taps: vec![Tap { high_cut: 1000.0, ..open(0.01) }], ..Supertap::default() };
     let (left, _) = heard(supertap, 0, 2000);
     let peak = left[440..600].iter().fold(0.0f32, |m, &s| m.max(s.abs()));
     assert!(peak < 0.2, "{peak}");
@@ -167,14 +135,8 @@ fn a_narrow_band_rings_at_its_middle() {
 
 #[test]
 fn a_tap_s_output_is_what_it_adds_to_the_sum_and_unsummed_it_is_only_there() {
-    let taps = vec![
-        Tap { level: -3.0, pan: 0.4, ..open(0.01) },
-        Tap { summed: false, ..open(0.012) },
-    ];
-    let supertap = Supertap {
-        taps,
-        ..Supertap::default()
-    };
+    let taps = vec![Tap { level: -3.0, pan: 0.4, ..open(0.01) }, Tap { summed: false, ..open(0.012) }];
+    let supertap = Supertap { taps, ..Supertap::default() };
     let (sum_left, sum_right) = heard(supertap.clone(), 0, 2000);
     let (one_left, one_right) = heard(supertap.clone(), Supertap::output(0), 2000);
     assert_same_bits(&sum_left, &one_left);
@@ -188,23 +150,13 @@ fn heads_on_one_tape_hear_each_other_s_repeats() {
     // Heads at 480 and 720 samples, each feeding back half: the tape holds the sound, then half
     // at 480 and at 720, a quarter at 960, a half at 1200 (both ways round), and so on. Head 1
     // reads it 480 later; separate, its repeats would fall only at multiples of 480.
-    let taps = vec![
-        Tap { feedback: -6.0206, ..open(0.01) },
-        Tap { feedback: -6.0206, summed: false, ..open(0.015) },
-    ];
-    let supertap = Supertap {
-        taps,
-        tape: Tape::One,
-        ..Supertap::default()
-    };
+    let taps = vec![Tap { feedback: -6.0206, ..open(0.01) }, Tap { feedback: -6.0206, summed: false, ..open(0.015) }];
+    let supertap = Supertap { taps, tape: Tape::One, ..Supertap::default() };
     let (left, _) = heard(supertap.clone(), Supertap::output(0), 3000);
     for (at, expected) in [(480, 1.0), (960, 0.5), (1200, 0.5), (1440, 0.25), (1680, 0.5)] {
         assert!((around(&left, at) - expected).abs() < 1e-3, "at {at}: {}", around(&left, at));
     }
-    let separate = Supertap {
-        tape: Tape::Separate,
-        ..supertap
-    };
+    let separate = Supertap { tape: Tape::Separate, ..supertap };
     let (left, _) = heard(separate, Supertap::output(0), 3000);
     assert!(around(&left, 1200).abs() < 1e-6);
 }
@@ -216,11 +168,7 @@ fn heads_on_one_tape_never_gain_without_saturation() {
         Tap { feedback: 0.0, ..open(0.005) },
         Tap { feedback: 0.0, ..open(0.007) },
     ];
-    let supertap = Supertap {
-        taps,
-        tape: Tape::One,
-        ..Supertap::default()
-    };
+    let supertap = Supertap { taps, tape: Tape::One, ..Supertap::default() };
     let (left, _) = heard(supertap.clone(), 0, 48_000);
     let most = left.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
     assert!(most < 3.5, "{most}");
@@ -240,16 +188,10 @@ fn a_reversed_tap_plays_each_piece_backwards() {
     // Each sample is heard in two pieces whose fades add up to 1: the later one at 380 by
     // cos^2(pi 100 / 480), and again at 860 by sin^2.
     let (mut patch, impulse) = with_impulse();
-    let later = patch.add(Delay {
-        time: 100.0 / 48_000.0,
-        longest: 0.01,
-    });
+    let later = patch.add(Delay { time: 100.0 / 48_000.0, longest: 0.01 });
     let half = patch.add(Gain { amplitude: 0.5 });
-    let taps = patch.add(Supertap {
-        taps: vec![Tap { reverse: true, ..open(0.01) }],
-        dry: -120.0,
-        ..Supertap::default()
-    });
+    let taps =
+        patch.add(Supertap { taps: vec![Tap { reverse: true, ..open(0.01) }], dry: -120.0, ..Supertap::default() });
     let output = patch.output();
     patch.connect(impulse.port(0), taps.port(Supertap::AUDIO)).unwrap();
     patch.connect(impulse.port(0), later.port(Delay::AUDIO)).unwrap();
@@ -274,7 +216,16 @@ fn swinging(tape: Tape) -> Document {
         taps: vec![
             Tap { feedback: -3.0, cross: 0.5, ..Tap::default() },
             Tap { time: 0.02, reverse: true, ..Tap::default() },
-            Tap { time: 0.031, feedback: -2.0, pan: 0.7, summed: false, band: true, low_cut: 900.0, high_cut: 1100.0, ..Tap::default() },
+            Tap {
+                time: 0.031,
+                feedback: -2.0,
+                pan: 0.7,
+                summed: false,
+                band: true,
+                low_cut: 900.0,
+                high_cut: 1100.0,
+                ..Tap::default()
+            },
         ],
         tape,
         longest: 0.1,
@@ -318,10 +269,7 @@ fn taps_are_raised_from_the_last_and_lowered() {
     assert_eq!(rest("tap 3 pan"), -0.5);
     let fewer = more.with_setting("taps", &SettingChange::Whole(1)).unwrap();
     assert_eq!(fewer.outputs().len(), 2);
-    assert_eq!(
-        supertap.with_setting("taps", &SettingChange::Whole(65)).err(),
-        Some(EditError::OutOfRange)
-    );
+    assert_eq!(supertap.with_setting("taps", &SettingChange::Whole(65)).err(), Some(EditError::OutOfRange));
     assert!(supertap.with_setting("tap 2 reverse", &SettingChange::Switch(true)).is_ok());
     assert!(supertap.with_setting("tap 2 filter", &SettingChange::Choice(1)).is_ok());
     assert_eq!(
@@ -356,10 +304,7 @@ fn the_latency_is_a_setting_in_seconds_and_refuses_what_is_out_of_range() {
     assert_eq!(late.latency(&CONFIG), 480);
     assert!(late.with_setting("latency", &SettingChange::Number(0.0)).is_ok());
     for wrong in [0.0005, -1.0, 31.0] {
-        assert_eq!(
-            supertap.with_setting("latency", &SettingChange::Number(wrong)).err(),
-            Some(EditError::OutOfRange)
-        );
+        assert_eq!(supertap.with_setting("latency", &SettingChange::Number(wrong)).err(), Some(EditError::OutOfRange));
     }
 }
 
@@ -399,19 +344,13 @@ fn a_reversed_tap_as_long_as_the_latency_is_unchanged_and_a_shorter_one_is_later
 #[test]
 fn a_synced_supertap_s_latency_does_not_follow_the_tempo() {
     let (mut patch, impulse) = with_impulse();
-    let taps = patch.add(Supertap {
-        taps: vec![Tap { reverse: true, ..open(0.005) }],
-        latency: 0.01,
-        ..Supertap::default()
-    });
+    let taps =
+        patch.add(Supertap { taps: vec![Tap { reverse: true, ..open(0.005) }], latency: 0.01, ..Supertap::default() });
     patch.set_tempo_synced(taps, true).unwrap();
     let output = patch.output();
     patch.connect(impulse.port(0), taps.port(Supertap::AUDIO)).unwrap();
     patch.connect(taps.port(0), output.port(0)).unwrap();
-    let tempo = Event {
-        at: 0,
-        played: Played::Tempo { bpm: 140.0 },
-    };
+    let tempo = Event { at: 0, played: Played::Tempo { bpm: 140.0 } };
     let rendered = render(&patch, CONFIG, &[2000], &[tempo, pressed(0)]);
     assert_eq!(rendered.latency, 480);
     // The dry impulse, held back by the latency alone.

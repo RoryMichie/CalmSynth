@@ -15,17 +15,11 @@ const RATE: f64 = 48_000.0;
 const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A breath into a tube into the summed voices, the tube's back into the breath's back.
@@ -44,21 +38,11 @@ fn blown(breath: Breath, tube: Tube) -> (Document, ModuleId, ModuleId) {
 }
 
 fn reed(pressure: f32) -> Breath {
-    Breath {
-        kind: BreathKind::Reed,
-        pressure,
-        noise: 0.0,
-        ..Breath::default()
-    }
+    Breath { kind: BreathKind::Reed, pressure, noise: 0.0, ..Breath::default() }
 }
 
 fn jet(pressure: f32) -> Breath {
-    Breath {
-        kind: BreathKind::Jet,
-        pressure,
-        noise: 0.0,
-        ..Breath::default()
-    }
+    Breath { kind: BreathKind::Jet, pressure, noise: 0.0, ..Breath::default() }
 }
 
 #[test]
@@ -82,10 +66,7 @@ fn a_jet_with_no_tube_gives_no_constant_however_many_notes() {
 }
 
 fn open() -> Tube {
-    Tube {
-        mouth: TubeMouth::Open,
-        ..Tube::default()
-    }
+    Tube { mouth: TubeMouth::Open, ..Tube::default() }
 }
 
 /// The level of `hertz` in `piece`, as an amplitude, by one bin under a Hann window.
@@ -211,11 +192,7 @@ fn bowed(bow: Bow, string: StringResonator) -> Document {
 /// let go.
 #[test]
 fn a_bow_sustains_the_string_at_its_note_and_slips_when_too_fast() {
-    let string = || StringResonator {
-        decay: 4.0,
-        top_decay: 2.0,
-        ..StringResonator::default()
-    };
+    let string = || StringResonator { decay: 4.0, top_decay: 2.0, ..StringResonator::default() };
     for (key, hertz) in [(45u8, 110.0f64), (57, 220.0), (69, 440.0)] {
         let patch = bowed(Bow::default(), string());
         let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, key)]).left;
@@ -269,11 +246,7 @@ fn print_the_bow() {
     for (key, hertz) in [(45u8, 110.0f64), (57, 220.0), (69, 440.0), (81, 880.0)] {
         for force in [0.3f32, 0.5] {
             for velocity in [0.35f32, 0.5, 0.7] {
-                let string = StringResonator {
-                    decay: 4.0,
-                    top_decay: 2.0,
-                    ..StringResonator::default()
-                };
+                let string = StringResonator { decay: 4.0, top_decay: 2.0, ..StringResonator::default() };
                 let patch = bowed(Bow { velocity, force }, string);
                 let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, key)]).left;
                 let piece = &heard[24_000..];

@@ -15,8 +15,8 @@
 //! every modulation in the modulation tower, and with its speed swept by a million (docs/testing.md).
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Lorenz's system, with his values: sigma 10, rho 28, beta 8/3.
@@ -102,11 +102,7 @@ impl ModuleSpec for Lorenz {
             // makes as far apart as anything.
             let start = [-8.0 + 0.01 * numbering.number(voice) as f64, 8.0, 27.0];
             voice += 1;
-            LorenzVoice {
-                state: start,
-                start,
-                period: 1.0 / config.sample_rate,
-            }
+            LorenzVoice { state: start, start, period: 1.0 / config.sample_rate }
         })
     }
 }

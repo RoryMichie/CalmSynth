@@ -10,8 +10,8 @@
 //! sound to the bit.
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::modules::mixing::mixed;
 
@@ -41,10 +41,7 @@ impl ModuleSpec for Crusher {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("bits", self.bits, Combines::Adds)
-                .range(1.0, 16.0)
-                .depth(-2.0, 2.0)
-                .nudged_by(1.0),
+            Input::parameter("bits", self.bits, Combines::Adds).range(1.0, 16.0).depth(-2.0, 2.0).nudged_by(1.0),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }

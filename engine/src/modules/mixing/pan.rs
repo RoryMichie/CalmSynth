@@ -10,8 +10,8 @@
 //! channel of the parameter.
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort,
-    Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
 /// Moves sound to the left or the right by turning the other side down.
@@ -40,10 +40,7 @@ impl ModuleSpec for Pan {
     }
 
     fn inputs(&self) -> Vec<Input> {
-        vec![
-            Input::audio("audio"),
-            Input::stereo_parameter("pan", self.pan, Combines::Adds).range(-1.0, 1.0),
-        ]
+        vec![Input::audio("audio"), Input::stereo_parameter("pan", self.pan, Combines::Adds).range(-1.0, 1.0)]
     }
 
     fn outputs(&self) -> Vec<OutputPort> {

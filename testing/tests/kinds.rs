@@ -7,40 +7,26 @@
 use std::sync::Arc;
 
 use calmsynth_engine::kinds::{CATEGORIES, Entry, by_key, by_name, catalogue, entry, kinds, shortcuts};
-use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::modules::{Gain, Oscillator};
+use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Signal};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const SAMPLES: usize = 4800;
 
 /// Two notes, one over the other, and a macro moved.
 fn played() -> Vec<Event> {
-    let pressed = |at, key| Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.7 },
-    };
+    let pressed = |at, key| Event { at, played: Played::Pressed { key, velocity: 0.7 } };
     vec![
         pressed(0, 48),
-        Event {
-            at: 100,
-            played: Played::Macro {
-                index: 0,
-                value: 0.6,
-            },
-        },
+        Event { at: 100, played: Played::Macro { index: 0, value: 0.6 } },
         pressed(1000, 67),
-        Event {
-            at: 3000,
-            played: Played::Released { key: 48 },
-        },
+        Event { at: 3000, played: Played::Released { key: 48 } },
     ]
 }
 
@@ -67,7 +53,6 @@ fn patched(make: fn() -> Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
     }
     (patch, module)
 }
-
 
 #[test]
 fn every_kind_is_named_as_the_list_says_and_is_found_by_key_and_name() {
@@ -231,7 +216,10 @@ fn every_kind_s_outputs_are_the_same_whether_its_others_are_heard_or_not() {
                     for port in (0..outputs.len()).filter(|&port| port != alone) {
                         let to = match outputs[port].signal {
                             Signal::Many(_) => {
-                                let Some(at) = inputs.iter().position(|input| input.signal == outputs[port].signal) else { continue };
+                                let Some(at) = inputs.iter().position(|input| input.signal == outputs[port].signal)
+                                else {
+                                    continue;
+                                };
                                 let taker = patch.add_named((kind.make)(), "taker".into());
                                 taker.port(at)
                             }

@@ -90,10 +90,8 @@ impl Voice {
 
     /// The voice's name, its ten letters with the spaces after them taken off.
     pub fn name(&self) -> String {
-        let letters: String = self.data[at::NAME..]
-            .iter()
-            .map(|&b| if (32..127).contains(&b) { b as char } else { ' ' })
-            .collect();
+        let letters: String =
+            self.data[at::NAME..].iter().map(|&b| if (32..127).contains(&b) { b as char } else { ' ' }).collect();
         letters.trim_end().to_string()
     }
 
@@ -227,17 +225,49 @@ pub struct Read {
 }
 
 const PLACES: [&str; 21] = [
-    "EG rate 1", "EG rate 2", "EG rate 3", "EG rate 4", "EG level 1", "EG level 2", "EG level 3", "EG level 4",
-    "break point", "left depth", "right depth", "left curve", "right curve", "rate scaling",
-    "amplitude modulation sensitivity", "velocity sensitivity", "output level", "oscillator mode",
-    "frequency coarse", "frequency fine", "detune",
+    "EG rate 1",
+    "EG rate 2",
+    "EG rate 3",
+    "EG rate 4",
+    "EG level 1",
+    "EG level 2",
+    "EG level 3",
+    "EG level 4",
+    "break point",
+    "left depth",
+    "right depth",
+    "left curve",
+    "right curve",
+    "rate scaling",
+    "amplitude modulation sensitivity",
+    "velocity sensitivity",
+    "output level",
+    "oscillator mode",
+    "frequency coarse",
+    "frequency fine",
+    "detune",
 ];
 
 const VOICE_PLACES: [&str; 19] = [
-    "pitch EG rate 1", "pitch EG rate 2", "pitch EG rate 3", "pitch EG rate 4", "pitch EG level 1",
-    "pitch EG level 2", "pitch EG level 3", "pitch EG level 4", "algorithm", "feedback", "oscillator key sync",
-    "LFO speed", "LFO delay", "LFO pitch modulation depth", "LFO amplitude modulation depth", "LFO key sync",
-    "LFO wave", "LFO pitch modulation sensitivity", "transpose",
+    "pitch EG rate 1",
+    "pitch EG rate 2",
+    "pitch EG rate 3",
+    "pitch EG rate 4",
+    "pitch EG level 1",
+    "pitch EG level 2",
+    "pitch EG level 3",
+    "pitch EG level 4",
+    "algorithm",
+    "feedback",
+    "oscillator key sync",
+    "LFO speed",
+    "LFO delay",
+    "LFO pitch modulation depth",
+    "LFO amplitude modulation depth",
+    "LFO key sync",
+    "LFO wave",
+    "LFO pitch modulation sensitivity",
+    "transpose",
 ];
 
 /// The parameter at a place among the 155, as the DX7 names it.
@@ -280,7 +310,11 @@ pub fn read(file: &[u8]) -> Result<Read, String> {
                 let (voice, held) = Voice::from_packed(file);
                 add(&mut read, voice, held, 1);
             }
-            size => return Err(format!("this is not DX7 sysex: it does not begin with F0, and its {size} bytes are neither a bank of 4096 nor a voice of 155")),
+            size => {
+                return Err(format!(
+                    "this is not DX7 sysex: it does not begin with F0, and its {size} bytes are neither a bank of 4096 nor a voice of 155"
+                ));
+            }
         }
         return Ok(read);
     }
@@ -311,7 +345,9 @@ pub fn read(file: &[u8]) -> Result<Read, String> {
         } else if yamaha && format == Some(0x09) && message.len() >= 6 + BANK_SIZE + 2 {
             let data = &message[6..6 + BANK_SIZE];
             if checksum(data) != message[6 + BANK_SIZE] {
-                read.notes.push(format!("Message {messages}, a bank, has a checksum that disagrees with its data; it is read all the same."));
+                read.notes.push(format!(
+                    "Message {messages}, a bank, has a checksum that disagrees with its data; it is read all the same."
+                ));
             }
             for k in 0..BANK_VOICES {
                 let (voice, held) = Voice::from_packed(&data[k * PACKED_SIZE..(k + 1) * PACKED_SIZE]);
@@ -319,7 +355,10 @@ pub fn read(file: &[u8]) -> Result<Read, String> {
                 add(&mut read, voice, held, number);
             }
         } else {
-            read.notes.push(format!("Message {messages}, of {} bytes, is not a DX7 voice or bank; it is left out.", message.len()));
+            read.notes.push(format!(
+                "Message {messages}, of {} bytes, is not a DX7 voice or bank; it is left out.",
+                message.len()
+            ));
         }
         at = end + 1;
     }
@@ -398,7 +437,8 @@ mod tests {
         assert_eq!(
             read.notes,
             vec![
-                "Message 1, a single voice, has a checksum that disagrees with its data; it is read all the same.".to_string(),
+                "Message 1, a single voice, has a checksum that disagrees with its data; it is read all the same."
+                    .to_string(),
                 "Voice 1, INIT VOICE: operator 1 output level held to the DX7's range.".to_string(),
             ]
         );

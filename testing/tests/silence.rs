@@ -51,25 +51,17 @@ fn patch() -> Patch {
     });
     let sine = document.add(Oscillator::ratio(0.01).shaped(Shape::Sine));
     let output = document.output();
-    let mut connect = |from: ModuleId, to: ModuleId, port: usize| {
-        document.connect(from.port(0), to.port(port)).unwrap().id
-    };
+    let mut connect =
+        |from: ModuleId, to: ModuleId, port: usize| document.connect(from.port(0), to.port(port)).unwrap().id;
     let saw_into_filter = connect(saw, filter, Filter::AUDIO);
     connect(square, filter, Filter::AUDIO);
     let saw_into_sum = connect(saw, sum, SummedVoices::AUDIO);
     let triangle_into_sum = connect(triangle, sum, SummedVoices::AUDIO);
     connect(filter, sum, SummedVoices::AUDIO);
     connect(sum, output, 0);
-    let envelope_into_cutoff = document
-        .modulate(envelope.port(0), filter.port(Filter::CUTOFF), 0.0, 3000.0)
-        .unwrap()
-        .to
-        .id;
-    let sine_into_q = document
-        .modulate(sine.port(0), filter.port(Filter::Q), 0.0, 4.0)
-        .unwrap()
-        .to
-        .id;
+    let envelope_into_cutoff =
+        document.modulate(envelope.port(0), filter.port(Filter::CUTOFF), 0.0, 3000.0).unwrap().to.id;
+    let sine_into_q = document.modulate(sine.port(0), filter.port(Filter::Q), 0.0, 4.0).unwrap().to.id;
     Patch {
         document,
         saw,
@@ -87,10 +79,7 @@ fn patch() -> Patch {
 }
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn played(document: &Document) -> (Vec<f32>, Vec<f32>) {
@@ -115,20 +104,14 @@ fn plays_as_cut(silencing: impl Fn(&mut Patch), cut: impl Fn(&Patch) -> Vec<Conn
 
 #[test]
 fn a_muted_module_plays_as_if_its_connections_were_not_there() {
-    plays_as_cut(
-        |p| p.document.set_muted(p.saw, true).unwrap(),
-        |p| vec![p.saw_into_filter, p.saw_into_sum],
-    );
+    plays_as_cut(|p| p.document.set_muted(p.saw, true).unwrap(), |p| vec![p.saw_into_filter, p.saw_into_sum]);
 }
 
 #[test]
 fn a_muted_modulator_takes_its_modulation_with_it() {
     // Muted, the envelope's modulation does not hold the cutoff at its minimum; the cutoff rests
     // as it would with no modulation at all.
-    plays_as_cut(
-        |p| p.document.set_muted(p.envelope, true).unwrap(),
-        |p| vec![p.envelope_into_cutoff],
-    );
+    plays_as_cut(|p| p.document.set_muted(p.envelope, true).unwrap(), |p| vec![p.envelope_into_cutoff]);
 }
 
 #[test]
@@ -145,19 +128,13 @@ fn a_soloed_sound_silences_its_sisters_as_far_as_the_output() {
 fn a_soloed_effect_keeps_what_feeds_it() {
     // The filter: both oscillators into it play on; the saw is cut only where it goes around the
     // filter, and the triangle with it.
-    plays_as_cut(
-        |p| p.document.set_soloed(p.filter, true).unwrap(),
-        |p| vec![p.saw_into_sum, p.triangle_into_sum],
-    );
+    plays_as_cut(|p| p.document.set_soloed(p.filter, true).unwrap(), |p| vec![p.saw_into_sum, p.triangle_into_sum]);
 }
 
 #[test]
 fn a_soloed_modulator_turns_off_the_other_modulations_of_what_it_modulates() {
     // The envelope on the cutoff: the sine on the Q goes; every sound plays on.
-    plays_as_cut(
-        |p| p.document.set_soloed(p.envelope, true).unwrap(),
-        |p| vec![p.sine_into_q],
-    );
+    plays_as_cut(|p| p.document.set_soloed(p.envelope, true).unwrap(), |p| vec![p.sine_into_q]);
 }
 
 #[test]
@@ -282,9 +259,7 @@ fn mutes_and_solos_are_saved_with_the_patch() {
     let flags = |document: &Document| -> Vec<(String, bool, bool)> {
         document
             .modules()
-            .map(|(id, _)| {
-                (document.name(id).unwrap().to_string(), document.muted(id), document.soloed(id))
-            })
+            .map(|(id, _)| (document.name(id).unwrap().to_string(), document.muted(id), document.soloed(id)))
             .collect()
     };
     assert_eq!(flags(&loaded), flags(&p.document));

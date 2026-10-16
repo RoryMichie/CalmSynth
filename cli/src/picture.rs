@@ -61,9 +61,7 @@ fn place(axis: Axis, hertz: f64, rate: u32) -> f64 {
 
 /// The smallest transform whose bin is no wider than a band, or the largest where none is.
 fn bits_for(bandwidth: f64, rate: u32) -> u32 {
-    BITS.into_iter()
-        .find(|bits| f64::from(rate) / f64::from(1u32 << bits) <= bandwidth)
-        .unwrap_or(BITS[BITS.len() - 1])
+    BITS.into_iter().find(|bits| f64::from(rate) / f64::from(1u32 << bits) <= bandwidth).unwrap_or(BITS[BITS.len() - 1])
 }
 
 /// One transform size: its window, its transform, and a buffer.
@@ -126,11 +124,8 @@ pub fn grid(sound: &Sound, columns: Option<usize>, axis: Axis) -> Grid {
             ((low, high), bits_for(high - low, sound.rate))
         })
         .collect();
-    let mut transforms: Vec<Transform> = BITS
-        .into_iter()
-        .filter(|bits| rows.iter().any(|(_, b)| b == bits))
-        .map(Transform::new)
-        .collect();
+    let mut transforms: Vec<Transform> =
+        BITS.into_iter().filter(|bits| rows.iter().any(|(_, b)| b == bits)).map(Transform::new).collect();
     let mut out = Vec::with_capacity(count);
     for column in 0..count {
         let centre = ((column as f64 + 0.5) * hop) as isize;
@@ -153,12 +148,7 @@ pub fn grid(sound: &Sound, columns: Option<usize>, axis: Axis) -> Grid {
             .collect();
         out.push(heard);
     }
-    Grid {
-        columns: out,
-        column_seconds: hop / f64::from(sound.rate),
-        rate: sound.rate,
-        axis,
-    }
+    Grid { columns: out, column_seconds: hop / f64::from(sound.rate), rate: sound.rate, axis }
 }
 
 /// From black through purple, red, and orange to pale yellow, as x goes from 0 to 1.
@@ -194,10 +184,9 @@ fn grid_lines(grid: &Grid, pixels: &mut [u8], width: usize) {
     let top = f64::from(grid.rate) / 2.0;
     let marks: Vec<(f64, bool)> = match grid.axis {
         Axis::Log => vec![(100.0, false), (1000.0, false), (10_000.0, false)],
-        Axis::Linear => (1..)
-            .map(|k| (1000.0 * f64::from(k), k % 5 == 0))
-            .take_while(|(hertz, _)| *hertz < top)
-            .collect(),
+        Axis::Linear => {
+            (1..).map(|k| (1000.0 * f64::from(k), k % 5 == 0)).take_while(|(hertz, _)| *hertz < top).collect()
+        }
     };
     for (hertz, bright) in marks {
         if hertz >= top {
@@ -225,8 +214,7 @@ fn grid_lines(grid: &Grid, pixels: &mut [u8], width: usize) {
 }
 
 fn write(path: &Path, width: usize, pixels: &[u8]) -> Result<(), String> {
-    let file = std::fs::File::create(path)
-        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    let file = std::fs::File::create(path).map_err(|error| format!("could not write {}: {error}", path.display()))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width as u32, HEIGHT as u32);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
@@ -251,12 +239,7 @@ fn paint(grid: &Grid, colour: impl Fn(usize, usize) -> [u8; 3]) -> (usize, Vec<u
 
 pub fn spectrogram(sound: &Sound, path: &Path, axis: Axis) -> Result<(), String> {
     let grid = grid(sound, None, axis);
-    let loudest = grid
-        .columns
-        .iter()
-        .flatten()
-        .copied()
-        .fold(f64::NEG_INFINITY, f64::max);
+    let loudest = grid.columns.iter().flatten().copied().fold(f64::NEG_INFINITY, f64::max);
     let (width, pixels) = paint(&grid, |x, row| heat((grid.columns[x][row] - loudest + 100.0) / 100.0));
     write(path, width, &pixels)
 }
@@ -267,13 +250,7 @@ pub fn spectrogram(sound: &Sound, path: &Path, axis: Axis) -> Result<(), String>
 pub fn difference(first: &Sound, second: &Sound, path: &Path, axis: Axis) -> Result<(), String> {
     let columns = (first.left.len().max(second.left.len()) / 256).clamp(1, MOST_WIDTH);
     let (a, b) = (grid(first, Some(columns), axis), grid(second, Some(columns), axis));
-    let loudest = a
-        .columns
-        .iter()
-        .chain(&b.columns)
-        .flatten()
-        .copied()
-        .fold(f64::NEG_INFINITY, f64::max);
+    let loudest = a.columns.iter().chain(&b.columns).flatten().copied().fold(f64::NEG_INFINITY, f64::max);
     let (width, pixels) = paint(&a, |x, row| {
         let (p, q) = (a.columns[x][row], b.columns[x][row]);
         if p.max(q) < loudest - 80.0 {
@@ -296,14 +273,11 @@ mod tests {
         let samples: Vec<f32> = (0..RATE as usize)
             .map(|i| {
                 let t = i as f64 / f64::from(RATE);
-                (0.25 * (std::f64::consts::TAU * low * t).sin() + 0.25 * (std::f64::consts::TAU * high * t).sin()) as f32
+                (0.25 * (std::f64::consts::TAU * low * t).sin() + 0.25 * (std::f64::consts::TAU * high * t).sin())
+                    as f32
             })
             .collect();
-        Sound {
-            rate: RATE,
-            left: samples.clone(),
-            right: samples,
-        }
+        Sound { rate: RATE, left: samples.clone(), right: samples }
     }
 
     /// The loudest row of the middle column, and its level.
@@ -348,7 +322,10 @@ mod tests {
             assert!((a - b).abs() < 1.5, "{axis:?}: 1 kHz reads {a} dB and 10 kHz {b} dB");
             let (row, _) = loudest_row(&grid);
             let (low, high) = band(axis, row, RATE);
-            assert!(low <= 10_000.0 && 10_000.0 <= high || low <= 1000.0 && 1000.0 <= high, "{axis:?}: loudest row {low} to {high} Hz");
+            assert!(
+                low <= 10_000.0 && 10_000.0 <= high || low <= 1000.0 && 1000.0 <= high,
+                "{axis:?}: loudest row {low} to {high} Hz"
+            );
         }
     }
 

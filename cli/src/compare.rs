@@ -66,11 +66,7 @@ pub struct Comparison {
 }
 
 fn mean_square(samples: &[f32]) -> f64 {
-    samples
-        .iter()
-        .filter(|s| s.is_finite())
-        .map(|&s| f64::from(s) * f64::from(s))
-        .sum::<f64>()
+    samples.iter().filter(|s| s.is_finite()).map(|&s| f64::from(s) * f64::from(s)).sum::<f64>()
         / samples.len().max(1) as f64
 }
 
@@ -179,11 +175,7 @@ fn by_moment(patch: &[Vec<f64>], target: &[Vec<f64>]) -> (f64, f64) {
         }
         moments += 1;
     }
-    if moments == 0 {
-        (0.0, 0.0)
-    } else {
-        (shapes / moments as f64, levels / moments as f64)
-    }
+    if moments == 0 { (0.0, 0.0) } else { (shapes / moments as f64, levels / moments as f64) }
 }
 
 /// Moves a channel later by `shift` samples, or earlier for less, keeping its length.
@@ -191,11 +183,7 @@ fn shifted(channel: &[f32], shift: i64, length: usize) -> Vec<f32> {
     (0..length)
         .map(|n| {
             let from = n as i64 - shift;
-            if from >= 0 {
-                channel.get(from as usize).copied().unwrap_or(0.0)
-            } else {
-                0.0
-            }
+            if from >= 0 { channel.get(from as usize).copied().unwrap_or(0.0) } else { 0.0 }
         })
         .collect()
 }
@@ -205,11 +193,7 @@ fn shifted(channel: &[f32], shift: i64, length: usize) -> Vec<f32> {
 /// sound as lined up.
 pub fn line_up(patch: &Sound, target: &Sound, align: bool, level: bool) -> (i64, f64, Sound) {
     let length = target.left.len();
-    let shift = if align {
-        analysis::onset(target) as i64 - analysis::onset(patch) as i64
-    } else {
-        0
-    };
+    let shift = if align { analysis::onset(target) as i64 - analysis::onset(patch) as i64 } else { 0 };
     let mut lined = Sound {
         rate: patch.rate,
         left: shifted(&patch.left, shift, length),
@@ -248,19 +232,11 @@ pub fn compare(patch: &Sound, target: &Sound, args: &CompareArgs) -> (Comparison
 }
 
 fn signed(value: f64) -> String {
-    if value.abs() < 0.05 {
-        "0.0".into()
-    } else {
-        format!("{value:+.1}")
-    }
+    if value.abs() < 0.05 { "0.0".into() } else { format!("{value:+.1}") }
 }
 
 fn seconds(value: f64) -> String {
-    if value < 0.1 {
-        format!("{:.1} ms", value * 1000.0)
-    } else {
-        format!("{value:.2} s")
-    }
+    if value < 0.1 { format!("{:.1} ms", value * 1000.0) } else { format!("{value:.2} s") }
 }
 
 /// The comparison as a tree, each line beginning with what it is about; differences are the
@@ -310,18 +286,9 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
                     )),
                     Said::list(
                         "dB from each one's peak, the patch less the target",
-                        pe.checkpoints
-                            .iter()
-                            .zip(&te.checkpoints)
-                            .map(|((time, a), (_, b))| {
-                                format!(
-                                    "{} {} ({:.1} against {:.1})",
-                                    seconds(*time),
-                                    signed(a - b),
-                                    a,
-                                    b
-                                )
-                            }),
+                        pe.checkpoints.iter().zip(&te.checkpoints).map(|((time, a), (_, b))| {
+                            format!("{} {} ({:.1} against {:.1})", seconds(*time), signed(a - b), a, b)
+                        }),
                     ),
                     Said::leaf(format!(
                         "the last falls 60 dB in {}, target {}",
@@ -359,9 +326,7 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
                 .iter()
                 .zip(&t.harmonics)
                 .enumerate()
-                .map(|(n, (a, b))| {
-                    format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)
-                }),
+                .map(|(n, (a, b))| format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)),
         ));
     }
     said.push(Said::leaf(format!(
@@ -378,19 +343,13 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
     let loudest_t = t.spectrum.bands.iter().map(|b| b.1).fold(f64::MIN, f64::max);
     said.push(Said::list(
         "bands, third octaves within 80 dB of the loudest, the patch less the target in dB",
-        p.spectrum
-            .bands
-            .iter()
-            .zip(&t.spectrum.bands)
-            .filter(|(a, b)| a.1 > -80.0 || b.1 > -80.0)
-            .map(|((centre, a), (_, b))| {
-                let name = if *centre >= 1000.0 {
-                    format!("{:.2} kHz", centre / 1000.0)
-                } else {
-                    format!("{centre:.0} Hz")
-                };
+        p.spectrum.bands.iter().zip(&t.spectrum.bands).filter(|(a, b)| a.1 > -80.0 || b.1 > -80.0).map(
+            |((centre, a), (_, b))| {
+                let name =
+                    if *centre >= 1000.0 { format!("{:.2} kHz", centre / 1000.0) } else { format!("{centre:.0} Hz") };
                 format!("{name} {}", signed((a - loudest_p) - (b - loudest_t)))
-            }),
+            },
+        ),
     ));
     if !p.brightness.is_empty() && !t.brightness.is_empty() {
         said.push(Said::list(
@@ -398,16 +357,10 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
             p.brightness
                 .iter()
                 .zip(&t.brightness)
-                .map(|((time, a), (_, b))| {
-                    format!("{} {:.0} against {:.0} Hz", seconds(*time), a, b)
-                }),
+                .map(|((time, a), (_, b))| format!("{} {:.0} against {:.0} Hz", seconds(*time), a, b)),
         ));
     }
-    let side = |s: Option<f64>| {
-        s.map_or("mono".into(), |s| {
-            format!("sides {s:.1} dB below the middle")
-        })
-    };
+    let side = |s: Option<f64>| s.map_or("mono".into(), |s| format!("sides {s:.1} dB below the middle"));
     said.push(Said::leaf(format!(
         "stereo: correlation {:.3}, target {:.3}; {}, target {}",
         p.stereo.correlation,
@@ -446,11 +399,7 @@ mod tests {
                 gain * (2.0 * (t * hertz).fract() - 1.0) as f32
             })
             .collect();
-        Sound {
-            rate,
-            left: samples.clone(),
-            right: samples,
-        }
+        Sound { rate, left: samples.clone(), right: samples }
     }
 
     fn args() -> CompareArgs {
@@ -459,13 +408,7 @@ mod tests {
             no_align: false,
             no_level: false,
             out: None,
-            options: analysis::Options {
-                json: false,
-                tree: false,
-                linear: false,
-                harmonics: 8,
-                png: None,
-            },
+            options: analysis::Options { json: false, tree: false, linear: false, harmonics: 8, png: None },
         }
     }
 

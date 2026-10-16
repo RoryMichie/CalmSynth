@@ -4,26 +4,16 @@
 
 use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Gain, Oscillator, Pan, Retrigger};
 use calmsynth_engine::modules::{Macro, Modulation};
-use calmsynth_engine::{
-    Combines, Document, EditError, EngineConfig, Event, ModuleId, Played, Side, Voicing,
-};
+use calmsynth_engine::{Combines, Document, EditError, EngineConfig, Event, ModuleId, Played, Side, Voicing};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const SAMPLES: usize = 2000;
 
-const PLAYED: [Event; 1] = [Event {
-    at: 0,
-    played: Played::Pressed {
-        key: 69,
-        velocity: 0.8,
-    },
-}];
+const PLAYED: [Event; 1] = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 0.8 } }];
 
 /// An oscillator, a slower one, and an envelope, all global, and a gain that rests at a half
 /// and goes to the output. Nothing is connected to the gain.
@@ -54,13 +44,7 @@ fn bench() -> Bench {
     let output = patch.output();
     patch.set_voicing(envelope, Voicing::Global).unwrap();
     patch.connect(gain.port(0), output.port(0)).unwrap();
-    Bench {
-        patch,
-        oscillator,
-        slower,
-        envelope,
-        gain,
-    }
+    Bench { patch, oscillator, slower, envelope, gain }
 }
 
 /// What a module gives out by itself, heard at the output.
@@ -88,53 +72,26 @@ fn expect(heard: &[f32], expected: impl Fn(usize) -> f32) {
 
 #[test]
 fn a_parameter_with_nothing_connected_to_it_is_at_rest() {
-    let Bench {
-        mut patch,
-        oscillator,
-        gain,
-        ..
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
+    let Bench { mut patch, oscillator, gain, .. } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
     let sound = alone(oscillator);
     expect(&heard(&patch), |at| sound[at] * 0.5);
 }
 
 #[test]
 fn an_envelope_connected_to_a_gain_multiplies_it() {
-    let Bench {
-        mut patch,
-        oscillator,
-        envelope,
-        gain,
-        ..
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
-        .unwrap();
+    let Bench { mut patch, oscillator, envelope, gain, .. } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(envelope.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     let (sound, level) = (alone(oscillator), alone(envelope));
     expect(&heard(&patch), |at| sound[at] * (0.5 * level[at]));
 }
 
 #[test]
 fn the_same_connection_can_be_told_to_add() {
-    let Bench {
-        mut patch,
-        oscillator,
-        envelope,
-        gain,
-        ..
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    let modifying = patch
-        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
-        .unwrap();
+    let Bench { mut patch, oscillator, envelope, gain, .. } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    let modifying = patch.connect(envelope.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     patch.set_combines(modifying.id, Combines::Adds).unwrap();
     let (sound, level) = (alone(oscillator), alone(envelope));
     expect(&heard(&patch), |at| sound[at] * (0.5 + level[at]));
@@ -142,24 +99,12 @@ fn the_same_connection_can_be_told_to_add() {
 
 #[test]
 fn a_modulation_runs_from_its_minimum_to_its_maximum() {
-    let Bench {
-        mut patch,
-        oscillator,
-        slower,
-        envelope,
-        gain,
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
+    let Bench { mut patch, oscillator, slower, envelope, gain } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
     // An envelope runs from 0 to 1, and multiplies the gain from 0.75 to 1.
-    patch
-        .modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 0.75, 1.0)
-        .unwrap();
+    patch.modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 0.75, 1.0).unwrap();
     // A sine swings from -1 to 1, and adds from -0.2 to 0.2.
-    let adding = patch
-        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), -0.2, 0.2)
-        .unwrap();
+    let adding = patch.modulate(slower.port(0), gain.port(Gain::AMPLITUDE), -0.2, 0.2).unwrap();
     patch.set_combines(adding.to.id, Combines::Adds).unwrap();
     let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
     expect(&heard(&patch), |at| {
@@ -173,23 +118,11 @@ fn a_modulation_runs_from_its_minimum_to_its_maximum() {
 /// which an envelope still multiplies down to silence (Rory, 2 October 2026).
 #[test]
 fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
-    let Bench {
-        mut patch,
-        oscillator,
-        slower,
-        envelope,
-        gain,
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .connect(envelope.port(0), gain.port(Gain::AMPLITUDE))
-        .unwrap();
+    let Bench { mut patch, oscillator, slower, envelope, gain } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(envelope.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     // A sine swings from -1 to 1, and adds from -6 to 6 dB.
-    patch
-        .modulate(slower.port(0), gain.port(Gain::DB), -6.0, 6.0)
-        .unwrap();
+    patch.modulate(slower.port(0), gain.port(Gain::DB), -6.0, 6.0).unwrap();
     let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
     expect(&heard(&patch), |at| {
         let db = -6.0 + (6.0 - -6.0) * ((wave[at] - -1.0) * 0.5);
@@ -201,20 +134,10 @@ fn a_gains_db_are_added_to_in_db_and_its_gain_is_multiplied() {
 /// its hertz: an envelope multiplying a gain's dB takes it down to silence, which no dB do.
 #[test]
 fn what_multiplies_db_scales_the_gain_they_are() {
-    let Bench {
-        mut patch,
-        oscillator,
-        envelope,
-        gain,
-        ..
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
+    let Bench { mut patch, oscillator, envelope, gain, .. } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
     patch.set_rest(gain.port(Gain::DB), -6.0).unwrap();
-    let closing = patch
-        .connect(envelope.port(0), gain.port(Gain::DB))
-        .unwrap();
+    let closing = patch.connect(envelope.port(0), gain.port(Gain::DB)).unwrap();
     patch.set_combines(closing.id, Combines::Multiplies).unwrap();
     let (sound, level) = (alone(oscillator), alone(envelope));
     let trim = calmsynth_dsp::decibels::gain(-6.0);
@@ -223,22 +146,10 @@ fn what_multiplies_db_scales_the_gain_they_are() {
 
 #[test]
 fn a_modulation_from_nothing_to_nothing_changes_nothing() {
-    let Bench {
-        mut patch,
-        oscillator,
-        slower,
-        envelope,
-        gain,
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 1.0, 1.0)
-        .unwrap();
-    let adding = patch
-        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0)
-        .unwrap();
+    let Bench { mut patch, oscillator, slower, envelope, gain } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.modulate(envelope.port(0), gain.port(Gain::AMPLITUDE), 1.0, 1.0).unwrap();
+    let adding = patch.modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0).unwrap();
     patch.set_combines(adding.to.id, Combines::Adds).unwrap();
     let sound = alone(oscillator);
     expect(&heard(&patch), |at| sound[at] * 0.5);
@@ -246,29 +157,12 @@ fn a_modulation_from_nothing_to_nothing_changes_nothing() {
 
 #[test]
 fn a_modulation_may_itself_be_modulated() {
-    let Bench {
-        mut patch,
-        oscillator,
-        slower,
-        envelope,
-        gain,
-    } = bench();
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    let depth = patch
-        .modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0)
-        .unwrap();
+    let Bench { mut patch, oscillator, slower, envelope, gain } = bench();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    let depth = patch.modulate(slower.port(0), gain.port(Gain::AMPLITUDE), 0.0, 0.0).unwrap();
     patch.set_combines(depth.to.id, Combines::Adds).unwrap();
     // The envelope opens the maximum from 0 to 0.4.
-    patch
-        .modulate(
-            envelope.port(0),
-            depth.modulation.port(Modulation::MAXIMUM),
-            0.0,
-            0.4,
-        )
-        .unwrap();
+    patch.modulate(envelope.port(0), depth.modulation.port(Modulation::MAXIMUM), 0.0, 0.4).unwrap();
     let (sound, wave, level) = (alone(oscillator), alone(slower), alone(envelope));
     expect(&heard(&patch), |at| {
         let maximum = 0.0 + (0.0 + (0.4 - 0.0) * ((level[at] - 0.0) * 1.0));
@@ -284,26 +178,14 @@ fn what_adds_is_added_before_what_multiplies_whichever_was_connected_first() {
         sound[at] * ((0.5 + added) * level[at])
     };
     for multiplying_first in [true, false] {
-        let Bench {
-            mut patch,
-            oscillator,
-            slower,
-            envelope,
-            gain,
-        } = bench();
-        patch
-            .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-            .unwrap();
+        let Bench { mut patch, oscillator, slower, envelope, gain } = bench();
+        patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
         let parameter = gain.port(Gain::AMPLITUDE);
         let adding = if multiplying_first {
             patch.connect(envelope.port(0), parameter).unwrap();
-            patch
-                .modulate(slower.port(0), parameter, -0.2, 0.2)
-                .unwrap()
+            patch.modulate(slower.port(0), parameter, -0.2, 0.2).unwrap()
         } else {
-            let adding = patch
-                .modulate(slower.port(0), parameter, -0.2, 0.2)
-                .unwrap();
+            let adding = patch.modulate(slower.port(0), parameter, -0.2, 0.2).unwrap();
             patch.connect(envelope.port(0), parameter).unwrap();
             adding
         };
@@ -315,13 +197,7 @@ fn what_adds_is_added_before_what_multiplies_whichever_was_connected_first() {
 
 #[test]
 fn sound_may_multiply_sound() {
-    let Bench {
-        mut patch,
-        oscillator,
-        slower,
-        gain,
-        ..
-    } = bench();
+    let Bench { mut patch, oscillator, slower, gain, .. } = bench();
     let audio = gain.port(Gain::AUDIO);
     patch.connect(oscillator.port(0), audio).unwrap();
     let ring = patch.connect(slower.port(0), audio).unwrap();
@@ -332,15 +208,8 @@ fn sound_may_multiply_sound() {
 
 #[test]
 fn a_mono_signal_is_heard_alike_on_both_channels_of_a_stereo_input() {
-    let Bench {
-        mut patch,
-        envelope,
-        gain,
-        ..
-    } = bench();
-    patch
-        .connect(envelope.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
+    let Bench { mut patch, envelope, gain, .. } = bench();
+    patch.connect(envelope.port(0), gain.port(Gain::AUDIO)).unwrap();
     let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
     assert!(rendered.left.iter().any(|&sample| sample > 0.4));
     assert_same_bits(&rendered.left, &rendered.right);
@@ -349,11 +218,7 @@ fn a_mono_signal_is_heard_alike_on_both_channels_of_a_stereo_input() {
 #[test]
 fn pan_turns_the_other_side_down() {
     let sides = |pan: f32| {
-        let Bench {
-            mut patch,
-            oscillator,
-            ..
-        } = bench();
+        let Bench { mut patch, oscillator, .. } = bench();
         let panned = patch.add(Pan { pan });
         let output = patch.output();
         patch.connect(oscillator.port(0), panned.port(0)).unwrap();
@@ -378,22 +243,11 @@ fn pan_turns_the_other_side_down() {
 
 #[test]
 fn a_stereo_signal_reaches_a_mono_input_as_the_mean_of_its_channels() {
-    let Bench {
-        mut patch,
-        oscillator,
-        gain,
-        ..
-    } = bench();
+    let Bench { mut patch, oscillator, gain, .. } = bench();
     let right_only = patch.add(Pan { pan: 1.0 });
-    patch
-        .connect(oscillator.port(0), gain.port(Gain::AUDIO))
-        .unwrap();
-    patch
-        .connect(oscillator.port(0), right_only.port(0))
-        .unwrap();
-    let modifying = patch
-        .connect(right_only.port(0), gain.port(Gain::AMPLITUDE))
-        .unwrap();
+    patch.connect(oscillator.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(oscillator.port(0), right_only.port(0)).unwrap();
+    let modifying = patch.connect(right_only.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
     patch.set_combines(modifying.id, Combines::Adds).unwrap();
     let sound = alone(oscillator);
     // The left channel is silent and the right is the sound, so the mean is half the sound.
@@ -434,14 +288,7 @@ fn moved(frequency: f64, port: usize, constant: f32, combines: Combines) -> Docu
     });
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
-    let moved = patch
-        .modulate(
-            envelope.port(0),
-            oscillator.port(port),
-            constant,
-            constant,
-        )
-        .unwrap();
+    let moved = patch.modulate(envelope.port(0), oscillator.port(port), constant, constant).unwrap();
     patch.set_combines(moved.to.id, combines).unwrap();
     patch
 }
@@ -461,12 +308,7 @@ fn with_no_key_tracking_the_frequency_is_heard_and_the_pitch_is_not() {
     assert_same_bits(&heard(&frequency_moved(220.0, 2.0, Combines::Multiplies)), &left);
     let mut ignored = frequency_moved(440.0, 0.0, Combines::Adds);
     // The one heard, added last; the bench's own are not.
-    let oscillator = ignored
-        .modules()
-        .filter(|(_, spec)| spec.is_oscillator())
-        .map(|(id, _)| id)
-        .last()
-        .unwrap();
+    let oscillator = ignored.modules().filter(|(_, spec)| spec.is_oscillator()).map(|(id, _)| id).last().unwrap();
     ignored.set_rest(oscillator.port(Oscillator::PITCH), 12.0).unwrap();
     assert_same_bits(&heard(&ignored), &left);
 }
@@ -502,10 +344,7 @@ fn a_pitch_multiplied_below_zero_runs_backwards() {
     let upside_down: Vec<f32> = left.iter().map(|sample| -sample).collect();
     let backwards = heard(&patch);
     for (at, (sample, expected)) in backwards.iter().zip(&upside_down).enumerate() {
-        assert!(
-            (sample - expected).abs() < 1e-5,
-            "at {at}: {sample} and {expected}"
-        );
+        assert!((sample - expected).abs() < 1e-5, "at {at}: {sample} and {expected}");
     }
 }
 
@@ -528,12 +367,8 @@ fn each_channel_of_an_oscillator_follows_its_own_pitch() {
     let right_only = patch.add(Pan { pan: 1.0 });
     let output = patch.output();
     patch.connect(oscillator.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(envelope.port(0), right_only.port(Pan::AUDIO), 12.0, 12.0)
-        .unwrap();
-    patch
-        .connect(right_only.port(0), oscillator.port(Oscillator::PITCH))
-        .unwrap();
+    patch.modulate(envelope.port(0), right_only.port(Pan::AUDIO), 12.0, 12.0).unwrap();
+    patch.connect(right_only.port(0), oscillator.port(Oscillator::PITCH)).unwrap();
     let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
     let [left, _] = oscillator_at(440.0);
     let [right, _] = oscillator_at(880.0);
@@ -544,25 +379,14 @@ fn each_channel_of_an_oscillator_follows_its_own_pitch() {
 #[test]
 fn each_side_of_a_pan_follows_its_own_channel_of_the_parameter() {
     // The pan rests in the middle, and is moved to the left alone on the right channel only.
-    let Bench {
-        mut patch,
-        oscillator,
-        envelope,
-        ..
-    } = bench();
+    let Bench { mut patch, oscillator, envelope, .. } = bench();
     let panned = patch.add(Pan { pan: 0.0 });
     let right_only = patch.add(Pan { pan: 1.0 });
     let output = patch.output();
-    patch
-        .connect(oscillator.port(0), panned.port(Pan::AUDIO))
-        .unwrap();
+    patch.connect(oscillator.port(0), panned.port(Pan::AUDIO)).unwrap();
     patch.connect(panned.port(0), output.port(0)).unwrap();
-    patch
-        .modulate(envelope.port(0), right_only.port(Pan::AUDIO), -1.0, -1.0)
-        .unwrap();
-    patch
-        .connect(right_only.port(0), panned.port(Pan::PAN))
-        .unwrap();
+    patch.modulate(envelope.port(0), right_only.port(Pan::AUDIO), -1.0, -1.0).unwrap();
+    patch.connect(right_only.port(0), panned.port(Pan::PAN)).unwrap();
     let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
     let sound = alone(oscillator);
     assert_same_bits(&rendered.left, &sound);
@@ -577,12 +401,8 @@ fn a_connection_to_one_side_is_heard_by_that_side_alone() {
     let low = patch.add(Oscillator::hertz(440.0));
     let high = patch.add(Oscillator::hertz(880.0));
     let output = patch.output();
-    patch
-        .connect_side(low.port(0), output.port(0), Side::Left)
-        .unwrap();
-    patch
-        .connect_side(high.port(0), output.port(0), Side::Right)
-        .unwrap();
+    patch.connect_side(low.port(0), output.port(0), Side::Left).unwrap();
+    patch.connect_side(high.port(0), output.port(0), Side::Right).unwrap();
     let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
     let [low, _] = oscillator_at(440.0);
     let [high, _] = oscillator_at(880.0);
@@ -598,21 +418,12 @@ fn a_parameter_s_sides_are_moved_apart_and_its_rest_is_heard_on_both() {
     // A pan resting in the middle, its left side alone told to go to the right: the left of
     // the sound is turned down to nothing, and the right, which hears the rest alone, is as it
     // was.
-    let Bench {
-        mut patch,
-        oscillator,
-        envelope,
-        ..
-    } = bench();
+    let Bench { mut patch, oscillator, envelope, .. } = bench();
     let panned = patch.add(Pan { pan: 0.0 });
     let output = patch.output();
-    patch
-        .connect(oscillator.port(0), panned.port(Pan::AUDIO))
-        .unwrap();
+    patch.connect(oscillator.port(0), panned.port(Pan::AUDIO)).unwrap();
     patch.connect(panned.port(0), output.port(0)).unwrap();
-    patch
-        .modulate_side(envelope.port(0), panned.port(Pan::PAN), Side::Left, 1.0, 1.0)
-        .unwrap();
+    patch.modulate_side(envelope.port(0), panned.port(Pan::PAN), Side::Left, 1.0, 1.0).unwrap();
     let rendered = render(&patch, CONFIG, &[SAMPLES], &PLAYED);
     let sound = alone(oscillator);
     assert!(rendered.left == vec![0.0; SAMPLES]);
@@ -622,22 +433,13 @@ fn a_parameter_s_sides_are_moved_apart_and_its_rest_is_heard_on_both() {
 #[test]
 fn a_connection_to_both_sides_is_one_to_the_left_and_one_to_the_right() {
     let sided = |sides: &[Side]| {
-        let Bench {
-            mut patch,
-            oscillator,
-            slower,
-            ..
-        } = bench();
+        let Bench { mut patch, oscillator, slower, .. } = bench();
         let panned = patch.add(Pan { pan: 0.25 });
         let output = patch.output();
-        patch
-            .connect(oscillator.port(0), panned.port(Pan::AUDIO))
-            .unwrap();
+        patch.connect(oscillator.port(0), panned.port(Pan::AUDIO)).unwrap();
         patch.connect(panned.port(0), output.port(0)).unwrap();
         for &side in sides {
-            patch
-                .modulate_side(slower.port(0), panned.port(Pan::PAN), side, -0.5, 0.5)
-                .unwrap();
+            patch.modulate_side(slower.port(0), panned.port(Pan::PAN), side, -0.5, 0.5).unwrap();
         }
         render(&patch, CONFIG, &[SAMPLES], &PLAYED)
     };
@@ -649,21 +451,14 @@ fn a_connection_to_both_sides_is_one_to_the_left_and_one_to_the_right() {
 
 #[test]
 fn one_side_of_an_input_with_one_channel_is_refused_and_nothing_is_made() {
-    let Bench {
-        mut patch,
-        envelope,
-        gain,
-        ..
-    } = bench();
+    let Bench { mut patch, envelope, gain, .. } = bench();
     let modules = patch.modules().count();
     assert_eq!(
         patch.connect_side(envelope.port(0), gain.port(Gain::AMPLITUDE), Side::Left),
         Err(EditError::OneChannel)
     );
     assert_eq!(
-        patch
-            .modulate_side(envelope.port(0), gain.port(Gain::AMPLITUDE), Side::Right, 0.0, 1.0)
-            .map(drop),
+        patch.modulate_side(envelope.port(0), gain.port(Gain::AMPLITUDE), Side::Right, 0.0, 1.0).map(drop),
         Err(EditError::OneChannel)
     );
     assert_eq!(patch.modules().count(), modules);
@@ -686,10 +481,7 @@ fn a_macro_glides_to_what_the_host_sets_it_to() {
     let knob = patch.add(Macro::new(3));
     let output = patch.output();
     patch.connect(knob.port(0), output.port(0)).unwrap();
-    let set = |at, value| Event {
-        at,
-        played: Played::Macro { index: 3, value },
-    };
+    let set = |at, value| Event { at, played: Played::Macro { index: 3, value } };
     let rendered = render(&patch, CONFIG, &[SAMPLES], &[set(0, 0.5), set(1000, 1.0)]);
     let heard = rendered.left;
     assert!((heard[500] - 0.5).abs() < 1e-6, "{}", heard[500]);
@@ -703,17 +495,11 @@ fn a_macro_glides_to_what_the_host_sets_it_to() {
 #[test]
 fn a_macro_from_minus_1_to_1_gives_out_twice_the_host_s_value_less_1() {
     let mut patch = Document::new();
-    let knob = patch.add(Macro {
-        index: 3,
-        bipolar: true,
-    });
+    let knob = patch.add(Macro { index: 3, bipolar: true });
     let output = patch.output();
     patch.connect(knob.port(0), output.port(0)).unwrap();
     assert_eq!(patch.output_range(knob.port(0)), Some((-1.0, 1.0)));
-    let set = |at, value| Event {
-        at,
-        played: Played::Macro { index: 3, value },
-    };
+    let set = |at, value| Event { at, played: Played::Macro { index: 3, value } };
     let rendered = render(&patch, CONFIG, &[SAMPLES], &[set(0, 0.25), set(1000, 0.5)]);
     assert!((rendered.left[500] + 0.5).abs() < 1e-6, "{}", rendered.left[500]);
     assert!(rendered.left[1999].abs() < 1e-6, "{}", rendered.left[1999]);
@@ -747,16 +533,11 @@ fn a_macro_s_range_changed_keeps_what_each_modulation_from_it_gives_at_each_valu
     };
     let range = |patch: &mut Document, chosen| {
         let spec = patch.spec(knob).unwrap();
-        let changed = spec
-            .with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen))
-            .unwrap();
+        let changed = spec.with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen)).unwrap();
         patch.replace(knob, changed).unwrap();
     };
     let heard = |patch: &Document, host: f32| {
-        let set = Event {
-            at: 0,
-            played: Played::Macro { index: 0, value: host },
-        };
+        let set = Event { at: 0, played: Played::Macro { index: 0, value: host } };
         render(patch, CONFIG, &[SAMPLES], &[set]).left[SAMPLES - 1]
     };
     let before = [heard(&patch, 0.0), heard(&patch, 0.5), heard(&patch, 1.0)];

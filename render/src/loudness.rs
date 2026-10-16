@@ -56,10 +56,7 @@ fn k_weighting(rate: f64) -> [Biquad; 2] {
     let (f0, q) = (38.135_470_876_024_44, 0.500_327_037_323_877_3);
     let k = (std::f64::consts::PI * f0 / rate).tan();
     let a0 = 1.0 + k / q + k * k;
-    let high_pass = Biquad {
-        b: [1.0, -2.0, 1.0],
-        a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
-    };
+    let high_pass = Biquad { b: [1.0, -2.0, 1.0], a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0] };
     [shelf, high_pass]
 }
 
@@ -99,7 +96,8 @@ fn true_peak(samples: &[f64]) -> f64 {
     let taps: Vec<f64> = (0..TAPS)
         .map(|n| {
             let t = (n as f64 - (TAPS - 1) as f64 / 2.0) / FACTOR as f64;
-            let sinc = if t.abs() < 1e-12 { 1.0 } else { (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t) };
+            let sinc =
+                if t.abs() < 1e-12 { 1.0 } else { (std::f64::consts::PI * t).sin() / (std::f64::consts::PI * t) };
             let x = std::f64::consts::TAU * n as f64 / (TAPS - 1) as f64;
             sinc * (0.42 - 0.5 * x.cos() + 0.08 * (2.0 * x).cos())
         })
@@ -232,9 +230,7 @@ mod tests {
         // A quarter of the rate, a quarter turned: every sample is at 0.707 of the peak, which
         // is full scale, so the sample peak is -3 dB and the true peak 0.
         let rate = 48_000;
-        let s: Vec<f32> = (0..rate as usize)
-            .map(|i| (TAU * 0.25 * i as f64 + TAU / 8.0).sin() as f32)
-            .collect();
+        let s: Vec<f32> = (0..rate as usize).map(|i| (TAU * 0.25 * i as f64 + TAU / 8.0).sin() as f32).collect();
         let l = loudness(&s, &s, rate);
         let sample_peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         assert!((20.0 * f64::from(sample_peak).log10() + 3.01).abs() < 0.05);

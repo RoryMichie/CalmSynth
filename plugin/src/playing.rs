@@ -32,12 +32,7 @@ pub struct Schedule {
 
 impl Default for Schedule {
     fn default() -> Self {
-        Self {
-            waiting: VecDeque::with_capacity(MOST_WAITING),
-            held: [false; 128],
-            pedal: false,
-            clock: 0,
-        }
+        Self { waiting: VecDeque::with_capacity(MOST_WAITING), held: [false; 128], pedal: false, clock: 0 }
     }
 }
 
@@ -58,18 +53,12 @@ impl Schedule {
                 self.waiting.clear();
                 for key in 0..128u8 {
                     if std::mem::take(&mut self.held[usize::from(key)]) && played.len() < most {
-                        played.push(Event {
-                            at: 0,
-                            played: Played::Released { key },
-                        });
+                        played.push(Event { at: 0, played: Played::Released { key } });
                     }
                 }
                 // The pedal a client pressed comes up too, so the releases are heard.
                 if std::mem::take(&mut self.pedal) && played.len() < most {
-                    played.push(Event {
-                        at: 0,
-                        played: Played::Pedal { down: false },
-                    });
+                    played.push(Event { at: 0, played: Played::Pedal { down: false } });
                 }
             }
         }
@@ -90,10 +79,7 @@ impl Schedule {
                 Played::Pedal { down } => self.pedal = down,
                 _ => {}
             }
-            played.push(Event {
-                at: (at - self.clock) as usize,
-                played: key,
-            });
+            played.push(Event { at: (at - self.clock) as usize, played: key });
         }
         self.clock = end;
     }
@@ -112,10 +98,7 @@ mod tests {
         let mut schedule = Schedule::default();
         let mut played = Vec::new();
         schedule.due(100, &mut played, 64);
-        let press = Played::Pressed {
-            key: 60,
-            velocity: 0.5,
-        };
+        let press = Played::Pressed { key: 60, velocity: 0.5 };
         let release = Played::Released { key: 60 };
         // Sent out of order: taken up at sample 100, so due at 110 and 250.
         schedule.take(note(0.15, release), 1000.0, &mut played, 64);
@@ -141,13 +124,7 @@ mod tests {
         schedule.due(10, &mut played, 64);
         played.clear();
         schedule.take(ToPlay::Stop, 1000.0, &mut played, 64);
-        assert_eq!(
-            played,
-            [60, 64].map(|key| Event {
-                at: 0,
-                played: Played::Released { key }
-            })
-        );
+        assert_eq!(played, [60, 64].map(|key| Event { at: 0, played: Played::Released { key } }));
         played.clear();
         schedule.due(2000, &mut played, 64);
         assert!(played.is_empty(), "the release that waited is forgotten");

@@ -8,22 +8,14 @@ use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.8 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.8 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// Eight voices of a sine each into the summed voices, with a release hold of 50 ms (2400
@@ -39,17 +31,8 @@ fn patch(mode: SmartGlide) -> Document {
     patch.connect(sine.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
     patch.set_release_hold(0.05).unwrap();
-    patch
-        .set_glide(Glide {
-            by: GlideBy::Time,
-            time: 0.1,
-            rate: 24.0,
-            ..Glide::default()
-        })
-        .unwrap();
-    patch
-        .set_poly_glide(PolyGlide { mode, window: 0.05 })
-        .unwrap();
+    patch.set_glide(Glide { by: GlideBy::Time, time: 0.1, rate: 24.0, ..Glide::default() }).unwrap();
+    patch.set_poly_glide(PolyGlide { mode, window: 0.05 }).unwrap();
     patch
 }
 
@@ -75,20 +58,12 @@ fn semitones(frequency: f64) -> f64 {
 #[test]
 fn a_chord_takes_the_voices_of_the_chord_before_and_glides_them() {
     let patch = patch(SmartGlide::Retarget);
-    let playing = [
-        pressed(0, 60),
-        pressed(0, 64),
-        released(1000, 60),
-        released(1000, 64),
-        pressed(2500, 62),
-        pressed(2600, 67),
-    ];
+    let playing =
+        [pressed(0, 60), pressed(0, 64), released(1000, 60), released(1000, 64), pressed(2500, 62), pressed(2600, 67)];
     // Halfway: each voice between where it was and where it is going.
     let halfway = played(&patch, &playing, 2600 + 2400);
-    let pitches: Vec<(usize, u8, f64)> = halfway
-        .voices_sounding()
-        .map(|(voice, key, frequency, _)| (voice, key, semitones(frequency)))
-        .collect();
+    let pitches: Vec<(usize, u8, f64)> =
+        halfway.voices_sounding().map(|(voice, key, frequency, _)| (voice, key, semitones(frequency))).collect();
     assert_eq!(pitches.len(), 2, "no voice more: {pitches:?}");
     assert_eq!((pitches[0].0, pitches[0].1), (0, 62));
     assert_eq!((pitches[1].0, pitches[1].1), (1, 67));
@@ -103,14 +78,8 @@ fn a_chord_takes_the_voices_of_the_chord_before_and_glides_them() {
 #[test]
 fn retargeting_pairs_the_chord_so_far_again_and_nearest_takes_for_good() {
     // Voices at 60 and 64; notes at 63 and then 65.
-    let playing = [
-        pressed(0, 60),
-        pressed(0, 64),
-        released(1000, 60),
-        released(1000, 64),
-        pressed(2500, 63),
-        pressed(2600, 65),
-    ];
+    let playing =
+        [pressed(0, 60), pressed(0, 64), released(1000, 60), released(1000, 64), pressed(2500, 63), pressed(2600, 65)];
     let retargeting = played(&patch(SmartGlide::Retarget), &playing, 3000);
     assert_eq!(keys(&retargeting), [(0, 63), (1, 65)], "no voices crossing");
     let nearest = played(&patch(SmartGlide::Nearest), &playing, 3000);
@@ -120,12 +89,7 @@ fn retargeting_pairs_the_chord_so_far_again_and_nearest_takes_for_good() {
 #[test]
 fn a_note_beyond_the_voices_of_the_chord_before_joins_when_the_glides_have_arrived() {
     let patch = patch(SmartGlide::Retarget);
-    let playing = [
-        pressed(0, 60),
-        released(1000, 60),
-        pressed(2500, 62),
-        pressed(2510, 65),
-    ];
+    let playing = [pressed(0, 60), released(1000, 60), pressed(2500, 62), pressed(2510, 65)];
     let gliding = played(&patch, &playing, 2500 + 2400);
     assert_eq!(keys(&gliding), [(0, 62)], "65 waits");
     let arrived = played(&patch, &playing, 2500 + 4800 + 64);
@@ -195,14 +159,8 @@ fn a_key_still_held_keeps_its_note_while_voices_let_go_are_taken() {
 #[test]
 fn with_every_key_still_held_the_chord_takes_them() {
     // Played legato with no key let go yet: the chord takes the keys still down.
-    let playing = [
-        pressed(0, 60),
-        pressed(0, 64),
-        pressed(2500, 62),
-        pressed(2600, 67),
-        released(2700, 60),
-        released(2700, 64),
-    ];
+    let playing =
+        [pressed(0, 60), pressed(0, 64), pressed(2500, 62), pressed(2600, 67), released(2700, 60), released(2700, 64)];
     let engine = played(&patch(SmartGlide::Retarget), &playing, 3000);
     assert_eq!(keys(&engine), [(0, 62), (1, 67)]);
 }
@@ -257,8 +215,7 @@ fn pitches(engine: &Engine) -> Vec<(u8, f64)> {
 }
 
 fn near(pitches: &[(u8, f64)], expected: &[(u8, f64)]) -> bool {
-    pitches.len() == expected.len()
-        && pitches.iter().zip(expected).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6)
+    pitches.len() == expected.len() && pitches.iter().zip(expected).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6)
 }
 
 #[test]
@@ -271,10 +228,7 @@ fn from_the_last_note_a_chord_over_a_held_note_fans_out_from_it() {
     assert!(near(&halfway, &[(48, 48.0), (60, 54.0), (64, 56.0), (67, 57.5)]), "{halfway:?}");
     let arrived = played(&patch, &playing, 1024 + 149 * 32 + 8);
     let frequencies: Vec<f64> = arrived.voices_sounding().map(|(_, _, f, _)| f).collect();
-    assert_eq!(
-        frequencies,
-        [frequency_of_key(48), frequency_of_key(60), frequency_of_key(64), frequency_of_key(67)]
-    );
+    assert_eq!(frequencies, [frequency_of_key(48), frequency_of_key(60), frequency_of_key(64), frequency_of_key(67)]);
     the_same_everywhere(&patch, &playing, 6000);
 }
 
@@ -298,10 +252,7 @@ fn from_the_last_note_a_chord_sets_out_from_the_note_struck_last_and_the_old_rin
     playing.extend([pressed(6000, 50), pressed(6000, 53), pressed(6000, 57)]);
     playing.extend([released(7000, 48), released(7000, 52), released(7000, 55)]);
     let both = pitches(&played(&patch, &playing, 6001));
-    assert!(
-        near(&both, &[(48, 48.0), (52, 52.0), (55, 55.0), (50, 55.0), (53, 55.0), (57, 55.0)]),
-        "{both:?}"
-    );
+    assert!(near(&both, &[(48, 48.0), (52, 52.0), (55, 55.0), (50, 55.0), (53, 55.0), (57, 55.0)]), "{both:?}");
     let after = played(&patch, &playing, 7100);
     let keys: Vec<u8> = after.voices_sounding().map(|(_, key, _, _)| key).collect();
     assert_eq!(keys, [50, 53, 57], "the old chord ends with its keys");

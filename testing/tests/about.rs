@@ -69,15 +69,11 @@ fn every_part_of_a_described_kind_is_described() {
             }
         }
         // Nothing described that the kind does not have, which a renamed port would leave.
-        for (which, list) in [
-            (Part::Input, described.inputs),
-            (Part::Output, described.outputs),
-            (Part::Setting, described.settings),
-        ] {
+        for (which, list) in
+            [(Part::Input, described.inputs), (Part::Output, described.outputs), (Part::Setting, described.settings)]
+        {
             for (pattern, _) in list {
-                let there = parts
-                    .iter()
-                    .any(|(each, name)| *each == which && about::matches(pattern, name));
+                let there = parts.iter().any(|(each, name)| *each == which && about::matches(pattern, name));
                 assert!(there, "{} describes {which:?} {pattern}, which it does not have", kind.name);
             }
         }

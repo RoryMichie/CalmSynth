@@ -53,11 +53,7 @@ pub struct Sound {
 impl Sound {
     /// The two channels' mean.
     pub fn mid(&self) -> Vec<f32> {
-        self.left
-            .iter()
-            .zip(&self.right)
-            .map(|(l, r)| 0.5 * (l + r))
-            .collect()
+        self.left.iter().zip(&self.right).map(|(l, r)| 0.5 * (l + r)).collect()
     }
 
     pub fn seconds(&self) -> f64 {
@@ -67,14 +63,13 @@ impl Sound {
     /// Reads a WAV file: whole numbers of 8 to 32 bits or 32-bit floats, one channel heard alike
     /// on both, more than two read as the first two.
     pub fn read(path: &Path) -> Result<Self, String> {
-        let reader = hound::WavReader::open(path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let reader =
+            hound::WavReader::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
         let spec = reader.spec();
         let samples: Vec<f32> = match spec.sample_format {
-            hound::SampleFormat::Float => reader
-                .into_samples::<f32>()
-                .collect::<Result<_, _>>()
-                .map_err(|error| error.to_string())?,
+            hound::SampleFormat::Float => {
+                reader.into_samples::<f32>().collect::<Result<_, _>>().map_err(|error| error.to_string())?
+            }
             hound::SampleFormat::Int => {
                 let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
                 reader
@@ -86,16 +81,9 @@ impl Sound {
         };
         let channels = usize::from(spec.channels.max(1));
         let left: Vec<f32> = samples.iter().step_by(channels).copied().collect();
-        let right = if channels == 1 {
-            left.clone()
-        } else {
-            samples.iter().skip(1).step_by(channels).copied().collect()
-        };
-        Ok(Self {
-            rate: spec.sample_rate,
-            left,
-            right,
-        })
+        let right =
+            if channels == 1 { left.clone() } else { samples.iter().skip(1).step_by(channels).copied().collect() };
+        Ok(Self { rate: spec.sample_rate, left, right })
     }
 }
 
@@ -183,19 +171,9 @@ pub struct Stereo {
 /// Where a sound begins, in samples: the first sample more than 60 dB below its loudest, on
 /// either side.
 pub fn onset(sound: &Sound) -> usize {
-    let peak = sound
-        .left
-        .iter()
-        .chain(&sound.right)
-        .filter(|s| s.is_finite())
-        .fold(0.0f32, |m, s| m.max(s.abs()));
+    let peak = sound.left.iter().chain(&sound.right).filter(|s| s.is_finite()).fold(0.0f32, |m, s| m.max(s.abs()));
     let threshold = peak * 1e-3;
-    sound
-        .left
-        .iter()
-        .zip(&sound.right)
-        .position(|(l, r)| l.abs() > threshold || r.abs() > threshold)
-        .unwrap_or(0)
+    sound.left.iter().zip(&sound.right).position(|(l, r)| l.abs() > threshold || r.abs() > threshold).unwrap_or(0)
 }
 
 /// Loudness in 10 ms frames, every 5 ms, in power, from the mid: frame k covers from 5k ms.
@@ -212,33 +190,23 @@ fn frames(mid: &[f32], rate: u32) -> (Vec<f64>, f64) {
     (powers, hop as f64 / f64::from(rate))
 }
 
-const CHECKPOINTS: [f64; 17] = [
-    0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0,
-];
+const CHECKPOINTS: [f64; 17] =
+    [0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0];
 
 fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
     let (powers, hop) = frames(mid, sound.rate);
     let onset_sample = onset(sound);
     let onset = onset_sample as f64 / f64::from(sound.rate);
     let first = (onset / hop).floor() as usize;
-    let (peak_at, &peak) = powers
-        .iter()
-        .enumerate()
-        .skip(first)
-        .max_by(|a, b| a.1.total_cmp(b.1))?;
+    let (peak_at, &peak) = powers.iter().enumerate().skip(first).max_by(|a, b| a.1.total_cmp(b.1))?;
     if peak <= 0.0 {
         return None;
     }
     let peak_db = db(peak, true);
     // The last frame within 60 dB of the peak.
-    let last = powers
-        .iter()
-        .rposition(|&p| db(p, true) > peak_db - 60.0)
-        .unwrap_or(peak_at);
-    let loud_at = powers[first..peak_at]
-        .iter()
-        .position(|&p| db(p, true) > peak_db - 3.0)
-        .map_or(peak_at, |frame| first + frame);
+    let last = powers.iter().rposition(|&p| db(p, true) > peak_db - 60.0).unwrap_or(peak_at);
+    let loud_at =
+        powers[first..peak_at].iter().position(|&p| db(p, true) > peak_db - 3.0).map_or(peak_at, |frame| first + frame);
     let at = |frame: usize| frame as f64 * hop;
     let checkpoints = CHECKPOINTS
         .iter()
@@ -248,12 +216,7 @@ fn envelope(sound: &Sound, mid: &[f32]) -> Option<Envelope> {
         .collect();
     // The fall of the last of it: from where it last passes 20 dB down to where it last
     // passes 50 dB down, which is a release or a decay's tail and not what came before.
-    let last_above = |below: f64| {
-        powers
-            .iter()
-            .rposition(|&p| db(p, true) > peak_db - below)
-            .filter(|&f| f > peak_at)
-    };
+    let last_above = |below: f64| powers.iter().rposition(|&p| db(p, true) > peak_db - below).filter(|&f| f > peak_at);
     let final_fall = match (last_above(20.0), last_above(50.0)) {
         (Some(a), Some(b)) if b > a => Some(30.0 / (at(b) - at(a))),
         _ => None,
@@ -277,10 +240,7 @@ pub(crate) struct Transform {
 
 impl Transform {
     pub(crate) fn new(bits: u32) -> Self {
-        Self {
-            fft: ComplexFft::new(bits, Direction::Forward),
-            buffer: vec![Complex::ZERO; 1 << bits],
-        }
+        Self { fft: ComplexFft::new(bits, Direction::Forward), buffer: vec![Complex::ZERO; 1 << bits] }
     }
 
     fn len(&self) -> usize {
@@ -344,12 +304,7 @@ fn centroid(power: &[f64], bin_hz: f64) -> f64 {
     if total <= 0.0 {
         return 0.0;
     }
-    power
-        .iter()
-        .enumerate()
-        .map(|(k, p)| k as f64 * bin_hz * p)
-        .sum::<f64>()
-        / total
+    power.iter().enumerate().map(|(k, p)| k as f64 * bin_hz * p).sum::<f64>() / total
 }
 
 fn spectrum(mid: &[f32], rate: u32) -> Spectrum {
@@ -387,12 +342,7 @@ fn spectrum(mid: &[f32], rate: u32) -> Spectrum {
         let arithmetic = audible.iter().sum::<f64>() / n;
         if arithmetic > 0.0 { geometric / arithmetic } else { 0.0 }
     };
-    Spectrum {
-        centroid: centroid(&power, bin_hz),
-        rolloff,
-        flatness,
-        bands: bands(&power, bin_hz, f64::from(rate)),
-    }
+    Spectrum { centroid: centroid(&power, bin_hz), rolloff, flatness, bands: bands(&power, bin_hz, f64::from(rate)) }
 }
 
 /// The quietest a band is said to be, in dB from the loudest.
@@ -421,9 +371,7 @@ pub fn bands(power: &[f64], bin_hz: f64, rate: f64) -> Vec<(f64, f64)> {
         n += 1;
     }
     let loudest = sums.iter().map(|b| b.1).fold(0.0, f64::max);
-    sums.into_iter()
-        .map(|(c, s)| (c, (db(s, true) - db(loudest, true)).max(FLOOR)))
-        .collect()
+    sums.into_iter().map(|(c, s)| (c, (db(s, true) - db(loudest, true)).max(FLOOR))).collect()
 }
 
 /// A band's centre as it is usually named: 25, 31.5, 40, 50, 63, 80, 100 and on by tens.
@@ -488,9 +436,7 @@ pub(crate) fn yin(frame: &[f32], longest: usize, shortest: usize, transform: &mu
         }
         tau += 1;
     }
-    let tau = best.or_else(|| {
-        (shortest.max(2)..longest).min_by(|&a, &b| normalized[a].total_cmp(&normalized[b]))
-    })?;
+    let tau = best.or_else(|| (shortest.max(2)..longest).min_by(|&a, &b| normalized[a].total_cmp(&normalized[b])))?;
     // Between samples by a parabola through the dip.
     let (y0, y1, y2) = (normalized[tau - 1], normalized[tau], normalized[tau + 1]);
     let bend = y0 - 2.0 * y1 + y2;
@@ -503,11 +449,7 @@ fn note_name(hertz: f64) -> String {
     let key = semitones.round();
     let cents = ((semitones - key) * 100.0).round();
     const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-    let name = format!(
-        "{}{}",
-        NAMES[(key as i64).rem_euclid(12) as usize],
-        (key as i64).div_euclid(12) - 1
-    );
+    let name = format!("{}{}", NAMES[(key as i64).rem_euclid(12) as usize], (key as i64).div_euclid(12) - 1);
     match cents as i64 {
         0 => name,
         c if c > 0 => format!("{name} plus {c} cents"),
@@ -525,8 +467,7 @@ pub(crate) fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pi
     let mut found = Vec::new();
     let mut at = from;
     while at + length <= to.min(mid.len()) {
-        if let Some((period, periodic)) = yin(&mid[at..at + length], longest, shortest, &mut transform)
-        {
+        if let Some((period, periodic)) = yin(&mid[at..at + length], longest, shortest, &mut transform) {
             found.push((f64::from(rate) / period, periodic));
         }
         at += hop;
@@ -535,29 +476,15 @@ pub(crate) fn pitch(mid: &[f32], rate: u32, from: usize, to: usize) -> Option<Pi
         return None;
     }
     let periodicity = found.iter().map(|f| f.1).sum::<f64>() / found.len() as f64;
-    let mut cents: Vec<f64> = found
-        .iter()
-        .filter(|f| f.1 > 0.8)
-        .map(|f| 1200.0 * (f.0 / 440.0).log2())
-        .collect();
+    let mut cents: Vec<f64> = found.iter().filter(|f| f.1 > 0.8).map(|f| 1200.0 * (f.0 / 440.0).log2()).collect();
     if cents.is_empty() {
-        return Some(Pitch {
-            hertz: 0.0,
-            note: "no steady pitch".into(),
-            spread_cents: 0.0,
-            periodicity,
-        });
+        return Some(Pitch { hertz: 0.0, note: "no steady pitch".into(), spread_cents: 0.0, periodicity });
     }
     cents.sort_by(f64::total_cmp);
     let median = cents[cents.len() / 2];
     let spread = (cents.iter().map(|c| (c - median).powi(2)).sum::<f64>() / cents.len() as f64).sqrt();
     let hertz = 440.0 * 2f64.powf(median / 1200.0);
-    Some(Pitch {
-        hertz,
-        note: note_name(hertz),
-        spread_cents: spread,
-        periodicity,
-    })
+    Some(Pitch { hertz, note: note_name(hertz), spread_cents: spread, periodicity })
 }
 
 /// Each harmonic's level in dB from the first's, over a stretch, found about the loudest bin
@@ -574,12 +501,8 @@ fn harmonics(stretch: &[f32], rate: u32, fundamental: f64, count: usize) -> Vec<
         let high = ((centre + reach).ceil() as usize).min(power.len() - 1);
         // The loudest bin, and the energy of the window's main lobe about it, two bins either
         // side, so that a harmonic between bins is not heard quieter than one on a bin.
-        let peak = (low..=high)
-            .max_by(|&a, &b| power[a].total_cmp(&power[b]))
-            .unwrap_or(low);
-        power[peak.saturating_sub(2)..=(peak + 2).min(power.len() - 1)]
-            .iter()
-            .sum::<f64>()
+        let peak = (low..=high).max_by(|&a, &b| power[a].total_cmp(&power[b])).unwrap_or(low);
+        power[peak.saturating_sub(2)..=(peak + 2).min(power.len() - 1)].iter().sum::<f64>()
     };
     let first = level(1);
     (2..=count)
@@ -624,23 +547,9 @@ fn stereo(sound: &Sound) -> Stereo {
 pub fn analyze(sound: &Sound, options: &Options) -> Report {
     let rate = sound.rate;
     let mid = sound.mid();
-    let peak = |channel: &[f32]| {
-        channel
-            .iter()
-            .filter(|s| s.is_finite())
-            .fold(0.0f32, |m, s| m.max(s.abs()))
-    };
-    let not_finite = sound
-        .left
-        .iter()
-        .chain(&sound.right)
-        .filter(|s| !s.is_finite())
-        .count();
-    let mean_square = mid
-        .iter()
-        .filter(|s| s.is_finite())
-        .map(|&s| f64::from(s) * f64::from(s))
-        .sum::<f64>()
+    let peak = |channel: &[f32]| channel.iter().filter(|s| s.is_finite()).fold(0.0f32, |m, s| m.max(s.abs()));
+    let not_finite = sound.left.iter().chain(&sound.right).filter(|s| !s.is_finite()).count();
+    let mean_square = mid.iter().filter(|s| s.is_finite()).map(|&s| f64::from(s) * f64::from(s)).sum::<f64>()
         / mid.len().max(1) as f64;
     let level = Level {
         peak_left_db: db(f64::from(peak(&sound.left)), false),
@@ -685,19 +594,11 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
 }
 
 fn seconds(value: f64) -> String {
-    if value < 0.1 {
-        format!("{:.1} ms", value * 1000.0)
-    } else {
-        format!("{value:.2} s")
-    }
+    if value < 0.1 { format!("{:.1} ms", value * 1000.0) } else { format!("{value:.2} s") }
 }
 
 fn hertz(value: f64) -> String {
-    if value >= 1000.0 {
-        format!("{:.2} kHz", value / 1000.0)
-    } else {
-        format!("{value:.0} Hz")
-    }
+    if value >= 1000.0 { format!("{:.2} kHz", value / 1000.0) } else { format!("{value:.0} Hz") }
 }
 
 /// The report as a tree: a line for each measure, the envelope a branch of three, and the
@@ -710,11 +611,7 @@ pub fn said(report: &Report) -> Vec<Said> {
         l.peak_left_db,
         l.peak_right_db,
         l.rms_db,
-        if l.not_finite > 0 {
-            format!("; {} samples not finite", l.not_finite)
-        } else {
-            String::new()
-        }
+        if l.not_finite > 0 { format!("; {} samples not finite", l.not_finite) } else { String::new() }
     )));
     said.push(Said::leaf(crate::loudness::line(&report.loudness)));
     match &report.envelope {
@@ -729,9 +626,7 @@ pub fn said(report: &Report) -> Vec<Said> {
             ))];
             envelope.push(Said::list(
                 "dB from the peak, by time from the onset",
-                e.checkpoints
-                    .iter()
-                    .map(|(t, level)| format!("{} {:.1}", seconds(*t), level)),
+                e.checkpoints.iter().map(|(t, level)| format!("{} {:.1}", seconds(*t), level)),
             ));
             if let Some(fall) = e.final_fall {
                 if fall > 0.5 {
@@ -757,11 +652,7 @@ pub fn said(report: &Report) -> Vec<Said> {
     if !report.harmonics.is_empty() {
         said.push(Said::list(
             "harmonics, dB from the first",
-            report
-                .harmonics
-                .iter()
-                .enumerate()
-                .map(|(n, level)| format!("{} {:.1}", n + 2, level)),
+            report.harmonics.iter().enumerate().map(|(n, level)| format!("{} {:.1}", n + 2, level)),
         ));
     }
     let s = &report.spectrum;
@@ -774,29 +665,19 @@ pub fn said(report: &Report) -> Vec<Said> {
     said.push(Said::list(
         "bands, third octaves, dB from the loudest",
         s.bands.iter().map(|(c, level)| {
-            if *level <= FLOOR {
-                format!("{} below {FLOOR}", hertz(*c))
-            } else {
-                format!("{} {:.1}", hertz(*c), level)
-            }
+            if *level <= FLOOR { format!("{} below {FLOOR}", hertz(*c)) } else { format!("{} {:.1}", hertz(*c), level) }
         }),
     ));
     if !report.brightness.is_empty() {
         said.push(Said::list(
             "brightness, centroid by time from the onset",
-            report
-                .brightness
-                .iter()
-                .map(|(t, c)| format!("{} {}", seconds(*t), hertz(*c))),
+            report.brightness.iter().map(|(t, c)| format!("{} {}", seconds(*t), hertz(*c))),
         ));
     }
     let st = &report.stereo;
     said.push(Said::leaf(match st.side_below_mid_db {
         None => "stereo: mono".into(),
-        Some(side) => format!(
-            "stereo: correlation {:.3}; sides {side:.1} dB below the middle",
-            st.correlation
-        ),
+        Some(side) => format!("stereo: correlation {:.3}; sides {side:.1} dB below the middle", st.correlation),
     }));
     said
 }
@@ -821,32 +702,14 @@ pub fn tell(sound: &Sound, options: &Options, mut before: Vec<Said>) -> Result<(
 
 pub fn analyze_file(path: &Path, options: &Options) -> Result<(), String> {
     let sound = Sound::read(path)?;
-    let heading = Said::leaf(format!(
-        "file: {}, {:.2} seconds at {} Hz",
-        path.display(),
-        sound.seconds(),
-        sound.rate
-    ));
+    let heading = Said::leaf(format!("file: {}, {:.2} seconds at {} Hz", path.display(), sound.seconds(), sound.rate));
     tell(&sound, options, vec![heading])
 }
 
 /// What a rendering came to, briefly: its level, its latency, and what its probes said.
 pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
-    let sound = Sound {
-        rate: rendered.rate,
-        left: rendered.left.clone(),
-        right: rendered.right.clone(),
-    };
-    let report = analyze(
-        &sound,
-        &Options {
-            json: false,
-            tree: false,
-            linear: false,
-            harmonics: 0,
-            png: None,
-        },
-    );
+    let sound = Sound { rate: rendered.rate, left: rendered.left.clone(), right: rendered.right.clone() };
+    let report = analyze(&sound, &Options { json: false, tree: false, linear: false, harmonics: 0, png: None });
     for line in &lines(&report)[..2] {
         println!("{line}");
     }
@@ -858,11 +721,7 @@ pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
             .map_or_else(|| "a module".to_string(), |m| format!("\"{}\"", m.name));
         let report = &reading.report;
         let side = |values: &[f32; 2]| {
-            values[..report.values.min(2)]
-                .iter()
-                .map(|v| format!("{v}"))
-                .collect::<Vec<_>>()
-                .join(" to ")
+            values[..report.values.min(2)].iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(" to ")
         };
         let (left, right) = (side(&report.left), side(&report.right));
         println!(
@@ -880,13 +739,7 @@ mod tests {
     use super::*;
 
     fn options() -> Options {
-        Options {
-            json: false,
-            tree: false,
-            linear: false,
-            harmonics: 8,
-            png: None,
-        }
+        Options { json: false, tree: false, linear: false, harmonics: 8, png: None }
     }
 
     /// A tone of the given harmonics' amplitudes at `hertz`, falling 60 dB in `t60` seconds
@@ -909,11 +762,7 @@ mod tests {
                 (0.5 * gain * x) as f32
             })
             .collect();
-        Sound {
-            rate,
-            left: samples.clone(),
-            right: samples,
-        }
+        Sound { rate, left: samples.clone(), right: samples }
     }
 
     #[test]
@@ -932,11 +781,7 @@ mod tests {
                     (0.5 * (std::f64::consts::TAU * 220.0 * i as f64 / f64::from(rate)).sin()) as f32
                 })
                 .collect();
-            let sound = Sound {
-                rate,
-                left: samples.clone(),
-                right: samples,
-            };
+            let sound = Sound { rate, left: samples.clone(), right: samples };
             analyze(&sound, &options());
         }
     }
@@ -971,11 +816,7 @@ mod tests {
                 (0.5 * (1.0 + 0.05 * t) * wave) as f32
             })
             .collect();
-        let sound = Sound {
-            rate,
-            left: samples.clone(),
-            right: samples,
-        };
+        let sound = Sound { rate, left: samples.clone(), right: samples };
         let report = analyze(&sound, &options());
         assert!(report.envelope.as_ref().unwrap().peak_after > 1.4);
         let pitch = report.pitch.expect("a pitch");
@@ -997,12 +838,7 @@ mod tests {
     #[test]
     fn a_band_holds_a_tone_and_the_rest_are_far_below() {
         let report = analyze(&tone(1000.0, &[1.0], 1.0, 0.1), &options());
-        let loudest = report
-            .spectrum
-            .bands
-            .iter()
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap();
+        let loudest = report.spectrum.bands.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
         assert_eq!(loudest.0, 1000.0);
         assert!((report.spectrum.centroid - 1000.0).abs() < 20.0);
     }

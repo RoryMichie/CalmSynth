@@ -137,11 +137,7 @@ pub struct SavedPatch {
 impl SavedPatch {
     /// Who made the patch and what it is, as the file says.
     pub fn about(&self) -> About {
-        About {
-            author: self.author.clone(),
-            tag: self.author_tag.clone(),
-            description: self.description.clone(),
-        }
+        About { author: self.author.clone(), tag: self.author_tag.clone(), description: self.description.clone() }
     }
 
     /// Each macro's value, numbered from 1, from 0 to 1 as the host has it.
@@ -432,8 +428,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Formula { text, .. } => Value::from(text),
                     SettingValue::Text { text } => Value::from(text),
                     SettingValue::Table { name } => {
-                        let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name)
-                        else {
+                        let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name) else {
                             continue;
                         };
                         let mut object = Map::new();
@@ -442,8 +437,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                         Value::Object(object)
                     }
                     SettingValue::Sample { name, .. } => {
-                        let Some(carried) = spec_samples.iter().find(|c| c.setting == setting.name)
-                        else {
+                        let Some(carried) = spec_samples.iter().find(|c| c.setting == setting.name) else {
                             continue;
                         };
                         // A module with no sample yet saves only its name.
@@ -536,12 +530,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         poly_glide: None,
         modules,
         connections,
-        tables: tables
-            .iter()
-            .map(|table| SavedTable {
-                data: BASE64.encode(compress(&table.to_saved())),
-            })
-            .collect(),
+        tables: tables.iter().map(|table| SavedTable { data: BASE64.encode(compress(&table.to_saved())) }).collect(),
         samples: samples
             .iter()
             .map(|(reference, audio, embedded)| SavedSample {
@@ -582,9 +571,9 @@ fn loaded_sample(
     find: &dyn Fn(&SampleReference) -> Option<Arc<SampleAudio>>,
 ) -> Result<(SampleReference, Option<Arc<SampleAudio>>), String> {
     let hash = match &saved.hash {
-        Some(digits) => Some(
-            u64::from_str_radix(digits, 16).map_err(|_| format!("sample {n}'s hash is not hexadecimal"))?,
-        ),
+        Some(digits) => {
+            Some(u64::from_str_radix(digits, 16).map_err(|_| format!("sample {n}'s hash is not hexadecimal"))?)
+        }
         None => None,
     };
     let reference = SampleReference {
@@ -595,14 +584,10 @@ fn loaded_sample(
     };
     let audio = match &saved.audio {
         Some(audio) => {
-            let bytes = BASE64
-                .decode(&audio.data)
-                .map_err(|_| format!("sample {n} is not base64"))?;
+            let bytes = BASE64.decode(&audio.data).map_err(|_| format!("sample {n} is not base64"))?;
             let bytes = decompress(&bytes).map_err(|_| format!("sample {n} is damaged"))?;
-            let floats: Vec<f32> = bytes
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-                .collect();
+            let floats: Vec<f32> =
+                bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             if audio.channels == 0 || floats.len() % audio.channels != 0 {
                 return Err(format!("sample {n} is damaged"));
             }
@@ -623,10 +608,7 @@ pub fn load(saved: &SavedPatch) -> Result<Document, String> {
 }
 
 /// A patch from a file, with `blank` for its kinds of module; tests add kinds of their own.
-pub fn load_with(
-    saved: &SavedPatch,
-    blank: impl Fn(&str) -> Option<Arc<dyn ModuleSpec>>,
-) -> Result<Document, String> {
+pub fn load_with(saved: &SavedPatch, blank: impl Fn(&str) -> Option<Arc<dyn ModuleSpec>>) -> Result<Document, String> {
     load_finding(saved, blank, &sample_at_path)
 }
 
@@ -651,13 +633,9 @@ pub fn load_finding(
         .iter()
         .enumerate()
         .map(|(n, table)| {
-            let bytes = BASE64
-                .decode(&table.data)
-                .map_err(|_| format!("wavetable {n} is not base64"))?;
+            let bytes = BASE64.decode(&table.data).map_err(|_| format!("wavetable {n} is not base64"))?;
             let bytes = decompress(&bytes).map_err(|_| format!("wavetable {n} is damaged"))?;
-            Wavetable::from_saved(&bytes)
-                .map(Arc::new)
-                .map_err(|error| format!("wavetable {n}: {error}"))
+            Wavetable::from_saved(&bytes).map(Arc::new).map_err(|error| format!("wavetable {n}: {error}"))
         })
         .collect::<Result<Vec<_>, String>>()?;
     let samples = saved
@@ -687,9 +665,8 @@ pub fn load_finding(
             document.rename(output, &module.name).map_err(|e| what(&e))?;
             output
         } else {
-            let mut spec = blank(&module.kind).ok_or_else(|| {
-                format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind)
-            })?;
+            let mut spec = blank(&module.kind)
+                .ok_or_else(|| format!("{} is a {}, which this CalmSynth does not have", module.name, module.kind))?;
             // The file has the settings in alphabetical order; they are set in the order the
             // kind lists them, which is the order that makes sense of them: the instrument kit's
             // "preset" first, which starts the kit afresh, and then what the file changed of
@@ -715,11 +692,12 @@ pub fn load_finding(
                     // And one saved before it had a rebuild time rebuilt every 7 ms, where a new
                     // one rebuilds every 3.
                     if module.kind == "wavetable oscillator" && !module.settings.contains_key("rebuild time") {
-                        settings.push(("rebuild time".into(), Value::from(calmsynth_engine::modules::WavetableOscillator::OLD_REBUILD_MILLISECONDS)));
+                        settings.push((
+                            "rebuild time".into(),
+                            Value::from(calmsynth_engine::modules::WavetableOscillator::OLD_REBUILD_MILLISECONDS),
+                        ));
                     }
-                    settings.sort_by_key(|(name, _)| {
-                        listed.iter().position(|&l| l == name).unwrap_or(usize::MAX)
-                    });
+                    settings.sort_by_key(|(name, _)| listed.iter().position(|&l| l == name).unwrap_or(usize::MAX));
                     settings
                 } else {
                     // In the order the module lists them now that the first pass has set it up,
@@ -756,14 +734,11 @@ pub fn load_finding(
                         waiting.push((name.to_string(), value.clone()));
                         continue;
                     }
-                    let change = change(name, value, &setting.value, &tables, &samples)
-                        .map_err(|e| what(&e))?;
+                    let change = change(name, value, &setting.value, &tables, &samples).map_err(|e| what(&e))?;
                     let Some(change) = change else {
                         continue;
                     };
-                    spec = spec
-                        .with_setting(name, &change)
-                        .map_err(|e| what(&format!("{name}, {e}")))?;
+                    spec = spec.with_setting(name, &change).map_err(|e| what(&format!("{name}, {e}")))?;
                 }
             }
             document.add_named(spec, module.name.clone())
@@ -790,24 +765,23 @@ pub fn load_finding(
             let _ = document.set_pinned(id, part, pinned.as_bool().unwrap_or(false));
         }
         if module.tempo_sync {
-            document
-                .set_tempo_synced(id, true)
-                .map_err(|e| what(&format!("{}, {e}", calmsynth_engine::TEMPO_SYNC)))?;
+            document.set_tempo_synced(id, true).map_err(|e| what(&format!("{}, {e}", calmsynth_engine::TEMPO_SYNC)))?;
         }
         let inputs = document.module(id).expect("added above").inputs();
         for (name, value) in &upgraded(module) {
             // The frequency the upgrade gives an old oscillator is for those that have one; a
             // sampler with its key tracking off has a pitch and no frequency.
-            if name == "frequency" && !module.rests.contains_key("frequency") && !inputs.iter().any(|input| input.name == "frequency") {
+            if name == "frequency"
+                && !module.rests.contains_key("frequency")
+                && !inputs.iter().any(|input| input.name == "frequency")
+            {
                 continue;
             }
             let port = inputs
                 .iter()
                 .position(|input| input.name == name)
                 .ok_or_else(|| what(&format!("there is no input called {name}")))?;
-            let rest = value
-                .as_f64()
-                .ok_or_else(|| what(&format!("{name} is not a number")))?;
+            let rest = value.as_f64().ok_or_else(|| what(&format!("{name} is not a number")))?;
             document.set_rest(id.port(port), rest as f32).map_err(|e| what(&e))?;
         }
         ids.push((module.name.clone(), id));
@@ -820,9 +794,7 @@ pub fn load_finding(
         let find = |name: &String| ids.iter().find(|(each, _)| each == name).map(|&(_, id)| id);
         let id = find(&module.name).expect("made above");
         let flow_id = find(flow).ok_or_else(|| format!("{}: its flow, {flow}, is not in the patch", module.name))?;
-        document
-            .set_flow(id, Some(flow_id))
-            .map_err(|e| format!("{}: {flow}: {e}", module.name))?;
+        document.set_flow(id, Some(flow_id)).map_err(|e| format!("{}: {flow}: {e}", module.name))?;
     }
 
     let end = |document: &Document, (module, port): &(String, String), input: bool| -> Result<End, String> {
@@ -853,16 +825,11 @@ pub fn load_finding(
             .iter()
             .find(|(name, _)| *name == connection.to.0)
             .and_then(|&(_, id)| document.module(id))
-            .is_some_and(|spec| {
-                GONE_INPUTS.contains(&(spec.name(), connection.to.1.as_str()))
-            });
+            .is_some_and(|spec| GONE_INPUTS.contains(&(spec.name(), connection.to.1.as_str())));
         if gone {
             continue;
         }
-        let (from, to) = (
-            end(&document, &connection.from, false)?,
-            end(&document, &connection.to, true)?,
-        );
+        let (from, to) = (end(&document, &connection.from, false)?, end(&document, &connection.to, true)?);
         let what = |error: &dyn std::fmt::Display| {
             format!("{} {} to {} {}: {error}", connection.from.0, connection.from.1, connection.to.0, connection.to.1)
         };
@@ -967,10 +934,9 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
         return (now.to_string(), value.clone());
     }
     match (name, value) {
-        ("runs free", Value::Bool(free)) => (
-            "retrigger".into(),
-            Value::from(if *free { "free running" } else { "every note" }),
-        ),
+        ("runs free", Value::Bool(free)) => {
+            ("retrigger".into(), Value::from(if *free { "free running" } else { "every note" }))
+        }
         ("begins again", _) => ("retrigger".into(), value.clone()),
         _ => (name.to_string(), value.clone()),
     }
@@ -979,15 +945,10 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
 /// A formula setting's formula as the table the engine plays, which knows no formulas: a
 /// curve's along its segment, a resonator's for each mode's number, and a function's from -1
 /// to 1.
-pub fn formula_table(
-    text: &str,
-    about: FormulaAbout,
-) -> Result<Vec<f32>, calmsynth_wavetables::FormulaError> {
+pub fn formula_table(text: &str, about: FormulaAbout) -> Result<Vec<f32>, calmsynth_wavetables::FormulaError> {
     match about {
         FormulaAbout::Curve => calmsynth_wavetables::curve(text),
-        FormulaAbout::ModeRatio | FormulaAbout::ModeLevel => {
-            calmsynth_wavetables::modes(text, about.places())
-        }
+        FormulaAbout::ModeRatio | FormulaAbout::ModeLevel => calmsynth_wavetables::modes(text, about.places()),
         FormulaAbout::Function => calmsynth_wavetables::function(text),
     }
 }
@@ -1057,11 +1018,7 @@ fn change(
                 .as_u64()
                 .and_then(|n| samples.get(n as usize))
                 .ok_or_else(|| format!("{name} names a sample the patch does not have"))?;
-            SettingChange::Sample(SampleChange {
-                audio: audio.clone(),
-                reference: reference.clone(),
-                fresh: false,
-            })
+            SettingChange::Sample(SampleChange { audio: audio.clone(), reference: reference.clone(), fresh: false })
         }
     }))
 }

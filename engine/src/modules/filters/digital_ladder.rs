@@ -22,13 +22,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::digital_ladder::{DigitalLadder, DigitalLadderResponse};
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{tracked, tracking_setting};
 
 const DIGITAL_LADDER_RESPONSES: [DigitalLadderResponse; 4] = [
     DigitalLadderResponse::LowPass6,
@@ -92,14 +92,12 @@ impl ModuleSpec for DigitalLadderFilter {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
-            "response" => changed.response = DIGITAL_LADDER_RESPONSES[change.choice(options::DIGITAL_LADDER_RESPONSES)?],
+            "response" => {
+                changed.response = DIGITAL_LADDER_RESPONSES[change.choice(options::DIGITAL_LADDER_RESPONSES)?]
+            }
             "key tracking" => changed.tracking = change.number()?,
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -163,7 +161,17 @@ impl Voice for DigitalLadderVoice {
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
-            self.channels[channel].run(self.response, audio[channel], cutoff[channel], scale, feedback, drive, level, self.period, made);
+            self.channels[channel].run(
+                self.response,
+                audio[channel],
+                cutoff[channel],
+                scale,
+                feedback,
+                drive,
+                level,
+                self.period,
+                made,
+            );
         }
     }
 }

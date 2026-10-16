@@ -2,7 +2,7 @@
 //! state, and play notes through it offline. The interface is VST2's binary one, written out
 //! from its published layout; no SDK is used.
 
-use std::ffi::{c_void, CStr};
+use std::ffi::{CStr, c_void};
 use std::ptr;
 
 type Dispatcher = unsafe extern "C" fn(*mut AEffect, i32, i32, isize, *mut c_void, f32) -> isize;
@@ -94,11 +94,11 @@ static mut BLOCK: i32 = 32;
 unsafe extern "C" fn host(_: *mut AEffect, opcode: i32, _: i32, _: isize, ptr: *mut c_void, _: f32) -> isize {
     unsafe {
         match opcode {
-            1 => 2400,                                       // version
-            7 => &raw mut TIME as isize,                     // time info
-            16 => TIME.sample_rate as isize,                 // sample rate
-            17 => BLOCK as isize,                            // block size
-            23 => 2,                                         // process level: realtime
+            1 => 2400,                       // version
+            7 => &raw mut TIME as isize,     // time info
+            16 => TIME.sample_rate as isize, // sample rate
+            17 => BLOCK as isize,            // block size
+            23 => 2,                         // process level: realtime
             32 | 33 => {
                 // vendor, product
                 let s = b"CalmSynth\0";
@@ -148,10 +148,8 @@ impl Plugin {
             TIME.sample_rate = rate;
             BLOCK = block as i32;
             let library = libloading::Library::new(path).map_err(|e| e.to_string())?;
-            let main: libloading::Symbol<Main> = library
-                .get(b"VSTPluginMain\0")
-                .or_else(|_| library.get(b"main\0"))
-                .map_err(|e| e.to_string())?;
+            let main: libloading::Symbol<Main> =
+                library.get(b"VSTPluginMain\0").or_else(|_| library.get(b"main\0")).map_err(|e| e.to_string())?;
             let effect = main(host);
             if effect.is_null() || (*effect).magic != i32::from_be_bytes(*b"VstP") {
                 return Err("not a VST2 plugin".into());
@@ -249,7 +247,8 @@ impl Plugin {
             }
             events.sort_by_key(|e| e.delta_frames);
             if !events.is_empty() {
-                let mut list = Events { count: events.len().min(64) as i32, reserved: 0, events: [ptr::null_mut(); 64] };
+                let mut list =
+                    Events { count: events.len().min(64) as i32, reserved: 0, events: [ptr::null_mut(); 64] };
                 for (slot, e) in list.events.iter_mut().zip(events.iter_mut()) {
                     *slot = e;
                 }

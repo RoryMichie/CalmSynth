@@ -2,16 +2,12 @@
 //! turns a loud sound down and a quiet one up; a sidechain's spectrum is matched; and it is the
 //! same whatever the host's blocks.
 
-use calmsynth_engine::modules::{
-    Gain, Noise, NoiseColour, Oscillator, Shape, SpectralCompressor, SpectralMode,
-};
+use calmsynth_engine::modules::{Gain, Noise, NoiseColour, Oscillator, Shape, SpectralCompressor, SpectralMode};
 use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EngineConfig, ModuleSpec, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// A compressor with its ratios at 1, which compresses nothing, and its curve flat.
 fn untouched() -> SpectralCompressor {
@@ -92,10 +88,7 @@ fn matching_a_sidechain_brings_noise_to_its_spectrum() {
     matching.attack = 0.05;
     matching.release = 0.05;
     let mut patch = Document::new();
-    let noise = patch.add(Noise {
-        colour: NoiseColour::White,
-        stereo: false,
-    });
+    let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
     patch.set_voicing(noise, Voicing::Global).unwrap();
     let sine = patch.add(Oscillator::hertz(1000.0));
     let effect = patch.add(matching);

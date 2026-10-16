@@ -6,32 +6,24 @@
 use std::sync::Arc;
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, PolySequencer, Retrigger, Root, SequencedNote,
-    Shape, Step, StepKind, StepSequencer,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, NoteSignals, Oscillator, PolySequencer, Retrigger, Root,
+    SequencedNote, Shape, Step, StepKind, StepSequencer,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// A sixteenth at 120 beats a minute, in samples.
 const STEP: usize = 6000;
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// The same in any blocks, as the reference, and split.
@@ -116,13 +108,7 @@ fn it_begins_again_when_a_key_goes_down_after_silence_and_follows_the_held_key()
 
 #[test]
 fn the_step_length_follows_the_host_s_tempo() {
-    let played = [
-        Event {
-            at: 0,
-            played: Played::Tempo { bpm: 60.0 },
-        },
-        pressed(0, 60),
-    ];
+    let played = [Event { at: 0, played: Played::Tempo { bpm: 60.0 } }, pressed(0, 60)];
     let gate = heard(StepSequencer::default().steps.to_vec(), StepSequencer::GATE, &played, 3 * STEP);
     // At half the tempo a step is twice as long, its gate open for half of it.
     assert_eq!(gate[STEP - 1], 1.0);
@@ -337,7 +323,14 @@ fn stacked_chords() -> Document {
 
 #[test]
 fn a_stack_of_the_keys_at_0_4_and_7_plays_every_key_held_as_a_major_chord() {
-    let chords = [pressed(0, 60), pressed(2000, 62), released(5000, 60), pressed(7000, 61), released(9000, 62), released(11_000, 61)];
+    let chords = [
+        pressed(0, 60),
+        pressed(2000, 62),
+        released(5000, 60),
+        pressed(7000, 61),
+        released(9000, 62),
+        released(11_000, 61),
+    ];
     // As the three keys of each chord, pressed together and in that order.
     let mut keys = Vec::new();
     for event in chords {
@@ -389,7 +382,16 @@ fn a_stack_of_a_step_sequencer_and_the_keys_plays_both_as_the_reference_has_it()
     patch.connect(stack.port(Stack::GATE), note.port(NoteSignals::GATE_IN)).unwrap();
     patch.connect(stack.port(Stack::VELOCITY), note.port(NoteSignals::VELOCITY_IN)).unwrap();
     // More keys than the stack has channels for: those past them are not carried.
-    let played = [pressed(0, 60), pressed(1000, 64), pressed(1500, 67), pressed(1600, 71), pressed(1700, 72), released(3000, 64), pressed(3500, 74), released(6000, 60)];
+    let played = [
+        pressed(0, 60),
+        pressed(1000, 64),
+        pressed(1500, 67),
+        pressed(1600, 71),
+        pressed(1700, 72),
+        released(3000, 64),
+        pressed(3500, 74),
+        released(6000, 60),
+    ];
     let heard = the_same_everywhere(&patch, &played, 8000);
     assert!(heard.iter().any(|s| s.abs() > 0.1));
 }
@@ -404,7 +406,8 @@ fn past_the_most_sources_and_groups_a_source_plays_as_a_global_module_and_a_flow
     for &sequencer in &sequencers {
         patch.connect(sequencer.port(StepSequencer::PITCH), output.port(0)).unwrap();
     }
-    let flows: Vec<ModuleId> = (0..MOST_VOICE_GROUPS + 1).map(|_| patch.add(Flow { own_voices: true, ..Flow::default() })).collect();
+    let flows: Vec<ModuleId> =
+        (0..MOST_VOICE_GROUPS + 1).map(|_| patch.add(Flow { own_voices: true, ..Flow::default() })).collect();
     assert_eq!(patch.note_sources().len(), MOST_NOTE_SOURCES);
     assert_eq!(patch.groups().len(), MOST_VOICE_GROUPS);
     let last = *flows.last().unwrap();
@@ -417,10 +420,7 @@ fn past_the_most_sources_and_groups_a_source_plays_as_a_global_module_and_a_flow
 }
 
 fn position(at: usize, beats: f64, playing: bool) -> Event {
-    Event {
-        at,
-        played: Played::Position { beats, bar_start: 8.0, bar_length: 3.0, playing },
-    }
+    Event { at, played: Played::Position { beats, bar_start: 8.0, bar_length: 3.0, playing } }
 }
 
 /// The transport's output `port` into the output.
@@ -493,7 +493,13 @@ fn with_the_host_a_sequencer_s_steps_and_loop_fall_on_the_song_s_beats() {
 
 /// An arpeggiator of short notes, one channel, its pitch into the output, the keys pressed in
 /// the order given at the start; the key it plays at each of `steps` steps.
-fn arpeggiated(arp: calmsynth_engine::modules::Arpeggiator, octaves: f32, pattern: Option<[bool; 16]>, keys: &[u8], steps: usize) -> Vec<f32> {
+fn arpeggiated(
+    arp: calmsynth_engine::modules::Arpeggiator,
+    octaves: f32,
+    pattern: Option<[bool; 16]>,
+    keys: &[u8],
+    steps: usize,
+) -> Vec<f32> {
     use calmsynth_engine::modules::Arpeggiator;
     let mut patch = Document::new();
     let module = patch.add(Arpeggiator { channels: 1, ..arp });
@@ -644,11 +650,14 @@ fn off_or_with_a_pattern_of_no_step_the_arpeggiator_plays_the_keys_as_they_are_h
         released(8000, 67),
         released(8000, 55),
     ];
-    let in_range: Vec<Event> = played.iter().copied().filter(|event| !matches!(event.played, Played::Pressed { key: 55, .. } | Played::Released { key: 55 })).collect();
-    for (arp, patterned) in [
-        (Arpeggiator { mode: ArpMode::Off, ..Arpeggiator::default() }, false),
-        (Arpeggiator::default(), true),
-    ] {
+    let in_range: Vec<Event> = played
+        .iter()
+        .copied()
+        .filter(|event| !matches!(event.played, Played::Pressed { key: 55, .. } | Played::Released { key: 55 }))
+        .collect();
+    for (arp, patterned) in
+        [(Arpeggiator { mode: ArpMode::Off, ..Arpeggiator::default() }, false), (Arpeggiator::default(), true)]
+    {
         let (patch, plain) = group(arp, patterned);
         let heard = the_same_everywhere(&patch, &played, 9000);
         assert_same_bits(&heard, &render(&plain, CONFIG, &[9000], &in_range).both());
@@ -706,7 +715,8 @@ fn an_arpeggiator_fed_by_its_own_channels_plays_the_same_split() {
     let mut patch = Document::new();
     let arp = patch.add(Arpeggiator { channels: 4, ..Arpeggiator::default() });
     patch.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.2).unwrap();
-    let modulated = patch.modulate(arp.port(Arpeggiator::PITCH), arp.port(Arpeggiator::STEP_LENGTH), 0.0625, 0.5).unwrap();
+    let modulated =
+        patch.modulate(arp.port(Arpeggiator::PITCH), arp.port(Arpeggiator::STEP_LENGTH), 0.0625, 0.5).unwrap();
     assert!(modulated.from.delayed || modulated.to.delayed);
     assert!(patch.connect(arp.port(Arpeggiator::VELOCITY), arp.port(Arpeggiator::NOTE_LENGTH)).unwrap().delayed);
     let output = patch.output();

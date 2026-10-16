@@ -33,8 +33,8 @@ use calmsynth_dsp::envelope;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice,
+    VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::modules::Retrigger;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -107,11 +107,7 @@ impl Default for EnvelopeCurves {
     /// A new envelope's: the decay and release timed, so that each lasts the seconds it says,
     /// and every stage straight.
     fn default() -> Self {
-        Self {
-            decay: StageShape::Timed,
-            release: StageShape::Timed,
-            ..Self::EXPONENTIAL
-        }
+        Self { decay: StageShape::Timed, release: StageShape::Timed, ..Self::EXPONENTIAL }
     }
 }
 
@@ -135,11 +131,7 @@ const STAGE_SHAPES: [StageShape; 3] = [StageShape::Timed, StageShape::Exponentia
 
 pub use calmsynth_dsp::envelope::Mode as EnvelopeMode;
 
-const ENVELOPE_MODES: [EnvelopeMode; 3] = [
-    EnvelopeMode::Gated,
-    EnvelopeMode::OneShot,
-    EnvelopeMode::Looping,
-];
+const ENVELOPE_MODES: [EnvelopeMode; 3] = [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping];
 
 impl Envelope {
     /// The gate input.
@@ -206,10 +198,7 @@ impl ModuleSpec for Envelope {
                 category: "",
                 name: "mode",
                 value: SettingValue::Choice {
-                    chosen: ENVELOPE_MODES
-                        .iter()
-                        .position(|&m| m == self.mode)
-                        .unwrap_or(0),
+                    chosen: ENVELOPE_MODES.iter().position(|&m| m == self.mode).unwrap_or(0),
                     options: options::ENVELOPE_MODES,
                 },
             },
@@ -226,29 +215,17 @@ impl ModuleSpec for Envelope {
                     options: options::RETRIGGERS,
                 },
             },
-            Setting {
-                category: "",
-                name: "retrigger on glide",
-                value: SettingValue::Switch(self.retrigger_on_glide),
-            },
+            Setting { category: "", name: "retrigger on glide", value: SettingValue::Switch(self.retrigger_on_glide) },
             stage_shape("decay shape", self.curves.decay),
             stage_shape("release shape", self.curves.release),
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         let time = |change: &SettingChange| {
             let seconds = change.number()?;
-            if (0.0..=60.0).contains(&seconds) {
-                Ok(seconds)
-            } else {
-                Err(EditError::OutOfRange)
-            }
+            if (0.0..=60.0).contains(&seconds) { Ok(seconds) } else { Err(EditError::OutOfRange) }
         };
         match name {
             // Settings once, and inputs now: a patch saved when they were settings gives them as
@@ -285,26 +262,18 @@ impl ModuleSpec for Envelope {
 
     fn inputs(&self) -> Vec<Input> {
         let time = |name, rest: f64| {
-            Input::parameter(name, rest as f32, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.1)
-                .nudged_by(0.01)
+            Input::parameter(name, rest as f32, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(0.01)
         };
         // A halfway is used only where its stage is timed, as an exponential stage has no curve
         // to set.
         let halfway = |name, rest: f32, shape: StageShape| {
-            Input::parameter(name, rest, Combines::Adds)
-                .depth(0.0, 0.25)
-                .nudged_by(0.05)
-                .used(shape.timed())
+            Input::parameter(name, rest, Combines::Adds).depth(0.0, 0.25).nudged_by(0.05).used(shape.timed())
         };
         vec![
             Input::gate("gate", 1.0, Combines::Multiplies),
             time("attack", self.attack),
             time("decay", self.decay),
-            Input::parameter("sustain", self.sustain, Combines::Adds)
-                .depth(0.0, 0.25)
-                .nudged_by(0.05),
+            Input::parameter("sustain", self.sustain, Combines::Adds).depth(0.0, 0.25).nudged_by(0.05),
             time("release", self.release),
             halfway("attack halfway", self.curves.attack_halfway, StageShape::Timed),
             halfway("decay halfway", self.curves.decay_halfway, self.curves.decay),
@@ -314,10 +283,7 @@ impl ModuleSpec for Envelope {
     }
 
     fn outputs(&self) -> Vec<OutputPort> {
-        vec![
-            OutputPort::mono("level", 0.0, 1.0).sound(),
-            OutputPort::mono("end", 0.0, 1.0).sound(),
-        ]
+        vec![OutputPort::mono("level", 0.0, 1.0).sound(), OutputPort::mono("end", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -346,8 +312,7 @@ impl ModuleSpec for Envelope {
             self.hold as f32,
         ];
         let [decay_shape, release_shape] = [self.curves.decay, self.curves.release];
-        let shape = shape_of(made_from, [decay_shape, release_shape], config.sample_rate)
-            .with_mode(self.mode);
+        let shape = shape_of(made_from, [decay_shape, release_shape], config.sample_rate).with_mode(self.mode);
         Each::build(voices, || EnvelopeVoice {
             envelope: envelope::Envelope::new(),
             shape,
@@ -389,26 +354,19 @@ fn shape_of(
 ) -> envelope::Shape {
     let time = |seconds: f32| {
         let seconds = f64::from(seconds);
-        if seconds.is_nan() {
-            0.0
-        } else {
-            seconds.clamp(0.0, Envelope::LONGEST)
-        }
+        if seconds.is_nan() { 0.0 } else { seconds.clamp(0.0, Envelope::LONGEST) }
     };
     let level = if sustain.is_nan() { 0.0 } else { sustain.clamp(0.0, 1.0) };
     // A share of the stage's height, which the curve holds from 0.001 to 0.999.
-    let timed = |shape: StageShape, share: f32| {
-        shape.timed().then(|| f64::from(share))
-    };
-    envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate).with_curves(
-        envelope::Curves {
+    let timed = |shape: StageShape, share: f32| shape.timed().then(|| f64::from(share));
+    envelope::Shape::new(time(attack), time(decay), level, time(release), sample_rate)
+        .with_curves(envelope::Curves {
             attack: f64::from(attack_halfway),
             decay: timed(decay_shape, decay_halfway),
             release: timed(release_shape, release_halfway),
-        },
-    )
-    .with_hold(time(hold), sample_rate)
-    .from_full(decay_shape == StageShape::TimedFromFull, release_shape == StageShape::TimedFromFull)
+        })
+        .with_hold(time(hold), sample_rate)
+        .from_full(decay_shape == StageShape::TimedFromFull, release_shape == StageShape::TimedFromFull)
 }
 
 impl Voice for EnvelopeVoice {
@@ -435,12 +393,8 @@ impl Voice for EnvelopeVoice {
             let now = stages.map(|stage| stage[if still { 0 } else { at }]);
             if (!still || at == 0) && now.map(f32::to_bits) != self.made_from.map(f32::to_bits) {
                 self.made_from = now;
-                self.shape = shape_of(
-                    now,
-                    [self.decay_shape, self.release_shape],
-                    self.sample_rate,
-                )
-                .with_mode(self.mode);
+                self.shape =
+                    shape_of(now, [self.decay_shape, self.release_shape], self.sample_rate).with_mode(self.mode);
             }
             self.heard.hear(input);
             if self.numbered {

@@ -107,13 +107,7 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Before(sum.port(0)))).unwrap();
     assert_eq!(
         wiring(&here),
-        [
-            "VA1:0 voice sum:0",
-            "VA2:0 filter1:0",
-            "VA3:0 filter1:0",
-            "filter1:0 voice sum:0",
-            "voice sum:0 master:0",
-        ]
+        ["VA1:0 voice sum:0", "VA2:0 filter1:0", "VA3:0 filter1:0", "filter1:0 voice sum:0", "voice sum:0 master:0",]
     );
 }
 
@@ -205,10 +199,7 @@ fn replacing_a_module_its_sound_goes_through_the_chosen_and_what_else_reached_it
     assert!(!wiring.iter().any(|w| w.contains("filter1")), "{wiring:?}");
     assert!(wiring.contains(&"VA1:0 filter3:0".to_string()), "{wiring:?}");
     assert!(wiring.contains(&"filter3:0 voice sum:0".to_string()), "{wiring:?}");
-    assert_eq!(
-        done.said,
-        ["filter2 is filter3 here.", "VA2 no longer reaches filter1's cutoff, which goes."]
-    );
+    assert_eq!(done.said, ["filter2 is filter3 here.", "VA2 no longer reaches filter1's cutoff, which goes."]);
 }
 
 #[test]

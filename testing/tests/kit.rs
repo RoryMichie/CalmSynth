@@ -7,25 +7,17 @@ use std::sync::Arc;
 
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
-use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::assert_same_bits;
+use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 0.7 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 0.7 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// The piano kit straight into the output, with or without its board.
@@ -104,11 +96,7 @@ fn a_spaced_kit_is_the_same_in_any_blocks() {
 fn the_spacing_puts_the_far_side_late() {
     let (mut patch, kit) = kit_patch_and_id("none");
     // The sympathetic strings are alike on both sides and would blur the lag.
-    let spec = patch
-        .spec(kit)
-        .unwrap()
-        .with_setting("sympathetic", &SettingChange::Switch(false))
-        .unwrap();
+    let spec = patch.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(false)).unwrap();
     patch.replace(kit, spec).unwrap();
     patch.set_rest(kit.port(InstrumentKit::SPACING), 0.001).unwrap();
     patch.set_rest(kit.port(InstrumentKit::WIDTH), 0.0).unwrap();
@@ -120,9 +108,7 @@ fn the_spacing_puts_the_far_side_late() {
         let (left, right) = (&out.left[..2560], &out.right[..2560]);
         (0..96usize)
             .max_by(|&a, &b| {
-                let score = |lag: usize| {
-                    left[..2560 - lag].iter().zip(&right[lag..]).map(|(l, r)| l * r).sum::<f32>()
-                };
+                let score = |lag: usize| left[..2560 - lag].iter().zip(&right[lag..]).map(|(l, r)| l * r).sum::<f32>();
                 score(a).partial_cmp(&score(b)).unwrap()
             })
             .unwrap()
@@ -144,14 +130,15 @@ fn the_board_hears_the_treble_apart_and_the_bass_alike() {
     };
     // One note's sides correlate by the phases its few partials happen to draw, so an octave
     // of keys is taken: the mean over C2 to B2, and over C6 to B6.
-    let octave = |patch: &Document, from: u8| {
-        (from..from + 12).map(|key| ringing(patch, key)).sum::<f32>() / 12.0
-    };
+    let octave = |patch: &Document, from: u8| (from..from + 12).map(|key| ringing(patch, key)).sum::<f32>() / 12.0;
     let wide = board_patch(768, 1.0, 0.0);
     let (low, high) = (octave(&wide, 36), octave(&wide, 84));
     // Measured at 0.48 and 0.01: a bass note's partials reach well above 150 Hz, where the
     // sides begin to part.
-    assert!(low > 0.35 && low > high + 0.3, "through the wide board: the second octave correlates {low:.2}, the sixth {high:.2}");
+    assert!(
+        low > 0.35 && low > high + 0.3,
+        "through the wide board: the second octave correlates {low:.2}, the sixth {high:.2}"
+    );
     assert!(high < 0.3, "the sixth octave through the wide board: correlation {high:.2}");
     let narrow = board_patch(768, 0.0, 0.0);
     let (low, high) = (ringing(&narrow, 36), ringing(&narrow, 96));
@@ -174,7 +161,10 @@ fn the_keys_are_even_through_the_board_alone() {
     }
     let mean = blends.iter().sum::<f32>() / blends.len() as f32;
     for (blend, key) in blends.iter().zip((36..=96).step_by(6)) {
-        assert!((blend - mean).abs() < 6.0, "key {key} through the board: {blend:.1} dB, the mean {mean:.1}; all {blends:?}");
+        assert!(
+            (blend - mean).abs() < 6.0,
+            "key {key} through the board: {blend:.1} dB, the mean {mean:.1}; all {blends:?}"
+        );
     }
 }
 
@@ -232,15 +222,8 @@ fn survey_bisect() {
     use calmsynth_engine::modules::{Mallet, Oscillator, StringResonator};
     let mut parts = Document::new();
     let hammer = parts.add(
-        Mallet {
-            hardness: 1038.0,
-            dynamics: 14.0,
-            stiffening: 1.5,
-            noise: 0.03,
-            give: 0.845,
-            ..Mallet::default()
-        }
-        .felt(),
+        Mallet { hardness: 1038.0, dynamics: 14.0, stiffening: 1.5, noise: 0.03, give: 0.845, ..Mallet::default() }
+            .felt(),
     );
     let strings = parts.add(
         StringResonator {
@@ -263,7 +246,12 @@ fn survey_bisect() {
     let a = render(&parts, CONFIG, &[64; 750], &one_note).left;
     let b = render(&kit, CONFIG, &[64; 750], &one_note).left;
     let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-    println!("C4: parts peak {:.4}; kit peak {:.4}; ratio {:.3} (evened would be 0.550)", peak(&a), peak(&b), peak(&b) / peak(&a));
+    println!(
+        "C4: parts peak {:.4}; kit peak {:.4}; ratio {:.3} (evened would be 0.550)",
+        peak(&a),
+        peak(&b),
+        peak(&b) / peak(&a)
+    );
     let first = |x: &[f32]| x.iter().position(|s| s.abs() > 1e-4);
     println!("first sound: parts {:?}, kit {:?}", first(&a), first(&b));
 
@@ -281,7 +269,14 @@ fn survey_bisect() {
         let engine = render(&patch, CONFIG, &[64; 64], &played).left;
         let reference = render_one_sample_at_a_time(&patch, CONFIG, 4096, &played);
         let differs = engine.iter().zip(&reference[0]).position(|(a, b)| a.to_bits() != b.to_bits());
-        println!("input {port} {}: {}", spec.inputs()[port].name, match differs { Some(at) => format!("differs at {at}"), None => "same".into() });
+        println!(
+            "input {port} {}: {}",
+            spec.inputs()[port].name,
+            match differs {
+                Some(at) => format!("differs at {at}"),
+                None => "same".into(),
+            }
+        );
     }
 }
 
@@ -294,13 +289,9 @@ fn survey_bisect() {
 fn every_preset_is_as_loud_on_every_key_and_as_the_others() {
     use calmsynth_engine::modules::Instrument;
     let mut means = Vec::new();
-    for instrument in [
-        Instrument::Piano,
-        Instrument::Marimba,
-        Instrument::Flute,
-        Instrument::PanFlute,
-        Instrument::BowedString,
-    ] {
+    for instrument in
+        [Instrument::Piano, Instrument::Marimba, Instrument::Flute, Instrument::PanFlute, Instrument::BowedString]
+    {
         let strikes = matches!(instrument, Instrument::Piano | Instrument::Marimba);
         let mut patch = Document::new();
         patch.set_voices(1).unwrap();
@@ -348,7 +339,12 @@ fn survey_evenness() {
         let piece = &out[..19_200];
         let peak = piece.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         let rms = (piece.iter().map(|s| s * s).sum::<f32>() / piece.len() as f32).sqrt();
-        println!("key {key}: peak {:.1} dB, rms {:.1} dB, blend {:.1}", 20.0 * peak.log10(), 20.0 * rms.log10(), 0.5 * (20.0 * peak.log10() + 20.0 * rms.log10()));
+        println!(
+            "key {key}: peak {:.1} dB, rms {:.1} dB, blend {:.1}",
+            20.0 * peak.log10(),
+            20.0 * rms.log10(),
+            0.5 * (20.0 * peak.log10() + 20.0 * rms.log10())
+        );
     }
 }
 
@@ -426,7 +422,8 @@ fn the_kit_on_eight_shards_is_the_kit_on_one() {
     played.push(Event { at: 14_000, played: Played::Pedal { down: false } });
     played.sort_by_key(|event| event.at);
     let samples = 26_000;
-    let one = render_split(&patch, CONFIG, &[64; 26_000 / 64 + 1][..samples / 64], &played, 1, &calmsynth_engine::Serial);
+    let one =
+        render_split(&patch, CONFIG, &[64; 26_000 / 64 + 1][..samples / 64], &played, 1, &calmsynth_engine::Serial);
     let eight = render_split(&patch, CONFIG, &[64; 26_000 / 64 + 1][..samples / 64], &played, 8, &Threads);
     assert_same_bits(&eight.left, &one.left);
     let peak = one.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
@@ -454,10 +451,15 @@ fn survey_into_the_sum() {
         }
         for count in [1usize, 3] {
             let keys = [60u8, 64, 67];
-            let mut played: Vec<Event> = keys[..count].iter().flat_map(|&key| [pressed(0, key), released(24_000, key)]).collect();
+            let mut played: Vec<Event> =
+                keys[..count].iter().flat_map(|&key| [pressed(0, key), released(24_000, key)]).collect();
             played.sort_by_key(|event| event.at);
             let out = render(&patch, CONFIG, &[64; 750], &played).left;
-            println!("{}: {count} note(s) peak {:.3}", if into_sum { "into the sum" } else { "to the output" }, peak(&out));
+            println!(
+                "{}: {count} note(s) peak {:.3}",
+                if into_sum { "into the sum" } else { "to the output" },
+                peak(&out)
+            );
         }
     }
 }
@@ -468,7 +470,9 @@ fn survey_into_the_sum() {
 #[test]
 fn a_kit_of_modes_is_the_same_in_any_blocks_and_sounds() {
     use calmsynth_engine::modules::Instrument;
-    for (part, body) in [(1usize, "none"), (1, "plate"), (2, "none"), (3, "none"), (4, "none"), (5, "none"), (6, "none")] {
+    for (part, body) in
+        [(1usize, "none"), (1, "plate"), (2, "none"), (3, "none"), (4, "none"), (5, "none"), (6, "none")]
+    {
         let mut patch = Document::new();
         let mut kit = InstrumentKit::of(Instrument::Marimba);
         kit.part_modes = 12;
@@ -710,8 +714,18 @@ fn the_kit_offers_the_settings_of_what_it_has() {
     assert_eq!(
         offered(Instrument::Piano),
         [
-            "preset", "exciter", "part", "strings", "two strings from", "three strings from", "dampers to", "body",
-            "soundboard modes", "tubes", "sympathetic", "sympathetic modes",
+            "preset",
+            "exciter",
+            "part",
+            "strings",
+            "two strings from",
+            "three strings from",
+            "dampers to",
+            "body",
+            "soundboard modes",
+            "tubes",
+            "sympathetic",
+            "sympathetic modes",
         ]
     );
     // The bowed string's body is a plate, which has an aspect.
@@ -727,8 +741,16 @@ fn the_kit_offers_the_settings_of_what_it_has() {
     assert_eq!(
         offered(Instrument::BowedString),
         [
-            "preset", "exciter", "part", "strings", "dampers to", "body", "soundboard modes", "soundboard aspect",
-            "tubes", "sympathetic",
+            "preset",
+            "exciter",
+            "part",
+            "strings",
+            "dampers to",
+            "body",
+            "soundboard modes",
+            "soundboard aspect",
+            "tubes",
+            "sympathetic",
         ]
     );
     // A plate as the part has its aspect; and what is not offered is still set.
@@ -756,17 +778,11 @@ fn the_sympathetic_strings_follow_a_decay_moved_while_playing() {
         (patch, module)
     };
     let (patch, module) = build();
-    let rest = |at: usize, port: usize, value: f32| Event { at, played: Played::Rest { input: module.port(port), value } };
-    let ringing = vec![
-        Event { at: 0, played: Played::Pedal { down: true } },
-        pressed(10, 60),
-        released(4_000, 60),
-    ];
+    let rest =
+        |at: usize, port: usize, value: f32| Event { at, played: Played::Rest { input: module.port(port), value } };
+    let ringing = vec![Event { at: 0, played: Played::Pedal { down: true } }, pressed(10, 60), released(4_000, 60)];
     let mut shortened = ringing.clone();
-    shortened.extend([
-        rest(8_000, InstrumentKit::BASS_DECAY, 0.2),
-        rest(8_000, InstrumentKit::TREBLE_DECAY, 0.05),
-    ]);
+    shortened.extend([rest(8_000, InstrumentKit::BASS_DECAY, 0.2), rest(8_000, InstrumentKit::TREBLE_DECAY, 0.05)]);
     let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
     let rang = render(&patch, CONFIG, &[64; 750], &ringing).left;
     let cut = render(&patch, CONFIG, &[64; 750], &shortened).left;
@@ -806,11 +822,7 @@ fn a_kit_saved_with_its_old_sympathetic_level_sounds_as_it_did() {
 fn voice_patch(body: &str, sympathetic: bool) -> Document {
     use calmsynth_engine::modules::{Gain, SummedVoices};
     let (mut patch, kit) = kit_patch_and_id(body);
-    let spec = patch
-        .spec(kit)
-        .unwrap()
-        .with_setting("sympathetic", &SettingChange::Switch(sympathetic))
-        .unwrap();
+    let spec = patch.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(sympathetic)).unwrap();
     patch.replace(kit, spec).unwrap();
     let output = patch.output();
     for connection in patch.connections().map(|(id, _)| id).collect::<Vec<_>>() {
@@ -865,7 +877,8 @@ fn the_audio_output_is_the_strings_and_the_body() {
         patch.connect(kit.port(port), output.port(0)).unwrap();
         render(&patch, CONFIG, &[64; 80], &played()).both()
     };
-    let (audio, strings, body) = (heard(InstrumentKit::AUDIO), heard(InstrumentKit::STRINGS), heard(InstrumentKit::BODY));
+    let (audio, strings, body) =
+        (heard(InstrumentKit::AUDIO), heard(InstrumentKit::STRINGS), heard(InstrumentKit::BODY));
     let worst = (0..audio.len()).fold(0.0f32, |m, at| m.max((audio[at] - strings[at] - body[at]).abs()));
     assert!(worst < 1e-6, "audio differs from strings and body by {worst}");
     assert!(body.iter().any(|s| s.abs() > 1e-4), "the body sounds");
@@ -890,7 +903,8 @@ fn a_per_voice_module_after_the_voice_output_hears_its_own_note() {
     let gain = once.add(Gain { amplitude: 0.5 });
     once.connect(kit.port(InstrumentKit::STRINGS), gain.port(Gain::AUDIO)).unwrap();
     once.connect(gain.port(Gain::AUDIO), output.port(0)).unwrap();
-    let mut chord: Vec<Event> = [48u8, 55, 64, 72].iter().flat_map(|&key| [pressed(0, key), released(4000, key)]).collect();
+    let mut chord: Vec<Event> =
+        [48u8, 55, 64, 72].iter().flat_map(|&key| [pressed(0, key), released(4000, key)]).collect();
     chord.sort_by_key(|event| event.at);
     let a = render(&per_voice, CONFIG, &[64; 80], &chord).both();
     let b = render(&once, CONFIG, &[64; 80], &chord).both();
@@ -984,7 +998,8 @@ fn pitch_near(piece: &[f32], hertz: f64) -> f64 {
             if m > 0.0 { 2.0 * r / m } else { 0.0 }
         })
         .collect();
-    let peaks: Vec<usize> = (low.max(1)..high).filter(|&k| nsdf[k] > nsdf[k - 1] && nsdf[k] >= nsdf[k + 1] && nsdf[k] > 0.0).collect();
+    let peaks: Vec<usize> =
+        (low.max(1)..high).filter(|&k| nsdf[k] > nsdf[k - 1] && nsdf[k] >= nsdf[k + 1] && nsdf[k] > 0.0).collect();
     let best = peaks.iter().map(|&k| nsdf[k]).fold(0.0, f64::max);
     let Some(&k) = peaks.iter().find(|&&k| nsdf[k] >= 0.9 * best) else { return 0.0 };
     // A parabola through the peak.
@@ -1020,7 +1035,12 @@ fn survey_held() {
     let module = patch.add_named(kit, "kit".into());
     let output = patch.output();
     patch.connect(module.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
-    for (name, port) in [("SPEED", InstrumentKit::VELOCITY), ("FORCE", InstrumentKit::FORCE), ("DECAY", InstrumentKit::TREBLE_DECAY), ("TOP", InstrumentKit::TREBLE_TOP_DECAY)] {
+    for (name, port) in [
+        ("SPEED", InstrumentKit::VELOCITY),
+        ("FORCE", InstrumentKit::FORCE),
+        ("DECAY", InstrumentKit::TREBLE_DECAY),
+        ("TOP", InstrumentKit::TREBLE_TOP_DECAY),
+    ] {
         if let Ok(value) = std::env::var(name) {
             patch.set_rest(module.port(port), value.parse().unwrap()).unwrap();
         }

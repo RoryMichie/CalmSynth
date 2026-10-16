@@ -17,28 +17,16 @@ pub struct Said {
 
 impl Said {
     pub fn leaf(text: impl Into<String>) -> Self {
-        Said {
-            text: text.into(),
-            children: Vec::new(),
-            inline: false,
-        }
+        Said { text: text.into(), children: Vec::new(), inline: false }
     }
 
     pub fn branch(text: impl Into<String>, children: Vec<Said>) -> Self {
-        Said {
-            text: text.into(),
-            children,
-            inline: false,
-        }
+        Said { text: text.into(), children, inline: false }
     }
 
     /// A list of items, each a line of the tree and together one printed line.
     pub fn list(text: impl Into<String>, items: impl IntoIterator<Item = String>) -> Self {
-        Said {
-            text: text.into(),
-            children: items.into_iter().map(Said::leaf).collect(),
-            inline: true,
-        }
+        Said { text: text.into(), children: items.into_iter().map(Said::leaf).collect(), inline: true }
     }
 }
 
@@ -67,15 +55,9 @@ fn push(node: &Said, depth: usize, out: &mut Vec<String>) {
 /// Prints a report one of three ways: the measurements as JSON, the tree as JSON, or the lines.
 pub fn emit<T: Serialize>(json: bool, tree: bool, value: &T, said: &[Said]) -> Result<(), String> {
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(value).map_err(|e| e.to_string())?
-        );
+        println!("{}", serde_json::to_string_pretty(value).map_err(|e| e.to_string())?);
     } else if tree {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(said).map_err(|e| e.to_string())?
-        );
+        println!("{}", serde_json::to_string_pretty(said).map_err(|e| e.to_string())?);
     } else {
         for line in lines(said) {
             println!("{line}");
@@ -96,30 +78,19 @@ mod tests {
                 "envelope",
                 vec![
                     Said::leaf("begins at 10 ms"),
-                    Said::list(
-                        "dB by time",
-                        ["10 ms -20.0".to_string(), "20 ms -10.0".to_string()],
-                    ),
+                    Said::list("dB by time", ["10 ms -20.0".to_string(), "20 ms -10.0".to_string()]),
                 ],
             ),
         ];
         assert_eq!(
             lines(&said),
-            [
-                "level: -3 dB",
-                "envelope",
-                "  begins at 10 ms",
-                "  dB by time: 10 ms -20.0, 20 ms -10.0"
-            ]
+            ["level: -3 dB", "envelope", "  begins at 10 ms", "  dB by time: 10 ms -20.0, 20 ms -10.0"]
         );
     }
 
     #[test]
     fn json_has_text_and_children_only() {
         let said = vec![Said::list("a", ["b".to_string()])];
-        assert_eq!(
-            serde_json::to_string(&said).unwrap(),
-            r#"[{"text":"a","children":[{"text":"b"}]}]"#
-        );
+        assert_eq!(serde_json::to_string(&said).unwrap(), r#"[{"text":"a","children":[{"text":"b"}]}]"#);
     }
 }

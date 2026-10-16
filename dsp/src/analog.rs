@@ -51,24 +51,12 @@ impl Korg35 {
 
     /// The next sample of `x` through the filter.
     #[inline]
-    pub fn next(
-        &mut self,
-        high_pass: bool,
-        x: f32,
-        cutoff: f32,
-        resonance: f32,
-        saturation: f32,
-        period: f32,
-    ) -> f32 {
+    pub fn next(&mut self, high_pass: bool, x: f32, cutoff: f32, resonance: f32, saturation: f32, period: f32) -> f32 {
         let g = warped(cutoff, period);
         let gp1 = 1.0 + g;
         let big_g = g / gp1;
         let k = (resonance * 1.96).clamp(0.01, 1.96);
-        let (lb, hb) = if high_pass {
-            (1.0 / gp1, -big_g / gp1)
-        } else {
-            ((k - k * big_g) / gp1, -1.0 / gp1)
-        };
+        let (lb, hb) = if high_pass { (1.0 / gp1, -big_g / gp1) } else { ((k - k * big_g) / gp1, -1.0 / gp1) };
         let alpha = 1.0 / (1.0 - k * big_g + k * big_g * big_g);
         let saturation = if saturation.is_nan() { 0.0 } else { saturation.clamp(0.0, 4.0) };
         let blend = saturation.min(1.0);
@@ -144,13 +132,14 @@ impl DiodeLadder {
         self.feedback = [feedback1, feedback2, feedback3];
         let compensated = (0.3 * km + 1.0) * x;
         let u = (compensated - km * sigma) / (km * gamma + 1.0);
-        let stage = |input: f32, gamma: f32, feedback: f32, epsilon: f32, feedback_output: f32, ma0: f32, z: &mut f32| {
-            let i = input * gamma + feedback + epsilon * feedback_output;
-            let v = (ma0 * i - *z) * alpha;
-            let out = v + *z;
-            *z = v + out;
-            out
-        };
+        let stage =
+            |input: f32, gamma: f32, feedback: f32, epsilon: f32, feedback_output: f32, ma0: f32, z: &mut f32| {
+                let i = input * gamma + feedback + epsilon * feedback_output;
+                let v = (ma0 * i - *z) * alpha;
+                let out = v + *z;
+                *z = v + out;
+                out
+            };
         let mut z = self.z;
         let r1 = stage(u, gamma1, feedback1, g2, fo1, 1.0, &mut z[0]);
         let r2 = stage(r1, gamma2, feedback2, g3, fo2, 0.5, &mut z[1]);

@@ -2,17 +2,23 @@
 
 use crate::module::{Combines, Input, Module, Numbering};
 
+pub use calmsynth_dsp::crossover::Split;
+pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use calmsynth_dsp::ladder::LadderResponse;
+pub use calmsynth_dsp::mallet::BlowShape;
+pub use calmsynth_dsp::oversample::Factor as Oversampling;
+pub use calmsynth_dsp::shaper::Shape as DistortionShape;
+pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
 pub use calmsynth_dsp::svf::Response;
+pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
-pub use oscillators::{
-    ALIASED, Bow, Breath, BreathKind, FrameInterpolation, GranularOscillator, HoldSource, Mallet, Mseg, MsegCurve,
-    MsegMode, MsegPoint, MsegRange, Noise, NoiseColour, Oscillator, SampleAndHold, Sampler, Shape, Smoothing,
-    SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
-};
-pub use modulators::{
-    Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
-    MidiController, StageShape,
+pub use debugging::{Probe, ProbeReads, ProbeWhen};
+pub use distortion::{Crusher, Distortion, Pickup};
+pub use effects::{
+    BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
+    MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
+    Reverb2, SpectralCompressor, SpectralWay, SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap,
+    Tape, ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
 };
 pub use filters::{
     ChamberlinFilter, Comb, CombReverbFilter, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, EqBand,
@@ -20,58 +26,53 @@ pub use filters::{
     ResonatorKind, RingModulator, SaturatingLadderFilter, ScreamFilter, Splitter, StagePhaserFilter, StaticPhaser,
     StringResonator, Tube, VowelFilter,
 };
-pub use distortion::{Crusher, Distortion, Pickup};
-pub use logic::{
-    Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup, MOST_ENTRIES,
-    Map, Math, MathOperator, ProbabilityGate,
+pub use flows::{
+    CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph,
+    MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential,
 };
-pub use debugging::{Probe, ProbeReads, ProbeWhen};
-pub use effects::{
-    BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
-    MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
-    Reverb2, SpectralCompressor, SpectralWay, SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap, Tape,
-    ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
+pub use granular::GrainRests;
+pub use kits::{Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, Operator, Part, dx7};
+pub use logic::{
+    Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
+    MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
-pub use granular::GrainRests;
-pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
-pub use calmsynth_dsp::eq::Band as EqResponse;
-pub use calmsynth_dsp::mallet::BlowShape;
-pub use calmsynth_dsp::tube::Mouth as TubeMouth;
-pub use calmsynth_dsp::shaper::Shape as DistortionShape;
-pub use calmsynth_dsp::oversample::Factor as Oversampling;
-pub use calmsynth_dsp::crossover::Split;
-pub use kits::{Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, Operator, Part, dx7};
+pub use modulators::{
+    Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
+    MidiController, StageShape,
+};
 pub use notes::{
     ArpMode, Arpeggiator, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
 };
 /// The polyphonic sequencer's and the stack's bounds, by the paths the clip import and the engine
 /// name them.
 pub use notes::{polyphonic_sequencer as sequencer, stack};
-pub use flows::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
+pub use oscillators::{
+    ALIASED, Bow, Breath, BreathKind, FrameInterpolation, GranularOscillator, HoldSource, Mallet, Mseg, MsegCurve,
+    MsegMode, MsegPoint, MsegRange, Noise, NoiseColour, Oscillator, SampleAndHold, Sampler, Shape, Smoothing,
+    SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
+};
 
 mod core;
-mod oscillators;
-mod modulators;
-mod flows;
-mod kits;
+mod debugging;
+mod distortion;
 mod dynamics;
 mod effects;
-mod mixing;
 mod filters;
-mod distortion;
-mod logic;
-mod notes;
-mod debugging;
+mod flows;
 mod granular;
+mod kits;
+mod logic;
+mod mixing;
+mod modulators;
+mod notes;
+mod oscillators;
 mod random;
-
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
     a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
-
 
 /// When an oscillator goes back to the start of its wave, or an envelope that is already open
 /// begins again. It matters most to a global module, which hears every key, and to a voice that is
@@ -153,12 +154,11 @@ impl Retrigger {
     }
 }
 
-
 #[cfg(test)]
 mod ticks {
     use super::*;
-    use crate::module::{EngineConfig, ModuleSpec, Note};
     use crate::module::{Buffer, Inputs, LANES, Layout, MACROS, Numbering, Outputs, Voices};
+    use crate::module::{EngineConfig, ModuleSpec, Note};
 
     /// Each kind that ticks gives, a sample at a time by its tick, the same bits as by its process
     /// over spans of one sample, over inputs that wander and leap, with its state carried on.
@@ -168,7 +168,8 @@ mod ticks {
         let (inputs, outputs) = (spec.inputs(), spec.outputs());
         let in_channels: Vec<usize> = inputs.iter().map(|input| input.signal.channels()).collect();
         let out_channels: Vec<usize> = outputs.iter().map(|output| output.signal.channels()).collect();
-        let (in_firsts, out_firsts) = (Layout::firsts(in_channels.iter().copied(), 1), Layout::firsts(out_channels.iter().copied(), 1));
+        let (in_firsts, out_firsts) =
+            (Layout::firsts(in_channels.iter().copied(), 1), Layout::firsts(out_channels.iter().copied(), 1));
         let (in_count, out_count) = (in_channels.iter().sum::<usize>(), out_channels.iter().sum::<usize>());
         let mut processed = spec.build(&config, Numbering::all(1));
         let mut ticked = spec.build(&config, Numbering::all(1));
@@ -198,7 +199,12 @@ mod ticks {
             let mut out = vec![[0.0f32; LANES]; out_count];
             ticked.tick_lanes(&[0], &notes, &lanes, &mut out);
             for (channel, value) in out.iter().enumerate() {
-                assert_eq!(value[0].to_bits(), out_buffers[channel][at].to_bits(), "{} sample {sample} output {channel}", spec.name());
+                assert_eq!(
+                    value[0].to_bits(),
+                    out_buffers[channel][at].to_bits(),
+                    "{} sample {sample} output {channel}",
+                    spec.name()
+                );
             }
         }
     }

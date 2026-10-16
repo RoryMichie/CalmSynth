@@ -5,18 +5,10 @@ use calmsynth_engine::modules::{BinauralPan, Imager, Oscillator, Shape};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize) -> Event {
-    Event {
-        at,
-        played: Played::Pressed {
-            key: 60,
-            velocity: 1.0,
-        },
-    }
+    Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }
 }
 
 /// A saw of middle C through `module` for `samples`, and the saw alone.
@@ -41,10 +33,7 @@ fn lag(early: &[f32], late: &[f32], range: std::ops::Range<usize>, most: isize) 
     (-most..=most)
         .max_by(|&a, &b| {
             let score = |lag: isize| -> f64 {
-                range
-                    .clone()
-                    .map(|n| f64::from(early[n]) * f64::from(late[(n as isize + lag) as usize]))
-                    .sum()
+                range.clone().map(|n| f64::from(early[n]) * f64::from(late[(n as isize + lag) as usize])).sum()
             };
             score(a).total_cmp(&score(b))
         })
@@ -52,10 +41,7 @@ fn lag(early: &[f32], late: &[f32], range: std::ops::Range<usize>, most: isize) 
 }
 
 fn still() -> BinauralPan {
-    BinauralPan {
-        drift: 0.0,
-        ..BinauralPan::default()
-    }
+    BinauralPan { drift: 0.0, ..BinauralPan::default() }
 }
 
 #[test]
@@ -68,35 +54,15 @@ fn a_binaural_pan_in_front_and_still_is_the_same_both_sides() {
 #[test]
 fn the_far_ear_hears_it_woodworths_time_later() {
     // At 90 degrees, (a / c)(pi / 2 + 1) = 0.656 ms, 31.5 samples.
-    let ([l, r], _) = saw_through(
-        BinauralPan {
-            angle: 90.0,
-            shadow: 0.0,
-            ..still()
-        },
-        9600,
-    );
+    let ([l, r], _) = saw_through(BinauralPan { angle: 90.0, shadow: 0.0, ..still() }, 9600);
     let by = lag(&r, &l, 4800..9000, 60);
     assert!(by == 31 || by == 32, "the left {by} samples late");
 }
 
 #[test]
 fn the_far_ear_is_dull_and_the_near_ear_bright() {
-    let ([l, r], _) = saw_through(
-        BinauralPan {
-            angle: 90.0,
-            ..still()
-        },
-        9600,
-    );
-    let ([fl, fr], saw) = saw_through(
-        BinauralPan {
-            angle: 90.0,
-            shadow: 0.0,
-            ..still()
-        },
-        9600,
-    );
+    let ([l, r], _) = saw_through(BinauralPan { angle: 90.0, ..still() }, 9600);
+    let ([fl, fr], saw) = saw_through(BinauralPan { angle: 90.0, shadow: 0.0, ..still() }, 9600);
     // The highs, by the power of the steps between samples.
     let steps = |x: &[f32]| x[4800..].windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>();
     assert!(steps(&l) < 0.3 * steps(&fl), "far {} against {}", steps(&l), steps(&fl));
@@ -108,15 +74,8 @@ fn the_far_ear_is_dull_and_the_near_ear_bright() {
 #[test]
 fn drift_wanders_the_time_between_the_ears_within_its_depth() {
     // Each ear wanders by up to 0.5 ms, 24 samples, so they part by no more.
-    let ([l, r], _) = saw_through(
-        BinauralPan {
-            drift: 0.5,
-            drift_rate: 2.0,
-            shadow: 0.0,
-            ..BinauralPan::default()
-        },
-        96_000,
-    );
+    let ([l, r], _) =
+        saw_through(BinauralPan { drift: 0.5, drift_rate: 2.0, shadow: 0.0, ..BinauralPan::default() }, 96_000);
     let lags: Vec<isize> = (1..19).map(|w| lag(&r, &l, w * 4800..w * 4800 + 2400, 40)).collect();
     assert!(lags.iter().all(|lag| lag.abs() <= 25), "{lags:?}");
     assert!(lags.iter().any(|&lag| lag != lags[0]), "{lags:?}");
@@ -142,12 +101,6 @@ fn an_imager_s_mono_sum_is_as_loud_as_the_sound() {
 
 #[test]
 fn an_imager_of_no_width_leaves_a_mono_sound_mono() {
-    let ([l, r], _) = saw_through(
-        Imager {
-            width: 0.0,
-            ..Imager::default()
-        },
-        4800,
-    );
+    let ([l, r], _) = saw_through(Imager { width: 0.0, ..Imager::default() }, 4800);
     assert_eq!(l, r);
 }

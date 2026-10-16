@@ -274,14 +274,25 @@ mod tests {
         let (sung, _) = bands(FormantTable::Sung, place, 0.5);
         assert!((sung[0].0 - 429.2).abs() < 2.0 && (sung[0].0 / sung[0].1 - 10.73).abs() < 0.1, "{:?}", sung[0]);
         let (shifted, _) = bands(FormantTable::Shifted, place, 0.5);
-        assert!((shifted[0].0 - 1213.2).abs() < 6.0 && (shifted[0].0 / shifted[0].1 - 20.22).abs() < 0.2, "{:?}", shifted[0]);
+        assert!(
+            (shifted[0].0 - 1213.2).abs() < 6.0 && (shifted[0].0 / shifted[0].1 - 20.22).abs() < 0.2,
+            "{:?}",
+            shifted[0]
+        );
     }
 
     #[test]
     fn a_band_peaks_at_the_gain_at_its_frequency() {
         // The shifted table's first band alone dominates near its frequency at a high resonance.
         let rate = 48_000.0;
-        let s = FormantSettings { frequency: 8.1758 * 2f32.powf(0.75 * 128.0 / 12.0), voice: 0.5, resonance: 1.0, gain: 1.0, dry: 0.0, wet: 1.0 };
+        let s = FormantSettings {
+            frequency: 8.1758 * 2f32.powf(0.75 * 128.0 / 12.0),
+            voice: 0.5,
+            resonance: 1.0,
+            gain: 1.0,
+            dry: 0.0,
+            wet: 1.0,
+        };
         let (b, _) = bands(FormantTable::Shifted, 0.75, 0.5);
         let mut f = Formant::new();
         let hz = b[0].0;
@@ -301,7 +312,14 @@ mod tests {
         for table in [FormantTable::Sung, FormantTable::Spoken, FormantTable::Shifted] {
             let mut f = Formant::new();
             for i in 0..20_000 {
-                let s = FormantSettings { frequency: 20.0 * 1.0005f32.powi(i), voice: (i % 100) as f32 / 99.0, resonance: 1.0, gain: 16.0, dry: 1.0, wet: 1.0 };
+                let s = FormantSettings {
+                    frequency: 20.0 * 1.0005f32.powi(i),
+                    voice: (i % 100) as f32 / 99.0,
+                    resonance: 1.0,
+                    gain: 16.0,
+                    dry: 1.0,
+                    wet: 1.0,
+                };
                 let y = f.next(if i % 37 < 18 { 1.0 } else { -1.0 }, &s, table, 44_100.0);
                 assert!(y.is_finite(), "{table:?} at {i}");
             }

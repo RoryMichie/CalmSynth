@@ -64,30 +64,20 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
     }
     if with_cycle {
         let own_phase = oscillators[0].port(Oscillator::PHASE);
-        let closing = patch
-            .modulate(oscillators[0].port(0), own_phase, -0.15, 0.15)
-            .unwrap();
+        let closing = patch.modulate(oscillators[0].port(0), own_phase, -0.15, 0.15).unwrap();
         assert!(closing.to.delayed);
     }
     patch
 }
 
 fn measure(name: &str, patch: &Document, factor: usize) {
-    let config = EngineConfig {
-        sample_rate: HOST_RATE * factor as f64,
-    };
+    let config = EngineConfig { sample_rate: HOST_RATE * factor as f64 };
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(patch));
     let mut left = vec![0.0f32; HOST_BLOCK * factor];
     let mut right = left.clone();
     let chord: Vec<Event> = (0..VOICES as u8)
-        .map(|voice| Event {
-            at: 0,
-            played: Played::Pressed {
-                key: 36 + voice,
-                velocity: 0.8,
-            },
-        })
+        .map(|voice| Event { at: 0, played: Played::Pressed { key: 36 + voice, velocity: 0.8 } })
         .collect();
 
     engine.process(&chord, &mut left, &mut right);
@@ -123,20 +113,12 @@ fn main() {
          audio rate. One thread."
     );
     for factor in [1, 2, 4, 8] {
-        measure(
-            "Modulators per voice",
-            &patch(Voicing::PerVoice, false),
-            factor,
-        );
+        measure("Modulators per voice", &patch(Voicing::PerVoice, false), factor);
     }
     for factor in [1, 2, 4, 8] {
         measure("Modulators global", &patch(Voicing::Global, false), factor);
     }
     for factor in [1, 2, 4, 8] {
-        measure(
-            "Modulators per voice, and a cycle in every voice",
-            &patch(Voicing::PerVoice, true),
-            factor,
-        );
+        measure("Modulators per voice, and a cycle in every voice", &patch(Voicing::PerVoice, true), factor);
     }
 }

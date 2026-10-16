@@ -1,10 +1,7 @@
 //! The patch as lines of text, each whole in itself, so that a line read alone says what it is
 //! about; and finding modules, ports, and connections by the names the lines give them.
 
-use calmsynth_protocol::{
-    Combines, Connection, Input, Module, Patch, SettingValue, Side,
-    Voicing,
-};
+use calmsynth_protocol::{Combines, Connection, Input, Module, Patch, SettingValue, Side, Voicing};
 
 /// A number as short as says it exactly.
 pub fn number(value: f64) -> String {
@@ -47,22 +44,10 @@ pub fn through<'a>(patch: &'a Patch, connection: u32) -> Option<Through<'a>> {
 }
 
 fn simple_modulation<'a>(patch: &'a Patch, modulation: &'a Module) -> Option<Through<'a>> {
-    let into: Vec<_> = patch
-        .connections
-        .iter()
-        .filter(|c| c.to.module == modulation.id)
-        .collect();
-    let out: Vec<_> = patch
-        .connections
-        .iter()
-        .filter(|c| c.from.module == modulation.id)
-        .collect();
+    let into: Vec<_> = patch.connections.iter().filter(|c| c.to.module == modulation.id).collect();
+    let out: Vec<_> = patch.connections.iter().filter(|c| c.from.module == modulation.id).collect();
     match (&into[..], &out[..]) {
-        ([into], [out]) if into.to.port == 0 => Some(Through {
-            modulation,
-            into,
-            out,
-        }),
+        ([into], [out]) if into.to.port == 0 => Some(Through { modulation, into, out }),
         _ => None,
     }
 }
@@ -138,11 +123,9 @@ pub fn setting_value(value: &SettingValue) -> String {
             options[options.len() - 1],
             options.len()
         ),
-        SettingValue::Choice { chosen, options } => format!(
-            "{} (of {})",
-            options.get(*chosen as usize).map_or("?", String::as_str),
-            options.join(", ")
-        ),
+        SettingValue::Choice { chosen, options } => {
+            format!("{} (of {})", options.get(*chosen as usize).map_or("?", String::as_str), options.join(", "))
+        }
         SettingValue::Switch { on } => (if *on { "on" } else { "off" }).into(),
         SettingValue::Table { name } => format!("wavetable {name}"),
         SettingValue::Key { value } => format!("{} (key {value})", calmsynth_dsp::pitch::key_name(*value)),
@@ -161,10 +144,7 @@ pub fn setting_value(value: &SettingValue) -> String {
 /// The patch's own line: its name, its author, and its polyphony. Its description follows it, a
 /// line to a line.
 fn patch_line(patch: &Patch) -> String {
-    let mut line = format!(
-        "patch {}",
-        patch.name.as_deref().map_or("unnamed".into(), |n| format!("\"{n}\""))
-    );
+    let mut line = format!("patch {}", patch.name.as_deref().map_or("unnamed".into(), |n| format!("\"{n}\"")));
     if let Some(author) = &patch.author {
         line += &format!(" by \"{author}\"");
     }
@@ -203,16 +183,10 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         }
     }
     // Modulations shown as connections are not shown as modules.
-    let folded: Vec<u32> = patch
-        .modules
-        .iter()
-        .filter(|m| m.modulation && simple_modulation(patch, m).is_some())
-        .map(|m| m.id)
-        .collect();
+    let folded: Vec<u32> =
+        patch.modules.iter().filter(|m| m.modulation && simple_modulation(patch, m).is_some()).map(|m| m.id).collect();
     for module in &patch.modules {
-        if only.is_some_and(|only| only != module.id)
-            || (only.is_none() && folded.contains(&module.id))
-        {
+        if only.is_some_and(|only| only != module.id) || (only.is_none() && folded.contains(&module.id)) {
             continue;
         }
         let name = &module.name;
@@ -236,7 +210,8 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             line += &format!(", in flow \"{}\"", name_of(patch, flow));
         }
         if let Some(face) = &module.face {
-            let category = if face.category.is_empty() { String::new() } else { format!(" under {}", face.category.join(", ")) };
+            let category =
+                if face.category.is_empty() { String::new() } else { format!(" under {}", face.category.join(", ")) };
             line += &format!(", shown as \"{}\"{category}", face.label);
         }
         lines.push(line);
@@ -279,17 +254,14 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         }
     }
     for connection in &patch.connections {
-        let touches = |c: &Connection| {
-            only.is_none_or(|only| c.from.module == only || c.to.module == only)
-        };
+        let touches = |c: &Connection| only.is_none_or(|only| c.from.module == only || c.to.module == only);
         if let Some(through) = folded
             .iter()
             .find(|&&id| id == connection.from.module || id == connection.to.module)
             .and_then(|&id| simple_modulation(patch, module_by_id(patch, id)?))
         {
             // Said once, at the connection into the modulation.
-            if connection.id != through.into.id || !(touches(through.into) || touches(through.out))
-            {
+            if connection.id != through.into.id || !(touches(through.into) || touches(through.out)) {
                 continue;
             }
             lines.push(modulation_line(patch, &through));
@@ -314,18 +286,11 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
 }
 
 fn modulation_line(patch: &Patch, through: &Through) -> String {
-    let rest = |port: usize| {
-        through
-            .modulation
-            .inputs
-            .get(port)
-            .map_or(0.0, |input| single(input.rest))
-    };
+    let rest = |port: usize| through.modulation.inputs.get(port).map_or(0.0, |input| single(input.rest));
     let (into, out) = (through.into, through.out);
     // A multiplier is a plain number, whatever the input's unit.
     let unit = match out.combines {
-        Combines::Adds => input_of(patch, out.to.module, out.to.port)
-            .map_or("", |input| input.unit.as_str()),
+        Combines::Adds => input_of(patch, out.to.module, out.to.port).map_or("", |input| input.unit.as_str()),
         Combines::Multiplies => "",
     };
     format!(
@@ -350,14 +315,10 @@ pub fn find_module<'a>(patch: &'a Patch, name: &str) -> Result<&'a Module, Strin
     if let Some(id) = name.strip_prefix('#').and_then(|n| n.parse().ok()) {
         return module_by_id(patch, id).ok_or_else(|| format!("there is no module #{id}"));
     }
-    patch
-        .modules
-        .iter()
-        .find(|module| module.name.eq_ignore_ascii_case(name.trim()))
-        .ok_or_else(|| {
-            let names: Vec<_> = patch.modules.iter().map(|m| format!("\"{}\"", m.name)).collect();
-            format!("there is no module called \"{name}\"; there are {}", names.join(", "))
-        })
+    patch.modules.iter().find(|module| module.name.eq_ignore_ascii_case(name.trim())).ok_or_else(|| {
+        let names: Vec<_> = patch.modules.iter().map(|m| format!("\"{}\"", m.name)).collect();
+        format!("there is no module called \"{name}\"; there are {}", names.join(", "))
+    })
 }
 
 /// The number of a module's input by its name.
@@ -383,19 +344,12 @@ fn find_port<'a>(
     if all.is_empty() {
         Err(format!("\"{module}\" has no {which}s"))
     } else {
-        Err(format!(
-            "\"{module}\" has no {which} called \"{name}\"; it has {}",
-            all.join(", ")
-        ))
+        Err(format!("\"{module}\" has no {which} called \"{name}\"; it has {}", all.join(", ")))
     }
 }
 
 pub fn find_connection(patch: &Patch, id: u32) -> Result<&Connection, String> {
-    patch
-        .connections
-        .iter()
-        .find(|c| c.id == id)
-        .ok_or_else(|| format!("there is no connection {id}"))
+    patch.connections.iter().find(|c| c.id == id).ok_or_else(|| format!("there is no connection {id}"))
 }
 
 /// A connection, by its number or by the name of the modulation it goes through, which stays
@@ -435,20 +389,14 @@ pub fn connection_named(patch: &Patch, name: &str) -> Result<u32, String> {
 
 /// A line without its connection's numbers, which a patch file gives afresh when it is loaded.
 fn unnumbered(line: &str) -> &str {
-    if line.starts_with("connection ") {
-        line.split_once(": ").map_or(line, |(_, rest)| rest)
-    } else {
-        line
-    }
+    if line.starts_with("connection ") { line.split_once(": ").map_or(line, |(_, rest)| rest) } else { line }
 }
 
 /// What changed between two sets of lines: what went, then what came, each in its order. Lines
 /// are compared without their connections' numbers, so that numbers given afresh are not heard
 /// as changes.
 pub fn changes(before: &[String], after: &[String]) -> Vec<String> {
-    let has = |lines: &[String], line: &String| {
-        lines.iter().any(|other| unnumbered(other) == unnumbered(line))
-    };
+    let has = |lines: &[String], line: &String| lines.iter().any(|other| unnumbered(other) == unnumbered(line));
     let gone = before.iter().filter(|l| !has(after, l)).map(|l| format!("was: {l}"));
     let came = after.iter().filter(|l| !has(before, l)).map(|l| format!("now: {l}"));
     gone.chain(came).collect()

@@ -21,13 +21,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::ladder::{Ladder as LadderStages, LadderResponse};
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{tracked, tracking_setting};
 
 const LADDER_RESPONSES: [LadderResponse; 6] = [
     LadderResponse::LowPass24,
@@ -95,10 +95,7 @@ impl ModuleSpec for Ladder {
                 category: "",
                 name: "response",
                 value: SettingValue::Choice {
-                    chosen: LADDER_RESPONSES
-                        .iter()
-                        .position(|&r| r == self.response)
-                        .unwrap_or(0),
+                    chosen: LADDER_RESPONSES.iter().position(|&r| r == self.response).unwrap_or(0),
                     options: options::LADDER_RESPONSES,
                 },
             },
@@ -106,16 +103,10 @@ impl ModuleSpec for Ladder {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
-            "response" => {
-                changed.response = LADDER_RESPONSES[change.choice(options::LADDER_RESPONSES)?]
-            }
+            "response" => changed.response = LADDER_RESPONSES[change.choice(options::LADDER_RESPONSES)?],
             "key tracking" => changed.tracking = change.number()?,
             _ => return Err(EditError::NoSuchSetting),
         }

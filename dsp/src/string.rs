@@ -227,15 +227,9 @@ impl KarplusStrong {
             }
             let d = (q * q - 4.0 * p * p).max(0.0).sqrt();
             let (r1, r2) = ((-q + d) / (2.0 * p), (-q - d) / (2.0 * p));
-            [r1, r2]
-                .into_iter()
-                .find(|r| (0.0..1.0).contains(r))
-                .unwrap_or(0.0)
+            [r1, r2].into_iter().find(|r| (0.0..1.0).contains(r)).unwrap_or(0.0)
         };
-        let mut b = root(
-            g1 * g1 - g_top * g_top,
-            -2.0 * (g1 * g1 * c1 - g_top * g_top * c_top),
-        );
+        let mut b = root(g1 * g1 - g_top * g_top, -2.0 * (g1 * g1 * c1 - g_top * g_top * c_top));
         let at = |b: f64| (1.0 - 2.0 * b * c1 + b * b).sqrt();
         if g1 * at(b) / (1.0 - b) > MOST {
             // Loudest at nothing: held to MOST there, and g1 at the fundamental.
@@ -272,11 +266,7 @@ impl KarplusStrong {
         // hundredth.
         let moved = (hertz as f32 / self.fitted[0]).log2().abs() > 10.0 / 1200.0;
         let lossy = (b as f32 - self.fitted[2]).abs() > 0.01;
-        if moved
-            || lossy
-            || stiffness.to_bits() != self.fitted[1].to_bits()
-            || self.fitted[0].is_nan()
-        {
+        if moved || lossy || stiffness.to_bits() != self.fitted[1].to_bits() || self.fitted[0].is_nan() {
             self.fitted = [hertz as f32, stiffness, b as f32];
             let (used, a) = Self::fit(hertz, f64::from(stiffness), b, trip, rate);
             // Stages newly in use start from rest.
@@ -494,9 +484,7 @@ impl KarplusStrong {
         // chain of vector arithmetic for all of them. Otherwise each goes in turn, a stage at a
         // time, the processor overlapping them.
         let first = &strings[0];
-        let alike = strings
-            .iter()
-            .all(|string| string.a.to_bits() == first.a.to_bits() && string.used == first.used);
+        let alike = strings.iter().all(|string| string.a.to_bits() == first.a.to_bits() && string.used == first.used);
         if alike {
             chains::lanes(strings, &mut v);
         } else {
@@ -591,8 +579,8 @@ impl KarplusStrong {
 /// machines, as docs/principles.md, section 8, has it, and the same bits on any one machine.
 #[allow(unsafe_code)]
 mod chains {
-    use super::MOST_TOGETHER;
     use super::KarplusStrong;
+    use super::MOST_TOGETHER;
 
     #[inline(always)]
     fn one_plain(a: f32, stages: &mut [f32], mut v: f32) -> f32 {
@@ -691,13 +679,7 @@ mod chains {
         #[cfg(target_arch = "x86_64")]
         if std::arch::is_x86_feature_detected!("fma") {
             // SAFETY: the processor has just said it has the instruction.
-            return unsafe {
-                if four {
-                    lanes_fused::<4>(strings, v)
-                } else {
-                    lanes_fused::<8>(strings, v)
-                }
-            };
+            return unsafe { if four { lanes_fused::<4>(strings, v) } else { lanes_fused::<8>(strings, v) } };
         }
         if four {
             lanes_plain::<4>(strings, v);
@@ -728,10 +710,7 @@ pub struct Place {
 impl Place {
     /// For a string whose lowest note is `lowest` hertz, at `rate`.
     pub fn new(lowest: f32, rate: f32) -> Self {
-        Self {
-            line: Line::new(KarplusStrong::longest(lowest, rate)),
-            kept: false,
-        }
+        Self { line: Line::new(KarplusStrong::longest(lowest, rate)), kept: false }
     }
 
     /// The samples of storage it takes.
@@ -818,9 +797,7 @@ mod tests {
             let mut comb = Place::new(100.0, RATE);
             let out: Vec<f64> = (0..2000)
                 .map(|k| {
-                    let x: f64 = (1..=8)
-                        .map(|n| (std::f64::consts::TAU * f64::from(n) * k as f64 / 100.0).sin())
-                        .sum();
+                    let x: f64 = (1..=8).map(|n| (std::f64::consts::TAU * f64::from(n) * k as f64 / 100.0).sin()).sum();
                     f64::from(comb.next(x as f32, place, hertz, RATE))
                 })
                 .collect();
@@ -1073,11 +1050,18 @@ mod survey {
             let f1 = find(f64::from(hertz));
             let bb = f64::from(b);
             let k = fitted_partial(f64::from(hertz), 48_000.0);
-            let mut line = format!("{hertz} Hz B {b} fitted {k} stages {} a {}: f1 {:+.2}c;", string.used, string.a, 1200.0 * (f1 / f64::from(hertz)).log2());
+            let mut line = format!(
+                "{hertz} Hz B {b} fitted {k} stages {} a {}: f1 {:+.2}c;",
+                string.used,
+                string.a,
+                1200.0 * (f1 / f64::from(hertz)).log2()
+            );
             for n in 2..=24 {
                 let n = f64::from(n);
                 let wanted = f1 * n * ((1.0 + bb * n * n) / (1.0 + bb)).sqrt();
-                if wanted > 20_000.0 { break; }
+                if wanted > 20_000.0 {
+                    break;
+                }
                 let got = find(wanted);
                 line += &format!(" {n}:{:+.2}", 1200.0 * (got / wanted).log2());
             }

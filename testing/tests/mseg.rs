@@ -14,15 +14,10 @@ use calmsynth_protocol as protocol;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// A module straight into the output, and what it plays for so many samples with the A at 440
@@ -41,10 +36,7 @@ fn played(patch: &Document, samples: usize) -> Vec<f32> {
 
 /// An MSEG that plays its seconds as they are written, whatever is played.
 fn free(points: Vec<MsegPoint>) -> Mseg {
-    Mseg {
-        tracking: false,
-        ..Mseg::triangle().with_points(points)
-    }
+    Mseg { tracking: false, ..Mseg::triangle().with_points(points) }
 }
 
 fn square(start: f32, length: f32) -> MsegPoint {
@@ -105,11 +97,9 @@ fn with_key_tracking_a_second_is_a_cycle_and_the_drawing_is_the_oscillators_wave
     let squared = vec![square(1.0, 0.5), square(-1.0, 0.5)];
     // The saw's way back down is a point with no length: a jump, corrected as one.
     let saw = vec![MsegPoint::new(-1.0, 1.0), MsegPoint::new(1.0, 0.0)];
-    for (points, shape, phase) in [
-        (triangle, Shape::Triangle, 0.75),
-        (squared, Shape::Square, 0.0),
-        (saw, Shape::Saw, 0.0),
-    ] {
+    for (points, shape, phase) in
+        [(triangle, Shape::Triangle, 0.75), (squared, Shape::Square, 0.0), (saw, Shape::Saw, 0.0)]
+    {
         let (drawn, _) = alone(Mseg::triangle().with_points(points));
         let (mut wave, oscillator) = alone(Oscillator::ratio(1.0).shaped(shape));
         wave.set_rest(oscillator.port(Oscillator::PHASE), phase).unwrap();
@@ -126,15 +116,9 @@ fn a_loop_half_a_second_long_is_an_octave_above_the_key() {
 
 #[test]
 fn a_oneshot_stays_at_its_last_point_whose_length_and_curve_do_nothing() {
-    let points = vec![
-        MsegPoint::new(0.0, 0.01),
-        MsegPoint::new(1.0, 0.02),
-        MsegPoint::new(0.5, 3.0).curved(MsegCurve::Square),
-    ];
-    let (patch, _) = alone(Mseg {
-        mode: MsegMode::Oneshot,
-        ..free(points)
-    });
+    let points =
+        vec![MsegPoint::new(0.0, 0.01), MsegPoint::new(1.0, 0.02), MsegPoint::new(0.5, 3.0).curved(MsegCurve::Square)];
+    let (patch, _) = alone(Mseg { mode: MsegMode::Oneshot, ..free(points) });
     let heard = played(&patch, 9_600);
     // Up in 10 ms, down to a half in 20, and there it stays.
     assert!((heard[240] - 0.5).abs() < 1e-4);
@@ -166,19 +150,13 @@ fn ended_opens_once_a_oneshot_has_played_through_and_never_while_it_loops() {
 fn a_note_sends_it_back_to_its_first_point_as_its_retrigger_says() {
     // For all voices, rising for a second: a second key starts it again, where its retrigger is
     // every note, and does nothing to one that runs free.
-    let rising = || Mseg {
-        mode: MsegMode::Oneshot,
-        ..free(vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 1.0)])
-    };
+    let rising = || Mseg { mode: MsegMode::Oneshot, ..free(vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 1.0)]) };
     let events = [pressed(0, 69), pressed(4_800, 72)];
     let (patch, _) = alone(rising());
     let heard = render(&patch, CONFIG, &[9_600], &events).left;
     assert!((heard[4_799] - 0.1).abs() < 1e-3);
     assert_eq!(heard[4_800], 0.0);
-    let (patch, _) = alone(Mseg {
-        retrigger: Retrigger::Never,
-        ..rising()
-    });
+    let (patch, _) = alone(Mseg { retrigger: Retrigger::Never, ..rising() });
     let heard = render(&patch, CONFIG, &[9_600], &events).left;
     assert!((heard[4_800] - 0.1).abs() < 1e-3);
 }
@@ -228,11 +206,8 @@ fn a_square_segment_split_holds_its_level_in_both_halves() {
 
 #[test]
 fn what_is_connected_to_a_point_moves_with_it_and_goes_with_it() {
-    let (mut patch, module) = alone(free(vec![
-        MsegPoint::new(-1.0, 0.5),
-        MsegPoint::new(1.0, 0.25),
-        MsegPoint::new(0.0, 0.25),
-    ]));
+    let (mut patch, module) =
+        alone(free(vec![MsegPoint::new(-1.0, 0.5), MsegPoint::new(1.0, 0.25), MsegPoint::new(0.0, 0.25)]));
     let mover = patch.add(Oscillator::hertz(3.0));
     // The patch sets where the third point starts, and a modulator moves the second.
     patch.set_rest(module.port(Mseg::start(2)), 0.5).unwrap();
@@ -298,10 +273,8 @@ fn the_points_setting_adds_at_the_end_and_drops_only_what_nothing_uses() {
 
 #[test]
 fn a_segments_curve_may_be_a_formula_and_one_that_cannot_be_read_is_refused_in_words() {
-    let (mut patch, module) = alone(free(vec![
-        MsegPoint::new(0.0, 0.5).curved(MsegCurve::Formula),
-        MsegPoint::new(1.0, 0.5),
-    ]));
+    let (mut patch, module) =
+        alone(free(vec![MsegPoint::new(0.0, 0.5).curved(MsegCurve::Formula), MsegPoint::new(1.0, 0.5)]));
     // With none typed yet it is `t`, a straight line.
     let untyped = played(&patch, 24_000);
     assert!((untyped[12_000] - 0.5).abs() < 1e-4);
@@ -321,17 +294,11 @@ fn a_segments_curve_may_be_a_formula_and_one_that_cannot_be_read_is_refused_in_w
         let t = n as f32 / 24_000.0;
         assert!((heard[n] - t * t).abs() < 1e-4, "sample {n}: {}", heard[n]);
     }
-    assert_eq!(
-        set(&mut patch, "t +").unwrap_err(),
-        "the formula ends where a value is wanted"
-    );
+    assert_eq!(set(&mut patch, "t +").unwrap_err(), "the formula ends where a value is wanted");
     assert_eq!(set(&mut patch, "ln(t - 1)").unwrap_err(), "the formula is not a number at t = 0");
     // Refused, the formula is as it was.
     let formula = patch.module(module).unwrap().settings().into_iter().find(|s| s.name == "point 1 formula");
-    assert_eq!(
-        formula.unwrap().value,
-        SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve }
-    );
+    assert_eq!(formula.unwrap().value, SettingValue::Formula { text: "t^2".into(), about: FormulaAbout::Curve });
     // Saved and loaded, it is the same formula and the same sound.
     let saved = save(&patch, None);
     let loaded = load(&from_text(&to_text(&saved)).unwrap()).unwrap();
@@ -349,11 +316,8 @@ fn every_part_of_a_point_is_saved_and_loaded() {
             MsegPoint::new(0.25, 0.5).curved(MsegCurve::SlowStartEnd),
         ])
     });
-    let spec: Arc<dyn ModuleSpec> = patch
-        .module(module)
-        .unwrap()
-        .with_setting("point 1 steps", &SettingChange::Whole(7))
-        .unwrap();
+    let spec: Arc<dyn ModuleSpec> =
+        patch.module(module).unwrap().with_setting("point 1 steps", &SettingChange::Whole(7)).unwrap();
     patch.replace(module, spec).unwrap();
     patch.set_rest(module.port(Mseg::halfway(1)), 0.8).unwrap();
     let saved = save(&patch, None);
@@ -365,10 +329,8 @@ fn every_part_of_a_point_is_saved_and_loaded() {
 #[test]
 fn a_points_halfway_is_used_only_while_its_curve_is_curved() {
     // Not used, it is kept and saved and not shown (Rory, 2 October 2026).
-    let spec = Mseg::triangle().with_points(vec![
-        MsegPoint::new(-1.0, 0.5).curved(MsegCurve::Curved),
-        MsegPoint::new(1.0, 0.5),
-    ]);
+    let spec = Mseg::triangle()
+        .with_points(vec![MsegPoint::new(-1.0, 0.5).curved(MsegCurve::Curved), MsegPoint::new(1.0, 0.5)]);
     let used = |spec: &dyn ModuleSpec, point: usize| spec.inputs()[Mseg::halfway(point)].used;
     assert!(used(&spec, 0) && !used(&spec, 1));
     let straightened = spec.with_setting("point 1 curve", &SettingChange::Choice(0)).unwrap();

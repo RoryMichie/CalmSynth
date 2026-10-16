@@ -50,12 +50,12 @@ use std::sync::Arc;
 
 use calmsynth_dsp::clouds::{self, Mode};
 
-use crate::modules::random::seed;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
+use crate::modules::random::seed;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// The modes' names, Surge's, in Clouds' order.
@@ -154,11 +154,7 @@ impl ModuleSpec for Nimbus {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "mode" => changed.mode = MODES_IN_ORDER[change.choice(MODES)?],

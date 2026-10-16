@@ -36,7 +36,11 @@ pub fn import(voice: &Voice, flow_file: &str) -> Made {
     };
     // A choice control, by its option's number from 1.
     let choose = |steps: &mut Vec<Step>, label: String, option: u8| {
-        steps.push(Step::Set { module: format!("dx7 {label}"), input: "choice".into(), value: f64::from(option) + 1.0 });
+        steps.push(Step::Set {
+            module: format!("dx7 {label}"),
+            input: "choice".into(),
+            value: f64::from(option) + 1.0,
+        });
     };
     for n in 1..=6 {
         let o = voice.operator(n);
@@ -78,10 +82,7 @@ pub fn import(voice: &Voice, flow_file: &str) -> Made {
     choose(&mut steps, "LFO key sync".into(), d[at::LFO_SYNC]);
     set(&mut steps, KIT, "LFO pitch modulation sensitivity".into(), f64::from(d[at::PITCH_SENSITIVITY]));
 
-    let carriers: Vec<String> = (1..=6)
-        .filter(|&n| carrier(d[at::ALGORITHM], n))
-        .map(|n| n.to_string())
-        .collect();
+    let carriers: Vec<String> = (1..=6).filter(|&n| carrier(d[at::ALGORITHM], n)).map(|n| n.to_string()).collect();
     let mut report = vec![format!(
         "{}: algorithm {}, carriers {}, feedback {}, LFO {} at speed {}.",
         if name.is_empty() { "The voice" } else { &name },
@@ -95,7 +96,13 @@ pub fn import(voice: &Voice, flow_file: &str) -> Made {
         .filter(|&n| voice.operator(n)[op::LEFT_DEPTH] > 0 || voice.operator(n)[op::RIGHT_DEPTH] > 0)
         .map(|n| {
             let o = voice.operator(n);
-            format!("operator {n} {} {} left, {} {} right", CURVES[usize::from(o[op::LEFT_CURVE])], o[op::LEFT_DEPTH], CURVES[usize::from(o[op::RIGHT_CURVE])], o[op::RIGHT_DEPTH])
+            format!(
+                "operator {n} {} {} left, {} {} right",
+                CURVES[usize::from(o[op::LEFT_CURVE])],
+                o[op::LEFT_DEPTH],
+                CURVES[usize::from(o[op::RIGHT_CURVE])],
+                o[op::RIGHT_DEPTH]
+            )
         })
         .collect();
     if !curves.is_empty() {

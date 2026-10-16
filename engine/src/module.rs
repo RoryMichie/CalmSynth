@@ -188,10 +188,7 @@ pub fn lasting(text: &str) -> &'static str {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let mut names = NAMES
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(name) = names.get(text) {
         return name;
     }
@@ -209,10 +206,7 @@ pub fn lasting_options(items: impl IntoIterator<Item = String>) -> &'static [&'s
     static LISTS: OnceLock<Mutex<HashMap<String, &'static [&'static str]>>> = OnceLock::new();
     let items: Vec<String> = items.into_iter().collect();
     let key = items.join("\u{1f}");
-    let mut lists = LISTS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut lists = LISTS.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(list) = lists.get(&key) {
         return list;
     }
@@ -286,10 +280,7 @@ pub struct RandomRange {
 impl Input {
     /// The same input, in the whole half of a module of two halves.
     pub const fn whole(self) -> Self {
-        Self {
-            half: Half::Whole,
-            ..self
-        }
+        Self { half: Half::Whole, ..self }
     }
 
     /// An input for sound. It rests at silence, and what is connected to it is mixed.
@@ -317,10 +308,7 @@ impl Input {
     /// An input for sound of one channel, as a mid or a side is: a sound of two channels
     /// connected to it is heard as their average.
     pub const fn mono_audio(name: &'static str) -> Self {
-        Self {
-            signal: Signal::Mono,
-            ..Self::audio(name)
-        }
+        Self { signal: Signal::Mono, ..Self::audio(name) }
     }
 
     /// A parameter: a setting of the module that may be connected to. It has one channel. A
@@ -354,37 +342,23 @@ impl Input {
     /// only below [`GATE_CLOSES`], so that a signal hovering at the line does not chatter. What
     /// is connected to it is taken straight, adding or multiplying as `usually` says.
     pub const fn gate(name: &'static str, rest: f32, usually: Combines) -> Self {
-        Self {
-            straight: true,
-            depth: (0.0, 1.0),
-            step: Some(1.0),
-            ..Self::parameter(name, rest, usually)
-        }
+        Self { straight: true, depth: (0.0, 1.0), step: Some(1.0), ..Self::parameter(name, rest, usually) }
     }
 
     /// A signal taken as it is, in two channels, resting at `rest`, what is connected adding:
     /// the inputs of comparing and arithmetic.
     pub const fn straight(name: &'static str, rest: f32) -> Self {
-        Self {
-            straight: true,
-            ..Self::stereo_parameter(name, rest, Combines::Adds)
-        }
+        Self { straight: true, ..Self::stereo_parameter(name, rest, Combines::Adds) }
     }
 
     /// The same input with another depth for the modulations made to it.
     pub const fn depth(self, minimum: f32, maximum: f32) -> Self {
-        Self {
-            depth: (minimum, maximum),
-            ..self
-        }
+        Self { depth: (minimum, maximum), ..self }
     }
 
     /// The same input with the range a host's automation of its rest reaches, in its units.
     pub const fn range(self, lowest: f32, highest: f32) -> Self {
-        Self {
-            range: Some((lowest, highest)),
-            ..self
-        }
+        Self { range: Some((lowest, highest)), ..self }
     }
 
     /// The lowest and highest a host's automation of the rest reaches, in the input's units: as
@@ -419,10 +393,7 @@ impl Input {
 
     /// The same input, its rest drawn by Randomize from `lowest` to `highest`.
     pub const fn random(self, lowest: f32, highest: f32) -> Self {
-        Self {
-            random: Some((lowest, highest)),
-            ..self
-        }
+        Self { random: Some((lowest, highest)), ..self }
     }
 
     /// Where Randomize draws the rest from: as the input says, or else its automation range,
@@ -466,10 +437,7 @@ impl Input {
 
     /// The same input, nudged by `step`.
     pub const fn nudged_by(self, step: f32) -> Self {
-        Self {
-            step: Some(step),
-            ..self
-        }
+        Self { step: Some(step), ..self }
     }
 
     /// The same input, used or not.
@@ -490,11 +458,7 @@ impl Input {
     /// A frequency, in two channels, in hertz, resting at `rest`: what an oscillator plays with no
     /// key tracking. What is connected to it adds, from 1 Hz either way.
     pub const fn frequency(name: &'static str, rest: f32) -> Self {
-        Self {
-            depth: (-1.0, 1.0),
-            unit: "Hz",
-            ..Self::stereo_parameter(name, rest, Combines::Adds)
-        }
+        Self { depth: (-1.0, 1.0), unit: "Hz", ..Self::stereo_parameter(name, rest, Combines::Adds) }
     }
 
     /// A gain in dB, in one channel, resting at `rest` dB, which the module is given as the gain
@@ -527,10 +491,7 @@ impl Input {
 
     /// A parameter with two channels, which may be moved differently on each side.
     pub const fn stereo_parameter(name: &'static str, rest: f32, usually: Combines) -> Self {
-        Self {
-            signal: Signal::Stereo,
-            ..Self::parameter(name, rest, usually)
-        }
+        Self { signal: Signal::Stereo, ..Self::parameter(name, rest, usually) }
     }
 
     /// A pitch, in two channels, resting at so many semitones: from the note with a key tracking
@@ -598,12 +559,7 @@ pub struct Rest {
 impl Rest {
     /// Resting at `value`, and not moving.
     pub const fn at(value: f32) -> Self {
-        Self {
-            from: value,
-            to: value,
-            done: 1,
-            length: 1,
-        }
+        Self { from: value, to: value, done: 1, length: 1 }
     }
 
     /// Where it is going, or is.
@@ -674,18 +630,12 @@ pub struct Output {
 impl Output {
     /// The same output, in the whole half of a module of two halves.
     pub const fn whole(self) -> Self {
-        Self {
-            half: Half::Whole,
-            ..self
-        }
+        Self { half: Half::Whole, ..self }
     }
 
     /// Sound, swinging from -1 to 1.
     pub const fn audio(name: &'static str) -> Self {
-        Self {
-            audio: true,
-            ..Self::stereo(name, -1.0, 1.0)
-        }
+        Self { audio: true, ..Self::stereo(name, -1.0, 1.0) }
     }
 
     /// A signal for parameters, in two channels.
@@ -718,10 +668,7 @@ impl Output {
     /// modulator gives out sound, as it hurts nobody and lets uses nobody foresaw just work). Its
     /// lowest and highest are kept, so a modulation made from it still knows its ends.
     pub const fn sound(self) -> Self {
-        Self {
-            audio: true,
-            ..self
-        }
+        Self { audio: true, ..self }
     }
 
     /// A signal for parameters, in one channel.
@@ -770,12 +717,8 @@ pub struct HalfPorts {
 /// The ports of `half` of `spec`, [`HalfPorts`].
 pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
     let link = spec.link_channels();
-    let mut ports = HalfPorts {
-        inputs: Vec::new(),
-        outputs: Vec::new(),
-        input_index: Vec::new(),
-        output_index: Vec::new(),
-    };
+    let mut ports =
+        HalfPorts { inputs: Vec::new(), outputs: Vec::new(), input_index: Vec::new(), output_index: Vec::new() };
     for (index, input) in spec.inputs().into_iter().enumerate() {
         if link == 0 || input.half == half {
             ports.inputs.push(input);
@@ -796,17 +739,11 @@ pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
         };
         match half {
             Half::Voice => {
-                ports.outputs.push(Output {
-                    signal,
-                    ..Output::stereo("link", f32::NEG_INFINITY, f32::INFINITY)
-                });
+                ports.outputs.push(Output { signal, ..Output::stereo("link", f32::NEG_INFINITY, f32::INFINITY) });
                 ports.output_index.push(None);
             }
             Half::Whole => {
-                ports.inputs.push(Input {
-                    signal,
-                    ..Input::audio("link")
-                });
+                ports.inputs.push(Input { signal, ..Input::audio("link") });
                 ports.input_index.push(None);
             }
         }
@@ -945,13 +882,7 @@ pub struct Numbering {
 impl Numbering {
     /// So many voices, the patch's own, unsplit.
     pub fn all(count: usize) -> Self {
-        Self {
-            count,
-            first: 0,
-            stride: 1,
-            patch: count,
-            numbers: 0,
-        }
+        Self { count, first: 0, stride: 1, patch: count, numbers: 0 }
     }
 
     /// The same, its inputs `numbers` hearing note numbers.
@@ -1020,14 +951,7 @@ pub struct Transport {
 
 impl Transport {
     /// Stopped at the song's start, four beats a bar, at 120 a minute.
-    pub const START: Self = Self {
-        anchor: 0.0,
-        at: 0,
-        pace: 1.0,
-        bar_start: 0.0,
-        bar_length: 4.0,
-        playing: false,
-    };
+    pub const START: Self = Self { anchor: 0.0, at: 0, pace: 1.0, bar_start: 0.0, bar_length: 4.0, playing: false };
 
     /// The beat at sample `sample` of the stream, at `sample_rate`.
     pub fn beats_at(&self, sample: u64, sample_rate: f64) -> f64 {
@@ -1219,12 +1143,7 @@ pub struct Inputs<'a> {
 impl<'a> Inputs<'a> {
     /// The span `from..to` of `buffers`.
     pub fn new(buffers: &'a [Buffer], layout: Layout<'a>, from: usize, to: usize) -> Self {
-        Self {
-            buffers,
-            layout,
-            from,
-            to,
-        }
+        Self { buffers, layout, from, to }
     }
 
     /// The number of samples in the span.
@@ -1239,9 +1158,7 @@ impl<'a> Inputs<'a> {
 
     /// What a stereo input hears, left and right.
     pub fn stereo(&self, port: usize, voice: usize) -> [&'a [f32]; 2] {
-        [0, 1].map(|channel| {
-            &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to]
-        })
+        [0, 1].map(|channel| &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to])
     }
 
     /// What one channel of an input hears, of however many it has.
@@ -1251,23 +1168,12 @@ impl<'a> Inputs<'a> {
 
     /// The ports of one voice.
     pub fn voice(&self, voice: usize) -> VoiceInputs<'a> {
-        VoiceInputs {
-            buffers: self.buffers,
-            layout: self.layout,
-            voice,
-            from: self.from,
-            to: self.to,
-        }
+        VoiceInputs { buffers: self.buffers, layout: self.layout, voice, from: self.from, to: self.to }
     }
 
     /// The samples `from..to` of the span, as a span of their own.
     pub fn within(&self, from: usize, to: usize) -> Inputs<'a> {
-        Inputs {
-            buffers: self.buffers,
-            layout: self.layout,
-            from: self.from + from,
-            to: self.from + to,
-        }
+        Inputs { buffers: self.buffers, layout: self.layout, from: self.from + from, to: self.from + to }
     }
 }
 
@@ -1293,9 +1199,7 @@ impl<'a> VoiceInputs<'a> {
 
     /// What a stereo input hears, left and right.
     pub fn stereo(&self, port: usize) -> [&'a [f32]; 2] {
-        [0, 1].map(|channel| {
-            &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
-        })
+        [0, 1].map(|channel| &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to])
     }
 
     /// What one channel of a stereo input hears.
@@ -1316,10 +1220,7 @@ impl<'a> VoiceInputs<'a> {
 /// the first, bit for bit, which for a span of 32 is a few nanoseconds.
 pub fn steady(samples: &[f32]) -> Option<f32> {
     let first = *samples.first()?;
-    samples
-        .iter()
-        .all(|sample| sample.to_bits() == first.to_bits())
-        .then_some(first)
+    samples.iter().all(|sample| sample.to_bits() == first.to_bits()).then_some(first)
 }
 
 /// How many voices a cycle's program runs side by side ([`Module::tick_lanes`]).
@@ -1338,21 +1239,12 @@ pub struct Outputs<'a> {
 impl<'a> Outputs<'a> {
     /// The span `from..to` of `buffers`.
     pub fn new(buffers: &'a mut [Buffer], layout: Layout<'a>, from: usize, to: usize) -> Self {
-        Self {
-            buffers,
-            layout,
-            from,
-            to,
-            heard: None,
-        }
+        Self { buffers, layout, from, to, heard: None }
     }
 
     /// The same, told which ports anything hears, one flag a port.
     pub fn hearing(self, heard: &'a [bool]) -> Self {
-        Self {
-            heard: Some(heard),
-            ..self
-        }
+        Self { heard: Some(heard), ..self }
     }
 
     /// Whether anything hears `port`: a connection, or a tap. A module need not write a port
@@ -1451,10 +1343,7 @@ impl VoiceOutputs<'_> {
     pub fn mono_pair(&mut self, first: usize, second: usize) -> [&mut [f32]; 2] {
         let places = [first, second].map(|port| self.layout.buffer(port, 0, self.voice));
         let (from, to) = (self.from, self.to);
-        self.buffers
-            .get_disjoint_mut(places)
-            .expect("two ports are two buffers")
-            .map(|buffer| &mut buffer[from..to])
+        self.buffers.get_disjoint_mut(places).expect("two ports are two buffers").map(|buffer| &mut buffer[from..to])
     }
 
     /// Where a stereo output is written, left and right.
@@ -1482,10 +1371,7 @@ impl VoiceOutputs<'_> {
     pub fn channel_pair(&mut self, first: usize, second: usize, channel: usize) -> [&mut [f32]; 2] {
         let places = [first, second].map(|port| self.layout.buffer(port, channel, self.voice));
         let (from, to) = (self.from, self.to);
-        self.buffers
-            .get_disjoint_mut(places)
-            .expect("two ports are two buffers")
-            .map(|buffer| &mut buffer[from..to])
+        self.buffers.get_disjoint_mut(places).expect("two ports are two buffers").map(|buffer| &mut buffer[from..to])
     }
 
     /// Where any channels of any ports are written, at once: each place a port and a channel.
@@ -1701,11 +1587,7 @@ impl<V: Voice + 'static> Each<V> {
 impl<V: Voice> Module for Each<V> {
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
         for &voice in voices.sounding() {
-            self.voices[voice].process(
-                voices.note(voice),
-                inputs.voice(voice),
-                outputs.voice(voice),
-            );
+            self.voices[voice].process(voices.note(voice), inputs.voice(voice), outputs.voice(voice));
         }
     }
 
@@ -1811,7 +1693,10 @@ impl Triggered {
         voices.sounding().iter().all(|&voice| {
             let gate = self.heard[voice];
             steady(inputs.mono(self.port, voice)).is_some_and(|value| {
-                let same = self.numbers.as_ref().is_none_or(|numbers| numbers[voice] == value || value == 0.0 || numbers[voice] == 0.0);
+                let same = self
+                    .numbers
+                    .as_ref()
+                    .is_none_or(|numbers| numbers[voice] == value || value == 0.0 || numbers[voice] == 0.0);
                 same && if gate.open { value >= GATE_CLOSES } else { value < GATE_OPENS }
             })
         })
@@ -1840,7 +1725,11 @@ impl Module for Triggered {
             for &voice in voices.sounding() {
                 let trigger = inputs.mono(self.port, voice);
                 for &sample in &trigger[listened..cut] {
-                    Self::hear(&mut self.heard[voice], self.numbers.as_mut().map(|numbers| &mut numbers[voice]), sample);
+                    Self::hear(
+                        &mut self.heard[voice],
+                        self.numbers.as_mut().map(|numbers| &mut numbers[voice]),
+                        sample,
+                    );
                 }
             }
             if cut > played {
@@ -2045,12 +1934,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// The wavetables it plays, each with the name of the setting that chooses it, for a saved
     /// patch to carry.
-    fn tables(
-        &self,
-    ) -> Vec<(
-        &'static str,
-        std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>,
-    )> {
+    fn tables(&self) -> Vec<(&'static str, std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>)> {
         Vec::new()
     }
 
@@ -2128,9 +2012,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// from the output takes its ends from this, and the patch message says it.
     fn output_range(&self, port: usize, rests: &[f32]) -> (f32, f32) {
         let _ = rests;
-        self.outputs()
-            .get(port)
-            .map_or((0.0, 0.0), |output| (output.lowest, output.highest))
+        self.outputs().get(port).map_or((0.0, 0.0), |output| (output.lowest, output.highest))
     }
 
     /// What a module of this kind is when it is added to a patch.

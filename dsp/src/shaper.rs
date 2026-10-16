@@ -137,7 +137,13 @@ impl Shape {
                 if v.abs() > 1.0 { (std::f64::consts::FRAC_PI_2 * v).sin() } else { v }
             }
             Self::ZeroSquare => {
-                let s = if x > 1e-4 { 1.0 } else if x < -1e-4 { -1.0 } else { 0.0 };
+                let s = if x > 1e-4 {
+                    1.0
+                } else if x < -1e-4 {
+                    -1.0
+                } else {
+                    0.0
+                };
                 let v = x + d * s;
                 let shaped = 0.9 * libm::atan((1.1 * v.abs()).powi(5)).powf(0.2);
                 shaped.copysign(v)
@@ -178,9 +184,7 @@ impl Shape {
             Self::Hard => x.clamp(-1.0, 1.0),
             Self::Fold => (std::f64::consts::FRAC_PI_2 * x).sin(),
             Self::Lopsided => (x + bias).tanh() - bias.tanh(),
-            Self::Pickup => {
-                PICKUP * (1.0 / (1.0 + bias * bias) - 1.0 / (1.0 + (x + bias) * (x + bias)))
-            }
+            Self::Pickup => PICKUP * (1.0 / (1.0 + bias * bias) - 1.0 / (1.0 + (x + bias) * (x + bias))),
         }
     }
 
@@ -235,17 +239,9 @@ impl Shaper {
         }
         let now_f = shape.antiderivative(x, bias);
         // The antiderivative before, again, if the bias has moved.
-        let before_f = if bias == self.bias {
-            self.before_f
-        } else {
-            shape.antiderivative(self.before, bias)
-        };
+        let before_f = if bias == self.bias { self.before_f } else { shape.antiderivative(self.before, bias) };
         let step = x - self.before;
-        let y = if step.abs() > 1e-6 {
-            (now_f - before_f) / step
-        } else {
-            shape.f(0.5 * (x + self.before), bias)
-        };
+        let y = if step.abs() > 1e-6 { (now_f - before_f) / step } else { shape.f(0.5 * (x + self.before), bias) };
         (self.before, self.before_f, self.bias) = (x, now_f, bias);
         y as f32
     }
@@ -286,7 +282,16 @@ mod tests {
             }
         }
         // Every shape is finite, and no louder than a little past 1, however hard it is driven.
-        for shape in [Shape::Tube, Shape::SoftKnee, Shape::Diode, Shape::DiodeSine, Shape::LinearFold, Shape::SineFold, Shape::ZeroSquare, Shape::Asymmetric] {
+        for shape in [
+            Shape::Tube,
+            Shape::SoftKnee,
+            Shape::Diode,
+            Shape::DiodeSine,
+            Shape::LinearFold,
+            Shape::SineFold,
+            Shape::ZeroSquare,
+            Shape::Asymmetric,
+        ] {
             for i in -400..=400 {
                 let y = at(shape, i as f64 / 20.0, 1.0);
                 assert!(y.is_finite() && y.abs() <= 1.5, "{shape:?} at {}: {y}", i as f64 / 20.0);

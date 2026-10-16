@@ -94,11 +94,9 @@ impl Impulse {
             sides.push(sides[0].clone());
         }
         if normalized {
-            let energy = sides
-                .iter()
-                .map(|side| side.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>())
-                .sum::<f64>()
-                / 2.0;
+            let energy =
+                sides.iter().map(|side| side.iter().map(|&s| f64::from(s) * f64::from(s)).sum::<f64>()).sum::<f64>()
+                    / 2.0;
             if energy > 0.0 {
                 let gain = (1.0 / energy.sqrt()) as f32;
                 for side in &mut sides {
@@ -340,10 +338,8 @@ impl Convolution {
             let newest = self.large_newest * 2 * LARGE_BINS;
             separate(&self.large_work, &mut self.large_line[newest..newest + 2 * LARGE_BINS]);
             for channel in 0..2 {
-                self.large_input.copy_within(
-                    channel * 2 * LARGE + LARGE..(channel + 1) * 2 * LARGE,
-                    channel * 2 * LARGE,
-                );
+                self.large_input
+                    .copy_within(channel * 2 * LARGE + LARGE..(channel + 1) * 2 * LARGE, channel * 2 * LARGE);
             }
             self.sum.fill(Complex::ZERO);
         }
@@ -476,13 +472,7 @@ mod tests {
 
     /// The impulse response convolved directly with the input, in double precision.
     fn direct(h: &[f32], x: &[f32]) -> Vec<f64> {
-        (0..x.len())
-            .map(|n| {
-                (0..h.len().min(n + 1))
-                    .map(|m| f64::from(h[m]) * f64::from(x[n - m]))
-                    .sum()
-            })
-            .collect()
+        (0..x.len()).map(|n| (0..h.len().min(n + 1)).map(|m| f64::from(h[m]) * f64::from(x[n - m])).sum()).collect()
     }
 
     #[test]

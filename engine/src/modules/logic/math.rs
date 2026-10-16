@@ -30,13 +30,8 @@ pub enum MathOperator {
     Crossfade,
 }
 
-const MATH_OPERATORS: [MathOperator; 5] = [
-    MathOperator::Min,
-    MathOperator::Max,
-    MathOperator::Difference,
-    MathOperator::Absolute,
-    MathOperator::Crossfade,
-];
+const MATH_OPERATORS: [MathOperator; 5] =
+    [MathOperator::Min, MathOperator::Max, MathOperator::Difference, MathOperator::Absolute, MathOperator::Crossfade];
 
 /// Arithmetic on two signals, by its operator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,24 +59,15 @@ impl ModuleSpec for Math {
             category: "",
             name: "operator",
             value: SettingValue::Choice {
-                chosen: MATH_OPERATORS
-                    .iter()
-                    .position(|&o| o == self.operator)
-                    .unwrap_or(0),
+                chosen: MATH_OPERATORS.iter().position(|&o| o == self.operator).unwrap_or(0),
                 options: options::MATH_OPERATORS,
             },
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "operator" => Ok(Arc::new(Self {
-                operator: MATH_OPERATORS[change.choice(options::MATH_OPERATORS)?],
-            })),
+            "operator" => Ok(Arc::new(Self { operator: MATH_OPERATORS[change.choice(options::MATH_OPERATORS)?] })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -118,19 +104,13 @@ impl ModuleSpec for Math {
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
-        Each::build(voices, || MathVoice {
-            operator: self.operator,
-        })
+        Each::build(voices, || MathVoice { operator: self.operator })
     }
 }
 
 impl Voice for MathVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (a, b, mix) = (
-            inputs.stereo(Math::A),
-            inputs.stereo(Math::B),
-            inputs.stereo(Math::MIX),
-        );
+        let (a, b, mix) = (inputs.stereo(Math::A), inputs.stereo(Math::B), inputs.stereo(Math::MIX));
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             let (a, b, mix) = (a[channel], b[channel], mix[channel]);

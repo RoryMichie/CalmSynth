@@ -31,20 +31,20 @@ pub const CONTROL: usize = 32;
 /// Each shape's lengths, in 256ths of a sample at 44.1 kHz and a size of 1, Surge's own.
 const SHAPES: [[u32; TAPS]; 4] = [
     [
-        1339934, 962710, 1004427, 1103966, 1198575, 1743348, 1033425, 933313, 949407, 1402754,
-        1379894, 1225304, 1135598, 1402107, 956152, 1137737,
+        1339934, 962710, 1004427, 1103966, 1198575, 1743348, 1033425, 933313, 949407, 1402754, 1379894, 1225304,
+        1135598, 1402107, 956152, 1137737,
     ],
     [
-        1265607, 844703, 856159, 1406425, 786608, 1163557, 1091206, 1129434, 1270379, 896997,
-        1415393, 782808, 868582, 1234463, 1000336, 968299,
+        1265607, 844703, 856159, 1406425, 786608, 1163557, 1091206, 1129434, 1270379, 896997, 1415393, 782808, 868582,
+        1234463, 1000336, 968299,
     ],
     [
-        1293101, 1334867, 1178781, 1850949, 1663760, 1982922, 1211021, 1824481, 1520266, 1351822,
-        1102711, 1513696, 1057618, 1671799, 1406360, 1170468,
+        1293101, 1334867, 1178781, 1850949, 1663760, 1982922, 1211021, 1824481, 1520266, 1351822, 1102711, 1513696,
+        1057618, 1671799, 1406360, 1170468,
     ],
     [
-        1833435, 2462309, 2711583, 2219764, 1664194, 2109157, 1626137, 1434473, 2271242, 1621375,
-        1831218, 2640903, 1577737, 1871624, 2439164, 1427343,
+        1833435, 2462309, 2711583, 2219764, 1664194, 2109157, 1626137, 1434473, 2271242, 1621375, 1831218, 2640903,
+        1577737, 1871624, 2439164, 1427343,
     ],
 ];
 
@@ -133,10 +133,7 @@ pub(crate) fn high_pass(omega: f64, q: f64) -> ([f64; 3], [f64; 3]) {
     }
     let (cosi, sinu) = (omega.cos(), omega.sin());
     let alpha = sinu / (2.0 * q);
-    (
-        [1.0 + alpha, -2.0 * cosi, 1.0 - alpha],
-        [(1.0 + cosi) * 0.5, -(1.0 + cosi), (1.0 + cosi) * 0.5],
-    )
+    ([1.0 + alpha, -2.0 * cosi, 1.0 - alpha], [(1.0 + cosi) * 0.5, -(1.0 + cosi), (1.0 + cosi) * 0.5])
 }
 
 /// Surge's LP2B: a low pass that keeps a little more of the top than the RBJ one, by a gain
@@ -192,19 +189,15 @@ pub(crate) fn peak(omega: f64, bandwidth: f64, gain: f64) -> ([f64; 3], [f64; 3]
     let f11 = (gb * gb - g1 * g1).abs();
     let w2 = (g11 / g00).sqrt() * square((w0 / 2.0).tan());
     let w_lower = w0 * 2f64.powf(-0.5 * bandwidth);
-    let w_upper = 2.0
-        * ((f00 / f11).sqrt() * (g11 / g00).sqrt() * square((w0 / 2.0).tan()) / (w_lower / 2.0).tan())
-            .atan();
+    let w_upper =
+        2.0 * ((f00 / f11).sqrt() * (g11 / g00).sqrt() * square((w0 / 2.0).tan()) / (w_lower / 2.0).tan()).atan();
     let dw = (w_upper - w_lower).abs();
     let dw_big = (1.0 + (f00 / f11).sqrt() * w2) * (dw / 2.0).tan();
     let c = f11 * dw_big * dw_big - 2.0 * w2 * (f01 - (f00 * f11).sqrt());
     let d = 2.0 * w2 * (g01 - (g00 * g11).sqrt());
     let a = ((c + d) / f).sqrt();
     let b = ((g * g * c + gb * gb * d) / f).sqrt();
-    (
-        [1.0 + w2 + a, -2.0 * (1.0 - w2), 1.0 + w2 - a],
-        [g1 + g0 * w2 + b, -2.0 * (g1 - g0 * w2), g1 - b + g0 * w2],
-    )
+    ([1.0 + w2 + a, -2.0 * (1.0 - w2), 1.0 + w2 - a], [g1 + g0 * w2 + b, -2.0 * (g1 - g0 * w2), g1 - b + g0 * w2])
 }
 
 /// A one-pole coefficient from a frequency, exp(-2 pi f / rate), held from 0.01 to 0.99 as
@@ -249,10 +242,7 @@ impl Reverb1 {
 
     /// Samples of storage a reverb of `shape` and `size` takes at `rate`.
     pub fn storage(shape: usize, size: f64, rate: f64) -> usize {
-        Self::lengths(shape, size, rate)
-            .iter()
-            .map(|&l| Line::storage_len((l >> 8) as usize + 2))
-            .sum::<usize>()
+        Self::lengths(shape, size, rate).iter().map(|&l| Line::storage_len((l >> 8) as usize + 2)).sum::<usize>()
             + Line::storage_len(Self::pre_longest(rate))
     }
 

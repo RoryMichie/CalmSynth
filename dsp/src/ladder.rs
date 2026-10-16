@@ -57,8 +57,7 @@ pub const LEAST_DRIVE: f32 = 0.01;
 pub fn fast_tanh(x: f32) -> f32 {
     let x = x.clamp(-5.0, 5.0);
     let x2 = x * x;
-    x * (135_135.0 + x2 * (17_325.0 + x2 * (378.0 + x2)))
-        / (135_135.0 + x2 * (62_370.0 + x2 * (3_150.0 + x2 * 28.0)))
+    x * (135_135.0 + x2 * (17_325.0 + x2 * (378.0 + x2))) / (135_135.0 + x2 * (62_370.0 + x2 * (3_150.0 + x2 * 28.0)))
 }
 
 /// One channel of the ladder: its four stages' state.
@@ -202,9 +201,7 @@ mod tests {
                     );
                     let tail = &output[samples / 2..];
                     let level = 1e3
-                        * (tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64
-                            * 2.0)
-                            .sqrt();
+                        * (tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64 * 2.0).sqrt();
                     let w = (std::f64::consts::PI * frequency / rate).tan()
                         / (std::f64::consts::PI * f64::from(cutoff) / rate).tan();
                     let expected = analog(response, w, f64::from(q));

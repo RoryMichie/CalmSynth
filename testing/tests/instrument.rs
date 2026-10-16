@@ -3,13 +3,9 @@
 //! is, soft and hard, bouncing, and triggered; that a part rings on after its key and then lets
 //! its voice go, and that a voice let go is stilled; and the string's places and unison.
 
-use calmsynth_engine::modules::{
-    Gain, Mallet, Oscillator, Pickup, Resonator, ResonatorKind, Shape, StringResonator,
-};
+use calmsynth_engine::modules::{Gain, Mallet, Oscillator, Pickup, Resonator, ResonatorKind, Shape, StringResonator};
 use calmsynth_engine::settings::{FormulaAbout, SettingValue};
-use calmsynth_engine::{
-    Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Side,
-};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Side};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_protocol as protocol;
 use calmsynth_render::render;
@@ -20,17 +16,11 @@ const RATE: f64 = 48_000.0;
 const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
 
 fn pressed(at: usize, key: u8, velocity: f32) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity },
-    }
+    Event { at, played: Played::Pressed { key, velocity } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A mallet into a part into the output, each note its own voice.
@@ -46,10 +36,7 @@ fn struck(mallet: Mallet, part: impl ModuleSpec + 'static) -> (Document, ModuleI
 
 /// A hard mallet, which rings every mode a test listens for.
 fn hard() -> Mallet {
-    Mallet {
-        hardness: 16_000.0,
-        ..Mallet::default()
-    }
+    Mallet { hardness: 16_000.0, ..Mallet::default() }
 }
 
 /// The level of `hertz` in `piece`, as an amplitude, by one bin under a Hann window.
@@ -209,7 +196,8 @@ fn it_falls_in_its_decay_and_its_highs_in_its_top_decay() {
     assert!((top - 12.0).abs() < 1.0, "4 kHz fell {top} dB in a twentieth of a second");
     // At 2 kHz, 1 / 2 + (4 - 1 / 2) (2000^2 - 125^2) / (4000^2 - 125^2) falls a second.
     let between = fall(2000.0, 960, 3360, 1920);
-    let wanted = 60.0 * 0.05 * (0.5 + 3.5 * (2000.0f64.powi(2) - 125.0f64.powi(2)) / (4000.0f64.powi(2) - 125.0f64.powi(2)));
+    let wanted =
+        60.0 * 0.05 * (0.5 + 3.5 * (2000.0f64.powi(2) - 125.0f64.powi(2)) / (4000.0f64.powi(2) - 125.0f64.powi(2)));
     assert!((between - wanted).abs() < 0.7, "2 kHz fell {between} dB, not {wanted}");
 }
 
@@ -250,11 +238,7 @@ fn a_part_rings_on_after_its_key_and_then_lets_its_voice_go() {
     let tap = [pressed(0, 57, 1.0), released(240, 57)];
     let mut bar = Resonator::new(ResonatorKind::Bar, 6);
     (bar.decay, bar.top_decay) = (0.5, 0.5);
-    let string = StringResonator {
-        decay: 0.5,
-        top_decay: 0.5,
-        ..StringResonator::default()
-    };
+    let string = StringResonator { decay: 0.5, top_decay: 0.5, ..StringResonator::default() };
     let parts: [(&str, Document); 2] = [("resonator", struck(hard(), bar).0), ("string", struck(hard(), string).0)];
     for (name, patch) in &parts {
         let (counts, sound) = sounding(patch, &tap, 200);
@@ -349,7 +333,12 @@ fn a_felt_hammer_thrown_off_by_the_string_strikes_brighter_at_the_top() {
     let (still_piece, felt_piece) = (piece(&still_sound), piece(&felt_sound));
     let hertz = 2093.0;
     let second = |piece: &[f32]| decibels(level(piece, peak(piece, 2.0 * hertz)), level(piece, peak(piece, hertz)));
-    assert!(second(&felt_piece) > second(&still_piece) + 3.0, "{} against {}", second(&felt_piece), second(&still_piece));
+    assert!(
+        second(&felt_piece) > second(&still_piece) + 3.0,
+        "{} against {}",
+        second(&felt_piece),
+        second(&still_piece)
+    );
     // The cycle is held to the reference, bit for bit, in blocks of any size.
     let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&felt, CONFIG, 4032, &played).concat();
     let engine = render(&felt, CONFIG, &[64; 63], &played).both();
@@ -382,14 +371,15 @@ fn a_damper_stills_what_moves_under_it_and_leaves_the_rest_ringing() {
     );
 }
 
-fn set_setting(patch: &mut Document, module: ModuleId, setting: &str, value: protocol::SettingChange) -> Result<(), String> {
+fn set_setting(
+    patch: &mut Document,
+    module: ModuleId,
+    setting: &str,
+    value: protocol::SettingChange,
+) -> Result<(), String> {
     calmsynth_editing::edit(
         patch,
-        protocol::Command::SetSetting {
-            module: module.number(),
-            setting: setting.into(),
-            value,
-        },
+        protocol::Command::SetSetting { module: module.number(), setting: setting.into(), value },
     )
     .map(drop)
 }
@@ -432,10 +422,7 @@ fn a_formula_puts_the_modes_and_sets_their_levels() {
         value("ratio formula"),
         SettingValue::Formula { text: "n ^ 1.5".into(), about: FormulaAbout::ModeRatio }
     );
-    assert_eq!(
-        value("level formula"),
-        SettingValue::Formula { text: "n != 2".into(), about: FormulaAbout::ModeLevel }
-    );
+    assert_eq!(value("level formula"), SettingValue::Formula { text: "n != 2".into(), about: FormulaAbout::ModeLevel });
     let saved = save(&patch, None);
     let loaded = load(&from_text(&to_text(&saved)).unwrap()).unwrap();
     assert_eq!(save(&loaded, None), saved);
@@ -522,11 +509,7 @@ fn a_mallet_gives_one_blow_a_note_softer_and_longer_for_a_softer_note() {
 /// Each bounce half the one before in strength and in the time to the next, and less hard.
 #[test]
 fn a_mallet_let_fall_bounces_as_a_ball_does() {
-    let (patch, _) = mallet_alone(Mallet {
-        bounce_time: 0.1,
-        bounciness: 0.5,
-        ..Mallet::default()
-    });
+    let (patch, _) = mallet_alone(Mallet { bounce_time: 0.1, bounciness: 0.5, ..Mallet::default() });
     let heard = render(&patch, CONFIG, &[14_400], &[pressed(100, 60, 1.0)]).left;
     let found = blows(&heard);
     let starts: Vec<usize> = found.iter().map(|blow| blow.0).collect();
@@ -570,11 +553,7 @@ fn picked_up(amplitude: f32, distance: f32, offset: f32) -> (f64, f64) {
     let mut patch = Document::new();
     let sine = patch.add(Oscillator::hertz(100.0));
     let quiet = patch.add(Gain { amplitude });
-    let pickup = patch.add(Pickup {
-        distance,
-        offset,
-        ..Pickup::default()
-    });
+    let pickup = patch.add(Pickup { distance, offset, ..Pickup::default() });
     let output = patch.output();
     patch.connect(sine.port(0), quiet.port(Gain::AUDIO)).unwrap();
     patch.connect(quiet.port(0), pickup.port(Pickup::AUDIO)).unwrap();
@@ -637,13 +616,7 @@ fn a_string_struck_in_the_middle_has_no_even_partials_and_is_as_it_was_with_no_p
 /// 2^(-0.1 / 12)) = 2.54 times a second: quietest 0.197 seconds in, and loud again at 0.394.
 #[test]
 fn the_strings_of_a_unison_beat() {
-    let string = StringResonator {
-        decay: 8.0,
-        top_decay: 8.0,
-        unison: 2,
-        detune: 0.1,
-        ..StringResonator::default()
-    };
+    let string = StringResonator { decay: 8.0, top_decay: 8.0, unison: 2, detune: 0.1, ..StringResonator::default() };
     let (patch, ..) = struck(hard(), string);
     let heard = a_220(&patch, 24_000);
     let around = |seconds: f64| {

@@ -19,19 +19,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     const SAMPLE_RATE: usize = 48_000;
     const EACH: usize = 3 * SAMPLE_RATE;
 
-    let saw = Arc::new(Wavetable::from_harmonics(1, |_, harmonic| {
-        2.0 / (std::f32::consts::PI * harmonic as f32)
-    }));
-    let config = EngineConfig {
-        sample_rate: SAMPLE_RATE as f64,
-    };
-    let held = [Event {
-        at: 0,
-        played: Played::Pressed {
-            key: 57,
-            velocity: 0.8,
-        },
-    }];
+    let saw = Arc::new(Wavetable::from_harmonics(1, |_, harmonic| 2.0 / (std::f32::consts::PI * harmonic as f32)));
+    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
+    let held = [Event { at: 0, played: Played::Pressed { key: 57, velocity: 0.8 } }];
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for warp in [
         PhaseWarp::Sync,
@@ -49,27 +39,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let oscillator = patch.add(WavetableOscillator {
             detune: 0.1,
             random_phase: 1.0,
-            ..WavetableOscillator::ratio(Arc::clone(&saw), 1.0)
-                .copies(5)
-                .warped(warp)
+            ..WavetableOscillator::ratio(Arc::clone(&saw), 1.0).copies(5).warped(warp)
         });
         let end_of_voice = patch.add(SummedVoices { amplitude: 0.35 });
-        patch.modulate(
-            sweep.port(0),
-            oscillator.port(WavetableOscillator::WARP),
-            0.0,
-            1.0,
-        )?;
+        patch.modulate(sweep.port(0), oscillator.port(WavetableOscillator::WARP), 0.0, 1.0)?;
         patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
         patch.connect(end_of_voice.port(0), output.port(0))?;
         let rendered = render(&patch, config, &[EACH], &held);
         left.extend(rendered.left);
         right.extend(rendered.right);
     }
-    let loudest = left
-        .iter()
-        .chain(&right)
-        .fold(0.0f32, |most, sample| most.max(sample.abs()));
+    let loudest = left.iter().chain(&right).fold(0.0f32, |most, sample| most.max(sample.abs()));
     wav::write(Path::new("warps.wav"), SAMPLE_RATE as u32, &left, &right)?;
     println!("Wrote warps.wav. The loudest sample is {loudest:.2}.");
     Ok(())

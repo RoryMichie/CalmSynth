@@ -35,8 +35,7 @@ pub struct Silenced {
 /// What the mutes and solos of `document` silence.
 pub fn silenced(document: &Document) -> Silenced {
     let connections: Vec<(ConnectionId, Connection)> = document.connections().collect();
-    let is_modulation =
-        |module: ModuleId| document.module(module).is_some_and(|spec| spec.is_modulation());
+    let is_modulation = |module: ModuleId| document.module(module).is_some_and(|spec| spec.is_modulation());
     let into_sound = |connection: &Connection| {
         !is_modulation(connection.to.module)
             && document
@@ -56,8 +55,7 @@ pub fn silenced(document: &Document) -> Silenced {
     // Mutes, a flow's reaching everything within it, and every modulation whose modulators are
     // all muted.
     let muted = |id: ModuleId| document.muted(id) || document.flows_around(id).iter().any(|&flow| document.muted(flow));
-    let mut quiet: BTreeSet<ModuleId> =
-        document.modules().map(|(id, _)| id).filter(|&id| muted(id)).collect();
+    let mut quiet: BTreeSet<ModuleId> = document.modules().map(|(id, _)| id).filter(|&id| muted(id)).collect();
     loop {
         let more: Vec<ModuleId> = document
             .modules()
@@ -85,17 +83,11 @@ pub fn silenced(document: &Document) -> Silenced {
     for flow in soloed.clone().into_iter().filter(|&id| document.is_flow(id)) {
         let within = document.within(flow);
         soloed.extend(within.iter().copied().filter(|&member| {
-            connections
-                .iter()
-                .any(|(_, c)| c.from.module == member && into_sound(c) && !within.contains(&c.to.module))
+            connections.iter().any(|(_, c)| c.from.module == member && into_sound(c) && !within.contains(&c.to.module))
         }));
     }
     let (sounding, modulating): (Vec<ModuleId>, Vec<ModuleId>) =
-        soloed.iter().partition(|&&module| {
-            connections
-                .iter()
-                .any(|(_, c)| c.from.module == module && into_sound(c))
-        });
+        soloed.iter().partition(|&&module| connections.iter().any(|(_, c)| c.from.module == module && into_sound(c)));
     // Everything downstream of a soloed sound, by sound, and what is kept: those and the soloed.
     let mut downstream = BTreeSet::new();
     let mut waiting: Vec<ModuleId> = sounding.clone();
@@ -114,11 +106,7 @@ pub fn silenced(document: &Document) -> Silenced {
     }
     // A soloed modulator's sisters: the other modulations into what it modulates.
     let fed_by = |modulation: ModuleId| -> Vec<ModuleId> {
-        connections
-            .iter()
-            .filter(|(_, c)| c.from.module == modulation)
-            .map(|(_, c)| c.to.module)
-            .collect()
+        connections.iter().filter(|(_, c)| c.from.module == modulation).map(|(_, c)| c.to.module).collect()
     };
     let mut modulated = BTreeSet::new();
     for &modulator in &modulating {
@@ -159,8 +147,5 @@ pub fn silenced(document: &Document) -> Silenced {
             !out.is_empty() && out.into_iter().all(gone)
         })
         .collect();
-    Silenced {
-        connections: silent,
-        modules,
-    }
+    Silenced { connections: silent, modules }
 }

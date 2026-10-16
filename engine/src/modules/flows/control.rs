@@ -78,8 +78,7 @@ impl std::fmt::Debug for ControlTables {
 
 impl PartialEq for ControlTables {
     fn eq(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len()
-            && self.0.iter().zip(&other.0).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y))
     }
 }
 
@@ -193,32 +192,17 @@ impl Default for Control {
 impl Control {
     /// A number control from `lowest` to `highest`, in a unit of [`UNITS`].
     pub fn number(label: &str, lowest: f64, highest: f64, unit: &str) -> Self {
-        Self {
-            label: label.to_string(),
-            lowest,
-            highest,
-            unit: unit_index(unit),
-            ..Self::default()
-        }
+        Self { label: label.to_string(), lowest, highest, unit: unit_index(unit), ..Self::default() }
     }
 
     /// A choice control of these options.
     pub fn choice(label: &str, options: &str) -> Self {
-        Self {
-            kind: ControlType::Choice,
-            label: label.to_string(),
-            options: options.to_string(),
-            ..Self::default()
-        }
+        Self { kind: ControlType::Choice, label: label.to_string(), options: options.to_string(), ..Self::default() }
     }
 
     /// A control of sound into the flow, or of anything out of it.
     pub fn sound(label: &str, kind: ControlType) -> Self {
-        Self {
-            kind,
-            label: label.to_string(),
-            ..Self::default()
-        }
+        Self { kind, label: label.to_string(), ..Self::default() }
     }
 
     /// A choice's options, in order: its text cut at commas, each trimmed, the empty left out,
@@ -310,11 +294,8 @@ impl ModuleSpec for Control {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let text = |name, text: &String| Setting {
-            category: "",
-            name,
-            value: SettingValue::Text { text: text.clone() },
-        };
+        let text =
+            |name, text: &String| Setting { category: "", name, value: SettingValue::Text { text: text.clone() } };
         let mut settings = vec![
             Setting {
                 category: "",
@@ -359,7 +340,11 @@ impl ModuleSpec for Control {
                 settings.push(Setting {
                     category: "",
                     name: "tables",
-                    value: SettingValue::Whole { value: self.tables.0.len() as i64, least: 1, most: MOST_TABLES as i64 },
+                    value: SettingValue::Whole {
+                        value: self.tables.0.len() as i64,
+                        least: 1,
+                        most: MOST_TABLES as i64,
+                    },
                 });
                 for (k, (name, _)) in self.tables.0.iter().enumerate() {
                     settings.push(Setting {
@@ -384,7 +369,8 @@ impl ModuleSpec for Control {
             if self.randomized && self.kind == ControlType::Number {
                 let unit = unit_words(self.unit);
                 let number = |name, value| Setting { category: "", name, value: SettingValue::Number { value, unit } };
-                let plain = |name, value| Setting { category: "", name, value: SettingValue::Number { value, unit: "" } };
+                let plain =
+                    |name, value| Setting { category: "", name, value: SettingValue::Number { value, unit: "" } };
                 settings.push(Setting {
                     category: "",
                     name: "distribution",
@@ -497,13 +483,10 @@ impl ModuleSpec for Control {
             ControlType::Choice => {
                 let count = self.option_count() as f32;
                 vec![
-                    Input {
-                        step: Some(1.0),
-                        ..Input::parameter("choice", 1.0, Combines::Adds)
-                    }
-                    .range(1.0, count)
-                    .depth(0.0, count - 1.0)
-                    .stepping(),
+                    Input { step: Some(1.0), ..Input::parameter("choice", 1.0, Combines::Adds) }
+                        .range(1.0, count)
+                        .depth(0.0, count - 1.0)
+                        .stepping(),
                 ]
             }
             ControlType::SoundIn | ControlType::Out => vec![Input::audio("audio")],
@@ -647,11 +630,8 @@ impl Voice for ControlVoice {
                 let mut choices = [0.0f32; crate::module::CHUNK];
                 let mut levels = [[0.0f32; crate::module::CHUNK]; MOST_OPTIONS];
                 for (at, &value) in heard.iter().enumerate() {
-                    let chosen = if value.is_finite() {
-                        (value.round().clamp(1.0, count as f32) as usize) - 1
-                    } else {
-                        0
-                    };
+                    let chosen =
+                        if value.is_finite() { (value.round().clamp(1.0, count as f32) as usize) - 1 } else { 0 };
                     if self.target == usize::MAX {
                         self.target = chosen;
                     }

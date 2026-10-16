@@ -5,22 +5,17 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{Destination, FmKit, Oscillator, Operator, Shape};
+use calmsynth_engine::modules::{Destination, FmKit, Operator, Oscillator, Shape};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// A kit alone into the output, played at `key` for `samples`, the left channel.
@@ -153,7 +148,9 @@ fn the_operators_setting_grows_and_shrinks_the_kit() {
     assert_eq!(three.inputs()[FmKit::index(2)].category, "operator 3");
     let destination = three.settings().into_iter().find(|s| s.name == "operator 3 destination").unwrap();
     assert_eq!(destination.category, "operator 3");
-    assert!(matches!(destination.value, SettingValue::Choice { chosen: 2, options } if options == ["output", "operator 1", "operator 2"]));
+    assert!(
+        matches!(destination.value, SettingValue::Choice { chosen: 2, options } if options == ["output", "operator 1", "operator 2"])
+    );
     assert_eq!(
         three.with_setting("operator 3 destination", &SettingChange::Choice(3)).err(),
         Some(EditError::OutOfRange)
@@ -162,7 +159,9 @@ fn the_operators_setting_grows_and_shrinks_the_kit() {
     // itself, as operator 3 is gone.
     let fed = three.with_setting("operator 1 feedback from", &SettingChange::Choice(2)).unwrap();
     let from = fed.settings().into_iter().find(|s| s.name == "operator 1 feedback from").unwrap();
-    assert!(matches!(from.value, SettingValue::Choice { chosen: 2, options } if options == ["itself", "operator 2", "operator 3"]));
+    assert!(
+        matches!(from.value, SettingValue::Choice { chosen: 2, options } if options == ["itself", "operator 2", "operator 3"])
+    );
     let two = fed.with_setting("operators", &SettingChange::Whole(2)).unwrap();
     let from = two.settings().into_iter().find(|s| s.name == "operator 1 feedback from").unwrap();
     assert!(matches!(from.value, SettingValue::Choice { chosen: 0, .. }));
@@ -204,10 +203,7 @@ fn the_kit_is_the_same_in_any_blocks() {
     spec.operators[2].feedback = 0.7;
     spec.operators[2].feedback_from = 1;
     spec.operators[1].ratio = 1.5;
-    let carrier = Operator {
-        destination: Destination::Output,
-        ..spec.operators[0]
-    };
+    let carrier = Operator { destination: Destination::Output, ..spec.operators[0] };
     spec = spec.with_operator(0, carrier);
     let kit = patch.add(spec);
     let lfo = patch.add(Oscillator::hertz(3.0));

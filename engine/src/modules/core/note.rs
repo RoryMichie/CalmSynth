@@ -27,8 +27,8 @@ use calmsynth_dsp::pitch;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering,
-    Output as OutputPort, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output as OutputPort, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -157,7 +157,11 @@ impl ModuleSpec for NoteSignals {
     }
 
     fn note_seed(&self) -> Option<crate::module::NoteSeed> {
-        Some(if self.seed_by_time { crate::module::NoteSeed::ByTime } else { crate::module::NoteSeed::Fixed(self.seed) })
+        Some(if self.seed_by_time {
+            crate::module::NoteSeed::ByTime
+        } else {
+            crate::module::NoteSeed::Fixed(self.seed)
+        })
     }
 
     fn voice_settings(&self) -> Option<crate::polyphony::VoiceSettings> {
@@ -185,18 +189,12 @@ impl ModuleSpec for NoteSignals {
             Setting {
                 category: "",
                 name: "bend range",
-                value: SettingValue::Number {
-                    value: f64::from(self.bend_range),
-                    unit: "semitones",
-                },
+                value: SettingValue::Number { value: f64::from(self.bend_range), unit: "semitones" },
             },
             Setting {
                 category: "",
                 name: "mod wheel at start",
-                value: SettingValue::Number {
-                    value: f64::from(self.wheel_start),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(self.wheel_start), unit: "" },
             },
             Setting {
                 category: "",
@@ -209,28 +207,18 @@ impl ModuleSpec for NoteSignals {
             Setting {
                 category: "",
                 name: "random seed",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.seed_by_time),
-                    options: options::NOTE_SEEDS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.seed_by_time), options: options::NOTE_SEEDS },
             },
             Setting {
                 category: "",
                 name: "seed",
-                value: SettingValue::Number {
-                    value: f64::from(self.seed),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(self.seed), unit: "" },
             },
         ];
         own.into_iter().chain(self.voices.settings()).collect()
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         if let Some(voices) = self.voices.with_setting(name, change) {
             changed.voices = voices?;
@@ -264,7 +252,8 @@ impl ModuleSpec for NoteSignals {
 
     fn inputs(&self) -> Vec<Input> {
         // Cables: what is connected arrives as it is, never by way of a modulation.
-        let notes_in = |name| Input { straight: true, ..Input::parameter(name, 0.0, Combines::Adds) }.in_category("notes in");
+        let notes_in =
+            |name| Input { straight: true, ..Input::parameter(name, 0.0, Combines::Adds) }.in_category("notes in");
         vec![
             notes_in("pitch in").unit("semitones"),
             notes_in("gate in"),
@@ -307,11 +296,7 @@ impl ModuleSpec for NoteSignals {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         let length = crate::module::rest_glide_samples(config.sample_rate);
-        Each::build(voices, || NoteVoice {
-            glides: [None; 3],
-            length,
-            order_sounding: self.order_sounding,
-        })
+        Each::build(voices, || NoteVoice { glides: [None; 3], length, order_sounding: self.order_sounding })
     }
 }
 

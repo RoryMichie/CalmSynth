@@ -43,8 +43,8 @@ use calmsynth_dsp::mseg::{self, Bend, Curve};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing, lasting,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing, lasting,
 };
 use crate::modules::{Retrigger, Smoothing};
 
@@ -104,14 +104,7 @@ pub struct MsegPoint {
 impl MsegPoint {
     /// A point at `start` whose segment is `length` seconds long, by a straight line.
     pub fn new(start: f32, length: f32) -> Self {
-        Self {
-            start,
-            length,
-            curve: MsegCurve::Linear,
-            halfway: 0.5,
-            steps: 4,
-            formula: None,
-        }
+        Self { start, length, curve: MsegCurve::Linear, halfway: 0.5, steps: 4, formula: None }
     }
 
     /// The same point with another curve.
@@ -232,10 +225,7 @@ impl PointSet {
                     category,
                     name: self.part_name(k, "formula"),
                     value: SettingValue::Formula {
-                        text: point
-                            .formula
-                            .as_ref()
-                            .map_or_else(|| "t".to_string(), |(text, _)| text.to_string()),
+                        text: point.formula.as_ref().map_or_else(|| "t".to_string(), |(text, _)| text.to_string()),
                         about: FormulaAbout::Curve,
                     },
                 }),
@@ -251,11 +241,7 @@ impl PointSet {
         let point = points.get_mut(k).ok_or(EditError::NoSuchSetting)?;
         match part {
             "curve" => point.curve = CURVES[change.choice(options::MSEG_CURVES)?],
-            "steps" => {
-                point.steps = change
-                    .whole(i64::from(mseg::FEWEST_STEPS), i64::from(mseg::MOST_STEPS))?
-                    as u32
-            }
+            "steps" => point.steps = change.whole(i64::from(mseg::FEWEST_STEPS), i64::from(mseg::MOST_STEPS))? as u32,
             "formula" => match change {
                 SettingChange::Formula(table, text) if table.len() == mseg::TABLE + 1 => {
                     point.formula = Some((Arc::from(text.as_str()), Arc::clone(table)))
@@ -334,11 +320,7 @@ impl PointSet {
                 // The new point is halfway along the segment, at the level the curve has
                 // there; each half is half as long, by the same curve. A oneshot's last point
                 // has no segment, and its half starts where it does.
-                let towards = if looping || k + 1 < count {
-                    points[(k + 1) % count].start
-                } else {
-                    points[k].start
-                };
+                let towards = if looping || k + 1 < count { points[(k + 1) % count].start } else { points[k].start };
                 let was = points[k].clone();
                 let share = curve_of(&was, Bend::new(f64::from(was.halfway))).at(0.5) as f32;
                 let half = MsegPoint {
@@ -437,12 +419,8 @@ impl Mseg {
 
     /// The same, with these points.
     pub fn with_points(self, points: Vec<MsegPoint>) -> Self {
-        Self {
-            points: Arc::from(points),
-            ..self
-        }
+        Self { points: Arc::from(points), ..self }
     }
-
 }
 
 impl ModuleSpec for Mseg {
@@ -466,10 +444,7 @@ impl ModuleSpec for Mseg {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let choice = |chosen: usize, options: &'static [&'static str]| SettingValue::Choice {
-            chosen,
-            options,
-        };
+        let choice = |chosen: usize, options: &'static [&'static str]| SettingValue::Choice { chosen, options };
         let mut settings = vec![
             Setting {
                 category: "",
@@ -491,11 +466,7 @@ impl ModuleSpec for Mseg {
                     options::MSEG_MODES,
                 ),
             },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Switch(self.tracking),
-            },
+            Setting { category: "", name: "key tracking", value: SettingValue::Switch(self.tracking) },
             Setting {
                 category: "",
                 name: "retrigger",
@@ -516,10 +487,7 @@ impl ModuleSpec for Mseg {
                 category: "",
                 name: "edge smoothing",
                 value: choice(
-                    SMOOTHINGS_IN_ORDER
-                        .iter()
-                        .position(|&smoothing| smoothing == self.smoothing)
-                        .unwrap_or(0),
+                    SMOOTHINGS_IN_ORDER.iter().position(|&smoothing| smoothing == self.smoothing).unwrap_or(0),
                     options::SMOOTHINGS,
                 ),
             },
@@ -528,11 +496,7 @@ impl ModuleSpec for Mseg {
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         let mut points = self.points.to_vec();
         match name {
@@ -546,32 +510,22 @@ impl ModuleSpec for Mseg {
                     points.push(MsegPoint::new(last.start, last.length));
                 }
             }
-            "mode" => {
-                changed.mode = [MsegMode::Loop, MsegMode::Oneshot][change.choice(options::MSEG_MODES)?]
-            }
+            "mode" => changed.mode = [MsegMode::Loop, MsegMode::Oneshot][change.choice(options::MSEG_MODES)?],
             "key tracking" => changed.tracking = change.switch()?,
             "retrigger" => {
-                changed.retrigger =
-                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+                changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
             "range" => {
-                changed.range =
-                    [MsegRange::Bipolar, MsegRange::Unipolar][change.choice(options::MSEG_RANGES)?]
+                changed.range = [MsegRange::Bipolar, MsegRange::Unipolar][change.choice(options::MSEG_RANGES)?]
             }
-            "edge smoothing" => {
-                changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?]
-            }
+            "edge smoothing" => changed.smoothing = SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?],
             _ => MSEG_POINTS.set(&mut points, name, change)?,
         }
         changed.points = Arc::from(points);
         Ok(Arc::new(changed))
     }
 
-    fn reshaped(
-        &self,
-        change: Reshape,
-        rests: &[f32],
-    ) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
+    fn reshaped(&self, change: Reshape, rests: &[f32]) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
         let points = PointSet::resting(&self.points, rests, Self::start(0));
         let speed = rests.get(Self::SPEED).copied().unwrap_or(self.speed);
         let looping = self.mode == MsegMode::Loop;
@@ -581,19 +535,13 @@ impl ModuleSpec for Mseg {
         for to in after {
             moved.extend([Self::start, Self::length, Self::halfway].map(|port| to.map(port)));
         }
-        let reshaped = Self {
-            points: Arc::from(points),
-            speed,
-            ..self.clone()
-        };
+        let reshaped = Self { points: Arc::from(points), speed, ..self.clone() };
         Ok((Arc::new(reshaped), moved))
     }
 
     fn inputs(&self) -> Vec<Input> {
         let mut inputs = vec![
-            Input::parameter("speed", self.speed, Combines::Multiplies)
-                .unit("times")
-                .range(0.0, 4.0),
+            Input::parameter("speed", self.speed, Combines::Multiplies).unit("times").range(0.0, 4.0),
             self.retrigger.input(),
         ];
         inputs.extend(MSEG_POINTS.inputs(&self.points, true));
@@ -624,11 +572,7 @@ impl ModuleSpec for Mseg {
     }
 
     fn voicing(&self) -> Voicing {
-        if self.tracking {
-            Voicing::PerVoice
-        } else {
-            Voicing::Global
-        }
+        if self.tracking { Voicing::PerVoice } else { Voicing::Global }
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -724,12 +668,7 @@ impl Meets {
 
     /// Where a oneshot ends, and stays.
     fn staying(level: f64) -> Self {
-        Self {
-            first: level,
-            last: level,
-            slope_first: 0.0,
-            slope_last: 0.0,
-        }
+        Self { first: level, last: level, slope_first: 0.0, slope_last: 0.0 }
     }
 }
 
@@ -886,12 +825,7 @@ impl Drawing {
 /// wave jumps there, and by how much its slope, a sample, changes.
 #[inline]
 fn met(left: &Meets, right: &Meets, rate: f64, apart: f64, passed: bool) -> f64 {
-    mseg::correction(
-        apart,
-        passed,
-        right.first - left.last,
-        (right.slope_first - left.slope_last) * rate,
-    )
+    mseg::correction(apart, passed, right.first - left.last, (right.slope_first - left.slope_last) * rate)
 }
 
 impl Voice for MsegVoice {
@@ -933,11 +867,7 @@ impl Voice for MsegVoice {
                     Some(halfways) => Curve::Curved(drawing.bent(halfways[at])),
                     None => plain,
                 };
-                let t = if length > 0.0 {
-                    (self.within / length).min(1.0)
-                } else {
-                    0.0
-                };
+                let t = if length > 0.0 { (self.within / length).min(1.0) } else { 0.0 };
                 let mut value = a + curve.at(t) * (b - a);
                 // Away from its points, which is most samples, the wave is the drawing.
                 let to_go = (length - self.within).max(0.0);

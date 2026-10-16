@@ -8,9 +8,7 @@ use calmsynth_testing::patches;
 use calmsynth_testing::{Threads, assert_same_bits};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const SAMPLES: usize = 1500;
 
@@ -79,10 +77,8 @@ fn heard(document: &mut Document, edits_made: usize) {
         return;
     }
     let output = document.output();
-    let first = document
-        .modules()
-        .find(|&(id, spec)| id != output && spec.name() != MidiNotes.name())
-        .map(|(id, _)| id);
+    let first =
+        document.modules().find(|&(id, spec)| id != output && spec.name() != MidiNotes.name()).map(|(id, _)| id);
     if let Some(first) = first {
         let _ = document.connect(first.port(0), output.port(0));
     }
@@ -94,10 +90,7 @@ fn every_stress_patch_sounds_the_same_split_eight_ways() {
     let played: Vec<Event> = (0..24u8)
         .map(|n| Event {
             at: 7 * usize::from(n),
-            played: calmsynth_engine::Played::Pressed {
-                key: 36 + 2 * n,
-                velocity: 0.8,
-            },
+            played: calmsynth_engine::Played::Pressed { key: 36 + 2 * n, velocity: 0.8 },
         })
         .chain((0..8u8).map(|n| Event {
             at: 2000 + 100 * usize::from(n),
@@ -135,8 +128,8 @@ impl calmsynth_engine::Parallel for Counting {
 
 #[test]
 fn the_host_s_threads_are_asked_only_where_two_shards_have_voices() {
-    use calmsynth_engine::modules::Oscillator;
     use calmsynth_engine::Played;
+    use calmsynth_engine::modules::Oscillator;
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::ratio(1.0));
     let output = patch.output();

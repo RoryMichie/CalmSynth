@@ -156,7 +156,15 @@ mod tests {
     #[test]
     fn it_stays_finite_with_everything_at_its_most() {
         let mut p = SpreadPhaser::new(44_100.0);
-        let s = PhaserSettings { rate: 20.0, frequency: 10_000.0, depth: 5.0, feedback: 1.0, stereo: 0.5, dry: 1.0, wet: 1.0 };
+        let s = PhaserSettings {
+            rate: 20.0,
+            frequency: 10_000.0,
+            depth: 5.0,
+            feedback: 1.0,
+            stereo: 0.5,
+            dry: 1.0,
+            wet: 1.0,
+        };
         for i in 0..100_000 {
             let x = if i % 89 < 44 { 2.0 } else { -2.0 };
             let y = p.next([x, -x], &s);

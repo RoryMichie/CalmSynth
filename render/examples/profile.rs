@@ -34,10 +34,7 @@ type FlushDenormals = calmsynth_dsp::denormals::Flushed;
 fn main() {
     let _flushed = FlushDenormals::new();
     let path = std::env::args().nth(1).expect("the path of a .calmsynth file");
-    let tasks: usize = std::env::args()
-        .nth(2)
-        .map(|tasks| tasks.parse().expect("a number of tasks"))
-        .unwrap_or(1);
+    let tasks: usize = std::env::args().nth(2).map(|tasks| tasks.parse().expect("a number of tasks")).unwrap_or(1);
     let run = std::env::args().nth(3).is_some_and(|mode| mode == "run");
     let text = std::fs::read_to_string(path).expect("a readable file");
     let saved = calmsynth_patchfile::from_text(&text).expect("a patch file");
@@ -53,13 +50,7 @@ fn main() {
     engine.install(Planner::with_tasks(EngineConfig { sample_rate: 48_000.0 }, tasks).plan(&patch));
     let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
     let chord: Vec<Event> = (0..patch.voices() as u8)
-        .map(|n| Event {
-            at: 0,
-            played: Played::Pressed {
-                key: 24 + n,
-                velocity: 0.8,
-            },
-        })
+        .map(|n| Event { at: 0, played: Played::Pressed { key: 24 + n, velocity: 0.8 } })
         .collect();
     let block_seconds = 64.0 / 48_000.0;
     let first = std::time::Instant::now();
@@ -72,30 +63,14 @@ fn main() {
         let mut events = Vec::new();
         if run {
             let key = |n: u64| 36 + (n * 7 % 48) as u8;
-            events.push(Event {
-                at: 0,
-                played: Played::Pressed {
-                    key: key(block_number),
-                    velocity: 0.7,
-                },
-            });
+            events.push(Event { at: 0, played: Played::Pressed { key: key(block_number), velocity: 0.7 } });
             if block_number >= 8 {
-                events.push(Event {
-                    at: 0,
-                    played: Played::Released {
-                        key: key(block_number - 8),
-                    },
-                });
+                events.push(Event { at: 0, played: Played::Released { key: key(block_number - 8) } });
             }
         }
         block_number += 1;
         let began = std::time::Instant::now();
-        engine.process_with(
-            &events,
-            std::hint::black_box(&mut left),
-            std::hint::black_box(&mut right),
-            parallel,
-        );
+        engine.process_with(&events, std::hint::black_box(&mut left), std::hint::black_box(&mut right), parallel);
         times.push(began.elapsed().as_secs_f64());
     }
     let blocks = times.len();

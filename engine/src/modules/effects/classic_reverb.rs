@@ -30,13 +30,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::reverb1;
 
+use super::surge::{hertz, mixed, seconds};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
-use super::surge::{hertz, mixed, seconds};
 
 /// The room shapes' names, Surge's.
 const SHAPES: &[&str] = &["type 1", "type 2", "type 3", "type 4"];
@@ -107,27 +107,13 @@ impl ModuleSpec for Reverb1 {
             Setting {
                 category: "",
                 name: "shape",
-                value: SettingValue::Choice {
-                    chosen: self.shape.min(SHAPES.len() - 1),
-                    options: SHAPES,
-                },
+                value: SettingValue::Choice { chosen: self.shape.min(SHAPES.len() - 1), options: SHAPES },
             },
-            Setting {
-                category: "",
-                name: "size",
-                value: SettingValue::Number {
-                    value: self.size,
-                    unit: "",
-                },
-            },
+            Setting { category: "", name: "size", value: SettingValue::Number { value: self.size, unit: "" } },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "shape" => changed.shape = change.choice(SHAPES)?,
@@ -148,10 +134,7 @@ impl ModuleSpec for Reverb1 {
             hertz("damping", self.damping, 100.0, 30_000.0),
             hertz("low cut", self.low_cut, 0.0, 20_000.0),
             hertz("peak frequency", self.peak_frequency, 20.0, 20_000.0),
-            Input::parameter("peak gain", self.peak_gain, Combines::Adds)
-                .unit("dB")
-                .range(-48.0, 48.0)
-                .nudged_by(1.0),
+            Input::parameter("peak gain", self.peak_gain, Combines::Adds).unit("dB").range(-48.0, 48.0).nudged_by(1.0),
             hertz("high cut", self.high_cut, 20.0, 30_000.0),
             Input::parameter("width", self.width, Combines::Multiplies).range(0.0, 4.0),
             Input::parameter("mix", self.mix, Combines::Adds),
@@ -176,9 +159,7 @@ impl ModuleSpec for Reverb1 {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            Reverb1Voice(reverb1::Reverb1::new(self.shape, self.size, config.sample_rate))
-        })
+        Each::build(numbering.count, || Reverb1Voice(reverb1::Reverb1::new(self.shape, self.size, config.sample_rate)))
     }
 }
 

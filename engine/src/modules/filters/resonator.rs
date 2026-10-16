@@ -31,8 +31,8 @@ use calmsynth_dsp::string::TOP_HERTZ;
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue, options};
 
@@ -190,32 +190,17 @@ impl Resonator {
 
     /// The same, as a part of a kind with so many modes: its modes are found again.
     fn shaped(self, kind: ResonatorKind, modes: usize, aspect: f32) -> Self {
-        Self {
-            kind,
-            modes,
-            aspect,
-            shapes: Arc::new(Modes::new(Self::body(kind, aspect), modes)),
-            ..self
-        }
+        Self { kind, modes, aspect, shapes: Arc::new(Modes::new(Self::body(kind, aspect), modes)), ..self }
     }
 
     /// The same, played at a frequency and not from the keyboard: a body.
     pub fn fixed(self, hertz: f32) -> Self {
-        Self {
-            tracking: false,
-            frequency: hertz,
-            ..self
-        }
+        Self { tracking: false, frequency: hertz, ..self }
     }
 
     /// The same, with a damper that falls when the key is let go.
     pub fn damped(self, seconds: f32, point: f32) -> Self {
-        Self {
-            damper: true,
-            damped_decay: seconds,
-            damper_point: point,
-            ..self
-        }
+        Self { damper: true, damped_decay: seconds, damper_point: point, ..self }
     }
 
     /// The same, with its modes placed by a formula's table, or their levels set by one.
@@ -266,9 +251,7 @@ impl ModuleSpec for Resonator {
 
     fn settings(&self) -> Vec<Setting> {
         let text = |formula: &Option<ModeFormula>, otherwise: &str| {
-            formula
-                .as_ref()
-                .map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
+            formula.as_ref().map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
         };
         let mut settings = vec![
             Setting {
@@ -282,22 +265,10 @@ impl ModuleSpec for Resonator {
             Setting {
                 category: "",
                 name: "modes",
-                value: SettingValue::Whole {
-                    value: self.modes as i64,
-                    least: 1,
-                    most: MOST_MODES as i64,
-                },
+                value: SettingValue::Whole { value: self.modes as i64, least: 1, most: MOST_MODES as i64 },
             },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Switch(self.tracking),
-            },
-            Setting {
-                category: "",
-                name: "damper",
-                value: SettingValue::Switch(self.damper),
-            },
+            Setting { category: "", name: "key tracking", value: SettingValue::Switch(self.tracking) },
+            Setting { category: "", name: "damper", value: SettingValue::Switch(self.damper) },
         ];
         // The aspect is a plate's alone and the ratio formula a formula's, and each is offered
         // only then; both are kept, and may be set, whatever the kind, so that a saved patch
@@ -306,38 +277,25 @@ impl ModuleSpec for Resonator {
             settings.push(Setting {
                 category: "",
                 name: "aspect",
-                value: SettingValue::Number {
-                    value: f64::from(self.aspect),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(self.aspect), unit: "" },
             });
         }
         if self.kind == ResonatorKind::Formula {
             settings.push(Setting {
                 category: "",
                 name: "ratio formula",
-                value: SettingValue::Formula {
-                    text: text(&self.ratios, "n"),
-                    about: FormulaAbout::ModeRatio,
-                },
+                value: SettingValue::Formula { text: text(&self.ratios, "n"), about: FormulaAbout::ModeRatio },
             });
         }
         settings.push(Setting {
             category: "",
             name: "level formula",
-            value: SettingValue::Formula {
-                text: text(&self.levels, "1"),
-                about: FormulaAbout::ModeLevel,
-            },
+            value: SettingValue::Formula { text: text(&self.levels, "1"), about: FormulaAbout::ModeLevel },
         });
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let formula = |about: FormulaAbout| match change {
             SettingChange::Formula(table, text) if table.len() == about.places() => {
                 Ok(Some((Arc::from(text.as_str()), Arc::clone(table))))
@@ -356,42 +314,23 @@ impl ModuleSpec for Resonator {
                 changed.shaped(self.kind, modes, self.aspect)
             }
             "aspect" => match change.number()? {
-                aspect if (1.0..=16.0).contains(&aspect) => {
-                    changed.shaped(self.kind, self.modes, aspect as f32)
-                }
+                aspect if (1.0..=16.0).contains(&aspect) => changed.shaped(self.kind, self.modes, aspect as f32),
                 _ => return Err(EditError::OutOfRange),
             },
-            "key tracking" => Self {
-                tracking: change.switch()?,
-                ..changed
-            },
-            "damper" => Self {
-                damper: change.switch()?,
-                ..changed
-            },
-            "ratio formula" => Self {
-                ratios: formula(FormulaAbout::ModeRatio)?,
-                ..changed
-            },
-            "level formula" => Self {
-                levels: formula(FormulaAbout::ModeLevel)?,
-                ..changed
-            },
+            "key tracking" => Self { tracking: change.switch()?, ..changed },
+            "damper" => Self { damper: change.switch()?, ..changed },
+            "ratio formula" => Self { ratios: formula(FormulaAbout::ModeRatio)?, ..changed },
+            "level formula" => Self { levels: formula(FormulaAbout::ModeLevel)?, ..changed },
             _ => return Err(EditError::NoSuchSetting),
         }))
     }
 
     fn inputs(&self) -> Vec<Input> {
         let seconds = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, depth)
-                .nudged_by(nudge)
+            Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, depth).nudged_by(nudge)
         };
         let place = |name: &'static str, rest: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .depth(0.0, 0.1)
-                .nudged_by(0.01)
+            Input::parameter(name, rest, Combines::Adds).depth(0.0, 0.1).nudged_by(0.01)
         };
         vec![
             Input::audio("audio"),
@@ -418,11 +357,7 @@ impl ModuleSpec for Resonator {
     /// Following the keyboard it is a part of each note; at a frequency of its own it is a
     /// body, and takes after what feeds it.
     fn voicing(&self) -> Voicing {
-        if self.tracking {
-            Voicing::PerVoice
-        } else {
-            Voicing::Follow
-        }
+        if self.tracking { Voicing::PerVoice } else { Voicing::Follow }
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -438,9 +373,8 @@ impl ModuleSpec for Resonator {
     // 1 KB a mode, once.
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         let lanes = self.modes.div_ceil(LANES);
-        let each = 2 * lanes * size_of::<Lane>()
-            + 2 * lanes * size_of::<Tuned>()
-            + 5 * lanes * size_of::<[f32; LANES]>();
+        let each =
+            2 * lanes * size_of::<Lane>() + 2 * lanes * size_of::<Tuned>() + 5 * lanes * size_of::<[f32; LANES]>();
         Each::<ResonatorVoice>::memory(voices) + voices * each
     }
 
@@ -699,8 +633,8 @@ impl Voice for ResonatorVoice {
             return false;
         }
         let longest = 1.5 * f64::from(self.rings) * self.rate;
-        let loudness = modal::loudness(&self.state[0], &self.heard[0])
-            .max(modal::loudness(&self.state[1], &self.heard[1]));
+        let loudness =
+            modal::loudness(&self.state[0], &self.heard[0]).max(modal::loudness(&self.state[1], &self.heard[1]));
         f64::from(self.released) < longest && loudness > HELD_ABOVE
     }
 

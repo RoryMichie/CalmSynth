@@ -2,22 +2,15 @@
 //! from where it is; modulated, each note takes its own. A timed stage keeps the time it began
 //! with.
 
-use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger, StageShape,
-};
+use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, NoteSignals, Retrigger, StageShape};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, gestures};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8, velocity: f32) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity },
-    }
+    Event { at, played: Played::Pressed { key, velocity } }
 }
 
 fn envelope() -> Envelope {
@@ -51,13 +44,7 @@ fn a_sustain_turned_while_a_note_sounds_is_gone_to_from_where_the_envelope_is() 
     let (patch, envelope) = alone();
     let played = [
         pressed(0, 60, 1.0),
-        Event {
-            at: 2000,
-            played: Played::Rest {
-                input: envelope.port(Envelope::SUSTAIN),
-                value: 0.25,
-            },
-        },
+        Event { at: 2000, played: Played::Rest { input: envelope.port(Envelope::SUSTAIN), value: 0.25 } },
     ];
     let level = heard(&patch, &played, 6000);
     assert!((level[1999] - 0.5).abs() < 1e-4, "{}", level[1999]);
@@ -71,12 +58,7 @@ fn velocity_modulating_the_decay_gives_each_note_its_own() {
     let (mut patch, envelope) = alone();
     let note = patch.add(NoteSignals::default());
     // Velocity adds up to 0.1 seconds of decay.
-    gestures::connect(
-        &mut patch,
-        note.port(NoteSignals::VELOCITY),
-        envelope.port(Envelope::DECAY),
-    )
-    .unwrap();
+    gestures::connect(&mut patch, note.port(NoteSignals::VELOCITY), envelope.port(Envelope::DECAY)).unwrap();
     // The modulation made starts at the input's depth, from nothing to 0.1 seconds.
     let soft = heard(&patch, &[pressed(0, 60, 0.0)], 2000);
     let hard = heard(&patch, &[pressed(0, 60, 1.0)], 2000);
@@ -108,13 +90,9 @@ fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
 }"#;
     let saved = calmsynth_patchfile::from_text(text).unwrap();
     let patch = calmsynth_patchfile::load(&saved).unwrap();
-    let (id, _) = patch
-        .modules()
-        .find(|(_, spec)| spec.name() == "envelope")
-        .unwrap();
-    let rests: Vec<f32> = (Envelope::ATTACK..=Envelope::RELEASE)
-        .map(|port| patch.rest(id.port(port)).unwrap())
-        .collect();
+    let (id, _) = patch.modules().find(|(_, spec)| spec.name() == "envelope").unwrap();
+    let rests: Vec<f32> =
+        (Envelope::ATTACK..=Envelope::RELEASE).map(|port| patch.rest(id.port(port)).unwrap()).collect();
     assert_eq!(rests, [0.25, 0.5, 0.125, 2.0]);
 }
 
@@ -130,10 +108,8 @@ fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
         };
         assert_eq!((chosen, options), (0, &["timed", "exponential", "timed from full"][..]), "{name}");
     }
-    let rests: Vec<f32> = spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY]
-        .iter()
-        .map(|input| input.rest)
-        .collect();
+    let rests: Vec<f32> =
+        spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY].iter().map(|input| input.rest).collect();
     assert_eq!(rests, [0.5, 0.5, 0.5]);
 }
 
@@ -143,27 +119,18 @@ fn a_new_envelope_is_timed_with_exponential_its_second_shape() {
 fn a_halfway_is_used_only_while_its_stage_is_timed() {
     let used = |curves: EnvelopeCurves| -> Vec<bool> {
         let spec = Envelope { curves, ..envelope() };
-        spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY]
-            .iter()
-            .map(|input| input.used)
-            .collect()
+        spec.inputs()[Envelope::ATTACK_HALFWAY..=Envelope::RELEASE_HALFWAY].iter().map(|input| input.used).collect()
     };
     assert_eq!(used(EnvelopeCurves::EXPONENTIAL), [true, false, false]);
     assert_eq!(used(EnvelopeCurves::default()), [true, true, true]);
-    let timed_release = EnvelopeCurves {
-        release: StageShape::Timed,
-        ..EnvelopeCurves::EXPONENTIAL
-    };
+    let timed_release = EnvelopeCurves { release: StageShape::Timed, ..EnvelopeCurves::EXPONENTIAL };
     assert_eq!(used(timed_release), [true, false, true]);
 }
 
 fn timed_release() -> (Document, ModuleId) {
     let mut patch = Document::new();
     let envelope = patch.add(Envelope {
-        curves: EnvelopeCurves {
-            release: StageShape::Timed,
-            ..EnvelopeCurves::EXPONENTIAL
-        },
+        curves: EnvelopeCurves { release: StageShape::Timed, ..EnvelopeCurves::EXPONENTIAL },
         ..envelope()
     });
     let output = patch.output();
@@ -172,10 +139,7 @@ fn timed_release() -> (Document, ModuleId) {
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 #[test]
@@ -196,13 +160,7 @@ fn a_timed_release_keeps_the_time_it_began_with() {
     let played = [
         pressed(0, 60, 1.0),
         released(2400, 60),
-        Event {
-            at: 3000,
-            played: Played::Rest {
-                input: envelope.port(Envelope::RELEASE),
-                value: 2.0,
-            },
-        },
+        Event { at: 3000, played: Played::Rest { input: envelope.port(Envelope::RELEASE), value: 2.0 } },
     ];
     let turned = heard(&patch, &played, 8000);
     let left = heard(&patch, &played[..2], 8000);
@@ -213,13 +171,7 @@ fn a_timed_release_keeps_the_time_it_began_with() {
 fn the_release_halfway_input_bends_a_timed_release() {
     let (patch, envelope) = timed_release();
     let played = [
-        Event {
-            at: 0,
-            played: Played::Rest {
-                input: envelope.port(Envelope::RELEASE_HALFWAY),
-                value: 0.9,
-            },
-        },
+        Event { at: 0, played: Played::Rest { input: envelope.port(Envelope::RELEASE_HALFWAY), value: 0.9 } },
         pressed(0, 60, 1.0),
         released(2400, 60),
     ];
@@ -248,10 +200,7 @@ fn a_release_timed_from_full_lasts_its_share_of_its_time() {
     // A release of 0.1 s from full, let go at the sustain level of 0.5: half its time, 2400
     // samples from sample 2400. The halfway is in use, as for any timed stage.
     let mut patch = Document::new();
-    let curves = EnvelopeCurves {
-        release: StageShape::TimedFromFull,
-        ..EnvelopeCurves::default()
-    };
+    let curves = EnvelopeCurves { release: StageShape::TimedFromFull, ..EnvelopeCurves::default() };
     let module = patch.add(Envelope { curves, ..envelope() });
     let output = patch.output();
     patch.connect(module.port(Envelope::LEVEL), output.port(0)).unwrap();
@@ -294,17 +243,8 @@ fn an_envelope_holding_its_sustain_sounds_as_one_working_every_sample() {
     let (patch, envelope) = alone();
     let played = [
         pressed(0, 60, 1.0),
-        Event {
-            at: 20_000,
-            played: Played::Rest {
-                input: envelope.port(Envelope::SUSTAIN),
-                value: 0.25,
-            },
-        },
-        Event {
-            at: 40_000,
-            played: Played::Released { key: 60 },
-        },
+        Event { at: 20_000, played: Played::Rest { input: envelope.port(Envelope::SUSTAIN), value: 0.25 } },
+        Event { at: 40_000, played: Played::Released { key: 60 } },
     ];
     let samples = 48_000;
     let whole = heard(&patch, &played, samples);

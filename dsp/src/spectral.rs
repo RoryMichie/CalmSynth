@@ -96,10 +96,7 @@ impl SpectralScratch {
     pub fn new() -> Self {
         let mut log2 = Vec::with_capacity(BINS);
         log2.extend((0..BINS).map(|h| if h == 0 { 0.0 } else { libm::log2(h as f64) }));
-        Self {
-            unwarped: vec![Complex::ZERO; BINS].into_boxed_slice(),
-            log2: log2.into_boxed_slice(),
-        }
+        Self { unwarped: vec![Complex::ZERO; BINS].into_boxed_slice(), log2: log2.into_boxed_slice() }
     }
 
     /// How many bytes [`SpectralScratch::new`] allocates.
@@ -200,14 +197,8 @@ pub fn warped_spectrum(
             // Two chains, the even harmonics and the odd, as Vital's pairs of harmonics make
             // them; a harmonic with no level of its own takes the turn of the one before it in
             // its chain, so that the smear can fill it.
-            let mut level = [
-                x[0].abs() as f64 * (1.0 - smear),
-                x[1].abs() as f64 * (1.0 - smear),
-            ];
-            let mut turn = [
-                unit(x[0], Complex::new(1.0, 0.0)),
-                unit(x[1], Complex::new(0.0, -1.0)),
-            ];
+            let mut level = [x[0].abs() as f64 * (1.0 - smear), x[1].abs() as f64 * (1.0 - smear)];
+            let mut turn = [unit(x[0], Complex::new(1.0, 0.0)), unit(x[1], Complex::new(0.0, -1.0))];
             into[0] = turn[0].scale(level[0] as f32);
             if last >= 1 {
                 into[1] = turn[1].scale(level[1] as f32);
@@ -229,8 +220,7 @@ pub fn warped_spectrum(
             let r = 15.0 * a;
             let stage = (r as usize).min(14);
             let t = r - stage as f64;
-            let gain =
-                |stage: usize, h: usize| (1.0 + r) * ((1.0 - r) - r * random(stage, h)).max(0.0);
+            let gain = |stage: usize, h: usize| (1.0 + r) * ((1.0 - r) - r * random(stage, h)).max(0.0);
             for h in 1..=last {
                 let level = x[h].abs() as f64;
                 if level > 0.0 {
@@ -296,11 +286,7 @@ pub fn warped_spectrum(
 /// Which way a bin points, as a number of size 1; `otherwise` where it has no size.
 fn unit(bin: Complex, otherwise: Complex) -> Complex {
     let size = bin.abs();
-    if size > 1e-9 {
-        bin.scale(1.0 / size)
-    } else {
-        otherwise
-    }
+    if size > 1e-9 { bin.scale(1.0 / size) } else { otherwise }
 }
 
 #[cfg(test)]
@@ -349,9 +335,7 @@ mod tests {
     }
 
     fn same(a: &[Complex], b: &[Complex]) -> bool {
-        a.iter()
-            .zip(b)
-            .all(|(a, b)| (*a - *b).abs() <= 1e-4 * (1.0 + b.abs()))
+        a.iter().zip(b).all(|(a, b)| (*a - *b).abs() <= 1e-4 * (1.0 + b.abs()))
     }
 
     #[test]
@@ -401,10 +385,7 @@ mod tests {
         ] {
             for amount in [0.0, 0.3, 0.8, 1.0] {
                 let got = warped(warp, amount, 0.5, 40);
-                assert!(
-                    got[41..].iter().all(|bin| *bin == Complex::ZERO),
-                    "{warp:?} at {amount}"
-                );
+                assert!(got[41..].iter().all(|bin| *bin == Complex::ZERO), "{warp:?} at {amount}");
             }
         }
     }
@@ -456,21 +437,13 @@ mod tests {
         let full = plain(0.0, 500);
         assert!(same(&got[..2], &full[..2]), "the fundamental stays");
         let expected = full[2].scale(1.0 - 6.0 / 11.0);
-        assert!(
-            same(&got[2..3], &[expected]),
-            "{:?} and {:?}",
-            got[2],
-            expected
-        );
+        assert!(same(&got[2..3], &[expected]), "{:?} and {:?}", got[2], expected);
     }
 
     #[test]
     fn random_amplitudes_keep_fewer_harmonics_as_the_amount_grows() {
         let count = |amount| {
-            warped(SpectralWarp::RandomAmplitudes, amount, 0.0, 300)
-                .iter()
-                .filter(|bin| bin.abs() > 1e-3)
-                .count()
+            warped(SpectralWarp::RandomAmplitudes, amount, 0.0, 300).iter().filter(|bin| bin.abs() > 1e-3).count()
         };
         assert!(count(0.2) > count(0.6));
         assert!(count(0.6) > 0);

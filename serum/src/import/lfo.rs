@@ -7,15 +7,41 @@ use crate::patch::{Lfo, Patch};
 /// Serum's tempo lengths for a synced LFO, in bars, where the rate knob is at or past each
 /// (read from the host's display at steps of 0.001).
 const SYNCED: [(f64, f64); 15] = [
-    (0.0, 32.0), (0.060, 16.0), (0.131, 8.0), (0.203, 4.0), (0.274, 2.0), (0.346, 1.0), (0.417, 0.5), (0.489, 0.25), (0.560, 0.125),
-    (0.631, 0.0625), (0.703, 1.0 / 32.0), (0.774, 1.0 / 64.0), (0.846, 1.0 / 128.0), (0.917, 1.0 / 256.0), (0.989, 1.0 / 512.0),
+    (0.0, 32.0),
+    (0.060, 16.0),
+    (0.131, 8.0),
+    (0.203, 4.0),
+    (0.274, 2.0),
+    (0.346, 1.0),
+    (0.417, 0.5),
+    (0.489, 0.25),
+    (0.560, 0.125),
+    (0.631, 0.0625),
+    (0.703, 1.0 / 32.0),
+    (0.774, 1.0 / 64.0),
+    (0.846, 1.0 / 128.0),
+    (0.917, 1.0 / 256.0),
+    (0.989, 1.0 / 512.0),
 ];
 
 /// Serum's LFO delay and rise, in bars, where the knob is at or past each (the host's display at
 /// steps of 0.01): measured, the delay holds and the rise fades in over just these lengths.
 const TIMES: [(f64, f64); 15] = [
-    (0.0, 0.0), (0.06, 1.0 / 256.0), (0.14, 1.0 / 128.0), (0.21, 1.0 / 64.0), (0.28, 1.0 / 32.0), (0.35, 1.0 / 16.0), (0.42, 0.125), (0.49, 0.25),
-    (0.56, 0.5), (0.64, 1.0), (0.71, 2.0), (0.78, 4.0), (0.85, 8.0), (0.92, 16.0), (0.99, 32.0),
+    (0.0, 0.0),
+    (0.06, 1.0 / 256.0),
+    (0.14, 1.0 / 128.0),
+    (0.21, 1.0 / 64.0),
+    (0.28, 1.0 / 32.0),
+    (0.35, 1.0 / 16.0),
+    (0.42, 0.125),
+    (0.49, 0.25),
+    (0.56, 0.5),
+    (0.64, 1.0),
+    (0.71, 2.0),
+    (0.78, 4.0),
+    (0.85, 8.0),
+    (0.92, 16.0),
+    (0.99, 32.0),
 ];
 
 /// A delay's or rise's knob as seconds at 120 BPM, a bar 2 s.
@@ -97,10 +123,12 @@ pub(super) fn make(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: 
         let points: Vec<(f64, f64)> = if synced {
             SYNCED.iter().map(|&(at, _)| (at, seconds / cycle(lfo, at).0)).collect()
         } else {
-            (0..=64).map(|i| {
-                let k = i as f64 / 64.0;
-                (k, seconds / cycle(lfo, k).0)
-            }).collect()
+            (0..=64)
+                .map(|i| {
+                    let k = i as f64 / 64.0;
+                    (k, seconds / cycle(lfo, k).0)
+                })
+                .collect()
         };
         let points = Box::leak(points.into_boxed_slice());
         let curve = if synced { Curve::Stair(points) } else { Curve::Points(points) };
@@ -148,7 +176,14 @@ fn faded_only(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patc
 /// half, 105 at 0.85, 2.44 s at full (measured on a square into a fine tune small enough not to
 /// clip it, at 14 settings each within 2 percent). Made as the core filter's 6 dB low pass at
 /// 1 / (2 pi tau) Hz. A square at a full fine tune clips, which first read as a two-pole.
-pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch: &Patch, targets: &mut super::Targets) -> String {
+pub(super) fn faded(
+    b: &mut Builder,
+    name: &str,
+    n_lfo: usize,
+    lfo: &Lfo,
+    patch: &Patch,
+    targets: &mut super::Targets,
+) -> String {
     let from = faded_only(b, name, n_lfo, lfo, patch);
     let index = if n_lfo < 4 { 223 + n_lfo } else { 260 + n_lfo };
     let k = f64::from(patch.params[index]);
@@ -168,15 +203,34 @@ pub(super) fn faded(b: &mut Builder, name: &str, n_lfo: usize, lfo: &Lfo, patch:
 /// it holds still, once the LFO has played through: Serum stops a oneshot's smoothing with it
 /// (measured: PLUCK - Pika's LFO 2, a spike into a level, holds where it had smoothed to at the
 /// end of its cycle, within 3 percent to 200 ms, where it fell on before).
-fn smoother(b: &mut Builder, out: &str, from: &str, index: usize, quicken: f64, oneshot: Option<&str>, targets: &mut super::Targets) {
-    let cutoffs: Vec<(f64, f64)> = (0..=128).map(|i| {
-        let k = i as f64 / 128.0;
-        (k, quicken * ((1.0 - k).powi(2) + 0.001) / (std::f64::consts::TAU * 0.002446))
-    }).collect();
+fn smoother(
+    b: &mut Builder,
+    out: &str,
+    from: &str,
+    index: usize,
+    quicken: f64,
+    oneshot: Option<&str>,
+    targets: &mut super::Targets,
+) {
+    let cutoffs: Vec<(f64, f64)> = (0..=128)
+        .map(|i| {
+            let k = i as f64 / 128.0;
+            (k, quicken * ((1.0 - k).powi(2) + 0.001) / (std::f64::consts::TAU * 0.002446))
+        })
+        .collect();
     b.add("filter", out, None);
     b.setting(out, "response", "low pass 6 dB");
     b.connect(from, "audio", out, "audio");
-    super::put(targets, index, Target { module: out.into(), input: "cutoff".into(), curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())), offset: 0.0 });
+    super::put(
+        targets,
+        index,
+        Target {
+            module: out.into(),
+            input: "cutoff".into(),
+            curve: Curve::Points(Box::leak(cutoffs.into_boxed_slice())),
+            offset: 0.0,
+        },
+    );
     if let Some(lfo) = oneshot {
         let stops = format!("{out} stops");
         b.modulate(lfo, "ended", out, "cutoff", 1.0, 0.0, &stops);

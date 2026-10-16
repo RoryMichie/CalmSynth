@@ -102,16 +102,9 @@ fn read(samples: &[f32], at: f64, cutoff: f64) -> f64 {
         let weight = sinc * shaped;
         weights += weight;
         sum += weight * beyond(samples, n);
-        (sine, cosine) = (
-            sine * turn_cosine + cosine * turn_sine,
-            cosine * turn_cosine - sine * turn_sine,
-        );
+        (sine, cosine) = (sine * turn_cosine + cosine * turn_sine, cosine * turn_cosine - sine * turn_sine);
     }
-    if weights.abs() > 1e-12 {
-        sum / weights
-    } else {
-        0.0
-    }
+    if weights.abs() > 1e-12 { sum / weights } else { 0.0 }
 }
 
 /// A frame for each of `starts`, places in samples, from the sound of a period of `period`
@@ -146,9 +139,7 @@ pub fn frames_from_sound(samples: &[f32], period: f64, starts: &[f64]) -> Vec<Ve
 pub fn frames_in_order(samples: &[f32], frames: usize) -> Vec<Vec<Complex>> {
     (0..frames)
         .map(|frame| {
-            let wave: Vec<f32> = (0..FRAME)
-                .map(|n| samples.get(frame * FRAME + n).copied().unwrap_or(0.0))
-                .collect();
+            let wave: Vec<f32> = (0..FRAME).map(|n| samples.get(frame * FRAME + n).copied().unwrap_or(0.0)).collect();
             forward_real(&wave)
         })
         .collect()
@@ -162,9 +153,7 @@ pub fn evenly_spaced(length: f64, period: f64, frames: usize) -> Vec<f64> {
     if frames <= 1 || room == 0.0 {
         return vec![0.0];
     }
-    (0..frames)
-        .map(|frame| frame as f64 * room / (frames - 1) as f64)
-        .collect()
+    (0..frames).map(|frame| frame as f64 * room / (frames - 1) as f64).collect()
 }
 
 /// Where the frames of a sound start for a frame to every whole period, one after another; or,
@@ -203,11 +192,7 @@ pub fn find_period(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Opt
             })
             .sum();
         running += difference;
-        normalized[lag] = if running > 0.0 {
-            difference * lag as f64 / running
-        } else {
-            1.0
-        };
+        normalized[lag] = if running > 0.0 { difference * lag as f64 / running } else { 1.0 };
     }
     let dips = |lag: usize| {
         lag > shortest
@@ -215,24 +200,14 @@ pub fn find_period(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Opt
             && normalized[lag] <= normalized[lag - 1]
             && normalized[lag] <= normalized[lag + 1]
     };
-    let found = (shortest..longest)
-        .find(|&lag| dips(lag) && normalized[lag] < 0.15)
-        .or_else(|| {
-            (shortest + 1..longest)
-                .min_by(|&a, &b| normalized[a].total_cmp(&normalized[b]))
-                .filter(|&lag| normalized[lag] < 0.5)
-        })?;
-    let (before, at, after) = (
-        normalized[found - 1],
-        normalized[found],
-        normalized[found + 1],
-    );
+    let found = (shortest..longest).find(|&lag| dips(lag) && normalized[lag] < 0.15).or_else(|| {
+        (shortest + 1..longest)
+            .min_by(|&a, &b| normalized[a].total_cmp(&normalized[b]))
+            .filter(|&lag| normalized[lag] < 0.5)
+    })?;
+    let (before, at, after) = (normalized[found - 1], normalized[found], normalized[found + 1]);
     let bend = before - 2.0 * at + after;
-    let nudge = if bend.abs() > 1e-12 {
-        0.5 * (before - after) / bend
-    } else {
-        0.0
-    };
+    let nudge = if bend.abs() > 1e-12 { 0.5 * (before - after) / bend } else { 0.0 };
     Some(found as f64 + nudge.clamp(-0.5, 0.5))
 }
 
@@ -249,9 +224,7 @@ mod tests {
         (0..length)
             .map(|n| {
                 let x = n as f64 / period;
-                (0.5 * libm::sin(TAU * x)
-                    + 0.25 * libm::cos(TAU * 2.0 * x)
-                    + 0.125 * libm::sin(TAU * 5.0 * x)) as f32
+                (0.5 * libm::sin(TAU * x) + 0.25 * libm::cos(TAU * 2.0 * x) + 0.125 * libm::sin(TAU * 5.0 * x)) as f32
             })
             .collect()
     }

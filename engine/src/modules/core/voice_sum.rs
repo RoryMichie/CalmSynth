@@ -26,10 +26,7 @@
 //! `what_comes_after_the_summed_voices_is_global`); its dB, shared with the gain, in signals.rs
 //! and rests.rs.
 
-use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Numbering,
-    Output as OutputPort, Voicing,
-};
+use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output as OutputPort, Voicing};
 use crate::modules::mixing::{Gain, GainVoice};
 
 /// Where the voices are summed: a gain for every voice, whose output is all the sounding voices

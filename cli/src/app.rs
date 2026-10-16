@@ -1,8 +1,9 @@
 //! The command line itself: its words, and what each does.
 
-
-
-use crate::{analysis, cmaes, compare, fit, fitjob, knob, movement, partials, regions, picture, play, said, session, show, sweep, table, tablefit, tap};
+use crate::{
+    analysis, cmaes, compare, fit, fitjob, knob, movement, partials, picture, play, regions, said, session, show,
+    sweep, table, tablefit, tap,
+};
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -145,11 +146,7 @@ enum Action {
     /// Sets the minimum and maximum of the modulation a connection goes through. A connection is
     /// named by its number or by its modulation's name, "mod2" or one it was renamed to.
     #[command(allow_negative_numbers = true)]
-    Depth {
-        connection: String,
-        minimum: f32,
-        maximum: f32,
-    },
+    Depth { connection: String, minimum: f32, maximum: f32 },
     /// Takes a connection away, by its number, its modulation's name, or "<module> to <module>"
     /// for the plain connection from the one straight to the other; one through a modulation
     /// takes the modulation with it.
@@ -288,19 +285,11 @@ enum Action {
     Description { lines: Vec<String> },
     /// Sets where an input rests, in its units.
     #[command(allow_negative_numbers = true)]
-    Set {
-        module: String,
-        input: String,
-        value: f32,
-    },
+    Set { module: String, input: String, value: f32 },
     /// Sets a setting: a number, a whole number, an option by its words, on or off, or a
     /// formula.
     #[command(allow_negative_numbers = true)]
-    Setting {
-        module: String,
-        setting: String,
-        value: String,
-    },
+    Setting { module: String, setting: String, value: String },
     /// Loads a wavetable into a module from a WAV or .wt file, as Serum or Surge writes them.
     Wavetable { module: String, file: PathBuf },
     /// Reads, makes, and changes a wavetable oscillator's table.
@@ -708,9 +697,7 @@ pub struct Playing {
 }
 
 fn parse_macro(text: &str) -> Result<(usize, f32), String> {
-    let (number, value) = text
-        .split_once('=')
-        .ok_or("a macro is its number, =, and a value in its range")?;
+    let (number, value) = text.split_once('=').ok_or("a macro is its number, =, and a value in its range")?;
     Ok((
         number.trim().parse().map_err(|_| "a macro's number is a whole number")?,
         value.trim().parse().map_err(|_| "a macro's value is a number")?,
@@ -728,20 +715,13 @@ impl Playing {
             if calmsynth_engine::pace_of(bpm).is_none() {
                 return Err("a tempo is a number of beats a minute above 0".into());
             }
-            played.insert(
-                0,
-                play::Timed {
-                    seconds: 0.0,
-                    played: calmsynth_engine::Played::Tempo { bpm },
-                },
-            );
+            played.insert(0, play::Timed { seconds: 0.0, played: calmsynth_engine::Played::Tempo { bpm } });
         }
         Ok(played)
     }
 
     fn tail(&self) -> play::Tail {
-        self.tail
-            .map_or(play::Tail::UntilSilent { most: 30.0 }, play::Tail::Seconds)
+        self.tail.map_or(play::Tail::UntilSilent { most: 30.0 }, play::Tail::Seconds)
     }
 
     /// Plays the patch offline, with the macros a live instance has, and any given over them,
@@ -766,11 +746,7 @@ impl Playing {
 
     /// Plays the patch offline, as `render`, giving what the taps heard as a tree to be said
     /// with what follows.
-    fn render_tapped(
-        &self,
-        session: &mut dyn Session,
-        rate: u32,
-    ) -> Result<(play::Rendered, Vec<said::Said>), String> {
+    fn render_tapped(&self, session: &mut dyn Session, rate: u32) -> Result<(play::Rendered, Vec<said::Said>), String> {
         let (document, patch) = session.copy()?;
         let taps = self
             .taps
@@ -796,10 +772,7 @@ impl Playing {
 
     /// Plays the patch for a measure of the sound: the sound, and what is said before the
     /// measure, the taps and then how long it played.
-    fn sound(
-        &self,
-        session: &mut dyn Session,
-    ) -> Result<(analysis::Sound, Vec<said::Said>), String> {
+    fn sound(&self, session: &mut dyn Session) -> Result<(analysis::Sound, Vec<said::Said>), String> {
         let rate = self.rate(session);
         let (rendered, mut before) = self.render_tapped(session, rate)?;
         before.push(said::Said::leaf(format!(
@@ -807,11 +780,7 @@ impl Playing {
             rendered.left.len() as f64 / f64::from(rendered.rate),
             rendered.rate
         )));
-        let sound = analysis::Sound {
-            rate: rendered.rate,
-            left: rendered.left,
-            right: rendered.right,
-        };
+        let sound = analysis::Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
         Ok((sound, before))
     }
 
@@ -874,10 +843,7 @@ fn run(cli: Cli) -> Result<(), String> {
     match cli.action {
         Action::New { file, force } => {
             if file.exists() && !force {
-                return Err(format!(
-                    "{} is there already; --force writes over it",
-                    file.display()
-                ));
+                return Err(format!("{} is there already; --force writes over it", file.display()));
             }
             let mut session = FileSession::new(&file, calmsynth_editing::default_patch());
             session.finish()?;
@@ -899,27 +865,15 @@ fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Action::Recent => recent(),
-        Action::Analyze {
-            file: Some(file),
-            playing,
-            options,
-        } => {
+        Action::Analyze { file: Some(file), playing, options } => {
             playing.nothing_to_play("analyze")?;
             analysis::analyze_file(&file, &options)
         }
-        Action::Partials {
-            file: Some(file),
-            playing,
-            options,
-        } => {
+        Action::Partials { file: Some(file), playing, options } => {
             playing.nothing_to_play("partials")?;
             partials::partials_file(&file, &options)
         }
-        Action::Movement {
-            file: Some(file),
-            playing,
-            options,
-        } => {
+        Action::Movement { file: Some(file), playing, options } => {
             playing.nothing_to_play("movement")?;
             movement::movement_file(&file, &options)
         }
@@ -937,16 +891,9 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             compared(&first, &target, &args, Vec::new())
         }
-        Action::Table {
-            what:
-                table::TableArg::History {
-                    module: None,
-                    file: Some(file),
-                    frames,
-                    against,
-                    json,
-                },
-        } => table::history(None, None, Some(&file), frames.as_deref(), against.as_deref(), json),
+        Action::Table { what: table::TableArg::History { module: None, file: Some(file), frames, against, json } } => {
+            table::history(None, None, Some(&file), frames.as_deref(), against.as_deref(), json)
+        }
         Action::Migrate { paths } => migrate(&paths),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
@@ -964,11 +911,8 @@ fn run(cli: Cli) -> Result<(), String> {
                         info.sample_rate, info.sounding, info.voices, info.host
                     );
                     if !info.macros.is_empty() {
-                        let macros: Vec<_> = info
-                            .macros
-                            .iter()
-                            .map(|m| format!("{} at {}", m.number, m.value))
-                            .collect();
+                        let macros: Vec<_> =
+                            info.macros.iter().map(|m| format!("{} at {}", m.number, m.value)).collect();
                         line += &format!(", macros {}", macros.join(", "));
                     }
                 }
@@ -984,9 +928,7 @@ fn run(cli: Cli) -> Result<(), String> {
             Err("keys are played on a live instance, with --live or --instance; render a file instead".into())
         }
         action => {
-            let path = cli
-                .patch
-                .ok_or("say which patch file, with --patch or CALMSYNTH_PATCH")?;
+            let path = cli.patch.ok_or("say which patch file, with --patch or CALMSYNTH_PATCH")?;
             let mut session = FileSession::open(&path)?;
             on_session(&mut session, action)
         }
@@ -998,37 +940,25 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
     match action {
         Action::Show { module } => {
             let patch = session.patch();
-            let only = module
-                .map(|name| show::find_module(&patch, &name).map(|m| m.id))
-                .transpose()?;
+            let only = module.map(|name| show::find_module(&patch, &name).map(|m| m.id)).transpose()?;
             for line in show::lines(&patch, only) {
                 println!("{line}");
             }
             Ok(())
         }
         Action::Describe { module, part } => describe(&session.patch(), &module, part.as_deref()),
-        Action::Table {
-            what:
-                table::TableArg::Show {
-                    module,
-                    frame,
-                    harmonics,
-                    hertz,
-                },
-        } => table::show(session, &module, frame, harmonics.as_deref(), hertz),
-        Action::Table {
-            what: table::TableArg::Save { module, file },
-        } => table::save(session, &module, &file),
-        Action::Table {
-            what:
-                table::TableArg::History {
-                    module,
-                    file,
-                    frames,
-                    against,
-                    json,
-                },
-        } => table::history(Some(session), module.as_deref(), file.as_deref(), frames.as_deref(), against.as_deref(), json),
+        Action::Table { what: table::TableArg::Show { module, frame, harmonics, hertz } } => {
+            table::show(session, &module, frame, harmonics.as_deref(), hertz)
+        }
+        Action::Table { what: table::TableArg::Save { module, file } } => table::save(session, &module, &file),
+        Action::Table { what: table::TableArg::History { module, file, frames, against, json } } => table::history(
+            Some(session),
+            module.as_deref(),
+            file.as_deref(),
+            frames.as_deref(),
+            against.as_deref(),
+            json,
+        ),
         // A table's change says the table after it, as the patch's lines do not show it.
         Action::Table { what } => {
             table::edit(session, what)?;
@@ -1047,12 +977,12 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             );
             analysis::summary(&rendered, &session.patch());
             if let Some(png) = &args.png {
-                let sound = analysis::Sound {
-                    rate: rendered.rate,
-                    left: rendered.left,
-                    right: rendered.right,
-                };
-                picture::spectrogram(&sound, png, if args.linear { picture::Axis::Linear } else { picture::Axis::Log })?;
+                let sound = analysis::Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
+                picture::spectrogram(
+                    &sound,
+                    png,
+                    if args.linear { picture::Axis::Linear } else { picture::Axis::Log },
+                )?;
                 println!("spectrogram: {}", png.display());
             }
             Ok(())
@@ -1062,34 +992,18 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
         Action::Compare { playing, args } => {
             let target = analysis::Sound::read(&args.against)?;
             let (rendered, taps) = playing.render_tapped(session, target.rate)?;
-            let patch = analysis::Sound {
-                rate: rendered.rate,
-                left: rendered.left,
-                right: rendered.right,
-            };
+            let patch = analysis::Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
             compared(&patch, &target, &args, taps)
         }
-        Action::Analyze {
-            file: None,
-            playing,
-            options,
-        } => {
+        Action::Analyze { file: None, playing, options } => {
             let (sound, before) = playing.sound(session)?;
             analysis::tell(&sound, &options, before)
         }
-        Action::Partials {
-            file: None,
-            playing,
-            options,
-        } => {
+        Action::Partials { file: None, playing, options } => {
             let (sound, before) = playing.sound(session)?;
             partials::tell(&sound, &options, before)
         }
-        Action::Movement {
-            file: None,
-            playing,
-            options,
-        } => {
+        Action::Movement { file: None, playing, options } => {
             let (sound, before) = playing.sound(session)?;
             movement::tell(&sound, &options, before)
         }
@@ -1104,18 +1018,12 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                         velocity: Some(velocity),
                         pedal: None,
                     }),
-                    calmsynth_engine::Played::Released { key } => Some(protocol::PlayedNote {
-                        seconds: timed.seconds,
-                        key,
-                        velocity: None,
-                        pedal: None,
-                    }),
-                    calmsynth_engine::Played::Pedal { down } => Some(protocol::PlayedNote {
-                        seconds: timed.seconds,
-                        key: 0,
-                        velocity: None,
-                        pedal: Some(down),
-                    }),
+                    calmsynth_engine::Played::Released { key } => {
+                        Some(protocol::PlayedNote { seconds: timed.seconds, key, velocity: None, pedal: None })
+                    }
+                    calmsynth_engine::Played::Pedal { down } => {
+                        Some(protocol::PlayedNote { seconds: timed.seconds, key: 0, velocity: None, pedal: Some(down) })
+                    }
                     _ => None,
                 })
                 .collect();
@@ -1130,9 +1038,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::Save { file } => {
-            session.apply(Command::SavePatch {
-                path: absolute(&file),
-            })?;
+            session.apply(Command::SavePatch { path: absolute(&file) })?;
             println!("Saved {}.", file.display());
             Ok(())
         }
@@ -1144,8 +1050,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     .map_err(|error| format!("could not read what was typed in: {error}"))?;
                 text
             } else {
-                std::fs::read_to_string(&file)
-                    .map_err(|error| format!("could not read {}: {error}", file.display()))?
+                std::fs::read_to_string(&file).map_err(|error| format!("could not read {}: {error}", file.display()))?
             };
             let lines = batch_lines(&text)?;
             let before = show::lines(&session.patch(), None);
@@ -1169,9 +1074,9 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
                     }
                     return Err(match session.abandon() {
                         Ok(()) => format!("{error}\nThe patch is as it was before the batch."),
-                        Err(undone) => format!(
-                            "{error}\nThe patch could not be put back as it was before the batch: {undone}"
-                        ),
+                        Err(undone) => {
+                            format!("{error}\nThe patch could not be put back as it was before the batch: {undone}")
+                        }
                     });
                 }
             }
@@ -1239,7 +1144,8 @@ pub fn dx7_flow_file() -> Result<PathBuf, String> {
     let path = folder.join("DX7.calmflow");
     if std::fs::read_to_string(&path).ok().as_deref() != Some(calmsynth_dx7::import::FLOW) {
         std::fs::create_dir_all(&folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
-        std::fs::write(&path, calmsynth_dx7::import::FLOW).map_err(|error| format!("could not write {}: {error}", path.display()))?;
+        std::fs::write(&path, calmsynth_dx7::import::FLOW)
+            .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     }
     Ok(path)
 }
@@ -1251,7 +1157,8 @@ pub fn import_dx7_voice(voice: &calmsynth_dx7::Voice, flow: &Path, out: &Path) -
     let mut beside = out.as_os_str().to_owned();
     beside.push(".batch.txt");
     let batch = PathBuf::from(beside);
-    std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    std::fs::write(&batch, made.batch.join("\n") + "\n")
+        .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
     let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
     build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
     describe_with(&mut session, &made.report)?;
@@ -1268,7 +1175,11 @@ pub fn import_dx7_quietly(file: &Path, voice: usize, folder: &Path) -> Result<(P
     let read = calmsynth_dx7::read(&data)?;
     let count = read.voices.len();
     let Some(chosen) = voice.checked_sub(1).and_then(|k| read.voices.get(k)) else {
-        return Err(format!("{} holds {count} voice{}, not a voice {voice}", file.display(), if count == 1 { "" } else { "s" }));
+        return Err(format!(
+            "{} holds {count} voice{}, not a voice {voice}",
+            file.display(),
+            if count == 1 { "" } else { "s" }
+        ));
     };
     let flow = dx7_flow_file()?;
     std::fs::create_dir_all(folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
@@ -1293,7 +1204,8 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     let mut beside = out.as_os_str().to_owned();
     beside.push(".batch.txt");
     let batch = PathBuf::from(beside);
-    std::fs::write(&batch, made.batch.join("\n") + "\n").map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    std::fs::write(&batch, made.batch.join("\n") + "\n")
+        .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
     // The file keeps the macros where the preset has them, as a host loading it puts them.
     // The steps begin by removing the saw patch's VA1.
     let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
@@ -1335,7 +1247,9 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
         } else {
             spec.outputs().iter().position(|p| p.name.eq_ignore_ascii_case(name.trim()))
         };
-        found.map(|p| p as u32).ok_or_else(|| format!("no {} called \"{name}\"", if input { "input" } else { "output" }))
+        found
+            .map(|p| p as u32)
+            .ok_or_else(|| format!("no {} called \"{name}\"", if input { "input" } else { "output" }))
     };
     // The connection going out of a modulation, which is what combines at the input.
     let out_of = |session: &FileSession, from: u32, to: Option<u32>| {
@@ -1406,7 +1320,16 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 let from = End { module: from, port: port(session, from, output, false).map_err(failed)? };
                 let to = End { module: to, port: port(session, to, input, true).map_err(failed)? };
                 let before = session.current().modules().map(|(id, _)| id.number()).max().unwrap_or(0);
-                made(session, Command::Modulate { from, to, side: protocol::Side::Both, minimum: number(*minimum), maximum: number(*maximum) })?;
+                made(
+                    session,
+                    Command::Modulate {
+                        from,
+                        to,
+                        side: protocol::Side::Both,
+                        minimum: number(*minimum),
+                        maximum: number(*maximum),
+                    },
+                )?;
                 // Modules are numbered upward, so the modulation is the newest.
                 let modulation = session
                     .current()
@@ -1414,7 +1337,9 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                     .filter(|(id, spec)| id.number() > before && spec.is_modulation())
                     .map(|(id, _)| id.number())
                     .max()
-                    .ok_or_else(|| failed("the connection is made straight, by no modulation, so there is nothing to name".into()))?;
+                    .ok_or_else(|| {
+                        failed("the connection is made straight, by no modulation, so there is nothing to name".into())
+                    })?;
                 made(session, Command::Rename { module: modulation, name: name.clone() })?;
                 names.insert(name.to_lowercase(), modulation);
             }
@@ -1426,7 +1351,8 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
             }
             Step::Disconnect { from, to } => {
                 let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
-                let connection = out_of(session, from, Some(to)).ok_or_else(|| failed("nothing goes straight between them".into()))?;
+                let connection = out_of(session, from, Some(to))
+                    .ok_or_else(|| failed("nothing goes straight between them".into()))?;
                 made(session, Command::RemoveConnection { connection })?;
             }
             Step::Wavetable { module, file } => {
@@ -1465,7 +1391,10 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 made(session, note_setting(&session.patch(), "smart glide", "from the last note")?)?;
             }
             Step::InsertFlow { file } => {
-                made(session, Command::InsertFlow { path: absolute(Path::new(file)), flow: None, place: None, replace: None })?;
+                made(
+                    session,
+                    Command::InsertFlow { path: absolute(Path::new(file)), flow: None, place: None, replace: None },
+                )?;
                 // Everything the flow brought, by its name.
                 names = session
                     .current()
@@ -1491,8 +1420,8 @@ fn migrate(paths: &[PathBuf]) -> Result<(), String> {
     let mut files = Vec::new();
     for path in paths {
         if path.is_dir() {
-            let entries = std::fs::read_dir(path)
-                .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+            let entries =
+                std::fs::read_dir(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
             let mut found: Vec<PathBuf> = entries
                 .filter_map(|entry| entry.ok().map(|entry| entry.path()))
                 .filter(|file| file.extension().is_some_and(|extension| extension == "calmsynth"))
@@ -1515,22 +1444,14 @@ fn migrate(paths: &[PathBuf]) -> Result<(), String> {
                 calmsynth_patchfile::FORMAT,
                 kept.display()
             ),
-            Ok(None) => println!(
-                "{}: in format {} already.",
-                file.display(),
-                calmsynth_patchfile::FORMAT
-            ),
+            Ok(None) => println!("{}: in format {} already.", file.display(), calmsynth_patchfile::FORMAT),
             Err(error) => {
                 refused += 1;
                 println!("{}: left as it is: {error}", file.display());
             }
         }
     }
-    if refused == 0 {
-        Ok(())
-    } else {
-        Err(format!("{refused} of {} could not be brought over", files.len()))
-    }
+    if refused == 0 { Ok(()) } else { Err(format!("{refused} of {} could not be brought over", files.len())) }
 }
 
 /// Brings one patch file to this format: the format it was in and where it is kept as it was,
@@ -1569,11 +1490,14 @@ fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
             continue;
         }
         let words = split_words(line).map_err(|error| format!("line {number}: {error}"))?;
-        let parsed = Line::try_parse_from(words)
-            .map_err(|error| format!("line {number}: {}", error.render()))?;
+        let parsed = Line::try_parse_from(words).map_err(|error| format!("line {number}: {}", error.render()))?;
         if matches!(
             parsed.action,
-            Action::Batch { .. } | Action::New { .. } | Action::Instances | Action::Migrate { .. } | Action::Import { .. }
+            Action::Batch { .. }
+                | Action::New { .. }
+                | Action::Instances
+                | Action::Migrate { .. }
+                | Action::Import { .. }
         ) {
             return Err(format!("line {number}: not inside a batch"));
         }
@@ -1652,16 +1576,9 @@ pub(crate) fn fit_choice(patch: &Patch, text: &str) -> Result<fit::Choice, Strin
             }
             _ => return Err(format!("\"{text}\": say its options after =, joined by commas")),
         };
-        let options = words
-            .into_iter()
-            .map(|w| setting_change(&s.value, &w).map(|c| (w, c)))
-            .collect::<Result<Vec<_>, _>>()?;
-        return Ok(fit::Choice {
-            module: found.id,
-            name: found.name.clone(),
-            setting: s.name.clone(),
-            options,
-        });
+        let options =
+            words.into_iter().map(|w| setting_change(&s.value, &w).map(|c| (w, c))).collect::<Result<Vec<_>, _>>()?;
+        return Ok(fit::Choice { module: found.id, name: found.name.clone(), setting: s.name.clone(), options });
     }
     Err(format!("\"{text}\" names no module's setting"))
 }
@@ -1677,11 +1594,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
     let mut macros = session.macros();
     macros.retain(|(number, _)| !args.macros.iter().any(|(given, _)| given == number));
     macros.extend_from_slice(&args.macros);
-    let parameters = args
-        .params
-        .iter()
-        .map(|text| fit::parameter(&patch, &macros, text))
-        .collect::<Result<Vec<_>, _>>()?;
+    let parameters =
+        args.params.iter().map(|text| fit::parameter(&patch, &macros, text)).collect::<Result<Vec<_>, _>>()?;
     let targets = args
         .targets
         .iter()
@@ -1694,11 +1608,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             Ok(fit::Target::new(note.trim().to_string(), played, sound))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let choices = args
-        .choices
-        .iter()
-        .map(|text| fit_choice(&patch, text))
-        .collect::<Result<Vec<_>, _>>()?;
+    let choices = args.choices.iter().map(|text| fit_choice(&patch, text)).collect::<Result<Vec<_>, _>>()?;
     let combinations: usize = choices.iter().map(|c| c.options.len()).product();
     if combinations > 64 {
         return Err(format!("{combinations} combinations of choices is more than 64; name fewer options"));
@@ -1709,12 +1619,18 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
     let table = args
         .table
         .as_deref()
-        .map(|module| tablefit::TableFit::new(&patch, module, args.table_frames, args.table_smooth, args.table_levels, args.table_until))
+        .map(|module| {
+            tablefit::TableFit::new(
+                &patch,
+                module,
+                args.table_frames,
+                args.table_smooth,
+                args.table_levels,
+                args.table_until,
+            )
+        })
         .transpose()?;
-    let prepared = table
-        .as_ref()
-        .map(|t| tablefit::prepare(t, &targets, args.table_harmonics))
-        .transpose()?;
+    let prepared = table.as_ref().map(|t| tablefit::prepare(t, &targets, args.table_harmonics)).transpose()?;
     let n = parameters.len();
     let budget = args.budget.unwrap_or(100 + 150 * n);
     let population = args.population.unwrap_or_else(|| cmaes::population(n));
@@ -1789,20 +1705,13 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             ..settings
         };
         println!("Trying {combinations} combinations of choices, {} evaluations each.", brief.options.budget);
-        let (tried, started, picks) = fit::choose(
-            &document,
-            &macros,
-            &parameters,
-            &targets,
-            aim,
-            &brief,
-            &choices,
-            baseline,
-            |said, value| match value {
-                Some(value) => println!("{said}: {value:.3} of where it began"),
-                None => println!("{said}: not played"),
-            },
-        )?;
+        let (tried, started, picks) =
+            fit::choose(&document, &macros, &parameters, &targets, aim, &brief, &choices, baseline, |said, value| {
+                match value {
+                    Some(value) => println!("{said}: {value:.3} of where it began"),
+                    None => println!("{said}: not played"),
+                }
+            })?;
         chosen = picks.iter().copied().enumerate().collect();
         let said: Vec<String> = chosen
             .iter()
@@ -1911,11 +1820,8 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             heard_first / targets.len() as f64
         );
     } else if args.keep {
-        let mut edits: Vec<_> = parameters
-            .iter()
-            .zip(&fitted.places)
-            .filter_map(|(p, &place)| p.found.knob.edit(p.value(place)))
-            .collect();
+        let mut edits: Vec<_> =
+            parameters.iter().zip(&fitted.places).filter_map(|(p, &place)| p.found.knob.edit(p.value(place))).collect();
         for &(c, pick) in &chosen {
             edits.insert(
                 0,
@@ -1931,10 +1837,7 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
             let path = std::env::temp_dir().join(format!("{} fitted.wav", t.name));
             std::fs::write(&path, calmsynth_wavetables::wav::to_wav(solved))
                 .map_err(|error| format!("could not write {}: {error}", path.display()))?;
-            edits.push(Command::LoadWavetable {
-                module: t.module,
-                path: absolute(&path),
-            });
+            edits.push(Command::LoadWavetable { module: t.module, path: absolute(&path) });
         }
         let instance = session.patch();
         let edits = edits
@@ -1953,7 +1856,10 @@ fn fit_command(session: &mut dyn Session, args: FitArgs) -> Result<(), String> {
         session.finish()?;
         print_changes(&before, &show::lines(&session.patch(), None), false);
         if parameters.iter().any(|p| matches!(p.found.knob, knob::Knob::Macro(_))) {
-            println!("A macro is the host's, not the patch's, so set it there: {}", commands.iter().filter(|c| c.starts_with("--macro")).cloned().collect::<Vec<_>>().join(" "));
+            println!(
+                "A macro is the host's, not the patch's, so set it there: {}",
+                commands.iter().filter(|c| c.starts_with("--macro")).cloned().collect::<Vec<_>>().join(" ")
+            );
         }
     } else {
         let table_too = if table.is_some() { " (the table only so)" } else { "" };
@@ -2022,11 +1928,8 @@ fn sweep_steps(
         for v in values {
             let (mut changed, mut played) = (document.clone(), macros.clone());
             found.knob.set(&mut changed, &mut played, v)?;
-            let value = if found.unit.is_empty() {
-                sweep::number(v)
-            } else {
-                format!("{} {}", sweep::number(v), found.unit)
-            };
+            let value =
+                if found.unit.is_empty() { sweep::number(v) } else { format!("{} {}", sweep::number(v), found.unit) };
             steps.push(sweep::Step {
                 label: format!("{} {value}", found.short),
                 coordinate: Some(spacing.coordinate(v)),
@@ -2038,20 +1941,13 @@ fn sweep_steps(
     }
     // A setting that is not a number: whole, a choice, a switch, a key, or a formula.
     let module = show::find_module(&patch, &args.module)?;
-    let setting = module
-        .settings
-        .iter()
-        .find(|s| s.name.eq_ignore_ascii_case(args.what.trim()))
-        .ok_or("no such setting")?;
+    let setting =
+        module.settings.iter().find(|s| s.name.eq_ignore_ascii_case(args.what.trim())).ok_or("no such setting")?;
     let set = |change: SettingChange| {
         let mut changed = document.clone();
         calmsynth_editing::edit(
             &mut changed,
-            Command::SetSetting {
-                module: module.id,
-                setting: setting.name.clone(),
-                value: change,
-            },
+            Command::SetSetting { module: module.id, setting: setting.name.clone(), value: change },
         )?;
         Ok::<_, String>(changed)
     };
@@ -2104,11 +2000,7 @@ fn sweep(session: &mut dyn Session, args: SweepArgs) -> Result<(), String> {
         return Err("a sweep does not tap; render one step with --tap instead".into());
     }
     let target = args.against.as_deref().map(analysis::Sound::read).transpose()?;
-    let mut measures = args
-        .measure
-        .iter()
-        .map(|m| sweep::Measure::parse(m))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut measures = args.measure.iter().map(|m| sweep::Measure::parse(m)).collect::<Result<Vec<_>, _>>()?;
     if measures.is_empty() {
         measures = vec![sweep::Measure::Loudness, sweep::Measure::Pitch, sweep::Measure::Brightness];
         if target.is_some() {
@@ -2150,11 +2042,7 @@ fn print_changes(before: &[String], after: &[String], said: bool) {
 /// changed. A table's or a sample's contents are not in the patch's lines, so where the edit
 /// has `said` such a change itself, no changed lines does not mean nothing changed.
 fn changes_said(changes: Vec<String>, said: bool) -> Vec<String> {
-    if changes.is_empty() && !said {
-        vec!["Nothing changed.".into()]
-    } else {
-        changes
-    }
+    if changes.is_empty() && !said { vec!["Nothing changed.".into()] } else { changes }
 }
 
 /// A line cut into words at spaces, keeping what is inside double quotes together.
@@ -2212,58 +2100,32 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         }
         calling = Some(name.clone());
     }
-    if let Action::Connect { name: Some(name), .. } | Action::Modulate { name: Some(name), .. } =
-        &action
-    {
+    if let Action::Connect { name: Some(name), .. } | Action::Modulate { name: Some(name), .. } = &action {
         if show::find_module(&patch, name).is_ok() {
             return Err(format!("there is already a module called \"{name}\""));
         }
         naming = Some(name.clone());
     }
     let command = match action {
-        Action::Connect {
-            from,
-            output,
-            to,
-            input,
-            side: to_side,
-            ..
-        } => Command::Connect {
+        Action::Connect { from, output, to, input, side: to_side, .. } => Command::Connect {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
             side: side(to_side),
         },
-        Action::Modulate {
-            from,
-            output,
-            to,
-            input,
-            minimum,
-            maximum,
-            side: to_side,
-            ..
-        } => Command::Modulate {
+        Action::Modulate { from, output, to, input, minimum, maximum, side: to_side, .. } => Command::Modulate {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,
             side: side(to_side),
             minimum,
             maximum,
         },
-        Action::Depth {
-            connection,
-            minimum,
-            maximum,
-        } => {
+        Action::Depth { connection, minimum, maximum } => {
             let connection = show::connection_named(&patch, &connection)?;
             let through = show::through(&patch, connection)
                 .ok_or(format!("connection {connection} is not through a modulation"))?;
             let id = through.modulation.id;
             for (port, value) in [(1, minimum), (2, maximum)] {
-                session.apply(Command::SetRest {
-                    module: id,
-                    port,
-                    value,
-                })?;
+                session.apply(Command::SetRest { module: id, port, value })?;
             }
             return Ok(false);
         }
@@ -2271,31 +2133,15 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             let connection = show::connection_named(&patch, &connection)?;
             Command::RemoveConnection { connection }
         }
-        Action::Remove { module: name } => Command::RemoveModule {
-            module: module(&name)?.id,
-        },
-        Action::SplitPoint { module: name, point } => Command::SplitPoint {
-            module: module(&name)?.id,
-            point,
-        },
-        Action::RemovePoint { module: name, point } => Command::RemovePoint {
-            module: module(&name)?.id,
-            point,
-        },
+        Action::Remove { module: name } => Command::RemoveModule { module: module(&name)?.id },
+        Action::SplitPoint { module: name, point } => Command::SplitPoint { module: module(&name)?.id, point },
+        Action::RemovePoint { module: name, point } => Command::RemovePoint { module: module(&name)?.id, point },
         Action::InsertFrom { file, modules, replace, place } => {
             let modules = modules.split(',').map(|name| name.trim().to_string()).collect();
             let path = absolute(&file);
             match (replace, place) {
-                (Some(name), None) => Command::ReplaceFrom {
-                    path,
-                    modules,
-                    module: module(&name)?.id,
-                },
-                (None, Some(place)) => Command::InsertFrom {
-                    path,
-                    modules,
-                    place: place_of(&patch, place)?,
-                },
+                (Some(name), None) => Command::ReplaceFrom { path, modules, module: module(&name)?.id },
+                (None, Some(place)) => Command::InsertFrom { path, modules, place: place_of(&patch, place)? },
                 _ => return Err("give a place, or --replace and a module, but not both".into()),
             }
         }
@@ -2305,10 +2151,7 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             place: place_of(&patch, place)?,
         },
         Action::MakeFlow { modules, .. } => Command::MakeFlow {
-            modules: modules
-                .split(',')
-                .map(|name| module(name.trim()).map(|m| m.id))
-                .collect::<Result<_, _>>()?,
+            modules: modules.split(',').map(|name| module(name.trim()).map(|m| m.id)).collect::<Result<_, _>>()?,
         },
         Action::DissolveFlow { flow } => Command::DissolveFlow { module: module(&flow)?.id },
         Action::SaveFlow { flow, file } => Command::SaveFlow { module: module(&flow)?.id, path: absolute(&file) },
@@ -2327,7 +2170,9 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             match name {
                 Some(name) => Command::Randomize {
                     module: module(&name)?.id,
-                    category: category.map(|c| c.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()).unwrap_or_default(),
+                    category: category
+                        .map(|c| c.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect())
+                        .unwrap_or_default(),
                     amount,
                     seed,
                     may_be_silent,
@@ -2337,58 +2182,28 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         }
         Action::Pin { module: name, part } => Command::SetPinned { module: module(&name)?.id, part, pinned: true },
         Action::Unpin { module: name, part } => Command::SetPinned { module: module(&name)?.id, part, pinned: false },
-        Action::Replace { module: name, kind } => Command::Replace {
-            module: module(&name)?.id,
-            module_kind: kind_key(&kind)?,
-        },
-        Action::Duplicate { module: name } => Command::Duplicate {
-            module: module(&name)?.id,
-        },
-        Action::Rename { module: name, name: new } => Command::Rename {
-            module: module(&name)?.id,
-            name: new,
-        },
-        Action::Mute { module: name, off } => Command::SetMuted {
-            module: module(&name)?.id,
-            muted: !off,
-        },
-        Action::Solo { module: name, off } => Command::SetSoloed {
-            module: module(&name)?.id,
-            soloed: !off,
-        },
-        Action::Bypass { module: name, off } => Command::SetBypassed {
-            module: module(&name)?.id,
-            bypassed: !off,
-        },
+        Action::Replace { module: name, kind } => {
+            Command::Replace { module: module(&name)?.id, module_kind: kind_key(&kind)? }
+        }
+        Action::Duplicate { module: name } => Command::Duplicate { module: module(&name)?.id },
+        Action::Rename { module: name, name: new } => Command::Rename { module: module(&name)?.id, name: new },
+        Action::Mute { module: name, off } => Command::SetMuted { module: module(&name)?.id, muted: !off },
+        Action::Solo { module: name, off } => Command::SetSoloed { module: module(&name)?.id, soloed: !off },
+        Action::Bypass { module: name, off } => Command::SetBypassed { module: module(&name)?.id, bypassed: !off },
         Action::UnbypassAll => Command::ClearBypasses,
         Action::UnmuteAll => Command::ClearMutes,
         Action::UnsoloAll => Command::ClearSolos,
         Action::Name { name } => Command::RenameInstance { name },
         Action::Author { author, tag } => Command::SetAuthor { author, tag },
         Action::Description { lines } => Command::SetDescription { description: Some(lines.join("\n")) },
-        Action::Set {
-            module: name,
-            input,
-            value,
-        } => {
+        Action::Set { module: name, input, value } => {
             let end = input_end(&patch, &name, &input)?;
-            Command::SetRest {
-                module: end.module,
-                port: end.port,
-                value,
-            }
+            Command::SetRest { module: end.module, port: end.port, value }
         }
-        Action::Setting {
-            module: name,
-            setting,
-            value,
-        } => {
+        Action::Setting { module: name, setting, value } => {
             let module = module(&name)?;
-            let found = module
-                .settings
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(setting.trim()))
-                .ok_or_else(|| {
+            let found =
+                module.settings.iter().find(|s| s.name.eq_ignore_ascii_case(setting.trim())).ok_or_else(|| {
                     let names: Vec<_> = module.settings.iter().map(|s| s.name.as_str()).collect();
                     format!(
                         "\"{}\" has no setting called \"{setting}\"; it has {}",
@@ -2405,27 +2220,18 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Wavetable { module: name, file } => {
             let found = module(&name)?;
             table_of = Some((found.id, found.name.clone()));
-            Command::LoadWavetable {
-                module: found.id,
-                path: absolute(&file),
-            }
+            Command::LoadWavetable { module: found.id, path: absolute(&file) }
         }
         Action::Sample { module: name, file } => {
             loaded = Some(file.display().to_string());
-            Command::LoadSample {
-                module: module(&name)?.id,
-                path: absolute(&file),
-            }
+            Command::LoadSample { module: module(&name)?.id, path: absolute(&file) }
         }
-        Action::Clip { module: name, file } => Command::ImportMidiClip {
-            module: module(&name)?.id,
-            path: absolute(&file),
-        },
+        Action::Clip { module: name, file } => {
+            Command::ImportMidiClip { module: module(&name)?.id, path: absolute(&file) }
+        }
         Action::Load { file } => {
             loaded = Some(file.display().to_string());
-            Command::LoadPatch {
-                path: absolute(&file),
-            }
+            Command::LoadPatch { path: absolute(&file) }
         }
         Action::Combines { connection, how } => {
             let connection = show::connection_named(&patch, &connection)?;
@@ -2439,20 +2245,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
                 },
             }
         }
-        Action::Delay {
-            connection,
-            delayed,
-        } => {
+        Action::Delay { connection, delayed } => {
             let connection = show::connection_named(&patch, &connection)?;
-            Command::SetDelayed {
-                connection,
-                delayed: matches!(delayed, OnOff::On),
-            }
+            Command::SetDelayed { connection, delayed: matches!(delayed, OnOff::On) }
         }
-        Action::Voicing {
-            module: name,
-            voicing,
-        } => Command::SetVoicing {
+        Action::Voicing { module: name, voicing } => Command::SetVoicing {
             module: module(&name)?.id,
             voicing: match voicing {
                 VoicingArg::PerVoice => protocol::Voicing::PerVoice,
@@ -2462,9 +2259,11 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         },
         // How the notes become voices is the patch's note's settings (docs/ideas.md, section
         // 2.6); the times are typed in seconds and kept in milliseconds.
-        Action::Voices { voices } => {
-            note_setting(&patch, "polyphony", &if voices == 1 { "1 voice".to_string() } else { format!("{voices} voices") })?
-        }
+        Action::Voices { voices } => note_setting(
+            &patch,
+            "polyphony",
+            &if voices == 1 { "1 voice".to_string() } else { format!("{voices} voices") },
+        )?,
         Action::Mono { how } => note_setting(
             &patch,
             "polyphony",
@@ -2475,7 +2274,8 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         )?,
         Action::Glide { by, amount: text } => match by {
             GlideByArg::Time | GlideByArg::Rate => {
-                let (by, setting) = if matches!(by, GlideByArg::Time) { ("time", "glide time") } else { ("rate", "glide rate") };
+                let (by, setting) =
+                    if matches!(by, GlideByArg::Time) { ("time", "glide time") } else { ("rate", "glide rate") };
                 text.parse::<f64>().map_err(|_| format!("\"{text}\" is not a number"))?;
                 session.apply(note_setting(&patch, "glide by", by)?)?;
                 note_setting(&session.patch(), setting, &text)?
@@ -2548,18 +2348,12 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
 
 /// A path as the plugin, running elsewhere, can find it.
 pub(crate) fn absolute(file: &Path) -> String {
-    std::path::absolute(file)
-        .unwrap_or_else(|_| file.to_path_buf())
-        .to_string_lossy()
-        .into_owned()
+    std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf()).to_string_lossy().into_owned()
 }
 
 fn output_end(patch: &Patch, module: &str, output: &str) -> Result<End, String> {
     let module = show::find_module(patch, module)?;
-    Ok(End {
-        module: module.id,
-        port: show::find_output(module, output)?,
-    })
+    Ok(End { module: module.id, port: show::find_output(module, output)? })
 }
 
 /// Where a place on the command line is, in the patch.
@@ -2571,24 +2365,16 @@ fn place_of(patch: &Patch, place: PlaceArg) -> Result<Place, String> {
         }
         PlaceArg::Before { module, input } => {
             let end = input_end(patch, &module, &input)?;
-            Place::Before {
-                module: end.module,
-                port: end.port,
-            }
+            Place::Before { module: end.module, port: end.port }
         }
-        PlaceArg::Beside { module } => Place::Beside {
-            module: show::find_module(patch, &module)?.id,
-        },
+        PlaceArg::Beside { module } => Place::Beside { module: show::find_module(patch, &module)?.id },
         PlaceArg::Free => Place::Free,
     })
 }
 
 fn input_end(patch: &Patch, module: &str, input: &str) -> Result<End, String> {
     let module = show::find_module(patch, module)?;
-    Ok(End {
-        module: module.id,
-        port: show::find_input(module, input)?,
-    })
+    Ok(End { module: module.id, port: show::find_input(module, input)? })
 }
 
 /// A kind's key, from its key or its title, whatever the case.
@@ -2599,9 +2385,7 @@ fn kind_key(name: &str) -> Result<String, String> {
         .or_else(|| {
             calmsynth_editing::catalogue()
                 .into_iter()
-                .find(|entry| {
-                    entry.key().eq_ignore_ascii_case(name) || entry.title().eq_ignore_ascii_case(name)
-                })
+                .find(|entry| entry.key().eq_ignore_ascii_case(name) || entry.title().eq_ignore_ascii_case(name))
                 .map(|entry| entry.key().to_string())
         })
         .ok_or_else(|| format!("there is no kind called \"{name}\"; `calmsynth kinds` lists them"))
@@ -2620,30 +2404,22 @@ fn note_setting(patch: &protocol::Patch, name: &str, value: &str) -> Result<Comm
         .iter()
         .find(|setting| setting.name == name)
         .ok_or_else(|| format!("the note has no setting called \"{name}\""))?;
-    Ok(Command::SetSetting {
-        module: note.id,
-        setting: name.to_string(),
-        value: setting_change(&found.value, value)?,
-    })
+    Ok(Command::SetSetting { module: note.id, setting: name.to_string(), value: setting_change(&found.value, value)? })
 }
 
 fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, String> {
     let text = text.trim();
     match value {
-        SettingValue::Number { .. } => Ok(SettingChange::Number {
-            value: text.parse().map_err(|_| format!("\"{text}\" is not a number"))?,
-        }),
-        SettingValue::Whole { .. } => Ok(SettingChange::Whole {
-            value: text
-                .parse()
-                .map_err(|_| format!("\"{text}\" is not a whole number"))?,
-        }),
+        SettingValue::Number { .. } => {
+            Ok(SettingChange::Number { value: text.parse().map_err(|_| format!("\"{text}\" is not a number"))? })
+        }
+        SettingValue::Whole { .. } => {
+            Ok(SettingChange::Whole { value: text.parse().map_err(|_| format!("\"{text}\" is not a whole number"))? })
+        }
         SettingValue::Choice { options, .. } => options
             .iter()
             .position(|option| option.eq_ignore_ascii_case(text))
-            .map(|chosen| SettingChange::Choice {
-                chosen: chosen as u32,
-            })
+            .map(|chosen| SettingChange::Choice { chosen: chosen as u32 })
             .ok_or_else(|| format!("\"{text}\" is not one of {}", options.join(", "))),
         SettingValue::Switch { .. } => match text.to_ascii_lowercase().as_str() {
             "on" | "true" | "yes" | "1" => Ok(SettingChange::Switch { on: true }),
@@ -2651,10 +2427,12 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
             _ => Err(format!("\"{text}\" is not on or off")),
         },
         SettingValue::Key { .. } => calmsynth_dsp::pitch::key_from_name(text)
-            .map(|key| SettingChange::Whole {
-                value: i64::from(key),
-            })
-            .ok_or_else(|| format!("\"{text}\" is not a key: a note and octave, as C4, C#4, or Db4, with middle C C4, or a MIDI number")),
+            .map(|key| SettingChange::Whole { value: i64::from(key) })
+            .ok_or_else(|| {
+                format!(
+                    "\"{text}\" is not a key: a note and octave, as C4, C#4, or Db4, with middle C C4, or a MIDI number"
+                )
+            }),
         SettingValue::Table { .. } => {
             Err("a wavetable is loaded with `wavetable`, and made and changed with `table`".into())
         }
@@ -2669,9 +2447,7 @@ fn kinds(category: Option<&str>, describe: bool) {
         let path = entry.category();
         if category.is_some_and(|c| {
             !(path.eq_ignore_ascii_case(c)
-                || path
-                    .to_ascii_lowercase()
-                    .starts_with(&format!("{}/", c.to_ascii_lowercase())))
+                || path.to_ascii_lowercase().starts_with(&format!("{}/", c.to_ascii_lowercase())))
         }) {
             continue;
         }
@@ -2689,12 +2465,7 @@ fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), Strin
         .iter()
         .map(|i| ("input", &i.name, &i.description))
         .chain(module.outputs.iter().map(|o| ("output", &o.name, &o.description)))
-        .chain(
-            module
-                .settings
-                .iter()
-                .map(|s| ("setting", &s.name, &s.description)),
-        );
+        .chain(module.settings.iter().map(|s| ("setting", &s.name, &s.description)));
     match part {
         None => {
             println!("\"{}\", {}: {}", module.name, module.kind, module.description);

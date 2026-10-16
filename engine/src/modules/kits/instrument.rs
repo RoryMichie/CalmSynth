@@ -78,8 +78,8 @@ use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, jet_switch, jet_tuning, reed_r
 
 use crate::document::EditError;
 use crate::module::{
-    CHUNK, Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Numbering,
-    Output, Outputs, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing,
+    CHUNK, Combines, Each, EngineConfig, Input, Inputs, Module, ModuleSpec, Note, Numbering, Output, Outputs, Voice,
+    VoiceInputs, VoiceOutputs, Voices, Voicing,
 };
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -106,14 +106,8 @@ pub enum Exciter {
     Jet,
 }
 
-const EXCITERS: [Exciter; 6] = [
-    Exciter::FeltHammer,
-    Exciter::RoundHammer,
-    Exciter::Pluck,
-    Exciter::Bow,
-    Exciter::Reed,
-    Exciter::Jet,
-];
+const EXCITERS: [Exciter; 6] =
+    [Exciter::FeltHammer, Exciter::RoundHammer, Exciter::Pluck, Exciter::Bow, Exciter::Reed, Exciter::Jet];
 
 impl Exciter {
     /// Whether it strikes once at the note, with a blow, or acts while the key is held.
@@ -332,10 +326,7 @@ fn along(key: f32) -> f32 {
 /// A pair's value at `t` along the keyboard: the geometric line where both ends are above 0,
 /// which is what every curve of the piano is, and the straight line otherwise.
 fn between(bass: f32, treble: f32, t: f32) -> f32 {
-    let (bass, treble) = (
-        if bass.is_finite() { bass } else { 0.0 },
-        if treble.is_finite() { treble } else { 0.0 },
-    );
+    let (bass, treble) = (if bass.is_finite() { bass } else { 0.0 }, if treble.is_finite() { treble } else { 0.0 });
     if bass > 0.0 && treble > 0.0 {
         bass * exp2(f64::from(t) * f64::from((treble / bass).log2())) as f32
     } else {
@@ -847,12 +838,7 @@ impl InstrumentKit {
         let flute = Self::flute();
         Self {
             instrument: Instrument::PanFlute,
-            rests: Rests {
-                jet_offset: 0.1,
-                jet_cutoff: 16.0,
-                level: (0.0, 0.0),
-                ..flute.rests
-            },
+            rests: Rests { jet_offset: 0.1, jet_cutoff: 16.0, level: (0.0, 0.0), ..flute.rests },
             ..flute
         }
     }
@@ -1059,33 +1045,15 @@ impl InstrumentKit {
 
     /// The same, with its soundboard's modes found again for these settings.
     fn reshaped(self, modes: usize, aspect: f32) -> Self {
-        Self {
-            modes,
-            aspect,
-            shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)),
-            ..self
-        }
+        Self { modes, aspect, shapes: Arc::new(Modes::new(Body::Plate { aspect }, modes)), ..self }
     }
 
     fn key_setting(name: &'static str, value: u8, category: &'static str) -> Setting {
-        Setting {
-            category,
-            name,
-            value: SettingValue::Key { value },
-        }
+        Setting { category, name, value: SettingValue::Key { value } }
     }
 
-    fn choice(
-        name: &'static str,
-        category: &'static str,
-        chosen: usize,
-        options: &'static [&'static str],
-    ) -> Setting {
-        Setting {
-            category,
-            name,
-            value: SettingValue::Choice { chosen, options },
-        }
+    fn choice(name: &'static str, category: &'static str, chosen: usize, options: &'static [&'static str]) -> Setting {
+        Setting { category, name, value: SettingValue::Choice { chosen, options } }
     }
 }
 
@@ -1114,33 +1082,21 @@ impl ModuleSpec for InstrumentKit {
                 EXCITERS.iter().position(|&e| e == self.exciter).unwrap_or(0),
                 options::EXCITERS,
             ),
-            Self::choice(
-                "part",
-                "part",
-                PARTS.iter().position(|&p| p == self.part).unwrap_or(0),
-                options::PARTS,
-            ),
+            Self::choice("part", "part", PARTS.iter().position(|&p| p == self.part).unwrap_or(0), options::PARTS),
         ];
         // A part of modes has so many, and a plate its aspect.
         if !strings && !bore {
             settings.push(Setting {
                 category: "part",
                 name: "part modes",
-                value: SettingValue::Whole {
-                    value: self.part_modes as i64,
-                    least: 1,
-                    most: MOST_MODES as i64,
-                },
+                value: SettingValue::Whole { value: self.part_modes as i64, least: 1, most: MOST_MODES as i64 },
             });
         }
         if self.part == Part::Plate {
             settings.push(Setting {
                 category: "part",
                 name: "part aspect",
-                value: SettingValue::Number {
-                    value: shortest(self.part_aspect),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: shortest(self.part_aspect), unit: "" },
             });
         }
         // A bore has a mouth.
@@ -1157,11 +1113,7 @@ impl ModuleSpec for InstrumentKit {
             settings.push(Setting {
                 category: "part",
                 name: "strings",
-                value: SettingValue::Whole {
-                    value: self.strings as i64,
-                    least: 1,
-                    most: MOST_STRINGS as i64,
-                },
+                value: SettingValue::Whole { value: self.strings as i64, least: 1, most: MOST_STRINGS as i64 },
             });
             if self.strings >= 2 {
                 settings.push(Self::key_setting("two strings from", self.two_from, "part"));
@@ -1184,69 +1136,39 @@ impl ModuleSpec for InstrumentKit {
             settings.push(Setting {
                 category: "soundboard",
                 name: "soundboard modes",
-                value: SettingValue::Whole {
-                    value: self.modes as i64,
-                    least: 1,
-                    most: MOST_MODES as i64,
-                },
+                value: SettingValue::Whole { value: self.modes as i64, least: 1, most: MOST_MODES as i64 },
             });
         }
         if self.body == KitBody::Plate {
             settings.push(Setting {
                 category: "soundboard",
                 name: "soundboard aspect",
-                value: SettingValue::Number {
-                    value: shortest(self.aspect),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: shortest(self.aspect), unit: "" },
             });
         }
         settings.extend([
-            Setting {
-                category: "tube",
-                name: "tubes",
-                value: SettingValue::Switch(self.tubes),
-            },
-            Setting {
-                category: "sympathetic",
-                name: "sympathetic",
-                value: SettingValue::Switch(self.sympathetic),
-            },
+            Setting { category: "tube", name: "tubes", value: SettingValue::Switch(self.tubes) },
+            Setting { category: "sympathetic", name: "sympathetic", value: SettingValue::Switch(self.sympathetic) },
         ]);
         if self.sympathetic {
             settings.push(Setting {
                 category: "sympathetic",
                 name: "sympathetic modes",
-                value: SettingValue::Whole {
-                    value: self.sympathetic_modes as i64,
-                    least: 1,
-                    most: 64,
-                },
+                value: SettingValue::Whole { value: self.sympathetic_modes as i64, least: 1, most: 64 },
             });
         }
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let changed = self.clone();
         let key = || change.whole(0, 127).map(|key| key as u8);
         let aspect = |given: f64| -> Result<f32, EditError> {
-            if (1.0..=16.0).contains(&given) {
-                Ok(given as f32)
-            } else {
-                Err(EditError::OutOfRange)
-            }
+            if (1.0..=16.0).contains(&given) { Ok(given as f32) } else { Err(EditError::OutOfRange) }
         };
         Ok(Arc::new(match name {
             "preset" => Self::of(INSTRUMENTS[change.choice(options::INSTRUMENTS)?]),
-            "exciter" => Self {
-                exciter: EXCITERS[change.choice(options::EXCITERS)?],
-                ..changed
-            },
+            "exciter" => Self { exciter: EXCITERS[change.choice(options::EXCITERS)?], ..changed },
             "part" => {
                 let part = PARTS[change.choice(options::PARTS)?];
                 changed.with_part(part, self.part_modes, self.part_aspect)
@@ -1259,30 +1181,12 @@ impl ModuleSpec for InstrumentKit {
                 let aspect = aspect(change.number()?)?;
                 changed.with_part(self.part, self.part_modes, aspect)
             }
-            "mouth" => Self {
-                mouth: MOUTHS[change.choice(options::MOUTHS)?],
-                ..changed
-            },
-            "strings" => Self {
-                strings: change.whole(1, MOST_STRINGS as i64)? as usize,
-                ..changed
-            },
-            "two strings from" => Self {
-                two_from: key()?,
-                ..changed
-            },
-            "three strings from" => Self {
-                three_from: key()?,
-                ..changed
-            },
-            "dampers to" => Self {
-                dampers_to: key()?,
-                ..changed
-            },
-            "body" => Self {
-                body: BODIES[change.choice(options::BODIES)?],
-                ..changed
-            },
+            "mouth" => Self { mouth: MOUTHS[change.choice(options::MOUTHS)?], ..changed },
+            "strings" => Self { strings: change.whole(1, MOST_STRINGS as i64)? as usize, ..changed },
+            "two strings from" => Self { two_from: key()?, ..changed },
+            "three strings from" => Self { three_from: key()?, ..changed },
+            "dampers to" => Self { dampers_to: key()?, ..changed },
+            "body" => Self { body: BODIES[change.choice(options::BODIES)?], ..changed },
             "soundboard modes" => {
                 let modes = change.whole(1, MOST_MODES as i64)? as usize;
                 changed.reshaped(modes, self.aspect)
@@ -1291,10 +1195,7 @@ impl ModuleSpec for InstrumentKit {
                 let aspect = aspect(change.number()?)?;
                 changed.reshaped(self.modes, aspect)
             }
-            "tubes" => Self {
-                tubes: change.switch()?,
-                ..changed
-            },
+            "tubes" => Self { tubes: change.switch()?, ..changed },
             "sympathetic" => {
                 let on = change.switch()?;
                 changed.with_sympathetic(on, self.sympathetic_modes)
@@ -1310,11 +1211,7 @@ impl ModuleSpec for InstrumentKit {
     /// The preset setting starts the kit afresh, every setting and every rest where the preset
     /// has it; it asks no confirmation, as there is undo.
     fn forgets_rests(&self, name: &str, _: &SettingChange) -> Vec<usize> {
-        if name == "preset" {
-            (0..self.inputs().len()).collect()
-        } else {
-            Vec::new()
-        }
+        if name == "preset" { (0..self.inputs().len()).collect() } else { Vec::new() }
     }
 
     /// The inputs, every one adding; "used" says when the tree shows one as in use, which is when
@@ -1323,39 +1220,26 @@ impl ModuleSpec for InstrumentKit {
     fn inputs(&self) -> Vec<Input> {
         let r = &self.rests;
         let (felt, strikes) = (self.exciter == Exciter::FeltHammer, self.exciter.strikes());
-        let (bow, reed, jet) = (
-            self.exciter == Exciter::Bow,
-            self.exciter == Exciter::Reed,
-            self.exciter == Exciter::Jet,
-        );
+        let (bow, reed, jet) =
+            (self.exciter == Exciter::Bow, self.exciter == Exciter::Reed, self.exciter == Exciter::Jet);
         let (strings, bore) = (self.part == Part::Strings, self.part == Part::Bore);
         let modes = !strings && !bore;
         let board = self.body != KitBody::None;
         let plate = self.body == KitBody::Plate;
         let number = |name: &'static str, rest: f32, depth: (f32, f32), nudge: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .depth(depth.0, depth.1)
-                .nudged_by(nudge)
+            Input::parameter(name, rest, Combines::Adds).depth(depth.0, depth.1).nudged_by(nudge)
         };
         let seconds = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
             number(name, rest, (0.0, depth), nudge).unit("seconds")
         };
-        let hertz = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
-            number(name, rest, (0.0, depth), nudge).unit("Hz")
-        };
+        let hertz =
+            |name: &'static str, rest: f32, depth: f32, nudge: f32| number(name, rest, (0.0, depth), nudge).unit("Hz");
         let place = |name: &'static str, rest: f32| number(name, rest, (0.0, 0.1), 0.01);
         let db = |name: &'static str, rest: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .unit("dB")
-                .range(-60.0, 24.0)
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0)
+            Input::parameter(name, rest, Combines::Adds).unit("dB").range(-60.0, 24.0).depth(-6.0, 6.0).nudged_by(1.0)
         };
         let stiffness = |name: &'static str, rest: f32| {
-            Input::parameter(name, rest, Combines::Adds)
-                .range(0.0, 0.1)
-                .depth(0.0, 0.001)
-                .nudged_by(0.0001)
+            Input::parameter(name, rest, Combines::Adds).range(0.0, 0.1).depth(0.0, 0.001).nudged_by(0.0001)
         };
         const EXCITER: &str = "exciter";
         const PART: &str = "part";
@@ -1363,63 +1247,29 @@ impl ModuleSpec for InstrumentKit {
         const BOARD: &str = "soundboard";
         vec![
             Input::pitch("pitch", r.pitch, 1.0),
-            hertz("bass hardness", r.hardness.0, 1000.0, 100.0)
-                .used(strikes)
-                .in_category(EXCITER),
-            hertz("treble hardness", r.hardness.1, 1000.0, 100.0)
-                .used(strikes)
-                .in_category(EXCITER),
-            db("dynamics", r.dynamics)
-                .range(0.0, 60.0)
-                .depth(0.0, 6.0)
-                .in_category(EXCITER),
+            hertz("bass hardness", r.hardness.0, 1000.0, 100.0).used(strikes).in_category(EXCITER),
+            hertz("treble hardness", r.hardness.1, 1000.0, 100.0).used(strikes).in_category(EXCITER),
+            db("dynamics", r.dynamics).range(0.0, 60.0).depth(0.0, 6.0).in_category(EXCITER),
             number("stiffening", r.stiffening, (0.0, 1.0), 0.1)
                 .unit("octaves")
                 .range(0.0, 4.0)
                 .used(strikes)
                 .in_category(EXCITER),
-            number("noise", r.noise, (0.0, 0.25), 0.05)
-                .used(!bow)
-                .in_category(EXCITER),
-            number("bass give", r.give.0, (0.0, 1.0), 0.1)
-                .range(0.0, 4.0)
-                .used(felt)
-                .in_category(EXCITER),
-            number("treble give", r.give.1, (0.0, 1.0), 0.1)
-                .range(0.0, 4.0)
-                .used(felt)
-                .in_category(EXCITER),
-            seconds("bounce time", r.bounce_time, 0.1, 0.01)
-                .range(0.0, 1.0)
-                .used(strikes)
-                .in_category(EXCITER),
-            number("bounciness", r.bounciness, (0.0, 0.1), 0.05)
-                .used(strikes)
-                .in_category(EXCITER),
-            number("pressure", r.pressure, (0.0, 0.3), 0.05)
-                .range(0.0, 2.0)
-                .used(reed || jet)
-                .in_category(EXCITER),
-            number("jet", r.jet, (0.0, 0.1), 0.01)
-                .range(0.05, 1.0)
-                .used(jet)
-                .in_category(EXCITER),
-            number("jet offset", r.jet_offset, (0.0, 0.1), 0.01)
-                .range(0.0, 1.0)
-                .used(jet)
-                .in_category(EXCITER),
+            number("noise", r.noise, (0.0, 0.25), 0.05).used(!bow).in_category(EXCITER),
+            number("bass give", r.give.0, (0.0, 1.0), 0.1).range(0.0, 4.0).used(felt).in_category(EXCITER),
+            number("treble give", r.give.1, (0.0, 1.0), 0.1).range(0.0, 4.0).used(felt).in_category(EXCITER),
+            seconds("bounce time", r.bounce_time, 0.1, 0.01).range(0.0, 1.0).used(strikes).in_category(EXCITER),
+            number("bounciness", r.bounciness, (0.0, 0.1), 0.05).used(strikes).in_category(EXCITER),
+            number("pressure", r.pressure, (0.0, 0.3), 0.05).range(0.0, 2.0).used(reed || jet).in_category(EXCITER),
+            number("jet", r.jet, (0.0, 0.1), 0.01).range(0.05, 1.0).used(jet).in_category(EXCITER),
+            number("jet offset", r.jet_offset, (0.0, 0.1), 0.01).range(0.0, 1.0).used(jet).in_category(EXCITER),
             number("jet cutoff", r.jet_cutoff, (0.0, 1.0), 0.25)
                 .unit("times the note")
                 .range(0.25, 64.0)
                 .used(jet)
                 .in_category(EXCITER),
-            number("velocity", r.velocity, (0.0, 0.1), 0.05)
-                .range(0.0, 1.0)
-                .used(bow)
-                .in_category(EXCITER),
-            number("force", r.force, (0.0, 0.2), 0.05)
-                .used(bow)
-                .in_category(EXCITER),
+            number("velocity", r.velocity, (0.0, 0.1), 0.05).range(0.0, 1.0).used(bow).in_category(EXCITER),
+            number("force", r.force, (0.0, 0.2), 0.05).used(bow).in_category(EXCITER),
             number("detune", r.detune, (0.0, 0.05), 0.01)
                 .unit("semitones")
                 .range(0.0, 1.0)
@@ -1431,18 +1281,10 @@ impl ModuleSpec for InstrumentKit {
             stiffness("treble stiffness", r.stiffness.1)
                 .used(strings || self.part == Part::ModalString)
                 .in_category(PART),
-            seconds("bass decay", r.decay.0, 1.0, 0.1)
-                .range(0.0, 60.0)
-                .in_category(PART),
-            seconds("treble decay", r.decay.1, 1.0, 0.1)
-                .range(0.0, 60.0)
-                .in_category(PART),
-            seconds("bass top decay", r.top_decay.0, 0.5, 0.05)
-                .used(!bore)
-                .in_category(PART),
-            seconds("treble top decay", r.top_decay.1, 0.5, 0.05)
-                .used(!bore)
-                .in_category(PART),
+            seconds("bass decay", r.decay.0, 1.0, 0.1).range(0.0, 60.0).in_category(PART),
+            seconds("treble decay", r.decay.1, 1.0, 0.1).range(0.0, 60.0).in_category(PART),
+            seconds("bass top decay", r.top_decay.0, 0.5, 0.05).used(!bore).in_category(PART),
+            seconds("treble top decay", r.top_decay.1, 0.5, 0.05).used(!bore).in_category(PART),
             seconds("bass prompt decay", r.prompt_decay.0, 1.0, 0.1)
                 .range(0.0, 60.0)
                 .used(strings && self.strings > 1)
@@ -1451,67 +1293,30 @@ impl ModuleSpec for InstrumentKit {
                 .range(0.0, 60.0)
                 .used(strings && self.strings > 1)
                 .in_category(PART),
-            place("bass strike point", r.strike_point.0)
-                .used(!bore)
-                .in_category(PART),
-            place("treble strike point", r.strike_point.1)
-                .used(!bore)
-                .in_category(PART),
-            place("bass pickup point", r.pickup_point.0)
-                .used(modes)
-                .in_category(PART),
-            place("treble pickup point", r.pickup_point.1)
-                .used(modes)
-                .in_category(PART),
-            hertz("bass bell", r.bell.0, 500.0, 100.0)
-                .used(bore)
-                .in_category(PART),
-            hertz("treble bell", r.bell.1, 500.0, 100.0)
-                .used(bore)
-                .in_category(PART),
+            place("bass strike point", r.strike_point.0).used(!bore).in_category(PART),
+            place("treble strike point", r.strike_point.1).used(!bore).in_category(PART),
+            place("bass pickup point", r.pickup_point.0).used(modes).in_category(PART),
+            place("treble pickup point", r.pickup_point.1).used(modes).in_category(PART),
+            hertz("bass bell", r.bell.0, 500.0, 100.0).used(bore).in_category(PART),
+            hertz("treble bell", r.bell.1, 500.0, 100.0).used(bore).in_category(PART),
             db("bass level", r.level.0).in_category(PART),
             db("treble level", r.level.1).in_category(PART),
-            seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01)
-                .used(self.dampers_to > 0)
-                .in_category(DAMPERS),
-            seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01)
-                .used(self.dampers_to > 0)
-                .in_category(DAMPERS),
+            seconds("bass damped decay", r.damped_decay.0, 0.1, 0.01).used(self.dampers_to > 0).in_category(DAMPERS),
+            seconds("treble damped decay", r.damped_decay.1, 0.1, 0.01).used(self.dampers_to > 0).in_category(DAMPERS),
             number("width", r.width, (0.0, 0.5), 0.1).range(0.0, 1.0),
             seconds("spacing", r.spacing, 0.001, 0.0001).range(0.0, SPACING_MOST),
             db("knock", r.knock).used(strikes).in_category(EXCITER),
             db("damper noise", r.damper_noise).used(self.dampers_to > 0).in_category(DAMPERS),
             db("tube level", r.tube_level).used(self.tubes).in_category("tube"),
-            seconds("tube decay", r.tube_decay, 0.1, 0.05)
-                .range(0.01, 10.0)
-                .used(self.tubes)
-                .in_category("tube"),
-            Input::frequency("soundboard frequency", r.board_frequency)
-                .used(board)
-                .in_category(BOARD)
-                .whole(),
-            seconds("soundboard decay", r.board_decay, 1.0, 0.1)
-                .used(board)
-                .in_category(BOARD)
-                .whole(),
-            seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05)
-                .used(board)
-                .in_category(BOARD)
-                .whole(),
-            place("soundboard strike point", r.board_strike)
-                .used(plate)
-                .in_category(BOARD)
-                .whole(),
-            place("soundboard pickup point", r.board_pickup)
-                .used(plate)
-                .in_category(BOARD)
-                .whole(),
+            seconds("tube decay", r.tube_decay, 0.1, 0.05).range(0.01, 10.0).used(self.tubes).in_category("tube"),
+            Input::frequency("soundboard frequency", r.board_frequency).used(board).in_category(BOARD).whole(),
+            seconds("soundboard decay", r.board_decay, 1.0, 0.1).used(board).in_category(BOARD).whole(),
+            seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05).used(board).in_category(BOARD).whole(),
+            place("soundboard strike point", r.board_strike).used(plate).in_category(BOARD).whole(),
+            place("soundboard pickup point", r.board_pickup).used(plate).in_category(BOARD).whole(),
             db("soundboard level", r.board_level).used(board).in_category(BOARD).whole(),
             db("soundboard strings level", r.strings_level).used(board).in_category(BOARD).whole(),
-            db("sympathetic level", r.sympathetic_level)
-                .used(self.sympathetic)
-                .in_category("sympathetic")
-                .whole(),
+            db("sympathetic level", r.sympathetic_level).used(self.sympathetic).in_category("sympathetic").whole(),
             number("soundboard width", r.board_width, (0.0, 1.0), 0.1)
                 .range(0.0, 1.0)
                 .used(self.body == KitBody::Board)
@@ -1569,10 +1374,7 @@ impl ModuleSpec for InstrumentKit {
         if rests.iter().zip(&preset).all(|(a, b)| a.to_bits() == b.to_bits()) {
             return None;
         }
-        Some(Arc::new(Self {
-            evened_at: Some(rests.into_boxed_slice()),
-            ..self.clone()
-        }))
+        Some(Arc::new(Self { evened_at: Some(rests.into_boxed_slice()), ..self.clone() }))
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -1704,7 +1506,8 @@ impl ModuleSpec for InstrumentKit {
             0
         };
         size_of::<KitWhole>()
-            + lanes * (size_of::<Lane>() + size_of::<Tuned>() + 2 * size_of::<[f32; LANES]>() + 2 * size_of::<ModeHeard>())
+            + lanes
+                * (size_of::<Lane>() + size_of::<Tuned>() + 2 * size_of::<[f32; LANES]>() + 2 * size_of::<ModeHeard>())
             + bank
     }
 
@@ -2073,21 +1876,12 @@ impl KitVoice {
             decay: pair(InstrumentKit::BASS_DECAY, InstrumentKit::TREBLE_DECAY),
             top_decay: pair(InstrumentKit::BASS_TOP_DECAY, InstrumentKit::TREBLE_TOP_DECAY),
             prompt_decay: pair(InstrumentKit::BASS_PROMPT_DECAY, InstrumentKit::TREBLE_PROMPT_DECAY),
-            strike_point: pair(
-                InstrumentKit::BASS_STRIKE_POINT,
-                InstrumentKit::TREBLE_STRIKE_POINT,
-            ),
-            pickup_point: pair(
-                InstrumentKit::BASS_PICKUP_POINT,
-                InstrumentKit::TREBLE_PICKUP_POINT,
-            ),
+            strike_point: pair(InstrumentKit::BASS_STRIKE_POINT, InstrumentKit::TREBLE_STRIKE_POINT),
+            pickup_point: pair(InstrumentKit::BASS_PICKUP_POINT, InstrumentKit::TREBLE_PICKUP_POINT),
             bell: pair(InstrumentKit::BASS_BELL, InstrumentKit::TREBLE_BELL),
             level: mono(InstrumentKit::BASS_LEVEL)
                 + (mono(InstrumentKit::TREBLE_LEVEL) - mono(InstrumentKit::BASS_LEVEL)) * t,
-            damped_decay: pair(
-                InstrumentKit::BASS_DAMPED_DECAY,
-                InstrumentKit::TREBLE_DAMPED_DECAY,
-            ),
+            damped_decay: pair(InstrumentKit::BASS_DAMPED_DECAY, InstrumentKit::TREBLE_DAMPED_DECAY),
             width: mono(InstrumentKit::WIDTH),
             spacing: mono(InstrumentKit::SPACING),
             knock: mono(InstrumentKit::KNOCK),
@@ -2108,11 +1902,7 @@ impl KitVoice {
     /// ```
     fn strike(&mut self, heard: &Heard, velocity: f32, share: f32) {
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
-        let velocity = if velocity.is_finite() {
-            velocity.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let velocity = if velocity.is_finite() { velocity.clamp(0.0, 1.0) } else { 0.0 };
         let softer = decibels::gain(-finite(heard.dynamics).max(0.0) * (1.0 - velocity));
         let duller = finite(heard.stiffening).max(0.0) * (1.0 - velocity * share);
         let hardness = finite(heard.hardness).max(0.0) * exp2(f64::from(-duller)) as f32;
@@ -2134,16 +1924,9 @@ impl KitVoice {
             return;
         }
         let keeps = keeps.min(MOST_BOUNCINESS);
-        let gap = f64::from(time.min(10.0))
-            * f64::from(velocity.clamp(0.0, 1.0))
-            * f64::from(self.rate);
+        let gap = f64::from(time.min(10.0)) * f64::from(velocity.clamp(0.0, 1.0)) * f64::from(self.rate);
         if gap > f64::from(self.blow.length()) {
-            self.bounces = Some(Bounces {
-                countdown: gap.round() as u32,
-                gap,
-                share: keeps,
-                keeps,
-            });
+            self.bounces = Some(Bounces { countdown: gap.round() as u32, gap, share: keeps, keeps });
         }
     }
 
@@ -2203,19 +1986,14 @@ impl KitVoice {
                 bounces.gap *= f64::from(bounces.keeps);
                 bounces.share *= bounces.keeps;
                 bounces.countdown = bounces.gap.round() as u32;
-                let over = bounces.share < FAINTEST_BOUNCE
-                    || bounces.gap <= f64::from(self.blow.length());
+                let over = bounces.share < FAINTEST_BOUNCE || bounces.gap <= f64::from(self.blow.length());
                 self.bounces = (!over).then_some(bounces);
             } else {
                 self.bounces = Some(bounces);
             }
         }
         // A draw for each sample of a blow, whether or not it has noise in it.
-        if self.blow.going() {
-            draw(&mut self.random) as f32
-        } else {
-            0.0
-        }
+        if self.blow.going() { draw(&mut self.random) as f32 } else { 0.0 }
     }
 
     /// What a bow, a reed, or a jet gives at this sample, while the key is held and for the 15
@@ -2310,11 +2088,7 @@ impl StringsPart {
     /// side, the rest evenly between, as the string module has them.
     fn retune(&mut self, detune: f32) {
         self.detune_was = detune.to_bits();
-        let detune = if detune.is_finite() {
-            f64::from(detune)
-        } else {
-            0.0
-        };
+        let detune = if detune.is_finite() { f64::from(detune) } else { 0.0 };
         let copies = self.copies;
         for (copy, ratio) in self.ratios.iter_mut().enumerate().take(copies) {
             *ratio = if copies == 1 {
@@ -2340,10 +2114,7 @@ impl StringsPart {
         let (first, others) = strings.split_first_mut().expect("a note has a string");
         read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
         let ratios = &self.ratios[1..copies];
-        for (read, (string, &ratio)) in read[1..copies]
-            .iter_mut()
-            .zip(others.iter_mut().zip(ratios))
-        {
+        for (read, (string, &ratio)) in read[1..copies].iter_mut().zip(others.iter_mut().zip(ratios)) {
             string.adopt_fit(first);
             *read = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
         }
@@ -2364,10 +2135,7 @@ impl StringsPart {
             }
             sum / copies as f32
         };
-        Given {
-            heard: rung,
-            felt: x + self.felt_place.next(rung, heard.strike_point, hertz, rate),
-        }
+        Given { heard: rung, felt: x + self.felt_place.next(rung, heard.strike_point, hertz, rate) }
     }
 
     /// The first half of a sample for a hammer that must feel the strings before it acts: the
@@ -2459,11 +2227,7 @@ impl StringsPart {
             self.retune(heard.detune);
         }
         let hertz = heard.hertz;
-        let point = if heard.strike_point > 0.0 {
-            heard.strike_point.clamp(BOW_NEAREST, 0.5)
-        } else {
-            BOW_POINT
-        };
+        let point = if heard.strike_point > 0.0 { heard.strike_point.clamp(BOW_NEAREST, 0.5) } else { BOW_POINT };
         let copies = self.copies;
         let (first, others) = self.strings[..copies].split_first_mut().expect("a note has a string");
         let out = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
@@ -2480,10 +2244,7 @@ impl StringsPart {
             let out = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
             rung += string.rest(x, out);
         }
-        Given {
-            heard: rung / copies as f32,
-            felt: string,
-        }
+        Given { heard: rung / copies as f32, felt: string }
     }
 
     fn clear(&mut self) {
@@ -2576,10 +2337,7 @@ impl ModalPart {
         } else {
             modal::run(&mut self.state, &self.tuned, &self.heard, &[x], &mut out);
         }
-        Given {
-            heard: out[0],
-            felt: modal::read(&self.state, &self.felt),
-        }
+        Given { heard: out[0], felt: modal::read(&self.state, &self.felt) }
     }
 
     /// How the part moves at the strike point at this sample before anything goes in, and how
@@ -2600,10 +2358,7 @@ impl BorePart {
     /// and what the bell lets out.
     fn sample(&mut self, x: f32, hertz: f32, heard: &Heard, decay: f32) -> Given {
         let (back, sound) = self.bore.next(x, hertz, decay, heard.bell);
-        Given {
-            heard: sound,
-            felt: back,
-        }
+        Given { heard: sound, felt: back }
     }
 }
 
@@ -2613,15 +2368,11 @@ impl Voice for KitVoice {
         let key = f32::from(note.key);
         // Where every input stands for the span, which a parameter nobody is moving does, the
         // pairs are taken once; else at every sample.
-        let standing = (0..InstrumentKit::VOICE_INPUTS)
-            .all(|port| port == InstrumentKit::PITCH || inputs.steady(port).is_some());
+        let standing =
+            (0..InstrumentKit::VOICE_INPUTS).all(|port| port == InstrumentKit::PITCH || inputs.steady(port).is_some());
         let mut heard = Self::hear(&inputs, 0, key);
         let pitch = inputs.stereo(InstrumentKit::PITCH)[0];
-        self.released = if note.gate {
-            0
-        } else {
-            self.released.saturating_add(span as u32)
-        };
+        self.released = if note.gate { 0 } else { self.released.saturating_add(span as u32) };
         let evened_by = self.evening.as_deref().map_or(0.0, |evening| evened(evening, key));
         // A hammer's or a pluck's blow is softer for a softer note; a breath or a bow, which has
         // no blow, is quieter by the same dynamics here.
@@ -2705,17 +2456,10 @@ impl Voice for KitVoice {
                 self.pending = false;
                 self.act(&heard, note.gate, note.velocity)
             };
-            self.rings = if heard.decay.is_finite() {
-                heard.decay.clamp(0.001, 1000.0)
-            } else {
-                1000.0
-            };
+            self.rings = if heard.decay.is_finite() { heard.decay.clamp(0.001, 1000.0) } else { 1000.0 };
             // A jet's bore is as long as tunes the jet and the bore together.
-            let bore_hertz = if self.exciter == Exciter::Jet {
-                heard.hertz / self.jet_tuning.stretch
-            } else {
-                heard.hertz
-            };
+            let bore_hertz =
+                if self.exciter == Exciter::Jet { heard.hertz / self.jet_tuning.stretch } else { heard.hertz };
             let given = match &mut self.part {
                 KitPart::Strings(strings) if felt_on_strings => {
                     let (speed, yields) = strings.feel(&heard, decay, top, self.rate);
@@ -2741,7 +2485,8 @@ impl Voice for KitVoice {
             // The note's tube, tuned to the note, rung by the part and heard beside it.
             let mut sounded = given.heard;
             if let Some(tube) = &mut self.tube {
-                sounded += tube.next(given.heard, heard.hertz, heard.tube_decay, self.rate) * decibels::gain(heard.tube_level);
+                sounded +=
+                    tube.next(given.heard, heard.hertz, heard.tube_decay, self.rate) * decibels::gain(heard.tube_level);
             }
             let gain = gain_standing.unwrap_or_else(|| decibels::gain(evened_by + heard.level + softer(&heard)));
             if !standing {
@@ -2805,9 +2550,7 @@ impl Voice for KitVoice {
         match &self.part {
             KitPart::Strings(strings) => strings.quiet_for < strings.rings_within,
             KitPart::Bore(bore) => bore.quiet_for < bore.rings_within,
-            KitPart::Modes(part) => {
-                !part.still && modal::loudness(&part.state, &part.heard) > HELD_ABOVE_SQUARED
-            }
+            KitPart::Modes(part) => !part.still && modal::loudness(&part.state, &part.heard) > HELD_ABOVE_SQUARED,
         }
     }
 
@@ -2955,9 +2698,8 @@ impl Bank {
     /// sample, to `out`; in runs on the grid, where it is looked at for having come to rest, so
     /// that the samples are the same however the spans are cut.
     fn run(&mut self, input: &[f32], out: &mut [f32], level: &[f32]) {
-        let gain_of = |level: f32| {
-            decibels::gain(if level.is_finite() { level + SYMPATHETIC_AT_0_DB } else { -1000.0 })
-        };
+        let gain_of =
+            |level: f32| decibels::gain(if level.is_finite() { level + SYMPATHETIC_AT_0_DB } else { -1000.0 });
         let steady_gain = crate::module::steady(level).map(gain_of);
         let mut at = 0;
         while at < input.len() {
@@ -3255,14 +2997,10 @@ impl Module for KitWhole {
     fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
         let span = inputs.span();
         let link = inputs.voice(0);
-        let placed = [
-            link.channel(InstrumentKit::LINK, 0),
-            link.channel(InstrumentKit::LINK, 1),
-        ];
+        let placed = [link.channel(InstrumentKit::LINK, 0), link.channel(InstrumentKit::LINK, 1)];
         let whole = link.channel(InstrumentKit::LINK, 2);
         let mut voice = outputs.voice(0);
-        let (audio, strings, body) =
-            (InstrumentKit::AUDIO, InstrumentKit::STRINGS, InstrumentKit::BODY_IN_WHOLE_BODY);
+        let (audio, strings, body) = (InstrumentKit::AUDIO, InstrumentKit::STRINGS, InstrumentKit::BODY_IN_WHOLE_BODY);
         let [left, right, strings_left, strings_right, body_left, body_right] =
             voice.channels([(audio, 0), (audio, 1), (strings, 0), (strings, 1), (body, 0), (body, 1)]);
         strings_left.copy_from_slice(placed[0]);

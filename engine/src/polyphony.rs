@@ -74,11 +74,7 @@ pub fn fade_samples(seconds: f64, sample_rate: f64) -> u32 {
 /// cosine, with no corner at either end, from just below full at the first sample to nothing at
 /// the last and after. A straight line's corners are what is heard as a click.
 pub fn fade_gain(done: u32, length: u32) -> f32 {
-    if done >= length {
-        0.0
-    } else {
-        0.5 + 0.5 * libm::cosf(core::f32::consts::PI * (done + 1) as f32 / length as f32)
-    }
+    if done >= length { 0.0 } else { 0.5 + 0.5 * libm::cosf(core::f32::consts::PI * (done + 1) as f32 / length as f32) }
 }
 
 /// How a glide is measured.
@@ -115,13 +111,7 @@ pub const STRAIGHT: f64 = 0.5;
 
 impl Default for Glide {
     fn default() -> Self {
-        Self {
-            by: GlideBy::Time,
-            time: 0.1,
-            rate: 24.0,
-            halfway: STRAIGHT,
-            always: false,
-        }
+        Self { by: GlideBy::Time, time: 0.1, rate: 24.0, halfway: STRAIGHT, always: false }
     }
 }
 
@@ -174,15 +164,7 @@ impl Default for Glider {
 
 impl Glider {
     pub const fn new() -> Self {
-        Self {
-            pitch: 0.0,
-            from: 0.0,
-            target: 0.0,
-            chunks: 0,
-            gone: 0,
-            bend: Bend::STRAIGHT,
-            key: 69,
-        }
+        Self { pitch: 0.0, from: 0.0, target: 0.0, chunks: 0, gone: 0, bend: Bend::STRAIGHT, key: 69 }
     }
 
     /// A key's pitch, in semitones from the A at 440 Hz.
@@ -253,9 +235,7 @@ impl Glider {
         self.target = pitch;
         let samples = match glide.by {
             GlideBy::Time => glide.time * sample_rate,
-            GlideBy::Rate if glide.rate > 0.0 => {
-                (self.target - self.pitch).abs() / glide.rate * sample_rate
-            }
+            GlideBy::Rate if glide.rate > 0.0 => (self.target - self.pitch).abs() / glide.rate * sample_rate,
             GlideBy::Rate => 0.0,
         };
         if samples < 1.0 || !samples.is_finite() {
@@ -315,10 +295,7 @@ pub struct PolyGlide {
 
 impl Default for PolyGlide {
     fn default() -> Self {
-        Self {
-            mode: SmartGlide::Off,
-            window: 0.05,
-        }
+        Self { mode: SmartGlide::Off, window: 0.05 }
     }
 }
 
@@ -384,11 +361,7 @@ pub fn pair(notes: &[f64], voices: &[f64], into: &mut [Option<usize>]) {
     // that move as little, the lower pitches are paired, as the nearest are taken lower first.
     let (mut i, mut j) = (m, p);
     while i > 0 && j > 0 {
-        let left_out = if notes_left_out {
-            best[at(i - 1, j)]
-        } else {
-            best[at(i, j - 1)]
-        };
+        let left_out = if notes_left_out { best[at(i - 1, j)] } else { best[at(i, j - 1)] };
         if left_out <= best[at(i, j)] {
             if notes_left_out {
                 i -= 1;
@@ -432,12 +405,7 @@ pub enum ChordMove {
     Start { key: u8, velocity: f32 },
     /// A note begins, as any note played does, its pitch the glider's, on its way to the key.
     /// Where `slot` is given, the chord is told the voice it began in ([`Chords::began`]).
-    Begin {
-        key: u8,
-        velocity: f32,
-        glider: Glider,
-        slot: Option<usize>,
-    },
+    Begin { key: u8, velocity: f32, glider: Glider, slot: Option<usize> },
 }
 
 /// What a chord asks, in order. Nothing is allocated.
@@ -448,10 +416,7 @@ pub struct ChordMoves {
 
 impl ChordMoves {
     fn new() -> Self {
-        Self {
-            moves: [ChordMove::Start { key: 0, velocity: 0.0 }; 2 * MOST_PAIRED],
-            count: 0,
-        }
+        Self { moves: [ChordMove::Start { key: 0, velocity: 0.0 }; 2 * MOST_PAIRED], count: 0 }
     }
 
     fn push(&mut self, change: ChordMove) {
@@ -494,14 +459,8 @@ struct Member {
     pitched: bool,
 }
 
-const NO_MEMBER: Member = Member {
-    key: 0,
-    velocity: 0.0,
-    slot: None,
-    gone: true,
-    glider: Glider::new(),
-    pitched: false,
-};
+const NO_MEMBER: Member =
+    Member { key: 0, velocity: 0.0, slot: None, gone: true, glider: Glider::new(), pitched: false };
 
 /// Smart poly glide's chords: the one open, and the places its notes may take, which they glide.
 ///
@@ -584,10 +543,7 @@ impl Chords {
                 member.gone = true;
                 member.glider = Glider::at(member.key);
                 member.pitched = true;
-                moves.push(ChordMove::Start {
-                    key: member.key,
-                    velocity: member.velocity,
-                });
+                moves.push(ChordMove::Start { key: member.key, velocity: member.velocity });
             }
         }
     }
@@ -628,7 +584,14 @@ impl Chords {
 
     /// Member `index` takes `slot`: the voice there glides to its key, or a note begins from the
     /// pitch remembered there.
-    fn take(&mut self, index: usize, slot: usize, rules: &ChordRules, voices: &impl ChordVoices, moves: &mut ChordMoves) {
+    fn take(
+        &mut self,
+        index: usize,
+        slot: usize,
+        rules: &ChordRules,
+        voices: &impl ChordVoices,
+        moves: &mut ChordMoves,
+    ) {
         let (key, velocity) = (self.members[index].key, self.members[index].velocity);
         let fresh = !self.taken[slot];
         self.taken[slot] = true;
@@ -639,12 +602,7 @@ impl Chords {
             }
             None => {
                 let glider = self.remembered[slot].gliding_to(key, &rules.glide, rules.sample_rate);
-                moves.push(ChordMove::Begin {
-                    key,
-                    velocity,
-                    glider,
-                    slot: Some(slot),
-                });
+                moves.push(ChordMove::Begin { key, velocity, glider, slot: Some(slot) });
                 glider
             }
         };
@@ -677,14 +635,8 @@ impl Chords {
             moves.push(ChordMove::Start { key, velocity });
             return moves;
         }
-        self.members[self.count] = Member {
-            key,
-            velocity,
-            slot: None,
-            gone: false,
-            glider: Glider::new(),
-            pitched: false,
-        };
+        self.members[self.count] =
+            Member { key, velocity, slot: None, gone: false, glider: Glider::new(), pitched: false };
         self.count += 1;
         // A place taken plays a key of this chord, so only one not taken is asked.
         for slot in 0..self.slots {
@@ -701,15 +653,11 @@ impl Chords {
         match rules.mode {
             SmartGlide::Nearest => {
                 let pitch = Glider::semitones(key);
-                let nearest = (0..self.slots)
-                    .filter(|&slot| takeable(self, slot) && !self.taken[slot])
-                    .min_by(|&a, &b| {
+                let nearest =
+                    (0..self.slots).filter(|&slot| takeable(self, slot) && !self.taken[slot]).min_by(|&a, &b| {
                         let (a_far, b_far) = ((self.origin[a] - pitch).abs(), (self.origin[b] - pitch).abs());
                         // Of two as near, the lower, and then the lower numbered.
-                        a_far
-                            .total_cmp(&b_far)
-                            .then(self.origin[a].total_cmp(&self.origin[b]))
-                            .then(a.cmp(&b))
+                        a_far.total_cmp(&b_far).then(self.origin[a].total_cmp(&self.origin[b])).then(a.cmp(&b))
                     });
                 if let Some(slot) = nearest {
                     self.take(self.count - 1, slot, rules, voices, &mut moves);
@@ -763,7 +711,14 @@ impl Chords {
     /// From the last note: a note begins in a voice of its own, setting out from the pitch of
     /// the note struck last where a key is held, or always where the glide is; at its key
     /// otherwise, and for the first note since the patch started over.
-    fn from_last(&mut self, key: u8, velocity: f32, rules: &ChordRules, voices: &impl ChordVoices, moves: &mut ChordMoves) {
+    fn from_last(
+        &mut self,
+        key: u8,
+        velocity: f32,
+        rules: &ChordRules,
+        voices: &impl ChordVoices,
+        moves: &mut ChordMoves,
+    ) {
         // Notes of a chord made before the mode changed, still waiting, begin now.
         self.start_waiting(moves);
         self.count = 0;
@@ -772,12 +727,7 @@ impl Chords {
         if self.sounded && (held || rules.glide.always) {
             let glider = self.last.gliding_to(key, &rules.glide, rules.sample_rate);
             self.last = glider;
-            moves.push(ChordMove::Begin {
-                key,
-                velocity,
-                glider,
-                slot: None,
-            });
+            moves.push(ChordMove::Begin { key, velocity, glider, slot: None });
         } else {
             self.last = Glider::at(key);
             moves.push(ChordMove::Start { key, velocity });
@@ -819,10 +769,7 @@ impl Chords {
         let waiting = self.members[..self.count].iter().any(|member| self.waiting(member));
         let moving = self.members[..self.count].iter().any(|member| {
             !member.gone
-                && member
-                    .slot
-                    .and_then(|slot| self.voice[slot])
-                    .is_some_and(|voice| voices.glider(voice).gliding())
+                && member.slot.and_then(|slot| self.voice[slot]).is_some_and(|voice| voices.glider(voice).gliding())
         });
         if waiting && !moving {
             self.start_waiting(&mut moves);
@@ -890,19 +837,11 @@ impl Mono {
         match glide {
             Some(glide) => {
                 self.glide_to(key, pitch, glide, sample_rate);
-                MonoChange::Move {
-                    key,
-                    velocity,
-                    retrigger: false,
-                }
+                MonoChange::Move { key, velocity, retrigger: false }
             }
             None => {
                 self.jump(key, pitch);
-                MonoChange::Move {
-                    key,
-                    velocity,
-                    retrigger: true,
-                }
+                MonoChange::Move { key, velocity, retrigger: true }
             }
         }
     }
@@ -914,7 +853,14 @@ impl Mono {
 
     /// A note pressed by `key`, at `pitch`, in semitones from the A at 440 Hz: for a cable's
     /// notes, the key is the channel it came by, and the pitch the cable's.
-    pub fn press_at(&mut self, key: u8, pitch: f64, velocity: f32, glide: Option<&Glide>, sample_rate: f64) -> MonoChange {
+    pub fn press_at(
+        &mut self,
+        key: u8,
+        pitch: f64,
+        velocity: f32,
+        glide: Option<&Glide>,
+        sample_rate: f64,
+    ) -> MonoChange {
         self.forget(key);
         let begins = self.count == 0;
         if self.count == MOST_HELD {
@@ -949,7 +895,8 @@ impl Mono {
             (false, _) => MonoChange::Nothing,
             (true, 0) => MonoChange::End,
             (true, count) => {
-                let (back, velocity, pitch) = (self.held[count - 1], self.velocities[count - 1], self.pitches[count - 1]);
+                let (back, velocity, pitch) =
+                    (self.held[count - 1], self.velocities[count - 1], self.pitches[count - 1]);
                 self.move_to(back, pitch, velocity, glide, sample_rate)
             }
         }
@@ -1022,11 +969,8 @@ mod tests {
             let voices: Vec<f64> = (0..1 + draw(5) as usize).map(|_| draw(25)).collect();
             let mut into = vec![None; notes.len()];
             pair(&notes, &voices, &mut into);
-            let pairs: Vec<(f64, f64)> = into
-                .iter()
-                .enumerate()
-                .filter_map(|(n, voice)| voice.map(|voice| (notes[n], voices[voice])))
-                .collect();
+            let pairs: Vec<(f64, f64)> =
+                into.iter().enumerate().filter_map(|(n, voice)| voice.map(|voice| (notes[n], voices[voice]))).collect();
             assert_eq!(pairs.len(), notes.len().min(voices.len()), "{notes:?} {voices:?}");
             let used: std::collections::HashSet<usize> = into.iter().flatten().copied().collect();
             assert_eq!(used.len(), pairs.len(), "no voice twice");
@@ -1051,21 +995,14 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     fn by_time(seconds: f64) -> Glide {
-        Glide {
-            by: GlideBy::Time,
-            time: seconds,
-            ..Glide::default()
-        }
+        Glide { by: GlideBy::Time, time: seconds, ..Glide::default() }
     }
 
     #[test]
     fn the_first_key_begins_and_the_next_moves() {
         let mut mono = Mono::new();
         assert_eq!(mono.press(60, 1.0, None, RATE), MonoChange::Begin { key: 60, velocity: 1.0 });
-        assert_eq!(
-            mono.press(64, 0.5, None, RATE),
-            MonoChange::Move { key: 64, velocity: 0.5, retrigger: true }
-        );
+        assert_eq!(mono.press(64, 0.5, None, RATE), MonoChange::Move { key: 64, velocity: 0.5, retrigger: true });
         assert_eq!(mono.frequency(), frequency_of_key(64));
     }
 
@@ -1077,10 +1014,7 @@ mod tests {
         mono.press(67, 0.25, None, RATE);
         // 64 was held but not playing.
         assert_eq!(mono.release(64, None, RATE), MonoChange::Nothing);
-        assert_eq!(
-            mono.release(67, None, RATE),
-            MonoChange::Move { key: 60, velocity: 1.0, retrigger: true }
-        );
+        assert_eq!(mono.release(67, None, RATE), MonoChange::Move { key: 60, velocity: 1.0, retrigger: true });
         assert_eq!(mono.release(60, None, RATE), MonoChange::End);
     }
 
@@ -1103,11 +1037,7 @@ mod tests {
 
     #[test]
     fn a_glide_by_rate_moves_at_its_rate_whatever_the_distance() {
-        let rate = Glide {
-            by: GlideBy::Rate,
-            rate: 24.0,
-            ..Glide::default()
-        };
+        let rate = Glide { by: GlideBy::Rate, rate: 24.0, ..Glide::default() };
         // 24 semitones a second: an octave in half a second, 750 chunks.
         let mut mono = Mono::new();
         mono.press(48, 1.0, Some(&rate), RATE);
@@ -1170,10 +1100,7 @@ mod tests {
 
     #[test]
     fn always_glides_a_note_begun_from_the_last_but_not_the_first() {
-        let glide = Glide {
-            always: true,
-            ..by_time(0.1)
-        };
+        let glide = Glide { always: true, ..by_time(0.1) };
         let mut mono = Mono::new();
         assert_eq!(mono.press(60, 1.0, Some(&glide), RATE), MonoChange::Begin { key: 60, velocity: 1.0 });
         assert_eq!(mono.frequency(), frequency_of_key(60), "the first jumps");
@@ -1213,12 +1140,7 @@ mod tests {
     }
 
     fn rules(mode: SmartGlide, always: bool) -> ChordRules {
-        ChordRules {
-            window: 2400,
-            mode,
-            glide: Glide { always, ..by_time(0.1) },
-            sample_rate: RATE,
-        }
+        ChordRules { window: 2400, mode, glide: Glide { always, ..by_time(0.1) }, sample_rate: RATE }
     }
 
     /// Where each note a chord begins sets out from.
@@ -1382,10 +1304,7 @@ impl VoiceSettings {
 
     /// Smart poly glide, its window in seconds.
     pub fn poly_glide(&self) -> PolyGlide {
-        PolyGlide {
-            mode: self.smart_glide,
-            window: self.window_ms / 1000.0,
-        }
+        PolyGlide { mode: self.smart_glide, window: self.window_ms / 1000.0 }
     }
 
     /// Whether the group glides: mono with glide, or poly with smart glide.
@@ -1502,11 +1421,7 @@ impl VoiceSettings {
             number("glide time", self.glide.time, "seconds"),
             number("glide rate", self.glide.rate, "semitones per second"),
             number("glide halfway", self.glide.halfway, ""),
-            Setting {
-                name: "glide always",
-                value: SettingValue::Switch(self.glide.always),
-                category: VOICES_CATEGORY,
-            },
+            Setting { name: "glide always", value: SettingValue::Switch(self.glide.always), category: VOICES_CATEGORY },
             number("release hold", self.release_hold_ms, "milliseconds"),
             choice("old notes", old, OLD_NOTES),
             Setting {
@@ -1581,11 +1496,10 @@ impl VoiceSettings {
                     voices => Polyphony::Poly(voices - 1),
                 })
             }),
-            "notes held" => change
-                .choice(helds())
-                .and_then(|chosen| changed.set_held((chosen > 0).then_some(chosen))),
+            "notes held" => change.choice(helds()).and_then(|chosen| changed.set_held((chosen > 0).then_some(chosen))),
             "smart glide" => change.choice(SMART_GLIDES).map(|chosen| {
-                changed.smart_glide = [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest, SmartGlide::FromLast][chosen];
+                changed.smart_glide =
+                    [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest, SmartGlide::FromLast][chosen];
             }),
             "chord window" => change.number().and_then(|ms| changed.set_window_ms(ms)),
             "glide by" => change.choice(GLIDES_BY).and_then(|chosen| {
@@ -1594,12 +1508,8 @@ impl VoiceSettings {
             }),
             "glide time" => change.number().and_then(|time| changed.set_glide(Glide { time, ..self.glide })),
             "glide rate" => change.number().and_then(|rate| changed.set_glide(Glide { rate, ..self.glide })),
-            "glide halfway" => change
-                .number()
-                .and_then(|halfway| changed.set_glide(Glide { halfway, ..self.glide })),
-            "glide always" => change
-                .switch()
-                .and_then(|always| changed.set_glide(Glide { always, ..self.glide })),
+            "glide halfway" => change.number().and_then(|halfway| changed.set_glide(Glide { halfway, ..self.glide })),
+            "glide always" => change.switch().and_then(|always| changed.set_glide(Glide { always, ..self.glide })),
             "release hold" => change.number().and_then(|ms| changed.set_release_hold_ms(ms)),
             "old notes" => change.choice(OLD_NOTES).map(|chosen| {
                 changed.old_notes = [None, Some(OldNotes::RingOut), Some(OldNotes::FadeOut)][chosen];

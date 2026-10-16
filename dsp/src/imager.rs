@@ -120,13 +120,7 @@ impl Imager {
     pub fn new(spread: f64, density: usize, rate: f64, seed: u64) -> Self {
         let top = HIGHEST.min(0.45 * rate);
         let density = density.max(1);
-        let mut corners = [Corner {
-            hertz: 0.0,
-            a: 0.0,
-            x1: 0.0,
-            y1: 0.0,
-            drift: Drift::new(1),
-        }; MOST_CORNERS];
+        let mut corners = [Corner { hertz: 0.0, a: 0.0, x1: 0.0, y1: 0.0, drift: Drift::new(1) }; MOST_CORNERS];
         let mut count = 0;
         while count < MOST_CORNERS {
             let hertz = spread * libm::exp2(count as f64 / density as f64);

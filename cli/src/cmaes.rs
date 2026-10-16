@@ -171,9 +171,8 @@ pub fn minimise(
     let mut sigma = options.sigma;
     // A spread of its own along each coordinate, where given, is the covariance's diagonal.
     let first: Vec<f64> = options.scales.clone().filter(|s| s.len() == n).unwrap_or_else(|| vec![1.0; n]);
-    let mut covariance: Vec<Vec<f64>> = (0..n)
-        .map(|i| (0..n).map(|j| if i == j { first[i] * first[i] } else { 0.0 }).collect())
-        .collect();
+    let mut covariance: Vec<Vec<f64>> =
+        (0..n).map(|i| (0..n).map(|j| if i == j { first[i] * first[i] } else { 0.0 }).collect()).collect();
     let mut basis: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| f64::from(u8::from(i == j))).collect()).collect();
     let mut scales = first.clone();
     let (mut p_sigma, mut p_c) = (vec![0.0; n], vec![0.0; n]);
@@ -190,14 +189,10 @@ pub fn minimise(
                 (0..n).map(|i| (0..n).map(|j| basis[i][j] * scales[j] * z[j]).sum()).collect()
             })
             .collect();
-        let candidates: Vec<Vec<f64>> = steps
-            .iter()
-            .map(|y| mean.iter().zip(y).map(|(m, y)| m + sigma * y).collect())
-            .collect();
-        let values: Vec<f64> = evaluate(&candidates)
-            .into_iter()
-            .map(|v| if v.is_nan() { f64::INFINITY } else { v })
-            .collect();
+        let candidates: Vec<Vec<f64>> =
+            steps.iter().map(|y| mean.iter().zip(y).map(|(m, y)| m + sigma * y).collect()).collect();
+        let values: Vec<f64> =
+            evaluate(&candidates).into_iter().map(|v| if v.is_nan() { f64::INFINITY } else { v }).collect();
         evaluations += lambda;
         let mut order: Vec<usize> = (0..lambda).collect();
         order.sort_by(|&a, &b| values[a].total_cmp(&values[b]));
@@ -273,12 +268,7 @@ pub fn minimise(
             None
         };
         if let Some(stopped) = stopped {
-            return Found {
-                best: best.0,
-                value: best.1,
-                evaluations,
-                stopped,
-            };
+            return Found { best: best.0, value: best.1, evaluations, stopped };
         }
     }
     unreachable!()
@@ -301,15 +291,7 @@ mod tests {
     }
 
     fn options(budget: usize) -> Options {
-        Options {
-            sigma: 0.5,
-            budget,
-            population: None,
-            seed: 1,
-            tolerance: 1e-9,
-            scales: None,
-            stop: None,
-        }
+        Options { sigma: 0.5, budget, population: None, seed: 1, tolerance: 1e-9, scales: None, stop: None }
     }
 
     #[test]
@@ -334,7 +316,12 @@ mod tests {
         let rosenbrock = |x: &[f64]| -> f64 {
             x.windows(2).map(|w| 100.0 * (w[1] - w[0] * w[0]).powi(2) + (1.0 - w[0]).powi(2)).sum()
         };
-        let found = minimise(&[-1.0, 0.0, 0.5, -0.5], &options(40_000), |xs| xs.iter().map(|x| rosenbrock(x)).collect(), |_| {});
+        let found = minimise(
+            &[-1.0, 0.0, 0.5, -0.5],
+            &options(40_000),
+            |xs| xs.iter().map(|x| rosenbrock(x)).collect(),
+            |_| {},
+        );
         assert!(found.value < 1e-8, "{} after {}", found.value, found.evaluations);
         assert!(found.evaluations < 20_000, "{}", found.evaluations);
     }
@@ -343,12 +330,19 @@ mod tests {
     fn a_coordinate_held_surer_starts_narrower() {
         let mut widths = (0.0, 0.0);
         let opts = Options { scales: Some(vec![1.0, 0.1]), population: Some(400), ..options(400) };
-        minimise(&[0.0, 0.0], &opts, |xs| xs.iter().map(|x| x[0] * x[0] + x[1] * x[1]).collect(), |g| {
-            if g.number == 1 {
-                let width = |i: usize| (g.candidates.iter().map(|c| c[i] * c[i]).sum::<f64>() / g.candidates.len() as f64).sqrt();
-                widths = (width(0), width(1));
-            }
-        });
+        minimise(
+            &[0.0, 0.0],
+            &opts,
+            |xs| xs.iter().map(|x| x[0] * x[0] + x[1] * x[1]).collect(),
+            |g| {
+                if g.number == 1 {
+                    let width = |i: usize| {
+                        (g.candidates.iter().map(|c| c[i] * c[i]).sum::<f64>() / g.candidates.len() as f64).sqrt()
+                    };
+                    widths = (width(0), width(1));
+                }
+            },
+        );
         let ratio = widths.1 / widths.0;
         assert!((ratio - 0.1).abs() < 0.02, "{widths:?}");
     }

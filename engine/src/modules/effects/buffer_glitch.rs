@@ -36,12 +36,12 @@ use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
 
-use crate::modules::dynamics::seconds_input;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::dynamics::seconds_input;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 const TUNINGS: &[&str] = &["whole samples", "exact"];
@@ -132,27 +132,17 @@ impl ModuleSpec for BufferGlitch {
             Setting {
                 category: "",
                 name: "tuning",
-                value: SettingValue::Choice {
-                    chosen: self.exact as usize,
-                    options: TUNINGS,
-                },
+                value: SettingValue::Choice { chosen: self.exact as usize, options: TUNINGS },
             },
             Setting {
                 category: "",
                 name: "lowest",
-                value: SettingValue::Number {
-                    value: f64::from(self.lowest),
-                    unit: "Hz",
-                },
+                value: SettingValue::Number { value: f64::from(self.lowest), unit: "Hz" },
             },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "tuning" => changed.exact = change.choice(TUNINGS)? == 1,
@@ -182,10 +172,7 @@ impl ModuleSpec for BufferGlitch {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::audio("audio"),
-            Output::mono("envelope", 0.0, 1.0).sound(),
-        ]
+        vec![Output::audio("audio"), Output::mono("envelope", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -218,11 +205,7 @@ impl ModuleSpec for BufferGlitch {
 
 /// What a time in seconds leaves of the way each sample: nothing for no time.
 fn left_each_sample(seconds: f32, rate: f32) -> f32 {
-    if seconds.is_nan() || seconds <= 0.0 {
-        0.0
-    } else {
-        libm::powf(10.0, -3.0 / (seconds * rate))
-    }
+    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * rate)) }
 }
 
 impl Voice for GlitchVoice {
@@ -232,8 +215,7 @@ impl Voice for GlitchVoice {
         // In hertz, the map having taken it from semitones.
         let pitch = inputs.stereo(G::PITCH);
         let [crossfade, attack, release, feedback, tone, input] =
-            [G::CROSSFADE, G::ATTACK, G::RELEASE, G::FEEDBACK, G::TONE, G::INPUT]
-                .map(|port| inputs.mono(port));
+            [G::CROSSFADE, G::ATTACK, G::RELEASE, G::FEEDBACK, G::TONE, G::INPUT].map(|port| inputs.mono(port));
         let span = sound[0].len();
         let mut envelope = [0.0f32; crate::module::CHUNK];
         for (at, level) in envelope[..span].iter_mut().enumerate() {

@@ -5,8 +5,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::module::{Combines, Half, ModuleSpec, Pace, Signal, Voicing};
-use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings};
 use crate::modules::{Modulation, Output};
+use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
@@ -189,7 +189,9 @@ impl fmt::Display for EditError {
             Self::NotAFlow => "that module is not a flow",
             Self::FlowInItself => "a flow cannot hold itself",
             Self::FlowReplaced => "a flow cannot be replaced, nor replace another module",
-            Self::PerVoiceInFlowForAllVoices => "a flow for all voices cannot hold a module that is per voice by its nature",
+            Self::PerVoiceInFlowForAllVoices => {
+                "a flow for all voices cannot hold a module that is per voice by its nature"
+            }
             Self::VoicingByFlow => "its flow plays it for all voices",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
@@ -320,9 +322,7 @@ impl Document {
             next_connection: 0,
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         };
-        document.output = document.add(Output {
-            _made_by_the_document: (),
-        });
+        document.output = document.add(Output { _made_by_the_document: () });
         document
     }
 
@@ -354,7 +354,8 @@ impl Document {
     fn is_group(&self, flow: ModuleId) -> bool {
         let owns = |placed: &Placed| placed.spec.owns_voices();
         self.modules.get(&flow).is_some_and(owns)
-            && self.modules.range(..flow).filter(|(_, placed)| owns(placed)).count() + 1 < crate::module::MOST_VOICE_GROUPS
+            && self.modules.range(..flow).filter(|(_, placed)| owns(placed)).count() + 1
+                < crate::module::MOST_VOICE_GROUPS
     }
 
     /// The patch's groups: its own, none, first, and then each flow with voices of its own, in
@@ -382,9 +383,7 @@ impl Document {
     /// How a group's notes become voices, as its note holds it; as a new note has it where it
     /// has none.
     pub fn group_settings(&self, group: Option<ModuleId>) -> VoiceSettings {
-        self.group_note(group)
-            .and_then(|id| self.modules[&id].spec.voice_settings())
-            .unwrap_or_default()
+        self.group_note(group).and_then(|id| self.modules[&id].spec.voice_settings()).unwrap_or_default()
     }
 
     /// How the patch's own notes become voices, as its note module holds it; as a new note
@@ -395,17 +394,17 @@ impl Document {
 
     /// Changes how the patch's notes become voices, on its note module, which is made where
     /// there is none.
-    fn change_voices(&mut self, change: impl FnOnce(&mut VoiceSettings) -> Result<(), EditError>) -> Result<(), EditError> {
+    fn change_voices(
+        &mut self,
+        change: impl FnOnce(&mut VoiceSettings) -> Result<(), EditError>,
+    ) -> Result<(), EditError> {
         let mut voices = self.voice_settings();
         change(&mut voices)?;
         let id = match self.own_note() {
             Some(id) => id,
             None => self.add(crate::modules::NoteSignals::default()),
         };
-        let spec = self.modules[&id]
-            .spec
-            .with_voice_settings(voices)
-            .expect("a note holds voice settings");
+        let spec = self.modules[&id].spec.with_voice_settings(voices).expect("a note holds voice settings");
         self.replace(id, spec)
     }
 
@@ -519,26 +518,17 @@ impl Document {
     /// The semitones the pitch wheel bends every note at its ends, as the note module says; 2
     /// where there is none.
     pub fn bend_range(&self) -> f32 {
-        self.modules
-            .values()
-            .find_map(|placed| placed.spec.bend_range())
-            .unwrap_or(2.0)
+        self.modules.values().find_map(|placed| placed.spec.bend_range()).unwrap_or(2.0)
     }
 
     /// Where the mod wheel is until it is moved, as the note module says; 0 where there is none.
     pub fn wheel_start(&self) -> f32 {
-        self.modules
-            .values()
-            .find_map(|placed| placed.spec.wheel_start())
-            .unwrap_or(0.0)
+        self.modules.values().find_map(|placed| placed.spec.wheel_start()).unwrap_or(0.0)
     }
 
     /// Where the notes' random values begin, as the note module says; seed 0 where there is none.
     pub fn note_seed(&self) -> crate::module::NoteSeed {
-        self.modules
-            .values()
-            .find_map(|placed| placed.spec.note_seed())
-            .unwrap_or(crate::module::NoteSeed::Fixed(0))
+        self.modules.values().find_map(|placed| placed.spec.note_seed()).unwrap_or(crate::module::NoteSeed::Fixed(0))
     }
 
     /// Sets smart poly glide; a window below nothing, or not a number, is refused.
@@ -608,12 +598,8 @@ impl Document {
     /// made per voice is copied for a source's notes where a module copied for them feeds it.
     pub fn voice_groups(&self) -> BTreeMap<ModuleId, Copies> {
         // Everything within a flow for all voices is global, whatever it says itself.
-        let for_all_voices: BTreeSet<ModuleId> = self
-            .modules
-            .keys()
-            .copied()
-            .filter(|&id| self.for_all_voices(id))
-            .collect();
+        let for_all_voices: BTreeSet<ModuleId> =
+            self.modules.keys().copied().filter(|&id| self.for_all_voices(id)).collect();
         let group: BTreeMap<ModuleId, Option<ModuleId>> =
             self.modules.keys().map(|&id| (id, self.group_of(id))).collect();
         // A signal for every copy goes along a connection from a module that is copied, unless it
@@ -621,11 +607,7 @@ impl Document {
         let gives_copies = |connection: &Connection| {
             let from = &self.modules[&connection.from.module];
             !from.spec.sums_voices()
-                && from
-                    .spec
-                    .outputs()
-                    .get(connection.from.port)
-                    .is_none_or(|output| output.half == Half::Voice)
+                && from.spec.outputs().get(connection.from.port).is_none_or(|output| output.half == Half::Voice)
         };
         let mut copied: BTreeMap<ModuleId, Copies> = self
             .modules
@@ -696,9 +678,7 @@ impl Document {
 
     /// Every connection, in the order they were made.
     pub fn connections(&self) -> impl Iterator<Item = (ConnectionId, Connection)> {
-        self.connections
-            .iter()
-            .map(|(&id, &connection)| (id, connection))
+        self.connections.iter().map(|(&id, &connection)| (id, connection))
     }
 
     /// The connections as they are played, which is as they are made but for one kind. Sound
@@ -788,16 +768,8 @@ impl Document {
             let to = &self.modules[&connection.to.module];
             let already_summed = !per_voice.contains(&connection.from.module)
                 || from.spec.sums_voices()
-                || from
-                    .spec
-                    .outputs()
-                    .get(connection.from.port)
-                    .is_some_and(|output| output.half == Half::Whole);
-            let into_sound = to
-                .spec
-                .inputs()
-                .get(connection.to.port)
-                .is_some_and(|input| input.audio);
+                || from.spec.outputs().get(connection.from.port).is_some_and(|output| output.half == Half::Whole);
+            let into_sound = to.spec.inputs().get(connection.to.port).is_some_and(|input| input.audio);
             if !(already_summed && into_sound && to.spec.sums_voices()) {
                 played.push((id, None, connection));
                 continue;
@@ -875,11 +847,7 @@ impl Document {
         if name.is_empty() {
             return Err(EditError::NoName);
         }
-        if self
-            .modules
-            .iter()
-            .any(|(&other, placed)| other != id && placed.name == name)
-        {
+        if self.modules.iter().any(|(&other, placed)| other != id && placed.name == name) {
             return Err(EditError::NameTaken);
         }
         let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
@@ -964,11 +932,7 @@ impl Document {
         };
         let mut settings = placed.spec.settings();
         if offers_tempo_sync(&*placed.spec) {
-            settings.push(Setting {
-                name: TEMPO_SYNC,
-                value: SettingValue::Switch(placed.synced),
-                category: "",
-            });
+            settings.push(Setting { name: TEMPO_SYNC, value: SettingValue::Switch(placed.synced), category: "" });
         }
         settings
     }
@@ -980,11 +944,7 @@ impl Document {
         let Some(placed) = self.modules.get(&id) else {
             return false;
         };
-        placed
-            .pins
-            .get(part)
-            .copied()
-            .unwrap_or_else(|| crate::rolling::pinned_by_default(&*placed.spec, part))
+        placed.pins.get(part).copied().unwrap_or_else(|| crate::rolling::pinned_by_default(&*placed.spec, part))
     }
 
     /// Pins a module, or one of its inputs or settings by name, or unpins it.
@@ -1044,12 +1004,9 @@ impl Document {
             if self.flows_around(flow).contains(&id) || flow == id {
                 return Err(EditError::FlowInItself);
             }
-            let for_all_voices = std::iter::once(flow)
-                .chain(self.flows_around(flow))
-                .any(|each| self.plays_for_all_voices(each));
-            if for_all_voices
-                && (self.module(id).is_some_and(fixed_per_voice) || self.holds_fixed_per_voice(id))
-            {
+            let for_all_voices =
+                std::iter::once(flow).chain(self.flows_around(flow)).any(|each| self.plays_for_all_voices(each));
+            if for_all_voices && (self.module(id).is_some_and(fixed_per_voice) || self.holds_fixed_per_voice(id)) {
                 return Err(EditError::PerVoiceInFlowForAllVoices);
             }
         }
@@ -1114,8 +1071,7 @@ impl Document {
     /// Whether anything within a flow is per voice by its nature; false for a module that is
     /// not a flow, which holds nothing.
     fn holds_fixed_per_voice(&self, flow: ModuleId) -> bool {
-        self.is_flow(flow)
-            && self.within(flow).into_iter().any(|id| self.module(id).is_some_and(fixed_per_voice))
+        self.is_flow(flow) && self.within(flow).into_iter().any(|id| self.module(id).is_some_and(fixed_per_voice))
     }
 
     /// The flows a module is within, the nearest first.
@@ -1135,21 +1091,13 @@ impl Document {
     /// The modules a flow holds itself, in the order they were added; none holds the patch's
     /// own.
     pub fn members(&self, flow: ModuleId) -> Vec<ModuleId> {
-        self.modules
-            .iter()
-            .filter(|(_, placed)| placed.flow == Some(flow))
-            .map(|(&id, _)| id)
-            .collect()
+        self.modules.iter().filter(|(_, placed)| placed.flow == Some(flow)).map(|(&id, _)| id).collect()
     }
 
     /// Every module within a flow, held by it or by a flow within it, in the order they were
     /// added.
     pub fn within(&self, flow: ModuleId) -> Vec<ModuleId> {
-        self.modules
-            .keys()
-            .filter(|&&id| self.flows_around(id).contains(&flow))
-            .copied()
-            .collect()
+        self.modules.keys().filter(|&&id| self.flows_around(id).contains(&flow)).copied().collect()
     }
 
     /// The nearest flow that holds both modules, or none where only the patch does: where a
@@ -1195,13 +1143,11 @@ impl Document {
         }) {
             return Err(EditError::DifferentPorts);
         }
-        self.rests
-            .retain(|&(module, port), _| module != id || port < inputs);
+        self.rests.retain(|&(module, port), _| module != id || port < inputs);
         let follows = spec.modulations_follow_range();
         let keeps_ends = spec.keeps_modulation_ends(&*self.modules[&id].spec);
-        let before: Vec<(f32, f32)> = (0..outputs)
-            .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
-            .collect();
+        let before: Vec<(f32, f32)> =
+            (0..outputs).map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0))).collect();
         if (fixed_per_voice(&*spec) && self.for_all_voices(id))
             || (spec.plays_within_for_all_voices() && self.holds_fixed_per_voice(id))
         {
@@ -1223,9 +1169,7 @@ impl Document {
     /// [`Document::ranges_moved`] after an edit that may move them.
     fn ranges_of(&self, id: ModuleId) -> Vec<(f32, f32)> {
         let outputs = self.modules.get(&id).map_or(0, |placed| placed.spec.outputs().len());
-        (0..outputs)
-            .map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0)))
-            .collect()
+        (0..outputs).map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0))).collect()
     }
 
     /// Gives every modulation from `id` whose output's range is no longer `before` the new
@@ -1252,10 +1196,7 @@ impl Document {
             .filter(|connection| {
                 connection.from.module == id
                     && connection.to.port == Modulation::SIGNAL
-                    && self
-                        .modules
-                        .get(&connection.to.module)
-                        .is_some_and(|placed| placed.spec.is_modulation())
+                    && self.modules.get(&connection.to.module).is_some_and(|placed| placed.spec.is_modulation())
             })
             .map(|connection| (connection.to.module, connection.from.port))
             .collect();
@@ -1271,9 +1212,7 @@ impl Document {
             };
             let kept = |name: &str| {
                 spec.settings().into_iter().find_map(|setting| match setting.value {
-                    SettingValue::Number { value, .. } if setting.name == name => {
-                        Some(value as f32)
-                    }
+                    SettingValue::Number { value, .. } if setting.name == name => Some(value as f32),
                     _ => None,
                 })
             };
@@ -1284,17 +1223,11 @@ impl Document {
             let maximum = self.rest(modulation.port(Modulation::MAXIMUM)).unwrap_or(0.0);
             let apart = was_highest - was_lowest;
             let line = |signal: f32| {
-                if apart == 0.0 {
-                    minimum
-                } else {
-                    minimum + (maximum - minimum) * (signal - was_lowest) / apart
-                }
+                if apart == 0.0 { minimum } else { minimum + (maximum - minimum) * (signal - was_lowest) / apart }
             };
             let changed = spec
                 .with_setting("lowest", &SettingChange::Number(f64::from(lowest)))
-                .and_then(|changed| {
-                    changed.with_setting("highest", &SettingChange::Number(f64::from(highest)))
-                });
+                .and_then(|changed| changed.with_setting("highest", &SettingChange::Number(f64::from(highest))));
             let Ok(changed) = changed else {
                 continue;
             };
@@ -1303,10 +1236,8 @@ impl Document {
             placed.generation += 1;
             if keeps_line {
                 let (new_minimum, new_maximum) = (line(lowest), line(highest));
-                self.rests
-                    .insert((modulation, Modulation::MINIMUM), new_minimum);
-                self.rests
-                    .insert((modulation, Modulation::MAXIMUM), new_maximum);
+                self.rests.insert((modulation, Modulation::MINIMUM), new_minimum);
+                self.rests.insert((modulation, Modulation::MAXIMUM), new_maximum);
             }
         }
     }
@@ -1331,9 +1262,7 @@ impl Document {
         let fits = self.connections.values().all(|connection| {
             (connection.from.module != id || connection.from.port < outputs)
                 && (connection.to.module != id
-                    || moved
-                        .get(connection.to.port)
-                        .is_some_and(|new| new.is_none_or(|port| port < inputs)))
+                    || moved.get(connection.to.port).is_some_and(|new| new.is_none_or(|port| port < inputs)))
         });
         if !fits {
             return Err(EditError::DifferentPorts);
@@ -1381,9 +1310,7 @@ impl Document {
             }
             let settings = placed.spec.settings();
             let index = settings.iter().find_map(|setting| match setting.value {
-                SettingValue::Whole { value, .. } if setting.name == "macro" => {
-                    usize::try_from(value - 1).ok()
-                }
+                SettingValue::Whole { value, .. } if setting.name == "macro" => usize::try_from(value - 1).ok(),
                 _ => None,
             });
             let range = settings.iter().find_map(|setting| match setting.value {
@@ -1442,10 +1369,7 @@ impl Document {
     /// Sets what an input hears with nothing connected to it, in its own units. It changes no
     /// module's state: a note sounding goes on sounding.
     pub fn set_rest(&mut self, input: End, value: f32) -> Result<(), EditError> {
-        let placed = self
-            .modules
-            .get(&input.module)
-            .ok_or(EditError::NoSuchModule)?;
+        let placed = self.modules.get(&input.module).ok_or(EditError::NoSuchModule)?;
         if input.port >= placed.spec.inputs().len() {
             return Err(EditError::NoSuchPort);
         }
@@ -1474,8 +1398,7 @@ impl Document {
         gone.push(id);
         for id in gone {
             self.modules.remove(&id);
-            self.connections
-                .retain(|_, connection| connection.from.module != id && connection.to.module != id);
+            self.connections.retain(|_, connection| connection.from.module != id && connection.to.module != id);
             self.rests.retain(|&(module, _), _| module != id);
         }
         Ok(())
@@ -1491,14 +1414,8 @@ impl Document {
     /// where the input has one channel. The same two ports may be connected once to each side
     /// and once to both.
     pub fn connect_side(&mut self, from: End, to: End, side: Side) -> Result<Connected, EditError> {
-        let source = self
-            .modules
-            .get(&from.module)
-            .ok_or(EditError::NoSuchModule)?;
-        let destination = self
-            .modules
-            .get(&to.module)
-            .ok_or(EditError::NoSuchModule)?;
+        let source = self.modules.get(&from.module).ok_or(EditError::NoSuchModule)?;
+        let destination = self.modules.get(&to.module).ok_or(EditError::NoSuchModule)?;
         let inputs = destination.spec.inputs();
         let input = inputs.get(to.port).ok_or(EditError::NoSuchPort)?;
         let Some(output) = source.spec.outputs().get(from.port).copied() else {
@@ -1514,25 +1431,18 @@ impl Document {
         if side != Side::Both && input.signal != Signal::Stereo {
             return Err(EditError::OneChannel);
         }
-        if self.connections.values().any(|connection| {
-            connection.from == from && connection.to == to && connection.side == side
-        }) {
+        if self
+            .connections
+            .values()
+            .any(|connection| connection.from == from && connection.to == to && connection.side == side)
+        {
             return Err(EditError::AlreadyConnected);
         }
         let delayed = self.reaches(to.module, from.module);
         let id = ConnectionId(self.next_connection);
         self.next_connection += 1;
         let combines = input.usually;
-        self.connections.insert(
-            id,
-            Connection {
-                from,
-                to,
-                side,
-                delayed,
-                combines,
-            },
-        );
+        self.connections.insert(id, Connection { from, to, side, delayed, combines });
         Ok(Connected { id, delayed })
     }
 
@@ -1540,13 +1450,7 @@ impl Document {
     /// `minimum` where the output is at its lowest and `maximum` where it is at its highest.
     /// The connection to the input does what the input usually has done. Either connection that
     /// would close a cycle is made delayed, as [`Document::connect`] does.
-    pub fn modulate(
-        &mut self,
-        from: End,
-        to: End,
-        minimum: f32,
-        maximum: f32,
-    ) -> Result<Modulated, EditError> {
+    pub fn modulate(&mut self, from: End, to: End, minimum: f32, maximum: f32) -> Result<Modulated, EditError> {
         self.modulate_side(from, to, Side::Both, minimum, maximum)
     }
 
@@ -1559,64 +1463,32 @@ impl Document {
         minimum: f32,
         maximum: f32,
     ) -> Result<Modulated, EditError> {
-        let source = self
-            .modules
-            .get(&from.module)
-            .ok_or(EditError::NoSuchModule)?;
-        source
-            .spec
-            .outputs()
-            .get(from.port)
-            .ok_or(EditError::NoSuchPort)?;
+        let source = self.modules.get(&from.module).ok_or(EditError::NoSuchModule)?;
+        source.spec.outputs().get(from.port).ok_or(EditError::NoSuchPort)?;
         let (lowest, highest) = source.spec.output_range(from.port, &self.rests_of(from.module));
-        let destination = self
-            .modules
-            .get(&to.module)
-            .ok_or(EditError::NoSuchModule)?;
-        let input = *destination
-            .spec
-            .inputs()
-            .get(to.port)
-            .ok_or(EditError::NoSuchPort)?;
+        let destination = self.modules.get(&to.module).ok_or(EditError::NoSuchModule)?;
+        let input = *destination.spec.inputs().get(to.port).ok_or(EditError::NoSuchPort)?;
         // Checked before the modulation is made, so that a refusal leaves the patch as it was.
         if side != Side::Both && input.signal != Signal::Stereo {
             return Err(EditError::OneChannel);
         }
-        let modulation = self.add(Modulation {
-            lowest,
-            highest,
-            minimum,
-            maximum,
-        });
+        let modulation = self.add(Modulation { lowest, highest, minimum, maximum });
         // A modulation belongs to the nearest flow that holds both ends.
         self.modules.get_mut(&modulation).expect("just added").flow = self.shared_flow(from.module, to.module);
         let into = self.connect(from, modulation.port(Modulation::SIGNAL))?;
         let out = self.connect_side(modulation.port(0), to, side)?;
-        Ok(Modulated {
-            modulation,
-            from: into,
-            to: out,
-        })
+        Ok(Modulated { modulation, from: into, to: out })
     }
 
     pub fn disconnect(&mut self, id: ConnectionId) -> Result<(), EditError> {
-        self.connections
-            .remove(&id)
-            .map(drop)
-            .ok_or(EditError::NoSuchConnection)
+        self.connections.remove(&id).map(drop).ok_or(EditError::NoSuchConnection)
     }
 
     /// Puts one sample of latency on a connection, or takes it off. Taking it off is refused
     /// where that would leave a cycle with no delay in it.
     pub fn set_delayed(&mut self, id: ConnectionId, delayed: bool) -> Result<(), EditError> {
-        let connection = *self
-            .connections
-            .get(&id)
-            .ok_or(EditError::NoSuchConnection)?;
-        if connection.delayed
-            && !delayed
-            && self.reaches(connection.to.module, connection.from.module)
-        {
+        let connection = *self.connections.get(&id).ok_or(EditError::NoSuchConnection)?;
+        if connection.delayed && !delayed && self.reaches(connection.to.module, connection.from.module) {
             return Err(EditError::WouldCloseCycle);
         }
         self.connection_mut(id)?.delayed = delayed;
@@ -1629,9 +1501,7 @@ impl Document {
     }
 
     fn connection_mut(&mut self, id: ConnectionId) -> Result<&mut Connection, EditError> {
-        self.connections
-            .get_mut(&id)
-            .ok_or(EditError::NoSuchConnection)
+        self.connections.get_mut(&id).ok_or(EditError::NoSuchConnection)
     }
 
     /// Whether `to` is `from`, or can be reached from it along connections that are not delayed.
@@ -1643,10 +1513,7 @@ impl Document {
                 return true;
             }
             for connection in self.connections.values() {
-                if connection.from.module == module
-                    && !connection.delayed
-                    && seen.insert(connection.to.module)
-                {
+                if connection.from.module == module && !connection.delayed && seen.insert(connection.to.module) {
                     pending.push(connection.to.module);
                 }
             }

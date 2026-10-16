@@ -27,7 +27,10 @@ enum Made {
     /// Serum's French LP: the looped low pass.
     Looped,
     /// Serum's Dist.Comb types: the distorted comb, filtered lines or nested, band or low.
-    Distorted { filtered: bool, band: bool },
+    Distorted {
+        filtered: bool,
+        band: bool,
+    },
     /// Serum's Scream types: the scream, band or low.
     Scream(bool),
     /// Serum's Ring Mod, or with two rings Ring Modx2: the ring modulator.
@@ -91,7 +94,8 @@ fn kind(t: usize) -> (Made, bool) {
         // The blends: one stage's three words crossfaded by Var (reference/serum-filter.md,
         // section 4), the 24s with a second stage as the other 24s.
         31..=38 => {
-            let blend = ["low band high", "low peak high", "low notch high", "band peak notch"][((t - 31) / 2) as usize];
+            let blend =
+                ["low band high", "low peak high", "low notch high", "band peak notch"][((t - 31) / 2) as usize];
             (Chamberlin(blend, if t % 2 == 0 { Second::Flat } else { Second::None }), true)
         }
         39..=54 => {
@@ -145,67 +149,151 @@ fn kind(t: usize) -> (Made, bool) {
 /// filter rings up of itself and its saturation holds it; the level into the filter after the
 /// clip, 1 / (1 + 4 r); and the drive into the clip, (1 + d)^4.
 pub(super) const CHAMBERLIN_Q: &[(f64, f64)] = &[
-    (0.0, 0.5), (0.01, 0.731), (0.05, 0.949), (0.1, 1.142), (0.15, 1.324), (0.2, 1.509),
-    (0.25, 1.707), (0.3, 1.924), (0.35, 2.166), (0.4, 2.442), (0.45, 2.763), (0.5, 3.143),
-    (0.55, 3.602), (0.6, 4.171), (0.65, 4.898), (0.7, 5.862), (0.75, 7.206), (0.8, 9.217),
-    (0.85, 12.561), (0.9, 19.24), (0.95, 39.27), (0.97, 66.04), (0.98, 99.35), (0.99, 199.86),
-    (0.995, 404.1), (0.999, 2136.0), (0.9995, 4466.0), (0.9999, 34800.0), (1.0, -49200.0),
+    (0.0, 0.5),
+    (0.01, 0.731),
+    (0.05, 0.949),
+    (0.1, 1.142),
+    (0.15, 1.324),
+    (0.2, 1.509),
+    (0.25, 1.707),
+    (0.3, 1.924),
+    (0.35, 2.166),
+    (0.4, 2.442),
+    (0.45, 2.763),
+    (0.5, 3.143),
+    (0.55, 3.602),
+    (0.6, 4.171),
+    (0.65, 4.898),
+    (0.7, 5.862),
+    (0.75, 7.206),
+    (0.8, 9.217),
+    (0.85, 12.561),
+    (0.9, 19.24),
+    (0.95, 39.27),
+    (0.97, 66.04),
+    (0.98, 99.35),
+    (0.99, 199.86),
+    (0.995, 404.1),
+    (0.999, 2136.0),
+    (0.9995, 4466.0),
+    (0.9999, 34800.0),
+    (1.0, -49200.0),
 ];
 const CHAMBERLIN_LEVEL: &[(f64, f64)] = &[
-    (0.0, -0.0000), (0.05, -1.5836), (0.1, -2.9226), (0.15, -4.0824), (0.2, -5.1055),
-    (0.25, -6.0206), (0.3, -6.8485), (0.35, -7.6042), (0.4, -8.2995), (0.45, -8.9432),
-    (0.5, -9.5424), (0.55, -10.1030), (0.6, -10.6296), (0.65, -11.1261), (0.7, -11.5957),
-    (0.75, -12.0412), (0.8, -12.4650), (0.85, -12.8691), (0.9, -13.2552), (0.95, -13.6248),
+    (0.0, -0.0000),
+    (0.05, -1.5836),
+    (0.1, -2.9226),
+    (0.15, -4.0824),
+    (0.2, -5.1055),
+    (0.25, -6.0206),
+    (0.3, -6.8485),
+    (0.35, -7.6042),
+    (0.4, -8.2995),
+    (0.45, -8.9432),
+    (0.5, -9.5424),
+    (0.55, -10.1030),
+    (0.6, -10.6296),
+    (0.65, -11.1261),
+    (0.7, -11.5957),
+    (0.75, -12.0412),
+    (0.8, -12.4650),
+    (0.85, -12.8691),
+    (0.9, -13.2552),
+    (0.95, -13.6248),
     (1.0, -13.9794),
 ];
 pub(super) const CHAMBERLIN_DRIVE: &[(f64, f64)] = &[
-    (0.0, 0.0000), (0.05, 1.6951), (0.1, 3.3114), (0.15, 4.8558), (0.2, 6.3345), (0.25, 7.7528),
-    (0.3, 9.1155), (0.35, 10.4267), (0.4, 11.6902), (0.45, 12.9094), (0.5, 14.0873),
-    (0.55, 15.2265), (0.6, 16.3296), (0.65, 17.3987), (0.7, 18.4359), (0.75, 19.4430),
-    (0.8, 20.4218), (0.85, 21.3737), (0.9, 22.3003), (0.95, 23.2028), (1.0, 24.0824),
+    (0.0, 0.0000),
+    (0.05, 1.6951),
+    (0.1, 3.3114),
+    (0.15, 4.8558),
+    (0.2, 6.3345),
+    (0.25, 7.7528),
+    (0.3, 9.1155),
+    (0.35, 10.4267),
+    (0.4, 11.6902),
+    (0.45, 12.9094),
+    (0.5, 14.0873),
+    (0.55, 15.2265),
+    (0.6, 16.3296),
+    (0.65, 17.3987),
+    (0.7, 18.4359),
+    (0.75, 19.4430),
+    (0.8, 20.4218),
+    (0.85, 21.3737),
+    (0.9, 22.3003),
+    (0.95, 23.2028),
+    (1.0, 24.0824),
 ];
-
-
-
 
 /// Makes Serum's filter of type `t` as `name`, after a gain "<name> level" that its resonance
 /// may turn down, with its knobs' targets: the module the sound goes into and the one it comes
 /// out of, or nothing where nothing is made.
-pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets: &mut Targets, fx: bool) -> Option<(String, String)> {
+pub(super) fn make(
+    b: &mut Builder,
+    name: &str,
+    t: usize,
+    patch: &Patch,
+    targets: &mut Targets,
+    fx: bool,
+) -> Option<(String, String)> {
     let level = format!("{name} level");
     if matches!(kind(t).0, Made::None) {
-        b.say(format!("{name}: Serum's {} is not made yet; the sound goes round it.", crate::patch::FILTER_TYPES.get(t).copied().unwrap_or("?")));
+        b.say(format!(
+            "{name}: Serum's {} is not made yet; the sound goes round it.",
+            crate::patch::FILTER_TYPES.get(t).copied().unwrap_or("?")
+        ));
         return None;
     }
     b.add("gain", &level, None);
     let mut out = name.to_string();
     let types = crate::patch::FILTER_TYPES;
     let (made, exact) = kind(t);
-    let (cut, reso, drive) = if fx { ("FX Fil Freq", "FX Fil Reso", "FX Fil Drive") } else { ("Fil Cutoff", "Fil Reso", "Fil Driv") };
+    let (cut, reso, drive) =
+        if fx { ("FX Fil Freq", "FX Fil Reso", "FX Fil Drive") } else { ("Fil Cutoff", "Fil Reso", "Fil Driv") };
     // Var, on the types whose level after the clip falls with the resonance, crossfades that
     // level back up: it is L + v (1 - L), L = 1 / (1 + 4 r), copied from the running plugin at
     // resonances of 0, a quarter, half, and full and Vars by quarters, exactly. On a one-pole,
     // with no resonance, L is 1 and Var does nothing. Its dB are worked out at the preset's own
     // resonance, which they add to; a resonance modulated away from it moves them slightly.
     let falls = match made {
-        Made::Chamberlin(response, second) => !response.ends_with("6 dB") && !matches!(response, "add bass" | "low shelf" | "bell" | "high shelf") || matches!(second, Second::Resonant(_)),
+        Made::Chamberlin(response, second) => {
+            !response.ends_with("6 dB") && !matches!(response, "add bass" | "low shelf" | "bell" | "high shelf")
+                || matches!(second, Second::Resonant(_))
+        }
         Made::Digital(_) => true,
         _ => false,
     };
     if falls && !matches!(t, 16 | 17 | 18..=38) {
         let r = super::p(patch, if fx { "FX Fil Reso" } else { "Fil Reso" }).clamp(0.0, 1.0);
         let least = 1.0 / (1.0 + 4.0 * r);
-        let points: Vec<(f64, f64)> = (0..=32).map(|i| {
-            let v = i as f64 / 32.0;
-            (v, 20.0 * ((least + v * (1.0 - least)) / least).log10())
-        }).collect();
+        let points: Vec<(f64, f64)> = (0..=32)
+            .map(|i| {
+                let v = i as f64 / 32.0;
+                (v, 20.0 * ((least + v * (1.0 - least)) / least).log10())
+            })
+            .collect();
         // After the clip, as Serum's level is, where the filter has its own; before it otherwise.
         let after = matches!(made, Made::Chamberlin(..) | Made::Digital(_));
         let (module, input) = if after { (name.to_string(), "level") } else { (level.clone(), "dB") };
-        put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), Target { module, input: input.into(), curve: Curve::Points(Box::leak(points.into_boxed_slice())), offset: 0.0 });
+        put(
+            targets,
+            index(if fx { "FX Fil Var" } else { "Fil Var" }),
+            Target {
+                module,
+                input: input.into(),
+                curve: Curve::Points(Box::leak(points.into_boxed_slice())),
+                offset: 0.0,
+            },
+        );
     }
     let curve = if fx { Curve::FxCutoff } else { Curve::Cutoff };
-    let tgt = |module: &str, input: &str, curve: Curve| Target { module: module.into(), input: input.into(), curve, offset: 0.0 };
+    let tgt = |module: &str, input: &str, curve: Curve| Target {
+        module: module.into(),
+        input: input.into(),
+        curve,
+        offset: 0.0,
+    };
     let serum = types.get(t).copied().unwrap_or("?");
     match made {
         Made::Chamberlin(response, second) => {
@@ -223,7 +311,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // Add Bass presses the cutoff knob into its top 80 percent (copied: 0.8 c + 0.2).
             let add_bass = response == "add bass";
             let eq = (71..=75).contains(&t);
-            let cutoff = if add_bass { Curve::Within(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 0.2, 0.8) } else { curve };
+            let cutoff = if add_bass {
+                Curve::Within(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 0.2, 0.8)
+            } else {
+                curve
+            };
             put(targets, index(cut), tgt(name, "cutoff", cutoff));
             if !one_pole {
                 put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
@@ -259,7 +351,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 b.setting(&after, "response", then);
                 b.connect(name, "audio", &after, "audio");
                 match second {
-                    Second::AtVar(_) => put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(&after, "cutoff", Curve::FxCutoff)),
+                    Second::AtVar(_) => put(
+                        targets,
+                        index(if fx { "FX Fil Var" } else { "Fil Var" }),
+                        tgt(&after, "cutoff", Curve::FxCutoff),
+                    ),
                     _ => put(targets, index(cut), tgt(&after, "cutoff", curve)),
                 }
                 if blend {
@@ -272,7 +368,8 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                     // from the running plugin on Low 24 at resonances of 0 to 0.9: 2, 1.1915,
                     // 1.0253 at a half, 1.0007 at 0.9, each within 0.001 of the law): Q 0.5 with
                     // no resonance, rising to 1.
-                    let points: Vec<(f64, f64)> = CHAMBERLIN_Q.iter().map(|&(k, q)| (k, 1.0 / (1.0 + 1.0 / (4.0 * q * q)))).collect();
+                    let points: Vec<(f64, f64)> =
+                        CHAMBERLIN_Q.iter().map(|&(k, q)| (k, 1.0 / (1.0 + 1.0 / (4.0 * q * q)))).collect();
                     put(targets, index(reso), tgt(&after, "Q", Curve::Points(Box::leak(points.into_boxed_slice()))));
                 } else if !then.ends_with("6 dB") {
                     b.set(&after, "Q", 0.5);
@@ -296,7 +393,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // cutoff on a law of its own, 1.87 percent above the other types' (copied: f =
             // tan(pi 8.3287 2^(11.3987 k) / 88,200), held to 1), and Var nothing.
             b.add("saturating ladder", name, None);
-            put(targets, index(cut), tgt(name, "cutoff", Curve::Times(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 8.3287 / 8.1758)));
+            put(
+                targets,
+                index(cut),
+                tgt(name, "cutoff", Curve::Times(if fx { &Curve::FxCutoff } else { &Curve::Cutoff }, 8.3287 / 8.1758)),
+            );
             put(targets, index(reso), tgt(name, "feedback", Curve::Line(0.0, 4.4444)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
@@ -317,8 +418,20 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(reso), tgt(name, "Q", Curve::Within(&Curve::Points(CHAMBERLIN_Q), 0.0, 0.15)));
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
             put(targets, index(var), tgt(name, "frequency", curve));
-            put(targets, index(reso), tgt(name, "gain", if filtered { Curve::Line(1.0, 0.01) } else { Curve::Line(0.0, 0.99) }));
-            put(targets, index(drive), tgt(name, "feedback", if filtered { Curve::Quadratic(1.0 / 3.0, 1.0) } else { Curve::Quadratic(1.0 / 12.0, 0.4) }));
+            put(
+                targets,
+                index(reso),
+                tgt(name, "gain", if filtered { Curve::Line(1.0, 0.01) } else { Curve::Line(0.0, 0.99) }),
+            );
+            put(
+                targets,
+                index(drive),
+                tgt(
+                    name,
+                    "feedback",
+                    if filtered { Curve::Quadratic(1.0 / 3.0, 1.0) } else { Curve::Quadratic(1.0 / 12.0, 0.4) },
+                ),
+            );
             if filtered {
                 put(targets, index(cut), tgt(name, "damping", Curve::Line(0.0, 1.0)));
             }
@@ -335,7 +448,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "Q", Curve::Within(&Curve::Points(CHAMBERLIN_Q), 0.0, 0.5)));
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
-            put(targets, index(var), tgt(name, "frequency", Curve::Times(&Curve::FxCutoff, 1.0 / std::f64::consts::TAU)));
+            put(
+                targets,
+                index(var),
+                tgt(name, "frequency", Curve::Times(&Curve::FxCutoff, 1.0 / std::f64::consts::TAU)),
+            );
             put(targets, index(drive), tgt(name, "feedback", Curve::Cubed(0.3, 0.7)));
         }
         Made::Looped => {
@@ -346,7 +463,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             put(targets, index(cut), tgt(name, "cutoff", curve));
             put(targets, index(reso), tgt(name, "Q", Curve::Points(CHAMBERLIN_Q)));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
-            put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "feedback", Curve::Line(0.0, 1.0)));
+            put(
+                targets,
+                index(if fx { "FX Fil Var" } else { "Fil Var" }),
+                tgt(name, "feedback", Curve::Line(0.0, 1.0)),
+            );
         }
         Made::Ring(two) => {
             // Serum's Ring Mod as its code builds it (reference/serum-filter.md, section 4): the
@@ -358,7 +479,11 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.add("ring modulator", name, None);
             if two {
                 b.setting(name, "rings", "two");
-                put(targets, index(if fx { "FX Fil Var" } else { "Fil Var" }), tgt(name, "interval", Curve::Line(-10.666, 10.666)));
+                put(
+                    targets,
+                    index(if fx { "FX Fil Var" } else { "Fil Var" }),
+                    tgt(name, "interval", Curve::Line(-10.666, 10.666)),
+                );
             }
             put(targets, index(cut), tgt(name, "frequency", curve));
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
@@ -385,7 +510,19 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // over for the - types), Var the loop filter's place (21.33 (v - 0.5) octaves for a low
             // or high pass alone, 10.67 v either way for both, copied), the drive (1 + d)^4 into
             // the clip, the wet 0.5 and the dry 0.5 / (1 + r) (copied at six resonances).
-            const DRY: &[(f64, f64)] = &[(0.0, 0.5), (0.1, 0.454_55), (0.2, 0.416_67), (0.3, 0.384_62), (0.4, 0.357_14), (0.5, 0.333_33), (0.6, 0.312_5), (0.7, 0.294_12), (0.8, 0.277_78), (0.9, 0.263_16), (1.0, 0.25)];
+            const DRY: &[(f64, f64)] = &[
+                (0.0, 0.5),
+                (0.1, 0.454_55),
+                (0.2, 0.416_67),
+                (0.3, 0.384_62),
+                (0.4, 0.357_14),
+                (0.5, 0.333_33),
+                (0.6, 0.312_5),
+                (0.7, 0.294_12),
+                (0.8, 0.277_78),
+                (0.9, 0.263_16),
+                (1.0, 0.25),
+            ];
             b.add("feedback comb", name, None);
             b.setting(name, "form", if flange { "flange" } else { "rings" });
             b.setting(name, "loop filter", filter);
@@ -393,14 +530,20 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
                 b.setting(name, "phased", "on");
             }
             put(targets, index(cut), tgt(name, "frequency", curve));
-            put(targets, index(reso), tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }));
+            put(
+                targets,
+                index(reso),
+                tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }),
+            );
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
             put(targets, index(reso), tgt(name, "dry", Curve::Points(DRY)));
             // A negative flange turns its wet over too (copied: -0.5).
             b.set(name, "wet", if flange && negative { -0.5 } else { 0.5 });
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
             match filter {
-                "low pass" | "high pass" => put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7))),
+                "low pass" | "high pass" => {
+                    put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7)))
+                }
                 "both" => put(targets, index(var), tgt(name, "filter", Curve::Line(0.0, 10.666_7))),
                 _ => {}
             }
@@ -409,7 +552,19 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // Serum's formant filters as its code builds them (reference/serum-filter.md, section
             // 4): the cutoff the vowel filter's frequency, Var its voice, the resonance as it is,
             // each band's gain the drive's (1 + d)^4 plus 0.02, the wet 1 and no dry (copied).
-            const GAIN: &[(f64, f64)] = &[(0.0, 0.172), (0.1, 3.43), (0.2, 6.42), (0.3, 9.18), (0.4, 11.74), (0.5, 14.12), (0.6, 16.36), (0.7, 18.46), (0.8, 20.44), (0.9, 22.31), (1.0, 24.09)];
+            const GAIN: &[(f64, f64)] = &[
+                (0.0, 0.172),
+                (0.1, 3.43),
+                (0.2, 6.42),
+                (0.3, 9.18),
+                (0.4, 11.74),
+                (0.5, 14.12),
+                (0.6, 16.36),
+                (0.7, 18.46),
+                (0.8, 20.44),
+                (0.9, 22.31),
+                (1.0, 24.09),
+            ];
             b.add("vowel filter", name, None);
             b.setting(name, "table", table);
             put(targets, index(cut), tgt(name, "frequency", curve));
@@ -424,18 +579,36 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // 4): the cutoff the stages' frequency, the resonance their feedback, turned over with
             // the wet for the - types, Var the input filter's place by the combs' laws, the drive
             // (1 + d)^4, the wet 0.5 and the dry 0.5 / (1 + r) (copied).
-            const DRY: &[(f64, f64)] = &[(0.0, 0.5), (0.1, 0.454_55), (0.2, 0.416_67), (0.3, 0.384_62), (0.4, 0.357_14), (0.5, 0.333_33), (0.6, 0.312_5), (0.7, 0.294_12), (0.8, 0.277_78), (0.9, 0.263_16), (1.0, 0.25)];
+            const DRY: &[(f64, f64)] = &[
+                (0.0, 0.5),
+                (0.1, 0.454_55),
+                (0.2, 0.416_67),
+                (0.3, 0.384_62),
+                (0.4, 0.357_14),
+                (0.5, 0.333_33),
+                (0.6, 0.312_5),
+                (0.7, 0.294_12),
+                (0.8, 0.277_78),
+                (0.9, 0.263_16),
+                (1.0, 0.25),
+            ];
             b.add("stage phaser", name, None);
             b.setting(name, "stages", &stages.to_string());
             b.setting(name, "input filter", filter);
             put(targets, index(cut), tgt(name, "frequency", curve));
-            put(targets, index(reso), tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }));
+            put(
+                targets,
+                index(reso),
+                tgt(name, "feedback", if negative { Curve::Line(0.0, -1.0) } else { Curve::Line(0.0, 1.0) }),
+            );
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
             put(targets, index(reso), tgt(name, "dry", Curve::Points(DRY)));
             b.set(name, "wet", if negative { -0.5 } else { 0.5 });
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
             match filter {
-                "low pass" | "high pass" => put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7))),
+                "low pass" | "high pass" => {
+                    put(targets, index(var), tgt(name, "filter", Curve::Line(-10.666_7, 10.666_7)))
+                }
                 "both" => put(targets, index(var), tgt(name, "filter", Curve::Line(0.0, 10.666_7))),
                 _ => {}
             }
@@ -449,7 +622,10 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             // map of Var multiplies each cutoff by 2^-w or 2^w, so the reject narrows and widens
             // with it, as an LFO moves it in growls.
             let var = if fx { "FX Fil Var" } else { "Fil Var" };
-            let moved = patch.mods.iter().any(|m| m.destination as usize == index(var) && m.aux_mode != crate::patch::AuxMode::Bypass);
+            let moved = patch
+                .mods
+                .iter()
+                .any(|m| m.destination as usize == index(var) && m.aux_mode != crate::patch::AuxMode::Bypass);
             let v = if moved { 0.0 } else { super::p(patch, var).clamp(0.0, 1.0) };
             let w = if moved { 0.0 } else { 5.3333 * (0.01 + 0.99 * v) };
             let high = format!("{name} 2");
@@ -457,7 +633,8 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             for (module, response, octaves) in [(name.to_string(), "low pass", -w), (high.clone(), "high pass", w)] {
                 b.add("chamberlin", &module, None);
                 b.setting(&module, "response", response);
-                let points: Vec<(f64, f64)> = (0..=64).map(|i| (i as f64 / 64.0, curve.at(i as f64 / 64.0) * 2f64.powf(octaves))).collect();
+                let points: Vec<(f64, f64)> =
+                    (0..=64).map(|i| (i as f64 / 64.0, curve.at(i as f64 / 64.0) * 2f64.powf(octaves))).collect();
                 put(targets, index(cut), tgt(&module, "cutoff", Curve::Points(Box::leak(points.into_boxed_slice()))));
                 put(targets, index(reso), tgt(&module, "Q", Curve::Points(CHAMBERLIN_Q)));
                 put(targets, index(drive), tgt(&module, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
@@ -476,12 +653,17 @@ pub(super) fn make(b: &mut Builder, name: &str, t: usize, patch: &Patch, targets
             b.setting(name, "source", "input");
             b.setting(name, "key tracking", "0");
             // 2.5 times the cutoff, through points of the cutoff's curve.
-            let points: Vec<(f64, f64)> = (0..=64).map(|i| (i as f64 / 64.0, 2.5 * curve.at(i as f64 / 64.0))).collect();
+            let points: Vec<(f64, f64)> =
+                (0..=64).map(|i| (i as f64 / 64.0, 2.5 * curve.at(i as f64 / 64.0))).collect();
             put(targets, index(cut), tgt(name, "frequency", Curve::Points(Box::leak(points.into_boxed_slice()))));
             // It holds the sound driven and through the soft clip, as the other types hear it
             // (measured: 14.0 dB louder at a drive of 0.53 where nothing was driven): the drive
             // less 1.5 on the level, into the clip as a function of -1 to 1.
-            put(targets, index(drive), Target { offset: -20.0 * 1.5f64.log10(), ..tgt(&level, "dB", Curve::Points(CHAMBERLIN_DRIVE)) });
+            put(
+                targets,
+                index(drive),
+                Target { offset: -20.0 * 1.5f64.log10(), ..tgt(&level, "dB", Curve::Points(CHAMBERLIN_DRIVE)) },
+            );
             let clip = format!("{name} clip");
             b.add("function", &clip, None);
             b.setting(&clip, "range", "-1 to 1");

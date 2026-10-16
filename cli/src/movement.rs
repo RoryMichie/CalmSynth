@@ -171,7 +171,9 @@ pub fn moves(series: &[f64], rate: f64) -> Moves {
     let strongest = (lowest..=highest).max_by(|&a, &b| power[a].total_cmp(&power[b])).unwrap_or(lowest);
     // The lowest rate of which the strongest is the second or third multiple, where it holds
     // something of its own; a saw-shaped wobble is strongest at its own rate, but not always.
-    let near = |k: usize| (k.saturating_sub(2)..=(k + 2).min(size / 2)).max_by(|&a, &b| power[a].total_cmp(&power[b])).unwrap_or(k);
+    let near = |k: usize| {
+        (k.saturating_sub(2)..=(k + 2).min(size / 2)).max_by(|&a, &b| power[a].total_cmp(&power[b])).unwrap_or(k)
+    };
     let mut found = strongest;
     for d in [3usize, 2] {
         let k = near(strongest / d);
@@ -182,7 +184,8 @@ pub fn moves(series: &[f64], rate: f64) -> Moves {
     }
     // Between bins by a parabola in the logarithm of power.
     let at = if found > 0 && found < size / 2 {
-        let (a, b, c) = (power[found - 1].max(1e-30).ln(), power[found].max(1e-30).ln(), power[found + 1].max(1e-30).ln());
+        let (a, b, c) =
+            (power[found - 1].max(1e-30).ln(), power[found].max(1e-30).ln(), power[found + 1].max(1e-30).ln());
         let bend = a - 2.0 * b + c;
         found as f64 + if bend < 0.0 { (0.5 * (a - c) / bend).clamp(-0.5, 0.5) } else { 0.0 }
     } else {
@@ -202,11 +205,8 @@ pub fn moves(series: &[f64], rate: f64) -> Moves {
     }
     let held: f64 = (lowest..=size / 2).filter(|&k| covered[k]).map(|k| power[k]).sum();
     let chance = (lowest..=size / 2).filter(|&k| covered[k]).count() as f64 / (size / 2 + 1 - lowest) as f64;
-    let share = if total > 0.0 && chance < 1.0 {
-        ((held / total - chance) / (1.0 - chance)).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let share =
+        if total > 0.0 && chance < 1.0 { ((held / total - chance) / (1.0 - chance)).clamp(0.0, 1.0) } else { 0.0 };
     let hertz = at * bin;
     let period = rate / hertz;
     // Less its mean over a period about each sample, which a movement at the rate averages away
@@ -224,11 +224,7 @@ pub fn moves(series: &[f64], rate: f64) -> Moves {
             left[i] - (sums[to] - sums[from]) / (to - from) as f64
         })
         .collect();
-    Moves {
-        range,
-        rate: (share >= 0.3 && range >= 0.5 && repeats(&quick, period)).then_some(hertz),
-        share,
-    }
+    Moves { range, rate: (share >= 0.3 && range >= 0.5 && repeats(&quick, period)).then_some(hertz), share }
 }
 
 /// The correlation of a series with itself `lag` samples later, between samples.
@@ -334,7 +330,8 @@ fn beating(mid: &[f32], rate: u32, f0: f64) -> Option<Beating> {
     let size = (2 * window).next_power_of_two();
     let hop = (rate / 100) as usize;
     let fft = ComplexFft::new(size.trailing_zeros(), Direction::Forward);
-    let shape: Vec<f64> = (0..window).map(|n| (std::f64::consts::PI * n as f64 / window as f64).sin().powi(2)).collect();
+    let shape: Vec<f64> =
+        (0..window).map(|n| (std::f64::consts::PI * n as f64 / window as f64).sin().powi(2)).collect();
     let bin_hz = f64::from(rate) / size as f64;
     let harmonics = ((0.45 * f64::from(rate) / f0) as usize).min(24);
     let mut levels = vec![Vec::new(); harmonics];
@@ -420,7 +417,10 @@ pub fn movement(sound: &Sound) -> Movement {
     let centroid = within(&all.centroid);
     let hertz: Vec<f64> = centroid.iter().map(|o| 2f64.powf(*o)).collect();
     let (track, track_rate) = pitch_track(&mid, rate);
-    let (from, to) = ((first as f64 / all.rate * track_rate) as usize, ((last as f64 / all.rate * track_rate) as usize).min(track.len()));
+    let (from, to) = (
+        (first as f64 / all.rate * track_rate) as usize,
+        ((last as f64 / all.rate * track_rate) as usize).min(track.len()),
+    );
     // Frames more than 300 cents from the middle are taken for YIN's octave and fifth mistakes,
     // as a decaying or filtered note gives it: no vibrato is so wide.
     let heard: Vec<f64> = track.get(from..to).unwrap_or(&[]).iter().flatten().copied().collect();
@@ -430,7 +430,15 @@ pub fn movement(sound: &Sound) -> Movement {
     let pitch = (track.get(from..to).is_some_and(|t| pitched.len() * 2 > t.len()) && pitched.len() >= 8).then(|| {
         // Gaps filled with the last pitch heard, so the rate is kept.
         let mut last = pitched[0];
-        let filled: Vec<f64> = track[from..to].iter().map(|p| { if let Some(p) = p { last = *p; } last }).collect();
+        let filled: Vec<f64> = track[from..to]
+            .iter()
+            .map(|p| {
+                if let Some(p) = p {
+                    last = *p;
+                }
+                last
+            })
+            .collect();
         moves(&filled, track_rate)
     });
     let f0 = (!pitched.is_empty()).then(|| 440.0 * 2f64.powf(percentile(&pitched, 0.5) / 1200.0));
@@ -475,10 +483,7 @@ pub fn said(m: &Movement) -> Vec<Said> {
         "movement from {:.2} to {:.2} s, where the sound is within 50 dB of its loudest; each range from the 5th to the 95th percentile once a steady trend, such as a decay, is taken out",
         m.from, m.to
     ))];
-    said.push(Said::leaf(format!(
-        "level: {}",
-        said_moves(&m.level, "dB", 1)
-    )));
+    said.push(Said::leaf(format!("level: {}", said_moves(&m.level, "dB", 1))));
     said.push(Said::branch(
         "bands",
         m.bands
@@ -590,10 +595,15 @@ mod tests {
 
     #[test]
     fn a_tremolo_beside_a_step_is_still_heard() {
-        let sound = tone(2.4, 1, |_| 440.0, |_, t| {
-            let step = if t < 1.2 { 0.1 } else { 0.316 };
-            step * 10f64.powf(4.0 * (TAU * 4.0 * t).sin() / 20.0)
-        });
+        let sound = tone(
+            2.4,
+            1,
+            |_| 440.0,
+            |_, t| {
+                let step = if t < 1.2 { 0.1 } else { 0.316 };
+                step * 10f64.powf(4.0 * (TAU * 4.0 * t).sin() / 20.0)
+            },
+        );
         let m = movement(&mono(sound));
         assert!(near(m.level.rate.unwrap(), 4.0, 0.02), "{:?}", m.level);
     }
@@ -612,10 +622,15 @@ mod tests {
     fn a_filter_wobble_is_heard_in_the_brightness() {
         // Each harmonic falls away above a cutoff that moves from the 2nd to the 10th, twice a
         // second.
-        let sound = tone(3.0, 30, |_| 110.0, |n, t| {
-            let cutoff = 6.0 + 4.0 * (TAU * 2.0 * t).sin();
-            0.1 * (-(n as f64) / cutoff).exp()
-        });
+        let sound = tone(
+            3.0,
+            30,
+            |_| 110.0,
+            |n, t| {
+                let cutoff = 6.0 + 4.0 * (TAU * 2.0 * t).sin();
+                0.1 * (-(n as f64) / cutoff).exp()
+            },
+        );
         let m = movement(&mono(sound));
         assert!(near(m.brightness.rate.unwrap(), 2.0, 0.03), "{:?}", m.brightness);
         assert!(m.brightness.range > 0.8, "{:?}", m.brightness);

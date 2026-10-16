@@ -30,11 +30,11 @@ use calmsynth_dsp::binaural::{self, Shadow};
 use calmsynth_dsp::drift::Drift;
 use calmsynth_dsp::line::Line;
 
-use crate::modules::random::seed;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
+use crate::modules::random::seed;
 
 /// A sound placed at an angle around a head, as each ear hears it. A new one is in front, with an
 /// average head, the full shadow, and no drift.
@@ -68,21 +68,14 @@ impl BinauralPan {
 
 impl Default for BinauralPan {
     fn default() -> Self {
-        Self {
-            angle: 0.0,
-            head: 8.75,
-            shadow: 1.0,
-            drift: 0.0,
-            drift_rate: 0.3,
-        }
+        Self { angle: 0.0, head: 8.75, shadow: 1.0, drift: 0.0, drift_rate: 0.3 }
     }
 }
 
 /// The longest either ear is delayed, in seconds: round the largest head, and the most drift;
 /// 3.75 ms and 1 ms.
 fn longest_ear() -> f64 {
-    binaural::delay(180.0, f64::from(BinauralPan::LARGEST_HEAD) / 100.0)
-        + f64::from(BinauralPan::MOST_DRIFT) / 1000.0
+    binaural::delay(180.0, f64::from(BinauralPan::LARGEST_HEAD) / 100.0) + f64::from(BinauralPan::MOST_DRIFT) / 1000.0
 }
 
 /// Samples a line needs to keep the longest delay, with the sample the cubic reads ahead.
@@ -145,8 +138,7 @@ impl ModuleSpec for BinauralPan {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<BinauralVoice>::memory(voices)
-            + voices * 2 * Line::storage_len(ear_samples(config)) * size_of::<f32>()
+        Each::<BinauralVoice>::memory(voices) + voices * 2 * Line::storage_len(ear_samples(config)) * size_of::<f32>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -180,9 +172,7 @@ impl Voice for BinauralVoice {
         let heard = outputs.stereo(0);
         for (ear, heard) in heard.into_iter().enumerate() {
             for (at, out) in heard.iter_mut().enumerate() {
-                let radius = f64::from(
-                    head[at].clamp(BinauralPan::SMALLEST_HEAD, BinauralPan::LARGEST_HEAD),
-                ) / 100.0;
+                let radius = f64::from(head[at].clamp(BinauralPan::SMALLEST_HEAD, BinauralPan::LARGEST_HEAD)) / 100.0;
                 let shade = shadow[at].clamp(0.0, 1.0);
                 let incidence = binaural::incidences(f64::from(angle[ear][at]))[ear];
                 let bits = [angle[ear][at].to_bits(), head[at].to_bits(), shade.to_bits()];
@@ -197,9 +187,7 @@ impl Voice for BinauralVoice {
                 // moves at most 3 times the drift times the rate: 0.16 cents at 0.1 ms and 0.3 Hz,
                 // too little to hear as pitch; what is heard is the place swimming.
                 let wander = self.drifts[ear].next(f64::from(drift_rate[at]) * self.period);
-                let drifted = f64::from(drift[at].clamp(0.0, BinauralPan::MOST_DRIFT)) / 1000.0
-                    * 0.5
-                    * (1.0 + wander);
+                let drifted = f64::from(drift[at].clamp(0.0, BinauralPan::MOST_DRIFT)) / 1000.0 * 0.5 * (1.0 + wander);
                 let seconds = self.delays[ear] + drifted;
                 let line = &mut self.lines[ear];
                 line.push(sound[ear][at]);

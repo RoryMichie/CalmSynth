@@ -229,18 +229,12 @@ impl LinearPhase {
         table[0] = 1.0 / std::f64::consts::PI as f32;
         for (k, entry) in table.iter_mut().enumerate().skip(1) {
             let along = k as f64 / (2 * m) as f64;
-            let window = 0.42 + 0.5 * (2.0 * std::f64::consts::PI * along).cos()
+            let window = 0.42
+                + 0.5 * (2.0 * std::f64::consts::PI * along).cos()
                 + 0.08 * (4.0 * std::f64::consts::PI * along).cos();
             *entry = (window / (std::f64::consts::PI * k as f64)) as f32;
         }
-        let mut made = Self {
-            m,
-            crossovers,
-            rate,
-            storage,
-            write: 0,
-            count: 0,
-        };
+        let mut made = Self { m, crossovers, rate, storage, write: 0, count: 0 };
         for (j, &top) in tops.iter().enumerate().take(crossovers) {
             made.build(j, top);
         }
@@ -347,9 +341,7 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     fn sine(frequency: f64, samples: usize) -> Vec<f32> {
-        (0..samples)
-            .map(|n| (2.0 * std::f64::consts::PI * frequency * n as f64 / RATE).sin() as f32)
-            .collect()
+        (0..samples).map(|n| (2.0 * std::f64::consts::PI * frequency * n as f64 / RATE).sin() as f32).collect()
     }
 
     /// Each band, and their sum, of `input` split at `crossovers`.
@@ -384,15 +376,9 @@ mod tests {
 
     #[test]
     fn exact_bands_add_up_to_the_sound() {
-        let input: Vec<f32> = (0..4800)
-            .map(|n| ((n * 7919) % 1000) as f32 / 500.0 - 1.0)
-            .collect();
+        let input: Vec<f32> = (0..4800).map(|n| ((n * 7919) % 1000) as f32 / 500.0 - 1.0).collect();
         let (_, sum) = split(Split::Exact, &[150.0, 900.0, 4000.0, 12_000.0], &input);
-        let worst = sum
-            .iter()
-            .zip(&input)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
+        let worst = sum.iter().zip(&input).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 1e-6, "{worst}");
     }
 
@@ -448,16 +434,10 @@ mod tests {
 
     #[test]
     fn linear_phase_bands_add_up_to_the_sound_late_by_the_latency() {
-        let input: Vec<f32> = (0..9600)
-            .map(|n| ((n * 7919) % 1000) as f32 / 500.0 - 1.0)
-            .collect();
+        let input: Vec<f32> = (0..9600).map(|n| ((n * 7919) % 1000) as f32 / 500.0 - 1.0).collect();
         let m = 960;
         let (_, sum) = split_linear(m, &[150.0, 900.0, 4000.0, 12_000.0], &input);
-        let worst = sum[m..]
-            .iter()
-            .zip(&input)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
+        let worst = sum[m..].iter().zip(&input).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 1e-6, "{worst}");
         assert!(sum[..m].iter().all(|&s| s.abs() < 1e-6));
     }
@@ -469,11 +449,7 @@ mod tests {
         let m = 960;
         let input = sine(200.0, 48_000);
         let (bands, _) = split_linear(m, &[1000.0], &input);
-        let worst = bands[0][2 * m..]
-            .iter()
-            .zip(&input[m..])
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
+        let worst = bands[0][2 * m..].iter().zip(&input[m..]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 5e-4, "{worst}");
     }
 

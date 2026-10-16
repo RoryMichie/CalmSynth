@@ -55,21 +55,19 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::fft::{Complex, RealInverse};
+use calmsynth_dsp::mseg::Bend;
 use calmsynth_dsp::oscillator::CYCLE;
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
-use calmsynth_dsp::mseg::Bend;
 use calmsynth_dsp::warp::{PhaseWarp, Warp, remap};
-use calmsynth_dsp::wavetable::{
-    BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable,
-};
+use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable};
 
-use crate::modules::random::{draw, seed};
-use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use super::mseg::{MsegPoint, PointSet, PointShape, curve_of};
-use crate::modules::{Retrigger, same};
+use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use crate::document::EditError;
+use crate::modules::random::{draw, seed};
+use crate::modules::{Retrigger, same};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// How the wave between two frames is made, in the order the interpolation setting lists them.
@@ -145,12 +143,7 @@ pub enum SyncMode {
     Window,
 }
 
-const SYNC_MODES_IN_ORDER: [SyncMode; 4] = [
-    SyncMode::Off,
-    SyncMode::Hard,
-    SyncMode::Reverse,
-    SyncMode::Window,
-];
+const SYNC_MODES_IN_ORDER: [SyncMode; 4] = [SyncMode::Off, SyncMode::Hard, SyncMode::Reverse, SyncMode::Window];
 
 /// How the jump a reset makes in the wave is smoothed, in the order the sync smoothing setting
 /// lists them.
@@ -237,8 +230,7 @@ const SPECTRAL_WARPS_IN_ORDER: [SpectralWarp; 11] = [
 ];
 use crate::module::{
     CHUNK, Combines, EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Signal, Voices,
-    steady,
-    Voicing,
+    Voicing, steady,
 };
 
 /// An oscillator that plays a wavetable, for sound and for modulating alike. Its output swings
@@ -532,20 +524,12 @@ impl WavetableOscillator {
     /// The same oscillator with a spectral warp, at the amount where it leaves the spectrum as
     /// it is.
     pub fn spectrally(self, spectral: SpectralWarp) -> Self {
-        Self {
-            spectral,
-            spectral_amount: spectral.neutral(),
-            ..self
-        }
+        Self { spectral, spectral_amount: spectral.neutral(), ..self }
     }
 
     /// The same oscillator with a phase warp, at the amount where it leaves the phase as it is.
     pub fn warped(self, warp: PhaseWarp) -> Self {
-        Self {
-            warp,
-            warp_amount: warp.neutral(),
-            ..self
-        }
+        Self { warp, warp_amount: warp.neutral(), ..self }
     }
 
     /// The same oscillator with so many copies.
@@ -761,12 +745,7 @@ impl ModuleSpec for WavetableOscillator {
     }
 
     fn freed(&self) -> Option<Arc<dyn ModuleSpec>> {
-        Some(Arc::new(Self {
-            tracking: 0.0,
-            frequency: 2.0,
-            retrigger: Retrigger::Never,
-            ..self.clone()
-        }))
+        Some(Arc::new(Self { tracking: 0.0, frequency: 2.0, retrigger: Retrigger::Never, ..self.clone() }))
     }
 
     fn tables(&self) -> Vec<(&'static str, Arc<Wavetable>)> {
@@ -776,53 +755,31 @@ impl ModuleSpec for WavetableOscillator {
     fn settings(&self) -> Vec<Setting> {
         let choice = |chosen, options| SettingValue::Choice { chosen, options };
         let mut settings = vec![
-            Setting {
-                category: "",
-                name: "table",
-                value: SettingValue::Table {
-                    name: self.table_name.clone(),
-                },
-            },
+            Setting { category: "", name: "table", value: SettingValue::Table { name: self.table_name.clone() } },
             Setting {
                 category: "",
                 name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.tracking, unit: "" },
             },
             Setting {
                 category: "",
                 name: "retrigger",
-                value: choice(
-                    self.retrigger.oscillator_choice(),
-                    options::OSCILLATOR_RETRIGGERS,
-                ),
+                value: choice(self.retrigger.oscillator_choice(), options::OSCILLATOR_RETRIGGERS),
             },
             Setting {
                 category: "unison",
                 name: "unison",
-                value: SettingValue::Whole {
-                    value: self.unison as i64,
-                    least: 1,
-                    most: MOST_COPIES as i64,
-                },
+                value: SettingValue::Whole { value: self.unison as i64, least: 1, most: MOST_COPIES as i64 },
             },
             Setting {
                 category: "unison",
                 name: "detune curve",
-                value: SettingValue::Number {
-                    value: self.detune_power,
-                    unit: "",
-                },
+                value: SettingValue::Number { value: self.detune_power, unit: "" },
             },
             Setting {
                 category: "unison",
                 name: "random phase",
-                value: SettingValue::Number {
-                    value: f64::from(self.random_phase),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(self.random_phase), unit: "" },
             },
             Setting {
                 category: "unison",
@@ -832,19 +789,13 @@ impl ModuleSpec for WavetableOscillator {
             Setting {
                 category: "unison",
                 name: "seed",
-                value: SettingValue::Number {
-                    value: f64::from(self.seed),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(self.seed), unit: "" },
             },
             Setting {
                 category: "unison",
                 name: "spread mode",
                 value: choice(
-                    SPREAD_MODES_IN_ORDER
-                        .iter()
-                        .position(|&mode| mode == self.spread_mode)
-                        .unwrap_or(0),
+                    SPREAD_MODES_IN_ORDER.iter().position(|&mode| mode == self.spread_mode).unwrap_or(0),
                     options::SPREAD_MODES,
                 ),
             },
@@ -853,11 +804,7 @@ impl ModuleSpec for WavetableOscillator {
                 name: "blend law",
                 value: choice(usize::from(self.serum_blend), options::BLEND_LAWS),
             },
-            Setting {
-                category: "unison",
-                name: "detune law",
-                value: choice(self.detune_law, options::DETUNE_LAWS),
-            },
+            Setting { category: "unison", name: "detune law", value: choice(self.detune_law, options::DETUNE_LAWS) },
             Setting {
                 category: "unison",
                 name: "spread law",
@@ -867,10 +814,7 @@ impl ModuleSpec for WavetableOscillator {
                 category: "warp",
                 name: "warp mode",
                 value: choice(
-                    PHASE_WARPS_IN_ORDER
-                        .iter()
-                        .position(|&warp| warp == self.warp)
-                        .unwrap_or(0),
+                    PHASE_WARPS_IN_ORDER.iter().position(|&warp| warp == self.warp).unwrap_or(0),
                     options::PHASE_WARPS,
                 ),
             },
@@ -887,10 +831,7 @@ impl ModuleSpec for WavetableOscillator {
                 category: "spectral warp",
                 name: "spectral warp mode",
                 value: choice(
-                    SPECTRAL_WARPS_IN_ORDER
-                        .iter()
-                        .position(|&warp| warp == self.spectral)
-                        .unwrap_or(0),
+                    SPECTRAL_WARPS_IN_ORDER.iter().position(|&warp| warp == self.spectral).unwrap_or(0),
                     options::SPECTRAL_WARPS,
                 ),
             },
@@ -898,10 +839,7 @@ impl ModuleSpec for WavetableOscillator {
                 category: "",
                 name: "quality",
                 value: choice(
-                    QUALITIES_IN_ORDER
-                        .iter()
-                        .position(|&steps| steps == self.steps_an_octave)
-                        .unwrap_or(0),
+                    QUALITIES_IN_ORDER.iter().position(|&steps| steps == self.steps_an_octave).unwrap_or(0),
                     options::QUALITIES,
                 ),
             },
@@ -909,29 +847,20 @@ impl ModuleSpec for WavetableOscillator {
                 category: "",
                 name: "interpolation",
                 value: choice(
-                    FRAME_INTERPOLATIONS_IN_ORDER
-                        .iter()
-                        .position(|&how| how == self.interpolation)
-                        .unwrap_or(0),
+                    FRAME_INTERPOLATIONS_IN_ORDER.iter().position(|&how| how == self.interpolation).unwrap_or(0),
                     options::FRAME_INTERPOLATIONS,
                 ),
             },
             Setting {
                 category: "",
                 name: "rebuild time",
-                value: SettingValue::Number {
-                    value: self.rebuild_milliseconds,
-                    unit: "milliseconds",
-                },
+                value: SettingValue::Number { value: self.rebuild_milliseconds, unit: "milliseconds" },
             },
             Setting {
                 category: "",
                 name: "sync",
                 value: choice(
-                    SYNC_MODES_IN_ORDER
-                        .iter()
-                        .position(|&mode| mode == self.sync)
-                        .unwrap_or(0),
+                    SYNC_MODES_IN_ORDER.iter().position(|&mode| mode == self.sync).unwrap_or(0),
                     options::SYNC_MODES,
                 ),
             },
@@ -957,11 +886,7 @@ impl ModuleSpec for WavetableOscillator {
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "table" => match change {
@@ -973,8 +898,7 @@ impl ModuleSpec for WavetableOscillator {
             },
             "key tracking" => changed.tracking = change.number()?,
             "retrigger" => {
-                changed.retrigger =
-                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+                changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
             "unison" => changed.unison = change.whole(1, MOST_COPIES as i64)? as usize,
             "detune curve" => changed.detune_power = change.number()?,
@@ -999,19 +923,16 @@ impl ModuleSpec for WavetableOscillator {
             "detune law" => changed.detune_law = change.choice(options::DETUNE_LAWS)?,
             "spread law" => changed.serum_spread = change.choice(options::SPREAD_LAWS)? == 1,
             "warp mode" => {
-                changed =
-                    changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
+                changed = changed.warped(PHASE_WARPS_IN_ORDER[change.choice(options::PHASE_WARPS)?]);
             }
             "spectral warp mode" => {
-                changed = changed
-                    .spectrally(SPECTRAL_WARPS_IN_ORDER[change.choice(options::SPECTRAL_WARPS)?]);
+                changed = changed.spectrally(SPECTRAL_WARPS_IN_ORDER[change.choice(options::SPECTRAL_WARPS)?]);
             }
             "quality" => {
                 changed.steps_an_octave = QUALITIES_IN_ORDER[change.choice(options::QUALITIES)?];
             }
             "interpolation" => {
-                changed.interpolation =
-                    FRAME_INTERPOLATIONS_IN_ORDER[change.choice(options::FRAME_INTERPOLATIONS)?];
+                changed.interpolation = FRAME_INTERPOLATIONS_IN_ORDER[change.choice(options::FRAME_INTERPOLATIONS)?];
             }
             "rebuild time" => {
                 let milliseconds = change.number()?;
@@ -1022,8 +943,7 @@ impl ModuleSpec for WavetableOscillator {
             }
             "sync" => changed.sync = SYNC_MODES_IN_ORDER[change.choice(options::SYNC_MODES)?],
             "sync smoothing" => {
-                changed.sync_smoothing =
-                    SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?];
+                changed.sync_smoothing = SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?];
             }
             "remap points" => {
                 let count = change.whole(super::mseg::FEWEST_POINTS as i64, MOST_REMAP_POINTS as i64)? as usize;
@@ -1121,9 +1041,7 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("warp", self.warp_amount, Combines::Adds)
                 .in_category("warp")
                 .used(self.warp != PhaseWarp::None),
-            Input::parameter("warp phase", 0.0, Combines::Adds)
-                .in_category("warp")
-                .used(self.warp != PhaseWarp::None),
+            Input::parameter("warp phase", 0.0, Combines::Adds).in_category("warp").used(self.warp != PhaseWarp::None),
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds)
                 .in_category("spectral warp")
                 .used(!self.audio_rate() && self.spectral != SpectralWarp::None),
@@ -1131,20 +1049,11 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("sweep", self.sweep, Combines::Adds)
                 .range(-1.0, 1.0)
                 .used(self.interpolation == FrameInterpolation::Sweep),
-            Input {
-                straight: true,
-                ..Input::parameter("sync", 0.0, Combines::Adds)
-            }
-            .used(self.sync != SyncMode::Off),
+            Input { straight: true, ..Input::parameter("sync", 0.0, Combines::Adds) }.used(self.sync != SyncMode::Off),
             Input::parameter("sync window", self.sync_window, Combines::Adds)
                 .range(0.0, 1.0)
                 .used(self.sync == SyncMode::Window),
-            Input {
-                straight: true,
-                signal: Signal::Many(MOST_COPIES),
-                ..Input::audio("copy FM")
-            }
-            .in_category("FM"),
+            Input { straight: true, signal: Signal::Many(MOST_COPIES), ..Input::audio("copy FM") }.in_category("FM"),
             Input::parameter("copy FM depth", Self::COPY_FM_DEPTH_REST, Combines::Adds)
                 .unit("cycles")
                 .in_category("FM"),
@@ -1167,19 +1076,12 @@ impl ModuleSpec for WavetableOscillator {
         vec![
             Output::audio("audio"),
             Output::stereo("phase", -0.5, 0.5).sound(),
-            Output {
-                signal: Signal::Many(MOST_COPIES),
-                ..Output::audio("copies")
-            },
+            Output { signal: Signal::Many(MOST_COPIES), ..Output::audio("copies") },
         ]
     }
 
     fn voicing(&self) -> Voicing {
-        if self.tracking == 0.0 {
-            Voicing::Global
-        } else {
-            Voicing::PerVoice
-        }
+        if self.tracking == 0.0 { Voicing::Global } else { Voicing::PerVoice }
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {
@@ -1216,11 +1118,7 @@ impl ModuleSpec for WavetableOscillator {
         // evenly and more bunches them towards the middle.
         let outward = std::array::from_fn(|pair| {
             let t = (2.0 * pair as f64 + bump) / (copies.max(2) - 1) as f64;
-            if power.abs() < 0.005 {
-                t
-            } else {
-                libm::expm1(power * t) / libm::expm1(power)
-            }
+            if power.abs() < 0.005 { t } else { libm::expm1(power * t) / libm::expm1(power) }
         });
         // Nothing is ever the NaN with every bit set, so every cache starts stale.
         const STALE: u32 = u32::MAX;
@@ -1262,11 +1160,7 @@ impl ModuleSpec for WavetableOscillator {
         // floor(2^(k / n)) for k from 0 to 10 n, by our own exp2 so that every machine has the
         // same steps; 2^10 is exact, so the last is all the harmonics there are.
         let mut steps = [0u16; MOST_STEPS];
-        let n = if self.steps_an_octave == ALIASED {
-            0
-        } else {
-            self.steps_an_octave.min(16) as usize
-        };
+        let n = if self.steps_an_octave == ALIASED { 0 } else { self.steps_an_octave.min(16) as usize };
         let counts = if n == 0 { 0 } else { 10 * n + 1 };
         for (k, step) in steps.iter_mut().take(counts).enumerate() {
             *step = pitch::semitones_from(1.0, 12.0 * k as f64 / n as f64).floor() as u16;
@@ -1314,16 +1208,18 @@ impl ModuleSpec for WavetableOscillator {
             let size = 0.5f64.powf(((f64::from(rank) + later) / 2.0).ceil());
             (if rank % 2 == 1 { -size } else { size }) as f32
         };
-        let warp_weights: [f32; MOST_COPIES] = std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
-            (_, false) => 0.0,
-            (true, true) => serum_weight(ranks[lane], 0.0),
-            (false, true) => place(lane) as f32,
-        });
-        let frame_weights: [f32; MOST_COPIES] = std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
-            (_, false) => 0.0,
-            (true, true) => serum_weight(ranks[lane], 1.0),
-            (false, true) => place(lane) as f32,
-        });
+        let warp_weights: [f32; MOST_COPIES] =
+            std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
+                (_, false) => 0.0,
+                (true, true) => serum_weight(ranks[lane], 0.0),
+                (false, true) => place(lane) as f32,
+            });
+        let frame_weights: [f32; MOST_COPIES] =
+            std::array::from_fn(|lane| match (self.serum_spread, lane < 2 * pairs) {
+                (_, false) => 0.0,
+                (true, true) => serum_weight(ranks[lane], 1.0),
+                (false, true) => place(lane) as f32,
+            });
         let mut of_rank = [0u8; MOST_COPIES];
         for (rank, &lane) in ranked.iter().enumerate() {
             of_rank[rank] = lane as u8;
@@ -1343,7 +1239,11 @@ impl ModuleSpec for WavetableOscillator {
             remap: Arc::clone(&self.remap),
             remap_tables: vec![0.0; if self.remapping() { voices * REMAP_TABLE } else { 0 }].into_boxed_slice(),
             // Nothing is the NaN with every bit set, so every voice works its curve out at first.
-            remap_seen: vec![f32::from_bits(u32::MAX); if self.remapping() { voices * 3 * self.remap.len() } else { 0 }].into_boxed_slice(),
+            remap_seen: vec![
+                f32::from_bits(u32::MAX);
+                if self.remapping() { voices * 3 * self.remap.len() } else { 0 }
+            ]
+            .into_boxed_slice(),
             copy_waves: vec![[0.0; CHUNK]; MOST_COPIES].into_boxed_slice(),
             outward,
             spaced: self.spread_mode.spaces(copies),
@@ -1355,15 +1255,9 @@ impl ModuleSpec for WavetableOscillator {
             seed_by_time: self.seed_by_time,
             warping: self.warp,
             // The mipmaps are made from the table as it is, so no spectral warp can be read.
-            spectral: if self.audio_rate() {
-                SpectralWarp::None
-            } else {
-                self.spectral
-            },
+            spectral: if self.audio_rate() { SpectralWarp::None } else { self.spectral },
             // Made here, off the audio thread, the first time the table is played this way.
-            mipmaps: self
-                .audio_rate()
-                .then(|| Arc::clone(self.table.mipmaps())),
+            mipmaps: self.audio_rate().then(|| Arc::clone(self.table.mipmaps())),
             warping_room: SpectralScratch::new(),
             voices: voices_made,
             inverse: RealInverse::new(FRAME_BITS),
@@ -1373,11 +1267,7 @@ impl ModuleSpec for WavetableOscillator {
             every,
             retrigger: self.retrigger,
             numbering,
-            by: if self.tracking == 0.0 {
-                WavetableOscillator::FREQUENCY
-            } else {
-                WavetableOscillator::PITCH
-            },
+            by: if self.tracking == 0.0 { WavetableOscillator::FREQUENCY } else { WavetableOscillator::PITCH },
             steps,
             counts,
             aliased: self.steps_an_octave == ALIASED,
@@ -1412,10 +1302,7 @@ fn keep_steps(playing: &mut WaveVoice, hertz: [f32; 2], stale: bool, pairs: usiz
 /// sin(pi x / 2) and cos(pi x / 2), for x from 0 to 1, by the oscillator's sine.
 fn quarter_turn(x: f32) -> (f32, f32) {
     let x = f64::from(x);
-    (
-        sin_of_phase(phase_of_cycles(x / 4.0)),
-        sin_of_phase(phase_of_cycles((1.0 - x) / 4.0)),
-    )
+    (sin_of_phase(phase_of_cycles(x / 4.0)), sin_of_phase(phase_of_cycles((1.0 - x) / 4.0)))
 }
 
 impl Wavetables {
@@ -1437,15 +1324,7 @@ impl Wavetables {
     /// floor(0.5 / fastest), 1024 at most, rounded down to the quality's steps; `fastest` is the
     /// pitch of the higher channel over the rate, times the sharpest copy's ratio and the warp's
     /// speed ([`WavetableOscillator::steps_an_octave`] has what the steps cost and save).
-    fn look_again(
-        &mut self,
-        voice: usize,
-        position: f32,
-        fastest: f64,
-        amount: f32,
-        hertz: f64,
-        sweep: f32,
-    ) {
+    fn look_again(&mut self, voice: usize, position: f32, fastest: f64, amount: f32, hertz: f64, sweep: f32) {
         let harmonics = if self.aliased {
             MOST_HARMONICS
         } else if fastest > 0.0 {
@@ -1477,35 +1356,17 @@ impl Wavetables {
         // No test catches leaving vocode's pitch out of what a wave is built from: it matters
         // only where the pitch moves too little to change the count of harmonics, and then the
         // stale wave differs in one harmonic's level by under a hundredth.
-        let hertz = if self.spectral == SpectralWarp::Vocode {
-            hertz
-        } else {
-            0.0
-        };
-        let sweep = if self.interpolation == FrameInterpolation::Sweep {
-            sweep.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        let built = (
-            position.to_bits(),
-            harmonics,
-            amount.to_bits(),
-            hertz.to_bits(),
-            sweep.to_bits(),
-        );
+        let hertz = if self.spectral == SpectralWarp::Vocode { hertz } else { 0.0 };
+        let sweep = if self.interpolation == FrameInterpolation::Sweep { sweep.clamp(-1.0, 1.0) } else { 0.0 };
+        let built = (position.to_bits(), harmonics, amount.to_bits(), hertz.to_bits(), sweep.to_bits());
         let playing = &mut self.voices[voice];
         if playing.built == Some(built) {
             return;
         }
         // An instant step goes to its new frame with no fade.
-        let cut = self.interpolation == FrameInterpolation::InstantStep
-            && playing.built.is_some_and(|was| was.0 != built.0);
-        playing.faded = if playing.built.is_some() && !cut {
-            0
-        } else {
-            self.every
-        };
+        let cut =
+            self.interpolation == FrameInterpolation::InstantStep && playing.built.is_some_and(|was| was.0 != built.0);
+        playing.faded = if playing.built.is_some() && !cut { 0 } else { self.every };
         playing.built = Some(built);
         playing.current = 1 - playing.current;
         warped_spectrum(
@@ -1527,11 +1388,7 @@ impl Wavetables {
     fn placed(&self, position: f32) -> f32 {
         let position = position.clamp(0.0, 1.0);
         let last = self.table.frames() - 1;
-        if self.interpolation.steps() && last > 0 {
-            (position * last as f32).round() / last as f32
-        } else {
-            position
-        }
+        if self.interpolation.steps() && last > 0 { (position * last as f32).round() / last as f32 } else { position }
     }
 
     /// Brings a voice's ratios, steps, gains, and spreading up to date with the detune, pitch,
@@ -1570,15 +1427,15 @@ impl Wavetables {
         if detune.to_bits() != playing.detune_was {
             playing.detune_was = detune.to_bits();
             // As pitch::semitones_from(1.0, ...) for each pair, all pairs at once.
-            let ups = pitch::exp2_many(&std::array::from_fn::<f64, { MOST_COPIES / 2 }, _>(
-                |pair| self.outward[pair] * f64::from(detune) / 12.0,
-            ));
+            let ups = pitch::exp2_many(&std::array::from_fn::<f64, { MOST_COPIES / 2 }, _>(|pair| {
+                self.outward[pair] * f64::from(detune) / 12.0
+            }));
             let mut sharper = [1.0f64; MOST_COPIES / 2];
             if let Some(out) = &self.lanes_out {
                 // Lane by lane, each its own way out.
-                let ratios = pitch::exp2_many(&std::array::from_fn::<f64, MOST_COPIES, _>(
-                    |lane| out[lane] * f64::from(detune) / 12.0,
-                ));
+                let ratios = pitch::exp2_many(&std::array::from_fn::<f64, MOST_COPIES, _>(|lane| {
+                    out[lane] * f64::from(detune) / 12.0
+                }));
                 for pair in 0..pairs {
                     playing.ratios[2 * pair] = ratios[2 * pair];
                     playing.ratios[2 * pair + 1] = ratios[2 * pair + 1];
@@ -1588,11 +1445,8 @@ impl Wavetables {
             for pair in (0..pairs).filter(|_| self.lanes_out.is_none()) {
                 let up = 1.0 * ups[pair];
                 // Pair by pair, one side flat and the other sharp, and then the other way.
-                let (left, right) = if sharp_left(pair, pairs, self.from_outside) {
-                    (up, 1.0 / up)
-                } else {
-                    (1.0 / up, up)
-                };
+                let (left, right) =
+                    if sharp_left(pair, pairs, self.from_outside) { (up, 1.0 / up) } else { (1.0 / up, up) };
                 playing.ratios[2 * pair] = left;
                 playing.ratios[2 * pair + 1] = right;
                 sharper[pair] = left.max(right);
@@ -1646,11 +1500,7 @@ impl Wavetables {
                 playing.spreading = serum_pan(spread);
             } else if !self.spaced {
                 let x = 0.5 + 0.5 * spread.clamp(0.0, 1.0);
-                playing.spreading = if x >= 1.0 {
-                    (1.0, 0.0)
-                } else {
-                    quarter_turn(x)
-                };
+                playing.spreading = if x >= 1.0 { (1.0, 0.0) } else { quarter_turn(x) };
             }
         }
         // Serum's middle copy, where there is an odd number, and a lone copy are not panned: their
@@ -1672,16 +1522,8 @@ impl Wavetables {
             playing.crossing = false;
             for pair in 0..pairs {
                 let x = 0.5 + 0.5 * s * self.places[pair];
-                let (stay, cross) = if x >= 1.0 {
-                    (1.0, 0.0)
-                } else {
-                    quarter_turn(x)
-                };
-                let gain = if pair == 0 {
-                    playing.gains.0
-                } else {
-                    playing.gains.1
-                };
+                let (stay, cross) = if x >= 1.0 { (1.0, 0.0) } else { quarter_turn(x) };
+                let gain = if pair == 0 { playing.gains.0 } else { playing.gains.1 };
                 for lane in [2 * pair, 2 * pair + 1] {
                     playing.lane_gains[lane] = gain * stay;
                     playing.lane_crossing[lane] = gain * cross;
@@ -1800,11 +1642,8 @@ impl Module for Wavetables {
             playing.note_steps = playing.note_steps.map(Phase::wrapping_neg);
         }
         for lane in 0..lanes {
-            playing.phases[lane] = if amount == 0.0 {
-                0
-            } else {
-                phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount))
-            };
+            playing.phases[lane] =
+                if amount == 0.0 { 0 } else { phase_of_cycles(draw(&mut playing.random) * 0.5 * f64::from(amount)) };
         }
         // The copy in the middle is the same in both channels.
         if odd {
@@ -1818,11 +1657,7 @@ impl Module for Wavetables {
 #[derive(Clone, Copy)]
 enum Source<'a> {
     /// Its built wave, faded to from the one before by the share given.
-    Built {
-        now: &'a Wave,
-        before: &'a Wave,
-        fade: Option<f32>,
-    },
+    Built { now: &'a Wave, before: &'a Wave, fade: Option<f32> },
     /// The table's mipmaps, `share` of the way from frame `below` to `above`, at level `now`,
     /// faded to from level `before` by the share given. A read works its cubic from four samples
     /// each time, where a built wave keeps its coefficients: keeping them for the 32 levels
@@ -1853,15 +1688,7 @@ impl Source<'_> {
                     None => sample,
                 }
             }
-            Self::Mipmapped {
-                mipmaps,
-                below,
-                above,
-                share,
-                now,
-                before,
-                fade,
-            } => {
+            Self::Mipmapped { mipmaps, below, above, share, now, before, fade } => {
                 let sample = mipmaps.read(below, above, share, now, at);
                 match fade {
                     Some(faded) => {
@@ -1898,20 +1725,8 @@ impl Source<'_> {
     #[inline(always)]
     fn read_many<const N: usize>(&self, at: &[Phase; N]) -> [f32; N] {
         let (mut samples, was, fade) = match *self {
-            Self::Built { now, before, fade } => (
-                now.read_many(at),
-                fade.map(|_| before.read_many(at)),
-                fade,
-            ),
-            Self::Mipmapped {
-                mipmaps,
-                below,
-                above,
-                share,
-                now,
-                before,
-                fade,
-            } => (
+            Self::Built { now, before, fade } => (now.read_many(at), fade.map(|_| before.read_many(at)), fade),
+            Self::Mipmapped { mipmaps, below, above, share, now, before, fade } => (
                 mipmaps.read_many(below, above, share, now, at),
                 fade.map(|_| mipmaps.read_many(below, above, share, before, at)),
                 fade,
@@ -1944,10 +1759,7 @@ impl Wavetables {
         let frame_weights = self.frame_weights;
         let phase_heard = outputs.heard(WavetableOscillator::PHASE_OUT);
         // One copy, no warp or remap, and its copies not heard: what the plain loop plays.
-        let plain = copies == 1
-            && self.warping == PhaseWarp::None
-            && self.remap_parts == 0
-            && !copies_heard;
+        let plain = copies == 1 && self.warping == PhaseWarp::None && self.remap_parts == 0 && !copies_heard;
         for &voice in voices.sounding() {
             let pitch = inputs.stereo(self.by, voice);
             let phase = inputs.stereo(WavetableOscillator::PHASE, voice);
@@ -1972,10 +1784,8 @@ impl Wavetables {
             // a lane hears only the channels of the ranks there are, below the count of copies.
             let fm = copy_fm[..copies].iter().any(|c| steady(c) != Some(0.0));
             let mut ports = outputs.voice(voice);
-            let [[left, right], [phase_left, phase_right]] = ports.stereo_pair(
-                WavetableOscillator::AUDIO_OUT,
-                WavetableOscillator::PHASE_OUT,
-            );
+            let [[left, right], [phase_left, phase_right]] =
+                ports.stereo_pair(WavetableOscillator::AUDIO_OUT, WavetableOscillator::PHASE_OUT);
             // One copy whose two channels hear alike and are in step is made once and copied.
             let alike = self.copies == 1
                 && same(pitch[0], pitch[1])
@@ -2011,17 +1821,12 @@ impl Wavetables {
                     let first = self.voices[voice].built.is_none();
                     let playing = &self.voices[voice];
                     let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
-                    let fastest =
-                        pitch_hertz * self.period * playing.sharpest * playing.warp_speed;
+                    let fastest = pitch_hertz * self.period * playing.sharpest * playing.warp_speed;
                     self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                     // After a note's first wave, each voice looks again at a different point of
                     // the rebuild time, by its number, so that a chord struck at once does not build
                     // all its waves in the same block for as long as it is held.
-                    self.voices[voice].until = if first {
-                        self.every - self.stagger(voice)
-                    } else {
-                        self.every
-                    };
+                    self.voices[voice].until = if first { self.every - self.stagger(voice) } else { self.every };
                 }
                 let every = self.every;
                 let playing = &mut self.voices[voice];
@@ -2072,14 +1877,15 @@ impl Wavetables {
                 // A lane's sample at a phase, as the reading below makes it, but for the copy FM,
                 // which the sync's smoothing leaves out of the jumps it estimates.
                 let parts = self.remap_parts;
-                let remap_table: &[f32] = if parts > 0 {
-                    &self.remap_tables[voice * REMAP_TABLE..(voice + 1) * REMAP_TABLE]
-                } else {
-                    &[]
-                };
+                let remap_table: &[f32] =
+                    if parts > 0 { &self.remap_tables[voice * REMAP_TABLE..(voice + 1) * REMAP_TABLE] } else { &[] };
                 let lane_at = |at: Phase, lane: usize| {
                     let at = at.wrapping_add(offsets[lane % 2]);
-                    let at = if parts > 0 { remap(remap_table, parts, playing.warps[lane].amount(), at, warp_offset) } else { at };
+                    let at = if parts > 0 {
+                        remap(remap_table, parts, playing.warps[lane].amount(), at, warp_offset)
+                    } else {
+                        at
+                    };
                     let (at, loud) = playing.warps[lane].apply(at, warp_offset);
                     let sample = match &lane_frames {
                         Some(frames) => source.read_framed(at, frames[lane]),
@@ -2091,8 +1897,7 @@ impl Wavetables {
                 // 65536th of a cycle.
                 let slope_at = |at: Phase, lane: usize, step: Phase| {
                     const ACROSS: Phase = 1 << 48;
-                    let rise = lane_at(at.wrapping_add(ACROSS), lane)
-                        - lane_at(at.wrapping_sub(ACROSS), lane);
+                    let rise = lane_at(at.wrapping_add(ACROSS), lane) - lane_at(at.wrapping_sub(ACROSS), lane);
                     (f64::from(rise) * (step as i64 as f64) / (2.0 * ACROSS as f64)) as f32
                 };
                 let smoothing = self.smoothing != SyncSmoothing::None;
@@ -2116,21 +1921,21 @@ impl Wavetables {
                             // Turned round at the reset: back by twice as far as it came since.
                             for lane in 0..lanes {
                                 let step = playing.steps[lane];
-                                playing.phases[lane] = playing.phases[lane]
-                                    .wrapping_sub(scaled(step, after).wrapping_mul(2));
+                                playing.phases[lane] =
+                                    playing.phases[lane].wrapping_sub(scaled(step, after).wrapping_mul(2));
                                 playing.steps[lane] = step.wrapping_neg();
                             }
                             for side in 0..2 {
                                 let step = playing.note_steps[side];
-                                playing.note_phases[side] = playing.note_phases[side]
-                                    .wrapping_sub(scaled(step, after).wrapping_mul(2));
+                                playing.note_phases[side] =
+                                    playing.note_phases[side].wrapping_sub(scaled(step, after).wrapping_mul(2));
                                 playing.note_steps[side] = step.wrapping_neg();
                             }
                             playing.backward = !playing.backward;
                         } else {
                             for lane in 0..lanes {
-                                playing.phases[lane] = playing.starts[lane]
-                                    .wrapping_add(scaled(playing.steps[lane], after));
+                                playing.phases[lane] =
+                                    playing.starts[lane].wrapping_add(scaled(playing.steps[lane], after));
                             }
                             for side in 0..2 {
                                 playing.note_phases[side] = scaled(playing.note_steps[side], after);
@@ -2146,8 +1951,7 @@ impl Wavetables {
                             SyncMode::Off => false,
                             SyncMode::Hard | SyncMode::Reverse => true,
                             SyncMode::Window => {
-                                let then = playing.note_phases[0]
-                                    .wrapping_add(scaled(playing.note_steps[0], share));
+                                let then = playing.note_phases[0].wrapping_add(scaled(playing.note_steps[0], share));
                                 then as f64 / CYCLE >= 1.0 - f64::from(window[n])
                             }
                         };
@@ -2158,8 +1962,7 @@ impl Wavetables {
                                 let (step, start) = (playing.steps[lane], playing.starts[lane]);
                                 let then = playing.phases[lane].wrapping_add(scaled(step, share));
                                 let side = lane % 2;
-                                let (gain, across) =
-                                    (playing.lane_gains[lane], playing.lane_crossing[lane]);
+                                let (gain, across) = (playing.lane_gains[lane], playing.lane_crossing[lane]);
                                 // The wave does not jump at a reverse, but its slope turns over.
                                 let (size, bend) = if reverse {
                                     (0.0, -2.0 * slope_at(then, lane, step))
@@ -2180,12 +1983,7 @@ impl Wavetables {
                                 sizes[1] = sizes[0];
                                 bends[1] = bends[0];
                             }
-                            let due = Due {
-                                share: share as f32,
-                                reverse,
-                                sizes,
-                                bends,
-                            };
+                            let due = Due { share: share as f32, reverse, sizes, bends };
                             playing.due = Some(due);
                             before_reset = Some(due);
                         }
@@ -2203,15 +2001,19 @@ impl Wavetables {
                     let crossing = playing.crossing;
                     for start in (0..lanes).step_by(GROUP) {
                         let mut at: [Phase; GROUP] = std::array::from_fn(|k| {
-                            playing.phases[start + k]
-                                .wrapping_add(offsets[k % 2])
-                                .wrapping_add(fm_offsets[start + k])
+                            playing.phases[start + k].wrapping_add(offsets[k % 2]).wrapping_add(fm_offsets[start + k])
                         });
                         let mut loud = [1.0f32; GROUP];
                         if warping {
                             for k in 0..GROUP {
                                 if parts > 0 {
-                                    at[k] = remap(remap_table, parts, playing.warps[start + k].amount(), at[k], warp_offset);
+                                    at[k] = remap(
+                                        remap_table,
+                                        parts,
+                                        playing.warps[start + k].amount(),
+                                        at[k],
+                                        warp_offset,
+                                    );
                                 }
                                 (at[k], loud[k]) = playing.warps[start + k].apply(at[k], warp_offset);
                             }
@@ -2235,10 +2037,8 @@ impl Wavetables {
                                 crossed[k] += across[k] * (samples[k] * loud[k]);
                             }
                         }
-                        let (phases, steps) = (
-                            &mut playing.phases[start..start + GROUP],
-                            &playing.steps[start..start + GROUP],
-                        );
+                        let (phases, steps) =
+                            (&mut playing.phases[start..start + GROUP], &playing.steps[start..start + GROUP]);
                         for k in 0..GROUP {
                             phases[k] = phases[k].wrapping_add(steps[k]);
                         }
@@ -2265,22 +2065,14 @@ impl Wavetables {
                     sides[1] = sides[0];
                     playing.phases[1] = playing.phases[0];
                 }
-                for (side, out) in [&mut phase_left[n], &mut phase_right[n]]
-                    .into_iter()
-                    .enumerate()
-                {
+                for (side, out) in [&mut phase_left[n], &mut phase_right[n]].into_iter().enumerate() {
                     let at = playing.note_phases[side].wrapping_add(offsets[side]);
                     *out = (at as i64 >> 32) as i32 as f32 * (1.0 / 4_294_967_296.0);
-                    playing.note_phases[side] =
-                        playing.note_phases[side].wrapping_add(playing.note_steps[side]);
+                    playing.note_phases[side] = playing.note_phases[side].wrapping_add(playing.note_steps[side]);
                 }
                 let (stay, cross) = playing.spreading;
                 let spreading = |[l, r]: [f32; 2]| {
-                    if cross == 0.0 && stay == 1.0 {
-                        [l, r]
-                    } else {
-                        [l * stay + r * cross, r * stay + l * cross]
-                    }
+                    if cross == 0.0 && stay == 1.0 { [l, r] } else { [l * stay + r * cross, r * stay + l * cross] }
                 };
                 let mut made = spreading(sides);
                 // For a reset a share f of the way from one sample to the next: polyBLEP for its
@@ -2343,9 +2135,7 @@ impl Wavetables {
         let warp_spread = inputs.mono(WavetableOscillator::WARP_SPREAD, voice);
         let spectral = inputs.mono(WavetableOscillator::SPECTRAL, voice);
         let sweep = inputs.mono(WavetableOscillator::SWEEP, voice);
-        let still = [detune, blend, spread, warp, warp_spread]
-            .iter()
-            .all(|input| steady(input).is_some());
+        let still = [detune, blend, spread, warp, warp_spread].iter().all(|input| steady(input).is_some());
         let pitch_still = steady(pitch[0]).is_some() && steady(pitch[1]).is_some();
         let phase_still = steady(phase[0]).is_some() && steady(phase[1]).is_some();
         let frame_still = steady(frame).is_some();
@@ -2441,10 +2231,22 @@ const SERUM_RANDOM: [&[f64]; 15] = [
     &[0.0120, -0.1210, -0.7305, -0.5430, -0.6485, -0.2620, 0.2190, 0.0350, 0.4880, 0.3515],
     &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, 0.0350, -0.1210, 0.1445, 0.2190, 0.3515, 0.4880],
     &[-0.0115, 0.3515, -0.7305, -0.5430, -0.6485, -0.2620, 0.1210, -0.1210, 0.2190, 0.0350, 0.4880, 0.1445],
-    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.0350, 0.1210, 0.1445, 0.2190, 0.3635, 0.4880],
-    &[0.4880, -0.3515, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.1210, 0.0350, 0.2190, 0.1445, 0.8280, 0.3635],
-    &[0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.0350, -0.1210, 0.1445, 0.1210, 0.3635, 0.2190, 0.7930, 0.8280],
-    &[-0.4885, 0.0350, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.1210, -0.1210, 0.2190, 0.1445, 0.8280, 0.3635, 0.9845, 0.7930],
+    &[
+        0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.0350, 0.1210, 0.1445, 0.2190, 0.3635,
+        0.4880,
+    ],
+    &[
+        0.4880, -0.3515, -0.7305, -0.5430, -0.6485, -0.2620, -0.0115, -0.1210, 0.1210, 0.0350, 0.2190, 0.1445, 0.8280,
+        0.3635,
+    ],
+    &[
+        0.0000, 0.0000, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.0350, -0.1210, 0.1445, 0.1210, 0.3635,
+        0.2190, 0.7930, 0.8280,
+    ],
+    &[
+        -0.4885, 0.0350, -0.7305, -0.5430, -0.6485, -0.3515, -0.0115, -0.2620, 0.1210, -0.1210, 0.2190, 0.1445, 0.8280,
+        0.3635, 0.9845, 0.7930,
+    ],
 ];
 
 /// Whether pair `pair` of `pairs` has its sharp copy on the left: Serum's way, counted from the
@@ -2454,11 +2256,7 @@ const SERUM_RANDOM: [&[f64]; 15] = [
 /// in each of its four detune modes at 2 to 8 copies: its copies go in pairs panned hard to
 /// alternate sides, as Vital's do, and with two copies the sharp copy is on the left.
 fn sharp_left(pair: usize, pairs: usize, from_outside: bool) -> bool {
-    if from_outside {
-        (pairs - 1 - pair) % 2 == 0
-    } else {
-        pair % 2 == 1
-    }
+    if from_outside { (pairs - 1 - pair) % 2 == 0 } else { pair % 2 == 1 }
 }
 
 /// Each lane's share of the way out for Serum's laws, or none for Vital's curve: super places a

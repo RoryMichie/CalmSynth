@@ -15,13 +15,12 @@
 
 use std::sync::Arc;
 
+use super::{analog_inputs, tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
-use super::{analog_inputs, tracked, tracking_setting};
 
 /// A diode ladder. The player's list shows it as four shortcuts, 24, 18, 12, and 6 dB; a new one
 /// is 24 dB at 1000 Hz, resonance 0.3.
@@ -61,20 +60,13 @@ impl ModuleSpec for DiodeLadder {
             Setting {
                 category: "",
                 name: "response",
-                value: SettingValue::Choice {
-                    chosen: self.poles.clamp(1, 4) - 1,
-                    options: options::DIODE_RESPONSES,
-                },
+                value: SettingValue::Choice { chosen: self.poles.clamp(1, 4) - 1, options: options::DIODE_RESPONSES },
             },
             tracking_setting(self.tracking),
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "response" => changed.poles = change.choice(options::DIODE_RESPONSES)? + 1,

@@ -8,8 +8,8 @@ use calmsynth_engine::modules::Modulation;
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Combines, Document, End, ModuleId, PinPart, RandomRange, rolling};
 
-use crate::flows::{self, Draws};
 use crate::Surroundings;
+use crate::flows::{self, Draws};
 
 /// What a roll covers.
 #[derive(Clone, Debug, PartialEq)]
@@ -241,7 +241,8 @@ fn roll_module(
         let (before, after) = match setting.value {
             SettingValue::Choice { chosen, options } => {
                 let drawn = rolling::drawn_options(options);
-                let (take, pick) = (draws.uniform(), drawn[((draws.uniform() * drawn.len() as f64) as usize).min(drawn.len() - 1)]);
+                let (take, pick) =
+                    (draws.uniform(), drawn[((draws.uniform() * drawn.len() as f64) as usize).min(drawn.len() - 1)]);
                 if take >= amount || pick == chosen {
                     continue;
                 }
@@ -358,11 +359,7 @@ fn set_rest(document: &mut Document, input: End, value: f32, changes: &mut Vec<C
 fn drawn(range: RandomRange, draws: &mut Draws) -> f32 {
     let u = draws.uniform();
     let (a, b) = (f64::from(range.lowest), f64::from(range.highest));
-    if range.ratios {
-        (a.ln() + u * (b.ln() - a.ln())).exp() as f32
-    } else {
-        (a + u * (b - a)) as f32
-    }
+    if range.ratios { (a.ln() + u * (b.ln() - a.ln())).exp() as f32 } else { (a + u * (b - a)) as f32 }
 }
 
 /// `amount` of the way from `rest` to `drawn`, in the range's space: a rest at or below 0 in a
@@ -404,7 +401,9 @@ pub fn undo(document: &mut Document, changes: &[Change]) -> Result<(), String> {
             continue;
         }
         match change {
-            Change::Rest { input, before: Some(before), .. } => document.set_rest(*input, *before).map_err(|e| e.to_string())?,
+            Change::Rest { input, before: Some(before), .. } => {
+                document.set_rest(*input, *before).map_err(|e| e.to_string())?
+            }
             Change::Rest { input, before: None, .. } => document.forget_rest(*input),
             Change::Setting { module, name, before, forgot, .. } => {
                 crate::change_setting(document, *module, name, before)?;

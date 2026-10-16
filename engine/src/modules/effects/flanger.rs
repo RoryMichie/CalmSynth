@@ -9,11 +9,11 @@
 //! Tested in testing/tests/effects.rs: `a_chorus_or_flanger_mixed_to_nothing_is_the_sound`, to the
 //! bit.
 
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
-};
 use super::swing::{SwingVoice, swing_inputs};
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
+};
 
 /// A flanger: one copy delayed by a short time swinging about its delay, fed back into itself by
 /// the feedback, a factor from -0.95 to 0.95 whose sign chooses which harmonics ring, and mixed
@@ -41,13 +41,7 @@ impl Flanger {
 
 impl Default for Flanger {
     fn default() -> Self {
-        Self {
-            rate: 0.2,
-            delay: 2.0,
-            depth: 1.5,
-            feedback: 0.5,
-            mix: 0.5,
-        }
+        Self { rate: 0.2, delay: 2.0, depth: 1.5, feedback: 0.5, mix: 0.5 }
     }
 }
 
@@ -80,9 +74,7 @@ impl ModuleSpec for Flanger {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            FlangerVoice(SwingVoice::new(Self::LONGEST_MS, 1, true, config))
-        })
+        Each::build(numbering.count, || FlangerVoice(SwingVoice::new(Self::LONGEST_MS, 1, true, config)))
     }
 }
 

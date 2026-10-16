@@ -31,10 +31,6 @@ impl SpreadMode {
 pub fn places(copies: usize) -> [f32; 8] {
     let bump = if copies % 2 == 0 { 1 } else { 0 };
     std::array::from_fn(|pair| {
-        if bump == 0 && pair == 0 {
-            1.0
-        } else {
-            (2 * pair + bump) as f32 / (copies.max(2) - 1) as f32
-        }
+        if bump == 0 && pair == 0 { 1.0 } else { (2 * pair + bump) as f32 / (copies.max(2) - 1) as f32 }
     })
 }

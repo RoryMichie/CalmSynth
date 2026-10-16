@@ -13,20 +13,11 @@ use calmsynth_render::render;
 const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key: 60, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }
 }
 
 fn moved(at: usize, module: ModuleId, input: usize, value: f32) -> Event {
-    Event {
-        at,
-        played: Played::Rest {
-            input: module.port(input),
-            value,
-        },
-    }
+    Event { at, played: Played::Rest { input: module.port(input), value } }
 }
 
 /// An impulse at each key into `reverb`, into the output; the reverb's id.
@@ -120,13 +111,7 @@ fn a_knock_alone_rings_the_spring() {
     patch.connect(module.port(0), output.port(0)).unwrap();
     let quiet = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
     assert!(quiet.iter().all(|&x| x == 0.0));
-    let knocked = render(
-        &patch,
-        CONFIG,
-        &[24_000],
-        &[pressed(0), moved(1_000, module, SpringReverb::KNOCK, 1.0)],
-    )
-    .left;
+    let knocked = render(&patch, CONFIG, &[24_000], &[pressed(0), moved(1_000, module, SpringReverb::KNOCK, 1.0)]).left;
     assert!(rms(&knocked[1_000..]) > 1e-3, "{}", rms(&knocked[1_000..]));
 }
 
@@ -137,15 +122,19 @@ fn nimbus_is_the_same_whatever_the_blocks_in_every_mode() {
         // A saw, all voices', into Nimbus, wholly wet.
         let mut patch = Document::new();
         let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
-        let module = patch.add(Nimbus { mix: 1.0, density: 0.4, size: 0.4, reverb: 0.3, feedback: 0.3, spread: 0.5, ..Nimbus::default() });
+        let module = patch.add(Nimbus {
+            mix: 1.0,
+            density: 0.4,
+            size: 0.4,
+            reverb: 0.3,
+            feedback: 0.3,
+            spread: 0.5,
+            ..Nimbus::default()
+        });
         let output = patch.output();
         patch.connect(saw.port(0), module.port(0)).unwrap();
         patch.connect(module.port(0), output.port(0)).unwrap();
-        let changed = patch
-            .module(module)
-            .unwrap()
-            .with_setting("mode", &SettingChange::Choice(mode))
-            .unwrap();
+        let changed = patch.module(module).unwrap().with_setting("mode", &SettingChange::Choice(mode)).unwrap();
         patch.replace(module, changed).unwrap();
         let played = [
             pressed(0),

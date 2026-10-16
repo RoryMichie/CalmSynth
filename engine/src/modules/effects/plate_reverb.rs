@@ -25,11 +25,11 @@
 //! is made. With the LFO running, a comparison with serum-host is apart by where the two phases
 //! stand.
 
-use calmsynth_dsp::plate::{Plate, PlateSettings, DEEPEST, LONGEST_SIZE};
+use calmsynth_dsp::plate::{DEEPEST, LONGEST_SIZE, Plate, PlateSettings};
 
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// Serum's reverb in its Plate mode (dsp/src/plate.rs): each side through two shelves and three

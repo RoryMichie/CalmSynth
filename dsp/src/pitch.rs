@@ -8,9 +8,7 @@ pub fn frequency_of_key(key: u8) -> f64 {
 
 /// The notes of an octave from C, as spoken: sharps, in words, as a screen reader reads them
 /// better than the sign.
-const NOTES: [&str; 12] = [
-    "C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B",
-];
+const NOTES: [&str; 12] = ["C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B"];
 
 /// A key's name, its note and octave, with middle C, key 60, as C 4: "A 4" for 69, "C sharp 5"
 /// for 73, "C -1" for 0.
@@ -79,16 +77,13 @@ pub fn exp2(x: f64) -> f64 {
             + y * (1.0 / 2.0
                 + y * (1.0 / 6.0
                     + y * (1.0 / 24.0
-                        + y * (1.0 / 120.0
-                            + y * (1.0 / 720.0 + y * (1.0 / 5040.0 + y * (1.0 / 40_320.0))))))));
+                        + y * (1.0 / 120.0 + y * (1.0 / 720.0 + y * (1.0 / 5040.0 + y * (1.0 / 40_320.0))))))));
     let whole = whole as i64;
     if whole > 1023 {
         f64::INFINITY
     } else if whole < -1022 {
         // Below the smallest normal double: halved into range first.
-        series
-            * f64::from_bits(((whole + 1023 + 600) as u64) << 52)
-            * f64::from_bits((1023 - 600) << 52)
+        series * f64::from_bits(((whole + 1023 + 600) as u64) << 52) * f64::from_bits((1023 - 600) << 52)
     } else {
         series * f64::from_bits(((whole + 1023) as u64) << 52)
     }
@@ -105,12 +100,12 @@ pub fn exp2_many<const N: usize>(x: &[f64; N]) -> [f64; N] {
     let whole: [f64; N] = std::array::from_fn(|n| (x[n].max(-1100.0).min(1100.0) + 0.5).floor());
     let mut out: [f64; N] = std::array::from_fn(|n| {
         let y = (x[n].max(-1100.0).min(1100.0) - whole[n]) * std::f64::consts::LN_2;
-        1.0 + y * (1.0
-            + y * (1.0 / 2.0
-                + y * (1.0 / 6.0
-                    + y * (1.0 / 24.0
-                        + y * (1.0 / 120.0
-                            + y * (1.0 / 720.0 + y * (1.0 / 5040.0 + y * (1.0 / 40_320.0))))))))
+        1.0 + y
+            * (1.0
+                + y * (1.0 / 2.0
+                    + y * (1.0 / 6.0
+                        + y * (1.0 / 24.0
+                            + y * (1.0 / 120.0 + y * (1.0 / 720.0 + y * (1.0 / 5040.0 + y * (1.0 / 40_320.0))))))))
     });
     for n in 0..N {
         // 2^52 added to a whole number from 1 to 2046 leaves it in the low bits of the double,
@@ -119,9 +114,7 @@ pub fn exp2_many<const N: usize>(x: &[f64; N]) -> [f64; N] {
         let biased = (exponent + 1023.0 + 4_503_599_627_370_496.0).to_bits();
         out[n] *= f64::from_bits(biased << 52);
     }
-    let unusual = (0..N).fold(false, |any, n| {
-        any | (whole[n] < -1022.0) | (whole[n] > 1023.0) | x[n].is_nan()
-    });
+    let unusual = (0..N).fold(false, |any, n| any | (whole[n] < -1022.0) | (whole[n] > 1023.0) | x[n].is_nan());
     if unusual {
         for (out, &x) in out.iter_mut().zip(x) {
             let whole = (x.clamp(-1100.0, 1100.0) + 0.5).floor();
@@ -165,16 +158,9 @@ mod tests {
         for key in 0..128 {
             assert_eq!(key_from_name(&key_name(key)), Some(key), "{}", key_name(key));
         }
-        for (name, key) in [
-            ("C#4", 61),
-            ("Db4", 61),
-            ("d flat 4", 61),
-            ("b3", 59),
-            ("Bb3", 58),
-            ("c-1", 0),
-            ("60", 60),
-            (" a 4 ", 69),
-        ] {
+        for (name, key) in
+            [("C#4", 61), ("Db4", 61), ("d flat 4", 61), ("b3", 59), ("Bb3", 58), ("c-1", 0), ("60", 60), (" a 4 ", 69)]
+        {
             assert_eq!(key_from_name(name), Some(key), "{name}");
         }
         for name in ["H4", "C", "G#9", "128", "C 10", "Cb-1", ""] {
@@ -184,10 +170,8 @@ mod tests {
 
     #[test]
     fn exp2_many_is_exp2_to_the_bit() {
-        let values: [f64; 12] = [
-            0.0, 1.0, -1.0, 0.123_456, -7.5, 1023.4, 1024.0, -1022.6, -1080.0, 5000.0,
-            f64::NAN, -0.499_999,
-        ];
+        let values: [f64; 12] =
+            [0.0, 1.0, -1.0, 0.123_456, -7.5, 1023.4, 1024.0, -1022.6, -1080.0, 5000.0, f64::NAN, -0.499_999];
         let many = exp2_many(&values);
         for (value, got) in values.iter().zip(many) {
             assert_eq!(got.to_bits(), exp2(*value).to_bits(), "at {value}");
@@ -214,10 +198,7 @@ mod tests {
         for n in -20_000..20_000 {
             let x = f64::from(n) * 0.001_37;
             let (fast, slow) = (exp2(x), libm::exp2(x));
-            assert!(
-                (fast - slow).abs() <= 3e-10 * slow,
-                "at {x}: {fast} and {slow}"
-            );
+            assert!((fast - slow).abs() <= 3e-10 * slow, "at {x}: {fast} and {slow}");
         }
         assert_eq!(exp2(10.0), 1024.0);
         assert_eq!(exp2(-3.0), 0.125);

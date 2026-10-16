@@ -4,28 +4,23 @@
 //! group whose note hears them by its inputs plays them as it plays the keys, and as they are
 //! changed on the way: moved in pitch, or let through only above a key.
 
-use calmsynth_engine::modules::{Comparator, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Flow, Function, Gain, MidiNotes, NoteSignals, Oscillator, Retrigger, Shape};
+use calmsynth_engine::modules::{
+    Comparator, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Flow, Function, Gain, MidiNotes, NoteSignals,
+    Oscillator, Retrigger, Shape,
+};
 use calmsynth_engine::polyphony::{Glide, Polyphony, VoiceSettings};
 use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8, velocity: f32) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity },
-    }
+    Event { at, played: Played::Pressed { key, velocity } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// C pressed, E after it, C let go, C again: notes 1, 2, and 3.
@@ -177,7 +172,8 @@ fn the_same_everywhere(patch: &Document, played: &[Event], length: usize) -> Vec
     whole
 }
 
-const POLYPHONIES: [Polyphony; 4] = [Polyphony::Poly(16), Polyphony::Poly(2), Polyphony::MonoRetrigger, Polyphony::MonoGlide];
+const POLYPHONIES: [Polyphony; 4] =
+    [Polyphony::Poly(16), Polyphony::Poly(2), Polyphony::MonoRetrigger, Polyphony::MonoGlide];
 
 #[test]
 fn a_group_cabled_straight_from_midi_notes_plays_as_one_that_hears_the_keys() {
@@ -351,9 +347,14 @@ fn a_pitch_moving_under_held_notes_the_release_hold_the_pedal_and_the_global_mod
             assert!(heard.iter().any(|s| s.abs() > 0.1), "{polyphony:?} {in_flow}");
             // Without the sine on the way it is not the same; nor, where the G let go under the
             // pedal still sounds then, without the pedal.
-            assert_ne!(render(&made(polyphony, in_flow, false), CONFIG, &[4000], &events).both(), heard, "{polyphony:?} {in_flow}");
+            assert_ne!(
+                render(&made(polyphony, in_flow, false), CONFIG, &[4000], &events).both(),
+                heard,
+                "{polyphony:?} {in_flow}"
+            );
             if polyphony == Polyphony::Poly(16) {
-                let unpedalled: Vec<Event> = events.iter().copied().filter(|event| !matches!(event.played, Played::Pedal { .. })).collect();
+                let unpedalled: Vec<Event> =
+                    events.iter().copied().filter(|event| !matches!(event.played, Played::Pedal { .. })).collect();
                 assert_ne!(render(&patch, CONFIG, &[4000], &unpedalled).both(), heard, "{in_flow}");
             }
         }
@@ -403,7 +404,8 @@ fn by_note(in_channels: bool, cabled: bool, ringing: bool, late: bool) -> Docume
         patch.set_flow(envelope, flow).unwrap();
         patch.connect(envelope.port(0), level.port(Gain::AMPLITUDE)).unwrap();
     }
-    let lfo = patch.add(Oscillator { retrigger: Retrigger::EveryNote, ..Oscillator::hertz(4.0).shaped(Shape::Triangle) });
+    let lfo =
+        patch.add(Oscillator { retrigger: Retrigger::EveryNote, ..Oscillator::hertz(4.0).shaped(Shape::Triangle) });
     patch.set_voicing(lfo, Voicing::Follow).unwrap();
     let (velocity, from) = if in_channels {
         (notes.port(MidiNotes::VELOCITY), notes)
@@ -428,7 +430,10 @@ fn a_group_s_voices_hear_what_is_made_for_the_keys_channels_by_note() {
     // While every key is held, what is made for the key's channel is what is made in the voice
     // that plays it, to the bit, whether the group hears the keys or its cables. (A voice let go,
     // or its key pressed again, sounds to the next chunk, holding what it last heard.)
-    let held: Vec<Event> = chord().into_iter().filter(|event| matches!(event.played, Played::Pressed { .. }) && event.at != 1000).collect();
+    let held: Vec<Event> = chord()
+        .into_iter()
+        .filter(|event| matches!(event.played, Played::Pressed { .. }) && event.at != 1000)
+        .collect();
     for cabled in [false, true] {
         for late in [false, true] {
             let in_group = render(&by_note(false, cabled, false, late), CONFIG, &[4000], &held).both();
@@ -455,4 +460,3 @@ fn a_voice_whose_key_is_gone_holds_what_it_last_heard_by_note() {
         }
     }
 }
-

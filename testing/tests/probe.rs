@@ -6,22 +6,14 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Reading,
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn released(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Released { key },
-    }
+    Event { at, played: Played::Released { key } }
 }
 
 /// A probe of `probe`'s settings on the note's `port`, per voice, feeding the output.
@@ -66,10 +58,7 @@ fn its_sound_goes_through_untouched() {
 
 #[test]
 fn once_it_tells_at_its_windup_after_the_note() {
-    let probe = Probe {
-        windup: 0.01,
-        ..Probe::default()
-    };
+    let probe = Probe { windup: 0.01, ..Probe::default() };
     let (patch, module) = on_the_note(NoteSignals::KEY, probe);
     let rendered = render(&patch, CONFIG, &[4000], &[pressed(100, 72)]);
     // 480 samples after the note, and never again.
@@ -94,11 +83,8 @@ fn every_interval_it_sums_up_the_interval_before() {
     };
     let (patch, _) = on_the_note(NoteSignals::GATE, probe);
     let rendered = render(&patch, CONFIG, &[1000], &[pressed(0, 60), released(351, 60)]);
-    let told: Vec<(u64, f32)> = rendered
-        .readings
-        .iter()
-        .map(|reading| (reading.time, reading.report.left[0]))
-        .collect();
+    let told: Vec<(u64, f32)> =
+        rendered.readings.iter().map(|reading| (reading.time, reading.report.left[0])).collect();
     // The voice ends with its key, at the next chunk after 351, 352; its last telling is 300.
     assert_eq!(told, [(200, 1.0), (300, 1.0)]);
     let (patch, _) = on_the_note(NoteSignals::GATE, probe);
@@ -111,12 +97,7 @@ fn every_interval_it_sums_up_the_interval_before() {
 #[test]
 fn a_mean_counts_the_first_window_as_far_back_as_the_note() {
     // A windup shorter than the interval: the window is from the note.
-    let probe = Probe {
-        reads: ProbeReads::Range,
-        windup: 50.0 / 48_000.0,
-        interval: 1.0,
-        ..Probe::default()
-    };
+    let probe = Probe { reads: ProbeReads::Range, windup: 50.0 / 48_000.0, interval: 1.0, ..Probe::default() };
     let (patch, _) = on_a_sine(probe);
     let rendered = render(&patch, CONFIG, &[200], &[pressed(0, 60)]);
     let reading = rendered.readings[0];
@@ -132,12 +113,7 @@ fn a_mean_counts_the_first_window_as_far_back_as_the_note() {
 #[test]
 fn peak_and_rms_of_a_sine() {
     for (reads, expected) in [(ProbeReads::Peak, 1.0), (ProbeReads::Rms, 0.5f32.sqrt())] {
-        let probe = Probe {
-            reads,
-            windup: 0.1,
-            interval: 0.05,
-            ..Probe::default()
-        };
+        let probe = Probe { reads, windup: 0.1, interval: 0.05, ..Probe::default() };
         let (patch, _) = on_a_sine(probe);
         let rendered = render(&patch, CONFIG, &[48_000], &[pressed(0, 60)]);
         let told = rendered.readings[0].report.left[0];
@@ -158,11 +134,7 @@ fn a_summary_over_what_is_not_finite_is_not_a_number() {
     let mut told = Vec::new();
     for reads in [ProbeReads::Peak, ProbeReads::Value] {
         let mut patch = patch.clone();
-        let probe = patch.add(Probe {
-            reads,
-            windup: 0.001,
-            ..Probe::default()
-        });
+        let probe = patch.add(Probe { reads, windup: 0.001, ..Probe::default() });
         patch.connect(second.port(0), probe.port(Probe::AUDIO)).unwrap();
         patch.connect(probe.port(0), output.port(0)).unwrap();
         // The gains are found unsound and say so; the probe's reading is the one wanted.
@@ -184,11 +156,7 @@ fn at_a_trigger_from_its_windup_on() {
     let mut patch = Document::new();
     let square = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Square));
     let note = patch.add(NoteSignals::default());
-    let probe = patch.add(Probe {
-        when: ProbeWhen::Trigger,
-        windup: 100.0 / 48_000.0,
-        ..Probe::default()
-    });
+    let probe = patch.add(Probe { when: ProbeWhen::Trigger, windup: 100.0 / 48_000.0, ..Probe::default() });
     let output = patch.output();
     patch.connect(note.port(NoteSignals::KEY), probe.port(Probe::AUDIO)).unwrap();
     patch.connect(square.port(0), probe.port(Probe::TRIGGER)).unwrap();
@@ -203,37 +171,21 @@ fn at_a_trigger_from_its_windup_on() {
 #[test]
 fn per_voice_it_tells_of_the_latest_note_or_of_every_voice() {
     let played = [pressed(0, 60), pressed(0, 64), pressed(0, 67)];
-    let probe = Probe {
-        windup: 0.001,
-        ..Probe::default()
-    };
+    let probe = Probe { windup: 0.001, ..Probe::default() };
     let (patch, _) = on_the_note(NoteSignals::KEY, probe);
     let latest = render(&patch, CONFIG, &[200], &played).readings;
     assert_eq!(latest.len(), 1);
     assert_eq!((latest[0].report.voice, latest[0].report.left[0]), (Some(2), -2.0));
-    let (patch, _) = on_the_note(
-        NoteSignals::KEY,
-        Probe {
-            every_voice: true,
-            ..probe
-        },
-    );
+    let (patch, _) = on_the_note(NoteSignals::KEY, Probe { every_voice: true, ..probe });
     let every = render(&patch, CONFIG, &[200], &played).readings;
-    let told: Vec<(Option<usize>, f32)> = every
-        .iter()
-        .map(|reading| (reading.report.voice, reading.report.left[0]))
-        .collect();
+    let told: Vec<(Option<usize>, f32)> =
+        every.iter().map(|reading| (reading.report.voice, reading.report.left[0])).collect();
     assert_eq!(told, [(Some(0), -9.0), (Some(1), -5.0), (Some(2), -2.0)]);
 }
 
 #[test]
 fn a_global_probe_has_no_voice_and_says_nothing_while_no_voice_sounds() {
-    let probe = Probe {
-        when: ProbeWhen::Every,
-        windup: 0.0,
-        interval: 100.0 / 48_000.0,
-        ..Probe::default()
-    };
+    let probe = Probe { when: ProbeWhen::Every, windup: 0.0, interval: 100.0 / 48_000.0, ..Probe::default() };
     let (mut patch, module) = on_a_sine(probe);
     patch.set_voicing(module, Voicing::Global).unwrap();
     // A key held from 1000 to 1500: the voice sounds from 1000 to the chunk after 1500.
@@ -259,13 +211,7 @@ fn it_tells_the_same_whatever_the_blocks_and_however_the_voices_are_split() {
     let output = patch.output();
     patch.connect(saw.port(0), probe.port(Probe::AUDIO)).unwrap();
     patch.connect(probe.port(0), output.port(0)).unwrap();
-    let played = [
-        pressed(0, 60),
-        pressed(333, 64),
-        pressed(700, 67),
-        released(2000, 64),
-        pressed(2500, 71),
-    ];
+    let played = [pressed(0, 60), pressed(333, 64), pressed(700, 67), released(2000, 64), pressed(2500, 71)];
     let whole = render(&patch, CONFIG, &[6000], &played);
     assert!(whole.readings.len() > 10);
     let ordered = |readings: &[Reading]| {

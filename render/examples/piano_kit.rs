@@ -23,20 +23,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut patch = Document::new();
         patch.set_voices(24)?;
         let kit = patch.add(InstrumentKit::of(instrument));
-        let room = patch.add(Reverb {
-            size: 1.0,
-            decay: 1.6,
-            mix: 0.12,
-            ..Reverb::default()
-        });
+        let room = patch.add(Reverb { size: 1.0, decay: 1.6, mix: 0.12, ..Reverb::default() });
         patch.set_voicing(room, Voicing::Global)?;
         let output = patch.output();
         patch.connect(kit.port(InstrumentKit::AUDIO), room.port(Reverb::AUDIO))?;
         patch.connect(room.port(0), output.port(0))?;
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("the workspace")
-            .join("patches");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the workspace").join("patches");
         let file = match instrument {
             Instrument::Piano => "piano kit.calmsynth",
             Instrument::Marimba => "marimba kit.calmsynth",
@@ -51,14 +43,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut played = Vec::new();
         let mut key = |at: f64, keys: &[u8], held: f64| {
             for &key in keys {
-                played.push(Timed {
-                    seconds: at,
-                    played: Played::Pressed { key, velocity: 0.7 },
-                });
-                played.push(Timed {
-                    seconds: at + held,
-                    played: Played::Released { key },
-                });
+                played.push(Timed { seconds: at, played: Played::Pressed { key, velocity: 0.7 } });
+                played.push(Timed { seconds: at + held, played: Played::Released { key } });
             }
         };
         key(0.0, &[48, 55], 0.4);

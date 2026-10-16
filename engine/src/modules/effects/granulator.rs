@@ -37,14 +37,14 @@ use calmsynth_dsp::grains::{self, Births, Cloud, Grain, MOST_GRAINS};
 use calmsynth_dsp::line::Line;
 use calmsynth_dsp::pitch;
 
-use crate::modules::random::seed;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
 use crate::modules::granular::*;
+use crate::modules::random::seed;
+use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A granulator. The mix is held from 0, the sound, to 1, the grains alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,20 +106,13 @@ impl ModuleSpec for Granulator {
             Setting {
                 category: "",
                 name: "memory",
-                value: SettingValue::Number {
-                    value: self.memory,
-                    unit: "seconds",
-                },
+                value: SettingValue::Number { value: self.memory, unit: "seconds" },
             },
             grain_limit(self.most_grains),
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "memory" => match change.number()? {
@@ -140,10 +133,7 @@ impl ModuleSpec for Granulator {
                 .range(0.0, self.memory as f32)
                 .depth(0.0, 0.1)
                 .nudged_by(0.01),
-            Input::parameter("pitch", self.pitch, Combines::Adds)
-                .unit("semitones")
-                .depth(-1.0, 1.0)
-                .nudged_by(1.0),
+            Input::parameter("pitch", self.pitch, Combines::Adds).unit("semitones").depth(-1.0, 1.0).nudged_by(1.0),
             Input::gate("freeze", self.freeze, Combines::Adds),
             Input::parameter("mix", self.mix, Combines::Adds),
         ];
@@ -165,9 +155,7 @@ impl ModuleSpec for Granulator {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let line = Line::storage_len(buffer_samples(self.memory, config)) * size_of::<f32>();
-        Each::<GranulatorVoice>::memory(voices)
-            + voices * 2 * line
-            + cloud_memory(self.most_grains, voices)
+        Each::<GranulatorVoice>::memory(voices) + voices * 2 * line + cloud_memory(self.most_grains, voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -206,20 +194,11 @@ impl Voice for GranulatorVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type G = Granulator;
         let sound = inputs.stereo(G::AUDIO);
-        let [position, pitch_in, freeze, mix, density, length, regularity, taper] = [
-            G::POSITION,
-            G::PITCH,
-            G::FREEZE,
-            G::MIX,
-            G::DENSITY,
-            G::LENGTH,
-            G::REGULARITY,
-            G::TAPER,
-        ]
-        .map(|port| inputs.mono(port));
-        let [spread, pitch_spread, pan_spread, reverse] =
-            [G::POSITION_SPREAD, G::PITCH_SPREAD, G::PAN_SPREAD, G::REVERSE]
+        let [position, pitch_in, freeze, mix, density, length, regularity, taper] =
+            [G::POSITION, G::PITCH, G::FREEZE, G::MIX, G::DENSITY, G::LENGTH, G::REGULARITY, G::TAPER]
                 .map(|port| inputs.mono(port));
+        let [spread, pitch_spread, pan_spread, reverse] =
+            [G::POSITION_SPREAD, G::PITCH_SPREAD, G::PAN_SPREAD, G::REVERSE].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let kept = f64::from(self.lines[0].longest());
         for n in 0..left.len() {
@@ -237,9 +216,7 @@ impl Voice for GranulatorVoice {
             let density = number(density[n], 20.0).max(0.01);
             let random = &mut self.random;
             if self.written > 0
-                && self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || {
-                    uniform(random)
-                })
+                && self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || uniform(random))
             {
                 let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
                 let speed = pitch::exp2((number(pitch_in[n], 0.0) + d.semitones) / 12.0);

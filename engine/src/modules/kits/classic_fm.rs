@@ -39,12 +39,12 @@ use std::sync::Arc;
 
 use calmsynth_dsp::oscillator::{Phase, offset_of, sin_of_phase, step_of};
 
+use super::dx7::{self, Algorithm, Envelope, PitchEnvelope};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing, lasting, lasting_options,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing, lasting, lasting_options,
 };
-use super::dx7::{self, Algorithm, Envelope, PitchEnvelope};
 use crate::modules::Retrigger;
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -94,7 +94,11 @@ impl Wave {
                 s * s.abs()
             }
             Wave::HalfSine => {
-                if first_half { sin_of_phase(phase) } else { 0.0 }
+                if first_half {
+                    sin_of_phase(phase)
+                } else {
+                    0.0
+                }
             }
             Wave::HalfSineSquared => {
                 if first_half {
@@ -105,7 +109,11 @@ impl Wave {
                 }
             }
             Wave::DoubleSine => {
-                if first_half { sin_of_phase(phase << 1) } else { 0.0 }
+                if first_half {
+                    sin_of_phase(phase << 1)
+                } else {
+                    0.0
+                }
             }
             Wave::DoubleSineSquared => {
                 if first_half {
@@ -116,7 +124,11 @@ impl Wave {
                 }
             }
             Wave::DoubleBumps => {
-                if first_half { sin_of_phase(phase << 1).abs() } else { 0.0 }
+                if first_half {
+                    sin_of_phase(phase << 1).abs()
+                } else {
+                    0.0
+                }
             }
             Wave::DoubleBumpsSquared => {
                 if first_half {
@@ -386,11 +398,7 @@ impl FmKit {
             grit: false,
             operators: (0..operators)
                 .map(|k| Operator {
-                    destination: if k == 0 {
-                        Destination::Output
-                    } else {
-                        Destination::Operator(k - 1)
-                    },
+                    destination: if k == 0 { Destination::Output } else { Destination::Operator(k - 1) },
                     feedback_from: k,
                     ..Operator::carrier()
                 })
@@ -414,30 +422,20 @@ impl FmKit {
 
     /// The choices of operator `k`'s destination: the output, then each operator below it.
     fn destination_options(k: usize) -> &'static [&'static str] {
-        lasting_options(
-            std::iter::once("output".to_string())
-                .chain((0..k).map(|j| format!("operator {}", j + 1))),
-        )
+        lasting_options(std::iter::once("output".to_string()).chain((0..k).map(|j| format!("operator {}", j + 1))))
     }
 
     /// The choices of where operator `k`'s feedback comes from: itself, then every other.
     fn feedback_options(&self, k: usize) -> &'static [&'static str] {
         lasting_options(
-            std::iter::once("itself".to_string()).chain(
-                (0..self.operators.len())
-                    .filter(|&j| j != k)
-                    .map(|j| format!("operator {}", j + 1)),
-            ),
+            std::iter::once("itself".to_string())
+                .chain((0..self.operators.len()).filter(|&j| j != k).map(|j| format!("operator {}", j + 1))),
         )
     }
 
     /// The operator a choice of `feedback_options` names, for operator `k`.
     fn feedback_chosen(&self, k: usize, choice: usize) -> usize {
-        if choice == 0 {
-            k
-        } else {
-            (0..self.operators.len()).filter(|&j| j != k).nth(choice - 1).unwrap_or(k)
-        }
+        if choice == 0 { k } else { (0..self.operators.len()).filter(|&j| j != k).nth(choice - 1).unwrap_or(k) }
     }
 
     /// The setting named, as operator `k` and the part, where it is an operator's.
@@ -590,11 +588,7 @@ impl ModuleSpec for FmKit {
             operators: self
                 .operators
                 .iter()
-                .map(|operator| Operator {
-                    fixed: true,
-                    frequency: 2.0 * operator.ratio,
-                    ..*operator
-                })
+                .map(|operator| Operator { fixed: true, frequency: 2.0 * operator.ratio, ..*operator })
                 .collect(),
             ..self.clone()
         }))
@@ -604,18 +598,11 @@ impl ModuleSpec for FmKit {
         let mut settings = vec![Setting {
             category: "",
             name: "laws",
-            value: SettingValue::Choice {
-                chosen: usize::from(self.laws == Laws::Dx7),
-                options: options::FM_LAWS,
-            },
+            value: SettingValue::Choice { chosen: usize::from(self.laws == Laws::Dx7), options: options::FM_LAWS },
         }];
         let free = self.laws == Laws::Free;
         if !free {
-            settings.push(Setting {
-                category: "",
-                name: "grit",
-                value: SettingValue::Switch(self.grit),
-            });
+            settings.push(Setting { category: "", name: "grit", value: SettingValue::Switch(self.grit) });
         }
         if free {
             settings.extend([
@@ -688,11 +675,7 @@ impl ModuleSpec for FmKit {
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         let free = self.laws == Laws::Free;
         match name {
@@ -705,8 +688,7 @@ impl ModuleSpec for FmKit {
             "grit" if !free => changed.grit = change.switch()?,
             "operators" if free => changed.resize(change.whole(1, MOST_OPERATORS as i64)? as usize),
             "retrigger" if free => {
-                changed.retrigger =
-                    Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
+                changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
             }
             _ => {
                 let (k, part) = Self::operator_setting(name).ok_or(EditError::NoSuchSetting)?;
@@ -717,19 +699,14 @@ impl ModuleSpec for FmKit {
                     "fixed" if free => changed.operators[k].fixed = change.switch()?,
                     "destination" if free => {
                         let chosen = change.choice(Self::destination_options(k))?;
-                        changed.operators[k].destination = if chosen == 0 {
-                            Destination::Output
-                        } else {
-                            Destination::Operator(chosen - 1)
-                        };
+                        changed.operators[k].destination =
+                            if chosen == 0 { Destination::Output } else { Destination::Operator(chosen - 1) };
                     }
                     "feedback from" if free => {
                         let chosen = change.choice(self.feedback_options(k))?;
                         changed.operators[k].feedback_from = self.feedback_chosen(k, chosen);
                     }
-                    "wave" => {
-                        changed.operators[k].wave = WAVES[change.choice(options::FM_WAVES)?]
-                    }
+                    "wave" => changed.operators[k].wave = WAVES[change.choice(options::FM_WAVES)?],
                     _ => return Err(EditError::NoSuchSetting),
                 }
             }
@@ -919,8 +896,7 @@ impl Kit {
             let source = operator.feedback_from;
             let feedback = inputs.mono(FmKit::feedback(k))[at] * 0.5 * (last[source] + before[source]);
             let radians = fed[k] + feedback;
-            let cycles = radians * (1.0 / std::f32::consts::TAU)
-                + inputs.channel(FmKit::phase(k), channel)[at];
+            let cycles = radians * (1.0 / std::f32::consts::TAU) + inputs.channel(FmKit::phase(k), channel)[at];
             // Read where the phase is, then step on, as the oscillator does, so that one
             // operator alone is the sine oscillator to the bit.
             let read = phases[k].wrapping_add(offset_of(cycles));
@@ -993,7 +969,14 @@ impl Kit {
     /// `grit_is_dexeds_sixteen_bits_and_a_floor_far_down`). It costs nothing more than the clean
     /// sine, the table and a shift being cheaper than the sine.
     #[inline(always)]
-    fn dx7_grit_sample(&mut self, d: &mut Dx7Voice, channel: usize, hertz: f32, at: usize, inputs: &VoiceInputs<'_>) -> f32 {
+    fn dx7_grit_sample(
+        &mut self,
+        d: &mut Dx7Voice,
+        channel: usize,
+        hertz: f32,
+        at: usize,
+        inputs: &VoiceInputs<'_>,
+    ) -> f32 {
         const N: usize = 6;
         const UNIT: f32 = (1 << 24) as f32;
         let Some(g) = &mut d.grit else { return 0.0 };
@@ -1119,7 +1102,11 @@ impl Kit {
         d.feedback = dx7::feedback_scale(feedback, &d.algorithm);
         // The LFO, as the DX7 LFO gives it: its wave from 0 to 2^24, and its delay's fade.
         let wave = inputs.mono(FmKit::dx7_voice(voice::LFO))[at];
-        let wave = if wave.is_finite() { ((wave.clamp(-1.0, 1.0) * (1 << 23) as f32).round() as i32) + (1 << 23) } else { 1 << 23 };
+        let wave = if wave.is_finite() {
+            ((wave.clamp(-1.0, 1.0) * (1 << 23) as f32).round() as i32) + (1 << 23)
+        } else {
+            1 << 23
+        };
         let fade = inputs.mono(FmKit::dx7_voice(voice::LFO_FADE))[at];
         let fade = if fade.is_finite() { (fade.clamp(0.0, 1.0) * (1 << 24) as f32).round() as i32 } else { 0 };
         // The controllers, each by its range to what it is assigned to; the EG bias wide open
@@ -1142,10 +1129,16 @@ impl Kit {
         let sensitivity = dx7::PITCH_SENSITIVITY[value(voice::PITCH_SENSITIVITY).clamp(0, 7) as usize];
         let (rates, levels) = Self::dx7_pitch_envelope(at, inputs);
         d.pitch.change(rates, levels);
-        let pitch_modulation = dx7::pitch_modulation(wave, fade, dx7::depth(value(voice::LFO_PITCH_DEPTH)), sensitivity, pitch)
-            + d.pitch.step();
-        let amplitude_modulation =
-            dx7::amplitude_modulation(wave, fade, dx7::depth(value(voice::LFO_AMPLITUDE_DEPTH)), amplitude, bias.unwrap_or(127));
+        let pitch_modulation =
+            dx7::pitch_modulation(wave, fade, dx7::depth(value(voice::LFO_PITCH_DEPTH)), sensitivity, pitch)
+                + d.pitch.step();
+        let amplitude_modulation = dx7::amplitude_modulation(
+            wave,
+            fade,
+            dx7::depth(value(voice::LFO_AMPLITUDE_DEPTH)),
+            amplitude,
+            bias.unwrap_or(127),
+        );
         let octaves = f64::from(inputs.channel(FmKit::PITCH, 0)[at].max(1e-3)).log2();
         const OCTAVE: f64 = (1 << 24) as f64;
         for k in 0..6 {
@@ -1301,7 +1294,6 @@ impl Kit {
             }
         }
     }
-
 }
 
 impl Voice for Kit {

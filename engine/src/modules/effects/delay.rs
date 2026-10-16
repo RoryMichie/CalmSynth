@@ -16,13 +16,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
 
+use super::lines::{kept, lines_memory, samples, seconds_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, LANES, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange};
-use super::lines::{kept, lines_memory, samples, seconds_setting};
 
 /// A delay. Its time, in seconds, may differ between the channels, and is held from one sample to
 /// the longest; a NaN time reads as one sample.
@@ -52,16 +52,9 @@ impl ModuleSpec for Delay {
         vec![seconds_setting("longest", self.longest)]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "longest" => Ok(Arc::new(Self {
-                longest: kept(change)?,
-                ..*self
-            })),
+            "longest" => Ok(Arc::new(Self { longest: kept(change)?, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -69,10 +62,7 @@ impl ModuleSpec for Delay {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::stereo_parameter("time", self.time, Combines::Adds)
-                .unit("seconds")
-                .depth(0.0, 0.01)
-                .nudged_by(0.01),
+            Input::stereo_parameter("time", self.time, Combines::Adds).unit("seconds").depth(0.0, 0.01).nudged_by(0.01),
         ]
     }
 

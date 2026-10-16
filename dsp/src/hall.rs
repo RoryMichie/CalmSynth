@@ -249,7 +249,8 @@ mod tests {
         let tail = |size: f32| {
             let mut h = Hall::new(44_100.0);
             let s = HallSettings { size, ..settings() };
-            let out: Vec<f32> = (0..88_200).map(|i| h.next(if i == 0 { [0.5, 0.5] } else { [0.0; 2] }, &s)[0]).collect();
+            let out: Vec<f32> =
+                (0..88_200).map(|i| h.next(if i == 0 { [0.5, 0.5] } else { [0.0; 2] }, &s)[0]).collect();
             let late: f32 = out[66_150..].iter().map(|v| v * v).sum();
             let early: f32 = out[..22_050].iter().map(|v| v * v).sum();
             10.0 * (late / early).log10()

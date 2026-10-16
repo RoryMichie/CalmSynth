@@ -244,7 +244,8 @@ mod tests {
         let mut nimbus = Nimbus::new(48_000.0, 5);
         (0..96_000)
             .map(|n| {
-                let x = if n < 24_000 { 0.5 * (std::f32::consts::TAU * 220.0 * n as f32 / 48_000.0).sin() } else { 0.0 };
+                let x =
+                    if n < 24_000 { 0.5 * (std::f32::consts::TAU * 220.0 * n as f32 / 48_000.0).sin() } else { 0.0 };
                 nimbus.next([x, x], &s)
             })
             .collect()
@@ -274,7 +275,8 @@ mod tests {
         let s = Settings { density: 0.6, feedback: 0.0, reverb: 0.0, ..settings(Mode::Granular) };
         let out: Vec<[f32; 2]> = (0..96_000)
             .map(|n| {
-                let x = if n < 24_000 { 0.5 * (std::f32::consts::TAU * 220.0 * n as f32 / 48_000.0).sin() } else { 0.0 };
+                let x =
+                    if n < 24_000 { 0.5 * (std::f32::consts::TAU * 220.0 * n as f32 / 48_000.0).sin() } else { 0.0 };
                 nimbus.next([x, x], &Settings { freeze: n >= 20_000, ..s })
             })
             .collect();

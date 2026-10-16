@@ -29,9 +29,7 @@ pub(crate) fn tables() -> &'static Tables {
     TABLES.get_or_init(|| {
         use std::f64::consts::PI;
         let sin = (0..1281).map(|i| (2.0 * PI * i as f64 / 1024.0).sin() as f32).collect();
-        let window = (0..=4096)
-            .map(|i| (1.0 - ((i as f64 / 4096.0 * PI).cos() + 1.0) / 2.0) as f32)
-            .collect();
+        let window = (0..=4096).map(|i| (1.0 - ((i as f64 / 4096.0 * PI).cos() + 1.0) / 2.0) as f32).collect();
         let fade = |i: usize| (1.04 * i as f64 / 16.0 - 0.02).clamp(0.0, 1.0) * PI / 2.0;
         let xfade_in = std::array::from_fn(|i| (fade(i).sin() * 0.5f64.sqrt()) as f32);
         let xfade_out = std::array::from_fn(|i| (fade(i).cos() * 0.5f64.sqrt()) as f32);
@@ -58,33 +56,58 @@ pub(crate) fn tables() -> &'static Tables {
             (if u & 0x80 != 0 { 0x84 - t } else { t - 0x84 }) as i16
         });
         let atan = std::array::from_fn(|i| (65536.0 / (2.0 * PI) * (i as f64 / 512.0).asin()) as u16);
-        Tables {
-            sin,
-            window,
-            xfade_in,
-            xfade_out,
-            sine_window,
-            grain_size,
-            pitch_high,
-            pitch_low,
-            ulaw,
-            atan,
-        }
+        Tables { sin, window, xfade_in, xfade_out, sine_window, grain_size, pitch_high, pitch_low, ulaw, atan }
     })
 }
 
 /// Clouds' 45-point half-band filter for halving and doubling the rate, a Remez design
 /// (clouds/resources/src_filters.py), as resources.cc has it.
 pub(crate) const SRC_FILTER: [f32; 45] = [
-    -6.928606892e-04, -5.894682972e-03, 4.393903915e-04, 5.352009980e-03, 1.833575577e-03,
-    -7.103853054e-03, -5.275577768e-03, 7.999060050e-03, 1.029879712e-02, -7.191125897e-03,
-    -1.675763381e-02, 3.628265970e-03, 2.423749384e-02, 4.020326715e-03, -3.208822586e-02,
-    -1.775516900e-02, 3.947412082e-02, 4.200610725e-02, -4.553678524e-02, -9.270618476e-02,
-    4.952442102e-02, 3.157869177e-01, 4.528032253e-01, 3.157869177e-01, 4.952442102e-02,
-    -9.270618476e-02, -4.553678524e-02, 4.200610725e-02, 3.947412082e-02, -1.775516900e-02,
-    -3.208822586e-02, 4.020326715e-03, 2.423749384e-02, 3.628265970e-03, -1.675763381e-02,
-    -7.191125897e-03, 1.029879712e-02, 7.999060050e-03, -5.275577768e-03, -7.103853054e-03,
-    1.833575577e-03, 5.352009980e-03, 4.393903915e-04, -5.894682972e-03, -6.928606892e-04,
+    -6.928606892e-04,
+    -5.894682972e-03,
+    4.393903915e-04,
+    5.352009980e-03,
+    1.833575577e-03,
+    -7.103853054e-03,
+    -5.275577768e-03,
+    7.999060050e-03,
+    1.029879712e-02,
+    -7.191125897e-03,
+    -1.675763381e-02,
+    3.628265970e-03,
+    2.423749384e-02,
+    4.020326715e-03,
+    -3.208822586e-02,
+    -1.775516900e-02,
+    3.947412082e-02,
+    4.200610725e-02,
+    -4.553678524e-02,
+    -9.270618476e-02,
+    4.952442102e-02,
+    3.157869177e-01,
+    4.528032253e-01,
+    3.157869177e-01,
+    4.952442102e-02,
+    -9.270618476e-02,
+    -4.553678524e-02,
+    4.200610725e-02,
+    3.947412082e-02,
+    -1.775516900e-02,
+    -3.208822586e-02,
+    4.020326715e-03,
+    2.423749384e-02,
+    3.628265970e-03,
+    -1.675763381e-02,
+    -7.191125897e-03,
+    1.029879712e-02,
+    7.999060050e-03,
+    -5.275577768e-03,
+    -7.103853054e-03,
+    1.833575577e-03,
+    5.352009980e-03,
+    4.393903915e-04,
+    -5.894682972e-03,
+    -6.928606892e-04,
 ];
 
 /// stmlib's Interpolate: `table` read at `index` times `size`, in a line.
@@ -291,11 +314,7 @@ fn lanczos() -> &'static (Box<[[f32; WIDTH]]>, Box<[[f32; WIDTH]]>) {
     TABLE.get_or_init(|| {
         use std::f64::consts::PI;
         let kernel = |x: f64| {
-            if x.abs() < 1e-7 {
-                1.0
-            } else {
-                A as f64 * (PI * x).sin() * (PI * x / A as f64).sin() / (PI * PI * x * x)
-            }
+            if x.abs() < 1e-7 { 1.0 } else { A as f64 * (PI * x).sin() * (PI * x / A as f64).sin() / (PI * PI * x * x) }
         };
         let table: Vec<[f32; WIDTH]> = (0..=TABLE_POINTS)
             .map(|t| {
@@ -303,9 +322,8 @@ fn lanczos() -> &'static (Box<[[f32; WIDTH]]>, Box<[[f32; WIDTH]]>) {
                 std::array::from_fn(|i| kernel(x0 + i as f64 - A as f64) as f32)
             })
             .collect();
-        let mut dx: Vec<[f32; WIDTH]> = (0..TABLE_POINTS)
-            .map(|t| std::array::from_fn(|i| table[t + 1][i] - table[t][i]))
-            .collect();
+        let mut dx: Vec<[f32; WIDTH]> =
+            (0..TABLE_POINTS).map(|t| std::array::from_fn(|i| table[t + 1][i] - table[t][i])).collect();
         dx.push(dx[0]);
         (table.into_boxed_slice(), dx.into_boxed_slice())
     })

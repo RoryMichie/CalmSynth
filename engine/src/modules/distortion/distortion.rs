@@ -38,14 +38,14 @@ use std::sync::Arc;
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_dsp::shaper::{self, Shaper};
 
+use super::FACTORS;
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue, options};
 use crate::modules::mixing::mixed;
-use super::FACTORS;
+use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// A waveshaper, its shape soft (tanh), hard (held at 1), fold (sin, folding back past 1),
 /// lopsided (tanh moved by the bias, for even harmonics), or one of Serum's.
@@ -93,7 +93,14 @@ const SHAPES: [shaper::Shape; 16] = [
 
 /// Whether a shape takes the amount, as Serum's do.
 fn takes_amount(shape: shaper::Shape) -> bool {
-    !matches!(shape, shaper::Shape::Soft | shaper::Shape::Hard | shaper::Shape::Fold | shaper::Shape::Lopsided | shaper::Shape::Pickup)
+    !matches!(
+        shape,
+        shaper::Shape::Soft
+            | shaper::Shape::Hard
+            | shaper::Shape::Fold
+            | shaper::Shape::Lopsided
+            | shaper::Shape::Pickup
+    )
 }
 
 struct DistortionVoice {
@@ -129,17 +136,11 @@ impl ModuleSpec for Distortion {
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "shape" => changed.shape = SHAPES[change.choice(options::DISTORTIONS)?],
-            "oversampling" => {
-                changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?]
-            }
+            "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -186,8 +187,8 @@ impl ModuleSpec for Distortion {
 impl Voice for DistortionVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Distortion::AUDIO);
-        let [drive, bias, mix, amount] = [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX, Distortion::AMOUNT]
-            .map(|port| inputs.mono(port));
+        let [drive, bias, mix, amount] =
+            [Distortion::DRIVE, Distortion::BIAS, Distortion::MIX, Distortion::AMOUNT].map(|port| inputs.mono(port));
         // Serum's shapes take their amount where the others take the bias.
         let bias = if takes_amount(self.shape) { amount } else { bias };
         let heard = outputs.stereo(0);
@@ -196,9 +197,8 @@ impl Voice for DistortionVoice {
             let oversampler = &mut self.oversamplers[channel];
             for (at, out) in heard.iter_mut().enumerate() {
                 let (drive, bias, mix, shape) = (drive[at], bias[at], mix[at], self.shape);
-                *out = oversampler.run(self.factor, sound[channel][at], |x| {
-                    mixed(x, shaper.next(shape, x * drive, bias), mix)
-                });
+                *out = oversampler
+                    .run(self.factor, sound[channel][at], |x| mixed(x, shaper.next(shape, x * drive, bias), mix));
             }
         }
     }

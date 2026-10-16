@@ -18,12 +18,11 @@
 
 use std::sync::Arc;
 
-use crate::modules::random::{draw, seed};
 use crate::document::EditError;
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
+use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// The colour of a noise: how its power falls with frequency.
@@ -68,10 +67,7 @@ struct Stream {
 
 impl Stream {
     fn new(n: usize) -> Self {
-        Self {
-            random: seed(n),
-            terms: [0.0; 7],
-        }
+        Self { random: seed(n), terms: [0.0; 7] }
     }
 
     #[inline(always)]
@@ -124,19 +120,11 @@ impl ModuleSpec for Noise {
                     options: options::COLOURS,
                 },
             },
-            Setting {
-                category: "",
-                name: "stereo",
-                value: SettingValue::Switch(self.stereo),
-            },
+            Setting { category: "", name: "stereo", value: SettingValue::Switch(self.stereo) },
         ]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
             "colour" => changed.colour = COLOURS[change.choice(options::COLOURS)?],

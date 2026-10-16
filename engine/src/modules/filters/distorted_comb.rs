@@ -18,8 +18,8 @@ use calmsynth_dsp::chamberlin::{DistortedComb, DistortedCombForm, DistortedCombS
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -69,12 +69,18 @@ impl ModuleSpec for DistortedCombFilter {
             Setting {
                 category: "",
                 name: "lines",
-                value: SettingValue::Choice { chosen: usize::from(self.form.filtered), options: options::DISTORTED_COMB_LINES },
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.form.filtered),
+                    options: options::DISTORTED_COMB_LINES,
+                },
             },
             Setting {
                 category: "",
                 name: "response",
-                value: SettingValue::Choice { chosen: usize::from(self.form.band), options: options::DISTORTED_COMB_RESPONSES },
+                value: SettingValue::Choice {
+                    chosen: usize::from(self.form.band),
+                    options: options::DISTORTED_COMB_RESPONSES,
+                },
             },
         ]
     }

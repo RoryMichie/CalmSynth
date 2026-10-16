@@ -63,15 +63,9 @@ pub fn test_table() -> Arc<Wavetable> {
 #[track_caller]
 pub fn assert_same_bits(left: &[f32], right: &[f32]) {
     assert_eq!(left.len(), right.len(), "the two differ in length");
-    let differs = left
-        .iter()
-        .zip(right)
-        .position(|(left, right)| left.to_bits() != right.to_bits());
+    let differs = left.iter().zip(right).position(|(left, right)| left.to_bits() != right.to_bits());
     if let Some(at) = differs {
-        panic!(
-            "the two first differ at sample {at}: {} and {}",
-            left[at], right[at]
-        );
+        panic!("the two first differ at sample {at}: {} and {}", left[at], right[at]);
     }
 }
 
@@ -80,11 +74,7 @@ pub fn assert_same_bits(left: &[f32], right: &[f32]) {
 pub struct Threads;
 
 impl calmsynth_engine::Parallel for Threads {
-    fn each(
-        &self,
-        shards: &mut [calmsynth_engine::Shard],
-        work: &(dyn Fn(&mut calmsynth_engine::Shard) + Sync),
-    ) {
+    fn each(&self, shards: &mut [calmsynth_engine::Shard], work: &(dyn Fn(&mut calmsynth_engine::Shard) + Sync)) {
         std::thread::scope(|scope| {
             for shard in shards {
                 scope.spawn(|| work(shard));

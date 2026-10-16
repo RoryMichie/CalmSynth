@@ -75,61 +75,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         curves: EnvelopeCurves::EXPONENTIAL,
     });
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.32 });
-    patch.modulate(
-        sweep.port(0),
-        oscillator.port(WavetableOscillator::FRAME),
-        0.0,
-        1.0,
-    )?;
+    patch.modulate(sweep.port(0), oscillator.port(WavetableOscillator::FRAME), 0.0, 1.0)?;
     patch.connect(oscillator.port(0), end_of_voice.port(SummedVoices::AUDIO))?;
     patch.connect(envelope.port(0), end_of_voice.port(SummedVoices::AMPLITUDE))?;
     patch.connect(end_of_voice.port(0), output.port(0))?;
 
     // A minor, F, C, and G, a chord every two seconds, each note a little after the one below.
-    let chords: [[u8; 4]; 4] = [
-        [45, 57, 60, 64],
-        [41, 57, 60, 65],
-        [36, 55, 60, 64],
-        [43, 59, 62, 67],
-    ];
+    let chords: [[u8; 4]; 4] = [[45, 57, 60, 64], [41, 57, 60, 65], [36, 55, 60, 64], [43, 59, 62, 67]];
     let mut played = Vec::new();
     for (bar, chord) in chords.iter().enumerate() {
         for (finger, &key) in chord.iter().enumerate() {
             let at = bar * 2 * SAMPLE_RATE + finger * SAMPLE_RATE / 20;
             let velocity = 0.8;
-            played.push(Event {
-                at,
-                played: Played::Pressed { key, velocity },
-            });
-            played.push(Event {
-                at: at + 3 * SAMPLE_RATE / 2,
-                played: Played::Released { key },
-            });
+            played.push(Event { at, played: Played::Pressed { key, velocity } });
+            played.push(Event { at: at + 3 * SAMPLE_RATE / 2, played: Played::Released { key } });
         }
     }
     played.sort_by_key(|event| event.at);
 
-    let config = EngineConfig {
-        sample_rate: SAMPLE_RATE as f64,
-    };
+    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
     let mut rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
     if from_file.is_some() {
-        let peak = rendered
-            .left
-            .iter()
-            .chain(&rendered.right)
-            .fold(0.0f32, |most, sample| most.max(sample.abs()));
+        let peak = rendered.left.iter().chain(&rendered.right).fold(0.0f32, |most, sample| most.max(sample.abs()));
         println!("The table's rendering peaked at {peak:.2}, brought to 0.8.");
         let scale = 0.8 / peak.max(1e-6);
         for sample in rendered.left.iter_mut().chain(rendered.right.iter_mut()) {
             *sample *= scale;
         }
     }
-    let loudest = rendered
-        .left
-        .iter()
-        .chain(&rendered.right)
-        .fold(0.0f32, |most, sample| most.max(sample.abs()));
+    let loudest = rendered.left.iter().chain(&rendered.right).fold(0.0f32, |most, sample| most.max(sample.abs()));
     let path = Path::new("wavetable.wav");
     wav::write(path, SAMPLE_RATE as u32, &rendered.left, &rendered.right)?;
     println!("Wrote wavetable.wav. The loudest sample is {loudest:.2}.");

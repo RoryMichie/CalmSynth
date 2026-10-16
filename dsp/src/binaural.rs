@@ -63,8 +63,7 @@ pub fn delay(incidence: f64, radius: f64) -> f64 {
 /// The shadow's gain on the highs for an incidence in degrees: 2 facing the sound, 0.1 at 150.
 #[inline]
 pub fn alpha(incidence: f64) -> f64 {
-    (1.0 + ALPHA_LEAST / 2.0)
-        + (1.0 - ALPHA_LEAST / 2.0) * libm::cos(std::f64::consts::PI * incidence / THETA_LEAST)
+    (1.0 + ALPHA_LEAST / 2.0) + (1.0 - ALPHA_LEAST / 2.0) * libm::cos(std::f64::consts::PI * incidence / THETA_LEAST)
 }
 
 /// One ear's head shadow: the shelf and the sample before, in and out.
@@ -79,13 +78,7 @@ pub struct Shadow {
 
 impl Default for Shadow {
     fn default() -> Self {
-        Self {
-            b0: 1.0,
-            b1: 0.0,
-            a1: 0.0,
-            x1: 0.0,
-            y1: 0.0,
-        }
+        Self { b0: 1.0, b1: 0.0, a1: 0.0, x1: 0.0, y1: 0.0 }
     }
 }
 

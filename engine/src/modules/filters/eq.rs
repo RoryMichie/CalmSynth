@@ -14,8 +14,8 @@ use calmsynth_dsp::eq::{Band, Equalizer};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
@@ -64,16 +64,9 @@ impl ModuleSpec for EqBand {
         }]
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "band" => Ok(Arc::new(Self {
-                band: BANDS[change.choice(options::EQ_BANDS)?],
-                ..*self
-            })),
+            "band" => Ok(Arc::new(Self { band: BANDS[change.choice(options::EQ_BANDS)?], ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -88,10 +81,7 @@ impl ModuleSpec for EqBand {
                 .nudged_by(50.0),
             // A plain number in dB, worked into the coefficients, not an input mapped to a gain;
             // held within 36 dB either way.
-            Input::stereo_parameter("gain", self.gain, Combines::Adds)
-                .unit("dB")
-                .depth(-6.0, 6.0)
-                .nudged_by(1.0),
+            Input::stereo_parameter("gain", self.gain, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0),
             // Held from 0.1 to 25.
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
         ]

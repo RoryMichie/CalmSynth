@@ -318,7 +318,16 @@ mod tests {
     use super::*;
 
     fn settings() -> PlateSettings {
-        PlateSettings { size: 0.05, decay: 2.0, low_cut: 90.0, low_gain: 1.0, high_cut: 3330.0, high_gain: 0.5, rate: 0.5, depth: 0.0005 }
+        PlateSettings {
+            size: 0.05,
+            decay: 2.0,
+            low_cut: 90.0,
+            low_gain: 1.0,
+            high_cut: 3330.0,
+            high_gain: 0.5,
+            rate: 0.5,
+            depth: 0.0005,
+        }
     }
 
     #[test]
@@ -364,7 +373,8 @@ mod tests {
         let tail = |decay: f32| {
             let mut p = Plate::new(48_000.0);
             let s = PlateSettings { decay, ..settings() };
-            let out: Vec<f32> = (0..96_000).map(|i| p.next(if i == 0 { [0.5, 0.5] } else { [0.0; 2] }, &s)[0]).collect();
+            let out: Vec<f32> =
+                (0..96_000).map(|i| p.next(if i == 0 { [0.5, 0.5] } else { [0.0; 2] }, &s)[0]).collect();
             let late: f32 = out[72_000..].iter().map(|v| v * v).sum();
             let early: f32 = out[..24_000].iter().map(|v| v * v).sum();
             10.0 * (late / early).log10()
@@ -378,7 +388,16 @@ mod tests {
             for decay in [0.0, 200.0] {
                 for (rate, depth) in [(0.0, 0.0), (20.0, 0.01)] {
                     let mut p = Plate::new(96_000.0);
-                    let s = PlateSettings { size, decay, low_cut: 20_000.0, low_gain: 16.0, high_cut: 10.0, high_gain: 0.0, rate, depth };
+                    let s = PlateSettings {
+                        size,
+                        decay,
+                        low_cut: 20_000.0,
+                        low_gain: 16.0,
+                        high_cut: 10.0,
+                        high_gain: 0.0,
+                        rate,
+                        depth,
+                    };
                     for i in 0..30_000 {
                         let x = if i < 500 { ((i * 7919) % 13) as f32 - 6.0 } else { 0.0 };
                         let o = p.next([x, -x], &s);

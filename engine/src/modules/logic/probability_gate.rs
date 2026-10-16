@@ -12,11 +12,11 @@
 //! b at 0 and all to a at 1, and at 0.5 between 30 and 70 to a; never both, and neither while the
 //! trigger is shut.
 
-use crate::modules::random::{draw, seed};
 use crate::module::{
     Combines, Each, EngineConfig, Gate, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
     VoiceOutputs, Voicing,
 };
+use crate::modules::random::{draw, seed};
 
 /// Sends each opening of its trigger to a, with the probability, from 0 to 1, or else to b.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,10 +52,7 @@ impl ModuleSpec for ProbabilityGate {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::mono("a", 0.0, 1.0).sound(),
-            Output::mono("b", 0.0, 1.0).sound(),
-        ]
+        vec![Output::mono("a", 0.0, 1.0).sound(), Output::mono("b", 0.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
@@ -76,21 +73,14 @@ impl ModuleSpec for ProbabilityGate {
         Each::build(voices, || {
             let number = numbering.number(voice) + 1;
             voice += 1;
-            ProbabilityVoice {
-                trigger: Gate::default(),
-                to_a: false,
-                stream: seed(1000 + number),
-            }
+            ProbabilityVoice { trigger: Gate::default(), to_a: false, stream: seed(1000 + number) }
         })
     }
 }
 
 impl Voice for ProbabilityVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (trigger, probability) = (
-            inputs.mono(ProbabilityGate::TRIGGER),
-            inputs.mono(ProbabilityGate::PROBABILITY),
-        );
+        let (trigger, probability) = (inputs.mono(ProbabilityGate::TRIGGER), inputs.mono(ProbabilityGate::PROBABILITY));
         let [a, b] = outputs.mono_pair(0, 1);
         for (at, (a, b)) in a.iter_mut().zip(b.iter_mut()).enumerate() {
             if self.trigger.hear(trigger[at]) {

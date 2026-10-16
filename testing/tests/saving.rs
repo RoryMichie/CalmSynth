@@ -8,9 +8,7 @@ use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits, patches};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 /// The synthesizer's kinds of module, and the tests' own delay.
 fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
@@ -80,13 +78,10 @@ fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every
 fn a_wavetable_oscillator_saved_without_an_interpolation_or_seed_plays_as_it_did() {
     use calmsynth_engine::settings::SettingValue;
     let choice = |spec: &dyn ModuleSpec, name: &str| {
-        spec.settings()
-            .into_iter()
-            .find(|setting| setting.name == name)
-            .map(|setting| match setting.value {
-                SettingValue::Choice { chosen, options } => options[chosen],
-                _ => unreachable!(),
-            })
+        spec.settings().into_iter().find(|setting| setting.name == name).map(|setting| match setting.value {
+            SettingValue::Choice { chosen, options } => options[chosen],
+            _ => unreachable!(),
+        })
     };
     let made = calmsynth_patchfile::blank("wavetable oscillator").unwrap();
     assert_eq!(choice(&*made, "interpolation"), Some("crossfade"));
@@ -118,13 +113,10 @@ fn a_wavetable_oscillator_saved_without_an_interpolation_or_seed_plays_as_it_did
 fn a_wavetable_oscillator_saved_without_a_rebuild_time_rebuilds_every_7_ms() {
     use calmsynth_engine::settings::SettingValue;
     let rebuild = |spec: &dyn ModuleSpec| {
-        spec.settings()
-            .into_iter()
-            .find(|setting| setting.name == "rebuild time")
-            .map(|setting| match setting.value {
-                SettingValue::Number { value, .. } => value,
-                _ => unreachable!(),
-            })
+        spec.settings().into_iter().find(|setting| setting.name == "rebuild time").map(|setting| match setting.value {
+            SettingValue::Number { value, .. } => value,
+            _ => unreachable!(),
+        })
     };
     let made = calmsynth_patchfile::blank("wavetable oscillator").unwrap();
     assert_eq!(rebuild(&*made), Some(3.0));

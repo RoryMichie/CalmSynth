@@ -1,9 +1,7 @@
 //! Randomize outside a flow (docs/engine/randomize.md): what a roll moves and what it leaves,
 //! pins and their defaults, a roll heard before it is kept, undoing, and pins saved.
 
-use calmsynth_editing::randomize::{
-    Hearing, LOUDEST, QUIETER, Scope, apply, heard, roll_unheard, rolled, undo,
-};
+use calmsynth_editing::randomize::{Hearing, LOUDEST, QUIETER, Scope, apply, heard, roll_unheard, rolled, undo};
 use calmsynth_editing::{Surroundings, saw_patch};
 use calmsynth_engine::kinds::entry;
 use calmsynth_engine::settings::SettingValue;
@@ -100,7 +98,8 @@ fn a_roll_moves_by_its_amount_and_draws_the_same_from_the_same_seed() {
     roll_unheard(&mut full, &scope, 1.0, 8).unwrap();
     let mut half = document.clone();
     roll_unheard(&mut half, &scope, 0.5, 8).unwrap();
-    let (was, drawn) = (f64::from(document.rest(ladder.port(1)).unwrap()), f64::from(full.rest(ladder.port(1)).unwrap()));
+    let (was, drawn) =
+        (f64::from(document.rest(ladder.port(1)).unwrap()), f64::from(full.rest(ladder.port(1)).unwrap()));
     assert!((f64::from(half.rest(ladder.port(1)).unwrap()) - (was * drawn).sqrt()).abs() < 0.01);
 }
 
@@ -127,7 +126,8 @@ fn every_kind_rolled_fully_and_undone_is_as_it_was() {
         for seed in 0..3 {
             let mut rolled = document.clone();
             let scope = Scope::Module { module, category: Vec::new() };
-            let changes = roll_unheard(&mut rolled, &scope, 1.0, seed).unwrap_or_else(|e| panic!("{}: {e}", kind.key()));
+            let changes =
+                roll_unheard(&mut rolled, &scope, 1.0, seed).unwrap_or_else(|e| panic!("{}: {e}", kind.key()));
             // A roll never changes a module's ports.
             let names = |d: &Document| d.module(module).unwrap().inputs().iter().map(|i| i.name).collect::<Vec<_>>();
             assert_eq!(names(&rolled), names(&document), "{}", kind.key());

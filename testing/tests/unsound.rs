@@ -4,20 +4,12 @@
 use calmsynth_engine::modules::{Filter, Gain, Oscillator, Shape};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, UNSOUND, Voicing};
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 const BLOCK: usize = 480;
 
 fn pressed() -> [Event; 1] {
-    [Event {
-        at: 0,
-        played: Played::Pressed {
-            key: 60,
-            velocity: 1.0,
-        },
-    }]
+    [Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } }]
 }
 
 /// A saw through a global gain into a global low pass: with the gain blown up, the filter's
@@ -74,10 +66,8 @@ fn an_unsound_module_is_found_told_of_and_stays_so_until_renewed() {
     assert!(found.contains(&gain) && found.contains(&filter), "{found:?}");
     assert_eq!(found.len(), 2, "{found:?}");
     let (readings, _) = engine.take_readings();
-    let told: Vec<ModuleId> = readings
-        .filter(|reading| reading.report.reads == UNSOUND)
-        .map(|reading| reading.module)
-        .collect();
+    let told: Vec<ModuleId> =
+        readings.filter(|reading| reading.report.reads == UNSOUND).map(|reading| reading.module).collect();
     assert_eq!(told, found);
 
     // The gain mended, the filter still gives out what it holds.

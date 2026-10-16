@@ -42,11 +42,7 @@ impl Wavetable {
             assert_eq!(frame.len(), FRAME, "a frame is {FRAME} samples");
             spectra.extend(forward_real(frame));
         }
-        Self {
-            spectra: spectra.into_boxed_slice(),
-            frames: frames.len(),
-            mipmaps: OnceLock::new(),
-        }
+        Self { spectra: spectra.into_boxed_slice(), frames: frames.len(), mipmaps: OnceLock::new() }
     }
 
     /// A wavetable of the given spectra, one to a frame, each [`BINS`] bins as an unscaled
@@ -58,11 +54,7 @@ impl Wavetable {
             assert_eq!(spectrum.len(), BINS, "a spectrum has {BINS} bins");
             all.extend_from_slice(spectrum);
         }
-        Self {
-            spectra: all.into_boxed_slice(),
-            frames: spectra.len(),
-            mipmaps: OnceLock::new(),
-        }
+        Self { spectra: all.into_boxed_slice(), frames: spectra.len(), mipmaps: OnceLock::new() }
     }
 
     /// A wavetable made of harmonics: frame f has, for each harmonic h from 1, the amplitude
@@ -126,18 +118,9 @@ impl Wavetable {
             let value = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             if value.is_finite() { value } else { 0.0 }
         };
-        let spectra: Box<[Complex]> = body
-            .chunks_exact(8)
-            .map(|b| Complex {
-                re: float(&b[..4]),
-                im: float(&b[4..]),
-            })
-            .collect();
-        Ok(Self {
-            spectra,
-            frames,
-            mipmaps: OnceLock::new(),
-        })
+        let spectra: Box<[Complex]> =
+            body.chunks_exact(8).map(|b| Complex { re: float(&b[..4]), im: float(&b[4..]) }).collect();
+        Ok(Self { spectra, frames, mipmaps: OnceLock::new() })
     }
 
     pub fn frames(&self) -> usize {
@@ -185,23 +168,13 @@ impl Wavetable {
 
     /// The spectrum at `position`, from 0 at the first frame to 1 at the last, put in `into`,
     /// each bin between two frames as `how` has it. Harmonics above `harmonics` are left out.
-    pub fn spectrum_by(
-        &self,
-        position: f32,
-        harmonics: usize,
-        how: Interpolation,
-        into: &mut [Complex],
-    ) {
+    pub fn spectrum_by(&self, position: f32, harmonics: usize, how: Interpolation, into: &mut [Complex]) {
         assert_eq!(into.len(), BINS, "a spectrum has {BINS} bins");
         let (below, above, share) = self.either_side(position, how);
         let (from, to) = (self.frame(below), self.frame(above));
         let kept = harmonics.min(MOST_HARMONICS) + 1;
         for (bin, ((into, &from), &to)) in into.iter_mut().zip(from).zip(to).enumerate() {
-            *into = if bin < kept {
-                how.between(from, to, share, bin)
-            } else {
-                Complex::ZERO
-            };
+            *into = if bin < kept { how.between(from, to, share, bin) } else { Complex::ZERO };
         }
     }
 
@@ -257,20 +230,13 @@ impl Interpolation {
                     return from.scale(1.0 - share);
                 }
                 // The angle from `from` to `to`, from -pi to pi.
-                let turn = libm::atan2f(
-                    from.re * to.im - from.im * to.re,
-                    from.re * to.re + from.im * to.im,
-                ) * share;
+                let turn = libm::atan2f(from.re * to.im - from.im * to.re, from.re * to.re + from.im * to.im) * share;
                 let size = a + (b - a) * share;
                 from.scale(size / a) * Complex::new(libm::cosf(turn), libm::sinf(turn))
             }
             Self::Sweep(amount) => {
                 let a = amount.clamp(-1.0, 1.0);
-                let octave = if bin <= 1 {
-                    0.0
-                } else {
-                    libm::log2f(bin as f32) / 10.0
-                };
+                let octave = if bin <= 1 { 0.0 } else { libm::log2f(bin as f32) / 10.0 };
                 let starts = a.abs() * if a >= 0.0 { octave } else { 1.0 - octave };
                 let across = (1.0 - a.abs()).max(1e-6);
                 from.lerp(to, ((share - starts) / across).clamp(0.0, 1.0))
@@ -300,9 +266,7 @@ impl Default for Wave {
 impl Wave {
     /// Silence. It allocates.
     pub fn new() -> Self {
-        Self {
-            pieces: vec![[0.0; 4]; FRAME].into_boxed_slice(),
-        }
+        Self { pieces: vec![[0.0; 4]; FRAME].into_boxed_slice() }
     }
 
     /// How many bytes a wave takes, beyond the struct.
@@ -321,12 +285,7 @@ impl Wave {
             let b = cycle[n];
             let c = cycle[(n + 1) % FRAME];
             let d = cycle[(n + 2) % FRAME];
-            *piece = [
-                b,
-                0.5 * (c - a),
-                a - 2.5 * b + 2.0 * c - 0.5 * d,
-                0.5 * (d - a) + 1.5 * (b - c),
-            ];
+            *piece = [b, 0.5 * (c - a), a - 2.5 * b + 2.0 * c - 0.5 * d, 0.5 * (d - a) + 1.5 * (b - c)];
         }
     }
 
@@ -403,8 +362,7 @@ impl Layout {
         let steps = Mipmaps::STEPS_AN_OCTAVE;
         for k in 0..=10 * steps {
             // By our own exp2, so that every machine has the same steps; 2^10 is exact.
-            let count =
-                crate::pitch::semitones_from(1.0, 12.0 * f64::from(k) / f64::from(steps)).floor();
+            let count = crate::pitch::semitones_from(1.0, 12.0 * f64::from(k) / f64::from(steps)).floor();
             let count = count as u16;
             if harmonics.last() != Some(&count) {
                 harmonics.push(count);
@@ -443,9 +401,7 @@ impl Mipmaps {
     pub fn new(table: &Wavetable) -> Self {
         let layout = Layout::new();
         let mut samples = vec![0.0f32; table.frames * layout.run].into_boxed_slice();
-        let inverses: Vec<RealInverse> = (0..=FRAME_BITS)
-            .map(|bits| RealInverse::new(bits.max(3)))
-            .collect();
+        let inverses: Vec<RealInverse> = (0..=FRAME_BITS).map(|bits| RealInverse::new(bits.max(3))).collect();
         let mut spectrum = vec![Complex::ZERO; BINS];
         let mut cycle = vec![0.0f32; FRAME];
         let mut scratch = vec![0.0f32; FRAME];
@@ -462,11 +418,7 @@ impl Mipmaps {
                 let scale = length as f32 / FRAME as f32;
                 let bins = &mut spectrum[..length / 2 + 1];
                 for (bin, into) in bins.iter_mut().enumerate() {
-                    *into = if bin <= kept {
-                        source[bin].scale(scale)
-                    } else {
-                        Complex::ZERO
-                    };
+                    *into = if bin <= kept { source[bin].scale(scale) } else { Complex::ZERO };
                 }
                 let made = &mut cycle[..length];
                 inverses[bits as usize].run(bins, made, &mut scratch[..length]);
@@ -477,11 +429,7 @@ impl Mipmaps {
                 padded[length + 2] = made[1];
             }
         }
-        Self {
-            layout,
-            frames: table.frames,
-            samples,
-        }
+        Self { layout, frames: table.frames, samples }
     }
 
     /// How many bytes the mipmaps of a table of so many frames take.
@@ -515,10 +463,7 @@ impl Mipmaps {
     /// Where a level of a frame begins, and its bits.
     #[inline(always)]
     fn copy(&self, frame: usize, level: usize) -> (usize, u32) {
-        (
-            frame * self.layout.run + self.layout.starts[level],
-            self.layout.bits[level],
-        )
+        (frame * self.layout.run + self.layout.starts[level], self.layout.bits[level])
     }
 
     /// Where a phase falls in a copy of `bits`: the index of the first of its four samples from
@@ -603,9 +548,7 @@ fn catmull_rom([a, b, c, d]: [f32; 4], t: f32) -> f32 {
 mod tests {
     #[test]
     fn a_saved_table_reads_back_to_the_bit() {
-        let table = Wavetable::from_harmonics(3, |frame, harmonic| {
-            1.0 / (harmonic as f32 + frame as f32)
-        });
+        let table = Wavetable::from_harmonics(3, |frame, harmonic| 1.0 / (harmonic as f32 + frame as f32));
         let saved = table.to_saved();
         let read = Wavetable::from_saved(&saved).unwrap();
         assert_eq!(read.frames(), 3);
@@ -642,10 +585,7 @@ mod tests {
             let x = n as f64 / 1000.0 + 0.000_123;
             let expected = libm::sin(TAU * x) as f32;
             let read = played.read(phase_of_cycles(x));
-            assert!(
-                (read - expected).abs() < 1e-5,
-                "at {x}: {read} and {expected}"
-            );
+            assert!((read - expected).abs() < 1e-5, "at {x}: {read} and {expected}");
         }
     }
 
@@ -656,14 +596,9 @@ mod tests {
         let played = wave(&table, 0.0, 3);
         for n in 0..500 {
             let x = n as f64 / 500.0;
-            let expected: f64 = (1..=3)
-                .map(|h| libm::sin(TAU * h as f64 * x) / h as f64)
-                .sum();
+            let expected: f64 = (1..=3).map(|h| libm::sin(TAU * h as f64 * x) / h as f64).sum();
             let read = f64::from(played.read(phase_of_cycles(x)));
-            assert!(
-                (read - expected).abs() < 1e-5,
-                "at {x}: {read} and {expected}"
-            );
+            assert!((read - expected).abs() < 1e-5, "at {x}: {read} and {expected}");
         }
     }
 
@@ -677,10 +612,7 @@ mod tests {
             let x = n as f64 / 500.0;
             let expected = 0.75 * libm::sin(TAU * x) + 0.25 * libm::sin(2.0 * TAU * x);
             let read = f64::from(played.read(phase_of_cycles(x)));
-            assert!(
-                (read - expected).abs() < 1e-5,
-                "at {x}: {read} and {expected}"
-            );
+            assert!((read - expected).abs() < 1e-5, "at {x}: {read} and {expected}");
         }
     }
 
@@ -709,22 +641,15 @@ mod tests {
             let kept = mipmaps.harmonics(level);
             for n in 0..400 {
                 let x = n as f64 / 400.0 + 0.000_37;
-                let expected: f64 = (1..=kept)
-                    .map(|h| libm::sin(TAU * h as f64 * x) / h as f64)
-                    .sum();
+                let expected: f64 = (1..=kept).map(|h| libm::sin(TAU * h as f64 * x) / h as f64).sum();
                 let read = f64::from(mipmaps.read(0, 0, 0.0, level, phase_of_cycles(x)));
                 // The cubic's error at a harmonic r of the way to its copy's sample rate is
                 // about 1.2e-3 (16 r)^3 of its level, r = h / N, where N is 16 times the
                 // harmonics but at most a frame; summed over the harmonics, and rounding.
                 let length = (16 * kept).max(16).next_power_of_two().min(FRAME) as f64;
-                let bound = (1..=kept)
-                    .map(|h| 1.2e-3 * (16.0 * h as f64 / length).powi(3) / h as f64)
-                    .sum::<f64>()
-                    + 2e-5;
-                assert!(
-                    (read - expected).abs() < bound,
-                    "{kept} harmonics at {x}: {read} and {expected}"
-                );
+                let bound =
+                    (1..=kept).map(|h| 1.2e-3 * (16.0 * h as f64 / length).powi(3) / h as f64).sum::<f64>() + 2e-5;
+                assert!((read - expected).abs() < bound, "{kept} harmonics at {x}: {read} and {expected}");
             }
         }
     }

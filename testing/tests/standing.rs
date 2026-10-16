@@ -101,7 +101,10 @@ fn an_option_not_chosen_stands_still_and_sounds_as_though_muted() {
         for module in options.first {
             muted.set_muted(module, true).unwrap();
         }
-        assert_same_bits(&render(&options.document, CONFIG, &[24_000], &played).both(), &render(&muted, CONFIG, &[24_000], &played).both());
+        assert_same_bits(
+            &render(&options.document, CONFIG, &[24_000], &played).both(),
+            &render(&muted, CONFIG, &[24_000], &played).both(),
+        );
     }
 }
 
@@ -123,12 +126,7 @@ fn an_option_added_to_a_level_silences_only_where_it_alone_moves_it_from_nothing
 #[test]
 fn a_modulation_that_does_not_rest_at_nothing_silences_nothing() {
     let mut options = options();
-    let modulation = options
-        .document
-        .modules()
-        .find(|&(_, spec)| spec.is_modulation())
-        .map(|(id, _)| id)
-        .unwrap();
+    let modulation = options.document.modules().find(|&(_, spec)| spec.is_modulation()).map(|(id, _)| id).unwrap();
     options.document.set_rest(modulation.port(1), 0.001).unwrap();
     let mut engine = Engine::new();
     engine.install(Planner::new(CONFIG).plan(&options.document));
@@ -166,7 +164,10 @@ fn moved_while_playing(options: Options) {
         let blocks: Vec<usize> = (0..samples.div_ceil(block)).map(|n| block.min(samples - n * block)).collect();
         assert_same_bits(&render_as_planned(&options.document, CONFIG, &blocks, &played).both(), &whole);
         for tasks in [2, 5] {
-            assert_same_bits(&render_split(&options.document, CONFIG, &blocks, &played, tasks, &Threads).both(), &whole);
+            assert_same_bits(
+                &render_split(&options.document, CONFIG, &blocks, &played, tasks, &Threads).both(),
+                &whole,
+            );
             assert_same_bits(&render_split(&options.document, CONFIG, &blocks, &played, tasks, &Serial).both(), &whole);
         }
     }

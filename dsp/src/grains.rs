@@ -114,10 +114,7 @@ impl Cloud {
     /// One holding at most `most` grains, at least one. It allocates, so is made off the audio
     /// thread.
     pub fn new(most: usize) -> Self {
-        Self {
-            grains: vec![Grain::default(); most.max(1)].into_boxed_slice(),
-            count: 0,
-        }
+        Self { grains: vec![Grain::default(); most.max(1)].into_boxed_slice(), count: 0 }
     }
 
     /// The most grains it holds.
@@ -141,7 +138,7 @@ impl Cloud {
 
     /// Adds `grain`, unless it is too short to sound or the cloud is full; whether it was added.
     pub fn add(&mut self, grain: Grain) -> bool {
-        if self.count == self.grains.len() ||!(grain.length >= 1.0) || !grain.position.is_finite() {
+        if self.count == self.grains.len() || !(grain.length >= 1.0) || !grain.position.is_finite() {
             return false;
         }
         self.grains[self.count] = grain;
@@ -197,13 +194,7 @@ impl Births {
     /// regularity as they are now: at random the times are exponential, -ln(1 - u) / density,
     /// as a Poisson process's are, of mean 1 / density, and they are moved in a line toward that
     /// mean as the regularity rises.
-    pub fn tick(
-        &mut self,
-        density: f64,
-        regularity: f64,
-        rate: f64,
-        uniform: impl FnOnce() -> f64,
-    ) -> bool {
+    pub fn tick(&mut self, density: f64, regularity: f64, rate: f64, uniform: impl FnOnce() -> f64) -> bool {
         if self.wait > 0.0 {
             self.wait -= 1.0;
             return false;
@@ -227,10 +218,7 @@ pub fn balance(pan: f64) -> [f32; 2] {
     let pan = if pan.is_nan() { 0.0 } else { pan.clamp(-1.0, 1.0) };
     let angle = (pan + 1.0) * core::f64::consts::FRAC_PI_4;
     let root2 = core::f64::consts::SQRT_2;
-    [
-        (libm::cos(angle) * root2).min(1.0) as f32,
-        (libm::sin(angle) * root2).min(1.0) as f32,
-    ]
+    [(libm::cos(angle) * root2).min(1.0) as f32, (libm::sin(angle) * root2).min(1.0) as f32]
 }
 
 // ── Marks ──
@@ -305,11 +293,7 @@ impl Marks {
         while at < length {
             match period_at(at) {
                 None => {
-                    marks.push(Mark {
-                        at,
-                        period: spacing,
-                        pitched: false,
-                    });
+                    marks.push(Mark { at, period: spacing, pitched: false });
                     before = None;
                     at += spacing;
                 }
@@ -323,20 +307,14 @@ impl Marks {
                         Some(mark) => found.max(mark.at + 0.5 * period),
                         None => found,
                     };
-                    let mark = Mark {
-                        at: found,
-                        period,
-                        pitched: true,
-                    };
+                    let mark = Mark { at: found, period, pitched: true };
                     marks.push(mark);
                     before = Some(mark);
                     at = found + period;
                 }
             }
         }
-        Self {
-            marks: marks.into_boxed_slice(),
-        }
+        Self { marks: marks.into_boxed_slice() }
     }
 
     pub fn len(&self) -> usize {
@@ -396,9 +374,7 @@ fn periods(samples: &[f32], rate: f64) -> Vec<Option<f64>> {
     }
     let energy = |from: usize, count: usize| squares[from + count] - squares[from];
     let frames = (samples.len() - span) / hop + 1;
-    let loudest = (0..frames)
-        .map(|frame| energy(frame * hop, window))
-        .fold(0.0f64, f64::max);
+    let loudest = (0..frames).map(|frame| energy(frame * hop, window)).fold(0.0f64, f64::max);
     let mut a = vec![Complex::ZERO; size];
     let mut b = vec![Complex::ZERO; size];
     let mut normalized = vec![1.0f64; longest + 2];
@@ -411,18 +387,10 @@ fn periods(samples: &[f32], rate: f64) -> Vec<Option<f64>> {
             continue;
         }
         for (n, slot) in a.iter_mut().enumerate() {
-            *slot = if n < window {
-                Complex::new(samples[start + n], 0.0)
-            } else {
-                Complex::ZERO
-            };
+            *slot = if n < window { Complex::new(samples[start + n], 0.0) } else { Complex::ZERO };
         }
         for (n, slot) in b.iter_mut().enumerate() {
-            *slot = if n < span {
-                Complex::new(samples[start + n], 0.0)
-            } else {
-                Complex::ZERO
-            };
+            *slot = if n < span { Complex::new(samples[start + n], 0.0) } else { Complex::ZERO };
         }
         forward.run(&mut a);
         forward.run(&mut b);
@@ -439,18 +407,14 @@ fn periods(samples: &[f32], rate: f64) -> Vec<Option<f64>> {
             running += d;
             normalized[lag] = if running > 0.0 { d * lag as f64 / running } else { 1.0 };
         }
-        let dips = |lag: usize| {
-            normalized[lag] <= normalized[lag - 1] && normalized[lag] <= normalized[lag + 1]
-        };
-        let first = (shortest..=longest)
-            .find(|&lag| normalized[lag] < THRESHOLD)
-            .map(|mut lag| {
-                // On down to the bottom of the dip it fell into.
-                while lag < longest && normalized[lag + 1] < normalized[lag] {
-                    lag += 1;
-                }
-                lag
-            });
+        let dips = |lag: usize| normalized[lag] <= normalized[lag - 1] && normalized[lag] <= normalized[lag + 1];
+        let first = (shortest..=longest).find(|&lag| normalized[lag] < THRESHOLD).map(|mut lag| {
+            // On down to the bottom of the dip it fell into.
+            while lag < longest && normalized[lag + 1] < normalized[lag] {
+                lag += 1;
+            }
+            lag
+        });
         let lag = first.or_else(|| {
             (shortest..=longest)
                 .filter(|&lag| dips(lag))
@@ -462,9 +426,7 @@ fn periods(samples: &[f32], rate: f64) -> Vec<Option<f64>> {
     // A period that leaps from both its neighbours, which agree, is an octave's mistake.
     let mut mended = found.clone();
     for frame in 1..found.len().saturating_sub(1) {
-        if let (Some(p), Some(before), Some(after)) =
-            (found[frame], found[frame - 1], found[frame + 1])
-        {
+        if let (Some(p), Some(before), Some(after)) = (found[frame], found[frame - 1], found[frame + 1]) {
             let near = |x: f64, y: f64, share: f64| (x - y).abs() <= share * y;
             if near(before, after, 0.05) && !near(p, before, 0.2) && !near(p, after, 0.2) {
                 mended[frame] = Some((before + after) / 2.0);
@@ -482,29 +444,19 @@ fn parabola(values: &[f64], at: usize) -> f64 {
     }
     let (before, here, after) = (values[at - 1], values[at], values[at + 1]);
     let bend = before - 2.0 * here + after;
-    if bend.abs() > 1e-12 {
-        (0.5 * (before - after) / bend).clamp(-0.5, 0.5)
-    } else {
-        0.0
-    }
+    if bend.abs() > 1e-12 { (0.5 * (before - after) / bend).clamp(-0.5, 0.5) } else { 0.0 }
 }
 
 /// The sample at `at`, nothing outside the recording.
 fn sample(samples: &[f32], at: isize) -> f64 {
-    if at < 0 {
-        0.0
-    } else {
-        samples.get(at as usize).map_or(0.0, |&x| f64::from(x))
-    }
+    if at < 0 { 0.0 } else { samples.get(at as usize).map_or(0.0, |&x| f64::from(x)) }
 }
 
 /// The highest sample from `from` to a period on.
 fn highest(samples: &[f32], from: f64, period: f64) -> f64 {
     let start = from.floor() as isize;
     let end = (from + period).ceil() as isize;
-    (start..end)
-        .max_by(|&x, &y| sample(samples, x).total_cmp(&sample(samples, y)))
-        .unwrap_or(start) as f64
+    (start..end).max_by(|&x, &y| sample(samples, x).total_cmp(&sample(samples, y))).unwrap_or(start) as f64
 }
 
 /// Where within a fifth of `period` of `guess` a period about it is most like a period about
@@ -529,9 +481,7 @@ fn likest(samples: &[f32], before: f64, guess: f64, period: f64) -> f64 {
             if energy > 0.0 { both / libm::sqrt(energy) } else { 0.0 }
         })
         .collect();
-    let best = (0..scores.len())
-        .max_by(|&x, &y| scores[x].total_cmp(&scores[y]))
-        .unwrap_or(reach as usize);
+    let best = (0..scores.len()).max_by(|&x, &y| scores[x].total_cmp(&scores[y])).unwrap_or(reach as usize);
     // A parabola through a peak is a parabola through the dip of its negative.
     let negated: Vec<f64> = scores.iter().map(|s| -s).collect();
     (centre - reach + best as isize) as f64 + parabola(&negated, best) + fraction
@@ -555,14 +505,7 @@ pub const MOST_PERIODS: f64 = 64.0;
 /// sample it at the note's harmonics: longer grains narrow each hump about the recording's own
 /// harmonics, so the note's harmonics that fall near one of them sound and the rest fall away;
 /// shorter ones widen it until the formants blur into a pulse's even spread.
-pub fn pulse(
-    marks: &Marks,
-    at: f64,
-    step: f64,
-    hop: f64,
-    periods: f64,
-    jitter: f64,
-) -> Option<Grain> {
+pub fn pulse(marks: &Marks, at: f64, step: f64, hop: f64, periods: f64, jitter: f64) -> Option<Grain> {
     let mark = *marks.get(marks.nearest(at)?)?;
     let step = if step.is_finite() && step > 0.0 { step } else { return None };
     let hop = hop.max(1.0);
@@ -573,14 +516,7 @@ pub fn pulse(
         (at + jitter.clamp(-1.0, 1.0) * mark.period, 2.0 * hop)
     };
     let gain = if mark.pitched { pulse_gain(hop, length) } else { 1.0 } as f32;
-    Some(Grain {
-        position: centre - 0.5 * length * step,
-        step,
-        length,
-        age: 0.0,
-        taper: 1.0,
-        gains: [gain; 2],
-    })
+    Some(Grain { position: centre - 0.5 * length * step, step, length, age: 0.0, taper: 1.0, gains: [gain; 2] })
 }
 
 #[cfg(test)]
@@ -597,10 +533,7 @@ mod tests {
         (0..(seconds * RATE) as usize)
             .map(|n| {
                 let t = n as f64 / RATE;
-                (1..=8)
-                    .map(|k| libm::sin(TAU * hertz * k as f64 * t) / k as f64)
-                    .sum::<f64>() as f32
-                    * 0.3
+                (1..=8).map(|k| libm::sin(TAU * hertz * k as f64 * t) / k as f64).sum::<f64>() as f32 * 0.3
             })
             .collect()
     }
@@ -623,10 +556,8 @@ mod tests {
     fn the_mean_square_is_the_window_s() {
         for taper in [0.0, 0.3, 1.0] {
             let n = 100_000;
-            let measured: f64 = (0..n)
-                .map(|k| f64::from(window((k as f64 + 0.5) / n as f64, taper)).powi(2))
-                .sum::<f64>()
-                / n as f64;
+            let measured: f64 =
+                (0..n).map(|k| f64::from(window((k as f64 + 0.5) / n as f64, taper)).powi(2)).sum::<f64>() / n as f64;
             assert!((measured - mean_square(taper)).abs() < 1e-4, "{taper}: {measured}");
         }
     }
@@ -638,14 +569,7 @@ mod tests {
         let mut out = Vec::new();
         for n in 0..4000 {
             if n % 200 == 0 {
-                assert!(cloud.add(Grain {
-                    position: 0.0,
-                    step: 1.0,
-                    length,
-                    age: 0.0,
-                    taper: 1.0,
-                    gains: [1.0; 2],
-                }));
+                assert!(cloud.add(Grain { position: 0.0, step: 1.0, length, age: 0.0, taper: 1.0, gains: [1.0; 2] }));
             }
             out.push(cloud.next(|_, _| [1.0, 1.0])[0]);
         }
@@ -658,13 +582,7 @@ mod tests {
     #[test]
     fn a_full_cloud_takes_no_more() {
         let mut cloud = Cloud::default();
-        let grain = Grain {
-            length: 10.0,
-            step: 1.0,
-            taper: 1.0,
-            gains: [1.0; 2],
-            ..Grain::default()
-        };
+        let grain = Grain { length: 10.0, step: 1.0, taper: 1.0, gains: [1.0; 2], ..Grain::default() };
         for _ in 0..MOST_GRAINS {
             assert!(cloud.add(grain));
         }
@@ -755,11 +673,7 @@ mod tests {
 
     #[test]
     fn the_nearest_mark_is_found() {
-        let marks = Marks {
-            marks: [0.0, 100.0, 200.0]
-                .map(|at| Mark { at, period: 100.0, pitched: true })
-                .into(),
-        };
+        let marks = Marks { marks: [0.0, 100.0, 200.0].map(|at| Mark { at, period: 100.0, pitched: true }).into() };
         assert_eq!(marks.nearest(-5.0), Some(0));
         assert_eq!(marks.nearest(49.0), Some(0));
         assert_eq!(marks.nearest(51.0), Some(1));
@@ -781,10 +695,12 @@ mod tests {
                     cloud.add(grain);
                 }
             }
-            out.push(cloud.next(|position, _| {
-                let x = sample(sound, position.round() as isize) as f32;
-                [x, x]
-            })[0]);
+            out.push(
+                cloud.next(|position, _| {
+                    let x = sample(sound, position.round() as isize) as f32;
+                    [x, x]
+                })[0],
+            );
         }
         out
     }

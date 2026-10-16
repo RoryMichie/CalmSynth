@@ -153,9 +153,7 @@ impl Function {
     /// The function `x` over 0 to 1: its table made here, place by place, as the formula `x`
     /// would make it, to the bit, so that a patch saved and loaded plays the same.
     pub fn identity() -> Self {
-        let table: Vec<f32> = (0..FUNCTION_PLACES)
-            .map(|place| (place as f64 / TABLE as f64 - 1.0) as f32)
-            .collect();
+        let table: Vec<f32> = (0..FUNCTION_PLACES).map(|place| (place as f64 / TABLE as f64 - 1.0) as f32).collect();
         Self::of("x", table, FunctionRange::Unipolar)
     }
 
@@ -173,8 +171,7 @@ impl Function {
     /// Whether the formula is run as a program: where its input runs over any range, or its
     /// memory is its formula's to hear, and there is a program of it.
     fn runs(&self) -> bool {
-        self.program.is_some()
-            && (self.range == FunctionRange::Any || self.memory == FunctionMemory::Formula)
+        self.program.is_some() && (self.range == FunctionRange::Any || self.memory == FunctionMemory::Formula)
     }
 
     /// The lowest and highest the function reaches over the range, places that are not a number
@@ -191,11 +188,7 @@ impl Function {
             lowest = lowest.min(value);
             highest = highest.max(value);
         }
-        if lowest > highest {
-            (0.0, 0.0)
-        } else {
-            (lowest, highest)
-        }
+        if lowest > highest { (0.0, 0.0) } else { (lowest, highest) }
     }
 }
 
@@ -228,10 +221,7 @@ impl ModuleSpec for Function {
             Setting {
                 category: "",
                 name: "formula",
-                value: SettingValue::Formula {
-                    text: self.formula.0.to_string(),
-                    about: FormulaAbout::Function,
-                },
+                value: SettingValue::Formula { text: self.formula.0.to_string(), about: FormulaAbout::Function },
             },
             self.range.setting(),
             Setting {
@@ -266,11 +256,7 @@ impl ModuleSpec for Function {
         settings
     }
 
-    fn with_setting(
-        &self,
-        name: &str,
-        change: &SettingChange,
-    ) -> Result<Arc<dyn ModuleSpec>, EditError> {
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
             "formula" => match change {
@@ -310,10 +296,7 @@ impl ModuleSpec for Function {
 
     fn inputs(&self) -> Vec<Input> {
         let by_input = self.memory != FunctionMemory::Off && self.reset == FunctionReset::Input;
-        vec![
-            Input::straight("x", 0.0),
-            Input::straight("reset", 0.0).used(by_input),
-        ]
+        vec![Input::straight("x", 0.0), Input::straight("reset", 0.0).used(by_input)]
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -359,9 +342,11 @@ impl ModuleSpec for Function {
             table: Arc::clone(&self.formula.1),
             low,
             high,
-            program: self.program.as_ref().filter(|_| runs).map(|program| {
-                (Arc::clone(program), vec![0.0; program.registers() * SPAN].into_boxed_slice())
-            }),
+            program: self
+                .program
+                .as_ref()
+                .filter(|_| runs)
+                .map(|program| (Arc::clone(program), vec![0.0; program.registers() * SPAN].into_boxed_slice())),
             memory: self.memory,
             reset: self.reset,
             kept: [FunctionVoice::nothing_kept(self.memory); 2],

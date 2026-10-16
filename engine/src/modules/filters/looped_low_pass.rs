@@ -20,13 +20,13 @@ use std::sync::Arc;
 
 use calmsynth_dsp::chamberlin::LoopedLowPass;
 
+use super::{tracked, tracking_setting};
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
-    VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange};
-use super::{tracked, tracking_setting};
 
 /// The looped low pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,7 +146,18 @@ impl Voice for LoopedLowPassVoice {
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
-            self.channels[channel].run(audio[channel], cutoff[channel], scale, q, drive, feedback, dry, wet, self.period, made);
+            self.channels[channel].run(
+                audio[channel],
+                cutoff[channel],
+                scale,
+                q,
+                drive,
+                feedback,
+                dry,
+                wet,
+                self.period,
+                made,
+            );
         }
     }
 }

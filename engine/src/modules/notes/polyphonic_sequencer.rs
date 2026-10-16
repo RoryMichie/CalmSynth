@@ -39,12 +39,7 @@ pub struct SequencedNote {
 
 impl SequencedNote {
     pub const fn new(start: f64, length: f64, semitones: i32) -> Self {
-        Self {
-            start,
-            length,
-            semitones,
-            velocity: 1.0,
-        }
+        Self { start, length, semitones, velocity: 1.0 }
     }
 }
 
@@ -124,7 +119,8 @@ impl Schedule {
             };
             (0, 0, note)
         }));
-        let by_start = |a: &SequencedNote, b: &SequencedNote| a.start.total_cmp(&b.start).then(a.semitones.cmp(&b.semitones));
+        let by_start =
+            |a: &SequencedNote, b: &SequencedNote| a.start.total_cmp(&b.start).then(a.semitones.cmp(&b.semitones));
         notes.sort_unstable_by(|a, b| by_start(&a.2, &b.2));
         // Whether two notes sound at once anywhere round the loop.
         let overlap = |a: &SequencedNote, b: &SequencedNote| {
@@ -134,7 +130,11 @@ impl Schedule {
         for place in 0..notes.len() {
             let note = notes[place].2;
             let mut channel = 0;
-            while channel < MOST_CHANNELS && notes[..place].iter().any(|&(other, _, earlier)| usize::from(other) == channel && overlap(&note, &earlier)) {
+            while channel < MOST_CHANNELS
+                && notes[..place]
+                    .iter()
+                    .any(|&(other, _, earlier)| usize::from(other) == channel && overlap(&note, &earlier))
+            {
                 channel += 1;
             }
             notes[place].0 = if channel < MOST_CHANNELS { channel as u8 } else { UNPLAYED };
@@ -147,13 +147,7 @@ impl Schedule {
         let channels = channels.max(1);
         let mut firsts = Vec::with_capacity(MOST_CHANNELS + 1);
         firsts.extend((0..=channels).map(|channel| notes.partition_point(|&(other, ..)| usize::from(other) < channel)));
-        Self {
-            count: notes.len(),
-            notes,
-            firsts,
-            channels,
-            loop_length: length,
-        }
+        Self { count: notes.len(), notes, firsts, channels, loop_length: length }
     }
 
     /// What a module made with one allocates for it.
@@ -212,35 +206,22 @@ impl ModuleSpec for PolySequencer {
             Setting {
                 category: "",
                 name: "loop length",
-                value: SettingValue::Number {
-                    value: self.loop_length,
-                    unit: "beats",
-                },
+                value: SettingValue::Number { value: self.loop_length, unit: "beats" },
             },
             Setting {
                 category: "",
                 name: "notes",
-                value: SettingValue::Whole {
-                    value: self.notes.len() as i64,
-                    least: 1,
-                    most: MOST_NOTES as i64,
-                },
+                value: SettingValue::Whole { value: self.notes.len() as i64, least: 1, most: MOST_NOTES as i64 },
             },
             Setting {
                 category: "",
                 name: "timing",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.with_host),
-                    options: TIMINGS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.with_host), options: TIMINGS },
             },
             Setting {
                 category: "",
                 name: "root",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.root != Root::HeldKey),
-                    options: ROOTS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.root != Root::HeldKey), options: ROOTS },
             },
             Setting {
                 category: "",
@@ -299,10 +280,7 @@ impl ModuleSpec for PolySequencer {
                 // A note that is new is the last one again, a beat on, round the loop.
                 while notes.len() < count {
                     let last = *notes.last().expect("a sequencer has a note");
-                    notes.push(SequencedNote {
-                        start: (last.start + 1.0).rem_euclid(self.loop_length),
-                        ..last
-                    });
+                    notes.push(SequencedNote { start: (last.start + 1.0).rem_euclid(self.loop_length), ..last });
                 }
                 notes.truncate(count);
             }
@@ -365,10 +343,7 @@ impl ModuleSpec for PolySequencer {
             Reshape::Split(k) if k < notes.len() && notes.len() < MOST_NOTES => {
                 let half = (notes[k].length / 2.0).max(SHORTEST_NOTE);
                 notes[k].length = half;
-                let second = SequencedNote {
-                    start: (notes[k].start + half).rem_euclid(self.loop_length),
-                    ..notes[k]
-                };
+                let second = SequencedNote { start: (notes[k].start + half).rem_euclid(self.loop_length), ..notes[k] };
                 notes.insert(k + 1, second);
             }
             Reshape::Remove(k) if k < notes.len() && notes.len() > 1 => {
@@ -463,7 +438,12 @@ struct PolyChannel {
 }
 
 impl Module for PolyModule {
-    fn process(&mut self, voices: &crate::module::Voices<'_>, _: crate::module::Inputs<'_>, mut outputs: crate::module::Outputs<'_>) {
+    fn process(
+        &mut self,
+        voices: &crate::module::Voices<'_>,
+        _: crate::module::Inputs<'_>,
+        mut outputs: crate::module::Outputs<'_>,
+    ) {
         // Samples a beat: the sample rate times 60 over the tempo.
         let beat = self.sample_rate / (2.0 * f64::from(voices.pace()));
         let (transport, now) = voices.transport();

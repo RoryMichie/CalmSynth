@@ -190,7 +190,8 @@ impl Processor {
                 for i in 0..self.channels {
                     self.buffers[i].init(sizes[i], mu_law);
                 }
-                let grains = ((if self.channels == 1 { 40 } else { 32 }) * if self.low_fidelity { 23 } else { 16 }) >> 4;
+                let grains =
+                    ((if self.channels == 1 { 40 } else { 32 }) * if self.low_fidelity { 23 } else { 16 }) >> 4;
                 self.player.init(self.channels, grains);
                 self.ws_player.init(self.channels);
                 self.looper.init(self.channels);
@@ -330,8 +331,10 @@ impl Processor {
         // Filters.
         if self.mode == Mode::LoopingDelay || self.mode == Mode::Stretch {
             let cutoff = p.texture;
-            let lp_cutoff = (0.5 * semitones_to_ratio(if cutoff < 0.5 { cutoff - 0.5 } else { 0.0 } * 216.0)).clamp(0.0, 0.499);
-            let hp_cutoff = (0.25 * semitones_to_ratio(if cutoff < 0.5 { -0.5 } else { cutoff - 1.0 } * 216.0)).clamp(0.0, 0.499);
+            let lp_cutoff =
+                (0.5 * semitones_to_ratio(if cutoff < 0.5 { cutoff - 0.5 } else { 0.0 } * 216.0)).clamp(0.0, 0.499);
+            let hp_cutoff =
+                (0.25 * semitones_to_ratio(if cutoff < 0.5 { -0.5 } else { cutoff - 1.0 } * 216.0)).clamp(0.0, 0.499);
             let lpq = 1.0 + 3.0 * (1.0 - feedback) * (0.5 - lp_cutoff);
             self.lp_filter[0].set_f_q(lp_cutoff, lpq);
             let lp = self.lp_filter[0];

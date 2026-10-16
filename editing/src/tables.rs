@@ -9,9 +9,7 @@ use calmsynth_dsp::files::MOST_FRAMES;
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_dsp::wavetable::{FRAME, MOST_HARMONICS, Wavetable};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
-use calmsynth_engine::{
-    Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played, SYNC_TEMPO,
-};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played, SYNC_TEMPO};
 use calmsynth_protocol::{self as protocol, TableAbout, TableEdit};
 use calmsynth_wavetables::sound::{every_period, find_period, frames_from_sound, frames_in_order};
 use calmsynth_wavetables::{About, Formula, SILENT, Table};
@@ -30,25 +28,14 @@ pub struct Surroundings {
 impl Default for Surroundings {
     /// 48 kHz, with every macro at 0, at 120 beats a minute: a patch in a file.
     fn default() -> Self {
-        Self {
-            sample_rate: 48_000.0,
-            macros: Vec::new(),
-            tempo: SYNC_TEMPO as f32,
-        }
+        Self { sample_rate: 48_000.0, macros: Vec::new(), tempo: SYNC_TEMPO as f32 }
     }
 }
 
 /// The table a module plays, and what it is called; or why it has none.
 pub fn table_of(document: &Document, module: ModuleId) -> Result<(Arc<Wavetable>, String), String> {
-    let spec = document
-        .module(module)
-        .ok_or_else(|| calmsynth_engine::EditError::NoSuchModule.to_string())?;
-    let table = spec
-        .tables()
-        .into_iter()
-        .next()
-        .map(|(_, table)| table)
-        .ok_or("that module has no wavetable")?;
+    let spec = document.module(module).ok_or_else(|| calmsynth_engine::EditError::NoSuchModule.to_string())?;
+    let table = spec.tables().into_iter().next().map(|(_, table)| table).ok_or("that module has no wavetable")?;
     let name = spec
         .settings()
         .into_iter()
@@ -61,12 +48,7 @@ pub fn table_of(document: &Document, module: ModuleId) -> Result<(Arc<Wavetable>
 }
 
 /// Gives a module a table, called `name`.
-pub fn set_table(
-    document: &mut Document,
-    module: ModuleId,
-    table: Arc<Wavetable>,
-    name: String,
-) -> Result<(), String> {
+pub fn set_table(document: &mut Document, module: ModuleId, table: Arc<Wavetable>, name: String) -> Result<(), String> {
     super::change_setting(document, module, "table", &SettingChange::Table(table, name)).map(drop)
 }
 
@@ -78,10 +60,7 @@ pub fn is_slow(edit: &TableEdit) -> bool {
 
 /// A frame's or a harmonic's place from its number, which counts from 1.
 fn place(number: u32, what: &str) -> Result<usize, String> {
-    number
-        .checked_sub(1)
-        .map(|place| place as usize)
-        .ok_or_else(|| format!("{what} are numbered from 1"))
+    number.checked_sub(1).map(|place| place as usize).ok_or_else(|| format!("{what} are numbered from 1"))
 }
 
 /// The table an edit makes of the one the module has, and its name; nothing is changed. Undo
@@ -106,44 +85,28 @@ pub fn made_table(
     let mut table = Table::from_wavetable(&current);
     let mut name = name;
     match edit {
-        TableEdit::Formula {
-            about,
-            first,
-            last,
-            formula,
-            phase,
-        } => {
+        TableEdit::Formula { about, first, last, formula, phase } => {
             let (first, last) = (place(*first, "frames")?, place(*last, "frames")?);
             match about {
                 TableAbout::Wave => {
                     if phase.is_some() {
                         return Err("a wave formula has no phase formula beside it".into());
                     }
-                    table
-                        .wave_formula(first, last, &read(formula, About::Wave)?)
-                        .map_err(words)?;
+                    table.wave_formula(first, last, &read(formula, About::Wave)?).map_err(words)?;
                 }
                 TableAbout::Harmonics => {
                     let amplitude = read(formula, About::Harmonics)?;
                     let phase = phase
                         .as_deref()
                         .map(|phase| {
-                            read(phase, About::Harmonics)
-                                .map_err(|error| format!("in the phase formula, {error}"))
+                            read(phase, About::Harmonics).map_err(|error| format!("in the phase formula, {error}"))
                         })
                         .transpose()?;
-                    table
-                        .harmonic_formula(first, last, &amplitude, phase.as_ref())
-                        .map_err(words)?;
+                    table.harmonic_formula(first, last, &amplitude, phase.as_ref()).map_err(words)?;
                 }
             }
         }
-        TableEdit::Harmonic {
-            frame,
-            harmonic,
-            amplitude,
-            phase,
-        } => {
+        TableEdit::Harmonic { frame, harmonic, amplitude, phase } => {
             let frame = place(*frame, "frames")?;
             if frame >= table.frames() {
                 return Err(has_frames(&table));
@@ -156,59 +119,23 @@ pub fn made_table(
             }
             table.set_harmonic(frame, *harmonic as usize, *amplitude, *phase);
         }
-        TableEdit::Sort {
-            first,
-            last,
-            key,
-            descending,
-        } => table
-            .sort(
-                place(*first, "frames")?,
-                place(*last, "frames")?,
-                &read(key, About::Frame)?,
-                *descending,
-            )
+        TableEdit::Sort { first, last, key, descending } => table
+            .sort(place(*first, "frames")?, place(*last, "frames")?, &read(key, About::Frame)?, *descending)
             .map_err(words)?,
-        TableEdit::Duplicate { frame } => {
-            table.duplicate(place(*frame, "frames")?).map_err(words)?
+        TableEdit::Duplicate { frame } => table.duplicate(place(*frame, "frames")?).map_err(words)?,
+        TableEdit::Remove { first, last } => {
+            table.remove(place(*first, "frames")?, place(*last, "frames")?).map_err(words)?
         }
-        TableEdit::Remove { first, last } => table
-            .remove(place(*first, "frames")?, place(*last, "frames")?)
-            .map_err(words)?,
-        TableEdit::Move { from, to } => table
-            .move_frame(place(*from, "frames")?, place(*to, "frames")?)
-            .map_err(words)?,
+        TableEdit::Move { from, to } => {
+            table.move_frame(place(*from, "frames")?, place(*to, "frames")?).map_err(words)?
+        }
         TableEdit::Resize { frames } => table.resize(*frames as usize).map_err(words)?,
         TableEdit::Normalize { each } => table.normalize(*each).map_err(words)?,
-        TableEdit::Flatten {
-            first,
-            last,
-            slope,
-            amount,
-            width,
-        } => table
-            .flatten(
-                place(*first, "frames")?,
-                place(*last, "frames")?,
-                *slope,
-                *amount,
-                *width,
-            )
-            .map_err(words)?,
-        TableEdit::Resample {
-            length,
-            tempo_sync,
-            frames,
-            velocity,
-            pre_roll,
-            normalize,
-            seed,
-        } => {
-            let length = if *tempo_sync {
-                Length::Minims(*length)
-            } else {
-                Length::Seconds(*length)
-            };
+        TableEdit::Flatten { first, last, slope, amount, width } => {
+            table.flatten(place(*first, "frames")?, place(*last, "frames")?, *slope, *amount, *width).map_err(words)?
+        }
+        TableEdit::Resample { length, tempo_sync, frames, velocity, pre_roll, normalize, seed } => {
+            let length = if *tempo_sync { Length::Minims(*length) } else { Length::Seconds(*length) };
             let resample = Resample {
                 length,
                 frames: *frames,
@@ -220,16 +147,11 @@ pub fn made_table(
             table = resampled(document, surroundings, &resample)?;
             name = "resampled".to_string();
         }
-        TableEdit::Slice {
-            path,
-            hertz,
-            frames,
-        } => {
+        TableEdit::Slice { path, hertz, frames } => {
             table = sliced(path, *hertz, *frames)?;
-            name = std::path::Path::new(path).file_stem().map_or_else(
-                || "wavetable".to_string(),
-                |stem| stem.to_string_lossy().into_owned(),
-            );
+            name = std::path::Path::new(path)
+                .file_stem()
+                .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
         }
         TableEdit::Rename { .. } => unreachable!("a name alone was given back above"),
         TableEdit::Undo => {
@@ -251,11 +173,7 @@ pub(crate) fn edit(
 }
 
 fn has_frames(table: &Table) -> String {
-    format!(
-        "the table has {} frame{}",
-        table.frames(),
-        if table.frames() == 1 { "" } else { "s" }
-    )
+    format!("the table has {} frame{}", table.frames(), if table.frames() == 1 { "" } else { "s" })
 }
 
 fn frame_count(frames: u32) -> Result<usize, String> {
@@ -270,9 +188,8 @@ const MOST_SECONDS: f64 = 60.0;
 
 /// A time seed from the clock, never 0 (which draws as an engine given none does).
 fn clock_seed() -> u64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos() as u64);
+    let nanos =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64);
     nanos.max(1)
 }
 
@@ -291,54 +208,31 @@ fn played(
     const BLOCK: usize = 512;
     let mut engine = Engine::new();
     engine.set_time_seed(time_seed);
-    engine.install(
-        Planner::new(EngineConfig {
-            sample_rate: surroundings.sample_rate,
-        })
-        .plan(document),
-    );
+    engine.install(Planner::new(EngineConfig { sample_rate: surroundings.sample_rate }).plan(document));
     let mut events: Vec<Event> = surroundings
         .macros
         .iter()
         .filter(|(number, _)| (1..=MACROS).contains(number))
         .map(|&(number, value)| Event {
             at: 0,
-            played: Played::Macro {
-                index: number - 1,
-                value: value.clamp(0.0, 1.0),
-            },
+            played: Played::Macro { index: number - 1, value: value.clamp(0.0, 1.0) },
         })
         .collect();
-    events.push(Event {
-        at: 0,
-        played: Played::Tempo {
-            bpm: surroundings.tempo,
-        },
-    });
+    events.push(Event { at: 0, played: Played::Tempo { bpm: surroundings.tempo } });
     let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
     // The silence first, the macros and tempo set at its start, so that the key goes down on
     // its sample.
     let mut rolled = 0;
     while rolled < pre_roll {
         let block = BLOCK.min(pre_roll - rolled);
-        engine.process(
-            if rolled == 0 { &events[..] } else { &[] },
-            &mut left[..block],
-            &mut right[..block],
-        );
+        engine.process(if rolled == 0 { &events[..] } else { &[] }, &mut left[..block], &mut right[..block]);
         drop(engine.take_readings());
         rolled += block;
     }
     if pre_roll > 0 {
         events.clear();
     }
-    events.push(Event {
-        at: 0,
-        played: Played::Pressed {
-            key,
-            velocity: velocity.clamp(0.0, 1.0),
-        },
-    });
+    events.push(Event { at: 0, played: Played::Pressed { key, velocity: velocity.clamp(0.0, 1.0) } });
     // What the patch is late by is played and left out, as a host that makes up for it does.
     let latency = engine.latency();
     let total = samples + latency;
@@ -346,11 +240,7 @@ fn played(
     while sound.len() < total {
         let block = BLOCK.min(total - sound.len());
         let first = sound.is_empty();
-        engine.process(
-            if first { &events[..] } else { &[] },
-            &mut left[..block],
-            &mut right[..block],
-        );
+        engine.process(if first { &events[..] } else { &[] }, &mut left[..block], &mut right[..block]);
         // What the patch's probes say is for nobody here.
         drop(engine.take_readings());
         sound.extend_from_slice(&left[..block]);
@@ -440,11 +330,7 @@ fn resampled(document: &Document, surroundings: &Surroundings, resample: &Resamp
         return Err(format!("a pre-roll is from 0 to {MOST_SECONDS} seconds"));
     }
     let (key, rate, tempo) = resample_at(resample, frames, surroundings.tempo)?;
-    let at = Surroundings {
-        sample_rate: rate,
-        macros: surroundings.macros.clone(),
-        tempo,
-    };
+    let at = Surroundings { sample_rate: rate, macros: surroundings.macros.clone(), tempo };
     let pre_roll = (resample.pre_roll * rate).round() as usize;
     let sound = played(document, &at, key, resample.velocity, frames * FRAME, pre_roll, resample.seed);
     let mut table = Table::from_spectra(frames_in_order(&sound, frames));
@@ -457,9 +343,7 @@ fn resampled(document: &Document, surroundings: &Surroundings, resample: &Resamp
         protocol::ResampleNormalize::Table => false,
         protocol::ResampleNormalize::EachFrame => true,
     };
-    table
-        .normalize(each)
-        .map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
+    table.normalize(each).map_err(|_| "the patch played nothing, so the table is as it was".to_string())?;
     Ok(table)
 }
 
@@ -545,12 +429,7 @@ pub fn read_table(
             })
         })
         .transpose()?;
-    Ok(protocol::TableReading {
-        name,
-        frames,
-        undo,
-        frame,
-    })
+    Ok(protocol::TableReading { name, frames, undo, frame })
 }
 
 /// Writes the module's table to a WAV file as Serum writes one.

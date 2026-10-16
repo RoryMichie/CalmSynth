@@ -2,22 +2,15 @@
 //! new plan, carried through the plans that follow.
 
 use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape};
-use calmsynth_engine::{
-    Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, rest_glide_samples,
-};
+use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, rest_glide_samples};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 /// The note's gate, 1 while the key is held, through a gain, to the output: what is heard is
@@ -34,13 +27,7 @@ fn gated_gain() -> (Document, ModuleId) {
 }
 
 fn rest(at: usize, module: ModuleId, port: usize, value: f32) -> Event {
-    Event {
-        at,
-        played: Played::Rest {
-            input: module.port(port),
-            value,
-        },
-    }
+    Event { at, played: Played::Rest { input: module.port(port), value } }
 }
 
 #[test]
@@ -62,11 +49,7 @@ fn a_rest_set_while_playing_goes_there_in_a_straight_line() {
 #[test]
 fn a_rest_set_again_on_its_way_sets_off_from_where_it_is() {
     let (patch, gain) = gated_gain();
-    let played = [
-        pressed(0, 60),
-        rest(100, gain, Gain::AMPLITUDE, 0.0),
-        rest(160, gain, Gain::AMPLITUDE, 1.0),
-    ];
+    let played = [pressed(0, 60), rest(100, gain, Gain::AMPLITUDE, 0.0), rest(160, gain, Gain::AMPLITUDE, 1.0)];
     let left = render(&patch, CONFIG, &[1000], &played).left;
     // 60 samples down a line to nothing: a quarter of the way, 0.75, then back from there.
     assert_eq!(left[159], 0.75);

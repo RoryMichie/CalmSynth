@@ -49,11 +49,7 @@ pub struct Step {
 
 impl Step {
     pub const fn note(semitones: i32) -> Self {
-        Self {
-            kind: StepKind::Note,
-            semitones,
-            velocity: 1.0,
-        }
+        Self { kind: StepKind::Note, semitones, velocity: 1.0 }
     }
 }
 
@@ -135,18 +131,12 @@ impl ModuleSpec for StepSequencer {
             Setting {
                 category: "",
                 name: "timing",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.with_host),
-                    options: TIMINGS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.with_host), options: TIMINGS },
             },
             Setting {
                 category: "",
                 name: "root",
-                value: SettingValue::Choice {
-                    chosen: usize::from(self.root != Root::HeldKey),
-                    options: ROOTS,
-                },
+                value: SettingValue::Choice { chosen: usize::from(self.root != Root::HeldKey), options: ROOTS },
             },
             Setting {
                 category: "",
@@ -183,10 +173,7 @@ impl ModuleSpec for StepSequencer {
             settings.push(Setting {
                 category,
                 name: Self::part(k, "velocity"),
-                value: SettingValue::Number {
-                    value: f64::from(step.velocity),
-                    unit: "",
-                },
+                value: SettingValue::Number { value: f64::from(step.velocity), unit: "" },
             });
         }
         settings
@@ -337,15 +324,7 @@ pub(crate) struct Playing {
 
 impl Playing {
     pub(crate) const fn new() -> Self {
-        Self {
-            running: false,
-            step: 0,
-            into: 0.0,
-            number: 0,
-            open: false,
-            pitch: 0.0,
-            velocity: 0.0,
-        }
+        Self { running: false, step: 0, into: 0.0, number: 0, open: false, pitch: 0.0, velocity: 0.0 }
     }
 
     /// The next note's number: counted from 1, back to 1 after the last whole number a float
@@ -362,13 +341,20 @@ struct StepModule {
 }
 
 impl Module for StepModule {
-    fn process(&mut self, voices: &crate::module::Voices<'_>, inputs: crate::module::Inputs<'_>, mut outputs: crate::module::Outputs<'_>) {
+    fn process(
+        &mut self,
+        voices: &crate::module::Voices<'_>,
+        inputs: crate::module::Inputs<'_>,
+        mut outputs: crate::module::Outputs<'_>,
+    ) {
         let (transport, now) = voices.transport();
         let (transport, pace) = (*transport, voices.pace());
         for &voice in voices.sounding() {
-            let (lengths, gates) = (inputs.mono(StepSequencer::STEP_LENGTH, voice), inputs.mono(StepSequencer::GATE_LENGTH, voice));
+            let (lengths, gates) =
+                (inputs.mono(StepSequencer::STEP_LENGTH, voice), inputs.mono(StepSequencer::GATE_LENGTH, voice));
             let span = lengths.len();
-            let (mut pitch, mut gate, mut velocity) = ([0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK]);
+            let (mut pitch, mut gate, mut velocity) =
+                ([0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK], [0.0f32; crate::module::CHUNK]);
             let channel = &mut self.voices[voice];
             for at in 0..span {
                 let host = channel.with_host && transport.playing;

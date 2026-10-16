@@ -18,8 +18,8 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calmsynth_engine::modules::{
-    Bow, Breath, BreathKind, Mallet, Noise, NoiseColour, Oscillator, Resonator, ResonatorKind,
-    StringResonator, SummedVoices, Tube, TubeMouth,
+    Bow, Breath, BreathKind, Mallet, Noise, NoiseColour, Oscillator, Resonator, ResonatorKind, StringResonator,
+    SummedVoices, Tube, TubeMouth,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played, Voicing};
 
@@ -41,10 +41,7 @@ fn voice() -> (Document, ModuleId) {
 
 /// Noise for every voice, the same on both sides or not, into the summed voices or nowhere.
 fn noise(patch: &mut Document, stereo: bool) -> ModuleId {
-    patch.add(Noise {
-        colour: NoiseColour::White,
-        stereo,
-    })
+    patch.add(Noise { colour: NoiseColour::White, stereo })
 }
 
 /// A voice of noise into `part` into the summed voices.
@@ -74,13 +71,7 @@ fn measure(patch: &Document) -> Times {
     engine.install(Planner::new(config).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     let chord: Vec<Event> = (0..VOICES as u8)
-        .map(|voice| Event {
-            at: 0,
-            played: Played::Pressed {
-                key: 36 + voice,
-                velocity: 0.8,
-            },
-        })
+        .map(|voice| Event { at: 0, played: Played::Pressed { key: 36 + voice, velocity: 0.8 } })
         .collect();
     engine.process(&chord, &mut left, &mut right);
     assert_eq!(engine.sounding(), VOICES);
@@ -96,19 +87,12 @@ fn measure(patch: &Document) -> Times {
         .collect();
     assert!(left.iter().chain(&right).all(|sample| sample.is_finite()));
     times.sort_unstable();
-    Times {
-        median: times[BLOCKS / 2],
-        high: times[BLOCKS * 99 / 100],
-        worst: times[BLOCKS - 1],
-    }
+    Times { median: times[BLOCKS / 2], high: times[BLOCKS * 99 / 100], worst: times[BLOCKS - 1] }
 }
 
 fn report(name: &str, patch: &Document, empty: Duration) {
     // The best of three runs' medians, as the machine's other work only ever adds.
-    let times = (0..3)
-        .map(|_| measure(patch))
-        .min_by_key(|times| times.median)
-        .expect("three runs");
+    let times = (0..3).map(|_| measure(patch)).min_by_key(|times| times.median).expect("three runs");
     let real = BLOCK as f64 / RATE;
     let share = |time: Duration| 100.0 * time.as_secs_f64() / real;
     let each = (times.median.as_secs_f64() - empty.as_secs_f64()) * 1e9 / (BLOCK * VOICES) as f64;

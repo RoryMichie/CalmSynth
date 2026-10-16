@@ -6,28 +6,19 @@ use calmsynth_engine::kinds::kinds;
 use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{
-    Document, EditError, Engine, EngineConfig, Event, ModuleId, Planner, Played,
-    TEMPO_SYNC, Tapped, pace_of,
+    Document, EditError, Engine, EngineConfig, Event, ModuleId, Planner, Played, TEMPO_SYNC, Tapped, pace_of,
 };
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig {
-    sample_rate: 48_000.0,
-};
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
 
 fn pressed(at: usize, key: u8) -> Event {
-    Event {
-        at,
-        played: Played::Pressed { key, velocity: 1.0 },
-    }
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
 }
 
 fn tempo(at: usize, bpm: f32) -> Event {
-    Event {
-        at,
-        played: Played::Tempo { bpm },
-    }
+    Event { at, played: Played::Tempo { bpm } }
 }
 
 /// A sine at `hertz`, free of the keys, straight to the output.
@@ -45,13 +36,9 @@ fn heard(patch: &Document, module: ModuleId, port: usize, played: &[Event], samp
     engine.install(Planner::new(CONFIG).plan(patch));
     let (mut left, mut right) = (vec![0.0; samples], vec![0.0; samples]);
     let mut trace = Vec::new();
-    engine.process_tapped(
-        played,
-        &mut left,
-        &mut right,
-        &[Tapped::Input(module.port(port))],
-        &mut |heard| trace.extend_from_slice(heard.left),
-    );
+    engine.process_tapped(played, &mut left, &mut right, &[Tapped::Input(module.port(port))], &mut |heard| {
+        trace.extend_from_slice(heard.left)
+    });
     trace
 }
 
@@ -131,14 +118,8 @@ fn the_same_in_blocks_of_any_size() {
     patch.set_rest(envelope.port(1), 0.01).unwrap();
     patch.set_tempo_synced(vibrato, true).unwrap();
     patch.set_tempo_synced(envelope, true).unwrap();
-    let played = [
-        tempo(0, 97.0),
-        pressed(0, 60),
-        tempo(301, 150.0),
-        pressed(333, 64),
-        tempo(1000, 61.5),
-        tempo(1000, 133.0),
-    ];
+    let played =
+        [tempo(0, 97.0), pressed(0, 60), tempo(301, 150.0), pressed(333, 64), tempo(1000, 61.5), tempo(1000, 133.0)];
     let whole = render(&patch, CONFIG, &[3000], &played).both();
     assert!(whole.iter().any(|&sample| sample.abs() > 0.1), "the patch sounds");
     let cut = render(&patch, CONFIG, &[1, 31, 64, 7, 97, 300, 1000, 1500], &played).both();
@@ -154,11 +135,7 @@ fn the_same_in_blocks_of_any_size() {
 fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
     let (mut patch, lfo) = lfo(1.0);
     let setting = |patch: &Document, id| {
-        patch
-            .settings(id)
-            .into_iter()
-            .find(|setting| setting.name == TEMPO_SYNC)
-            .map(|setting| setting.value)
+        patch.settings(id).into_iter().find(|setting| setting.name == TEMPO_SYNC).map(|setting| setting.value)
     };
     assert_eq!(setting(&patch, lfo), Some(SettingValue::Switch(false)));
     patch.set_tempo_synced(lfo, true).unwrap();
@@ -172,10 +149,7 @@ fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
     // Every kind with an input in hertz, seconds, or milliseconds offers it.
     for kind in kinds() {
         let spec = (kind.make)();
-        let timed = spec
-            .inputs()
-            .iter()
-            .any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds"));
+        let timed = spec.inputs().iter().any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds"));
         assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.name);
     }
 }
@@ -186,10 +160,7 @@ fn tempo_sync_is_saved_with_the_patch() {
     patch.set_tempo_synced(lfo, true).unwrap();
     let saved = calmsynth_patchfile::save(&patch, None);
     let loaded = calmsynth_patchfile::load(&saved).unwrap();
-    let (id, _) = loaded
-        .modules()
-        .find(|(id, _)| loaded.name(*id) == patch.name(lfo))
-        .unwrap();
+    let (id, _) = loaded.modules().find(|(id, _)| loaded.name(*id) == patch.name(lfo)).unwrap();
     assert_eq!(loaded.tempo_synced(id), Some(true));
     // Off, it is not written, so a patch from before tempo sync reads as it did.
     patch.set_tempo_synced(lfo, false).unwrap();

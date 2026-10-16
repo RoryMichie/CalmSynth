@@ -9,7 +9,7 @@
 //! again where it is (nothing changes), and moved back; its bar phase, playing, and tempo; each the
 //! same in any blocks, as the reference, and split.
 
-use crate::module::{EngineConfig, Inputs, Input, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
+use crate::module::{EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
 
 /// Where the host's song is, as signals: its position in beats, how far into its bar and its
 /// beat it is, whether it plays, and its tempo, each worked out at every sample from where the

@@ -15,8 +15,7 @@
 //! 1 is 0.999 of the way at the end of its attack, within 1e-4, and never outside 0 to 1.
 
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::modules::dynamics::{FollowerVoice, seconds_input};
 
@@ -89,4 +88,3 @@ impl Voice for FollowerVoice {
         self.level = 0.0;
     }
 }
-

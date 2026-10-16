@@ -95,11 +95,40 @@ pub enum AuxMode {
 
 /// The sources, in the current numbering (reference/serum-preset.md, section 2.2).
 pub const SOURCES: [&str; 34] = [
-    "none", "Mod Wheel", "Env 1", "Env 2", "Env 3", "LFO 1", "LFO 2", "LFO 3", "LFO 4", "LFO 5",
-    "LFO 6", "LFO 7", "LFO 8", "Velo", "Note#", "Aftertouch", "Poly Aftertch", "Chaos1", "Chaos2",
-    "(unnamed 19)", "NoteOn Rand1", "NoteOn Rand2", "NoteOn Alt.", "NoteOn Alt.2", "Macro 1",
-    "Macro 2", "Macro 3", "Macro 4", "Pitch Bend", "MPE X (Pan)", "MPE Y (Timbre)",
-    "MPE Z (Press.)", "Rel. Velo", "Fixed",
+    "none",
+    "Mod Wheel",
+    "Env 1",
+    "Env 2",
+    "Env 3",
+    "LFO 1",
+    "LFO 2",
+    "LFO 3",
+    "LFO 4",
+    "LFO 5",
+    "LFO 6",
+    "LFO 7",
+    "LFO 8",
+    "Velo",
+    "Note#",
+    "Aftertouch",
+    "Poly Aftertch",
+    "Chaos1",
+    "Chaos2",
+    "(unnamed 19)",
+    "NoteOn Rand1",
+    "NoteOn Rand2",
+    "NoteOn Alt.",
+    "NoteOn Alt.2",
+    "Macro 1",
+    "Macro 2",
+    "Macro 3",
+    "Macro 4",
+    "Pitch Bend",
+    "MPE X (Pan)",
+    "MPE Y (Timbre)",
+    "MPE Z (Press.)",
+    "Rel. Velo",
+    "Fixed",
 ];
 
 /// What a preset carries of its own beside the state: its tables and noise, and its tuning.
@@ -162,15 +191,102 @@ pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
 
 /// Serum's filter types, by index (reference/serum-preset.md, section 3).
 pub const FILTER_TYPES: [&str; 96] = [
-    "MG Low 6", "MG Low 12", "MG Low 18", "MG Low 24", "Low 6", "Low 12", "Low 18", "Low 24", "High 6", "High 12", "High 18", "High 24",
-    "Band 12", "Band 24", "Peak 12", "Peak 24", "Notch 12", "Notch 24", "LH 6", "LH 12", "LB 12", "LP 12", "LN 12", "HB 12", "HP 12", "HN 12",
-    "BP 12", "BN 12", "PP 12", "PN 12", "NN 12", "L/B/H 12", "L/B/H 24", "L/P/H 12", "L/P/H 24", "L/N/H 12", "L/N/H 24", "B/P/N 12", "B/P/N 24",
-    "Cmb +", "Cmb -", "Cmb L6+", "Cmb L6-", "Cmb H6+", "Cmb H6-", "Cmb HL6+", "Cmb HL6-", "Flg +", "Flg -", "Flg L6+", "Flg L6-", "Flg H6+",
-    "Flg H6-", "Flg HL6+", "Flg HL6-", "Phs 12+", "Phs 12-", "Phs 24+", "Phs 24-", "Phs 36+", "Phs 36-", "Phs 48+", "Phs 48-", "Phs 48L6+",
-    "Phs 48L6-", "Phs 48H6+", "Phs 48H6-", "Phs 48HL6+", "Phs 48HL6-", "FPhs 12HL6+", "FPhs 12HL6-", "Low EQ 6", "Low EQ 12", "Band EQ 12",
-    "High EQ 6", "High EQ 12", "Ring Mod", "Ring Modx2", "SampHold", "SampHold-", "Combs", "Allpasses", "Reverb", "French LP", "German LP",
-    "Add Bass", "Formant-I", "Formant-II", "Formant-III", "Bandreject", "Dist.Comb 1 LP", "Dist.Comb 1 BP", "Dist.Comb 2 LP", "Dist.Comb 2 BP",
-    "Scream LP", "Scream BP",
+    "MG Low 6",
+    "MG Low 12",
+    "MG Low 18",
+    "MG Low 24",
+    "Low 6",
+    "Low 12",
+    "Low 18",
+    "Low 24",
+    "High 6",
+    "High 12",
+    "High 18",
+    "High 24",
+    "Band 12",
+    "Band 24",
+    "Peak 12",
+    "Peak 24",
+    "Notch 12",
+    "Notch 24",
+    "LH 6",
+    "LH 12",
+    "LB 12",
+    "LP 12",
+    "LN 12",
+    "HB 12",
+    "HP 12",
+    "HN 12",
+    "BP 12",
+    "BN 12",
+    "PP 12",
+    "PN 12",
+    "NN 12",
+    "L/B/H 12",
+    "L/B/H 24",
+    "L/P/H 12",
+    "L/P/H 24",
+    "L/N/H 12",
+    "L/N/H 24",
+    "B/P/N 12",
+    "B/P/N 24",
+    "Cmb +",
+    "Cmb -",
+    "Cmb L6+",
+    "Cmb L6-",
+    "Cmb H6+",
+    "Cmb H6-",
+    "Cmb HL6+",
+    "Cmb HL6-",
+    "Flg +",
+    "Flg -",
+    "Flg L6+",
+    "Flg L6-",
+    "Flg H6+",
+    "Flg H6-",
+    "Flg HL6+",
+    "Flg HL6-",
+    "Phs 12+",
+    "Phs 12-",
+    "Phs 24+",
+    "Phs 24-",
+    "Phs 36+",
+    "Phs 36-",
+    "Phs 48+",
+    "Phs 48-",
+    "Phs 48L6+",
+    "Phs 48L6-",
+    "Phs 48H6+",
+    "Phs 48H6-",
+    "Phs 48HL6+",
+    "Phs 48HL6-",
+    "FPhs 12HL6+",
+    "FPhs 12HL6-",
+    "Low EQ 6",
+    "Low EQ 12",
+    "Band EQ 12",
+    "High EQ 6",
+    "High EQ 12",
+    "Ring Mod",
+    "Ring Modx2",
+    "SampHold",
+    "SampHold-",
+    "Combs",
+    "Allpasses",
+    "Reverb",
+    "French LP",
+    "German LP",
+    "Add Bass",
+    "Formant-I",
+    "Formant-II",
+    "Formant-III",
+    "Bandreject",
+    "Dist.Comb 1 LP",
+    "Dist.Comb 1 BP",
+    "Dist.Comb 2 LP",
+    "Dist.Comb 2 BP",
+    "Scream LP",
+    "Scream BP",
 ];
 
 /// A point of an LFO's shape.
@@ -249,8 +365,20 @@ fn param_place(i: usize) -> Option<(usize, f32)> {
 /// The length less one of the lists that grew, by version (section 2.6).
 fn list_span(i: usize, version: f32) -> Option<f32> {
     match i {
-        44 | 142 => Some(if version < 0.142 { 88.0 } else if version < 0.155 { 89.0 } else { 95.0 }),
-        99 => Some(if version < 0.155 { 12.0 } else if version < 0.157 { 13.0 } else { 15.0 }),
+        44 | 142 => Some(if version < 0.142 {
+            88.0
+        } else if version < 0.155 {
+            89.0
+        } else {
+            95.0
+        }),
+        99 => Some(if version < 0.155 {
+            12.0
+        } else if version < 0.157 {
+            13.0
+        } else {
+            15.0
+        }),
         _ => None,
     }
 }
@@ -312,7 +440,10 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
     // Serum's straight curve in its own triangle is 0.5 less a single precision step, as a double.
     let straight = f64::from(f32::from_bits(0.5f32.to_bits() - 1));
     let triangle = || Lfo {
-        points: [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)].iter().map(|&(x, value)| Point { x, value, curve: straight }).collect(),
+        points: [(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)]
+            .iter()
+            .map(|&(x, value)| Point { x, value, curve: straight })
+            .collect(),
         flags: LfoFlags::default(),
     };
     let flag = |at: usize| state[at] != 0;
@@ -323,10 +454,22 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
         let b = FULL_LFOS + FULL_LFO * n;
         let count = u32_at(state, b + 11_528).unwrap() as usize;
         let r = b + 11_520;
-        let flags = LfoFlags { free: flag(r + 1), dotted: flag(r + 2), triplet: flag(r + 3), retrigger: flag(r + 4), envelope: flag(r + 5) };
+        let flags = LfoFlags {
+            free: flag(r + 1),
+            dotted: flag(r + 2),
+            triplet: flag(r + 3),
+            retrigger: flag(r + 4),
+            envelope: flag(r + 5),
+        };
         (b, b + 3_840, b + 7_680, count, flags)
     } else {
-        let group = if n < 4 { 640 } else if n < 8 { 21_848 } else { 7_024 };
+        let group = if n < 4 {
+            640
+        } else if n < 8 {
+            21_848
+        } else {
+            7_024
+        };
         if state.len() < group + 6_384 {
             return triangle();
         }
@@ -342,7 +485,11 @@ fn read_lfo(state: &[u8], n: usize) -> Lfo {
         return triangle();
     }
     let points = (0..=count)
-        .map(|p| Point { curve: f64_at(state, curves + 8 * p), x: f64_at(state, xs + 8 * p), value: 1.0 - f64_at(state, ys + 8 * p) })
+        .map(|p| Point {
+            curve: f64_at(state, curves + 8 * p),
+            x: f64_at(state, xs + 8 * p),
+            value: 1.0 - f64_at(state, ys + 8 * p),
+        })
         .collect();
     Lfo { points, flags }
 }
@@ -395,7 +542,13 @@ impl Patch {
             let destination = (word(6) >> 16) as u16;
             // A destination the preset's version did not have is none: it had parameters to 226
             // before 0.134, to 227 before 0.149, and every one since.
-            let last = if version < 0.134 { 226 } else if version < 0.149 { 227 } else { params::COUNT - 1 };
+            let last = if version < 0.134 {
+                226
+            } else if version < 0.149 {
+                227
+            } else {
+                params::COUNT - 1
+            };
             let had = destination as usize <= last;
             if source == 0 || source > 33 || !had {
                 continue;
@@ -460,7 +613,8 @@ impl Patch {
             effect_order: std::array::from_fn(|k| u32_at(state, 15_328 + 4 * k).unwrap_or(((k + 1) % 10) as u32)),
             effect_off: std::array::from_fn(|k| state.get(14_710 + 68 * k).is_some_and(|&b| b != 0)),
             unison_range: [f32_at(state, flags + 40).unwrap_or(0.0), f32_at(state, flags + 44).unwrap_or(0.0)],
-            unison_mode: [flags - 8, flags - 4].map(|at| (f32_at(state, at).unwrap_or(0.0).clamp(0.0, 1.0) * 4.0).round() as usize),
+            unison_mode: [flags - 8, flags - 4]
+                .map(|at| (f32_at(state, at).unwrap_or(0.0).clamp(0.0, 1.0) * 4.0).round() as usize),
             mono: f32_at(state, flags).is_some_and(|v| v >= 0.5),
             glide_always: f32_at(state, flags + 8).is_some_and(|v| v >= 0.5),
             reverb_plate: plate.and_then(|at| f32_at(state, at)).is_some_and(|v| v >= 0.5),
@@ -571,7 +725,13 @@ mod tests {
         assert_eq!((p.velocity_curve.clone(), p.note_curve.clone()), (None, None));
         // Preset A's: nothing to key 24, then a steep rise to key 47, then slowly to the top.
         for k in 0..128 {
-            let v = if k <= 24 { 0.0 } else if k <= 47 { 0.035 * (k - 24) as f32 } else { 0.805 + 0.0024 * (k - 47) as f32 };
+            let v = if k <= 24 {
+                0.0
+            } else if k <= 47 {
+                0.035 * (k - 24) as f32
+            } else {
+                0.805 + 0.0024 * (k - 47) as f32
+            };
             put_f32(&mut b, NOTE_CURVE + 4 * k, v);
         }
         let p = Patch::read(&b).unwrap();
@@ -619,7 +779,10 @@ mod tests {
         b[640 + 6_240 + 1] = 2;
         b[640 + 6_240 + 36 + 1] = 1;
         let lfo = &Patch::read(&b).unwrap().lfos[1];
-        assert_eq!(lfo.points.iter().map(|p| (p.x, p.value)).collect::<Vec<_>>(), vec![(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)]);
+        assert_eq!(
+            lfo.points.iter().map(|p| (p.x, p.value)).collect::<Vec<_>>(),
+            vec![(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)]
+        );
         assert!(lfo.flags.retrigger);
     }
 }

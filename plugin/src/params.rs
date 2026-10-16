@@ -63,7 +63,9 @@ pub enum Part {
 /// How a slot's value is shown and read.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Text {
-    Number { unit: &'static str },
+    Number {
+        unit: &'static str,
+    },
     Whole,
     Choice(&'static [&'static str]),
     /// A flow's choice control: its options from 1.
@@ -159,12 +161,12 @@ impl Slot {
         match &self.text {
             Text::Number { unit } => number_text(value, unit),
             Text::Whole => format!("{}", value as i64),
-            Text::Choice(options) => options
-                .get(value as usize)
-                .map_or_else(String::new, |option| (*option).to_string()),
-            Text::Options(options) => options
-                .get((value as usize).saturating_sub(1))
-                .map_or_else(String::new, |option| (*option).to_string()),
+            Text::Choice(options) => {
+                options.get(value as usize).map_or_else(String::new, |option| (*option).to_string())
+            }
+            Text::Options(options) => {
+                options.get((value as usize).saturating_sub(1)).map_or_else(String::new, |option| (*option).to_string())
+            }
             Text::Switch => (if value >= 0.5 { "on" } else { "off" }).to_string(),
             Text::Key => calmsynth_dsp::pitch::key_name(value.clamp(0.0, 127.0) as u8),
             Text::Files { files, current, .. } => match value as usize {
@@ -212,10 +214,7 @@ impl Slot {
 
 /// A file's name without its extension.
 fn stem(file: &str) -> &str {
-    Path::new(file)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or(file)
+    Path::new(file).file_stem().and_then(|stem| stem.to_str()).unwrap_or(file)
 }
 
 /// A number as the host shows it: as many decimals as its size wants, and its unit after it.
@@ -237,11 +236,7 @@ pub fn number_text(value: f32, unit: &str) -> String {
     if text == "-0" {
         text = "0".into();
     }
-    if unit.is_empty() {
-        text
-    } else {
-        format!("{text} {unit}")
-    }
+    if unit.is_empty() { text } else { format!("{text} {unit}") }
 }
 
 /// A slot as the host's state keeps it: the module by its name, as the patch file names it.
@@ -385,8 +380,7 @@ impl Params {
 
     /// Whether the host is to be told of macro `index`, for the audio thread, which tells it.
     pub fn take_macro_to_tell(&self, index: usize) -> bool {
-        self.macros_to_tell[index].load(Ordering::Relaxed)
-            && self.macros_to_tell[index].swap(false, Ordering::Relaxed)
+        self.macros_to_tell[index].load(Ordering::Relaxed) && self.macros_to_tell[index].swap(false, Ordering::Relaxed)
     }
 
     /// The host's 0 to 1 for macro `index` as its module gives it out: 2 value - 1 where its
@@ -414,22 +408,13 @@ impl Params {
         let module = ModuleId::from_number((target >> 32) as u32 & 0x7FFF_FFFF);
         let port = (target & 0xFFFF_FFFF) as usize;
         let range = self.ranges[slot].load(Ordering::Relaxed);
-        let (lowest, highest) = (
-            f32::from_bits((range >> 32) as u32),
-            f32::from_bits(range as u32),
-        );
+        let (lowest, highest) = (f32::from_bits((range >> 32) as u32), f32::from_bits(range as u32));
         Some((module.port(port), lowest + x.clamp(0.0, 1.0) * (highest - lowest)))
     }
 
     fn publish_target(&self, slot: usize, entry: Option<&Slot>) {
         let (target, range) = match entry {
-            Some(Slot {
-                module,
-                port: Some(port),
-                lowest,
-                highest,
-                ..
-            }) => (
+            Some(Slot { module, port: Some(port), lowest, highest, .. }) => (
                 TARGET_SET | (u64::from(module.number()) << 32) | *port as u64,
                 (u64::from(lowest.to_bits()) << 32) | u64::from(highest.to_bits()),
             ),
@@ -444,10 +429,7 @@ impl Params {
     pub fn note_rest(&self, module: ModuleId, port: usize, value: f32) -> Option<usize> {
         let table = self.table.lock().expect("never poisoned");
         let (slot, entry) = table.slots.iter().enumerate().find_map(|(slot, entry)| {
-            entry
-                .as_ref()
-                .filter(|entry| entry.module == module && entry.port == Some(port))
-                .map(|entry| (slot, entry))
+            entry.as_ref().filter(|entry| entry.module == module && entry.port == Some(port)).map(|entry| (slot, entry))
         })?;
         self.set_value(slot, entry.along(value));
         Some(slot)
@@ -481,9 +463,7 @@ impl Params {
         // What has gone, or is no longer where it was.
         for slot in 0..POOL {
             let Some(entry) = &table.slots[slot] else { continue };
-            let still = wanted
-                .iter()
-                .any(|want| want.module == entry.module && want.part == entry.part);
+            let still = wanted.iter().any(|want| want.module == entry.module && want.part == entry.part);
             if !still {
                 table.slots[slot] = None;
                 self.publish_target(slot, None);
@@ -492,16 +472,14 @@ impl Params {
         }
         for want in wanted {
             let taken = table.slots.iter().position(|slot| {
-                slot.as_ref()
-                    .is_some_and(|slot| slot.module == want.module && slot.part == want.part)
+                slot.as_ref().is_some_and(|slot| slot.module == want.module && slot.part == want.part)
             });
             let slot = match taken {
                 Some(slot) => slot,
                 None => {
                     // The next free slot after the last given, round the pool.
-                    let Some(free) = (0..POOL)
-                        .map(|k| (table.next + k) % POOL)
-                        .find(|&slot| table.slots[slot].is_none())
+                    let Some(free) =
+                        (0..POOL).map(|k| (table.next + k) % POOL).find(|&slot| table.slots[slot].is_none())
                     else {
                         continue;
                     };
@@ -521,8 +499,7 @@ impl Params {
             if was.as_ref().map(|was| &was.text) != Some(&now.text) {
                 self.values_changed.store(true, Ordering::Relaxed);
             }
-            if was.as_ref().map(|was| (was.port, was.lowest, was.highest))
-                != Some((now.port, now.lowest, now.highest))
+            if was.as_ref().map(|was| (was.port, was.lowest, was.highest)) != Some((now.port, now.lowest, now.highest))
             {
                 self.publish_target(slot, Some(now));
             }
@@ -611,9 +588,8 @@ impl Params {
             if slot >= POOL {
                 continue;
             }
-            let Some((module, _)) = document
-                .modules()
-                .find(|(id, _)| document.name(*id) == Some(saved.module.as_str()))
+            let Some((module, _)) =
+                document.modules().find(|(id, _)| document.name(*id) == Some(saved.module.as_str()))
             else {
                 continue;
             };
@@ -650,12 +626,7 @@ impl Params {
                     Part::Rest(name) => (Some(name.clone()), None),
                     Part::Setting(name) => (None, Some(name.clone())),
                 };
-                Some(SavedSlot {
-                    slot: slot as u32,
-                    module,
-                    rest,
-                    setting,
-                })
+                Some(SavedSlot { slot: slot as u32, module, rest, setting })
             })
             .collect()
     }
@@ -669,15 +640,9 @@ impl Params {
         };
         let value = entry.units(x);
         let change = match &entry.text {
-            Text::Number { .. } => protocol::SettingChange::Number {
-                value: f64::from(value),
-            },
-            Text::Whole | Text::Key => protocol::SettingChange::Whole {
-                value: value as i64,
-            },
-            Text::Choice(_) => protocol::SettingChange::Choice {
-                chosen: value as u32,
-            },
+            Text::Number { .. } => protocol::SettingChange::Number { value: f64::from(value) },
+            Text::Whole | Text::Key => protocol::SettingChange::Whole { value: value as i64 },
+            Text::Choice(_) => protocol::SettingChange::Choice { chosen: value as u32 },
             // A control's choice is a rest, never a setting.
             Text::Options(_) => return None,
             Text::Switch => protocol::SettingChange::Switch { on: value >= 0.5 },
@@ -697,22 +662,14 @@ impl Params {
                 }));
             }
         };
-        Some(HostChange::Setting {
-            module: entry.module,
-            name: name.clone(),
-            change,
-        })
+        Some(HostChange::Setting { module: entry.module, name: name.clone(), change })
     }
 }
 
 /// What a host's value for a setting's slot asks for: the setting changed, or a file loaded.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostChange {
-    Setting {
-        module: ModuleId,
-        name: String,
-        change: protocol::SettingChange,
-    },
+    Setting { module: ModuleId, name: String, change: protocol::SettingChange },
     Command(protocol::Command),
 }
 
@@ -720,15 +677,9 @@ impl HostChange {
     /// As a command to the editing side.
     pub fn command(self) -> protocol::Command {
         match self {
-            Self::Setting {
-                module,
-                name,
-                change,
-            } => protocol::Command::SetSetting {
-                module: module.number(),
-                setting: name,
-                value: change,
-            },
+            Self::Setting { module, name, change } => {
+                protocol::Command::SetSetting { module: module.number(), setting: name, value: change }
+            }
             Self::Command(command) => command,
         }
     }
@@ -804,12 +755,7 @@ fn module_slots(
         };
         slot.default = slot.along(input.rest);
         let value = slot.along(document.rest_set(id.port(port)).unwrap_or(input.rest));
-        slots.push(Wanted {
-            module: id,
-            part: slot.part.clone(),
-            slot,
-            value,
-        });
+        slots.push(Wanted { module: id, part: slot.part.clone(), slot, value });
     }
     for setting in spec.settings() {
         if only.is_some_and(|only| only != setting.name) {
@@ -825,43 +771,26 @@ fn module_slots(
                 };
                 (lowest, highest, Text::Number { unit }, value as f32)
             }
-            SettingValue::Whole { value, least, most } => {
-                (least as f32, most as f32, Text::Whole, value as f32)
+            SettingValue::Whole { value, least, most } => (least as f32, most as f32, Text::Whole, value as f32),
+            SettingValue::Choice { chosen, options } => {
+                (0.0, options.len().saturating_sub(1) as f32, Text::Choice(options), chosen as f32)
             }
-            SettingValue::Choice { chosen, options } => (
-                0.0,
-                options.len().saturating_sub(1) as f32,
-                Text::Choice(options),
-                chosen as f32,
-            ),
             SettingValue::Switch(on) => (0.0, 1.0, Text::Switch, if on { 1.0 } else { 0.0 }),
             SettingValue::Key { value } => (0.0, 127.0, Text::Key, f32::from(value)),
             SettingValue::Table { ref name } if folders.wavetable_folder.is_some() => {
                 let files = Arc::clone(&folders.wavetables);
-                let chosen = files
-                    .iter()
-                    .position(|file| stem(file).eq_ignore_ascii_case(name))
-                    .map_or(0.0, |k| (k + 1) as f32);
-                let text = Text::Files {
-                    kind: FileKind::Wavetable,
-                    files: Arc::clone(&files),
-                    current: name.clone(),
-                };
+                let chosen =
+                    files.iter().position(|file| stem(file).eq_ignore_ascii_case(name)).map_or(0.0, |k| (k + 1) as f32);
+                let text = Text::Files { kind: FileKind::Wavetable, files: Arc::clone(&files), current: name.clone() };
                 (0.0, files.len() as f32, text, chosen)
             }
             SettingValue::Sample { ref name, .. } if folders.sample_folder.is_some() => {
                 let files = Arc::clone(&folders.samples);
                 let chosen = files
                     .iter()
-                    .position(|file| {
-                        file.eq_ignore_ascii_case(name) || stem(file).eq_ignore_ascii_case(name)
-                    })
+                    .position(|file| file.eq_ignore_ascii_case(name) || stem(file).eq_ignore_ascii_case(name))
                     .map_or(0.0, |k| (k + 1) as f32);
-                let text = Text::Files {
-                    kind: FileKind::Sample,
-                    files: Arc::clone(&files),
-                    current: name.clone(),
-                };
+                let text = Text::Files { kind: FileKind::Sample, files: Arc::clone(&files), current: name.clone() };
                 (0.0, files.len() as f32, text, chosen)
             }
             _ => continue,
@@ -877,12 +806,7 @@ fn module_slots(
             default: 0.0,
         };
         let value = slot.along(value);
-        slots.push(Wanted {
-            module: id,
-            part: slot.part.clone(),
-            slot,
-            value,
-        });
+        slots.push(Wanted { module: id, part: slot.part.clone(), slot, value });
     }
     slots
 }
@@ -891,9 +815,7 @@ fn module_slots(
 /// <label>", or none for any other module.
 fn control_slot(document: &Document, flow: ModuleId, control: ModuleId) -> Option<Wanted> {
     use calmsynth_engine::modules::ControlType;
-    let face = calmsynth_engine::flows::interface(document, flow)
-        .into_iter()
-        .find(|face| face.control == control)?;
+    let face = calmsynth_engine::flows::interface(document, flow).into_iter().find(|face| face.control == control)?;
     if !matches!(face.kind, ControlType::Number | ControlType::Choice) {
         return None;
     }
@@ -932,7 +854,9 @@ fn exposed_slots(document: &Document, folders: &Folders, flow: ModuleId, control
     let Some((target, part)) = calmsynth_engine::flows::exposed(document, flow, control) else {
         return Vec::new();
     };
-    let Some(face) = calmsynth_engine::flows::interface(document, flow).into_iter().find(|face| face.control == control) else {
+    let Some(face) =
+        calmsynth_engine::flows::interface(document, flow).into_iter().find(|face| face.control == control)
+    else {
         return Vec::new();
     };
     let (Some(flow_name), Some(spec)) = (document.name(flow), document.module(target)) else {
@@ -944,7 +868,14 @@ fn exposed_slots(document: &Document, folders: &Folders, flow: ModuleId, control
         let Some(own) = document.module(control) else {
             return Vec::new();
         };
-        return module_slots(document, folders, control, own, &|_| format!("{flow_name} {}", face.label), Some("chosen"));
+        return module_slots(
+            document,
+            folders,
+            control,
+            own,
+            &|_| format!("{flow_name} {}", face.label),
+            Some("chosen"),
+        );
     }
     if part.is_empty() {
         module_slots(document, folders, target, spec, &|each| format!("{flow_name} {} {each}", face.label), None)
@@ -956,9 +887,7 @@ fn exposed_slots(document: &Document, folders: &Folders, flow: ModuleId, control
 /// The automation range of what a modulation module moves: its output's connection's input's,
 /// so that its minimum and maximum are in that input's units and reach.
 fn modulation_range(document: &Document, modulation: ModuleId) -> Option<(f32, f32)> {
-    let (_, connection) = document
-        .connections()
-        .find(|(_, connection)| connection.from.module == modulation)?;
+    let (_, connection) = document.connections().find(|(_, connection)| connection.from.module == modulation)?;
     let spec = document.module(connection.to.module)?;
     let input = spec.inputs().into_iter().nth(connection.to.port)?;
     Some(input.automation_range())
@@ -1027,7 +956,8 @@ mod tests {
             let control = document.add(Control { kind: ControlType::Exposed, ..Control::default() });
             document.set_flow(control, Some(flow)).unwrap();
             for (setting, text) in [("label", label), ("exposes", "ladder1"), ("part", part)] {
-                let spec = document.spec(control).unwrap().with_setting(setting, &SettingChange::Text(text.into())).unwrap();
+                let spec =
+                    document.spec(control).unwrap().with_setting(setting, &SettingChange::Text(text.into())).unwrap();
                 document.replace(control, spec).unwrap();
             }
         };
@@ -1080,7 +1010,13 @@ mod tests {
         params.reconcile(&document);
         let slots_before: Vec<usize> = {
             let table = params.table.lock().unwrap();
-            table.slots.iter().enumerate().filter(|(_, e)| e.as_ref().is_some_and(|e| e.module == ladder)).map(|(s, _)| s).collect()
+            table
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.as_ref().is_some_and(|e| e.module == ladder))
+                .map(|(s, _)| s)
+                .collect()
         };
         assert!(!slots_before.is_empty());
         document.remove(ladder).unwrap();
@@ -1131,9 +1067,8 @@ mod tests {
         // To -1 to 1: its middle, which the host shows as 0, and rests at by default.
         let range = |document: &mut Document, chosen| {
             let spec = document.spec(timbre).unwrap();
-            let changed = spec
-                .with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen))
-                .unwrap();
+            let changed =
+                spec.with_setting("range", &calmsynth_engine::settings::SettingChange::Choice(chosen)).unwrap();
             document.replace(timbre, changed).unwrap();
         };
         range(&mut document, 1);
@@ -1159,10 +1094,7 @@ mod tests {
     #[test]
     fn a_state_restored_keeps_its_macros_whatever_their_ranges() {
         let (mut document, _, _) = patch();
-        let timbre = document.add(Macro {
-            index: 4,
-            bipolar: true,
-        });
+        let timbre = document.add(Macro { index: 4, bipolar: true });
         document.rename(timbre, "Timbre").unwrap();
         // As a host's state loads: the macros first, then the patch and its slots.
         let params = Params::default();
@@ -1182,7 +1114,9 @@ mod tests {
         params.reconcile(&document);
         let cutoff_slot = named(&params.table.lock().unwrap(), "bass filter cutoff").0;
         let saved = params.saved(&document);
-        assert!(saved.iter().any(|s| s.slot as usize == cutoff_slot && s.module == "bass filter" && s.rest.as_deref() == Some("cutoff")));
+        assert!(saved.iter().any(|s| s.slot as usize == cutoff_slot
+            && s.module == "bass filter"
+            && s.rest.as_deref() == Some("cutoff")));
         // Loaded afresh, the modules have other numbers, and the slots find them by name.
         let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
         let mut loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();

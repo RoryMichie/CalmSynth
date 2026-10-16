@@ -159,10 +159,7 @@ fn frames(mid: &[f32], rate: u32, window: usize, hop: usize) -> Vec<Frame> {
             .map(|c| f64::from(c.re) * f64::from(c.re) + f64::from(c.im) * f64::from(c.im))
             .collect();
         // As the amplitude of a sine at the bin, in dB.
-        let db: Vec<f64> = power
-            .iter()
-            .map(|&p| 20.0 * (2.0 * p.sqrt() / sum).max(1e-12).log10())
-            .collect();
+        let db: Vec<f64> = power.iter().map(|&p| 20.0 * (2.0 * p.sqrt() / sum).max(1e-12).log10()).collect();
         let mut sorted = db.clone();
         sorted.sort_by(f64::total_cmp);
         let median = sorted[sorted.len() / 2];
@@ -177,10 +174,7 @@ fn frames(mid: &[f32], rate: u32, window: usize, hop: usize) -> Vec<Frame> {
                 // A parabola through the three, in dB.
                 let bend = a - 2.0 * b + c;
                 let p = if bend < 0.0 { (0.5 * (a - c) / bend).clamp(-0.5, 0.5) } else { 0.0 };
-                peaks.push(Peak {
-                    hertz: (k as f64 + p) * bin_hz,
-                    db: b - 0.25 * (a - c) * p,
-                });
+                peaks.push(Peak { hertz: (k as f64 + p) * bin_hz, db: b - 0.25 * (a - c) * p });
                 for slot in &mut taken[k.saturating_sub(lobe)..(k + lobe + 1).min(power.len())] {
                     *slot = true;
                 }
@@ -248,13 +242,10 @@ fn tracks(frames: &[Frame], spacing: f64, bin_hz: f64) -> Vec<Track> {
         }
         for (p, peak) in frame.peaks.iter().enumerate() {
             if !peak_taken[p] {
-                alive.push(Track {
-                    points: vec![(f, peak.hertz, peak.db)],
-                });
+                alive.push(Track { points: vec![(f, peak.hertz, peak.db)] });
             }
         }
-        let (still, ended): (Vec<Track>, Vec<Track>) =
-            alive.into_iter().partition(|track| track.last().0 + 2 >= f);
+        let (still, ended): (Vec<Track>, Vec<Track>) = alive.into_iter().partition(|track| track.last().0 + 2 >= f);
         alive = still;
         done.extend(ended);
     }
@@ -285,9 +276,7 @@ fn joined(mut tracks: Vec<Track>, spacing: f64, bin_hz: f64, gap: usize) -> Vec<
                             && first - last <= gap
                             && (was - hertz).abs() <= tolerance
                     })
-                    .min_by(|a, b| {
-                        (a.1.last().1 - hertz).abs().total_cmp(&(b.1.last().1 - hertz).abs())
-                    })
+                    .min_by(|a, b| (a.1.last().1 - hertz).abs().total_cmp(&(b.1.last().1 - hertz).abs()))
                     .map(|(index, _)| index)
             })
             .flatten();
@@ -308,10 +297,7 @@ fn slope(points: &[(f64, f64)]) -> Option<f64> {
         return None;
     }
     let n = points.len() as f64;
-    let (mx, my) = (
-        points.iter().map(|p| p.0).sum::<f64>() / n,
-        points.iter().map(|p| p.1).sum::<f64>() / n,
-    );
+    let (mx, my) = (points.iter().map(|p| p.0).sum::<f64>() / n, points.iter().map(|p| p.1).sum::<f64>() / n);
     let sxx: f64 = points.iter().map(|p| (p.0 - mx).powi(2)).sum();
     let sxy: f64 = points.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
     (sxx > 0.0).then(|| sxy / sxx)
@@ -332,34 +318,17 @@ fn partial(track: &Track, frames: &[Frame]) -> Partial {
     let time = |f: usize| frames[f].time;
     // Frames wholly within the sound where there are any: a frame half out of it reads quieter
     // than it was, and its frequency is pulled, and a falling note is loudest just there.
-    let whole: Vec<(usize, f64, f64)> =
-        track.points.iter().copied().filter(|p| frames[p.0].whole).collect();
+    let whole: Vec<(usize, f64, f64)> = track.points.iter().copied().filter(|p| frames[p.0].whole).collect();
     let measured = if whole.is_empty() { &track.points } else { &whole };
-    let (peak_f, _, peak_db) = measured
-        .iter()
-        .copied()
-        .max_by(|a, b| a.2.total_cmp(&b.2))
-        .expect("a track has points");
+    let (peak_f, _, peak_db) = measured.iter().copied().max_by(|a, b| a.2.total_cmp(&b.2)).expect("a track has points");
     let weights: Vec<f64> = measured.iter().map(|p| 10f64.powf(p.2 / 20.0)).collect();
-    let hertz = measured.iter().zip(&weights).map(|(p, w)| p.1 * w).sum::<f64>()
-        / weights.iter().sum::<f64>();
-    let after: Vec<(f64, f64)> = whole
-        .iter()
-        .filter(|p| p.0 >= peak_f)
-        .map(|p| (time(p.0), p.2))
-        .collect();
-    let split = after
-        .iter()
-        .position(|p| p.1 <= peak_db - 15.0)
-        .unwrap_or(after.len());
+    let hertz = measured.iter().zip(&weights).map(|(p, w)| p.1 * w).sum::<f64>() / weights.iter().sum::<f64>();
+    let after: Vec<(f64, f64)> = whole.iter().filter(|p| p.0 >= peak_f).map(|p| (time(p.0), p.2)).collect();
+    let split = after.iter().position(|p| p.1 <= peak_db - 15.0).unwrap_or(after.len());
     let early = slope(&after[..(split + 1).min(after.len())]).map(fall);
     let late = (split < after.len()).then(|| slope(&after[split..]).map(fall)).flatten();
     // The drift from the loud frames at either end.
-    let loud: Vec<f64> = whole
-        .iter()
-        .filter(|p| p.2 > peak_db - 30.0)
-        .map(|p| p.1)
-        .collect();
+    let loud: Vec<f64> = whole.iter().filter(|p| p.2 > peak_db - 30.0).map(|p| p.1).collect();
     let drift_cents = if loud.len() >= 6 {
         let mut first = loud[..3].to_vec();
         let mut last = loud[loud.len() - 3..].to_vec();
@@ -483,10 +452,8 @@ fn stiffness(partials: &[Partial], pitch: f64) -> Option<Stiffness> {
             b = 0.0;
             break;
         }
-        let points: Vec<(f64, f64, f64)> = fitted
-            .iter()
-            .map(|&(n, hertz, w)| (f64::from(n * n), (hertz / f64::from(n)).powi(2), w))
-            .collect();
+        let points: Vec<(f64, f64, f64)> =
+            fitted.iter().map(|&(n, hertz, w)| (f64::from(n * n), (hertz / f64::from(n)).powi(2), w)).collect();
         let (a, line) = weighted_line(&points)?;
         if a <= 0.0 {
             return None;
@@ -496,29 +463,15 @@ fn stiffness(partials: &[Partial], pitch: f64) -> Option<Stiffness> {
     }
     // By loudness, as the fit is.
     let w: f64 = fitted.iter().map(|p| p.2).sum();
-    let spread = (fitted
-        .iter()
-        .map(|&(n, hertz, w)| w * (1200.0 * (hertz / stretched(n, f0, b)).log2()).powi(2))
-        .sum::<f64>()
-        / w)
-        .sqrt();
-    Some(Stiffness {
-        fundamental: f0,
-        inharmonicity: b,
-        spread_cents: spread,
-        harmonics: fitted.len(),
-    })
+    let spread =
+        (fitted.iter().map(|&(n, hertz, w)| w * (1200.0 * (hertz / stretched(n, f0, b)).log2()).powi(2)).sum::<f64>()
+            / w)
+            .sqrt();
+    Some(Stiffness { fundamental: f0, inharmonicity: b, spread_cents: spread, harmonics: fitted.len() })
 }
 
 /// The stretches the noise is told over, in seconds from the onset.
-const NOISE_AT: [(f64, f64); 6] = [
-    (0.0, 0.03),
-    (0.03, 0.1),
-    (0.1, 0.3),
-    (0.3, 1.0),
-    (1.0, 3.0),
-    (3.0, 10.0),
-];
+const NOISE_AT: [(f64, f64); 6] = [(0.0, 0.03), (0.03, 0.1), (0.1, 0.3), (0.3, 1.0), (1.0, 3.0), (3.0, 10.0)];
 
 fn noise(frames: &[Frame], onset: f64) -> Vec<Noise> {
     let loudest = frames.iter().map(|f| f.power).fold(0.0, f64::max);
@@ -527,25 +480,15 @@ fn noise(frames: &[Frame], onset: f64) -> Vec<Noise> {
         .filter_map(|&(from, to)| {
             let within: Vec<&Frame> = frames
                 .iter()
-                .filter(|f| {
-                    f.ends_within
-                        && (from..to).contains(&(f.time - onset))
-                        && f.power > loudest * 1e-6
-                })
+                .filter(|f| f.ends_within && (from..to).contains(&(f.time - onset)) && f.power > loudest * 1e-6)
                 .collect();
             if within.is_empty() {
                 return None;
             }
             let noise: f64 = within.iter().map(|f| f.noise).sum();
             let tone: f64 = within.iter().map(|f| f.power - f.noise).sum();
-            let centroid = within.iter().map(|f| f.noise * f.noise_centroid).sum::<f64>()
-                / noise.max(1e-30);
-            Some(Noise {
-                from,
-                to,
-                below_tone_db: 10.0 * (noise.max(1e-30) / tone.max(1e-30)).log10(),
-                centroid,
-            })
+            let centroid = within.iter().map(|f| f.noise * f.noise_centroid).sum::<f64>() / noise.max(1e-30);
+            Some(Noise { from, to, below_tone_db: 10.0 * (noise.max(1e-30) / tone.max(1e-30)).log10(), centroid })
         })
         .collect()
 }
@@ -554,9 +497,8 @@ fn noise(frames: &[Frame], onset: f64) -> Vec<Noise> {
 pub fn partials(sound: &Sound, options: &Options) -> Partials {
     let mid = sound.mid();
     let rate = sound.rate;
-    let pitch = analysis::pitch(&mid, rate, 0, mid.len())
-        .filter(|p| p.hertz > 0.0 && p.periodicity > 0.8)
-        .map(|p| p.hertz);
+    let pitch =
+        analysis::pitch(&mid, rate, 0, mid.len()).filter(|p| p.hertz > 0.0 && p.periodicity > 0.8).map(|p| p.hertz);
     let spacing = options.hertz.or(pitch).unwrap_or(100.0).max(10.0);
     // Six periods of the closest spacing: the window's main lobe, four bins either side, then
     // keeps two partials that far apart from running into each other.
@@ -566,11 +508,7 @@ pub fn partials(sound: &Sound, options: &Options) -> Partials {
     let bin_hz = f64::from(rate) / window as f64;
     let gap = (0.25 * f64::from(rate) / hop as f64).ceil() as usize;
     let tracks = joined(tracks(&frames, spacing, bin_hz), spacing, bin_hz, gap);
-    let mut all: Vec<Partial> = tracks
-        .iter()
-        .filter(|t| t.points.len() >= 4)
-        .map(|t| partial(t, &frames))
-        .collect();
+    let mut all: Vec<Partial> = tracks.iter().filter(|t| t.points.len() >= 4).map(|t| partial(t, &frames)).collect();
     let loudest = all.iter().map(|p| p.peak_db).fold(f64::NEG_INFINITY, f64::max);
     for p in &mut all {
         p.peak_db -= loudest;
@@ -588,8 +526,7 @@ pub fn partials(sound: &Sound, options: &Options) -> Partials {
                 let off = 1200.0 * (p.hertz / stretched(n, fit.fundamental, fit.inharmonicity)).log2();
                 if off.abs() < 50.0 {
                     p.harmonic = Some(n);
-                    p.cents_from_harmonic =
-                        Some(1200.0 * (p.hertz / (f64::from(n) * fit.fundamental)).log2());
+                    p.cents_from_harmonic = Some(1200.0 * (p.hertz / (f64::from(n) * fit.fundamental)).log2());
                 }
             }
         }
@@ -602,15 +539,7 @@ pub fn partials(sound: &Sound, options: &Options) -> Partials {
         }
     }
     let onset = analysis::onset(sound) as f64 / f64::from(rate);
-    Partials {
-        window,
-        hop,
-        rate,
-        found,
-        partials: all,
-        fit,
-        noise: noise(&frames, onset),
-    }
+    Partials { window, hop, rate, found, partials: all, fit, noise: noise(&frames, onset) }
 }
 
 fn seconds(value: f64) -> String {
@@ -665,9 +594,9 @@ pub fn said(found: &Partials) -> Vec<Said> {
                 )));
             }
         }
-        None => said.push(Said::leaf(
-            "no harmonic series found; each partial is given as a ratio to the lowest loud one",
-        )),
+        None => {
+            said.push(Said::leaf("no harmonic series found; each partial is given as a ratio to the lowest loud one"))
+        }
     }
     let each = found
         .partials
@@ -699,11 +628,7 @@ pub fn said(found: &Partials) -> Vec<Said> {
         })
         .collect();
     said.push(Said::branch(
-        format!(
-            "{} of {} partials, the loudest, from the lowest up",
-            found.partials.len(),
-            found.found
-        ),
+        format!("{} of {} partials, the loudest, from the lowest up", found.partials.len(), found.found),
         each,
     ));
     if !found.noise.is_empty() {
@@ -745,20 +670,11 @@ mod tests {
     const RATE: u32 = 48_000;
 
     fn options() -> Options {
-        Options {
-            count: 64,
-            hertz: None,
-            json: false,
-            tree: false,
-        }
+        Options { count: 64, hertz: None, json: false, tree: false }
     }
 
     fn mono(samples: Vec<f32>) -> Sound {
-        Sound {
-            rate: RATE,
-            right: samples.clone(),
-            left: samples,
-        }
+        Sound { rate: RATE, right: samples.clone(), left: samples }
     }
 
     /// Sines of frequency, amplitude, and seconds to fall 60 dB, over `seconds`.
@@ -804,9 +720,7 @@ mod tests {
     #[test]
     fn a_stiff_strings_inharmonicity_is_found() {
         let (f0, b) = (110.0, 4e-4);
-        let parts: Vec<(f64, f64, f64)> = (1..=15)
-            .map(|n| (stretched(n, f0, b), 0.3 / f64::from(n), 1e9))
-            .collect();
+        let parts: Vec<(f64, f64, f64)> = (1..=15).map(|n| (stretched(n, f0, b), 0.3 / f64::from(n), 1e9)).collect();
         let found = partials(&mono(sines(&parts, 1.5)), &options());
         let fit = found.fit.expect("a stiff string");
         assert!((fit.fundamental - f0).abs() < 0.05, "{fit:?}");
@@ -828,10 +742,8 @@ mod tests {
         };
         // Uniform from -a to a has power a^2 / 3.
         let a = (0.125 * 0.01 * 3.0f64).sqrt();
-        let samples: Vec<f32> = sines(&[(440.0, 0.5, 1e9)], 2.0)
-            .into_iter()
-            .map(|s| (f64::from(s) + a * uniform()) as f32)
-            .collect();
+        let samples: Vec<f32> =
+            sines(&[(440.0, 0.5, 1e9)], 2.0).into_iter().map(|s| (f64::from(s) + a * uniform()) as f32).collect();
         let found = partials(&mono(samples), &options());
         let later = found.noise.iter().find(|n| n.from == 0.3).unwrap();
         assert!((later.below_tone_db + 20.0).abs() < 1.5, "{:?}", found.noise);
@@ -844,9 +756,8 @@ mod tests {
         // What the noise measure takes for noise should be only noise: a stiff string's partials,
         // each falling at its own rate, leave little.
         let (f0, b) = (65.4, 3e-4);
-        let parts: Vec<(f64, f64, f64)> = (1..=20)
-            .map(|n| (stretched(n, f0, b), 0.3 / f64::from(n), 4.0 / f64::from(n).sqrt()))
-            .collect();
+        let parts: Vec<(f64, f64, f64)> =
+            (1..=20).map(|n| (stretched(n, f0, b), 0.3 / f64::from(n), 4.0 / f64::from(n).sqrt())).collect();
         let found = partials(&mono(sines(&parts, 3.0)), &options());
         for noise in found.noise.iter().filter(|n| n.from >= 0.03) {
             assert!(noise.below_tone_db < -50.0, "{:?}", found.noise);

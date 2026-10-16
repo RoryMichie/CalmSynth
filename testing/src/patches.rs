@@ -3,9 +3,11 @@
 use calmsynth_dsp::spectral::SpectralWarp;
 use calmsynth_dsp::warp::PhaseWarp;
 use calmsynth_engine::modules::dx7::Dx7Lfo;
-use calmsynth_engine::modules::{Control, FmKit, FrameInterpolation, Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Mallet, NoteSignals, Oscillator, Pan,
-    Pickup, Resonator, ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, WavetableOscillator,
-    BlowShape, Bow, Breath, BreathKind, Tube, TubeMouth, InstrumentKit, Exciter, KitBody,
+use calmsynth_engine::modules::{
+    BlowShape, Bow, Breath, BreathKind, Control, Envelope, EnvelopeCurves, EnvelopeMode, Exciter, FmKit,
+    FrameInterpolation, Gain, InstrumentKit, KitBody, Macro, Mallet, NoteSignals, Oscillator, Pan, Pickup, Resonator,
+    ResonatorKind, Retrigger, Shape, SpreadMode, StageShape, StringResonator, SummedVoices, Tube, TubeMouth,
+    WavetableOscillator,
 };
 use calmsynth_engine::{Combines, ConnectionId, Document, Event, ModuleId, ModuleSpec, Played, Side, Voicing};
 use proptest::prelude::*;
@@ -278,20 +280,12 @@ impl Edit {
         let modules: Vec<ModuleId> = document.modules().map(|(id, _)| id).collect();
         let connections: Vec<ConnectionId> = document.connections().map(|(id, _)| id).collect();
         let module = |position: usize| modules[position % modules.len()];
-        let connection = |position: usize| {
-            connections
-                .get(position % connections.len().max(1))
-                .copied()
-        };
+        let connection = |position: usize| connections.get(position % connections.len().max(1)).copied();
         match *self {
             Self::AddFixedOscillator { frequency, shape } => {
                 document.add(Oscillator::hertz(frequency).shaped(shape));
             }
-            Self::AddFmKit {
-                operators,
-                index,
-                feedback,
-            } => {
+            Self::AddFmKit { operators, index, feedback } => {
                 if operators == 4 && index < 1.0 {
                     // With the Mark I's grit for an index below a half.
                     let kit = document.add(FmKit { grit: index < 0.5, ..FmKit::dx7() });
@@ -317,25 +311,10 @@ impl Edit {
                     document.add(kit);
                 }
             }
-            Self::AddPlayedOscillator {
-                ratio,
-                tracking,
-                retrigger,
-                shape,
-            } => {
-                document.add(Oscillator {
-                    tracking,
-                    retrigger,
-                    ..Oscillator::ratio(ratio).shaped(shape)
-                });
+            Self::AddPlayedOscillator { ratio, tracking, retrigger, shape } => {
+                document.add(Oscillator { tracking, retrigger, ..Oscillator::ratio(ratio).shaped(shape) });
             }
-            Self::AddWavetable {
-                ratio,
-                tracking,
-                retrigger,
-                frame,
-                unison,
-            } => {
+            Self::AddWavetable { ratio, tracking, retrigger, frame, unison } => {
                 document.add(WavetableOscillator {
                     tracking,
                     retrigger,
@@ -361,13 +340,7 @@ impl Edit {
             Self::AddMacro { index } => {
                 document.add(Macro::new(index));
             }
-            Self::AddResonator {
-                kind,
-                modes,
-                tracking,
-                damper,
-                decay,
-            } => {
+            Self::AddResonator { kind, modes, tracking, damper, decay } => {
                 const KINDS: [ResonatorKind; 7] = [
                     ResonatorKind::Bar,
                     ResonatorKind::Tine,
@@ -406,13 +379,7 @@ impl Edit {
                 let name = document.first_free_name(kit.short_name());
                 document.add_named(kit, name);
             }
-            Self::AddMallet {
-                hardness,
-                noise,
-                bounce_time,
-                bounciness,
-                felt,
-            } => {
+            Self::AddMallet { hardness, noise, bounce_time, bounciness, felt } => {
                 document.add(Mallet {
                     hardness,
                     noise,
@@ -423,11 +390,7 @@ impl Edit {
                 });
             }
             Self::AddPickup { distance, offset } => {
-                document.add(Pickup {
-                    distance,
-                    offset,
-                    ..Pickup::default()
-                });
+                document.add(Pickup { distance, offset, ..Pickup::default() });
             }
             Self::AddTube { open, decay, bell } => {
                 document.add(Tube {
@@ -450,12 +413,7 @@ impl Edit {
             Self::AddBow { velocity, force } => {
                 document.add(Bow { velocity, force });
             }
-            Self::AddString {
-                unison,
-                strike,
-                pickup,
-                decay,
-            } => {
+            Self::AddString { unison, strike, pickup, decay } => {
                 document.add(StringResonator {
                     unison,
                     strike,
@@ -518,13 +476,15 @@ impl Edit {
                 use calmsynth_engine::modules::{Step, StepKind, StepSequencer};
                 let steps: Vec<Step> = (0..count)
                     .map(|k| Step {
-                        kind: [StepKind::Note, StepKind::Rest, StepKind::Glide, StepKind::Note][(kinds >> (2 * k) & 3) as usize],
+                        kind: [StepKind::Note, StepKind::Rest, StepKind::Glide, StepKind::Note]
+                            [(kinds >> (2 * k) & 3) as usize],
                         ..Step::note(k as i32 * 5 - 7)
                     })
                     .collect();
                 // Keeping time with the host by the top bit.
                 let with_host = kinds & (1 << 31) != 0;
-                let sequencer = document.add(StepSequencer { steps: steps.into(), with_host, ..StepSequencer::default() });
+                let sequencer =
+                    document.add(StepSequencer { steps: steps.into(), with_host, ..StepSequencer::default() });
                 let _ = document.set_rest(sequencer.port(StepSequencer::STEP_LENGTH), 1.0 / 64.0);
                 let _ = document.set_rest(sequencer.port(StepSequencer::GATE_LENGTH), gate);
                 if let Some(group) = cable {
@@ -545,12 +505,21 @@ impl Edit {
                 let notes: Vec<SequencedNote> = notes
                     .iter()
                     .map(|&(start, length, semitones)| {
-                        SequencedNote::new(f64::from(start % 16) / 64.0, f64::from(length % 16 + 1) / 64.0, i32::from(semitones))
+                        SequencedNote::new(
+                            f64::from(start % 16) / 64.0,
+                            f64::from(length % 16 + 1) / 64.0,
+                            i32::from(semitones),
+                        )
                     })
                     .collect();
                 // Keeping time with the host where the first note's start has its top bit.
                 let with_host = notes.first().is_some_and(|note| note.start >= 0.125);
-                let sequencer = document.add(PolySequencer { notes: notes.into(), loop_length: 0.25, with_host, ..PolySequencer::default() });
+                let sequencer = document.add(PolySequencer {
+                    notes: notes.into(),
+                    loop_length: 0.25,
+                    with_host,
+                    ..PolySequencer::default()
+                });
                 if let Some(group) = cable {
                     let groups = document.groups();
                     if let Some(note) = document.group_note(groups[group % groups.len()]) {
@@ -574,7 +543,10 @@ impl Edit {
                 if sources.is_empty() {
                     sources.push(document.add(MidiNotes));
                 }
-                let stack = document.add(Stack { semitones: blocks.iter().map(|&(_, semitones)| i32::from(semitones)).collect(), channels });
+                let stack = document.add(Stack {
+                    semitones: blocks.iter().map(|&(_, semitones)| i32::from(semitones)).collect(),
+                    channels,
+                });
                 for (k, &(source, _)) in blocks.iter().enumerate() {
                     let source = sources[source % sources.len()];
                     for (from, to) in [(0, Stack::pitch(k)), (1, Stack::gate(k)), (2, Stack::velocity(k))] {
@@ -617,7 +589,8 @@ impl Edit {
                     let _ = document.set_rest(arp.port(Arpeggiator::step(k)), (shape >> (k + 8) & 1) as f32);
                 }
                 let _ = document.set_rest(arp.port(Arpeggiator::STEP_LENGTH), 1.0 / 64.0);
-                let _ = document.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.004 + f32::from((shape >> 25) as u8 & 7) * 0.002);
+                let _ = document
+                    .set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.004 + f32::from((shape >> 25) as u8 & 7) * 0.002);
                 if let Some(group) = cable {
                     let groups = document.groups();
                     if let Some(note) = document.group_note(groups[group % groups.len()]) {
@@ -637,28 +610,15 @@ impl Edit {
                     let _ = document.set_flow(module(position), Some(flow));
                 }
             }
-            Self::SetRest {
-                module: position,
-                port,
-                value,
-            } => {
+            Self::SetRest { module: position, port, value } => {
                 let module = module(position);
-                let ports = document
-                    .module(module)
-                    .map_or(0, |spec| spec.inputs().len());
+                let ports = document.module(module).map_or(0, |spec| spec.inputs().len());
                 let _ = document.set_rest(module.port(port % ports.max(1)), value);
             }
-            Self::Rename {
-                module: position,
-                name,
-            } => {
+            Self::Rename { module: position, name } => {
                 let _ = document.rename(module(position), &format!("name {name}"));
             }
-            Self::ChangeSetting {
-                module: position,
-                setting,
-                pick,
-            } => {
+            Self::ChangeSetting { module: position, setting, pick } => {
                 use calmsynth_engine::settings::{SettingChange, SettingValue};
                 let module = module(position);
                 let Some(spec) = document.module(module) else {
@@ -670,20 +630,19 @@ impl Edit {
                 };
                 let change = match chosen.value {
                     // Small numbers, so that times stay short and depths modest.
-                    SettingValue::Number { .. } => {
-                        SettingChange::Number(f64::from(pick % 1000) / 1000.0)
-                    }
+                    SettingValue::Number { .. } => SettingChange::Number(f64::from(pick % 1000) / 1000.0),
                     // Small whole numbers too: a kit of a thousand operators, or a splitter
                     // of a thousand bands, would take the reference minutes.
                     SettingValue::Whole { least, most, .. } => {
                         SettingChange::Whole(least + i64::from(pick) % (most - least + 1).min(16))
                     }
-                    SettingValue::Choice { options, .. } => {
-                        SettingChange::Choice(pick as usize % options.len())
-                    }
+                    SettingValue::Choice { options, .. } => SettingChange::Choice(pick as usize % options.len()),
                     SettingValue::Switch(_) => SettingChange::Switch(pick % 2 == 0),
                     SettingValue::Key { .. } => SettingChange::Whole(i64::from(pick % 128)),
-                    SettingValue::Table { .. } | SettingValue::Sample { .. } | SettingValue::Formula { .. } | SettingValue::Text { .. } => return,
+                    SettingValue::Table { .. }
+                    | SettingValue::Sample { .. }
+                    | SettingValue::Formula { .. }
+                    | SettingValue::Text { .. } => return,
                 };
                 if let Ok(changed) = spec.with_setting(chosen.name, &change) {
                     let _ = document.replace(module, changed);
@@ -693,11 +652,7 @@ impl Edit {
                 document.add(Gain { amplitude: gain });
             }
             Self::AddGatedGain { options, chosen, option, again, fed } => {
-                let latest = document
-                    .modules()
-                    .filter(|&(_, spec)| spec.chunked())
-                    .map(|(id, _)| id)
-                    .last();
+                let latest = document.modules().filter(|&(_, spec)| spec.chunked()).map(|(id, _)| id).last();
                 let choice = match latest {
                     Some(choice) if again => choice,
                     _ => {
@@ -730,7 +685,8 @@ impl Edit {
             Self::Remove { module: position } => {
                 // MIDI notes is every patch's, and the controller cannot remove it.
                 let module = module(position);
-                if document.module(module).is_none_or(|spec| spec.name() != calmsynth_engine::modules::MidiNotes.name()) {
+                if document.module(module).is_none_or(|spec| spec.name() != calmsynth_engine::modules::MidiNotes.name())
+                {
                     let _ = document.remove(module);
                 }
             }
@@ -739,67 +695,34 @@ impl Edit {
                 let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
                 let _ = document.connect_side(module(from).port(0), to.port(port % ports.max(1)), side);
             }
-            Self::Disconnect {
-                connection: position,
-            } => {
+            Self::Disconnect { connection: position } => {
                 if let Some(connection) = connection(position) {
                     let _ = document.disconnect(connection);
                 }
             }
-            Self::SetDelayed {
-                connection: position,
-                delayed,
-            } => {
+            Self::SetDelayed { connection: position, delayed } => {
                 if let Some(connection) = connection(position) {
                     let _ = document.set_delayed(connection, delayed);
                 }
             }
-            Self::Modulate {
-                from,
-                to,
-                port,
-                side,
-                minimum,
-                maximum,
-            } => {
+            Self::Modulate { from, to, port, side, minimum, maximum } => {
                 let to = module(to);
                 let ports = document.module(to).map_or(0, |spec| spec.inputs().len());
                 let to = to.port(port % ports.max(1));
                 let _ = document.modulate_side(module(from).port(0), to, side, minimum, maximum);
             }
-            Self::SetCombines {
-                connection: position,
-                multiplies,
-            } => {
-                let combines = if multiplies {
-                    Combines::Multiplies
-                } else {
-                    Combines::Adds
-                };
+            Self::SetCombines { connection: position, multiplies } => {
+                let combines = if multiplies { Combines::Multiplies } else { Combines::Adds };
                 if let Some(connection) = connection(position) {
                     let _ = document.set_combines(connection, combines);
                 }
             }
-            Self::SetVoicing {
-                module: position,
-                voicing,
-            } => {
+            Self::SetVoicing { module: position, voicing } => {
                 let _ = document.set_voicing(module(position), voicing);
             }
-            Self::SetMono {
-                glide,
-                by_rate,
-                time,
-                rate,
-                halfway,
-                always,
-            } => {
+            Self::SetMono { glide, by_rate, time, rate, halfway, always } => {
                 use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
-                let _ = document.set_polyphony(if glide {
-                    Polyphony::MonoGlide
-                } else {
-                    Polyphony::MonoRetrigger
-                });
+                let _ = document.set_polyphony(if glide { Polyphony::MonoGlide } else { Polyphony::MonoRetrigger });
                 let _ = document.set_glide(Glide {
                     by: if by_rate { GlideBy::Rate } else { GlideBy::Time },
                     time,
@@ -827,22 +750,12 @@ impl Edit {
             Self::SetFadeTime { seconds } => {
                 let _ = document.set_fade_time(seconds);
             }
-            Self::SetPolyGlide {
-                mode,
-                window,
-                time,
-                always,
-            } => {
+            Self::SetPolyGlide { mode, window, time, always } => {
                 use calmsynth_engine::polyphony::{Glide, GlideBy, PolyGlide, SmartGlide};
                 let modes = [SmartGlide::Off, SmartGlide::Retarget, SmartGlide::Nearest, SmartGlide::FromLast];
                 let mode = modes[mode % modes.len()];
                 let _ = document.set_poly_glide(PolyGlide { mode, window });
-                let _ = document.set_glide(Glide {
-                    by: GlideBy::Time,
-                    time,
-                    always,
-                    ..document.glide()
-                });
+                let _ = document.set_glide(Glide { by: GlideBy::Time, time, always, ..document.glide() });
             }
         }
     }
@@ -857,41 +770,18 @@ fn envelope() -> impl Strategy<Value = Envelope> {
         any::<bool>(),
         0usize..3,
         any::<bool>(),
-        (
-            0usize..3,
-            0usize..3,
-            [0.0f32..1.0, 0.0f32..1.0, 0.0f32..1.0],
-        ),
+        (0usize..3, 0usize..3, [0.0f32..1.0, 0.0f32..1.0, 0.0f32..1.0]),
     )
         .prop_map(
-            |(
-                attack,
-                decay,
-                sustain,
-                release,
-                every,
-                mode,
-                on_glide,
-                (timed_decay, timed_release, halfways),
-            )| {
-                let shape = |chosen| {
-                    [StageShape::Timed, StageShape::Exponential, StageShape::TimedFromFull][chosen]
-                };
+            |(attack, decay, sustain, release, every, mode, on_glide, (timed_decay, timed_release, halfways))| {
+                let shape = |chosen| [StageShape::Timed, StageShape::Exponential, StageShape::TimedFromFull][chosen];
                 Envelope {
                     attack,
                     decay,
                     sustain,
                     release,
-                    retrigger: if every {
-                        Retrigger::EveryNote
-                    } else {
-                        Retrigger::FirstNote
-                    },
-                    mode: [
-                        EnvelopeMode::Gated,
-                        EnvelopeMode::OneShot,
-                        EnvelopeMode::Looping,
-                    ][mode],
+                    retrigger: if every { Retrigger::EveryNote } else { Retrigger::FirstNote },
+                    mode: [EnvelopeMode::Gated, EnvelopeMode::OneShot, EnvelopeMode::Looping][mode],
                     hold: 0.0,
                     retrigger_on_glide: on_glide,
                     curves: EnvelopeCurves {
@@ -996,12 +886,7 @@ fn warp() -> impl Strategy<Value = PhaseWarp> {
 }
 
 fn shape() -> impl Strategy<Value = Shape> {
-    prop_oneof![
-        Just(Shape::Sine),
-        Just(Shape::Triangle),
-        Just(Shape::Saw),
-        Just(Shape::Square),
-    ]
+    prop_oneof![Just(Shape::Sine), Just(Shape::Triangle), Just(Shape::Saw), Just(Shape::Square),]
 }
 
 /// Mostly all or nothing, as tracking usually is, and sometimes a share.
@@ -1010,11 +895,7 @@ fn tracking() -> impl Strategy<Value = f64> {
 }
 
 fn voicing() -> impl Strategy<Value = Voicing> {
-    prop_oneof![
-        Just(Voicing::PerVoice),
-        Just(Voicing::Global),
-        Just(Voicing::Follow),
-    ]
+    prop_oneof![Just(Voicing::PerVoice), Just(Voicing::Global), Just(Voicing::Follow),]
 }
 
 /// Any edit. Adding and connecting are the likeliest, so that patches grow.
@@ -1230,9 +1111,6 @@ pub fn playing(samples: usize) -> impl Strategy<Value = Vec<Event>> {
     ];
     prop::collection::vec((0..samples, played), 0..24).prop_map(|mut events| {
         events.sort_by_key(|&(at, _)| at);
-        events
-            .into_iter()
-            .map(|(at, played)| Event { at, played })
-            .collect()
+        events.into_iter().map(|(at, played)| Event { at, played }).collect()
     })
 }

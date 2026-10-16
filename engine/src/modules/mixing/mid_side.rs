@@ -15,8 +15,7 @@
 //! the bit.
 
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 
 /// Left and right turned into mid and side, each a sound of one channel.
@@ -46,10 +45,7 @@ impl ModuleSpec for MidSideSplit {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![
-            Output::mono("mid", -1.0, 1.0).sound(),
-            Output::mono("side", -1.0, 1.0).sound(),
-        ]
+        vec![Output::mono("mid", -1.0, 1.0).sound(), Output::mono("side", -1.0, 1.0).sound()]
     }
 
     fn voicing(&self) -> Voicing {
