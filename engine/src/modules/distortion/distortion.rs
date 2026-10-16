@@ -24,8 +24,14 @@
 //! Open: the lopsided shape leaves an offset, as any curve that is not odd does (driven 17 dB with
 //! a bias of 0.5, an FM bass came out with a mean of -0.36), wasting headroom and thumping where a
 //! note starts and stops; a patch puts a DC blocker after it. Taking it out here, as hardware
-//! does with a capacitor, would change saved patches by their offset. Held within 1 by its shape,
-//! it still passes 1 once oversampled: docs/bugs/soft-clipper-rings-past-one.md.
+//! does with a capacitor, would change saved patches by their offset.
+//!
+//! Oversampled, a shape held within 1 is not a ceiling: the halfbands' phase is not linear, so they
+//! spread a sound's peaks as they pass. Bright noise is the worst of it, white noise within 1
+//! coming back with the peaks of Gaussian noise of the same power, about 1.7 at 4 times with no
+//! drive and 3.1 at 24 dB; music, whose peaks are already near that spread, moves far less. A clip
+//! after the halfbands would hold 1 but bring back the folding the oversampling is for, so a
+//! ceiling is a limiter's job, after the distortion.
 
 use std::sync::Arc;
 
