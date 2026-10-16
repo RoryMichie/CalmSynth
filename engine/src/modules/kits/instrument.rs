@@ -39,10 +39,9 @@
 //! evenness over every preset, and the level pair's tilt; the felt hammer's evenness; the blown,
 //! bowed, and plucked kits in tune, and legato leaps without a click; a jet on a closed bore and
 //! on a closed tube of modes holding its note; a bow on a bar holding every key evenly; the
-//! sympathetic strings; the
-//! settings offered; the outputs' sums; old names and levels loading. The random patches carry
-//! kits with every exciter on every part, so the scheduler, shard, saving, and allocation tests
-//! hold every pairing (docs/testing.md).
+//! sympathetic strings; the settings offered; the outputs' sums; old names and levels loading.
+//! The random patches carry kits with every exciter on every part, so the scheduler, shard,
+//! saving, and allocation tests hold every pairing (docs/testing.md).
 //!
 //! Open: the felt's spectrum falls 30 to 40 dB an octave above its corner, where a recorded
 //! hammer falls 20 and flattens to 12 by the fifth partial; a felt with hysteresis (Stulov's, the
@@ -64,9 +63,9 @@
 //! pan flute are a few cents sharp, a low pass in the loop delaying the first harmonic more than
 //! those above; docs/bugs/bow-jumps-pitch.md holds the bowed string's known faults. A bow on a
 //! bar does not stick to it, and in its bottom octave and a half builds over seconds, quietly
-//! (`BOW_ON_MODES`). A jet on a closed bore or a closed tube of modes overblows to the twelfth below C3,
-//! as the flute's open bore does. Not built: half-pedalling, a pluck as a displacement with
-//! a position and width, the duplex strings beyond the bridge, gating the sympathetic bank's
+//! (`BOW_ON_MODES`). A jet on a closed bore or a closed tube of modes overblows to the twelfth
+//! below C3, as the flute's open bore does. Not built: half-pedalling, a pluck as a displacement
+//! with a position and width, the duplex strings beyond the bridge, gating the sympathetic bank's
 //! damped strings, and the room in the whole half; the flutes' breath noise and bell are not yet
 //! listened to.
 
