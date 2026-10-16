@@ -99,7 +99,7 @@ Elsewhere: unit tests in each crate's source (dsp's primitives, the engine's pla
 ## 4. Running them
 
 * **While working, run only the tests of what changed:** a crate, `cargo test -p calmsynth-dsp`, or one file of testing/tests, `cargo test -p calmsynth-testing --test voices`, or one test by name after it.
-* **The whole suite, `cargo test --workspace`, is run on the workstation, not by Claude:** the property tests make it take minutes, far longer on the laptop. It is built optimised (Cargo.toml's test profile, opt-level 2, with debug assertions and overflow checks still on; optimising changes no sample). Where a change touches every kind or the engine's loop, the targeted run adds the files that cover every kind, such as kinds.rs and allocation.rs, and next.md says the whole suite is due.
+* **The whole suite, `cargo test --workspace`, is run on the workstation, not by Claude:** the property tests make it take minutes, far longer on the laptop. It is built optimised (Cargo.toml's test profile, opt-level 2, with debug assertions and overflow checks still on; optimising changes no sample). Where a change touches every kind or the engine's loop, the targeted run adds the files that cover every kind, such as kinds.rs and allocation.rs, and the report says the whole suite is due.
 * **The controller's** `dotnet test` takes under a second; run it whenever the controller changes.
 * **Slow tests:** a test that grows past about 10 s is raised rather than lived with; the cure is usually fewer random cases by default, with a way to ask for more. A new property test keeps its default number of cases modest. The property tests use proptest's default, 256 cases. Unoptimised, the five property-test binaries (scheduler, allocation, saving, and the two shard tests) were nearly all of a 471 s run.
 * **Surveys** are ignored tests that print rather than assert, for voicing and measuring: `cargo test -p calmsynth-testing --test kit -- --ignored --nocapture`, dsp's `survey_stages` and `survey_program_cost`, wind.rs's `print_the_jet` and `print_the_bow`.
@@ -112,3 +112,4 @@ A test is trusted for what it has been seen to catch. The engine has been broken
 ## 6. Open
 
 * cargo-nextest would run every binary's tests at once and bring the suite's run near its slowest test; not adopted.
+* testing/tests/shards.rs takes about 13 s on the workstation, past the 10 s line; its cases are left as they are until it is optimised.

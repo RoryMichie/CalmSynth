@@ -82,3 +82,4 @@ testing/tests/randomize.rs: a module's cutoff, Q, response, and the modulation i
 * **A modulation into a modulation** is not rolled.
 * **Declared ranges** are on the FM kit alone. Other inputs whose automation range is mostly not worth hearing are found as the patches rolled from them are heard.
 * **The check hears one note**, C4. A patch that is silent at C4 but not elsewhere (a kit keyed to drums) counts as silent before, so the check does not hold its rolls to being heard.
+* **Levels are drawn from -36 to 12 dB whatever they rest at,** and cutoffs half the time below 632 Hz, so rolls come out 6 to 27 dB quieter than their patches, even at 0.3, and the check refuses or quiets many. Drawing a level about its rest, within 12 dB either way, would keep rolls nearer their patch's loudness. The check's lines (a ceiling of -8 LUFS, 24 dB counting as silent) and the default pins are chosen, not tuned by ear.

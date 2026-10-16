@@ -55,3 +55,4 @@ testing/tests/stereo.rs: in front and with no drift, the two sides are the same 
 * Elevation, by Brown and Duda's pinna echoes, and front from back with them.
 * Distance: level, air's absorption, and the nearness of a sound close to the head.
 * Two binaural pans on one voice wander alike, as their wanders are seeded by the voice's number alone.
+* The drift rests at 0. A small drift (0.1 ms, or 0.4 ms at 0.6 Hz) keeps a still source from sounding fixed inside the head; whether to rest it there is a matter of taste not yet settled.

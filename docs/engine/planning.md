@@ -187,3 +187,4 @@ Nothing for a patch with no gates: no slot may stand still, and only the choices
 * A modulation could be fused into the input it feeds, saving a module and a buffer for each; the reference would keep it honest.
 * `steady` compares a whole span; a port known constant from the plan would not need to. Measured under 1 percent for the map's 32 ports, so not done. The engine now knows, for every input of a pure module, whether it stands still (section 5.4), and could tell any module so.
 * A module that is not pure is run whole even where it hears nothing new; one whose state settles, an envelope at its sustain, a filter of silence, could say so.
+* A module hears which of its outputs anything hears (section 8); the supertap and the copies use it. Other modules with costly outputs nothing hears, and coefficients worked out every sample from inputs at rest, where `steady` would do, are yet to be gone through.

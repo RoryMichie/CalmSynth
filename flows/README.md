@@ -50,9 +50,8 @@ minimoog.py, minimoog.calmflow: the Minimoog Model D, its panel's sections as ca
 
 At its defaults (osc 1 reverse saw at 8 on, osc 2 reverse saw at 6 on, 0.08 semitones up, cutoff 0, emphasis 3, amount 6, keyboard control 1 on, filter contour 5 ms, 0.4 s, 3, loudness contour 2 ms, 0.5 s, 8, volume 7), C 2 for a second at velocity 0.8 through the default voice sum: -18.9 LUFS integrated, peak -9.1 dB; the cutoff tapped resting at 530 Hz and at 4.2 kHz at the contour's top. Swept at C 3 with the cutoff at 3, the waveforms' brightness rises from 213 Hz (triangle) to 948 Hz (narrow pulse); the ranges 32', 16', 8' read 32.9, 65.6, and 131 Hz.
 
-### 1.4. Not yet heard, and open
+### 1.4. Open
 
-* Not heard by Rory.
 * Glide is the patch's (Glide, mono), not the flow's, as a flow holds modules and not the patch's polyphony.
 * No external input, and no feedback loop from the output into it, which Model D players used for extra drive: a flow control of sound in would make one.
 * The tri-saw is an even mix of a triangle and a rising saw, not measured from a Model D.
@@ -81,9 +80,8 @@ The descriptions say what each number is in natural units: a level in dB from th
 
 At its defaults, the DX7's initial voice, A4 at velocity 100 plays 440.02 Hz at a peak of -18.1 dB, Dexed's level. A voice made to reach most of the laws, imported, plays within 0.04 dB of Dexed's msfa engine in every 50 ms; the kit's own measurements are docs/modules/kits/classic-fm.md, section 4.5.
 
-### 2.4. Not yet heard, and open
+### 2.4. Open
 
-* Not heard by Rory.
 * Whether the categories, labels, and choices read well: each operator is one category of 21 lines; the panel's sections (oscillator, EG, keyboard scaling) could be categories within it.
 * The exposed numbers are said as numbers; a curve, a mode, and the switches are choices by name, as the panel shows them.
 * The pitch wheel's range and step, portamento, and mono or poly are the patch's, not the flow's.
@@ -115,9 +113,8 @@ juno106.py, juno106.calmflow: the Roland Juno-106, its panel's sections as categ
 
 At its defaults (saw, VCF 6 with envelope 4 and keyboard 5, ENV 0, 5, 6, 4, chorus I), C3 for 1.5 s: -21.5 LUFS integrated, true peak -11.8 dBTP; the cutoff 3.7 kHz held, 9.3 kHz at the envelope's top. Chorus off -19.8 LUFS and mono, I -21.5 and II -20.9 with the sides 2 dB below the middle, I and II -22.1 with them 12.5 dB below. A chord of four notes reads -13.9 LUFS, peak -4.3 dB. The pulse at PWM 0, a square, has every even harmonic 59 dB or more below the first; at 8, 14 percent, the 7th falls into the notch at 1 / 0.14.
 
-### 3.4. Not yet heard, and open
+### 3.4. Open
 
-* Not heard by Rory.
 * The laws of the sliders without a published range (the LFO's rate and depths, the VCF's frequency, resonance, and envelope amounts, the HPF's places) are chosen, not measured from a Juno.
 * The Juno-60 is the same voice with an HPF slider in place of four places, an envelope as a PWM source, and an arpeggiator; the 106's flow plays its sounds.
 * The chorus's swing is a sine, the Juno's a triangle; no BBD hiss or its high cut.
@@ -151,9 +148,8 @@ prophet5.py, prophet5.calmflow: the Sequential Circuits Prophet-5, Rev 3, its pa
 
 At its defaults (A and B saws at 7, B 8 cents up, cutoff 7 with envelope amount 4 and keyboard full, filter envelope 0, 5, 3, 4, amplifier 0, 5, 8, 4), C3 for 1.5 s: -21.0 LUFS integrated, true peak -12.1 dBTP; a chord of four notes -14.3 LUFS, peak -4.0 dB. The cutoff at C3 rests at 710 Hz held and reaches 3044 Hz at the envelope's top. A's pulse at width 5 has every even harmonic 56 dB or more below the first; at 1.11, 15 percent, the 6th and 7th fall into the notch at 1 / 0.15. A a fifth up and synced plays at B's pitch (C3 and 8 cents); its pulse, a square read 1.5 cycles each of B's, becomes a pulse of two thirds with every third harmonic 43 dB down, so the two reads stay locked under sync. Poly-Mod's filter envelope at 10 into frequency A takes C3 to 2093 Hz, 4 octaves, at the envelope's top. The wheel at its top with the triangle into frequency A swings C3 from 65.4 to 261.6 Hz. B in low frequency with the keyboard off reads 6.9 Hz at every key. The filter envelope's attack at 5 reaches its top at 0.100 s; the amplifier's decay at 7.5 falls 60 dB in 0.90 s against the 1.0 s the law gives. Resonance from 0 to 10 at C3 brightens the sound from 280 Hz to 1.21 kHz and raises it 6.9 LU.
 
-### 4.4. Not yet heard, and open
+### 4.4. Open
 
-* Not heard by Rory.
 * Chosen, not measured from a Prophet: the depths of Poly-Mod (4 octaves at 10 into a pitch or the cutoff, 45 percent into the width) and of the wheel (an octave, 40 percent, 3 octaves); the LFO's range; the envelopes' 1 ms to 10 s; the cutoff's 20 Hz base and the resonance's law; low frequency's 6 octaves; the mixer's levels and how far they drive the filter.
 * Poly-Mod into frequency A is exponential, as the Prophet's is, so oscillator B swinging A's pitch also pulls its mean pitch sharp: a triangle swinging d octaves either way multiplies the mean frequency by (2^d - 2^-d) / (2 d ln 2), about 2 semitones at an amount of 3. A player retunes A, as on the Prophet.
 * Several LFO waves on are summed, so their depth adds; the Prophet's sum is the same, but its levels are not measured.
@@ -197,9 +193,8 @@ At its defaults (VCO 1 saw at 8' and level 10, VCO 2 off, the high pass at 0, th
 * The low pass peak swept at a cutoff of 970 Hz, VCO 1's saw at 10, from 0 to 10: -20.4 to -16.9 LUFS, the centroid 203 to 521 Hz, the true peak -14.2 to -6.9 dBTP. The saturation holds the peak down as the level into the filter rises: with the peak at 10, the third octave at the cutoff stands 9 dB above its neighbours with a saw of 0.1 going in, 2 dB below the loudest band at 0.3, 7 dB at 0.5, and 15 dB at 0.8. With nothing going in the filter is silent at 10: Surge's Korg 35 holds its feedback below oscillation.
 * The high pass peak at 10 with its cutoff at 640 Hz and the low pass open: the third octave at 630 Hz 10 dB above its neighbours, and the note 6.6 LU louder than at 0.
 
-### 5.4. Not yet heard, and open
+### 5.4. Open
 
-* Not heard by Rory.
 * The laws of the knobs are chosen, not measured from an MS-20: the generator's 0.1 to 50 Hz, the depths of the frequency modulation and of the filters' MG and EG 2 amounts, the envelopes' times, the peak's straight line to the Korg 35's resonance, the narrow pulse's 10 percent, and the level of 0.3 into the filters.
 * The ring is the two pulses' product whatever VCO 1's waveform, VCO 1's pulse at the width its knob sets; read from the MS-20's circuit it may be fixed squares.
 * The generator's ramps overshoot by 15 percent at their jump, and a pulse output used for pitch rings likewise; a table made with fewer harmonics, or a sigma factor on them, would hold them to their ends.
@@ -242,9 +237,8 @@ The accent sweep, the capacitor's part of the cutoff in octaves, at accent 10, s
 
 Tuning -7.5 plays C3 at 84.76 Hz. The square's harmonics from its first: 2nd -24 dB, 3rd -9.5, 4th -30, 5th -14; through the filter at decay 10 the 2nd reads -23.8 dB and the 3rd -8.8. The decay knob at 10 sets the envelope's decay to 2 s; an accent sets it to 0.2 s. Played overlapping, C2 then G2 slides in one voice, the pitch reaching G2 60 ms after the second key, the filter envelope not started again; a note after a gap starts at its own pitch.
 
-### 6.4. Not yet heard, and open
+### 6.4. Open
 
-* Not heard by Rory.
 * Chosen, not measured from a 303: the cutoff's range (from the brief's 300 Hz to 2.5 kHz, read as where the resonance peaks), env mod's 4.5 octaves and its 1-octave dip, the decay's 0.2 to 2 s taken as falls of 60 dB, the accent's 7 dB, the capacitor's 5 to 105 ms and its depth from 1 to 3 times, the VCA's 3 s, the resonance's top at 0.95 of the ladder's, and the square's shape.
 * An accent is a flat gain on the VCA; the 303's accent shapes the VCA with the filter envelope, a louder start that falls with it.
 * Accents push the peak past the others' headroom: with accent and resonance at 10 a note peaks above 0 dBTP.
@@ -277,9 +271,8 @@ obxa.py, obxa.calmflow: the Oberheim OB-Xa, its panel's sections as categories, 
 
 At its defaults (both saws, oscillator 2 6 cents up, voice detune 2, the 24 dB filter at cutoff 7 with envelope modulation 3 and full key tracking, the filter envelope 0, 5, 3, 4, the volume envelope 0, 5, 8, 4), C3 for 1.5 s: -21.8 LUFS integrated, true peak -13.1 dBTP; a chord of four notes -15.3 LUFS, peak -3.4 dBTP. The cutoff at C3 rests at 761 Hz, reaches 6089 Hz at the envelope's top, and holds at 1420 Hz on the sustain. A saw alone with the filter open reads -22.9 LUFS, its harmonics falling as 1/n; the pulse at width 5 has every even harmonic 56.8 dB or more below the first; at 1.11, 15 percent, the 6th and 7th fall into the notch at 1 / 0.15. Oscillator 2 alone at 7 semitones reads G3, and synced to oscillator 1, C3; sweeping it from 0 to 24 synced brightens the sound from 345 Hz to 976 Hz at an even loudness. The LFO at rate 5 repeats at 1.414 Hz; frequency modulation at 5 swings A3 from 185 to 261.6 Hz, 3 semitones either way, the square stepping between the two and the sample and hold to a new pitch each 0.71 s; set to oscillator 2, oscillator 1 holds at 220 Hz. With the LFO depth at 0, the wheel depth at 10, and the wheel at half, the same knob swings 1.5 semitones either way. PWM at 10 at the wheel's half swings the second read's phase 0.2 either way. Voice detune at 10 put five notes of A3 at -11.7 to +11.7 cents. The filter envelope's attack at 5 reaches its top at 0.100 s; the volume envelope's release at 7.5 falls 60 dB in 0.94 s against the 1.0 s the law gives. Key tracking takes A 5's cutoff from 2560 Hz, off, to 3620 Hz, half, and 5120 Hz, full. Noise at 10 alone through the open filter reads -23.8 LUFS beside a saw's -24.0. At a cutoff of 502 Hz under A3, 12 dB has the 4th harmonic 19.8 dB below the first and 24 dB 29.9 dB below, at about the same loudness (-22.3 and -23.3 LUFS). Resonance from 0 to 10 raises A3 10.7 LU in 12 dB and 9.6 LU in 24 dB, which changes nothing heard past 6.
 
-### 7.4. Not yet heard, and open
+### 7.4. Open
 
-* Not heard by Rory.
 * Chosen, not measured from an OB-Xa: the LFO's range of 0.1 to 20 Hz and its depths (12 semitones, 40 percent of the cycle, 4 octaves); the envelopes' 1 ms to 10 s; the cutoff's 20 Hz base and both resonance laws; the 12 dB filter's saturation, a soft clipper at 4 dB; the pulse width's law; the mixer's levels; the voice detune's 15 cents at 10.
 * The ladder never whistles on its own, where the OB-Xa's 24 dB filter self-oscillates at full resonance; the 12 dB's Q stops at 10, as the SEM's filter does not whistle either.
 * The voice detune is drawn afresh for each note from the note's random, where an OB-Xa's voice keeps its own offset from note to note; with notes going to voices in turn, the effect is near the same.
@@ -318,9 +311,8 @@ jupiter8.py, jupiter8.calmflow: the Roland Jupiter-8, its panel's sections as ca
 
 At its defaults (VCO-1 and VCO-2 sawtooths, VCO-2 7 cents up, mixer 5, VCF 24 dB at 6 with ENV-1 at 3 and key follow 5, ENV-1 0, 5, 3, 4, ENV-2 0, 5, 8, 4), C3 for 1.5 s: -22.3 LUFS integrated, true peak -13.4 dBTP; a chord of four notes -14.6 LUFS, true peak -3.4 dBTP. The cutoff at C3 rests at 1302 Hz held and reaches 5583 Hz at ENV-1's top, 698 Hz after the release. VCO-1's waveforms at C3 read: triangle, odd harmonics only, the 3rd -19.4 dB and the 5th -28.3; sawtooth, the 2nd -6.1 and the 3rd -9.6; square, every even harmonic 57 dB or more below the first. VCO-2's sine has its 3rd harmonic 46.6 dB below the first, its noise a centroid of 5.2 kHz and flatness 0.157. The pulse at PWM 8, 14 percent, puts the 7th harmonic in the notch at 1 / 0.14, 32 dB down; VCO-1's square at PWM 8 is unchanged. The ranges read 65.4, 130.8, 261.6, and 523.3 Hz for VCO-1 at C3; VCO-2's low 1.03 Hz. ENV-1 mod at 10 into VCO-2 takes C3 from 131 to 2101 Hz, 4 octaves; LFO mod at 10 swings C3 from 65.4 to 261.6 Hz at 0.98 Hz, the rate at 4. The LFO rate reads 0.1 Hz at 0 and 30 Hz at 10. VCO-2 synced, its two reads each repeat at VCO-1's pitch with a periodicity of 1.00, and its pulse's partials lie on VCO-1's harmonics, so the pair stays locked under sync; unsynced, the same settings play a harmonic series of their own at VCO-2's pitch. Cross mod swept from 0 to 10 takes the sound from a steady pitch to none, its brightness from 360 to 475 Hz with the cutoff at 9. ENV-2's decay at 7 rests at 0.631 s, with key follow 0.316 s at A 6 and 1.26 s at A 2. Tremolo at 10 moves a single VCO 10.1 dB at the LFO's 1.73 Hz. Eight voices of a held chord render about 2.5 times faster than real time on one core of the workstation.
 
-### 8.4. Not yet heard, and open
+### 8.4. Open
 
-* Not heard by Rory.
 * Chosen, not measured from a Jupiter-8: the LFO's 0.1 to 30 Hz and its delay's 5 s; the sawtooth falling; the depths of the VCO modulator (12 and 48 semitones) and of cross mod (48 semitones); low's 7 octaves; the HPF's 10 Hz to 2 kHz; the VCF's 20 Hz base, the resonance's law, and the envelope's 10 octaves; the tremolo's half; the envelopes' 1 ms to 5 s and 10 s; key follow's halving each two octaves; the mixer's law and levels.
 * Cross mod is exponential, in semitones, so a deep one pulls VCO-1's mean pitch sharp: the sync lead reads C4 plus 7 cents at cross mod 2.5. Whether the Jupiter-8's cross mod is linear or exponential is not settled here.
 * The 12 dB slope is the ladder's 12 dB low pass, not measured against a Jupiter-8 filter.
@@ -375,9 +367,8 @@ cs80.py, cs80.calmflow: the Yamaha CS-80, two whole channels a voice, I and II, 
 * Chorus and tremolo at C 3: off -22.4 LUFS and mono; chorus -22.2 LUFS, the sides 4.4 dB below the middle; tremolo at speed 5 and depth 5, 1.41 Hz, its amplitude from 0.5 to 1.
 * Cost: eight notes held for 10 s, with a 0.5 s tail, take 3.5 s to render and measure on the workstation, one note 1.37 s; the Juno-106 flow takes 1.60 s and 0.57 s. A voice costs about twice a Juno voice, as it is two channels; the rest is the flow's 90 controls and their laws, the six sub oscillators, and the effects after the voices.
 
-### 9.4. Not yet heard, and open
+### 9.4. Open
 
-* Not heard by Rory.
 * Chosen, not measured from a CS-80: every law, the ranges of the sub oscillator's and the ring modulator's speeds, the envelope times (10 ms to 10 s for decays and releases follows what is reported of the CS-80; 1 ms to 3 s for attacks is chosen), the octaves a step of IL, AL, and the brilliances, the PWM sine's swing, and the chorus's delay and swing.
 * The VCF envelope follows the CS-80V's and Deckard's Dream's account, the sustain the cutoff and the release returning to IL; it has not been measured from a CS-80.
 * The ring modulator's depth sweeps the speed, as Sound On Sound's review of the CS-80 has it; its modulation knob is the amount, which some accounts call its depth.
@@ -431,9 +422,8 @@ At its defaults (VCO-1 saw at 10, VCF rev 3 at 6 with keyboard 5 and the ADSR at
 * At LFO repeat with LFO 4, the ADSR opens every 0.79 s, as the sample and hold takes its values, falling through its release over the square's low half.
 * The AR's release at 2 falls 60 dB in 40 ms; its attack at 3, 21 ms, peaks 45 ms after the onset.
 
-### 10.4. Not yet heard, and open
+### 10.4. Open
 
-* Not heard by Rory.
 * The Odyssey was duophonic, its two oscillators split between the lowest and highest keys held; here both oscillators play on every voice. Set the patch to mono to play it as one; two-key splits are not made.
 * The laws of the sliders are chosen, not measured from an Odyssey: the envelopes' times (2 ms to 5 s, 10 ms to 10 s), the FM depths (an octave by the LFO, three by the hold or the ADSR, each by the square of the slider), the PWM's 40 percent, the coarse's three octaves, the lag's 0.32 s, the HPF's 16 Hz to 16 kHz, the VCF's cutoff, resonance, and amounts. The LFO's 0.2 to 20 Hz is the range the brief gives, not a published figure checked.
 * Rev 1's filter is the clean state-variable low pass, not a model of ARP's 4023; it does not saturate. Neither filter oscillates on its own at 10: the ladder's Q is held short of it.
@@ -478,9 +468,8 @@ With the keyboard at 0, the cutoff is 20 Hz at frequency 0, 640 Hz at 5, and 20.
 
 The trigger, three keys, C3 and then E3 played legato and C4 after a gap, decay 0.06 s and sustain 0: gate and trigger starts the envelope at each of the three; gate at C3 and C4 only, the mean level over the legato pair half of gate and trigger's; LFO at its rises, at 1.73 Hz, from a key held.
 
-### 11.4. Not yet heard, and open
+### 11.4. Open
 
-* Not heard by Rory.
 * The envelope's and the modulator's ranges are those Roland gave for the SH-101 as recalled, not checked against the owner's manual. Chosen, not measured from an SH-101: the VCF's frequency, resonance, envelope, and modulation laws (the Juno-106's), the share of the ladder's passband fall the resonance takes, the VCO modulation's depth, the pulse width's 5 percent at 10, and the mixer's levels.
 * The ladder never whistles on its own: at resonance 10 it rings long, but does not sound without a source, as the 101's does.
 * The random waveform's steps are drawn by a sample and hold of its own, not by sampling the noise; the noise waveform is white noise, unfiltered.

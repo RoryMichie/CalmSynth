@@ -77,3 +77,4 @@ testing/tests/stereo.rs: a saw's mono sum through the imager within 0.05 dB of t
 
 * The narrowing around the spread frequency (section 3.3) could be lessened by a steeper crossover, or by choosing where the chain starts so that its phase at f0 is a whole number of half cycles.
 * A correlation readout beside it, for checking mono (docs/ideas.md, section 1.3).
+* The spread above 1 kHz and the density of 3 are chosen, not settled by ear.
