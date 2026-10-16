@@ -918,3 +918,26 @@ fn a_kit_off_its_presets_rests_is_as_the_reference_has_it() {
         assert_same_bits(&engine.right, &reference[1]);
     }
 }
+
+/// The level pair is the player's tilt on top of the evening: resting the bass level at -12 dB
+/// and the treble at 6 brings A0 down by 12 dB and C8 up by 6, the kit evened as at 0 dB.
+#[test]
+fn the_level_pair_tilts_the_kit_over_the_evening() {
+    use calmsynth_engine::modules::Instrument;
+    let peak_at = |bass: f32, treble: f32, key: u8| {
+        let mut patch = Document::new();
+        patch.set_voices(1).unwrap();
+        let kit = patch.add(InstrumentKit::of(Instrument::Marimba));
+        let output = patch.output();
+        patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
+        patch.set_rest(kit.port(InstrumentKit::BASS_LEVEL), bass).unwrap();
+        patch.set_rest(kit.port(InstrumentKit::TREBLE_LEVEL), treble).unwrap();
+        let played = [Event { at: 0, played: Played::Pressed { key, velocity: 0.7 } }];
+        let out = render(&patch, CONFIG, &[64; 150], &played).left;
+        20.0 * out.iter().fold(0.0f32, |m, s| m.max(s.abs())).log10()
+    };
+    let bass = peak_at(-12.0, 6.0, 21) - peak_at(0.0, 0.0, 21);
+    let treble = peak_at(-12.0, 6.0, 108) - peak_at(0.0, 0.0, 108);
+    assert!((bass + 12.0).abs() < 0.01, "A0 moved {bass} dB");
+    assert!((treble - 6.0).abs() < 0.01, "C8 moved {treble} dB");
+}

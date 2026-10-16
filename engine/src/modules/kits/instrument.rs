@@ -879,6 +879,13 @@ impl InstrumentKit {
                 }
             }
         }
+        // The level pair is the player's tilt on top of the evening, so it is measured at 0 dB:
+        // measured where it rests, the evening would take it back out.
+        for port in [Self::BASS_LEVEL, Self::TREBLE_LEVEL] {
+            if patch.set_rest(kit.port(port), 0.0).is_err() {
+                return [0.0; EVENED_KEYS];
+            }
+        }
         let samples = (EVENED_OVER * RATE) as usize;
         let from = if strikes { 0 } else { (EVENED_FROM * RATE) as usize };
         // One key's measure, in a fresh engine of its own.
@@ -1428,11 +1435,17 @@ impl ModuleSpec for InstrumentKit {
             return None;
         }
         let preset: Vec<f32> = self.inputs().iter().map(|input| input.rest).collect();
+        // The level pair is not evened (`measure`), so a kit off the preset's rests in it alone
+        // is evened as the preset is.
+        let mut rests = rests.to_vec();
+        for port in [Self::BASS_LEVEL, Self::TREBLE_LEVEL] {
+            rests[port] = preset[port];
+        }
         if rests.iter().zip(&preset).all(|(a, b)| a.to_bits() == b.to_bits()) {
             return None;
         }
         Some(Arc::new(Self {
-            evened_at: Some(rests.to_vec().into_boxed_slice()),
+            evened_at: Some(rests.into_boxed_slice()),
             ..self.clone()
         }))
     }
