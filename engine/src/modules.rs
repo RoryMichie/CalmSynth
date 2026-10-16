@@ -21,8 +21,11 @@ pub use filters::{
     StringResonator, Tube, VowelFilter,
 };
 pub use distortion::{Crusher, Distortion, Pickup};
-pub use logic::{Comparator, Counter, FlipFlop, Logic, LogicOperator, Math, MathOperator, ProbabilityGate};
-pub use probe::{Probe, ProbeReads, ProbeWhen};
+pub use logic::{
+    Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup, MOST_ENTRIES,
+    Map, Math, MathOperator, ProbabilityGate,
+};
+pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use effects::{
     BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
     MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
@@ -40,19 +43,19 @@ pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::crossover::Split;
 pub use fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use kit::{Exciter, Instrument, InstrumentKit, KitBody, Part};
-pub use sequencer::{PolySequencer, Root, SequencedNote, Step, StepKind, StepSequencer};
-pub use stack::Stack;
-pub use notes::{ArpMode, Arpeggiator};
-pub use transport::TransportSignals;
-pub use flow::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
-pub use mapping::{FUNCTION_PLACES, Function, FunctionRange, Lookup, MOST_ENTRIES, Map};
+pub use notes::{
+    ArpMode, Arpeggiator, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
+};
+/// The polyphonic sequencer's and the stack's bounds, by the paths the clip import and the engine
+/// name them.
+pub use notes::{polyphonic_sequencer as sequencer, stack};
+pub use flows::{CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph, MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential};
 
 mod core;
 mod oscillators;
 mod modulators;
-mod flow;
+mod flows;
 mod kit;
-mod mapping;
 mod dynamics;
 mod effects;
 mod mixing;
@@ -61,11 +64,8 @@ mod distortion;
 mod fm;
 pub mod dx7;
 mod logic;
-pub mod sequencer;
 mod notes;
-pub mod stack;
-mod transport;
-mod probe;
+mod debugging;
 mod granular;
 mod random;
 

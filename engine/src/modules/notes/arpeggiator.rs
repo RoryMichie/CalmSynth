@@ -24,6 +24,8 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
+use super::TIMINGS;
+
 /// The order the arpeggiator walks the keys held, every key at each octave before the next
 /// octave up, the keys in the order they were pressed: forward, back, or there and back, turning
 /// at the ends without playing them twice, or playing them twice; or off, the keys played as
@@ -57,7 +59,6 @@ const MODE_NAMES: &[&str] = &[
     "forward and back, ends twice",
     "back and forward, ends twice",
 ];
-const TIMINGS: &[&str] = &["from the first key", "with the host"];
 
 /// The steps of its pattern, and the most notes it carries at once.
 pub const PATTERN_STEPS: usize = 16;
