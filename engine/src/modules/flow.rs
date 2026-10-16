@@ -436,6 +436,10 @@ impl ModuleSpec for Control {
         Some(self)
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.shown_by.is_empty() { vec!["shown on"] } else { Vec::new() }
+    }
+
     fn settings(&self) -> Vec<Setting> {
         let text = |name, text: &String| Setting {
             category: "",

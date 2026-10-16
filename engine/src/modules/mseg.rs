@@ -560,7 +560,22 @@ impl ModuleSpec for Mseg {
             self.retrigger.input(),
         ];
         inputs.extend(MSEG_POINTS.inputs(&self.points, true));
+        // A oneshot stays at its last point's start, so that point's length and halfway do
+        // nothing.
+        if self.mode != MsegMode::Loop {
+            let last = inputs.len() - 3;
+            inputs[last + 1].used = false;
+            inputs[last + 2].used = false;
+        }
         inputs
+    }
+
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.mode == MsegMode::Loop {
+            return Vec::new();
+        }
+        let last = self.points.len() - 1;
+        ["curve", "steps", "formula"].map(|part| MSEG_POINTS.part_name(last, part)).to_vec()
     }
 
     fn outputs(&self) -> Vec<Output> {

@@ -313,6 +313,10 @@ impl ModuleSpec for SampleAndHold {
         }))
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.source == HoldSource::Input { vec!["stereo"] } else { Vec::new() }
+    }
+
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {

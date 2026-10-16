@@ -136,11 +136,11 @@ impl ModuleSpec for Nimbus {
                 .nudged_by(1.0),
             bipolar("density", self.density),
             bipolar("texture", self.texture),
-            unit("spread", self.spread),
+            unit("spread", self.spread).used(self.mode == Mode::Granular),
             unit("feedback", self.feedback),
             unit("reverb", self.reverb),
             Input::gate("freeze", self.freeze, Combines::Adds),
-            Input::gate("trigger", self.trigger, Combines::Adds),
+            Input::gate("trigger", self.trigger, Combines::Adds).used(self.mode != Mode::Spectral),
             unit("mix", self.mix),
         ]
     }

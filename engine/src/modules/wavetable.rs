@@ -1003,6 +1003,27 @@ impl ModuleSpec for WavetableOscillator {
         Ok((Arc::new(Self { remap: Arc::from(points), ..self.clone() }), moved))
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        if self.unison == 1 {
+            unused.extend(["detune curve", "spread mode", "blend law", "detune law", "spread law"]);
+        } else if self.unison == 2 || self.detune_law != 0 {
+            // The curve spaces the copies between the outermost two, by Vital's law alone.
+            unused.push("detune curve");
+        }
+        // The seeds draw only the random phases.
+        if self.random_phase == 0.0 {
+            unused.extend(["random seed", "seed"]);
+        }
+        if !self.remapping() {
+            unused.push("remap points");
+        }
+        if self.audio_rate() {
+            unused.push("spectral warp mode");
+        }
+        unused
+    }
+
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
@@ -1011,14 +1032,19 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("detune", self.detune, Combines::Adds)
                 .unit("semitones")
                 .range(0.0, 12.0)
-                .in_category("unison"),
-            Input::parameter("blend", self.blend, Combines::Adds).in_category("unison"),
-            Input::parameter("spread", self.spread, Combines::Adds).in_category("unison"),
-            Input::parameter("warp", self.warp_amount, Combines::Adds).in_category("warp"),
-            Input::parameter("warp phase", 0.0, Combines::Adds).in_category("warp"),
+                .in_category("unison")
+                .used(self.unison > 1),
+            Input::parameter("blend", self.blend, Combines::Adds).in_category("unison").used(self.unison > 2),
+            Input::parameter("spread", self.spread, Combines::Adds).in_category("unison").used(self.unison > 1),
+            Input::parameter("warp", self.warp_amount, Combines::Adds)
+                .in_category("warp")
+                .used(self.warp != PhaseWarp::None),
+            Input::parameter("warp phase", 0.0, Combines::Adds)
+                .in_category("warp")
+                .used(self.warp != PhaseWarp::None),
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds)
                 .in_category("spectral warp")
-                .used(!self.audio_rate()),
+                .used(!self.audio_rate() && self.spectral != SpectralWarp::None),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
             Input::parameter("sweep", self.sweep, Combines::Adds)
                 .range(-1.0, 1.0)

@@ -157,17 +157,23 @@ impl ModuleSpec for Arpeggiator {
         Ok(Arc::new(changed))
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.mode == ArpMode::Off { vec!["keys sound until played"] } else { Vec::new() }
+    }
+
     fn inputs(&self) -> Vec<Input> {
+        // Off, the keys in range play as they are held, and nothing but the range is heard.
+        let playing = self.mode != ArpMode::Off;
         vec![
-            Input::parameter("step length", 0.25, Combines::Adds).unit("beats").range(1.0 / 64.0, 16.0),
-            Input::parameter("note length", 0.5, Combines::Adds).unit("seconds").range(0.001, 30.0),
+            Input::parameter("step length", 0.25, Combines::Adds).unit("beats").range(1.0 / 64.0, 16.0).used(playing),
+            Input::parameter("note length", 0.5, Combines::Adds).unit("seconds").range(0.001, 30.0).used(playing),
             Input::parameter("lowest key", 0.0, Combines::Adds).range(0.0, 127.0),
             Input::parameter("highest key", 127.0, Combines::Adds).range(0.0, 127.0),
-            Input { steps: true, ..Input::parameter("octaves", 1.0, Combines::Adds).range(1.0, 4.0) },
-            Input::gate("pattern", 0.0, Combines::Adds).in_category("pattern"),
+            Input { steps: true, ..Input::parameter("octaves", 1.0, Combines::Adds).range(1.0, 4.0) }.used(playing),
+            Input::gate("pattern", 0.0, Combines::Adds).in_category("pattern").used(playing),
         ]
         .into_iter()
-        .chain((0..PATTERN_STEPS).map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern")))
+        .chain((0..PATTERN_STEPS).map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern").used(playing)))
         .collect()
     }
 

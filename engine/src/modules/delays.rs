@@ -752,6 +752,10 @@ impl ModuleSpec for UnisonEffect {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.copies == 0 { vec!["retrigger"] } else { Vec::new() }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
@@ -765,10 +769,10 @@ impl ModuleSpec for UnisonEffect {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 2.0),
-            Input::parameter("depth", self.depth, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DEPTH_MS as f32).nudged_by(0.5),
+            Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 2.0).used(self.copies > 0),
+            Input::parameter("depth", self.depth, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DEPTH_MS as f32).nudged_by(0.5).used(self.copies > 0),
             Input::parameter("dry", self.dry, Combines::Adds),
-            Input::parameter("wet", self.wet, Combines::Adds),
+            Input::parameter("wet", self.wet, Combines::Adds).used(self.copies > 0),
             Input::parameter("dimension", self.dimension, Combines::Adds).unit("milliseconds").range(0.0, hyper::LONGEST_DIMENSION_MS as f32).nudged_by(1.0),
             Input::parameter("dimension mix", self.dimension_mix, Combines::Adds),
         ]

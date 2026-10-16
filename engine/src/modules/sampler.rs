@@ -217,6 +217,15 @@ impl ModuleSpec for Sampler {
         }]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        // The curve spaces the copies between the outermost two, and one copy has no sides.
+        match self.unison {
+            1 => vec!["detune curve", "spread mode"],
+            2 => vec!["detune curve"],
+            _ => Vec::new(),
+        }
+    }
+
     fn settings(&self) -> Vec<Setting> {
         let seconds = |value: f64| SettingValue::Number {
             value,

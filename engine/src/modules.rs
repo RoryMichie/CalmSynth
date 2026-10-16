@@ -209,6 +209,10 @@ impl ModuleSpec for Oscillator {
         }))
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.shape == Shape::Sine { vec!["edge smoothing"] } else { Vec::new() }
+    }
+
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
@@ -1595,7 +1599,11 @@ impl ModuleSpec for NoteSignals {
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {
-        self.voices.unused()
+        let mut unused = self.voices.unused();
+        if self.seed_by_time {
+            unused.push("seed");
+        }
+        unused
     }
 
     fn setting_nudge(&self, name: &str) -> Option<f64> {

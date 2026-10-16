@@ -323,6 +323,11 @@ impl ModuleSpec for Breath {
         "breath"
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        // The lowest sizes the jet's lines alone.
+        if self.kind == BreathKind::Reed { vec!["lowest"] } else { Vec::new() }
+    }
+
     fn settings(&self) -> Vec<Setting> {
         vec![
             Setting {
