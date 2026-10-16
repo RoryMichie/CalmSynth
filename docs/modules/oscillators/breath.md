@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-A breath blows a tube (docs/modules/filters/tube.md). It hears the wave that comes back from the tube at its "back" input and gives the wave that goes in. What blows is a reed, as a clarinet's, or a jet of air across an edge, as a flute's: one nonlinear function in a loop with a linear tube, after McIntyre, Schumacher, and Woodhouse (1983), as the Synthesis ToolKit has it. Blown harder, the tube overblows of itself.
+A breath blows a tube (engine/src/modules/filters/tube.rs). It hears the wave that comes back from the tube at its "back" input and gives the wave that goes in. What blows is a reed, as a clarinet's, or a jet of air across an edge, as a flute's: one nonlinear function in a loop with a linear tube, after McIntyre, Schumacher, and Woodhouse (1983), as the Synthesis ToolKit has it. Blown harder, the tube overblows of itself.
 
 It blows while the key is held, starting and stopping over 15 ms as a tongue does, so a breath and a tube sound with no envelope; an envelope through a modulation into the pressure shapes it further. It holds its voice while the breath is still stopping. It is per voice, in the oscillators category.
 

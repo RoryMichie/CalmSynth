@@ -1,4 +1,16 @@
-//! The distorted comb.
+//! The distorted comb: a comb fed back on itself and driven into a hard clip, Serum's Dist.Comb
+//! types as its code builds them (reference/serum-filter.md, section 4). The sound and the comb's
+//! last output go round two lines a period of the frequency long; what comes back is driven hard
+//! into a clip, its offset taken away, quieted by a gate when no sound comes in, and shaped by the
+//! Chamberlin filter's stage. The arithmetic is dsp/src/chamberlin.rs's `DistortedComb`. The Serum
+//! import makes Dist.Comb 1 LP to 2 BP with it; its inputs are in Serum's terms where they map.
+//!
+//! Tested in dsp/src/chamberlin.rs (each form, fed a sine, sounds and stays within 1) and, as
+//! every kind, in testing/tests/kinds.rs and allocation.rs. Against Serum, on the init patch's saw
+//! at C3, it is within 1.3 to 10 dB heard, the high resonances furthest.
+//!
+//! Open: at high resonance the loop runs near chaos and the hard clip makes small differences
+//! grow, so only the sound's character matches there; where it parts from Serum's is not read.
 
 use std::sync::Arc;
 
@@ -11,10 +23,11 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// Serum's Dist.Comb types (dsp/src/chamberlin.rs, `DistortedComb`): a comb fed back, driven into
-/// a hard clip and gated, through the Chamberlin filter's stage.
+/// A distorted comb; a new one has nested lines and a low pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DistortedCombFilter {
+    /// The lines, nested (Serum's Dist.Comb 1) or filtered (Dist.Comb 2), and the stage's low or
+    /// band pass (LP or BP).
     pub form: DistortedCombForm,
 }
 
@@ -79,11 +92,19 @@ impl ModuleSpec for DistortedCombFilter {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
+            // The stage's cutoff and Q, as the Chamberlin filter's. Serum's Q is its 12 dB types'
+            // at 0.15 of its resonance.
             Input::parameter("cutoff", 2_000.0, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("Q", 0.7, Combines::Adds).range(0.0, 30.0),
+            // The comb's, its lines 2 rate / frequency + 1 samples at the doubled rate long; Serum's
+            // Var on its cutoff's scale.
             Input::parameter("frequency", 110.0, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
+            // The lines' allpass gain, held to -1 to 1: Serum's 0.99 r, or 1 less it for the 2s.
             Input::parameter("gain", 0.5, Combines::Adds).range(-1.0, 1.0),
+            // How much of the comb's output comes back, held to 0 to 2; the drive into the clip is
+            // 32 times it. Serum's 4/3 (0.3 d^2 + 0.0625), or 4/3 (0.75 d^2 + 0.25) for the 2s.
             Input::parameter("feedback", 0.25, Combines::Adds).range(0.0, 2.0),
+            // The filtered lines' one-pole coefficient, held to 0 to 1: Serum's cutoff knob as it is.
             Input::parameter("damping", 0.5, Combines::Adds).range(0.0, 1.0).used(self.form.filtered),
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),

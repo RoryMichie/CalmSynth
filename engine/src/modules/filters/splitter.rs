@@ -1,4 +1,25 @@
 //! The band splitter: sound in, so many bands out, lowest first, that add up to the sound again.
+//! How they add up is a setting, the three sums of calmsynth_dsp::crossover: exact, one-pole bands
+//! adding up to the sound to rounding; Linkwitz-Riley, 24 dB an octave, adding up in level with the
+//! phase turned; and linear phase, steep and in phase, adding up exactly a latency late. No filter
+//! without latency can be both steep and exact, hence three. Its voicing follows its inputs; the
+//! linear phase's latency is declared, and the plan pads the rest of the patch by it
+//! (docs/engine/planning.md). The multiband compressor splits by the same code, [`Splitting`].
+//!
+//! The player's list shows it as three shortcuts, the exact, Linkwitz-Riley, and linear-phase
+//! splitters, each this kind with its sum chosen; the kind itself is not listed.
+//!
+//! Tested in testing/tests/splitter.rs: each sum's bands added up against the saw they split, for
+//! 2 to 40 bands, the linear phase a latency late and declaring it; the latency setting; saving;
+//! moving tops in any blocks and as the reference; the bands changed and refused while in use;
+//! and the crossovers themselves in dsp/src/crossover.rs. The ignored test `cost` measures the
+//! linear phase: a saw through four bands at 0.02 s is 3.3 percent of real time for one voice
+//! and 25 for eight; at 0.1 s and eight voices 195 percent, as eight voices' kernels and history,
+//! 300 KB each, no longer fit a core's cache. A long linear-phase splitter belongs after the
+//! summed voices, where it costs as one voice.
+//!
+//! Open: a partitioned FFT convolution would cut the long linear-phase kernels several times
+//! over; a Kaiser window would trade the Blackman's 74 dB of stopband for a narrower transition.
 
 use std::sync::Arc;
 
@@ -15,7 +36,8 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// rate: exactly, so the bands add up to the sound; Linkwitz-Riley, steeper, adding up to it in
 /// level with its phase turned; or linear phase, steep and adding up to the sound a latency late.
 /// The number of bands is a setting, 2 or more with no most of its own, and fewer may be set
-/// only while no connection uses a band that would go. Each top is an input, in hertz.
+/// only while no connection uses a band that would go. Each top is an input, in hertz; the tops
+/// need not be in order, and out of order the bands are odd and still add up.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Splitter {
     pub bands: usize,
@@ -23,6 +45,8 @@ pub struct Splitter {
     /// Where each band's top rests, one for each band but the last.
     pub tops: Vec<f32>,
     /// How late the linear-phase bands are, in seconds; the length of their kernels is twice it.
+    /// It is also their sharpness: a Blackman window's transition is a width, 2.75 / latency
+    /// hertz, 140 Hz at 0.02 s, whatever the crossover, so a low crossover needs a long latency.
     pub latency: f64,
 }
 
@@ -35,7 +59,8 @@ pub const MOST_LATENCY: f64 = 0.1;
 
 /// The most bands the setting takes. Nothing in the splitter needs a most: this is a guard
 /// against a slip of the keyboard asking for a million, which the Linkwitz-Riley allpasses,
-/// one for each band under each crossover, would turn into terabytes.
+/// one for each band under each crossover, would turn into terabytes; at 1024 they are 8 MB a
+/// voice.
 pub const MOST_BANDS: usize = 1024;
 
 impl Splitter {

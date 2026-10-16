@@ -1,4 +1,18 @@
-//! The vowel filter.
+//! The vowel filter: Serum's formant filters, Formant-I, -II, and -III, as its code builds them
+//! (reference/serum-filter.md, section 4; the tables and arithmetic in dsp/src/formant.rs). Band
+//! passes side by side at a vowel's formants, the vowel chosen by the frequency's note and a
+//! second axis of the table by the voice, each peaking at the gain, summed. It runs at twice the
+//! rate, as Serum's voices do. The Serum import makes Serum's formant types with it. It is not the
+//! formant filter (formant.rs), whose vowels are its own. Its voicing follows its inputs.
+//!
+//! Serum's bands are biquads; each here is the trapezoidal state-variable band pass, the same
+//! response, steady however fast its frequency moves.
+//!
+//! Tested in dsp/src/formant.rs (Serum's first bands at a place and voice copied from it, a band's
+//! peak, finite under fast sweeps), testing/tests/kinds.rs (the same bits in any blocks), and
+//! testing/tests/allocation.rs. Measured against Serum on one saw voice, each type in the voice's
+//! filter and the effects': within 0.1 to 0.3 dB heard and 0.4 LU across cutoffs, resonances,
+//! Vars, and drives.
 
 use std::sync::Arc;
 
@@ -13,12 +27,14 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 const VOWEL_TABLES: [FormantTable; 3] = [FormantTable::Sung, FormantTable::Spoken, FormantTable::Shifted];
 
-/// Serum's formant filters (dsp/src/formant.rs): band passes at a vowel's formants, the vowel
-/// chosen by the frequency's note and a second axis by the voice, summed.
+/// The vowel filter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VowelFilter {
+    /// Its note over 128 is how far through the table's vowels: 8.18 Hz the first, 13.3 kHz the last.
     pub frequency: f32,
+    /// The table's second axis, 0 to 1.
     pub voice: f32,
+    /// 0 to 1: each band's Q is its frequency over its width times this plus a half.
     pub resonance: f32,
     pub dry: f32,
     pub wet: f32,

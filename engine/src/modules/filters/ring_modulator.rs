@@ -1,4 +1,24 @@
-//! The ring modulator.
+//! The ring modulator: the sound multiplied by a sine, Serum's Ring Mod and Ring Modx2 as its
+//! code builds them (reference/serum-filter.md, section 4). The sine is the Chamberlin filter's
+//! stage at a damping of -0.1 with nothing coming in, ringing up of itself until its saturation
+//! holds it, so it is steady and smooth (dsp/src/chamberlin.rs, `Ringing`, which starts it struck
+//! so that it is at its own level within a few cycles); with two rings the sound is multiplied by
+//! a second as well, an interval away. The sound comes through Serum's drive and soft clip first:
+//!
+//! ```text
+//! x = clip(input drive)
+//! out = dry x + wet x r1 (r2)
+//! ```
+//!
+//! The Serum import makes Ring Mod and Ring Modx2 with it. A new one rings once at 440 Hz. Its
+//! voicing follows its inputs.
+//!
+//! Tested in dsp/src/chamberlin.rs (a ring at 440 Hz holds one level and crosses zero rising 440
+//! times a second), testing/tests/kinds.rs (the same bits in any blocks), and
+//! testing/tests/allocation.rs.
+//!
+//! Open: Serum's stage runs to half its doubled rate, the host's whole rate; here a ring is held to
+//! 0.48 of the host's, so a second ring pushed past that is lower than Serum's.
 
 use std::sync::Arc;
 
@@ -11,10 +31,9 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
+use super::{tracked, tracking_setting};
 
-/// Serum's Ring Mod and Ring Modx2 (dsp/src/chamberlin.rs, `Ringing`): the sound through
-/// Serum's drive and soft clip, times a sine that the filter's stage rings at the frequency, or
-/// times two, the second an interval away.
+/// The ring modulator.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RingModulator {
     pub frequency: f32,
@@ -64,11 +83,7 @@ impl ModuleSpec for RingModulator {
                 name: "rings",
                 value: SettingValue::Choice { chosen: usize::from(self.two), options: options::RINGS },
             },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Number { value: self.tracking, unit: "" },
-            },
+            tracking_setting(self.tracking),
         ]
     }
 
@@ -89,8 +104,11 @@ impl ModuleSpec for RingModulator {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
+            // The second ring above the first. Serum's Var is 10.666 (2 Var - 1).
             Input::parameter("interval", self.interval, Combines::Adds).unit("octaves").range(-12.0, 12.0).used(self.two),
+            // Into the soft clip; Serum's knob d is (1 + d)^4.
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
+            // The clipped sound, and it times the rings: Serum's wet is twice its mix.
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),
         ]
@@ -139,7 +157,7 @@ impl Voice for RingVoice {
         let frequency = inputs.stereo(RingModulator::FREQUENCY);
         let [interval, drive, dry, wet] =
             [RingModulator::INTERVAL, RingModulator::DRIVE, RingModulator::DRY, RingModulator::WET].map(|port| inputs.mono(port));
-        let scale = if self.tracking == 0.0 { 1.0 } else { (note.frequency / 440.0).powf(self.tracking) as f32 };
+        let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             // A chunk at a time, so the rings' scratch is never short.

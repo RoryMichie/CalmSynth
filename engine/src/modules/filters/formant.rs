@@ -1,4 +1,11 @@
-//! The formant filter.
+//! The formant filter: five band passes in parallel at a vowel's formants, so that a bright sound
+//! through it, a saw for one, speaks. The vowel is an input that glides from a through e, i, and o
+//! to u; the shift moves every formant, for a smaller or larger throat. Each band is the
+//! state-variable filter's band pass, 0 dB at its centre, its coefficients worked out every
+//! sample. Beside it, the vowel filter (engine/src/modules/filters/vowel_filter.rs) is Serum's.
+//!
+//! Tested in testing/tests/effects.rs: through the vowel a, a sine at 650 Hz comes out at full
+//! level within 0.05, and one at 1800 Hz under a tenth of that.
 
 use calmsynth_dsp::svf::{Svf, fast_tan};
 
@@ -17,10 +24,7 @@ const VOWELS: [[(f32, f32, f32); 5]; 5] = [
     [(350.0, 40.0, 0.0), (600.0, 60.0, -20.0), (2700.0, 100.0, -17.0), (2900.0, 120.0, -14.0), (3300.0, 120.0, -26.0)],
 ];
 
-/// A formant filter: five band passes in parallel at a vowel's formants, the vowel an input from
-/// 0 (a) through 1 (e), 2 (i), and 3 (o) to 4 (u), gliding between them, each formant's
-/// frequency in octaves, its bandwidth and level in straight lines; and a shift in semitones,
-/// moving every formant, for a smaller or larger throat. A saw through it speaks.
+/// A formant filter; a new one is the vowel a, unshifted.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Formant {
     pub vowel: f32,
@@ -50,6 +54,7 @@ impl ModuleSpec for Formant {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
+            // 0 (a), 1 (e), 2 (i), 3 (o), 4 (u), and between.
             Input::parameter("vowel", self.vowel, Combines::Adds)
                 .range(0.0, 4.0)
                 .depth(0.0, 1.0)
@@ -86,6 +91,8 @@ impl ModuleSpec for Formant {
 }
 
 /// The five formants between vowels, as hertz, damping, and level, moved by `shift` semitones.
+/// Between two vowels, at t of the way, each formant's frequency moves in octaves, its bandwidth
+/// and its level in dB in straight lines; the shift scales frequency and bandwidth alike.
 fn formants(vowel: f32, shift: f32) -> [(f32, f32, f32); 5] {
     let vowel = if vowel.is_finite() { vowel.clamp(0.0, 4.0) } else { 0.0 };
     let (from, t) = ((vowel.floor() as usize).min(3), vowel - (vowel.floor()).min(3.0));

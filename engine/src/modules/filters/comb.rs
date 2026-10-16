@@ -1,4 +1,19 @@
-//! The comb.
+//! The comb: the sound fed back through a delay of one period of its pitch, so that it rings at
+//! the pitch and every harmonic; negative, the feedback turned over, at the odd harmonics of half
+//! the pitch, an octave down and hollow. It follows the note, or plays a frequency in hertz with
+//! key tracking off. Its voicing follows its inputs.
+//!
+//! Its feedback is a decay time, the T60, and not a gain, as for everything that resonates here.
+//! Its form rings, the line alone heard, or is a flange, the sound and the line together. The
+//! flange is Serum's comb and flange, which are one filter, measured from Serum's renders in
+//! reference/serum-static-filters.md, section 2: a feed-forward and a feedback comb at one period
+//! of the cutoff, with a dry level of 0.5 / (1 + g); Serum's resonance knob at 80 percent is a g
+//! of about 0.80, its law below that not measured. With the shortest decay the flange is the
+//! plain feed-forward comb of half the sound and half its echo, so no third form is needed.
+//!
+//! Tested in testing/tests/effects.rs: an impulse rings a period apart, each repeat g times the
+//! last and turned over when negative; the flange's half the sound then half its echo; and
+//! without key tracking, the first echo where its frequency puts it.
 
 use std::sync::Arc;
 
@@ -12,18 +27,8 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 use crate::modules::delays::{lines_memory, samples};
 
-/// A comb filter: the sound fed back through a delay of one period of its pitch, which follows
-/// the note in semitones, or with no key tracking its frequency in hertz, each trip losing what
-/// makes it fall 60 dB in its decay (Rory's T60 for what resonates). Positive, it rings at the
-/// pitch and every harmonic; negative, the feedback turned over, at the odd harmonics of half
-/// the pitch, an octave down and hollow. Its lowest note is a setting, as it sets its line.
-///
-/// Its form rings, the line alone heard, `z^-D / (1 - s g z^-D)`; or is a flange, Serum's comb
-/// and flange, which are one filter (Rory nulled them, 6 October 2026, and
-/// reference/serum-static-filters.md has it measured): the sound and the line together,
-/// `0.5 / (1 + g) * (1 + s z^-D) / (1 - s g z^-D)`, zeros on the unit circle under the poles, so
-/// that between the peaks it cuts to nothing, and with no decay it is a feed-forward comb of
-/// half the sound and half its echo. Either is mixed with the sound.
+/// A comb filter. Its lowest note is a setting, from 5 to 1000 Hz, as it sets how long a line
+/// each voice keeps: a lower lowest costs memory.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Comb {
     pub pitch: f32,
@@ -177,13 +182,19 @@ impl Voice for CombVoice {
         for (channel, heard) in heard.into_iter().enumerate() {
             let line = &mut self.lines[channel];
             for (at, out) in heard.iter_mut().enumerate() {
+                // D, the period in samples, and g, the gain a trip that falls 60 dB in the decay.
                 let period = (self.rate / pitch[channel][at].max(1.0)).clamp(2.0, line.longest());
                 let seconds = decay[at].clamp(0.001, 1000.0);
                 let gain = libm::powf(10.0, -3.0 * period / (self.rate * seconds));
+                // Read between samples by the Catmull-Rom cubic.
                 let wet = line.read(period - 1.0);
                 let x = sound[channel][at];
                 let fed = x + sign * gain * wet;
                 line.push(fed);
+                // Rings, z^-D / (1 - s g z^-D); or a flange, 0.5 / (1 + g) * (1 + s z^-D) / (1 - s g z^-D),
+                // its zeros on the unit circle under its poles, so that between its peaks it cuts to
+                // nothing. The dry scale keeps those notches infinitely deep; its peaks are then at
+                // 1 / (1 - g^2), about 9 dB at g = 0.8.
                 let made = if self.flange { 0.5 / (1.0 + gain) * (fed + sign * wet) } else { wet };
                 let m = mix[at].clamp(0.0, 1.0);
                 *out = x * (1.0 - m) + made * m;

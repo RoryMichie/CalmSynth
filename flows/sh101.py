@@ -11,7 +11,7 @@ ATTACK_LOW, ATTACK_HIGH = 0.0015, 4    # the envelope's attack, seconds
 FALL_LOW, FALL_HIGH = 0.002, 10        # its decay and release, seconds to fall 60 dB
 Q_LAW = "0.5 * 800 ^ (x ^ 1.5)"        # the resonance knob's Q, as the Juno-106's
 # The passband a ladder loses as its feedback k rises, 1 / (1 + k), with k = (4 Q - 1) / (Q + 1)
-# the ladder module's own (docs/modules/filters/ladder.md, section 3), in dB, from where it is at
+# the ladder module's own (dsp/src/ladder.rs), in dB, from where it is at
 # the knob's 0, a Q of 0.5 and a k of 2/3; LOSS_SHARE of it, the rest taken as made up.
 LOSS_SHARE = 0.5
 AT_ZERO = 20 * math.log10(5 / 3)

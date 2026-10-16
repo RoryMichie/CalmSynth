@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-A bow bows a string (docs/modules/filters/string.md). It hears the string moving under it at its "string" input and gives what the bow's friction adds to the string's motion, to be put into the string. The string sticks to the bow until the difference between their speeds tears it loose, then slips, as Helmholtz found; repeated, that is a sustained note with a saw's harmonics.
+A bow bows a string (engine/src/modules/filters/string.rs). It hears the string moving under it at its "string" input and gives what the bow's friction adds to the string's motion, to be put into the string. The string sticks to the bow until the difference between their speeds tears it loose, then slips, as Helmholtz found; repeated, that is a sustained note with a saw's harmonics.
 
 It bows while the key is held, landing and lifting over 15 ms, and holds its voice while it lifts. It is per voice, in the oscillators category, and has no settings.
 

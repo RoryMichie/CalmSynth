@@ -1,4 +1,18 @@
-//! The comb reverb.
+//! The comb reverb: Serum's Reverb, Combs, and Allpasses filter types, Freeverb's eight combs and
+//! four allpasses with their lengths shrunk to a frequency, so that it is a small room, or a metal
+//! box, ringing at pitches the frequency sets. The arithmetic, which runs at twice the rate as
+//! Serum's voices do, is calmsynth_dsp::comb_reverb, read from Serum's code
+//! (reference/serum-filter.md, section 4). Its voicing follows its inputs; the Serum import makes
+//! Serum's three types with it.
+//!
+//! Tested in dsp/src/comb_reverb.rs: a click first comes back after the shortest comb, the tail
+//! longer with feedback and shorter with damping, finite at every input's most. Against Serum on
+//! one saw voice, within 0.2 to 1.0 dB heard and 0.1 LU at cutoffs from 0.45 up; 1.0 to 2.8 dB
+//! and up to 1.9 LU at low cutoffs and high resonance.
+//!
+//! Open: Serum's lengths follow its cutoff a little more steeply than 64.6 over it, 0.9 percent
+//! shorter at 90 Hz and 1 percent longer at 2 kHz, rounded its own way. At low cutoffs and high
+//! resonance it is 1 to 2.8 dB apart from Serum and its ring up to 1.9 LU louder, not understood.
 
 use std::sync::Arc;
 
@@ -13,8 +27,9 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 const REVERB_FORMS: [ReverbForm; 3] = [ReverbForm::Both, ReverbForm::Combs, ReverbForm::Allpasses];
 
-/// Serum's Reverb, Combs, and Allpasses filter types (dsp/src/comb_reverb.rs): Freeverb's combs
-/// and allpasses shrunk to a frequency, a small room tuned by it.
+/// A comb reverb. Its frequency sets every line's length, its tuning times 64.6 over it at
+/// 88.2 kHz; its feedback is the combs', or with the allpasses alone their gain; its damping moves
+/// each loop's low pass by 1 less it of the way a step, so that at 1 nothing comes round.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CombReverbFilter {
     pub frequency: f32,

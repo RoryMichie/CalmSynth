@@ -1,4 +1,27 @@
-//! The string.
+//! The string: a string after Karplus and Strong, made stiff, rung by the sound put into it. A
+//! burst of noise or a short pulse through an envelope plucks or strikes it, a mallet strikes it,
+//! and a steady sound or a bow (docs/modules/oscillators/bow.md) bows it. It falls 60 dB in its
+//! decay at its fundamental and in its top decay at 4 kHz, and its inharmonicity, B, stretches its
+//! partials sharp as a stiff string's are. The loop, its loss, the allpasses for the stiffness and
+//! their fit, the places, and the damper are calmsynth_dsp::string; the instrument kit's strings
+//! are the same arithmetic. Its voicing is per voice. It holds its voice while it rings on after
+//! its key, and a voice let go is stilled, so that its next note begins clean.
+//!
+//! Tested in testing/tests/effects.rs: plucked at A 440 within half a cent, and its damper, at no
+//! point and at the middle, changing no bit before the key is let go; in testing/tests/
+//! instrument.rs: struck in the middle and heard a third along, no places as it was to the bit, a
+//! unison beating where its detune says, stilled when its voice is taken, and let go after it
+//! rings; and the loop itself in dsp/src/string.rs, its fundamental within half a cent from 55 to
+//! 2637 Hz and its stiff partials within 2.5 cents of the formula. Measured in
+//! render/benches/instrument.rs, a sample a voice: a string without places fed noise 12.6 ns,
+//! with both places 24.7, three in unison 34.1, three with both places 42.2; each string more of a
+//! unison costs about 11.
+//!
+//! Open: a place of 0 is no place and 0.001 a place so near the end it is nearly silent, a step a
+//! player will meet. The unison is evenly spaced, with no blend or stereo spread such as the
+//! oscillators' unisons have. A bow at a point along the string needs the string cut in two at
+//! the bow; the bow module bows this string at its end, and the instrument kit's bowed string has
+//! the point.
 
 use std::sync::Arc;
 
@@ -11,34 +34,28 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A string after Karplus and Strong, made stiff (calmsynth_dsp::string), rung by the sound put
-/// into it: a burst of noise or a short pulse through an envelope plucks or strikes it; a steady
-/// sound bows it. Its pitch follows the note, in semitones from it; it falls 60 dB in its decay,
-/// in seconds, at its fundamental, and in its top decay at 4 kHz; and its inharmonicity, B,
-/// stretches its partials sharp as a stiff string's are. Its lowest note is a setting, as it
-/// sets the line it keeps.
+/// A string. Its pitch follows the note, in semitones from it; there is no frequency input. Its
+/// lowest note is a setting, from 5 to 1000 Hz, as it sets the line it keeps.
 ///
-/// The places and the unison (docs/modules/filters/string.md, sections 3.3 and 3.4): the strike
-/// point is
-/// where along the string the sound goes in, and the pickup point where it is heard, each from
-/// 0 to 1, by a comb (calmsynth_dsp::string::Place), and each at 0 no place at all, the string
-/// as it was. The unison is so many strings for the one note, as a piano has three, the
-/// outermost the detune either side of the note, in semitones, and the rest evenly between,
-/// added and divided by their number: they beat as a piano's do. And the string holds its
-/// voice while it rings on after its key, until it is 90 dB under full scale and for no longer
-/// than one and a half of its decay; a voice let go is stilled, so that its next note does not
-/// begin with the last one's ringing.
+/// The strike point is where along the string the sound goes in, and the pickup point where it
+/// is heard, each from 0 to 1, by a comb (calmsynth_dsp::string::Place), and each at 0, or
+/// anything not within the string, no place at all: the string as it was, to the bit. The
+/// unison is so many strings for the one note, as a piano has three, the outermost the detune
+/// either side of the note, in semitones, and the rest evenly between, added and divided by
+/// their number: they beat as a piano's do. The strike point is one for the whole unison, at the
+/// note's own pitch.
 ///
 /// The string gives out a second sound, `struck`: what it does where it is struck, the sound put
 /// in as the strike point's comb has it, with what comes back to the point from the ends, for a
-/// felt mallet that feels the string (the mallet's documentation). Connected back to the
+/// felt mallet that feels the string (docs/modules/oscillators/mallet.md). Connected back to the
 /// mallet's string input it closes a cycle, which the patch runs a sample late.
 ///
 /// A damper, where it has one, comes down when the key is let go, as the resonator's does: the
 /// string then falls in the damped decay, at every partial where the damper point is 0, no
 /// point, and otherwise by how far each partial moves at the point, so that one with a still
 /// point there rings on in the decay (calmsynth_dsp::string, the damper). A release the sustain
-/// pedal keeps is a key still down.
+/// pedal keeps is a key still down. With a damper the string keeps a line half as long again,
+/// for the tap past the trip.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StringResonator {
     pub pitch: f32,
@@ -395,7 +412,10 @@ impl Voice for StringVoice {
                         let (first, others) = strings.split_first_mut().expect("a unison has a string");
                         read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, stiffness, damper);
                         // The first string fits its allpasses and the rest take its fit up,
-                        // being within the ten cents a fit is kept over.
+                        // being within the ten cents a fit is kept over, at most half a cent more
+                        // error at a detune of 2.5 cents. One further than that takes the fit
+                        // once and fits its own, and is not offered the same fit again, so a wide
+                        // unison does not search every sample.
                         for (read, (string, &ratio)) in read[1..].iter_mut().zip(others.iter_mut().zip(&self.ratios[1..])) {
                             string.adopt_fit(first);
                             *read = string.read_tuned(hertz * ratio, decay, top, stiffness, damper);

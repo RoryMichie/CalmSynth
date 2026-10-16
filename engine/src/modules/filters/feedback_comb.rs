@@ -1,4 +1,19 @@
-//! The feedback comb.
+//! The feedback comb: Serum's comb filters, the sound through its soft clip into a delay a period
+//! of the frequency long, what comes back fed in again through a filter in the loop, so the sound
+//! rings at the frequency's harmonics, or with negative feedback at the odd harmonics an octave
+//! below. The arithmetic, which runs at twice the rate as Serum's voices do, is
+//! calmsynth_dsp::feedback_comb, read from Serum's code (reference/serum-filter.md, section 4).
+//! Its voicing follows its inputs. The Serum import makes Serum's Cmb + to Cmb HL6- with its
+//! rings form and Flg + to Flg HL6- with its flange form.
+//!
+//! Tested in dsp/src/feedback_comb.rs: a click comes back after a period, then at half its level
+//! with a feedback of a half; negative feedback turns each return over; a flange with no feedback
+//! cuts a notch at half the frequency; phased with no feedback, a steady sine passes within 3
+//! percent; finite at every input's most. Against Serum on one saw voice, Cmb and Flg types, within
+//! 0.3 to 0.8 dB heard and 0.3 LU at resonances to 0.9 and a drive of 0.5.
+//!
+//! Open: Serum's way from its doubled rate back to the host's is not read; the two steps are
+//! averaged, the input held across them.
 
 use std::sync::Arc;
 
@@ -13,9 +28,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 const COMB_LOOPS: [CombLoop; 4] = [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both];
 
-/// Serum's comb filters (dsp/src/feedback_comb.rs): the sound through Serum's soft clip into a
-/// line, what comes back a period later times the feedback, held, through a filter in the loop,
-/// added back and heard as the wet.
+/// A feedback comb. Only the ringing is the wet; the dry is the sound itself, a sample late.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FeedbackCombFilter {
     pub frequency: f32,
@@ -90,6 +103,8 @@ impl ModuleSpec for FeedbackCombFilter {
             Input::audio("audio"),
             Input::parameter("frequency", self.frequency, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
+            // For a low or high pass in the loop, how far above or below the frequency it sits;
+            // for both, how far below the high pass and above the low pass.
             Input::parameter("filter", self.filter, Combines::Adds)
                 .unit("octaves")
                 .range(-12.0, 12.0)

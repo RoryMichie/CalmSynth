@@ -1,4 +1,21 @@
-//! The ladder filter.
+//! The ladder filter: four one-pole stages in a loop fed back from the last to the first, with one
+//! tanh where the loop begins, so that it saturates as a transistor ladder does. Its responses are
+//! mixes of the stages, as the Oberheim Xpander's are. The arithmetic, and why its numbers are as
+//! they are, is dsp/src/ladder.rs; here are the module's ports.
+//!
+//! Its cutoff and key tracking are the core filter's (engine/src/modules/filters/filter.rs). Its
+//! Q is too, the gain at the cutoff over the passband, held from 0.25, no resonance, to 400, short
+//! of ringing on of itself (calmsynth_dsp::ladder::MOST_Q). Its drive is an input in dB
+//! (docs/engine/modulation.md), given to the filter as the gain the dB are: how hard the sound
+//! meets the tanh, which changes how it saturates and not how loud it is.
+//!
+//! Tested in testing/tests/filter.rs: a quiet sine is as loud at 0 and 12 dB of drive within
+//! 0.01 dB, and a loud one pressed 3 dB or more at 12 dB; the responses' arithmetic in
+//! dsp/src/ladder.rs. The ladder stack stress patch (docs/engine/performance.md) is 64 voices of
+//! four of them at Q 20 and drive 4, swept at audio rate.
+//!
+//! Open: one tanh only; saturating each stage, as Vital's and Huovilainen's ladders do, is not
+//! built. Key tracking takes any number, though described as 0 to 1.
 
 use std::sync::Arc;
 
@@ -10,6 +27,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
+use super::{tracked, tracking_setting};
 
 const LADDER_RESPONSES: [LadderResponse; 6] = [
     LadderResponse::LowPass24,
@@ -20,14 +38,12 @@ const LADDER_RESPONSES: [LadderResponse; 6] = [
     LadderResponse::LowPass18,
 ];
 
-/// The ladder filter: four poles in a loop, 24 dB an octave, with a tanh where the loop begins, so
-/// that it saturates as a transistor ladder does. Its cutoff and key tracking are the core
-/// filter's; its Q is too, the gain at the cutoff over the passband, from 0.25, no resonance, to
-/// 100; and its drive, in dB, resting at 0 and added to by what is connected (Rory, 2 October
-/// 2026), which the filter is given as the gain the dB are, is how hard the signal meets the
-/// tanh, which changes how it saturates and not how loud it is.
+/// A ladder filter. The player's list shows it as four shortcuts: low pass 24 dB, low pass 12 dB,
+/// band pass, and high pass; a new one is the first at 1000 Hz, Q 0.7071, drive 0 dB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ladder {
+    /// The 6 and 18 dB low passes are the first and third stages' outputs, the loop still round
+    /// all four: Serum's MG Low 6 and 18 (docs/cli/import.md).
     pub response: LadderResponse,
     /// Where the cutoff rests, in hertz.
     pub cutoff: f32,
@@ -86,14 +102,7 @@ impl ModuleSpec for Ladder {
                     options: options::LADDER_RESPONSES,
                 },
             },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
-            },
+            tracking_setting(self.tracking),
         ]
     }
 
@@ -121,6 +130,7 @@ impl ModuleSpec for Ladder {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
+            // A gain held at no less than 0.01 (calmsynth_dsp::ladder::LEAST_DRIVE).
             Input::decibels("drive", self.drive).range(-24.0, 24.0),
         ]
     }
@@ -163,11 +173,7 @@ impl Voice for LadderVoice {
         let cutoff = inputs.stereo(Ladder::CUTOFF);
         let q = inputs.mono(Ladder::Q);
         let drive = inputs.mono(Ladder::DRIVE);
-        let scale = if self.tracking == 0.0 {
-            1.0
-        } else {
-            (note.frequency / 440.0).powf(self.tracking) as f32
-        };
+        let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             self.channels[channel].run(

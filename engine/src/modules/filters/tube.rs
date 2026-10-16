@@ -1,4 +1,28 @@
-//! The tube.
+//! The tube: a tube's bore as a waveguide, calmsynth_dsp::tube::Bore. What is put in at the mouth
+//! travels to the bell and back, and is given back at the mouth on the "back" output for whatever
+//! blows the tube; what the bell lets out is its sound. It is made to sit in a loop with a breath
+//! (docs/modules/oscillators/breath.md): the tube's back into the breath's back input, and the
+//! breath's output into the tube's audio. The patch closes that cycle with one connection a
+//! sample late (docs/engine/graph.md), and the pair runs a sample at a time; blown harder, the
+//! tube overblows of itself. The instrument kit's bore part is the same arithmetic. Its voicing
+//! is per voice.
+//!
+//! Its line is a sample shorter than the trip, for the loop's delayed connection, so that in a
+//! loop with a breath it plays at its pitch; a tube with nothing in a loop with it is a sample
+//! sharp. Being in tune alone and flat in a loop is the worse choice, a tube being made to be
+//! blown. Its pitch is that of its mouth setting; a jet on a closed tube or a reed on an open one
+//! plays what it plays.
+//!
+//! Tested in testing/tests/wind.rs: a reed on a closed tube speaks at the note within 15 cents
+//! with the odd harmonics; a jet on an open tube within 20 cents, overblowing to the octave; the
+//! tube rings down after the breath; each loop the same in any blocks and as the reference; and
+//! the bore itself in dsp/src/tube.rs. Measured: a reed into a closed tube at A3 speaks
+//! from a pressure of about 0.4, plays from 0.5, and overblows and chokes beyond 1.5; a jet into an
+//! open tube speaks from 0.6 and chokes at 0.9. In render/benches/instrument.rs a reed into a
+//! closed tube and back is 120 ns a sample a voice and a jet into an open tube 145, as two
+//! modules run a sample at a time: sixteen voices are about 5 percent of a core.
+//!
+//! Open: tone holes and a brass player's lips.
 
 use std::sync::Arc;
 
@@ -12,12 +36,10 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// A tube's bore (calmsynth_dsp::tube::Bore): what is put in at the mouth comes back from the
-/// bell after the trip there and back, turned over, duller by the bell and weaker by the decay,
-/// on its "back" output, for whatever blows the tube; and what the bell lets out is its sound.
-/// Closed at the mouth its pitch is a clarinet's, c / 4L, with the odd harmonics; open, a
-/// flute's, c / 2L. Its pitch is the note the tube plays with a breath in a loop with it; a
-/// breath's reed pulls that a little flat.
+/// A tube. Closed at the mouth, as a reed closes it, its pitch is a clarinet's, c / 4L, with the
+/// odd harmonics; open, as a flute's embouchure is, a flute's, c / 2L, with every harmonic. Its
+/// pitch is the note the tube plays with a breath in a loop with it; a breath's reed pulls that a
+/// little flat.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tube {
     pub mouth: Mouth,

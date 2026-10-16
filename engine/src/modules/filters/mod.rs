@@ -1,4 +1,9 @@
-//! Filters.
+//! The filters: each a module of its own, in a file of its own. The core filter is clean and may be
+//! swept at audio rate; its siblings are filters with a character of their own, most of them
+//! Serum's types as its code builds them, for the Serum import, or ported from Surge XT. Beside
+//! them are the combs, resonators, and the band splitter, which ring or divide the sound.
+//!
+//! The cutoffs that follow the keyboard share one law, `tracked`, and one setting for it.
 
 use crate::module::{Combines, Input, Note};
 use crate::settings::{Setting, SettingValue};
@@ -53,8 +58,8 @@ pub use string::{MOST_STRINGS, StringResonator};
 pub use tube::Tube;
 pub use vowel_filter::VowelFilter;
 
-/// The key-tracking scale of a cutoff: 1 with none, and the note's distance from the A at
-/// 440 Hz to the power of the tracking otherwise.
+/// The key-tracking scale of a cutoff: 1 with none, and (note / 440) ^ tracking otherwise, so that
+/// the cutoff is where it rests for the A at 440 Hz and at a tracking of 1 an octave up doubles it.
 fn tracked(note: &Note, tracking: f64) -> f32 {
     if tracking == 0.0 {
         1.0
@@ -63,6 +68,8 @@ fn tracked(note: &Note, tracking: f64) -> f32 {
     }
 }
 
+/// The inputs of the filters ported from Surge XT: their cutoff as the core filter's, and their
+/// resonance, 0 to 1.
 fn analog_inputs(cutoff: f32, resonance: f32) -> Vec<Input> {
     vec![
         Input::audio("audio"),
@@ -76,6 +83,7 @@ fn analog_inputs(cutoff: f32, resonance: f32) -> Vec<Input> {
     ]
 }
 
+/// The key tracking setting, a number: how far the cutoff follows the keyboard, by `tracked`.
 fn tracking_setting(tracking: f64) -> Setting {
     Setting {
         category: "",

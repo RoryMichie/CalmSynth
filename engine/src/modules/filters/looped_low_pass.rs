@@ -1,4 +1,20 @@
-//! The looped low pass.
+//! The looped low pass: a low pass whose output comes back round to its input through two short
+//! delays, Serum's French LP as its code builds it (reference/serum-filter.md, section 4; the loop
+//! in dsp/src/chamberlin.rs, `LoopedLowPass`). Serum's saturating state-variable stage, 12 dB an
+//! octave, its low held by the soft clip and fed back through two lines a little under half and a
+//! third of the cutoff's period long, each softened by a one-pole on the stage's frequency, times
+//! the feedback. The returning sound thickens the resonance and adds a hollow colour that follows
+//! the cutoff. The Serum import makes French LP with it. Its voicing follows its inputs.
+//!
+//! Its cutoff and Q are the Chamberlin filter's; the lines' lengths follow the cutoff.
+//!
+//! Tested in dsp/src/chamberlin.rs (a low sine passes ten times louder than a high one, finite and
+//! held within 2 at full feedback and drive), testing/tests/kinds.rs (the same bits in any blocks),
+//! and testing/tests/allocation.rs. Measured against Serum on the init patch's saw at C3, cutoffs
+//! 0.3 to 0.7, resonances 0 and 0.6, and Vars 0 to 1: within 0.0 to 0.4 dB heard.
+//!
+//! Open: Serum's way from its doubled rate back to the host's is not read; the averaging is the
+//! Chamberlin filter's stand-in.
 
 use std::sync::Arc;
 
@@ -9,10 +25,10 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
+use crate::settings::{Setting, SettingChange};
+use super::{tracked, tracking_setting};
 
-/// Serum's French LP (dsp/src/chamberlin.rs, `LoopedLowPass`): two of the Chamberlin filter's
-/// stages in a row, their sum fed back to the input through two short lines.
+/// The looped low pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoopedLowPassFilter {
     pub cutoff: f32,
@@ -53,7 +69,7 @@ impl ModuleSpec for LoopedLowPassFilter {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } }]
+        vec![tracking_setting(self.tracking)]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
@@ -73,8 +89,11 @@ impl ModuleSpec for LoopedLowPassFilter {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
+            // Held to 0.2 or more, as Serum holds Var.
             Input::parameter("feedback", self.feedback, Combines::Adds).range(0.0, 1.0),
+            // Into both soft clips; Serum's knob d is (1 + d)^4.
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
+            // The clipped sound.
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),
         ]
@@ -124,7 +143,7 @@ impl Voice for LoopedLowPassVoice {
             LoopedLowPassFilter::WET,
         ]
         .map(|port| inputs.mono(port));
-        let scale = if self.tracking == 0.0 { 1.0 } else { (note.frequency / 440.0).powf(self.tracking) as f32 };
+        let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             self.channels[channel].run(audio[channel], cutoff[channel], scale, q, drive, feedback, dry, wet, self.period, made);

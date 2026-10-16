@@ -1,4 +1,21 @@
-//! The stage phaser.
+//! The stage phaser: Serum's filter phasers, Phs 12 to Phs 48HL6-, as its code builds them
+//! (reference/serum-filter.md, section 4; the arithmetic in dsp/src/stage_phaser.rs). The sound
+//! goes through Serum's soft clip and an input filter, plus the last stage fed back a step late and
+//! held to five sixths either way, through 2 to 8 first-order allpasses on one coefficient; mixed
+//! with the sound, each pair of stages carves a notch. It runs at twice the rate, as Serum's voices
+//! do. The input filters are the feedback comb's one-poles (feedback_comb.rs), none being a 1 Hz
+//! blocker. The Serum import makes Serum's Phs types with it. Its voicing follows its inputs.
+//!
+//! Each stage's coefficient is Serum's tan(w) - 1, not the bilinear (tan(w/2) - 1) / (tan(w/2) + 1),
+//! kept as Serum has it.
+//!
+//! Tested in dsp/src/stage_phaser.rs (with no feedback the stages pass at their level, dry and wet
+//! cut a notch, finite at every input's most), testing/tests/kinds.rs (the same bits in any blocks),
+//! and testing/tests/allocation.rs. Measured against Serum on one saw voice: Phs 12+, 24+, 48+,
+//! 48L6+, 48H6+, and 48HL6+ within 0.1 to 1.0 dB heard and 0.6 LU; Phs 12- 0.6 to 3.9.
+//!
+//! Open: Phs 12- is further from Serum than the rest, 2.4 dB at a resonance of 0.9 and 3.9 driven,
+//! and why is not understood.
 
 use std::sync::Arc;
 
@@ -14,8 +31,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 const PHASER_FILTERS: [CombLoop; 4] = [CombLoop::Plain, CombLoop::LowPass, CombLoop::HighPass, CombLoop::Both];
 
-/// Serum's filter phasers (dsp/src/stage_phaser.rs): the sound through Serum's soft clip and a
-/// filter, plus the last stage fed back, through 2 to 8 allpasses on one coefficient.
+/// The stage phaser.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StagePhaserFilter {
     pub frequency: f32,
@@ -92,6 +108,7 @@ impl ModuleSpec for StagePhaserFilter {
             Input::audio("audio"),
             Input::parameter("frequency", self.frequency, Combines::Adds).unit("Hz").range(5.0, 22_000.0),
             Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0),
+            // The input filter's place, as the feedback comb's loop filter's.
             Input::parameter("filter", self.filter, Combines::Adds)
                 .unit("octaves")
                 .range(-12.0, 12.0)

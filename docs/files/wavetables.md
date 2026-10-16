@@ -233,7 +233,7 @@ The snippets beside the editor's boxes (docs/controller/dialogs.md, section 8) a
 The same language, with `pi tau e`, `rand`, and every function but `wave`, `amp`, and `phase`, there being no table, and one name or two of its own (curve.rs):
 
 * an MSEG segment's curve, of `t` from 0 to 1, worked out at 1025 places (docs/modules/oscillators/mseg.md);
-* a resonator's ratio and level formulas, of `n`, the mode's number from 1, worked out for all 1024 modes there could be (docs/modules/filters/resonator.md);
+* a resonator's ratio and level formulas, of `n`, the mode's number from 1, worked out for all 1024 modes there could be (engine/src/modules/filters/resonator.rs);
 * a function module's formula, of `x` and of `m`, its own value a sample before, as a table over -1 to 1 or as a program run a sample at a time (`calmsynth_dsp::program`), a formula with `rand` being always a table (docs/modules/logic/function.md).
 
 Their `rand` draws are seeded, so a patch sounds the same on every machine and every load.

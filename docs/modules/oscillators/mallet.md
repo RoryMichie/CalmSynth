@@ -2,7 +2,7 @@
 
 ## 1. What it is
 
-A mallet gives one blow for each note: a short pulse of force, as long as the mallet is in touch with what it strikes, to be put into a resonator, a string, or a tube (docs/modules/filters/resonator.md, string.md, tube.md). The note's velocity is in the blow of itself, with nothing connected: a softer note is struck more softly and with a softer mallet. A mallet let fall bounces. A gate at its trigger input strikes again. With the felt blow, it feels the string it strikes, through a connection back from the string.
+A mallet gives one blow for each note: a short pulse of force, as long as the mallet is in touch with what it strikes, to be put into a resonator, a string, or a tube (engine/src/modules/filters/resonator.rs, string.rs, tube.rs). The note's velocity is in the blow of itself, with nothing connected: a softer note is struck more softly and with a softer mallet. A mallet let fall bounces. A gate at its trigger input strikes again. With the felt blow, it feels the string it strikes, through a connection back from the string.
 
 It is per voice, in the oscillators category (there is no category for parts of instruments). Its output is mono, the same on both sides.
 

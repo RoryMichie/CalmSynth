@@ -1,4 +1,12 @@
-//! The EQ band.
+//! The EQ band: one band of an equalizer, a bell (the gain at its frequency, 0 dB far from it, as
+//! wide as its Q says), a low shelf (the gain below its frequency, half of it there), or a high
+//! shelf (the gain above). The arithmetic, Andrew Simper's equalizer forms of the state-variable
+//! filter as Surge's CytomicSVF has them, is dsp/src/eq.rs, its coefficients worked out every
+//! sample. It is a module of its own, not a response of the core filter, so that the filter's
+//! ports stay as they are.
+//!
+//! Tested in testing/tests/effects.rs: each band at 0 dB gives back the sound within 1e-5; each
+//! band's gains in dsp/src/eq.rs.
 
 use std::sync::Arc;
 
@@ -11,9 +19,8 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// A band of an equalizer: a bell, the gain at its frequency and 0 dB far from it, as wide as its
-/// Q says; a low shelf, the gain below its frequency and half of it there; or a high shelf, the
-/// gain above. The frequency is in hertz, the gain in dB, from -36 to 36, both two channels.
+/// An EQ band. The player's list shows it as three shortcuts, bell, low shelf, and high shelf; a
+/// new one is a bell at 1000 Hz, 0 dB, Q 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EqBand {
     pub band: Band,
@@ -74,14 +81,18 @@ impl ModuleSpec for EqBand {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
+            // Held from 0 to 0.499 of the rate.
             Input::stereo_parameter("frequency", self.frequency, Combines::Adds)
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
+            // A plain number in dB, worked into the coefficients, not an input mapped to a gain;
+            // held within 36 dB either way.
             Input::stereo_parameter("gain", self.gain, Combines::Adds)
                 .unit("dB")
                 .depth(-6.0, 6.0)
                 .nudged_by(1.0),
+            // Held from 0.1 to 25.
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
         ]
     }

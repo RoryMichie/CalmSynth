@@ -1,4 +1,26 @@
-//! Chamberlin's filter.
+//! The Chamberlin filter: Hal Chamberlin's state-variable filter as Serum runs its own
+//! (reference/serum-filter.md; the arithmetic in dsp/src/chamberlin.rs, `Chamberlin`). The sound
+//! times its drive goes through a cubic soft clip, times its level into the filter at four steps
+//! a sample, its band's integrator saturating, so a loud resonance is held back and at the most
+//! resonance it sings at a level of its own. Its responses are the 12 dB ones, Serum's one-pole
+//! 6 dB ones, Serum's blends of three responses crossfaded by the morph, add bass, and Serum's EQ
+//! shelves and bell, each described at `ChamberlinResponse`. The Serum import makes Serum's
+//! state-variable, blend, EQ, and add bass types with it. Its voicing follows its inputs.
+//!
+//! It is the core filter's sibling rather than a setting of it: the core filter is linear and
+//! solved as it runs, so it may move at audio rate cleanly; this is the older explicit form, run
+//! fast enough to stay in tune to 0.48 of the rate, and bent on purpose. The band and the peak
+//! are not brought to 0 dB: at the centre they are the input times the Q.
+//!
+//! Tested in dsp/src/chamberlin.rs (the clip, the one-pole's slope, the gain at the cutoff, the
+//! ring at no damping, the level held at a negative Q, the blends' weights and glide, add bass)
+//! and testing/tests/kinds.rs (the same bits in any blocks).
+//!
+//! Open: Serum's way from its doubled rate back to the host's is not read, and the averaging of
+//! each pair of steps is a stand-in; the tables behind Serum's frequency coefficient are known only
+//! as measured; at full resonance, where it rings up of itself, PP 12 and a driven Low 12 come
+//! within 1.4 to 5.6 dB heard of Serum where lower resonances come within 0.2 to 0.4, as how a
+//! ring starts from nothing, and Serum's 1e-18 against denormals, are not matched.
 
 use std::sync::Arc;
 
@@ -10,6 +32,7 @@ use crate::module::{
     VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue, options};
+use super::{tracked, tracking_setting};
 
 const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 17] = [
     ChamberlinResponse::LowPass,
@@ -31,12 +54,9 @@ const CHAMBERLIN_RESPONSES: [ChamberlinResponse; 17] = [
     ChamberlinResponse::HighShelf6,
 ];
 
-/// Chamberlin's state-variable filter, as Serum runs its own (dsp/src/chamberlin.rs): the sound
-/// times its drive through a cubic soft clip, times its level, into the filter at four steps a
-/// sample, the band's integrator saturating. Its cutoff and key tracking are the core filter's;
-/// its Q is one over the damping, held half or more from nothing either way, negative for a
-/// filter that rings up of itself and is held by its saturation, and 0 for no damping at all. Its
-/// band and peak are not brought to 0 dB: at the centre they are the input times the Q.
+/// The Chamberlin filter. Its cutoff and key tracking are the core filter's. Its Q is one over the
+/// damping, held half or more from nothing either way: 0 is no damping at all, and a negative Q a
+/// filter that rings up of itself until its saturation holds it, as Serum's at full resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChamberlinFilter {
     pub response: ChamberlinResponse,
@@ -94,14 +114,7 @@ impl ModuleSpec for ChamberlinFilter {
                     options: options::CHAMBERLIN_RESPONSES,
                 },
             },
-            Setting {
-                category: "",
-                name: "key tracking",
-                value: SettingValue::Number {
-                    value: self.tracking,
-                    unit: "",
-                },
-            },
+            tracking_setting(self.tracking),
         ]
     }
 
@@ -127,11 +140,15 @@ impl ModuleSpec for ChamberlinFilter {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0).used(!self.response.one_pole()),
+            // The gain into the soft clip, and after it into the filter.
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
             Input::decibels("level", 0.0).range(-24.0, 24.0),
+            // Where a blend sits between its three; for add bass, how much of the input is kept.
             Input::parameter("morph", 0.0, Combines::Adds)
                 .range(0.0, 1.0)
                 .used(self.response.blend() || self.response == ChamberlinResponse::AddBass),
+            // How much of a shelf's or the bell's word is added: -1 takes the band out, 0 passes
+            // the sound as it is, 8 lifts it about 19 dB.
             Input::parameter("amount", 0.0, Combines::Adds).range(-1.0, 8.0).used(self.response.shelf()),
         ]
     }
@@ -176,11 +193,7 @@ impl Voice for ChamberlinVoice {
         let level = inputs.mono(ChamberlinFilter::LEVEL);
         let morph = inputs.mono(ChamberlinFilter::MORPH);
         let amount = inputs.mono(ChamberlinFilter::AMOUNT);
-        let scale = if self.tracking == 0.0 {
-            1.0
-        } else {
-            (note.frequency / 440.0).powf(self.tracking) as f32
-        };
+        let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             self.channels[channel].run(

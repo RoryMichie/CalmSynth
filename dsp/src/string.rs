@@ -5,7 +5,7 @@
 //! the decay, at the fundamental, and the top decay, at 4 kHz, or twice the fundamental where
 //! that is higher, TOP_HERTZ, held under 0.45 of the rate. Pinned at half the rate, as the
 //! reverb has it, a one-pole filter hardly touched what can be heard: a partial at 1.1 kHz fell
-//! no faster than the fundamental (measured; docs/modules/filters/string.md, section 3.1). With L = rate / f1 samples to a trip, the loop's gain at the
+//! no faster than the fundamental (measured). With L = rate / f1 samples to a trip, the loop's gain at the
 //! fundamental must be g1 = 10^(-3 L / (rate T60)), and at the top g_top likewise from the top
 //! decay. The loss filter is one pole, H(z) = c / (1 - b z^-1), solved for both:
 //!
@@ -299,8 +299,7 @@ impl KarplusStrong {
     /// next sample. Nothing is done while the fits agree, which after the first sample they do,
     /// nor when `from` offers the fit it offered last: a string that took it and fitted its own
     /// keeps its own. Without that, such a string took the fit back every sample and fitted
-    /// again, a search a sample, thirty times the cost of the whole string (section 3.4 of
-    /// docs/modules/filters/string.md).
+    /// again, a search a sample, thirty times the cost of the whole string.
     pub fn adopt_fit(&mut self, from: &Self) {
         let offered = from.fitted.map(f32::to_bits);
         if offered == self.offered || offered == self.fitted.map(f32::to_bits) {
@@ -471,8 +470,7 @@ impl KarplusStrong {
     /// for each, to the bit, but the strings' allpass chains taken a stage at a time side by
     /// side. One chain is a wait on each stage's result before the next can begin, about eight
     /// cycles a stage, and a unison of three run one after another is three such waits; side by
-    /// side the processor has the three in flight at once (docs/modules/filters/string.md,
-    /// section 3.4).
+    /// side the processor has the three in flight at once.
     pub fn rest_many(strings: &mut [Self], x: f32, read: &mut [f32]) {
         Self::rest_coupled(strings, x, read, 0.0);
     }

@@ -1,4 +1,19 @@
-//! The saturating ladder.
+//! The saturating ladder: a four-pole low pass in the Moog manner, Serum's German LP as its code
+//! builds it (reference/serum-filter.md, section 4; the arithmetic in
+//! dsp/src/saturating_ladder.rs). Teemu Voipio's cheap nonlinear zero-delay ladder, each stage's
+//! gain bent by tanh of its own state, the loop solved at once, so it stays in tune with its
+//! resonance. The sound comes through Serum's drive and soft clip first. The Serum import makes
+//! German LP with it. Its voicing follows its inputs.
+//!
+//! Serum runs it once a voice sample at twice the rate; here it takes two steps a sample on the
+//! same input, brought back to the rate as the Chamberlin filter brings its pairs.
+//!
+//! Tested in dsp/src/saturating_ladder.rs (the approximant, the passband and slope, a ring at full
+//! feedback held finite, finite under fast sweeps), testing/tests/kinds.rs (the same bits in any
+//! blocks), and testing/tests/allocation.rs.
+//!
+//! Open: Serum's way from its doubled rate back to the host's is not read; the averaging is the
+//! Chamberlin filter's stand-in.
 
 use std::sync::Arc;
 
@@ -9,12 +24,14 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
+use crate::settings::{Setting, SettingChange};
+use super::{tracked, tracking_setting};
 
-/// Serum's German LP (dsp/src/saturating_ladder.rs): Voipio's nonlinear zero-delay ladder, each
-/// stage bent by tanh of its state, after Serum's drive and soft clip, twice a sample.
+/// The saturating ladder.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SaturatingLadderFilter {
+    /// Held to a quarter of the rate, where its coefficient is 1, as Serum holds it at half its
+    /// doubled rate.
     pub cutoff: f32,
     pub feedback: f32,
     pub tracking: f64,
@@ -51,11 +68,7 @@ impl ModuleSpec for SaturatingLadderFilter {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "key tracking",
-            value: SettingValue::Number { value: self.tracking, unit: "" },
-        }]
+        vec![tracking_setting(self.tracking)]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
@@ -74,8 +87,11 @@ impl ModuleSpec for SaturatingLadderFilter {
                 .unit("Hz")
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0),
+            // Serum's resonance is 4.4444 times its knob.
             Input::parameter("feedback", self.feedback, Combines::Adds).range(0.0, 5.0).nudged_by(0.25),
+            // Into the soft clip; Serum's knob d is (1 + d)^4.
             Input::decibels("drive", 0.0).range(-24.0, 24.0),
+            // The sound as it came, before the clip.
             Input::parameter("dry", 0.0, Combines::Adds),
             Input::parameter("wet", 1.0, Combines::Adds),
         ]
@@ -122,7 +138,7 @@ impl Voice for SaturatingLadderVoice {
             SaturatingLadderFilter::WET,
         ]
         .map(|port| inputs.mono(port));
-        let scale = if self.tracking == 0.0 { 1.0 } else { (note.frequency / 440.0).powf(self.tracking) as f32 };
+        let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for (channel, made) in [left, right].into_iter().enumerate() {
             self.channels[channel].run(audio[channel], cutoff[channel], scale, feedback, drive, dry, wet, self.period, made);

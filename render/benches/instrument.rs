@@ -8,7 +8,7 @@
 //! on both sides, so that it is never at rest; the noise alone is measured first, and what a
 //! part costs is its line less the noise's.
 //!
-//! It is the grounds for what docs/modules/filters/resonator.md, section 6, says of the resonator.
+//! It is the grounds for what engine/src/modules/filters/resonator.rs says of its cost, beside `Resonator::memory`.
 //!
 //! Each line gives the median, 99th percentile, and worst block as a share of the block's real
 //! time, and the median again as nanoseconds for one sample of one voice, less the empty

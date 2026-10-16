@@ -1,4 +1,27 @@
-//! The disperser.
+//! The disperser: the sound through so many second-order allpasses, all at one frequency and Q,
+//! an allpass of twice that order. Its level is the sound's at every frequency; what it changes is
+//! when each frequency arrives. Many stages draw a transient out into a chirp that falls toward
+//! the frequency from either side, and a higher Q narrows the chirp. Phase Plant calls the Q
+//! "pinch"; here it is Q, as on the filter. Mixed back with the sound at a half, it is a still
+//! phaser: each frequency the stages turn by an odd number of half cycles is cancelled.
+//!
+//! Each stage is the state-variable filter's allpass, (s^2 - k s + 1) / (s^2 + k s + 1), the sound
+//! less twice its band pass (calmsynth_dsp::svf::Svf::allpass). It turns the phase by a whole
+//! cycle from the bass to the top, half of it at the frequency, and delays the frequency most:
+//!
+//! ```text
+//! delay at f = 4 Q / sin(2 pi f / rate) samples,  about 4 Q / (2 pi f) = 0.64 Q / f seconds
+//! ```
+//!
+//! over a band about f / Q wide.
+//!
+//! Tested in testing/tests/effects.rs: the impulse response with 1, 8, and 64 stages is level to
+//! 1e-3 from 40 Hz to 18 kHz and delays its frequency by so many stages' delay, to 2e-3; mixed to
+//! nothing it is the sound to the bit. dsp/src/svf.rs tests one allpass's level and group delay.
+//!
+//! Open: the stages' frequencies spread about the frequency, in octaves, would smear more evenly.
+//! Each stage waits on the one before within a sample; running a chunk through two stages at
+//! once, the second a sample behind, would let them overlap.
 
 use std::sync::Arc;
 
@@ -12,17 +35,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// A disperser (docs/modules/filters/disperser.md): the sound through so many second-order allpasses, a
-/// setting, all at the one frequency and Q, an allpass of twice that order. Its level is the
-/// sound's at every frequency; what it changes is when each frequency arrives. Each stage turns
-/// the phase by a whole cycle from the bass to the top, half of it at the frequency, and delays
-/// the frequency most, by 4 Q / (2 pi f) seconds, over a band about f / Q wide: so many stages
-/// draw a transient out into a chirp that falls toward the frequency from either side. Its mix,
-/// from 0 to 1, mixes the sound back in; at a half, each frequency the stages turn by an odd
-/// number of half cycles is cancelled.
-///
-/// The stages are refused past 1024 as a guard (docs/modules/filters/disperser.md, section 3): each is 16 bytes a voice, but
-/// each costs its time on every sample.
+/// A disperser; a new one is 8 stages at 500 Hz, Q 1, mix 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Disperser {
     pub stages: usize,
@@ -36,6 +49,8 @@ impl Disperser {
     pub const FREQUENCY: usize = 1;
     pub const Q: usize = 2;
     pub const MIX: usize = 3;
+    /// A guard against a slip of the keyboard: each stage is 16 bytes a voice, but costs its time
+    /// every sample.
     pub const MOST_STAGES: usize = 1024;
 }
 
@@ -90,9 +105,11 @@ impl ModuleSpec for Disperser {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
+            // Held from 0 to 0.499 of the rate.
             Input::parameter("frequency", self.frequency, Combines::Multiplies)
                 .unit("Hz")
                 .nudged_by(50.0),
+            // Held from 0.1 to 25 (calmsynth_dsp::svf::Coefficients).
             Input::parameter("Q", self.q, Combines::Adds).range(0.0, 30.0),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
@@ -137,6 +154,9 @@ impl Voice for DisperserVoice {
             let c = Coefficients::new(warped(frequency[at], self.period), q[at]);
             let dry = [sound[0][at], sound[1][at]];
             // Both channels through each stage together: two chains, neither waiting on the other.
+            // Measured on the workstation, a release build, 64 stages: 3.6 ns a stage a stereo
+            // sample, so 8 stages at 48 kHz take 1.4 ms of each second of a voice, and 1024 about
+            // a fifth of a core.
             let mut s = dry;
             for [l, r] in self.stages.iter_mut() {
                 s = [l.allpass(s[0], &c), r.allpass(s[1], &c)];

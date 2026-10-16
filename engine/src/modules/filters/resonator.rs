@@ -1,4 +1,28 @@
-//! The resonator.
+//! The resonator: a part of an instrument as its modes, rung by the sound put into it. A bar, a
+//! tine, a membrane, a plate, a string, a closed tube, or modes placed by a formula; a mallet
+//! (docs/modules/oscillators/mallet.md) strikes it, a burst of noise scrapes it, and any sound at
+//! all is heard through it as through a body. The modes and their arithmetic are
+//! calmsynth_dsp::modal; the instrument kit's parts of modes are the same arithmetic.
+//!
+//! Following the keyboard it is a part of each note, per voice. With key tracking off it plays a
+//! frequency of its own, a body every note shares, placed after the summed voices, and its
+//! voicing follows its inputs.
+//!
+//! A new resonator is a bar of 24 modes struck at 0.3 and heard at 0.75, where every kind sounds
+//! and none is at its plainest. Its loss is the string module's two decays, at the lowest mode and
+//! at 4 kHz (calmsynth_dsp::modal::Loss), so one idea serves both; above 4 kHz its modes die
+//! faster than the string's partials, whose loss is a one-pole through the same two points.
+//!
+//! Tested in testing/tests/instrument.rs: each kind's modes where they belong, within a cent, a
+//! string struck a seventh along with no seventh partial, both decays, a frequency of its own, the
+//! voice held while it rings and let go after, the damper, formulas, and the two sides; in
+//! testing/tests/snippets.rs, every ratio and level snippet; and the modes themselves in
+//! dsp/src/modal.rs.
+//!
+//! Open: a membrane's places run along a line from its centre, so only modes the same either side
+//! of it are rung, and a plate's along its diagonal; a second number for each would be two more
+//! inputs. Two pickup points, one a side, would give width at no cost. Shapes from polygons,
+//! blooming, and parts joined both ways (a string through a bridge to a body and back).
 
 use std::sync::Arc;
 
@@ -39,12 +63,8 @@ const KINDS: [ResonatorKind; 7] = [
 /// A formula as it was typed, and the table made of it: its value for each mode's number.
 pub type ModeFormula = (Arc<str>, Arc<[f32]>);
 
-/// A part of an instrument, as its modes: a bar, a tine, a skin, a plate, a string, or a tube,
-/// or modes a formula places, rung by the sound put into it. A mallet strikes it, a burst of
-/// noise scrapes it, and any sound at all is heard through it as through a body.
-///
-/// Its lowest mode is at its pitch, in semitones from the note, or with no key tracking at its
-/// frequency, in hertz, which is how a body that every note shares is tuned. It falls 60 dB in
+/// A resonator. Its lowest mode is at its pitch, in semitones from the note, or with no key
+/// tracking at its frequency, in hertz. It falls 60 dB in
 /// its decay, in seconds, at its lowest mode, and in its top decay at 4 kHz, or twice the lowest
 /// mode where that is higher, as the string does, and sooner still above. The strike point is
 /// where along it the sound goes in, and the pickup point where it is heard, each from 0 to 1:
@@ -53,9 +73,10 @@ pub type ModeFormula = (Arc<str>, Arc<[f32]>);
 /// has one, comes down when the key is let go: the modes then fall in the damped decay, each by
 /// how far it moves at the damper point, so that one still there rings on.
 ///
-/// The modes are retuned every 16 samples where an input has moved, counted from when the
-/// voice was built, and at once where a note begins or its key is let go; between, they turn as
-/// they were. A pitch moved at the rate of sound is therefore heard in steps of 16 samples.
+/// The modes are retuned every [`RETUNED_EVERY`] samples where an input has moved, counted from
+/// when the voice was built, and at once where a note begins or its key is let go; between, they
+/// turn as they were. A pitch moved at the rate of sound is therefore heard in steps of a third of
+/// a millisecond.
 #[derive(Clone)]
 pub struct Resonator {
     pub kind: ResonatorKind,
@@ -67,7 +88,10 @@ pub struct Resonator {
     /// A plate's length over its width, from 1.
     pub aspect: f32,
     /// For the formula kind, where each mode is, as a multiple of the pitch; with none typed,
-    /// the whole multiples, which is the formula `n`.
+    /// the whole multiples, which is the formula `n`. Each formula is in the wavetable editor's
+    /// language (wavetables/src/formula.rs) with one name of its own, `n`, the mode's number from
+    /// 1, worked out when typed for all [`MOST_MODES`] modes there could be, so that the modes
+    /// setting can change without it.
     pub ratios: Option<ModeFormula>,
     /// How strongly each mode sounds; with none typed, as it is, which is the formula `1`.
     pub levels: Option<ModeFormula>,
@@ -115,10 +139,12 @@ impl PartialEq for Resonator {
 /// The fewest seconds and the most a decay is held to.
 const DECAYS: (f32, f32) = (0.001, 1000.0);
 
-/// How often the modes are retuned, in samples.
+/// How often the modes are retuned, in samples. Retuning costs about 6 to 7 ns a mode, so every
+/// sample would be a hundred times a mode's ringing.
 const RETUNED_EVERY: u32 = 16;
 
-/// How many retunings pass between looks at whether the modes have come to rest.
+/// How many retunings pass between looks at whether the modes have come to rest: every 256
+/// samples.
 const RESTS_LOOKED_FOR_EVERY: u32 = 16;
 
 /// Below this, as the square of an amplitude, a resonator no longer holds its voice: 90 dB
@@ -403,6 +429,13 @@ impl ModuleSpec for Resonator {
         0
     }
 
+    // Measured in render/benches/instrument.rs, 32 voices, a sample a voice: a mode costs 0.65 ns
+    // while sound goes in and 0.30 while it rings on, the part about 7 ns before its first mode,
+    // whatever the kind; a bar of 24 modes fed noise 19.7 ns, of 1024 modes 700 ns. Two sides that
+    // differ cost twice. A moved pitch costs about 0.4 ns a mode for retuning, a moved place 31 ns
+    // for 24 modes, as three shapes a mode are read again; 64 modes at rest, nothing put in,
+    // 3.4 ns. Memory is 68 bytes a mode a voice, and a bar's, tine's, or membrane's shapes about
+    // 1 KB a mode, once.
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         let lanes = self.modes.div_ceil(LANES);
         let each = 2 * lanes * size_of::<Lane>()
@@ -516,6 +549,7 @@ impl ResonatorVoice {
                     (self.picked[lane][l], self.drive[lane][l], self.damping[lane][l]) = (0.0, 0.0, 0.0);
                     continue;
                 }
+                // The level formula multiplies each mode's drive, after the places.
                 let level = self.levels.as_ref().map_or(1.0, |levels| levels[k]);
                 let level = if level.is_finite() { level.clamp(-1000.0, 1000.0) } else { 0.0 };
                 let weight = self.shapes.weight(k);
@@ -552,11 +586,13 @@ impl ResonatorVoice {
                     }
                     let ratio = match &self.ratios {
                         Some(ratios) if ratios[k].is_finite() && ratios[k] > 0.0 => f64::from(ratios[k]),
+                        // A mode a formula puts at 0 or below, or at no number, is left out.
                         Some(_) => continue,
                         None => self.shapes.ratio(k, stiffness),
                     };
                     let at_hertz = lowest * ratio;
                     cycles[l] = at_hertz * per_rate;
+                    // With no places, the formula kind's every mode is damped fully.
                     falls[l] = (loss.at(at_hertz) + pressed * f64::from(self.damping[lane][l])) * per_rate;
                     heard[l] = self.picked[lane][l] * modal::below_half_the_rate(cycles[l]);
                 }
