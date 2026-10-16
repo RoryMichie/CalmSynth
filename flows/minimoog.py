@@ -13,12 +13,15 @@ F = "Minimoog"
 say("# The Minimoog Model D as a flow, its panel's sections as categories, left to right.")
 say("insert flow free --name", F)
 say("setting", F, "description", q("A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one."))
-say("setting", F, "version 2")
+say("setting", F, "version 3")
 
 def module(kind, name, place="free"):
     say("insert", q(kind), place, "--name", q(name), "--flow", F)
 
-def control(name, category, label, description, kind="number", unit=None, low=None, high=None, options=None, rest=None):
+def control(name, category, label, description, kind="number", unit=None, low=None, high=None, options=None, rest=None,
+            fitted=None):
+    """fitted, "low", "middle", or "high", chooses a number for the controller's fitter at that
+    confidence."""
     module("control", name)
     say("setting", q(name), "type", q(kind))
     say("setting", q(name), "label", q(label))
@@ -31,6 +34,8 @@ def control(name, category, label, description, kind="number", unit=None, low=No
         say("setting", q(name), "highest", "--", str(high))
         if rest is not None:
             say("set", q(name), "value", "--", str(rest))
+        if fitted:
+            say("setting", q(name), "fitted", q(fitted + " confidence"))
     elif kind == "choice":
         say("setting", q(name), "options", q(options))
         if rest is not None:
@@ -150,7 +155,8 @@ MX = "Mixer"
 for n in (1, 2, 3):
     vol = f"moog volume {n}"
     sw = f"moog switch {n}"
-    control(vol, MX, f"oscillator {n} volume", "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.".replace("{n}", str(n)), low=0, high=10, rest={1: 8, 2: 6, 3: 0}[n])
+    control(vol, MX, f"oscillator {n} volume", "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.".replace("{n}", str(n)), low=0, high=10, rest={1: 8, 2: 6, 3: 0}[n],
+            fitted="middle" if n == 1 else None)
     control(sw, MX, f"oscillator {n} on", "On or off into the mixer.", kind="choice", options="off, on", rest=2 if n != 3 else 1)
     mod(vol, "value", f"moog mix {n}", "amplitude", 0, 1.2, f"moog mix level {n}")
     mod(sw, "option 2", f"moog mix {n}", "amplitude", 0, 1, f"moog mix on {n}")
@@ -169,17 +175,17 @@ say("setting", q("moog cutoff octaves"), "range any")
 say("setting", q("moog cutoff octaves"), "formula", q("2 ^ x"))
 say("set", q("moog filter"), "cutoff 1000")
 mod("moog cutoff octaves", "out", "moog filter", "cutoff", 0.5, 2, "moog cutoff from octaves", "multiplies")
-control("moog cutoff", FL, "filter cutoff", "From -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.", low=-5, high=5, rest=0)
+control("moog cutoff", FL, "filter cutoff", "From -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.", low=-5, high=5, rest=0, fitted="low")
 mod("moog cutoff", "value", "moog cutoff octaves", "x", -5, 5, "moog cutoff knob")
 module("function", "moog emphasis curve")
 say("setting", q("moog emphasis curve"), "range any")
 say("setting", q("moog emphasis curve"), "formula", q("0.5 * 60 ^ (x / 10)"))
 say("set", q("moog filter"), "Q 0")
-control("moog emphasis", FL, "filter emphasis", "From 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.", low=0, high=10, rest=3)
+control("moog emphasis", FL, "filter emphasis", "From 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.", low=0, high=10, rest=3, fitted="middle")
 mod("moog emphasis", "value", "moog emphasis curve", "x", 0, 10, "moog emphasis knob")
 # Out into the Q unchanged: a modulation maps the curve's own ends onto themselves.
 mod("moog emphasis curve", "out", "moog filter", "Q", 0.5 * 60 ** -0.1, 0.5 * 60 ** 0.1, "moog emphasis Q", "adds")
-control("moog contour amount", FL, "filter amount of contour", "From 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.", low=0, high=10, rest=6)
+control("moog contour amount", FL, "filter amount of contour", "From 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.", low=0, high=10, rest=6, fitted="middle")
 module("gain", "moog contour depth")
 say("connect", q("moog filter contour"), "level", q("moog contour depth"), "audio")
 mod("moog contour amount", "value", "moog contour depth", "amplitude", 0, 1, "moog contour amount knob")
@@ -202,9 +208,9 @@ mod("moog filter mod amount", "audio", "moog cutoff octaves", "x", -2, 2, "moog 
 for which, env, defaults in (("filter", "moog filter contour", (0.005, 0.4, 3)), ("loudness", "moog loudness contour", (0.002, 0.5, 8))):
     cat = f"Modifiers, {which.capitalize()} contour"
     a, d, s = defaults
-    control(f"moog {which} attack", cat, f"{which} contour attack", "From a millisecond to 10 seconds: how long the contour takes to rise at a key.", unit="seconds", low=0.001, high=10, rest=a)
-    control(f"moog {which} decay", cat, f"{which} contour decay", "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.", unit="seconds", low=0.004, high=35, rest=d)
-    control(f"moog {which} sustain", cat, f"{which} contour sustain", "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.", low=0, high=10, rest=s)
+    control(f"moog {which} attack", cat, f"{which} contour attack", "From a millisecond to 10 seconds: how long the contour takes to rise at a key.", unit="seconds", low=0.001, high=10, rest=a, fitted="middle")
+    control(f"moog {which} decay", cat, f"{which} contour decay", "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.", unit="seconds", low=0.004, high=35, rest=d, fitted="middle")
+    control(f"moog {which} sustain", cat, f"{which} contour sustain", "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.", low=0, high=10, rest=s, fitted="middle")
     mod(f"moog {which} attack", "value", env, "attack", 0.001, 10, f"moog {which} attack time")
     mod(f"moog {which} decay", "value", env, "decay", 0.004, 35, f"moog {which} decay time")
     mod(f"moog {which} sustain", "value", env, "sustain", 0, 1, f"moog {which} sustain level")

@@ -1,12 +1,6 @@
 {
-  "calmsynth": 6,
+  "calmsynth": 8,
   "name": "Minimoog",
-  "voices": 16,
-  "glide": {
-    "by": "time",
-    "time": 0.1,
-    "rate": 24.0
-  },
   "modules": [
     {
       "kind": "output",
@@ -16,17 +10,43 @@
       "rests": {}
     },
     {
+      "kind": "MIDI notes",
+      "name": "MIDI notes",
+      "voicing": "per_input_note",
+      "settings": {},
+      "rests": {}
+    },
+    {
       "kind": "note",
       "name": "note",
       "voicing": "per_voice",
       "settings": {
         "bend range": 2.0,
+        "chord window": 50.0,
+        "fade time": 3.0,
+        "glide always": false,
+        "glide by": "time",
+        "glide halfway": 0.5,
+        "glide rate": 24.0,
+        "glide time": 0.1,
         "mod wheel at start": 0.0,
+        "notes held": "all",
+        "old notes": "as the polyphony suits",
         "order counts": "held keys",
+        "polyphony": "16 voices",
         "random seed": "by time",
-        "seed": 0.0
+        "release hold": 0.0,
+        "reuse old voice if key is played again": false,
+        "seed": 0.0,
+        "smart glide": "off",
+        "spares": 8
       },
-      "rests": {}
+      "rests": {
+        "gate in": 0.0,
+        "pitch in": 0.0,
+        "pressure in": 0.0,
+        "velocity in": 0.0
+      }
     },
     {
       "kind": "summed voices",
@@ -45,7 +65,7 @@
       "settings": {
         "description": "A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one.",
         "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\minimoog.calmflow",
-        "version": 2,
+        "version": 3,
         "voicing": "as its modules"
       },
       "rests": {}
@@ -98,6 +118,7 @@
         "sweep": 0.5,
         "sync": 0.0,
         "sync window": 0.5,
+        "trigger": 0.0,
         "warp": 0.0,
         "warp phase": 0.0,
         "warp spread": 0.0
@@ -163,6 +184,7 @@
         "sweep": 0.5,
         "sync": 0.0,
         "sync window": 0.5,
+        "trigger": 0.0,
         "warp": 0.0,
         "warp phase": 0.0,
         "warp spread": 0.0
@@ -228,6 +250,7 @@
         "sweep": 0.5,
         "sync": 0.0,
         "sync window": 0.5,
+        "trigger": 0.0,
         "warp": 0.0,
         "warp phase": 0.0,
         "warp spread": 0.0
@@ -407,6 +430,7 @@
         "category": "Controllers",
         "description": "The whole instrument up or down, in semitones, for every oscillator.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 2.0,
         "label": "tune",
         "lowest": -2.0,
@@ -432,6 +456,7 @@
         "category": "Controllers",
         "description": "What the modulation wheel sends, from oscillator 3 alone at 0 to noise alone at 10. At {value}, {10 * (10 - value)} percent oscillator 3 and {10 * value} percent noise. The modulation switches say where it goes.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 10.0,
         "label": "modulation mix",
         "lowest": 0.0,
@@ -689,6 +714,7 @@
         "category": "Oscillator Bank, Oscillator 2",
         "description": "The oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 7.0,
         "label": "oscillator 2 frequency",
         "lowest": -7.0,
@@ -851,6 +877,7 @@
         "category": "Oscillator Bank, Oscillator 3",
         "description": "The oscillator against oscillator 1, in semitones, 7 either way: a little for a beating chorus, 7 for a fifth.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 7.0,
         "label": "oscillator 3 frequency",
         "lowest": -7.0,
@@ -1101,6 +1128,7 @@
         "category": "Mixer",
         "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "oscillator 1 volume",
         "lowest": 0.0,
@@ -1175,6 +1203,7 @@
         "category": "Mixer",
         "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 10.0,
         "label": "oscillator 2 volume",
         "lowest": 0.0,
@@ -1249,6 +1278,7 @@
         "category": "Mixer",
         "description": "Into the filter, from 0 to 10. Past about 5, with two or three oscillators up, the filter is driven into saturation, as on the Model D.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 10.0,
         "label": "oscillator 3 volume",
         "lowest": 0.0,
@@ -1323,6 +1353,7 @@
         "category": "Mixer",
         "description": "Into the filter, from 0 to 10.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 10.0,
         "label": "noise volume",
         "lowest": 0.0,
@@ -1475,6 +1506,7 @@
         "category": "Modifiers, Filter",
         "description": "From -5 to 5, each step an octave: at {value}, {1000 * 2 ^ value} Hz before the contour and the keyboard move it.",
         "distribution": "uniform",
+        "fitted": "low confidence",
         "highest": 5.0,
         "label": "filter cutoff",
         "lowest": -5.0,
@@ -1529,6 +1561,7 @@
         "category": "Modifiers, Filter",
         "description": "From 0 to 10: the filter's resonance, a peak at the cutoff that whistles near the top. At {value}, a Q of {0.5 * 60 ^ (value / 10)}.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "filter emphasis",
         "lowest": 0.0,
@@ -1582,6 +1615,7 @@
         "category": "Modifiers, Filter",
         "description": "From 0 to 10: how far the filter contour opens the cutoff, up to 5 octaves at 10. At {value}, {value / 2} octaves at the contour's top.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "filter amount of contour",
         "lowest": 0.0,
@@ -1801,6 +1835,7 @@
         "category": "Modifiers, Filter contour",
         "description": "From a millisecond to 10 seconds: how long the contour takes to rise at a key.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "filter contour attack",
         "lowest": 0.001,
@@ -1826,6 +1861,7 @@
         "category": "Modifiers, Filter contour",
         "description": "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 35.0,
         "label": "filter contour decay",
         "lowest": 0.004,
@@ -1851,6 +1887,7 @@
         "category": "Modifiers, Filter contour",
         "description": "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "filter contour sustain",
         "lowest": 0.0,
@@ -1929,6 +1966,7 @@
         "category": "Modifiers, Loudness contour",
         "description": "From a millisecond to 10 seconds: how long the contour takes to rise at a key.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "loudness contour attack",
         "lowest": 0.001,
@@ -1954,6 +1992,7 @@
         "category": "Modifiers, Loudness contour",
         "description": "From 4 milliseconds to 35 seconds: how long it takes to fall 60 dB to the sustain, and, with the decay switch on, after the key is let go.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 35.0,
         "label": "loudness contour decay",
         "lowest": 0.004,
@@ -1979,6 +2018,7 @@
         "category": "Modifiers, Loudness contour",
         "description": "From 0 to 10: where the contour stays while the key is held. At {value}, {10 * value} percent.",
         "distribution": "uniform",
+        "fitted": "middle confidence",
         "highest": 10.0,
         "label": "loudness contour sustain",
         "lowest": 0.0,
@@ -2134,6 +2174,7 @@
         "category": "Output",
         "description": "From 0 to 10, of what the Minimoog gives out.",
         "distribution": "uniform",
+        "fitted": "no",
         "highest": 10.0,
         "label": "volume",
         "lowest": 0.0,

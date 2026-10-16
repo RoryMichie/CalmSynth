@@ -45,6 +45,7 @@ minimoog.py, minimoog.calmflow: the Minimoog Model D, its panel's sections as ca
 * The cutoff is summed in octaves, as the Model D sums its control voltages: a function of x, `2 ^ x`, multiplying a cutoff resting at 1000 Hz, its x the knob, the contour times its amount (by a gain), the note's pitch over 12 times the keyboard control's third and two thirds (by a gain), and the modulation by the filter switch (by a gain). The emphasis is a function too, `0.5 * 60 ^ (x / 10)`, a Q from 0.5 at 0 to 30 at 10, in equal ratios.
 * The contours are envelopes with exponential decays and releases, their times added straight from the knobs; each release rests at 10 ms and adds its decay, by a gain, where the decay switch is on.
 * The modulation is a dry wet of oscillator 3 and the white noise, by the modulation mix, times the mod wheel, by a gain, then to each destination by a gain its switch's on level opens.
+* Ten numbers are marked for the fitter in the controller (docs/engine/flows.md, section 8, which says why these): the cutoff at low confidence; the emphasis, the amount of contour, both contours' attack, decay, and sustain, and oscillator 1's volume at middle.
 
 ### 1.3. Measured
 
@@ -74,6 +75,7 @@ The descriptions say what each number is in natural units: a level in dB from th
 
 * Every number is an exposed control (engine/src/modules/flows/control.rs): the kit's or the LFO's own input, shown by its label, its rest the DX7's initial voice, its range and nudge the input's. It passes nothing, so the 126 of them cost nothing while the patch plays; made as number controls each into the kit by a modulation, the flow's 306 modules cost about 4.4 percent of a core before a note was played, and its 16 voices 7 percent more than the kit alone.
 * Every choice is a choice control, its options the panel's words, into its input by a modulation from 0 to one less than its count: 27 of them.
+* Fifteen numbers are marked for the fitter in the controller (docs/engine/flows.md, section 8, which says why these): each operator's output level and EG rate 2, operator 1's EG level 3 and rate 4, at middle confidence, and the feedback at low.
 * The kit's sound goes through a gain of a half to the voice sum: the kit plays a carrier at full at full scale, Dexed an eighth of that, so through the voice sum's usual quarter the flow is as loud as Dexed.
 
 ### 2.3. Measured
@@ -377,7 +379,7 @@ cs80.py, cs80.calmflow: the Yamaha CS-80, two whole channels a voice, I and II, 
 * The after modulation knob, bringing the sub oscillator onto the pitch by pressure, is added: the CS-80's pressure reaches the sub oscillator's depth as well as its speed, by accounts of it, but its panel has no knob of that name.
 * Not made: the initial pitch bend (a velocity-set slide up into the note), the soft saturation of the filters when driven, each channel's own touch response, the sub oscillator's per-channel switches, the memory presets, and the keyboard scaling per channel (one scaling serves both).
 * The sub oscillator is one for every voice, so pressure on one key quickens it for all, by the newest key's pressure.
-* A choice per voice runs every option (docs/engine/flows.md, section 9); the CS-80's switches are all global here, so options not chosen stand still.
+* A choice per voice runs every option (docs/engine/flows.md, section 10); the CS-80's switches are all global here, so options not chosen stand still.
 
 ## 10. ARP Odyssey
 

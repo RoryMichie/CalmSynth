@@ -142,8 +142,9 @@ public sealed record Module(
 
 /// <summary>A control as its flow shows it outside (docs/engine/flows.md):
 /// its label, its categories outermost first, what it carries, its
-/// description with its formulas worked out, and a choice's options. Its
-/// port outside is its first: its input, or its output for Out.</summary>
+/// description with its formulas worked out, a choice's options, and where
+/// its maker chose it for the fitter. Its port outside is its first: its
+/// input, or its output for Out.</summary>
 public sealed record Face(
     string Label, FaceKind Kind, string Description,
     // Rust leaves an empty list out and refuses a null one: a patch relayed
@@ -153,7 +154,13 @@ public sealed record Face(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Exposes = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Part = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShownBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ShownOn = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ShownOn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FaceFit? Fit = null);
+
+/// <summary>What the fitter chooses at first of a flow's control: how sure
+/// its maker is of the rest, "low", "middle", or "high", and the range the
+/// fit keeps to.</summary>
+public sealed record FaceFit(string Confidence, float Lowest, float Highest);
 
 [JsonConverter(typeof(JsonStringEnumConverter<FaceKind>))]
 public enum FaceKind
@@ -688,7 +695,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 42;
+    public const uint Version = 43;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

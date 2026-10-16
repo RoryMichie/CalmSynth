@@ -148,7 +148,24 @@ pub struct Control {
     /// A choice's or a wavetable control's weight for each option, separated by commas; one
     /// left out is 1, and a wavetable control's custom 0.
     pub weights: String,
+    /// Whether the fitter in the controller chooses it at first, as its maker says, and how sure
+    /// of its rest: a number's, or an exposed input's, from its own range (docs/engine/flows.md,
+    /// section 8).
+    pub fitted: Fitted,
 }
+
+/// Whether the fitter chooses a control at first, and how far from its rest the fit's first
+/// candidates stray: low confidence, far; high, near.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fitted {
+    No,
+    Low,
+    Middle,
+    High,
+}
+
+const FITTED: [Fitted; 4] = [Fitted::No, Fitted::Low, Fitted::Middle, Fitted::High];
+const FITTED_WORDS: &[&str] = &["no", "low confidence", "middle confidence", "high confidence"];
 
 /// How Randomize draws a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -185,6 +202,7 @@ impl Default for Control {
             mean: 0.5,
             sigma: 0.25,
             weights: String::new(),
+            fitted: Fitted::No,
         }
     }
 }
@@ -390,6 +408,16 @@ impl ModuleSpec for Control {
                 settings.push(text("weights", &self.weights));
             }
         }
+        if matches!(self.kind, ControlType::Number | ControlType::Exposed) {
+            settings.push(Setting {
+                category: "",
+                name: "fitted",
+                value: SettingValue::Choice {
+                    chosen: FITTED.iter().position(|&f| f == self.fitted).unwrap_or(0),
+                    options: FITTED_WORDS,
+                },
+            });
+        }
         settings
     }
 
@@ -415,6 +443,7 @@ impl ModuleSpec for Control {
             "pinned" => changed.pinned = change.switch()?,
             "distribution" => changed.distribution = DISTRIBUTIONS[change.choice(DISTRIBUTION_WORDS)?],
             "weights" => changed.weights = change.text()?.to_string(),
+            "fitted" => changed.fitted = FITTED[change.choice(FITTED_WORDS)?],
             "random lowest" | "random highest" | "mean" | "sigma" => {
                 let value = change.number()?;
                 if !value.is_finite() || (name == "sigma" && value < 0.0) {

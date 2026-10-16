@@ -351,6 +351,10 @@ static ABOUT: &[About] = &[
                 "How likely Randomize is to choose each option, separated by commas, in order: 1, 1, 3 makes the third three times as likely as either other, and 0 means never. An option left out weighs 1, except a wavetable control's custom, which weighs 0.",
             ),
             (
+                "fitted",
+                "Whether the fitter in the controller chooses this number when the flow is loaded or inserted, and how sure its maker is of where it rests: at low confidence the fit's first tries stray far from it, at high near. It fits within the control's range, or an exposed input's own. For a flow's most telling numbers, ten or so at most.",
+            ),
+            (
                 "chosen",
                 "Which table the oscillator plays, or custom, a table of the player's own. Choosing a table puts it into the oscillator whole, replacing what it had.",
             ),

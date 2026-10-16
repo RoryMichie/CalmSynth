@@ -256,13 +256,15 @@ fn sample_patch() -> Patch {
                     part: String::new(),
                     shown_by: "oscillator 2 on".into(),
                     shown_on: vec!["on".into()],
+                    fit: None,
                 }),
                 inputs: vec![input("choice", false, Combines::Adds)],
                 outputs: vec![],
                 settings: vec![],
             },
-            // A knob outside every category: its face has neither categories nor options,
-            // which a controller relaying the patch to a client must leave out, not null.
+            // A knob outside every category, chosen for the fitter: its face has neither
+            // categories nor options, which a controller relaying the patch to a client must leave
+            // out, not null.
             Module {
                 id: 5,
                 name: "control2".into(),
@@ -288,6 +290,7 @@ fn sample_patch() -> Patch {
                     part: String::new(),
                     shown_by: String::new(),
                     shown_on: vec![],
+                    fit: Some(FaceFit { confidence: Confidence::Middle, lowest: 0.0, highest: 10.0 }),
                 }),
                 inputs: vec![input("drive", false, Combines::Adds)],
                 outputs: vec![],

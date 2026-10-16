@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 42;
+pub const PROTOCOL: u32 = 43;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +306,28 @@ pub struct Face {
     pub shown_by: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shown_on: Vec<String>,
+    /// Where its maker chose it for the fitter in the controller: a number's, or an exposed
+    /// input's, rest; left out otherwise. Since version 43.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<FaceFit>,
+}
+
+/// What the fitter in the controller chooses at first of a flow's control: how sure its maker is
+/// of the rest, and the range the fit keeps to, the control's own or the exposed input's.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceFit {
+    pub confidence: Confidence,
+    pub lowest: f32,
+    pub highest: f32,
+}
+
+/// How far from a rest the fit's first candidates stray: low, far; high, near.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Confidence {
+    Low,
+    Middle,
+    High,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

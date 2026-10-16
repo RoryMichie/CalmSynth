@@ -300,7 +300,9 @@ internal sealed partial class PatchView(
             _nudged.Clear();
             // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
             _picks.Clear();
+            _fitSeeded.Clear();
         }
+        SeedFitPicks(patch);
         if (InFlow is { } inFlow)
         {
             if (patch.Modules.FirstOrDefault(m => m.Id == inFlow && m.Kind == "flow") is not { } flow)

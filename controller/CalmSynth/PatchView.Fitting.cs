@@ -15,6 +15,10 @@ internal sealed partial class PatchView
     /// <summary>What is chosen for fitting, by node.</summary>
     private readonly Dictionary<string, FitPick> _picks = [];
 
+    /// <summary>The flows whose makers' choices for fitting are taken up
+    /// already, so that one left out stays out.</summary>
+    private readonly HashSet<uint> _fitSeeded = [];
+
     /// <summary>The fit's setup as last set, kept for the next.</summary>
     private readonly List<FitTarget> _fitTargets = [];
     private double _fitMinutes = 3;
@@ -113,6 +117,32 @@ internal sealed partial class PatchView
                 return;
         }
         App.Announce("This can't be fitted.");
+    }
+
+    /// <summary>Chooses what the makers of the flows shown here chose for
+    /// fitting (a control's `fitted`, docs/engine/flows.md, section 8), each
+    /// flow once: when the patch is loaded, or the flow inserted. A number
+    /// control by its rest, an exposed input by the input's.</summary>
+    private void SeedFitPicks(Patch patch)
+    {
+        var flows = patch.Modules.Where(m => m.Kind == "flow" && m.Flow == InFlow).Select(m => m.Id).ToList();
+        foreach (var control in patch.Modules)
+        {
+            if (control is not { Flow: { } flow, Face: { Fit: { } fit } face } || !flows.Contains(flow) || _fitSeeded.Contains(flow))
+                continue;
+            var (module, part) = face.Kind == FaceKind.Exposed
+                ? (patch.Modules.FirstOrDefault(m => m.Id == face.Exposes), face.Part)
+                : (control, control.Inputs.FirstOrDefault()?.Name);
+            var port = module?.Inputs.ToList().FindIndex(i => i.Name == part && !i.Audio) ?? -1;
+            if (module is null || port < 0)
+                continue;
+            var input = module.Inputs[port];
+            var key = $"m{module.Id}i{port}";
+            var confidence = fit.Confidence switch { "low" => Confidence.Low, "high" => Confidence.High, _ => Confidence.Middle };
+            _picks[key] = new NumberPick(key, module.Name, input.Name, input.Unit, fit.Lowest, fit.Highest,
+                Math.Clamp(input.Rest, fit.Lowest, fit.Highest), confidence);
+        }
+        _fitSeeded.UnionWith(flows);
     }
 
     /// <summary>Where a number's range starts: by octaves either side for

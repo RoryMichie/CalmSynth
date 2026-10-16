@@ -21,7 +21,7 @@ say("# The Yamaha DX7 as a flow: a classic FM kit under the DX7's laws and a DX7
 say("# number of a voice a control in the DX7's own numbers, in the order of its panel.")
 say("insert flow free --name", F)
 say("setting", F, "description", q("A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank."))
-say("setting", F, "version 2")
+say("setting", F, "version 3")
 
 def module(kind, name, place="free"):
     say("insert", q(kind), place, "--name", q(name), "--flow", F)
@@ -47,10 +47,11 @@ def control(name, category, label, description, kind="number", unit=None, low=No
 def mod(frm, out, to, inp, low, high, name):
     say("modulate", "--name", q(name), q(frm), q(out), q(to), q(inp), "--", str(low), str(high))
 
-def number(label, category, description, low, high, rest, port, unit=None, to=KIT):
+def number(label, category, description, low, high, rest, port, unit=None, to=KIT, fitted=None):
     """An exposed control: the port of the kit or the LFO itself, shown by the label, resting at
     the DX7's initial voice. It passes nothing, so it costs nothing while the patch plays; the
-    port's own range and nudge are the DX7's. low, high, and unit are the port's own."""
+    port's own range and nudge are the DX7's. low, high, and unit are the port's own. fitted,
+    "low", "middle", or "high", chooses it for the controller's fitter at that confidence."""
     name = "dx7 " + label
     module("control", name)
     say("setting", q(name), "type", "exposed")
@@ -59,6 +60,8 @@ def number(label, category, description, low, high, rest, port, unit=None, to=KI
     say("setting", q(name), "description", "--", q(description))
     say("setting", q(name), "exposes", q(to))
     say("setting", q(name), "part", q(port))
+    if fitted:
+        say("setting", q(name), "fitted", q(fitted + " confidence"))
     say("set", q(to), q(port), "--", str(rest))
 
 def choice(label, category, description, options, rest, port, to=KIT):
@@ -90,7 +93,7 @@ FALL = "3824 * 65536 / ((4 + mod(floor({v} * 41 / 64), 4)) * 2 ^ (8 + floor(floo
 # ---- Voice ----
 V = "Voice"
 number("algorithm", V, "Which of the DX7's 32 algorithms the six operators play in: which are carriers, heard, and which modulate which. 1 is two stacks, 2 into 1 and 6 into 5 into 4 into 3; 5 is three pairs, the electric piano's; 32 is six carriers alone, an organ. Each has one operator with feedback, the top of a stack.", 1, 32, 1, "algorithm")
-number("feedback", V, "0 to 7: how much of the feedback operator's own output goes back into it. At 6 a sine has turned to a bright saw; at 7 it is nearly noise. In algorithms 4 and 6 it comes round a loop from the operator below, and there and in 32 it is quieter.", 0, 7, 0, "feedback")
+number("feedback", V, "0 to 7: how much of the feedback operator's own output goes back into it. At 6 a sine has turned to a bright saw; at 7 it is nearly noise. In algorithms 4 and 6 it comes round a loop from the operator below, and there and in 32 it is quieter.", 0, 7, 0, "feedback", fitted="low")
 # The Mark I's grit, the kit's own switch shown as it is.
 module("control", "dx7 grit")
 say("setting", q("dx7 grit"), "type", "exposed")
@@ -117,10 +120,12 @@ for n in range(1, 7):
     number(lab("detune"), O, "-7 to 7: the operator a little sharp or flat, about {value} cents around A 440 and more in the bass. Two operators detuned apart beat slowly. A fixed operator only goes up.", -7, 7, 0, p("detune"))
     for r in range(1, 5):
         when = "while the key is held" if r < 4 else "after the key is let go"
-        number(lab(f"EG rate {r}"), O, f"0 to 99: how fast the envelope moves to level {r}, {when}. At {{value}}, a fall from the top to silence takes about {{{FALL.format(v='value')}}} seconds; a rise is quicker.", 0, 99, 99, p(f"EG rate {r}"))
+        number(lab(f"EG rate {r}"), O, f"0 to 99: how fast the envelope moves to level {r}, {when}. At {{value}}, a fall from the top to silence takes about {{{FALL.format(v='value')}}} seconds; a rise is quicker.", 0, 99, 99, p(f"EG rate {r}"),
+               fitted="middle" if r == 2 or (n == 1 and r == 4) else None)
     for r in range(1, 5):
         what = {1: "where the attack goes", 2: "where the first decay goes", 3: "held while the key is", 4: "where the release ends, and where the next note starts from"}[r]
-        number(lab(f"EG level {r}"), O, f"0 to 99, {what}. At {{value}}, about {{{DB.format(v='value')}}} dB from the top.", 0, 99, 0 if r == 4 else 99, p(f"EG level {r}"))
+        number(lab(f"EG level {r}"), O, f"0 to 99, {what}. At {{value}}, about {{{DB.format(v='value')}}} dB from the top.", 0, 99, 0 if r == 4 else 99, p(f"EG level {r}"),
+               fitted="middle" if n == 1 and r == 3 else None)
     number(lab("break point"), O, "0 to 99: the key where keyboard level scaling begins, 0 being A-1, 39 C3 (middle C), and 99 C8. At {value}, MIDI key {value + 21}.", 0, 99, 39, p("break point"))
     curves = "-LIN, -EXP, +EXP, +LIN"
     choice(lab("left curve"), O, "How the level changes below the break point: falling in a straight line, falling exponentially (slowly, then fast), rising exponentially, or rising in a straight line.", curves, 1, p("left curve"))
@@ -128,7 +133,7 @@ for n in range(1, 7):
     number(lab("left depth"), O, "0 to 99: how far the level changes below the break point. With a straight curve, about {value * 0.241} dB an octave.", 0, 99, 0, p("left depth"))
     number(lab("right depth"), O, "0 to 99: how far the level changes above the break point. With a straight curve, about {value * 0.241} dB an octave.", 0, 99, 0, p("right depth"))
     number(lab("rate scaling"), O, "0 to 7: how much faster the envelope runs the higher the key, as a piano's top notes die sooner. At {value}, about {2 ^ (floor(value * 29 / 8) / 4)} times as fast at C7 as at A0.", 0, 7, 0, p("rate scaling"))
-    number(lab("output level"), O, "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {" + DB.format(v="value") + "} dB from the top.", 0, 99, 99 if n == 1 else 0, p("output level"))
+    number(lab("output level"), O, "0 to 99: the operator's level. As a carrier, how loud it is; as a modulator, how bright it turns the operator it feeds. At {value}, about {" + DB.format(v="value") + "} dB from the top.", 0, 99, 99 if n == 1 else 0, p("output level"), fitted="middle")
     number(lab("velocity sensitivity"), O, "0 to 7: how much the level follows how hard the key is struck. At 0 not at all; at 7 a middling touch is about 10 dB below a hard one, and the softest all but silent.", 0, 7, 0, p("velocity sensitivity"))
     number(lab("amplitude modulation sensitivity"), O, "0 to 3: how much the LFO's amplitude modulation, and the controllers assigned to amplitude, take from this operator: on a carrier, tremolo; on a modulator, a shimmer of brightness.", 0, 3, 0, p("amplitude modulation sensitivity"))
 

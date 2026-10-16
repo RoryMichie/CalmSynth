@@ -339,7 +339,12 @@
           "face": {
             "label": "drive",
             "kind": "number",
-            "description": "How hard it is driven."
+            "description": "How hard it is driven.",
+            "fit": {
+              "confidence": "middle",
+              "lowest": 0.0,
+              "highest": 10.0
+            }
           }
         }
       ],

@@ -106,6 +106,47 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void WhatAFlowsMakerChoseForFittingIsChosenWithItsRangeAndConfidence()
+    {
+        var fake = new FakeFit();
+        PatchView.TestTargetPath = "target.wav";
+        CalmSynthProgram.TestFitRunner = fake;
+        try
+        {
+            var mini = Mini();
+            mini[1] = mini[1] with { Face = mini[1].Face! with { Fit = new FaceFit("high", 0, 10) } };
+            Module[] modules =
+            [
+                .. mini,
+                new Module(24, "control3", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+                    Flow: 20, Face: new Face("pitch", FaceKind.Exposed, "", null, null, 23, "pitch", Fit: new FaceFit("low", -12, 12))),
+            ];
+            var (ui, _) = Start(modules);
+            using var _ui = ui;
+            ui.Press("end");
+            ui.Press("right");
+            ui.Press("right");
+            ui.Expect("cutoff 5 checked");
+            ui.Press("ctrl+space");
+            ui.Expect("lowest edit selected 0");
+            ui.Press("escape");
+            ui.Press("ctrl+a");
+            ui.Press("space");
+            ui.Press("ctrl+a");
+            ui.Type("C4");
+            ui.Press("enter");
+            ui.Press("enter");
+            Assert.Contains("\"module\": \"control1\",\n      \"what\": \"value\",\n      \"low\": 0,\n      \"high\": 10,\n      \"expected\": 5,\n      \"confidence\": \"high\"", fake.Setup!.ReplaceLineEndings("\n"));
+            Assert.Contains("\"module\": \"osc 2\",\n      \"what\": \"pitch\",\n      \"low\": -12,\n      \"high\": 12,\n      \"expected\": 0,\n      \"confidence\": \"low\"", fake.Setup!.ReplaceLineEndings("\n"));
+        }
+        finally
+        {
+            PatchView.TestTargetPath = null;
+            CalmSynthProgram.TestFitRunner = null;
+        }
+    }
+
+    [Fact]
     public void AFitStoppedAndDiscardedChangesNothing()
     {
         var fake = new FakeFit();

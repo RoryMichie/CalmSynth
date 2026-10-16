@@ -644,7 +644,36 @@ pub fn face(document: &Document, flow: ModuleId, control: ModuleId) -> Option<pr
             .module(control)
             .map(|spec| flows::categories(&flows::text_setting(spec, "shown on")))
             .unwrap_or_default(),
+        fit: fit(document, flow, control, face.kind),
     })
+}
+
+/// What the fitter chooses at first of a control, where its maker set `fitted`: a number's rest in
+/// its own range, or an exposed input's in the input's; nothing for an exposed setting or module.
+fn fit(document: &Document, flow: ModuleId, control: ModuleId, kind: ControlType) -> Option<protocol::FaceFit> {
+    let spec = document.module(control)?;
+    let setting = |name: &str| spec.settings().into_iter().find(|s| s.name == name).map(|s| s.value);
+    let confidence = match setting("fitted")? {
+        SettingValue::Choice { chosen: 1, .. } => protocol::Confidence::Low,
+        SettingValue::Choice { chosen: 2, .. } => protocol::Confidence::Middle,
+        SettingValue::Choice { chosen: 3, .. } => protocol::Confidence::High,
+        _ => return None,
+    };
+    let (lowest, highest) = match kind {
+        ControlType::Number => match (setting("lowest")?, setting("highest")?) {
+            (SettingValue::Number { value: a, .. }, SettingValue::Number { value: b, .. }) => {
+                (a.min(b) as f32, a.max(b) as f32)
+            }
+            _ => return None,
+        },
+        ControlType::Exposed => {
+            let (target, part) = flows::exposed(document, flow, control)?;
+            let input = document.module(target)?.inputs().into_iter().find(|i| i.name == part && !i.audio)?;
+            input.automation_range()
+        }
+        _ => return None,
+    };
+    (lowest < highest).then_some(protocol::FaceFit { confidence, lowest, highest })
 }
 
 /// A choice's options as its text has them, as the control reads them.

@@ -1,7 +1,7 @@
 # The Minimoog Model D as a flow, its panel's sections as categories, left to right.
 insert flow free --name Minimoog
 setting Minimoog description "A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one."
-setting Minimoog version 2
+setting Minimoog version 3
 insert "wavetable" free --name "moog osc 1" --flow Minimoog
 voicing "moog osc 1" per-voice
 setting "moog osc 1" "key tracking" 1
@@ -253,6 +253,7 @@ setting "moog volume 1" description "Into the filter, from 0 to 10. Past about 5
 setting "moog volume 1" lowest -- 0
 setting "moog volume 1" highest -- 10
 set "moog volume 1" value -- 8
+setting "moog volume 1" fitted "middle confidence"
 insert "control" free --name "moog switch 1" --flow Minimoog
 setting "moog switch 1" type "choice"
 setting "moog switch 1" label "oscillator 1 on"
@@ -336,6 +337,7 @@ setting "moog cutoff" description "From -5 to 5, each step an octave: at {value}
 setting "moog cutoff" lowest -- -5
 setting "moog cutoff" highest -- 5
 set "moog cutoff" value -- 0
+setting "moog cutoff" fitted "low confidence"
 modulate --name "moog cutoff knob" "moog cutoff" "value" "moog cutoff octaves" "x" -- -5 5
 insert "function" free --name "moog emphasis curve" --flow Minimoog
 setting "moog emphasis curve" range any
@@ -349,6 +351,7 @@ setting "moog emphasis" description "From 0 to 10: the filter's resonance, a pea
 setting "moog emphasis" lowest -- 0
 setting "moog emphasis" highest -- 10
 set "moog emphasis" value -- 3
+setting "moog emphasis" fitted "middle confidence"
 modulate --name "moog emphasis knob" "moog emphasis" "value" "moog emphasis curve" "x" -- 0 10
 modulate --name "moog emphasis Q" "moog emphasis curve" "out" "moog filter" "Q" -- 0.3320128397783963 0.7529829273074613
 combines "moog emphasis Q" adds
@@ -360,6 +363,7 @@ setting "moog contour amount" description "From 0 to 10: how far the filter cont
 setting "moog contour amount" lowest -- 0
 setting "moog contour amount" highest -- 10
 set "moog contour amount" value -- 6
+setting "moog contour amount" fitted "middle confidence"
 insert "gain" free --name "moog contour depth" --flow Minimoog
 connect "moog filter contour" level "moog contour depth" audio
 modulate --name "moog contour amount knob" "moog contour amount" "value" "moog contour depth" "amplitude" -- 0 1
@@ -406,6 +410,7 @@ setting "moog filter attack" unit seconds
 setting "moog filter attack" lowest -- 0.001
 setting "moog filter attack" highest -- 10
 set "moog filter attack" value -- 0.005
+setting "moog filter attack" fitted "middle confidence"
 insert "control" free --name "moog filter decay" --flow Minimoog
 setting "moog filter decay" type "number"
 setting "moog filter decay" label "filter contour decay"
@@ -415,6 +420,7 @@ setting "moog filter decay" unit seconds
 setting "moog filter decay" lowest -- 0.004
 setting "moog filter decay" highest -- 35
 set "moog filter decay" value -- 0.4
+setting "moog filter decay" fitted "middle confidence"
 insert "control" free --name "moog filter sustain" --flow Minimoog
 setting "moog filter sustain" type "number"
 setting "moog filter sustain" label "filter contour sustain"
@@ -423,6 +429,7 @@ setting "moog filter sustain" description "From 0 to 10: where the contour stays
 setting "moog filter sustain" lowest -- 0
 setting "moog filter sustain" highest -- 10
 set "moog filter sustain" value -- 3
+setting "moog filter sustain" fitted "middle confidence"
 modulate --name "moog filter attack time" "moog filter attack" "value" "moog filter contour" "attack" -- 0.001 10
 modulate --name "moog filter decay time" "moog filter decay" "value" "moog filter contour" "decay" -- 0.004 35
 modulate --name "moog filter sustain level" "moog filter sustain" "value" "moog filter contour" "sustain" -- 0 1
@@ -437,6 +444,7 @@ setting "moog loudness attack" unit seconds
 setting "moog loudness attack" lowest -- 0.001
 setting "moog loudness attack" highest -- 10
 set "moog loudness attack" value -- 0.002
+setting "moog loudness attack" fitted "middle confidence"
 insert "control" free --name "moog loudness decay" --flow Minimoog
 setting "moog loudness decay" type "number"
 setting "moog loudness decay" label "loudness contour decay"
@@ -446,6 +454,7 @@ setting "moog loudness decay" unit seconds
 setting "moog loudness decay" lowest -- 0.004
 setting "moog loudness decay" highest -- 35
 set "moog loudness decay" value -- 0.5
+setting "moog loudness decay" fitted "middle confidence"
 insert "control" free --name "moog loudness sustain" --flow Minimoog
 setting "moog loudness sustain" type "number"
 setting "moog loudness sustain" label "loudness contour sustain"
@@ -454,6 +463,7 @@ setting "moog loudness sustain" description "From 0 to 10: where the contour sta
 setting "moog loudness sustain" lowest -- 0
 setting "moog loudness sustain" highest -- 10
 set "moog loudness sustain" value -- 8
+setting "moog loudness sustain" fitted "middle confidence"
 modulate --name "moog loudness attack time" "moog loudness attack" "value" "moog loudness contour" "attack" -- 0.001 10
 modulate --name "moog loudness decay time" "moog loudness decay" "value" "moog loudness contour" "decay" -- 0.004 35
 modulate --name "moog loudness sustain level" "moog loudness sustain" "value" "moog loudness contour" "sustain" -- 0 1

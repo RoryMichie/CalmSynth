@@ -815,6 +815,28 @@ fn a_control_s_condition_is_on_its_face() {
     );
 }
 
+#[test]
+fn a_control_its_maker_chose_for_fitting_says_so_on_its_face_with_its_range() {
+    use calmsynth_protocol::{Confidence, FaceFit};
+    let (mut synth, flow, control) = synth_flow();
+    assert_eq!(calmsynth_editing::flows::face(&synth.document, flow, control).unwrap().fit, None);
+    set(&mut synth.document, control, "fitted", SettingChange::Choice(3));
+    assert_eq!(
+        calmsynth_editing::flows::face(&synth.document, flow, control).unwrap().fit,
+        Some(FaceFit { confidence: Confidence::High, lowest: 0.0, highest: 10.0 })
+    );
+    // An exposed input's range is the input's own; an exposed setting, or the whole module, has none.
+    let (mut synth, flow, control) = exposing("Q");
+    set(&mut synth.document, control, "fitted", SettingChange::Choice(1));
+    let (lowest, highest) = synth.document.module(synth.filter).unwrap().inputs()[Filter::Q].automation_range();
+    assert_eq!(
+        calmsynth_editing::flows::face(&synth.document, flow, control).unwrap().fit,
+        Some(FaceFit { confidence: Confidence::Low, lowest, highest })
+    );
+    set(&mut synth.document, control, "part", SettingChange::Text(String::new()));
+    assert_eq!(calmsynth_editing::flows::face(&synth.document, flow, control).unwrap().fit, None);
+}
+
 /// A flow of a cutoff from 20 Hz to 20 kHz, a choice of three, and a drive in a category of its
 /// own, for randomizing.
 fn rollable() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
