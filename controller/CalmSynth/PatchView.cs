@@ -640,7 +640,7 @@ internal sealed partial class PatchView(
     /// keys 21 and 108, and a key between takes the geometric line where
     /// both ends are above nothing, and the straight line otherwise and for
     /// decibels, which are a logarithm already. The instrument kit's rule
-    /// (docs/modules/kits/instrument-kit.md, section 4), kept here beside it.</summary>
+    /// (engine/src/modules/kits/instrument.rs, `between`), kept here beside it.</summary>
     internal static double AtMiddleC(double bass, double treble, string unit)
     {
         const double along = (60.0 - 21.0) / (108.0 - 21.0);

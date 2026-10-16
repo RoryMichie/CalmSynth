@@ -62,7 +62,7 @@ Every input, output, and setting has a category, empty for none (`in_category` i
 
 ### 4.2. Pairs
 
-Two inputs of one category named "bass x" and "treble x", both in use and neither for sound, are one line, a `Part.Pair`: "hardness 2170 Hz at C 4", what the pair comes to at middle C, and inside it the two as "bass 450 Hz" and "treble 15000 Hz", each still a port to nudge, set, and connect to. The figure at middle C is the instrument kit's rule (docs/modules/kits/instrument-kit.md), kept beside it in `PatchView.AtMiddleC`:
+Two inputs of one category named "bass x" and "treble x", both in use and neither for sound, are one line, a `Part.Pair`: "hardness 2170 Hz at C 4", what the pair comes to at middle C, and inside it the two as "bass 450 Hz" and "treble 15000 Hz", each still a port to nudge, set, and connect to. The figure at middle C is the instrument kit's rule (engine/src/modules/kits/instrument.rs, `between`), kept beside it in `PatchView.AtMiddleC`:
 
     along = (60 - 21) / (108 - 21)            ends at A0 and C8
     if unit is not dB and both ends > 0:

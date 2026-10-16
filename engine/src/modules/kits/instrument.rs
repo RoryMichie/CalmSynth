@@ -1,35 +1,70 @@
-//! The instrument kit (docs/modules/kits/instrument-kit.md): an exciter driving a part for each
-//! note, and a body every note shares, in one module of two halves. The first step was the piano
-//! built from parts, as one module: a hammer, one to three strings for
-//! each note with dampers, and a plate soundboard. The second step made the part a setting: the
-//! strings, or a bar, a tine, a membrane, a plate, a string of modes, or a closed tube, the
-//! resonator's parts (calmsynth_dsp::modal). The third made the exciter a setting too: a felt or
-//! a round hammer, a pluck, a bow, a reed, or a jet, the mallet's, the bow's, and the breath's
-//! (calmsynth_dsp::mallet, calmsynth_dsp::tube, modules::oscillators::bow and breath), and added the bore as a part,
-//! the tube's waveguide; and an instrument setting starts the kit as a piano, a marimba, a
-//! clarinet, a flute, or a bowed string, which is what the kinds list offers as shortcuts.
+//! The instrument kit: an acoustic instrument in one module. Each note has an exciter acting on a
+//! part, and every note shares a body. The exciter is a felt hammer, a round hammer, a pluck, a
+//! bow, a reed, or a jet of air; the part is strings, a part of modes (bar, tine, membrane,
+//! plate, modal string, closed tube), or a bore; the body is a plate soundboard, a piano's board,
+//! or nothing, with a bank of sympathetic strings if wanted. A preset starts the kit as a piano,
+//! a marimba, a clarinet, a flute, a pan flute, or a bowed string, the six shortcuts the kinds
+//! list offers (engine/src/kinds.rs); a new kit is the piano. Any exciter acts on any part, so a
+//! reed on a bar or a bow on a membrane is whatever the physics gives. The arithmetic is the
+//! parts modules', taken from dsp rather than run as modules: the mallet's blow
+//! (calmsynth_dsp::mallet), the string's Karplus-Strong lines and places (calmsynth_dsp::string),
+//! the resonator's modes (calmsynth_dsp::modal), the tube's bore, reed, and jet
+//! (calmsynth_dsp::tube), and the bow module's friction (modules::oscillators::bow).
 //!
-//! The voice half is run for each sounding voice. The exciter acts on the part where it is
-//! struck, plucked, bowed, or blown, feeling the part there a sample late: a hammer or a pluck
-//! gives its pulse of force, a bow the friction between its speed and the part's, a reed or a
-//! jet the wave that goes in for the pressure and what came back. The part is strings through
-//! the strike point's comb, read in turn and run side by side as the string module's unison is
-//! (calmsynth_dsp::string); a part of modes driven by how far each mode moves at the strike
-//! point; or a bore, whose returning wave is what the exciter feels and whose bell is what is
-//! heard. What the part gives, evened over the keys for the strings and tilted by the level
-//! pair, goes down the link, summed over the voices, to the whole half. The whole half is the
-//! bridge: it gives the parts out as they are, and through a plate of modes as the resonator has
-//! them, at the soundboard's level; and, the fourth step, it rings the sympathetic strings, a
-//! bank of every key's string as modes, each damped or free as its key and the pedal have it,
-//! driven by the bridge, which is the halo under a piano's pedal. The two-way join between
-//! exciter and part is the kit's own loop, a sample late, and no cycle in the engine. Each note
-//! is placed left or right by its key, by the width, the fifth step; the board and the bank hear
-//! the sum before it is placed.
+//! An instrument is both per voice and global, so the kit is a module of two halves
+//! (`module::Half`, docs/engine/voices.md), shown in the tree as one. The voice half,
+//! `KitVoice`, runs for each sounding voice, per voice and fixed: the exciter, the part, the
+//! dampers, the tube, the knock, the level and evening, and the placing; its inputs are the first
+//! [`InstrumentKit::VOICE_INPUTS`], and its output is the voice output. The whole half,
+//! `KitWhole`, runs once after the voices: the soundboard and the sympathetic strings, and the
+//! audio, strings, and body outputs; its inputs are marked `.whole()`, and hear a per-voice
+//! modulator only as its sum over the voices. A hidden link, summed over the voices, joins them:
+//! the note placed left and right, and the note unplaced, which the board and the bank hear. The
+//! exciter and the part are joined inside the voice half's own loop, so nothing is on a cycle. A
+//! whole output connected into the voice sum is added once, not once per voice
+//! (engine/src/modules/core/voice_sum.rs), and the voice output once for each voice, as any
+//! per-voice sound is. But a whole output into a module that is per voice, such as an EQ whose
+//! frequency follows the key, is heard whole by every voice, so a chord of n notes reaches the
+//! voice sum n times over: what is to be done to each note on its own belongs on the voice output.
 //!
-//! Everything the piano patch made a function of the key is a pair of inputs here, one at the
-//! bass end of the keyboard and one at the treble, A0 and C8: a key between takes the geometric
-//! line between the two where both are above 0, and the straight line otherwise, and a key
-//! outside is held at the end.
+//! Whatever changes over the keyboard is a pair of inputs, "bass X" at A0 and "treble X" at C8. A
+//! key between takes the geometric line between the ends where both are above 0, and the straight
+//! line otherwise (`between`); a key outside is held at the end. The level pair is a straight
+//! line in dB. The kit evens its own keys by measuring itself at the patch's rests with the level
+//! pair at 0 dB (`InstrumentKit::evening`), so every preset and every pairing is about as loud
+//! on every key, and the level pair is the player's tilt on top.
+//!
+//! Tested in testing/tests/kit.rs: every preset, part, and exciter to the reference scheduler's
+//! bits, in any blocks and on eight shards; the board's sides and the spacing; the evening, its
+//! evenness over every preset, and the level pair's tilt; the felt hammer's evenness; the blown,
+//! bowed, and plucked kits in tune, and legato leaps without a click; the sympathetic strings; the
+//! settings offered; the outputs' sums; old names and levels loading. The random patches carry
+//! kits with every exciter on every part, so the scheduler, shard, saving, and allocation tests
+//! hold every pairing (docs/testing.md).
+//!
+//! Open: the felt's spectrum falls 30 to 40 dB an octave above its corner, where a recorded
+//! hammer falls 20 and flattens to 12 by the fifth partial; a felt with hysteresis (Stulov's, the
+//! force lagging the compression) would keep the upper partials. A pair is one line from A0 to
+//! C8, where a piano's inharmonicity, hammer, and decays have a knee at the bass break: a third
+//! point, or a curve setting. The evening is measured at the rests and does not see a
+//! modulation, so a function of the key bending a pair is to rest at its middle value and add the
+//! difference; an evening measured with the patch's modulators, or redone by the player, would
+//! free the rests; and a key that hardly speaks is brought up with the rest, so the clarinet's
+//! extremes are loud breath. There is no after-sound without beats: the bridge takes the strings'
+//! common motion but does not pull their frequencies together (Weinreich's reactive coupling),
+//! and a string has one polarisation, so the after-sound is only what the detune leaks;
+//! patches/matched grand.calmsynth works round it with a second kit of one string per note. A key
+//! struck while its strings ring starts a new voice beside the old one, where a piano strikes the
+//! same strings again. The board is statistics, not a measured board, and the spacing is nothing
+//! through it alone; a board driven by each placed side would carry it at twice the cost. The
+//! bow is slow to settle and rough in its bottom octave (Guettler's matched attack, or a friction
+//! that grips), its high notes are a bare sawtooth before the body, and the bowed string and the
+//! pan flute are a few cents sharp, a low pass in the loop delaying the first harmonic more than
+//! those above; docs/bugs/bow-jumps-pitch.md, bowed-bars.md, and jet-on-closed-tube.md hold the
+//! bowed and blown kits' known faults. Not built: half-pedalling, a pluck as a displacement with
+//! a position and width, the duplex strings beyond the bridge, gating the sympathetic bank's
+//! damped strings, and the room in the whole half; the flutes' breath noise and bell are not yet
+//! listened to.
 
 use std::sync::Arc;
 
@@ -49,14 +84,19 @@ use crate::module::{
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
-/// What acts on the part.
+/// What acts on the part. A hammer or a pluck strikes once at the note, with bounces as the
+/// mallet has them (`KitVoice::strike`); a bow, a reed, or a jet acts while the key is held,
+/// landing and lifting, or starting and stopping, over `TONGUE` (`KitVoice::act`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exciter {
-    /// A hammer of felt, which feels the part (calmsynth_dsp::mallet, the felt blow).
+    /// A hammer of felt, which feels the part: the hammer and the part are two bodies with the
+    /// felt between (calmsynth_dsp::mallet, `Blow::next_against`).
     FeltHammer,
-    /// A hammer whose blow is the round hump, which does not feel the part.
+    /// A hammer whose blow is the mallet's round hump, which does not feel the part.
     RoundHammer,
-    /// A pluck: a pulse that falls away from its first sample, brighter than a hammer's.
+    /// A pluck: a blow at its peak from its first sample, falling straight to nothing over the
+    /// contact (`BlowShape::Pluck`), so its spectrum falls 6 dB an octave above the hardness
+    /// where the hump's falls 18. It does not feel the part.
     Pluck,
     /// A bow, the friction between its speed and the part's, while the key is held.
     Bow,
@@ -85,16 +125,19 @@ impl Exciter {
 /// What is struck, plucked, bowed, or blown for each note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
-    /// One to three strings as lines (calmsynth_dsp::string), with places and a damper.
+    /// One to three strings as lines (calmsynth_dsp::string), with places and a damper
+    /// (`StringsPart`).
     Strings,
-    /// The resonator's parts, as modes (calmsynth_dsp::modal).
+    /// The resonator's parts, as modes (calmsynth_dsp::modal; `ModalPart`). The resonator's
+    /// formula part is not offered.
     Bar,
     Tine,
     Membrane,
     Plate,
     ModalString,
     ClosedTube,
-    /// A tube's bore as a waveguide (calmsynth_dsp::tube), closed or open at the mouth.
+    /// A tube's bore as a waveguide (calmsynth_dsp::tube), closed or open at the mouth
+    /// (`BorePart`).
     Bore,
 }
 
@@ -127,12 +170,15 @@ impl Part {
 /// What every note is heard through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KitBody {
-    /// A plate of modes, a soundboard.
+    /// A plate of modes beside the part, alike on both sides (`KitWhole::tune`). A body for a
+    /// bowed string, not for a piano: heard through a dense plate alone, a piano's keys are 5 to
+    /// 8 dB apart and its top two octaves 10 to 15 dB down, a plate having few modes up there.
     Plate,
     /// Nothing: the parts as they are.
     None,
     /// A piano's board: modes as dense as a large board's, each heard at two places, so that
-    /// the sides differ more the higher the mode (section 6.8 of the kit's doc).
+    /// the sides differ more the higher the mode (`KitWhole::tune_board`). Meant to be heard
+    /// alone, with the strings level at -60 dB.
     Board,
 }
 
@@ -178,12 +224,15 @@ const RETUNED_EVERY: u32 = 16;
 const BASS_KEY: f32 = 21.0;
 const TREBLE_KEY: f32 = 108.0;
 
-/// The lowest note the strings', the bore's, and the jet's lines allow, in hertz.
+/// The lowest note the strings', the bore's, and the jet's lines allow, in hertz, fixed: the
+/// strings' lines for it are about 40 KB a voice.
 const LOWEST: f32 = 20.0;
 
 /// The seconds a bore fades what comes back from the old note's trip to the new one's, where a
-/// note played legato leaps to another key: read at once, the returning wave steps, and the reed
-/// makes a click of it.
+/// note played legato leaps to another key (`Bore::fade_leaps_over`): read at once, the returning
+/// wave steps, and the reed makes a click of it. A glide or a vibrato moves the trip by a small
+/// part of a sample and is not faded. testing/tests/kit.rs,
+/// `a_blown_kit_leaps_legato_without_a_click`.
 const LEAP_FADE: f32 = 0.005;
 
 /// The most strings to a note.
@@ -207,23 +256,28 @@ const TONGUE: f32 = 0.015;
 /// the bridge, and the nearest to the bridge it may come.
 const BOW_POINT: f32 = 0.127;
 const BOW_NEAREST: f32 = 0.02;
-/// What comes back to the bow from the bridge, of what went: taken as all of it, the short
-/// part of the string between bow and bridge kept whatever was caught in it while the bow held
-/// the string, and a pattern seven periods long was heard under the high notes, 24 dB under C6.
+/// What comes back to the bow from the bridge, of what went: the short part of the string
+/// between bow and bridge has a loss of its own. Taken as lossless, it keeps whatever was caught
+/// in it while the bow held the string, and a pattern seven periods long builds up, heard 24 dB
+/// under the high notes (C6); at 0.9 it is 44 to 63 dB under.
 const BOW_BRIDGE: f32 = 0.9;
 /// How much harder a breath blows for a harder note, as a share of its pressure for each unit of
-/// velocity over 0.7: 1.09 of the pressure at the hardest. Under 0.7 it blows as it is: blown
-/// less hard there, by 0.3 or by 0.12, the clarinet's C3 at its pressure of 0.7 was 25 dB down
-/// at a velocity of 0.1, too near where a reed begins to speak.
+/// velocity over 0.7: 1.09 of the pressure at the hardest, which brightens it. Under 0.7 it
+/// blows as it is and is only quieter, by the dynamics: blown less hard there, the clarinet's C3
+/// at its pressure of 0.7 is 25 dB down at a velocity of 0.1, too near where a reed begins to
+/// speak.
 const BREATH_HARDER: f32 = 0.3;
 /// What the sympathetic strings' level of 0 dB is, in dB of what the modes give for what goes
 /// in: where the bank under the pedal is as loud as the strings that ring it, measured on the
-/// piano as it starts, a phrase of five notes and a chord with the pedal down, the bank's RMS
-/// against the strings'. The bank is 704 modes each answering whatever is near it, so its own
-/// dB said nothing a player could reason with: at -50 of them it was 5.5 dB under the strings.
+/// piano preset, a phrase of five notes and a chord with the pedal down, the bank's RMS against
+/// the strings'. The bank is 704 modes each answering whatever is near it, so its own dB says
+/// nothing a player could reason with. A patch of format 3 or earlier, whose level was the
+/// bank's own dB, loads with 44.5 added (testing/tests/kit.rs,
+/// `a_kit_saved_with_its_old_sympathetic_level_sounds_as_it_did`).
 pub const SYMPATHETIC_AT_0_DB: f32 = -44.5;
 /// The most of a part's motion that a reed, a jet, or a bow is given to feel: four times full
-/// scale, well over what any bore or string returns.
+/// scale, well over what any bore or string returns. A part of modes rings up under a steady
+/// push, and a reed on a membrane, unheld, fed it without end, to 250 times full scale.
 const FELT_MOST: f32 = 4.0;
 /// What a jet's pressure is times the input's, as the breath has it.
 const JET_PRESSURE: f32 = 1.6;
@@ -234,23 +288,26 @@ const JET_REST: f32 = 0.7 * JET_PRESSURE;
 /// edge's width, not heard, and what a jet on the edge itself begins from.
 const JET_STIR: f32 = 0.001;
 
-/// How the kit evens its keys: it measures itself. A kit as it is set, its inputs where the
-/// preset has them, is played one key at a time, every third key from A0 to C8, at a velocity of
-/// 0.7 with nothing else sounding, and what it gives is measured as the mean, in dB, of its peak
-/// and its RMS over the first [`EVENED_OVER`] seconds, from [`EVENED_FROM`] seconds for an
-/// exciter that does not strike; each key's level is then what brings that to
-/// [`EVENED_TO`]. So every preset, and any exciter put on any part, is about as loud on every
-/// key and as loud as the others, and the level pair is a player's own tilt on top. It is
-/// measured where a kit so set is first built, away from the audio thread, and kept for every
-/// kit set alike; changing where an input rests does not measure again, so that a harder hammer
-/// or a harder breath is still louder. Between the keys measured the dB are read in a straight
-/// line.
+/// How the kit evens its keys: it measures itself ([`InstrumentKit::measure`]). The kit as set,
+/// its inputs where the patch has them rest but for the level pair, which is at 0 dB, is played
+/// one key at a time, every third key from A0 to C8 (30 keys), at a velocity of 0.7, with one
+/// voice and no sympathetic strings, at 48 kHz; what it gives is measured as the mean, in dB, of
+/// its peak and its RMS over the first [`EVENED_OVER`] seconds, from [`EVENED_FROM`] seconds for
+/// an exciter that does not strike; and each key's level is what brings that to [`EVENED_TO`].
+/// So every preset, and any exciter put on any part, is about as loud on every key and as loud as
+/// the others, and the level pair is the player's tilt on top. The patch's rests are given by
+/// the planner as the kit is built ([`ModuleSpec::at_rests`], docs/engine/graph.md, section 4),
+/// so a patch whose rests move the sound, a harder hammer or a board in place of the strings, is
+/// evened as it stands; a rest moved while the kit plays is taken up when the kit is next built.
+/// Between the keys measured the dB are read in a straight line ([`evened`]). testing/tests/kit.rs,
+/// `every_preset_is_as_loud_on_every_key_and_as_the_others` and
+/// `the_level_pair_tilts_the_kit_over_the_evening`.
 const EVENED_KEYS: usize = 30;
 const EVENED_EVERY: f32 = 3.0;
 const EVENED_OVER: f64 = 0.4;
 const EVENED_FROM: f64 = 0.15;
-/// What the piano came to, by the same measure, with the table it had by hand and its level
-/// at 3 dB, on 3 October 2026.
+/// What every kit is evened to: what the piano comes to by the same measure with the table of
+/// levels it had by hand.
 const EVENED_TO: f32 = -22.4;
 /// The most the evening will raise or lower a key: a key that does not speak is not brought up
 /// out of nothing.
@@ -286,10 +343,19 @@ fn between(bass: f32, treble: f32, t: f32) -> f32 {
     }
 }
 
-/// What the bridge takes each trip of what a note's strings do together, so that together they
-/// fall 60 dB in `prompt` seconds where each alone falls in `decay`: 1 - g_prompt / g_decay, g
-/// the loop's gain for a decay, 10^(-3 P / (rate T)); nothing where the prompt decay is the
-/// longer.
+/// What the bridge takes each trip of what a note's strings do together (Weinreich, 1977, the
+/// resistive part; `KarplusStrong::rest_coupled`), so that together they fall 60 dB in `prompt`
+/// seconds where each alone falls in `decay`. What the strings do against one another is
+/// untouched, and the detune turns the one into the other, so a note falls fast and then slowly,
+/// as a piano's does: one string with one decay either rings like a harpsichord or is muted.
+/// With P = rate / hertz, the period in samples, and g(T) = 10^(-3 P / (rate T)), the loop's
+/// gain for a T60 of T:
+///
+/// ```text
+/// takes = 1 - g(prompt) / g(decay)        0 where prompt >= decay
+/// ```
+///
+/// It costs an add and a multiply a string. A key with one string has no prompt sound.
 fn bridge_takes(hertz: f32, decay: f32, prompt: f32, rate: f32) -> f32 {
     let finite = |x: f32, otherwise: f64| if x.is_finite() { f64::from(x) } else { otherwise };
     let period = f64::from(rate) / finite(hertz, 440.0).max(1.0);
@@ -309,7 +375,18 @@ fn shortest(x: f32) -> f64 {
 }
 
 /// The friction between bow and part for a difference of `difference` in their speeds, by
-/// `slope`, as the bow module has it from the Synthesis ToolKit's BowTable.
+/// `slope`, 5 - 4 force, as the bow module has it from the Synthesis ToolKit's BowTable:
+///
+/// ```text
+/// friction(d) = min(1, (|d * slope| + 0.75)^-4)
+/// ```
+///
+/// Not a friction that grips (Friedlander's, as McIntyre, Schumacher, and Woodhouse have it: the
+/// string held to the bow while holding takes less than the rosin's grip): in a copy of the loop
+/// it plays every key in tune within a cent, but on the kit's string it leaves the sound off the
+/// harmonics at -9 to -35 dB (this gives -32 to -53), E6 never settles, and A5 and A6 are 14
+/// cents flat and 17 sharp. The copy reads its line by a straight line and has no loss filter
+/// with a phase of its own; which difference matters is not known.
 #[inline]
 fn friction(difference: f32, slope: f32) -> f32 {
     let bent = (difference * slope).abs() + 0.75;
@@ -317,7 +394,10 @@ fn friction(difference: f32, slope: f32) -> f32 {
     (1.0 / (bent * bent)).min(1.0)
 }
 
-/// The instrument kit. The fields are its settings and where its inputs rest.
+/// The instrument kit. The fields are its settings and where its inputs rest. Cost: 24 voices of
+/// the piano held, on one thread in blocks of 64 at 48 kHz, take about 14 percent of a core with
+/// the sympathetic bank and 12 without, half what the same piano costs as a patch of parts; a
+/// block in which 24 notes begin takes about 0.5 ms.
 #[derive(Clone)]
 pub struct InstrumentKit {
     /// What it started as, which the instrument setting says and sets.
@@ -346,7 +426,7 @@ pub struct InstrumentKit {
     pub sympathetic_modes: usize,
     /// Whether each note has a tube under it, tuned to the note, as a marimba's bars have.
     pub tubes: bool,
-    /// Whether the kit evens its own keys by measuring itself (the evening, above). Not a
+    /// Whether the kit evens its own keys by measuring itself ([`EVENED_KEYS`]). Not a
     /// setting and not saved: on for every kit, and off only for the kit that is being measured.
     pub evens: bool,
     pub rests: Rests,
@@ -362,33 +442,58 @@ pub struct InstrumentKit {
 }
 
 /// Where the kit's inputs rest, in the order of its inputs; a pair is the bass end and then the
-/// treble.
+/// treble. Every input adds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rests {
     pub pitch: f32,
+    /// The blow's hardness in hertz, as the mallet's: contact lasts about 1 / hardness.
     pub hardness: (f32, f32),
+    /// How much softer the softest note is, in dB: a hammer or a pluck strikes more gently, a
+    /// bow, a reed, or a jet is quieter by this much.
     pub dynamics: f32,
+    /// How much less hard a hammer or a pluck is for the softest note, in octaves.
     pub stiffening: f32,
+    /// The blow's rasp, or the breath's turbulence, from 0 to 1.
     pub noise: f32,
+    /// The share of the part's travel the felt feels.
     pub give: (f32, f32),
     pub bounce_time: f32,
     pub bounciness: f32,
+    /// How hard a reed or a jet is blown.
     pub pressure: f32,
+    /// The jet's travel as a share of the period, at a pressure of 0.7. It sets the tone, not the
+    /// tuning (`KitVoice::act`).
     pub jet: f32,
+    /// How far off the edge the jet rests, and its low pass in multiples of the note. On the edge
+    /// a jet feeds every odd harmonic and starves the even ones, a pan flute's sound; a concert
+    /// flute's rests a little off it, so it spends longer on one side and makes even harmonics,
+    /// and is slow, bending less to faster motion, so the bore's own resonances ring above the
+    /// note (Fletcher; Verge).
     pub jet_offset: f32,
     pub jet_cutoff: f32,
+    /// The bow's speed and pressure.
     pub velocity: f32,
     pub force: f32,
+    /// How far a note's outermost strings are either side of its pitch, in semitones, the rest
+    /// evenly between.
     pub detune: f32,
+    /// Inharmonicity B, for strings and the modal string.
     pub stiffness: (f32, f32),
+    /// T60 with the key held, and of the partials at 4 kHz.
     pub decay: (f32, f32),
     pub top_decay: (f32, f32),
-    /// How long a note's strings ring together before they part, for 60 dB.
+    /// How long a note's strings ring together before they part, for 60 dB (`bridge_takes`).
     pub prompt_decay: (f32, f32),
+    /// Where the exciter acts, from 0 to 1: for strings, 0 is nowhere, the string as it is; for
+    /// a bow, its point from the bridge. A part of modes is heard at the pickup point; strings
+    /// are heard everywhere and a bore at its bell.
     pub strike_point: (f32, f32),
     pub pickup_point: (f32, f32),
+    /// The bore's bell cutoff, in hertz.
     pub bell: (f32, f32),
+    /// The player's tilt on top of the evening, in dB, a straight line between the ends.
     pub level: (f32, f32),
+    /// T60 with the damper down, never longer than the decay.
     pub damped_decay: (f32, f32),
     pub board_frequency: f32,
     pub board_decay: f32,
@@ -401,7 +506,9 @@ pub struct Rests {
     /// How far the keys are spread left and right, from 0 to 1.
     pub width: f32,
     /// How late the far side of a note at either end of the keyboard arrives, in seconds, as a
-    /// spaced pair over the bridge would hear it; 0 for not at all.
+    /// spaced pair over the bridge would hear it; 0 for not at all. It is time beside the
+    /// width's level, and the ear places a note by time far more readily (testing/tests/kit.rs,
+    /// `the_spacing_puts_the_far_side_late`).
     pub spacing: f32,
     /// How far apart the board's two sides hear its higher modes, from 0 to 1.
     pub board_width: f32,
@@ -553,16 +660,17 @@ impl InstrumentKit {
         }
     }
 
-    /// The piano, as patches/piano.calmsynth had it from parts. The patch's functions of the
-    /// key ran over the whole MIDI range, 0 to 127, so what they came to at A0 and C8 is what the
-    /// pairs rest at; and the patch's hardness went through a modulation whose range was stale,
-    /// 200 to 3000 Hz mapped onto 150 to 9000, so the hammer the patch was voiced and measured
-    /// with ran from about 450 Hz at A0 to 15 kHz at C8, and that is the pair here: with a softer
-    /// treble hammer, whose contact outlasts the string's period, the felt feeding on the
-    /// returning wave at a give of 1.6 blew the top two keys up by 20 dB.
+    /// The piano: a felt hammer on up to three strings, two from F sharp 1 and three from G2,
+    /// dampers to E6, heard through a board alone, with sympathetic strings. The hammer pair, 450
+    /// Hz to 15 kHz, is harder than a first guess (150 to 9000) would give: with a softer treble
+    /// hammer, whose contact outlasts the string's period at the top, the felt feeds on the
+    /// returning wave at a give of 1.6 and blows the top two keys up by 20 dB
+    /// (testing/tests/kit.rs, `the_felt_hammer_is_even_over_the_top_keys_and_over_velocity`).
+    /// The decays are the literature's rates for a piano, not measured from one.
     pub fn piano() -> Self {
-        // Heard through its board alone, as a piano is (section 6.8 of its doc): a board of
-        // 768 modes, which has the treble's modes a plate lacks and the width of a real one.
+        // Heard through its board alone, as a piano is (`KitWhole::tune_board`): a board of 768
+        // modes, which has the treble's modes a plate lacks and the width of a real one. The
+        // plate's strike and pickup points below are not used.
         let (modes, aspect) = (768, 1.6);
         Self {
             instrument: Instrument::Piano,
@@ -620,17 +728,12 @@ impl InstrumentKit {
                 spacing: 0.0,
                 board_width: 1.0,
                 board_coincidence: 1500.0,
-                // Rory heard the knock and liked it, 4 October 2026: on, with the damper's fall,
-                // as the listening set had them.
                 knock: -18.0,
                 damper_noise: -24.0,
                 tube_level: 0.0,
                 tube_decay: 0.25,
-                // Every key's string free under the pedal is a tank of 704 long modes: at 0 dB it
-                // stands 26 dB over the strings themselves on the phrase the kits are rendered
-                // with, where a piano's halo sits well under them.
-                // As loud as the strings under the pedal: Rory, 4 October 2026, found the level
-                // of the day before, 5.5 dB under them, not loud enough.
+                // As loud as the strings under the pedal (SYMPATHETIC_AT_0_DB); 5.5 dB under them
+                // is not loud enough.
                 sympathetic_level: 0.0,
             },
             part_shapes: None,
@@ -642,15 +745,12 @@ impl InstrumentKit {
 
     /// A marimba: a bar of 24 modes for each note, struck near its middle by a round mallet of
     /// yarn, softer in the bass, heard everywhere, ringing a second and a half in the bass and a
-    /// third of one at the top, with no dampers and no board; the resonator tubes under the bars
-    /// are to come. Claude's first numbers, from the marimba patch of 3 October 2026 and the
-    /// physics, not measured against a marimba.
+    /// third of one at the top, with no dampers and no board, and a tube under each bar. A first
+    /// guess from the physics, not measured against a marimba.
     pub fn marimba() -> Self {
         let piano = Self::piano();
         Self {
             instrument: Instrument::Marimba,
-            // A tube under each bar, as a marimba has: Rory heard them on headphones on 4 October
-            // 2026 and found the sound richer and fuller, like a real instrument.
             tubes: true,
             exciter: Exciter::RoundHammer,
             part: Part::Bar,
@@ -673,8 +773,6 @@ impl InstrumentKit {
                 top_decay: (0.6, 0.15),
                 strike_point: (0.45, 0.45),
                 pickup_point: (0.3, 0.3),
-                // A bar of modes under this mallet is about 24 dB under the piano's strings
-                // before its level, measured on the phrase both are rendered with.
                 level: (0.0, 0.0),
                 damped_decay: (0.1, 0.1),
                 ..piano.rests
@@ -684,10 +782,9 @@ impl InstrumentKit {
         }
     }
 
-    /// A clarinet: a reed on a bore closed at the mouth, as patches/clarinet.calmsynth has it
-    /// from parts: pressure 0.7, noise 0.05, the bore ringing 0.3 seconds with its bell at 1500
-    /// Hz; no dampers, no board. Claude's numbers from the parts patch, measured there and not
-    /// heard.
+    /// A clarinet: a reed on a bore closed at the mouth, at a pressure of 0.7 with noise 0.05; no
+    /// dampers, no board. The knock and the damper noise are the piano's and unused: a reed does
+    /// not strike and there are no dampers.
     pub fn clarinet() -> Self {
         let piano = Self::piano();
         Self {
@@ -704,10 +801,11 @@ impl InstrumentKit {
                 noise: 0.05,
                 pressure: 0.7,
                 // The bore loses as much each trip on every key, so its decay is longer the
-                // longer the bore, and its bell is higher the higher the note: with 0.3 seconds
-                // and 1500 Hz on every key, as the parts patch had them, it spoke from C3 to C5
-                // alone, too lossy below and its bell under the note above. Both are what they
-                // were at C4.
+                // longer the bore, and its bell is higher the higher the note: a decay the same
+                // in seconds on every key (0.3) is too great a loss each trip below C3 for the
+                // reed to keep it going, and a fixed bell (1500 Hz) sits under the note above C5.
+                // Both pairs pass through those values at C4, and the clarinet speaks within 2
+                // cents from A1 to C7.
                 decay: (1.5, 0.041),
                 top_decay: (0.3, 0.3),
                 bell: (535.0, 5350.0),
@@ -744,8 +842,7 @@ impl InstrumentKit {
     }
 
     /// A pan flute: the flute's jet resting nearer the edge and following the bore far up, so
-    /// that the odd harmonics stand alone, hollow and near a square wave: the flute as the kit
-    /// first had it, which Rory heard as a pan flute and liked.
+    /// that the odd harmonics stand alone, hollow and near a square wave.
     pub fn pan_flute() -> Self {
         let flute = Self::flute();
         Self {
@@ -760,13 +857,17 @@ impl InstrumentKit {
         }
     }
 
-    /// A bowed string: a bow at a velocity of 0.2 and a force of 0.9, an eighth of the way
-    /// along one string with no stiffness, since a bow holds a string to whole multiples of its
-    /// note and a stiff string's partials, a little sharp of them, ring on beside the bowed ones,
-    /// shrill and metallic, as Rory heard them at 0.0002; ringing 6 seconds in the bass to 0.8 at
-    /// the top, with its top for 0.05 to 0.02: a string whose top rings long squeals under a bow, the corner
-    /// that should go round once a period breaking into many. Damped when the key is up, as a
-    /// finger lifting does.
+    /// A bowed string: a bow an eighth of the way along one string, ringing 6 seconds in the bass
+    /// to 0.8 at the top, damped when the key is up, as a finger lifting does, and heard through a
+    /// plate body in place of the string.
+    ///
+    /// No stiffness, because a bow holds a string to whole multiples of its note and a stiff
+    /// string's own partials, a little sharp of those, ring beside the bowed ones as a shrill
+    /// metallic resonance: at B = 0.0002 the share off the harmonics is -11 to -13 dB, with none
+    /// -22 to -27. A short top decay, 0.05 to 0.02 s, because a string whose top rings long
+    /// squeals under a bow, the corner that should go round once a period breaking into many.
+    /// Speed and force go together: 0.15 at 0.5 and 0.25 at 0.8 both play every key from E1 to
+    /// C7 and 0.25 at 0.5 does not; of six pairs tried, 0.2 at 0.9 settles cleanest.
     pub fn bowed_string() -> Self {
         let piano = Self::piano();
         let aspect = piano.aspect;
@@ -787,13 +888,12 @@ impl InstrumentKit {
                 top_decay: (0.05, 0.02),
                 strike_point: (BOW_POINT, BOW_POINT),
                 damper_noise: -60.0,
-                // Quieter the higher the note, 13 dB from C2 to C6 as it comes, so the level
-                // rises toward the treble to sit with the rest.
                 level: (0.0, 0.0),
                 // The body: a plate of many modes that ring so briefly they run together, heard
                 // in place of the string, which takes the sawtooth's edge off as an instrument's
-                // body does: from A5 up the sound from 4 to 8 kHz was 6 to 13 dB under the whole
-                // and is 18 to 34 under through the body.
+                // body does: from A5 up the sound from 4 to 8 kHz is 18 to 34 dB under the whole,
+                // where the bare string's is 6 to 13. A plate ringing as long as a piano's board
+                // (0.15 s) is no body: 19 to 36 dB between one key and another.
                 board_frequency: 110.0,
                 board_decay: 0.03,
                 board_top_decay: 0.01,
@@ -831,7 +931,11 @@ impl InstrumentKit {
         }
     }
 
-    /// The kit's evening: measured the first time a kit set as this one is asks, and kept.
+    /// The kit's evening ([`EVENED_KEYS`]): measured the first time a kit set as this one is
+    /// asks, on whatever thread builds (never the audio thread), and kept for the life of the
+    /// program, keyed by a hash of the kit's settings and rests as printed. It depends only on
+    /// what the patch file holds, so a saved and loaded patch sounds the same. A fitter that moves
+    /// the rests on every candidate pays the measuring on each.
     fn evening(&self) -> Arc<Evening> {
         use std::collections::HashMap;
         use std::sync::{Mutex, OnceLock};
@@ -858,7 +962,12 @@ impl InstrumentKit {
     }
 
     /// Plays the kit a key at a time, with one voice, no evening, and no sympathetic strings,
-    /// and gives what evens each key (the evening, above).
+    /// and gives what evens each key ([`EVENED_KEYS`]):
+    ///
+    /// ```text
+    /// blend = (20 log10(peak) + 20 log10(rms)) / 2
+    /// gain  = clamp(EVENED_TO - blend, -EVENED_WITHIN, EVENED_WITHIN)    0 for a key with no sound
+    /// ```
     fn measure(&self) -> Evening {
         use crate::document::Document;
         use crate::engine::{Engine, Event, Played};
@@ -928,8 +1037,9 @@ impl InstrumentKit {
         };
         // The keys are measured on every core at once, each in an engine of its own with
         // denormals flushed as the plugin flushes them, so the bits are the same as one after
-        // another on any thread; a board of hundreds of modes, most of the cost, then takes a
-        // tenth of a second rather than seconds. A kit is built off the audio thread.
+        // another on any thread; a board of 768 modes, most of the cost, then takes about a tenth
+        // of a second where one key after another takes four. A kit is built off the audio
+        // thread.
         let mut evening = [0.0f32; EVENED_KEYS];
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(EVENED_KEYS);
         let per_thread = EVENED_KEYS.div_ceil(threads);
@@ -985,9 +1095,10 @@ impl ModuleSpec for InstrumentKit {
     }
 
     /// The settings the kit offers as it is set: those of the part and the body it has, and no
-    /// others (Rory, 4 October 2026: a mouth with no bore, or how many strings a bar has, is not
-    /// to be in the tree). One not offered is kept, and may still be set, so that a patch file
-    /// loads in any order; it is not saved, and is as the preset has it when the kit is loaded.
+    /// others, so that a mouth with no bore, or how many strings a bar has, is not in the tree.
+    /// One not offered is kept, and may still be set, so that a patch file loads in any order; it
+    /// is not saved, and is as the preset has it when the kit is loaded. testing/tests/kit.rs,
+    /// `the_kit_offers_the_settings_of_what_it_has`.
     fn settings(&self) -> Vec<Setting> {
         let (strings, bore) = (self.part == Part::Strings, self.part == Part::Bore);
         let mut settings = vec![
@@ -1196,7 +1307,8 @@ impl ModuleSpec for InstrumentKit {
         }))
     }
 
-    /// The instrument setting starts the kit afresh, every rest where the instrument has it.
+    /// The preset setting starts the kit afresh, every setting and every rest where the preset
+    /// has it; it asks no confirmation, as there is undo.
     fn forgets_rests(&self, name: &str, _: &SettingChange) -> Vec<usize> {
         if name == "preset" {
             (0..self.inputs().len()).collect()
@@ -1205,6 +1317,9 @@ impl ModuleSpec for InstrumentKit {
         }
     }
 
+    /// The inputs, every one adding; "used" says when the tree shows one as in use, which is when
+    /// the exciter, part, or body it belongs to is there. The tree shows a pair as one line saying
+    /// what it comes to at C4, with its two ends inside it (docs/controller/tree.md).
     fn inputs(&self) -> Vec<Input> {
         let r = &self.rests;
         let (felt, strikes) = (self.exciter == Exciter::FeltHammer, self.exciter.strikes());
@@ -1410,6 +1525,11 @@ impl ModuleSpec for InstrumentKit {
         ]
     }
 
+    /// Audio is the part at the strings level, placed, plus the body; strings is the part alone,
+    /// placed, whatever the strings level says; body is the board and the bank alone, unplaced,
+    /// alike on both sides but for the board's own sides. testing/tests/kit.rs,
+    /// `the_audio_output_is_the_strings_and_the_body`, `the_voice_output_summed_is_the_strings_output`,
+    /// and `a_per_voice_module_after_the_voice_output_hears_its_own_note`.
     fn outputs(&self) -> Vec<Output> {
         vec![
             Output::audio("audio").whole(),
@@ -1664,7 +1784,8 @@ const DAMPER_FALL: ThumpKind = ThumpKind { hertz: (50.0, 100.0), tone: 0.08, noi
 /// A thump's peak at 0 dB: about a note's own.
 const THUMP_AT_0_DB: f32 = 0.2;
 
-/// A thump as it sounds: a knock or a damper's fall.
+/// A thump as it sounds: a knock or a damper's fall. It comes after the level and the evening,
+/// so it is the same on every key, and goes to the soundboard with the note.
 #[derive(Clone, Copy, Default)]
 struct Thump {
     level: f32,
@@ -1717,7 +1838,8 @@ impl Thump {
 /// A tube under a bar, as a marimba's: one mode at the note's own pitch, rung by the part, as
 /// loud at its pitch as what rings it once it has rung up, and ringing on for its decay. A real
 /// tube is a quarter of the note's wave long and closed at the bottom, and also answers at three
-/// and five times the note, where a bar tuned as a marimba's has nothing.
+/// and five times the note, where a bar tuned as a marimba's has nothing, so one mode is the
+/// tube. It is each note's, so it is in the voice half.
 #[derive(Clone, Copy, Default)]
 struct Tube {
     state: [Lane; 1],
@@ -1794,8 +1916,11 @@ struct Given {
     felt: f32,
 }
 
-/// The strings of a note: one to three lines with the strike point's comb on what goes in and
-/// the comb at the strike point on what comes round, for what the exciter feels.
+/// The strings of a note: one to three Karplus-Strong lines (calmsynth_dsp::string), read in turn
+/// and run together as the string module's unison is, the first string's fit adopted by the
+/// others, and joined at the bridge (`bridge_takes`). The strike point's comb (`Place`) is on what
+/// goes in, and a second comb at the strike point on what comes round, for what the exciter
+/// feels. The damper is the loss retuned to the damped decay (`KitVoice::damping`).
 struct StringsPart {
     strings: Box<[KarplusStrong]>,
     /// How many of them sound for this note, from its key.
@@ -1818,8 +1943,12 @@ struct StringsPart {
     rings_within: u32,
 }
 
-/// A part of modes, as the resonator has them, driven at the strike point and heard at the
-/// pickup point, the exciter feeling it at the strike point.
+/// A part of modes, as the resonator has them, driven at the strike point by how far each mode
+/// moves there, heard at the pickup point, and tuned to the pitch with the stiffness, decay, and
+/// top decay; the exciter feels the sum of the modes by their shapes at the strike point. It is
+/// retuned every [`RETUNED_EVERY`] samples from the voice's building, and put at rest where a span
+/// ends on that grid, so the samples are the same however the spans are cut. The damper is the
+/// whole part's: its loss retuned to the damped decay, with no damper point.
 struct ModalPart {
     shapes: Arc<Modes>,
     modes: usize,
@@ -1840,8 +1969,10 @@ struct ModalPart {
     yields: f32,
 }
 
-/// A bore: what goes in at the mouth comes back after the trip, turned over, for the exciter,
-/// and what the bell lets out is heard.
+/// A bore (`tube::Bore`): what goes in at the mouth comes back after the trip, turned over, for
+/// the exciter, and what the bell's low pass lets out is heard. It is felt a sample late, and its
+/// length allows for that sample, so the pitch is exact. The top decay and the strike and pickup
+/// points are not used; the damper is the loss retuned to the damped decay.
 struct BorePart {
     bore: Bore,
     quiet_for: u32,
@@ -1854,6 +1985,20 @@ enum KitPart {
     Bore(BorePart),
 }
 
+/// The voice half, one note. Each sample, with the inputs taken at the note's key:
+///
+/// ```text
+/// (decay, top) = the damped decays with the damper down, else as heard      (damping)
+/// x     = the exciter's push, from the part as felt                         (strike, act)
+/// given = the part's sample with x: what is heard, and what the exciter feels next
+/// out   = (given.heard + tube) * gain(evening(key) + level(key) + softer) + thump
+/// link  = the note placed by the width and the spacing, and out unplaced
+/// ```
+///
+/// `softer` is -dynamics * (1 - velocity) dB for a bow, a reed, or a jet, and 0 for a hammer or
+/// a pluck, whose blow is already softer. Where every input is steady over a span, the inputs
+/// are taken once for it. A voice is held while the exciter is pending, sounding, bouncing, or
+/// acting, and after the key while the part rings ([`Voice::holds`]).
 struct KitVoice {
     exciter: Exciter,
     /// A hammer's or a pluck's blow.
@@ -1952,7 +2097,15 @@ impl KitVoice {
         }
     }
 
-    /// Strikes: a blow of `share` of what the note's velocity makes, as the mallet strikes.
+    /// Strikes: a blow of `share` of what the note's velocity makes, as the mallet strikes,
+    /// `share` being 1 for the note's blow and the bounce's share for a bounce. A softer note is
+    /// softer by the dynamics and duller by the stiffening:
+    ///
+    /// ```text
+    /// softer   = dB(-dynamics * (1 - velocity))
+    /// hardness = hardness(key) * 2^(-stiffening * (1 - velocity * share))
+    /// blow: length mallet::contact(hardness), peak softer * share * mallet::height(hardness)
+    /// ```
     fn strike(&mut self, heard: &Heard, velocity: f32, share: f32) {
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
         let velocity = if velocity.is_finite() {
@@ -2011,7 +2164,10 @@ impl KitVoice {
         }
     }
 
-    /// The decay and top decay as the part hears them: the damped decay with the damper down.
+    /// The decay and top decay as the part hears them: the damped decay with the damper down. A
+    /// damper is down on a key at or below "dampers to" while the key and the sustain pedal are
+    /// both up, which is when the note's gate is shut, the engine holding a release back while the
+    /// pedal is down; down, the top decay is held no longer than the damped decay.
     fn damping(&self, heard: &Heard, gate: bool) -> (f32, f32) {
         if self.damped && !gate {
             let damped = heard.damped_decay.min(heard.decay);
@@ -2022,7 +2178,9 @@ impl KitVoice {
     }
 
     /// What a hammer or a pluck gives at this sample: its blow, struck at the note and at its
-    /// bounces, feeling the part where the felt does.
+    /// bounces, feeling the part where the felt does. Here it is a felt hammer on a bore, which
+    /// it feels a sample late (`Blow::next_felt`); on strings and modes the felt hammer feels the
+    /// part at this sample, in `process`.
     fn blow(&mut self, heard: &Heard, note: &Note) -> f32 {
         let noise = self.blow_due(heard, note);
         match self.exciter {
@@ -2067,11 +2225,10 @@ impl KitVoice {
         let target = if gate { 1.0 } else { 0.0 };
         self.on += (target - self.on).clamp(-self.step, self.step);
         let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
-        // Held within FELT_MOST: a bore or a string gives back less than it was given, but a
-        // part of modes rings up under a steady push, and a reed that hands back all it feels
-        // of one would feed it without end, as a reed on a membrane did, to 250 times full scale.
         let returned = finite(self.last_felt).clamp(-FELT_MOST, FELT_MOST);
         match self.exciter {
+            // The bow on a part of modes, which it feels as read before it acts, or on a bore,
+            // which it feels a sample late; on strings it is `StringsPart::bowed`.
             Exciter::Bow => {
                 let speed = finite(heard.velocity) * self.on;
                 let slope = 5.0 - 4.0 * finite(heard.force).clamp(0.0, 1.0);
@@ -2086,6 +2243,8 @@ impl KitVoice {
                 let harder = 1.0 + BREATH_HARDER * (finite(velocity).clamp(0.0, 1.0) - 0.7).max(0.0);
                 let blown = (finite(heard.pressure) * harder * self.on).clamp(0.0, 4.0);
                 let blown = blown * (1.0 + finite(heard.noise).clamp(0.0, 1.0) * turbulence);
+                // The reed: McIntyre, Schumacher, and Woodhouse's, as the Synthesis ToolKit's
+                // ReedTable has it (`tube::reed_reflection`).
                 if self.exciter == Exciter::Reed {
                     let difference = returned - blown;
                     return blown + difference * reed_reflection(difference);
@@ -2095,7 +2254,18 @@ impl KitVoice {
                 // other by where it rests and how far it is bent, as hard as it is blown. The
                 // travel is a share of the period at a pressure of 0.7, shorter as the breath is
                 // harder; the bore is as long as tunes the two together (tube::jet_tuning),
-                // looked at every 16 samples.
+                // looked at every 16 samples. So the jet input sets the tone, not the tuning: at
+                // 0.5 the bore is the note's own length; shorter, the bore is longer and its
+                // harmonics sit off the note's, which softens them; much below 0.35 the octave
+                // takes over, as on a flute. The travel still shortens with the square root of a
+                // harder breath, so the pitch rises a little with pressure, exact at 0.7. The low
+                // pass's lag comes off the travel.
+                //
+                //   temp   = high pass (block_pole) of -returned
+                //   travel = jet * period * sqrt(JET_REST / breath) - lag
+                //   gives  = blown * JET_PRESSURE * jet_switch(lowpass(jet line at travel)
+                //            + offset + JET_STIR * turbulence) + temp / 2
+                //   the jet line takes -temp / 2
                 let (last_in, last_out) = self.block;
                 let temp = -returned - last_in + self.block_pole * last_out;
                 self.block = (-returned, temp);
@@ -2272,10 +2442,18 @@ impl StringsPart {
     ///
     /// and the string's speed under the bow, before the bow acts, is what comes back from the
     /// nut, F[L(t - P)] - nv(t - (1 - b) P), less what comes back from the bridge, L(t - b P),
-    /// that short part taken with a loss of its own, [`BOW_BRIDGE`]. The bow gives the difference between its speed
-    /// and the string's times the friction at that difference, which sticks the string to the
-    /// bow until the corner comes round and slips it: all at this sample, nothing a sample late.
-    /// A unison's other strings are given what the first is.
+    /// that short part taken with a loss of its own, [`BOW_BRIDGE`]. The bow gives the difference
+    /// between its speed and the string's times the friction at that difference (`friction`),
+    /// which sticks the string to the bow until the corner comes round and slips it: all at this
+    /// sample, nothing a sample late. The bow point is held from [`BOW_NEAREST`] to 0.5, and is
+    /// [`BOW_POINT`] where the strike point is 0. A unison's other strings are given what the
+    /// first is.
+    ///
+    /// The bow takes about 30 periods to settle on every key from C2 to A3 whatever its speed,
+    /// force, or point, each trip of the corner one chance for the bow to catch it; the bow
+    /// gathering speed over 6 or 16 periods, or a shorter decay, does not shorten it, and a
+    /// faster bow at a lighter force settles in 5 to 8 periods but onto two or three slips a
+    /// period.
     fn bowed(&mut self, speed: f32, slope: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> Given {
         if heard.detune.to_bits() != self.detune_was {
             self.retune(heard.detune);
@@ -2492,7 +2670,11 @@ impl Voice for KitVoice {
                 self.spaced.clear();
             }
             // A felt hammer on strings feels them at this sample: its blow is found once the
-            // strings are read, below, and here only whether one begins, and its draw.
+            // strings are read, below, and here only whether one begins, and its draw. The hammer
+            // and the part are two bodies with the felt between (`Blow::next_against`): the part
+            // is read first, so the hammer knows how fast it moves under it and how much of the
+            // hammer's force moves it at once (`StringsPart::feel`), and the force is always
+            // taken back from the hammer, which can only lose what the part takes.
             let felt_on_strings = self.exciter == Exciter::FeltHammer && matches!(self.part, KitPart::Strings(_));
             let (decay, top) = self.damping(&heard, note.gate);
             // A part of modes is felt at this sample too: tuned where it is due, and how it
@@ -2664,7 +2846,13 @@ impl Voice for KitVoice {
 /// damped or free as its key and the pedal have it. A key is free while any voice holds it, while
 /// the pedal is down, or above the dampers' reach; a key going free is tuned to its decay and
 /// one damped to its damped decay, as the voices' own strings are, from where the kit's pairs
-/// rest when it was built. The halo under a piano's pedal.
+/// rest (told by `rest_moved` as they move). The halo under a piano's pedal. Each key's string
+/// is "sympathetic modes" modes of a string (decay or damped decay, top decay, stiffness, strike
+/// point from the kit's pairs), driven by the unplaced link at the key's strike point and heard
+/// everywhere. The duplex scale is the bank's strings above the dampers' reach, always free; the
+/// short strings beyond the bridge are not built. Every damped string is still run. With the
+/// pedal down, the bank makes a phrase about 4 dB louder by RMS, and 1.4 with it up
+/// (testing/tests/kit.rs, `the_sympathetic_strings_ring_under_the_pedal`).
 struct Bank {
     shapes: Arc<Modes>,
     modes: usize,
@@ -2690,8 +2878,7 @@ struct Bank {
 impl Bank {
     /// Tunes key `key`'s string, A0 being 0, damped or free, and driven by the bridge or, where
     /// a voice is playing the key, not: the voice's strings are that string, and a second one
-    /// driven at its own pitch for as long as the note lasts would build far over the rest, 4 dB
-    /// on a held C3 with the bank at -40 dB as the listening set measured it.
+    /// driven at its own pitch for as long as the note lasts builds far over the rest.
     fn tune(&mut self, key: usize, free: bool, played: bool) {
         let midi = BASS_KEY + key as f32;
         let t = along(midi);
@@ -2734,6 +2921,8 @@ impl Bank {
 
     /// Which keys are free this span: those a sounding voice holds, every key while the pedal is
     /// down, and those above the dampers' reach; a key whose state has changed is tuned again.
+    /// The keys and the pedal are read from the patch's notes (`Voices::patch_notes`), not from a
+    /// link channel a key, which would be 88 channels of zeros written by every voice each span.
     fn follow(&mut self, voices: &Voices<'_>) {
         // A pair moved since the strings were tuned: every string is tuned again, as it is.
         if std::mem::take(&mut self.stale) {
@@ -2802,7 +2991,12 @@ impl Bank {
     }
 }
 
-/// The whole half: the bridge, the soundboard, and the sympathetic strings.
+/// The whole half: the bridge, the soundboard, and the sympathetic strings. The board hears the
+/// note before it was placed, so the spacing is nothing through the board alone. It is retuned
+/// every [`RETUNED_EVERY`] samples where an input has moved, on a grid counted from when the kit
+/// was built, and its level and the strings level are applied run by run on the same grid, so
+/// the samples are the same however the spans are cut; a board left alone comes to rest and
+/// costs nothing.
 struct KitWhole {
     shapes: Arc<Modes>,
     modes: usize,
@@ -2888,7 +3082,7 @@ impl KitWhole {
                 cycles[l] = at_hertz * per_rate;
                 falls[l] = loss.at(at_hertz) * per_rate;
                 heard[l] = self.shapes.shape(k, pickup) * modal::below_half_the_rate(cycles[l]);
-                // The piano's board had its modes at 1 over the square root of their number.
+                // Mode k, from 0, is driven at 1 / sqrt(k + 1).
                 let level = 1.0 / ((k + 1) as f32).sqrt();
                 drive[l] = self.shapes.shape(k, strike) * self.shapes.weight(k) * level * per_sample;
             }
@@ -2900,23 +3094,43 @@ impl KitWhole {
 }
 
 impl KitWhole {
-    /// Tunes the board: `modes` modes spread evenly in hertz from `lowest` to [`BOARD_TOP`],
-    /// each jittered within its slot so no two are alike, each falling by the loss the decay
-    /// and top decay set, each driven alike and heard by a gain of its own on each side. What a
-    /// side hears of a mode is drawn as a normal number: a share of one draw both sides have
-    /// and a share of a draw of its own, the latter growing with the mode's frequency from
-    /// [`BOARD_ALIKE_BELOW`] to [`BOARD_APART_ABOVE`] and with the width, so the sides are alike
-    /// in the bass and apart in the treble, as two ears hear a large board. The draws come from
-    /// one fixed seed, so a board of so many modes is the same board on every machine.
+    /// Tunes the board: a piano's board as statistics rather than as a plate, one modal bank
+    /// heard on two sides (`modal::run_stereo`). A grand's board has hundreds of modes below 1
+    /// kHz, about evenly spaced in hertz and overlapping into a continuum above, and radiates from
+    /// a surface two metres long, so two ears or two microphones hear each mode with a magnitude
+    /// and a phase of their own, alike where the wavelength spans the board and apart above. So:
+    /// `modes` modes from `lowest` to [`BOARD_TOP`] (or 0.45 of the rate), the lowest one to a
+    /// key and the rest spread evenly with a jitter, so no two are alike; each falling by the loss
+    /// the decay and top decay set, as the plate's; each driven alike; and each heard on a side by
+    /// a complex gain:
+    ///
+    /// ```text
+    /// apart = width * clamp(log2(f / 150) / log2(10), 0, 1)    alike below 150 Hz, apart above 1.5 kHz
+    /// left  = (1 - apart) shared + apart * own_left             shared: a magnitude, positive
+    /// right = (1 - apart) shared + apart * own_right            own: a magnitude at a random phase
+    /// each over sqrt((1 - apart)^2 + apart^2), times sqrt(48 / modes) and radiates(f)
+    /// ```
+    ///
+    /// What a side hears of a mode is `re * gain.re + im * gain.im`, the mode and the mode a
+    /// quarter of a cycle on. The sides' correlation at a frequency is (1 - apart)^2 / ((1 -
+    /// apart)^2 + apart^2): 1 in the bass, 0 above 1.5 kHz at a width of 1; over a note it is
+    /// what its few partials draw, so an octave of keys averages 0.48 in the second octave and
+    /// 0.01 in the sixth (testing/tests/kit.rs, `the_board_hears_the_treble_apart_and_the_bass_alike`;
+    /// `the_keys_are_even_through_the_board_alone`). The response is rough, 9 dB in standard
+    /// deviation over 60 Hz to 2 kHz, which is what a sum of resonators at random places gives and
+    /// what a measured bridge-to-sound response looks like; it is what each partial of a note
+    /// draws. The draws come from one fixed seed, so a board of so many modes is the same board on
+    /// every machine and in every build. Cost: a thousand modes with two outputs, about four
+    /// thousand multiply-adds a sample, once for the instrument.
     fn tune_board(&mut self, lowest: f32, decay: f32, top: f32, width: f32, coincidence: f32) {
         let finite = |x: f32, otherwise: f32| if x.is_finite() { x } else { otherwise };
         let decay = finite(decay, 1000.0).clamp(0.001, 1000.0);
         let lowest = f64::from(finite(lowest, 50.0)).clamp(1.0, 0.45 * self.rate);
         // The radiation: a board's bridge-to-sound response is about level up to the
         // coincidence frequency, where its bending waves reach the speed of sound, and falls
-        // beyond it as the modes damp: level up to it, 6 dB an octave down beyond. A rise of
-        // 3 dB an octave below it, tried first, put a D sharp 3's fundamental 20 dB under its
-        // partials where the Arius recording has it strongest.
+        // beyond it as the modes damp: level up to it, 6 dB an octave down beyond, a plain
+        // reading of the literature, about 1.5 kHz for a spruce board. A rise of 3 dB an octave
+        // below it puts the bass fundamentals 20 dB under their partials.
         let coincidence = f64::from(finite(coincidence, 1500.0)).clamp(200.0, 8000.0);
         let radiates = |hertz: f64| if hertz < coincidence { 1.0 } else { coincidence / hertz };
         let highest = BOARD_TOP.min(0.45 * self.rate).max(lowest + 1.0);
@@ -2930,8 +3144,7 @@ impl KitWhole {
         let scale = (48.0 / modes as f64).sqrt();
         let step = (highest - lowest) / modes as f64;
         let octaves = (BOARD_APART_ABOVE / BOARD_ALIKE_BELOW).log2();
-        // SplitMix64 from a fixed seed, a uniform draw from 0 to 1 and a normal one by Box
-        // and Muller.
+        // SplitMix64 from a fixed seed, a uniform draw from 0 to 1.
         let mut state: u64 = 0x5EED_B0A2_D000_0001;
         let mut uniform = move || {
             state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -2942,14 +3155,14 @@ impl KitWhole {
             (z >> 11) as f64 / (1u64 << 53) as f64
         };
         // A mode's gain is a magnitude from a half to one (its power uniform over a quarter to
-        // one) at a random sign or, for a side's own part, a random phase. A normal draw would
-        // be a point on the board, whose mobility varies 10 dB and more from mode to mode;
-        // what is radiated is the board as a whole, which is smoother, and a normal draw put a
-        // note's fundamental 16 dB under its second partial.
-        // What both sides share is positive: with a random sign the tails of two neighbouring
-        // modes of opposite sign cancel between them, a true zero, as a point on a board has
-        // between its poles, and D sharp 3's fundamental fell into one 12 dB deep whatever the
-        // decay; the board as a whole radiates no such zeros.
+        // one), positive for what both sides share and at a random phase for a side's own part.
+        // A normal draw would be a point on the board, whose mobility varies 10 dB and more from
+        // mode to mode; what is radiated is the board as a whole, which is smoother, and a
+        // normal draw puts a note's fundamental 16 dB under its second partial. What both sides
+        // share is positive because with a random sign the tails of two neighbouring modes of
+        // opposite sign cancel between them, a true zero, as a point on a board has between its
+        // poles, and a bass fundamental falls into one 12 dB deep whatever the decay; the board
+        // as a whole radiates no such zeros.
         let mut magnitude = move || (0.25 + 0.75 * uniform()).sqrt();
         let mut phased = move || {
             let (m, theta) = (magnitude(), std::f64::consts::TAU * uniform());
@@ -3014,9 +3227,9 @@ impl KitWhole {
 impl Module for KitWhole {
     /// The sympathetic strings are every key's string as the kit's pairs have it, and the pairs
     /// are the voice half's inputs, which this half does not hear: where one of them rests is
-    /// told here, and the strings are tuned again at the next span (Rory, 4 October 2026: they
-    /// are to follow a change before the patch is built again). Until this they were tuned by
-    /// where the preset had the pairs, whatever the patch had done with them.
+    /// told here, and the strings are tuned again at the next span, so they follow a change
+    /// without the patch being built again (testing/tests/kit.rs,
+    /// `the_sympathetic_strings_follow_a_decay_moved_while_playing`).
     fn rest_moved(&mut self, port: usize, value: f32) {
         let Some(bank) = &mut self.bank else { return };
         let rests = &mut bank.rests;

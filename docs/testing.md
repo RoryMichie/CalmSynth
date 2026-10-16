@@ -92,7 +92,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * wavetable.rs: the wavetable oscillator.
 * wind.rs: breath, bow, and tube cycles.
 
-What each holds is in the file it tests: docs/engine/*.md and docs/modules/.
+What each holds is in the file it tests: docs/engine/*.md and the module's own file in engine/src/modules/.
 
 Elsewhere: unit tests in each crate's source (dsp's primitives, the engine's plan and polyphony, the wavetables crate, the patch file and its migrations, the protocol's fixtures, the plugin's editing and link, the command line's analysis); the controller's own (`dotnet test`, controller/CLAUDE.md).
 
