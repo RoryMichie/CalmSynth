@@ -1,17 +1,25 @@
-//! The constant.
-
-
+//! The constant: a number given out. Its value is an input, so it can be modulated, which makes it
+//! an offset and a summing point as well as a constant: connect two modulators to its value and the
+//! output is the value plus both. It sits with the modulators, as a source; its voicing follows its
+//! inputs. Its value is two channels, so that a stereo modulator connected to it stays stereo.
+//! Nothing is clamped: it gives any number it is given, so it needs no "any" range as the function
+//! does.
+//!
+//! Tested in testing/tests/modulators.rs: `a_constant_gives_its_value_and_what_is_added_to_it` (1
+//! at rest; a rest of 0.25 with two constants of 1 connected gives 2.25) and
+//! `a_constants_spread_parts_its_sides`.
+//!
+//! Open: its output is declared -1 to 1 whatever its value (docs/bugs/constant-output-range.md).
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
     VoiceInputs, VoiceOutputs, Voicing,
 };
 
-// ── The constant ──
-
-/// A constant: a number given out, its value an input resting at 1, so that it can be modulated,
-/// which makes it an offset and a summing point as well as a constant (Rory, 3 October 2026).
-/// The output declares -1 to 1.
+/// A constant: a number given out, its value an input resting at 1, less its spread on the left and
+/// plus it on the right. The output declares -1 to 1, so a modulation made from it maps -1 to 1
+/// onto its minimum and maximum; with the value at 0 and the spread at 1 it reaches its minimum on
+/// one side and its maximum on the other, as the Serum import parts a filter's cutoffs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Constant {
     pub value: f32,

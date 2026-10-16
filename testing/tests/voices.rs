@@ -450,7 +450,7 @@ fn randoms(port: usize, note: NoteSignals, time_seed: u64) -> Vec<f32> {
     (0..4).map(|n| left[n * 100 + 50]).collect()
 }
 
-/// The note's random values (docs/modules/core/note.md): fixed, the same at every load from the
+/// The note's random values (engine/src/modules/core/note.rs): fixed, the same at every load from the
 /// patch's seed, seed 0 drawing what there was before seeds; by time, from the number the plugin
 /// gives the engine; and a second value apart from the first.
 #[test]

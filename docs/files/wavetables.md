@@ -232,7 +232,7 @@ The snippets beside the editor's boxes (docs/controller/dialogs.md, section 8) a
 
 The same language, with `pi tau e`, `rand`, and every function but `wave`, `amp`, and `phase`, there being no table, and one name or two of its own (curve.rs):
 
-* an MSEG segment's curve, of `t` from 0 to 1, worked out at 1025 places (docs/modules/oscillators/mseg.md);
+* an MSEG segment's curve, of `t` from 0 to 1, worked out at 1025 places (engine/src/modules/oscillators/mseg.rs);
 * a resonator's ratio and level formulas, of `n`, the mode's number from 1, worked out for all 1024 modes there could be (engine/src/modules/filters/resonator.rs);
 * a function module's formula, of `x` and of `m`, its own value a sample before, as a table over -1 to 1 or as a program run a sample at a time (`calmsynth_dsp::program`), a formula with `rand` being always a table (docs/modules/logic/function.md).
 
@@ -272,7 +272,7 @@ Then, on an engine of its own at that rate, with the instance's macros (`Surroun
 4. Frame n is samples 2048 n to 2048 n + 2047, as they are (`frames_in_order`): the sound as it was, period by period, every harmonic to the 1024th.
 5. Brought to full scale as asked: the whole table to a peak of 1 by one gain, which a resample starts with, the frames' levels against one another kept, as the tables of Serum's resampled presets keep them (their frames' peaks run 0.5 to 1 with the highest at exactly 1), so a resample of a resample neither fades nor grows; each frame to its own peak of 1, as Au5's hypergrowl normalizes each frame after resampling, which also takes out one pass's swells of level; or not at all, at the patch's own level, as Serum leaves it. Named "resampled".
 
-The engine is given a time seed, as a plugin's is from the clock as it starts (docs/modules/core/note.md): the one asked, or one drawn from the clock. So what draws by time (a wavetable oscillator's random phases, by time to begin with; the note's random values) draws afresh each resample, as Serum's unison does; a resample given the same seed again plays the same.
+The engine is given a time seed, as a plugin's is from the clock as it starts (engine/src/modules/core/note.rs): the one asked, or one drawn from the clock. So what draws by time (a wavetable oscillator's random phases, by time to begin with; the note's random values) draws afresh each resample, as Serum's unison does; a resample given the same seed again plays the same.
 
 A patch that plays nothing leaves the table as it was, "the patch played nothing, so the table is as it was". The patch is played at a rate that is not the instance's, so what leans on the rate, a one-sample cycle, sounds as at that rate; Serum's does the same.
 
@@ -286,7 +286,7 @@ An edit that plays the patch or reads a file (resample, slice, load; `is_slow`) 
 
 ## 5. A table as a file
 
-wav.rs, `to_wav`: one channel of 32-bit floats, frame after frame, each 2048 samples, at a nominal 44.1 kHz, with the `clm ` chunk Serum writes, "<!>2048 10000000 wavetable (calmsynth)". dsp's reader reads it back, as it reads Serum's and Surge's .wav and .wt files (docs/modules/oscillators/wavetable.md). The protocol's `save_table` writes it.
+wav.rs, `to_wav`: one channel of 32-bit floats, frame after frame, each 2048 samples, at a nominal 44.1 kHz, with the `clm ` chunk Serum writes, "<!>2048 10000000 wavetable (calmsynth)". dsp's reader reads it back, as it reads Serum's and Surge's .wav and .wt files (engine/src/modules/oscillators/wavetable.rs). The protocol's `save_table` writes it.
 
 ## 6. Tests
 

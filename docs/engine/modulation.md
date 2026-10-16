@@ -1,6 +1,6 @@
 # Modulation
 
-How an input hears what is connected to it, why every input is in its own units, and how a modulator is mapped onto an input. The modulation module itself is docs/modules/core/modulation.md; the arithmetic of taking connections up in the scheduler is docs/engine/planning.md, section 5.
+How an input hears what is connected to it, why every input is in its own units, and how a modulator is mapped onto an input. The modulation module itself is engine/src/modules/core/modulation.rs; the arithmetic of taking connections up in the scheduler is docs/engine/planning.md, section 5.
 
 ## 1. Natural units, adding and multiplying
 

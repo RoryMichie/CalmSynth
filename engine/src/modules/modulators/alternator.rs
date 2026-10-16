@@ -1,4 +1,13 @@
-//! The alternator.
+//! The alternator: counts the notes played on the whole instrument and gives each note a step, in
+//! turn or at random, held for as long as the note sounds. With two steps in turn, alternate notes
+//! are 0 and 1: alternating timbres, or notes panned left and right in turn. Per voice to begin
+//! with; global, its one held step is the latest note's.
+//!
+//! It is one module over all its voices (a `Module`, not a `Voice`), as its count must be shared
+//! by them while each keeps the step its note was given.
+//!
+//! Tested in testing/tests/logic.rs: steps given in turn; the count running across voices while
+//! each voice keeps its step; at random only its steps, and not always the same one.
 
 use std::sync::Arc;
 
@@ -122,6 +131,7 @@ impl ModuleSpec for Alternator {
             steps: self.steps,
             order: self.order,
             next: 0,
+            // Seeded alike at every build, so that a render is repeatable.
             stream: seed(0),
             held: vec![0.0; voices],
         })

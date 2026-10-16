@@ -1,4 +1,25 @@
-//! The note.
+//! The note: the note being played, given out as signals, for sending where a connection can take
+//! it, such as velocity to a filter's cutoff or pitch to an effect's time. Every module is told its
+//! note without connections; this is for the rest. Every patch has one (the editing crate's `bare`
+//! adds it), and it cannot be inserted, deleted, or replaced. Per voice to begin with, each voice
+//! hearing its own note; global, the note is made of all voices, the key most lately pressed and a
+//! gate open while any is held (`Note` in engine/src/module.rs).
+//!
+//! It also holds what is the patch's rather than any module's: the bend range, which every module
+//! playing a pitch follows (docs/engine/voices.md, section 1); where the mod wheel starts; how the
+//! notes' random numbers are seeded; and, in the category "polyphony", how its group's notes become
+//! voices (`VoiceSettings` in engine/src/polyphony.rs; docs/engine/voices.md, section 3). The engine
+//! reads them from it (`ModuleSpec::bend_range`, `wheel_start`, `note_seed`, `voice_settings`), the
+//! patch's being its first note's, and `Document`'s methods for each read and set them there.
+//!
+//! Its notes-in inputs are cables (docs/engine/voices.md, section 2.2): with the gate in connected
+//! from something copied for a source's channels, its group plays the notes they bring in place of
+//! the keys; with it not, they are not heard.
+//!
+//! Tested in testing/tests/voices.rs (`the_note_module_sends_each_voice_s_own_velocity_gate_and_key`,
+//! `the_note_module_says_while_the_pedal_is_down`) and testing/tests/midi.rs (the bend and its
+//! range, the mod wheel, its fine part and where it starts, the pressures, random, order, the same
+//! in any blocks).
 
 use std::sync::Arc;
 
@@ -30,11 +51,15 @@ pub struct NoteSignals {
     /// Where the mod wheel is, 0 to 1, until the first message that moves it: a patch's, as a
     /// Serum preset keeps its wheel's place.
     pub wheel_start: f32,
-    /// Whether the order counts the voices sounding, their tails among them, rather than the
-    /// keys held.
+    /// Whether the order counts the voices sounding, their tails among them but not those fading
+    /// out, rather than the keys held (held or kept by the pedal), with which a new phrase starts
+    /// at 1 while tails ring.
     pub order_sounding: bool,
     /// Where the notes' random values begin: at `seed` every time the patch is loaded, or by the
-    /// clock when the instance is made.
+    /// clock when the instance is made (`Engine::set_time_seed`), so they differ each session. The
+    /// command line draws by time from 0 unless given `--seed`, and the reference scheduler from 0,
+    /// so tests and measures are the same every time. A patch the editing crate makes is by time;
+    /// one saved before there was the setting loads fixed at 0, as it played.
     pub seed_by_time: bool,
     pub seed: u32,
     /// How its group's notes become voices (docs/ideas.md, section 2.6).
@@ -60,27 +85,34 @@ pub const MOST_BEND: f64 = 48.0;
 impl NoteSignals {
     /// The velocity.
     pub const VELOCITY: usize = 0;
-    /// The gate.
+    /// The gate, 1 while the key is held, the pedal holding back its release.
     pub const GATE: usize = 1;
     /// The key, a whole number.
     pub const KEY: usize = 2;
     /// The pitch, which glides.
     pub const PITCH: usize = 3;
-    /// The sustain pedal, 1 while it is down.
+    /// The sustain pedal, 1 while it is down: the patch's, not the note's. The pedal holds
+    /// releases with nothing wired; this is for a patch that wants more, as a damper that follows
+    /// the pedal and not only the key.
     pub const PEDAL: usize = 4;
-    /// The mod wheel, 0 to 1.
+    /// The mod wheel, controller 1 on any channel with its fine part, 0 to 1: the patch's.
     pub const MOD_WHEEL: usize = 5;
-    /// The pitch wheel, -1 to 1.
+    /// The pitch wheel, -1 to 1, for sending elsewhere: every note is bent by it already. Its
+    /// fourteen bits do not glide.
     pub const PITCH_BEND: usize = 6;
     /// Channel pressure, 0 to 1.
     pub const AFTERTOUCH: usize = 7;
-    /// The pressure on the note's key, 0 to 1.
+    /// The pressure on the note's key, 0 to 1: poly aftertouch, or CLAP's pressure expression;
+    /// nothing when the key goes down.
     pub const PRESSURE: usize = 8;
-    /// Drawn when the note began, -1 to 1.
+    /// Drawn when the note began, -1 to 1, the same in any blocks: from the count of keys pressed
+    /// before it and the seed (`random_place` in engine/src/engine.rs), seed 0 drawing as before
+    /// there were seeds.
     pub const RANDOM: usize = 9;
     /// 1 for the first note, 2 for one begun while another was held, and so on.
     pub const ORDER: usize = 10;
-    /// A second random value drawn when the note began, -1 to 1, apart from the first.
+    /// A second random value drawn when the note began, -1 to 1, apart from the first: drawn at
+    /// the same place with its top bit set (`SECOND_RANDOM`).
     pub const RANDOM_2: usize = 11;
 
     /// The notes in (docs/ideas.md, section 2.4): where its gate is connected from something
@@ -94,8 +126,9 @@ impl NoteSignals {
 }
 
 /// A voice of the note: where its mod wheel, channel pressure, and key pressure are on their way,
-/// each gliding to a new value as a macro does, as their seven bits would otherwise step; none
-/// before the voice's first sample of a note, which takes the value at once.
+/// each gliding to a new value in a straight line over a rest's glide (5 ms) as a macro does, as
+/// their seven bits would otherwise click; none before the voice's first sample of a note, which
+/// takes the value at once. Every other output is constant over a span.
 struct NoteVoice {
     glides: [Option<crate::module::Rest>; 3],
     length: u32,
@@ -304,17 +337,7 @@ impl Voice for NoteVoice {
         let targets = [note.wheel, note.aftertouch, note.pressure];
         let ports = [NoteSignals::MOD_WHEEL, NoteSignals::AFTERTOUCH, NoteSignals::PRESSURE];
         for ((glide, target), port) in self.glides.iter_mut().zip(targets).zip(ports) {
-            let mut value = glide.unwrap_or(crate::module::Rest::at(target));
-            if value.target() != target {
-                value.set(target, self.length);
-            }
-            let samples = outputs.mono(port);
-            let length = samples.len();
-            for (ahead, sample) in samples.iter_mut().enumerate() {
-                *sample = value.ahead(ahead);
-            }
-            value.advance(length);
-            *glide = Some(value);
+            crate::modules::modulators::glide_to(glide, target, self.length, outputs.mono(port));
         }
     }
 }

@@ -1,4 +1,6 @@
-//! The core modules.
+//! The core modules, which every patch has and none inserts: the MIDI notes, the note, the voice
+//! sum, and the output; and the modulation, which a connection to a parameter makes. Each in a file
+//! of its own.
 
 mod midi_notes;
 mod modulation;

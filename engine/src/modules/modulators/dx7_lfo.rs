@@ -1,11 +1,32 @@
-//! The DX7 LFO.
+//! The DX7 LFO: the Yamaha DX7's LFO as a module, one for the whole instrument as the DX7 has it,
+//! so that every note of a chord moves together and a key pressed while others are held does not
+//! start it again. It gives out its wave and how far it has faded in after its delay, for a classic
+//! FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4), whose LFO and LFO
+//! fade inputs take them; the depths and sensitivities are the kit's, as each voice's are on the
+//! DX7. It is a module of its own rather than part of each kit's voice because a voice cannot know
+//! when another voice's key went down, and a patch's voices may be split among threads: only a
+//! global module hears every key. So it is global, and cannot be told otherwise.
+//!
+//! Its inputs are the DX7's whole numbers, heard at once when set: speed 0 to 99, delay 0 to 99,
+//! key sync 0 or 1, and wave 0 to 5 (triangle, saw down, saw up, square, sine, sample and hold).
+//! Every `BLOCK` samples from when the module began, at any sample rate, it reads them and steps
+//! the LFO as msfa's lfo.cc does (`calmsynth_engine::modules::dx7::Lfo`, ported, with Dexed's
+//! measured table of speeds; CREDITS.md, section 5). Its outputs are exact in single precision, so
+//! a kit reading them back has the integers msfa has.
+//!
+//! Tested in testing/tests/dx7.rs, `the_lfo_steps_as_dexeds_does`: every wave at speeds 0, 35, 70,
+//! and 99, delays 0, 1, 50, 98, and 99, synced and not, for 3000 blocks from a key, to the checksum
+//! Dexed's own lfo.cc gives. The random patches add one bending a DX7 kit.
+//!
+//! Open: its blocks are counted from when the module began, not from Dexed's; a key is heard up to
+//! 64 samples late, at the next block, as in Dexed.
 
 use crate::modules::dx7::{BLOCK, Lfo, prepare};
 
 /// The DX7's LFO as a module: one for every voice, as the DX7 has it, its speed, delay, key sync,
 /// and wave in the DX7's numbers, giving out its wave and its delay's fade in, for a classic FM
-/// kit under the DX7's laws (docs/modules/modulators/dx7-lfo.md). It is global by its nature, so
-/// that every key pressed after silence starts it again for every voice.
+/// kit under the DX7's laws. It is global by its nature, so that every key pressed after silence
+/// starts it again for every voice.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dx7Lfo;
 
@@ -97,6 +118,7 @@ impl crate::module::Module for Dx7LfoState {
                         self.lfo.key();
                         self.keyed = false;
                     }
+                    // The wave's 24 bits about their middle, -1 to 1, and the fade's, 0 to 1.
                     self.wave = (self.lfo.step() - (1 << 23)) as f32 / (1 << 23) as f32;
                     self.delay = self.lfo.step_delay() as f32 / (1 << 24) as f32;
                 }

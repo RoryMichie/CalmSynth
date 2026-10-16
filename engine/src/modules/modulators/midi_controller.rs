@@ -1,7 +1,20 @@
-//! The MIDI controller.
+//! The MIDI controller: one controller as a signal, 0 to 1, what the player's controller of that
+//! number most lately sent, on one channel or on any. It is a module for each controller in use,
+//! rather than every controller of every channel on the note, as the engine writes every output
+//! of every voice every span, and a tree of 2048 outputs is long to walk; the mod wheel is on the
+//! note as well (engine/src/modules/core/note.rs). Global, and cannot be told otherwise. A new one
+//! is the mod wheel on any channel.
+//!
+//! The engine keeps every controller's value in the voice board (docs/engine/voices.md, section 1;
+//! `crate::module::midi_place`): seven bits as value / 127, and a controller 0 to 31 with its fine
+//! part, 32 more, as (coarse + fine / 128) / 127 held to 1, so that seven bits alone reach 1 at 127
+//! and fourteen move smoothly between the coarse steps. Any channel is the latest value whatever
+//! channel sent it.
+//!
+//! Tested in testing/tests/midi.rs: `a_midi_controller_follows_its_number_and_channel` and
+//! `the_mod_wheel_glides_to_its_value_and_takes_its_fine_part`.
 
 use std::sync::Arc;
-
 
 use crate::document::EditError;
 use crate::module::{
@@ -9,6 +22,7 @@ use crate::module::{
     Output as OutputPort, Outputs, Voices, Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
+use super::host_macro::glide_to;
 
 /// A MIDI controller: what the player's controller of that number most lately sent on the
 /// channel, or on any channel, from 0 to 1, gliding to each new value as a macro does. Controllers
@@ -164,16 +178,6 @@ impl ModuleSpec for MidiController {
 impl Module for MidiControllerState {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         let target = voices.midi_at(self.place);
-        let mut value = self.value.unwrap_or(crate::module::Rest::at(target));
-        if value.target() != target {
-            value.set(target, self.glide);
-        }
-        let samples = outputs.mono(0, 0);
-        let length = samples.len();
-        for (ahead, sample) in samples.iter_mut().enumerate() {
-            *sample = value.ahead(ahead);
-        }
-        value.advance(length);
-        self.value = Some(value);
+        glide_to(&mut self.value, target, self.glide, outputs.mono(0, 0));
     }
 }

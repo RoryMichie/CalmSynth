@@ -71,7 +71,7 @@ With its delayed connections taken out, the patch has no cycle. A delayed connec
 
 ### 3.3. Modulations
 
-`Document::modulate` adds a modulation module, takes the modulator's lowest and highest from its output range as the patch stands, connects the modulator to the modulation's signal, and the modulation to the input, on the side asked; either connection that would close a cycle is delayed. The module itself is docs/modules/core/modulation.md; what it means is docs/engine/modulation.md.
+`Document::modulate` adds a modulation module, takes the modulator's lowest and highest from its output range as the patch stands, connects the modulator to the modulation's signal, and the modulation to the input, on the side asked; either connection that would close a cycle is delayed. The module itself is engine/src/modules/core/modulation.rs; what it means is docs/engine/modulation.md.
 
 ## 4. Specs and settings
 

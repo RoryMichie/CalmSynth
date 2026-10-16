@@ -286,7 +286,7 @@ fn a_release_timed_from_full_plays_what_a_release_fed_its_own_level_plays() {
 
 /// Holding its sustain, where the decay's next step leaves its level as it is, nothing it hears
 /// moving, an envelope fills the rest of a span with the sample it has
-/// (docs/modules/modulators/envelope.md): the same bits in any blocks and
+/// (engine/src/modules/modulators/envelope.rs): the same bits in any blocks and
 /// as the reference, through a sustain turned while it holds, the time it takes to arrive and
 /// settle, and the release.
 #[test]

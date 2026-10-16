@@ -1,7 +1,30 @@
-//! The modulation.
+//! The modulation: a modulator mapped onto an input along a straight line. It is made whenever a
+//! modulator is connected to a parameter, and a player never inserts one. Why modulation works so
+//! (natural units, adding and multiplying, resting at 0 or at the top) is docs/engine/modulation.md;
+//! this is the module.
+//!
+//! `Document::modulate` makes it, taking the modulator's lowest and highest from the source
+//! output's `output_range` where the source's inputs rest, and connecting source to signal and
+//! modulation to the target, adding or multiplying as the target input usually does
+//! (`Input::usually`), delayed where it would close a cycle. The gestures (engine/src/gestures.rs,
+//! `connect`) make one where the output and input are not both sound and the input does not take
+//! its signal straight, its minimum and maximum starting at the input's declared depth
+//! (`Input::depth`). Deleting one puts nothing back, and deletes with it any modulation of its
+//! minimum or maximum left moving nothing (`gestures::remove_module`); one goes with the module at
+//! either end. Its voicing follows its inputs.
+//!
+//! Tested in testing/tests/document.rs (its modulator's ends, what the input usually does, a cycle
+//! closed late, a missing port refused), testing/tests/signals.rs (from minimum to maximum,
+//! nothing to nothing, a modulation modulated), testing/tests/gestures.rs (made at the input's
+//! depth, deleted with its connection), and testing/tests/silence.rs (a muted modulator takes its
+//! modulation with it); `ticks` in engine/src/modules.rs holds its tick to its process.
+//!
+//! Open: a modulation from a source whose range moved before ranges were followed
+//! (docs/engine/modulation.md, section 3) keeps the stale ends it was saved with until its source's
+//! range moves again; such a patch wants the modulation made again, or the source's range nudged
+//! and put back.
 
 use std::sync::Arc;
-
 
 use crate::document::EditError;
 use crate::module::{
@@ -44,7 +67,8 @@ impl Modulation {
 
     /// What a modulation of `lowest` and `scale` gives for `heard` between `minimum` and
     /// `maximum`: what it gives as it runs, to the bit, and what the plan asks of a gate
-    /// (docs/engine/planning.md, section 9.1).
+    /// (docs/engine/planning.md, section 9.1). The line carries on past the ends: a modulator past
+    /// its highest gives past the maximum, and with the lowest at the highest, the minimum.
     #[inline(always)]
     pub fn gives(lowest: f32, scale: f32, heard: f32, minimum: f32, maximum: f32) -> f32 {
         let along = (heard - lowest) * scale;
@@ -75,7 +99,10 @@ impl ModuleSpec for Modulation {
         Some(self)
     }
 
-    /// Where the modulator usually lies: what it was made with, and what a saved patch keeps.
+    /// Where the modulator usually lies: what it was made with, and what a saved patch keeps. A
+    /// macro whose range changes gives every modulation from it new ends, its minimum and maximum
+    /// moved to keep its line (`ModuleSpec::modulations_follow_range`); any other modulator's keep
+    /// their minimum and maximum.
     fn settings(&self) -> Vec<Setting> {
         let number = |value| SettingValue::Number {
             value: f64::from(value),
@@ -121,6 +148,8 @@ impl ModuleSpec for Modulation {
         ]
     }
 
+    /// From the smaller of the minimum and maximum to the larger, so a modulation made from a
+    /// modulation takes those as its ends.
     fn outputs(&self) -> Vec<OutputPort> {
         vec![OutputPort::stereo(
             "modulation",

@@ -58,7 +58,7 @@ At its defaults (osc 1 reverse saw at 8 on, osc 2 reverse saw at 6 on, 0.08 semi
 
 ## 2. DX7
 
-dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4) and a DX7 LFO (docs/modules/modulators/dx7-lfo.md), every parameter of a voice a control in the DX7's own numbers and names, in the order of its panel. `calmsynth import <file.syx>` makes a patch of it from a DX7 voice or bank (docs/cli/import-dx7.md).
+dx7.py, dx7.calmflow: the Yamaha DX7, a classic FM kit under the DX7's laws (docs/modules/kits/classic-fm.md, section 4) and a DX7 LFO (engine/src/modules/modulators/dx7_lfo.rs), every parameter of a voice a control in the DX7's own numbers and names, in the order of its panel. `calmsynth import <file.syx>` makes a patch of it from a DX7 voice or bank (docs/cli/import-dx7.md).
 
 ### 2.1. The panel
 

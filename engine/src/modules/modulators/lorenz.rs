@@ -1,4 +1,18 @@
-//! The Lorenz attractor, as a modulator that never repeats.
+//! The Lorenz attractor, run in real time: three outputs that wander smoothly without ever
+//! repeating and without ever running away. Slow, it is an LFO that never loops, for drift; fast, a
+//! chaotic buzzing tone. Global to begin with; per voice, every voice wanders its own way. Notes do
+//! not restart it. x swings between two sides, lingering on each before crossing; y moves much
+//! like x, a little ahead; z rises and falls in loops without crossing sides.
+//!
+//! It is followed by Heun's method in 64 bits, one step a sample: dt = min(max(speed, 0) / rate,
+//! 0.01), k1 = f(s), k2 = f(s + dt k1), s = s + dt (k1 + k2) / 2. Speeds past 0.01 times the
+//! sample rate (480 at 48 kHz) are capped there, and should the state ever stop being finite it
+//! starts again where it began.
+//!
+//! Tested in testing/tests/modulators.rs: over ten seconds at speed 4 each output stays within 1.3,
+//! covers most of its range, and x crosses lobes more than ten times at irregular gaps; at speed 0
+//! it stands still; per voice, two voices wander apart. The stress patches run it as the depth of
+//! every modulation in the modulation tower, and with its speed swept by a million (docs/testing.md).
 
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice,
@@ -56,6 +70,7 @@ impl ModuleSpec for Lorenz {
     }
 
     fn inputs(&self) -> Vec<Input> {
+        // What is connected multiplies the speed, so a modulation scales how fast it wanders.
         vec![Input::parameter("speed", self.speed, Combines::Multiplies).range(0.0, 10.0)]
     }
 

@@ -1,4 +1,18 @@
-//! The level follower.
+//! The level follower: a peak envelope follower, how loud a sound is given out as a modulator, for
+//! ducking one sound under another, a drum opening a filter, or an auto-wah. With fast times it
+//! traces the waveform itself. Its voicing follows its inputs. Its following, which the compressors
+//! share, is `FollowerVoice::follow` in engine/src/modules/dynamics.rs: the larger side's size, not
+//! finite taken as 0, approached by its attack when louder and its release when quieter.
+//!
+//! Its times are seconds to go 60 dB of the way, a factor of 1000, as every time in CalmSynth is,
+//! not the usual 63 percent time constant: an attack of 20 ms here does what one of about 3 ms does
+//! on most followers and compressors, a trap for settings brought from elsewhere. Below a release
+//! of about 50 ms it follows the cycles of low notes rather than their loudness. The level is not
+//! clamped: peaks past 1 give a level past the declared 1. It is called "level follower" so as not
+//! to be taken for an envelope; a patch that calls it "follower" still loads.
+//!
+//! Tested in testing/tests/effects.rs, `a_follower_rises_60_db_of_the_way_in_its_attack`: a steady
+//! 1 is 0.999 of the way at the end of its attack, within 1e-4, and never outside 0 to 1.
 
 use crate::module::{
     Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
@@ -29,6 +43,7 @@ impl ModuleSpec for Follower {
 
     fn inputs(&self) -> Vec<Input> {
         vec![
+            // Measured, not passed through.
             Input::audio("audio"),
             seconds_input("attack", self.attack, 0.001),
             seconds_input("release", self.release, 0.001),

@@ -1,7 +1,32 @@
-//! The macro.
+//! The macro: one of the host's 1024 macros as a signal, from 0 to 1, or from -1 to 1 with 0 in the
+//! middle of the host's travel, gliding to each new value so that turning it does not click.
+//! Connect it, by way of a modulation, to whatever it is to move. Always global, and its voicing
+//! cannot be changed. Two macro modules on the same number move together. How the macros reach the
+//! host as parameters, their IDs, and how a macro is named in the host after the module that reads
+//! it, are docs/plugin/clap.md; plugin/src/params.rs is the host's side.
+//!
+//! Its value is set in the host, in the controller on its "value" line (docs/controller/tree.md,
+//! section 4), or by `--macro` on the command line, in its own range. A patch file keeps where the
+//! host had it, and opening the file puts it there again (docs/files/patchfile.md, section 1). The
+//! host's values reach the engine as events timed to a sample, as notes do (`Voices::macro_value`).
+//!
+//! The host's parameter runs from 0 to 1 whatever the range, so the range is a setting the host
+//! need not restart for. Changing it keeps every modulation's line as a function of what the macro
+//! gives out (`Document::follow_range`, through `modulations_follow_range`): each modulation takes
+//! the new ends and the minimum and maximum its line reaches at them, so "adds 0 to 0.1875" becomes
+//! "adds -0.1875 to 0.1875", and turned back, the line is as it was. A range changed puts the macro
+//! where the patch is as designed, the middle of -1 to 1 or 0 of 0 to 1, and tells the host; the
+//! host is told a default of 0.5 for a macro from -1 to 1 (docs/plugin/clap.md, section 4.2).
+//!
+//! Tested in testing/tests/signals.rs: `a_macro_glides_to_what_the_host_sets_it_to` (the first
+//! value at once, a new one halfway at 2.5 ms and there at 5 ms),
+//! `a_macro_from_minus_1_to_1_gives_out_twice_the_host_s_value_less_1`, and
+//! `a_macro_s_range_changed_keeps_what_each_modulation_from_it_gives_at_each_value`.
+//!
+//! Open: inserting a macro does not yet say whether its number is already in use elsewhere in the
+//! patch, nor keep a number chosen for it.
 
 use std::sync::Arc;
-
 
 use crate::document::EditError;
 use crate::module::{
@@ -48,9 +73,10 @@ impl Macro {
 struct MacroState {
     index: usize,
     bipolar: bool,
-    /// Where it is and where it is going, in a straight line over the time a rest takes, so that
-    /// a macro and a rest turned alike move alike; nothing before its first sample, which takes
-    /// the macro's value at once.
+    /// Where it is and where it is going, in a straight line over the time a rest takes
+    /// (`REST_GLIDE_SECONDS`, 5 ms), so that a macro and a rest turned alike move alike; a new value
+    /// while it moves starts a fresh line from where it is. Nothing before its first sample, which
+    /// takes the macro's value at once, so a patch does not glide up from 0 when it starts.
     value: Option<crate::module::Rest>,
     /// Samples a new value takes to arrive.
     glide: u32,
@@ -148,16 +174,22 @@ impl Module for MacroState {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         let target = voices.macro_value(self.index);
         let target = if self.bipolar { 2.0 * target - 1.0 } else { target };
-        let mut value = self.value.unwrap_or(crate::module::Rest::at(target));
-        if value.target() != target {
-            value.set(target, self.glide);
-        }
-        let samples = outputs.mono(0, 0);
-        let length = samples.len();
-        for (ahead, sample) in samples.iter_mut().enumerate() {
-            *sample = value.ahead(ahead);
-        }
-        value.advance(length);
-        self.value = Some(value);
+        glide_to(&mut self.value, target, self.glide, outputs.mono(0, 0));
     }
+}
+
+/// Fills `samples` from where `value` is on its way to `target`, a new target taking `glide`
+/// samples to reach in a straight line, as a rest set does, and keeps where it got to; with no
+/// value yet, it is the target at once. The macro's glide, which the MIDI controller and the
+/// note's wheel and pressures share, so that their seven-bit steps do not click.
+pub(crate) fn glide_to(value: &mut Option<crate::module::Rest>, target: f32, glide: u32, samples: &mut [f32]) {
+    let mut gliding = value.unwrap_or(crate::module::Rest::at(target));
+    if gliding.target() != target {
+        gliding.set(target, glide);
+    }
+    for (ahead, sample) in samples.iter_mut().enumerate() {
+        *sample = gliding.ahead(ahead);
+    }
+    gliding.advance(samples.len());
+    *value = Some(gliding);
 }

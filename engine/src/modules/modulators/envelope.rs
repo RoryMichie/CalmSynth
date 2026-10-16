@@ -1,4 +1,31 @@
-//! The envelope.
+//! The envelope: attack, decay, sustain, and release, from 0 to 1, over the stages of
+//! calmsynth_dsp::envelope, which holds their arithmetic: the timed curves and their halfway
+//! levels, the exponential falls of 60 dB, stages timed from full, and holding at the sustain. Per
+//! voice to begin with; it may be global or follow (docs/engine/voices.md). A per-voice envelope
+//! holds its voice until it comes to rest, so its release is what ends a voice (`Voice::holds`).
+//!
+//! A new envelope is timed, attack 0.005 s, decay 0.3 s, sustain 0.7, release 0.3 s, every stage
+//! straight: exponential times, a fall of 60 dB, are routinely taken for a fault by new players, a
+//! "0.3 s" exponential release being audible for far less. A stage timed from full lasts its share
+//! of a fall from full to nothing, as an analog envelope's does: a release from half the level
+//! lasts half its time. A patch rebuilding an analog envelope could feed the level back into the
+//! release, a sample late, times the time, and play the same samples to the bit, but that puts the
+//! envelope on a cycle, run a sample at a time.
+//!
+//! The times, sustain, halfways, and hold are inputs, so they may be modulated (velocity on the
+//! decay); exponential stages take a change at once, and timed stages keep what they began with.
+//! The setting names attack, decay, sustain, and release are still accepted, as those inputs'
+//! rests, so that a patch saved when they were settings loads. The hold is last among the inputs,
+//! so that the others keep their numbers; Serum's envelopes have it (docs/cli/import.md).
+//!
+//! Tested in dsp/src/envelope.rs (each stage's length, curve, and halfway; timed from full; an
+//! attack opened again on its curve) and testing/tests/envelope.rs (a sustain turned mid-note,
+//! holding its sustain the same as working every sample, velocity on the decay, times saved as
+//! settings, a new envelope's shapes, which halfways are in use, timed releases, timed from full
+//! as a release fed its own level, to the bit); testing/tests/modulators.rs (one-shot, gated, and
+//! looping, and the end output); testing/tests/logic.rs (the gate input, straight, following the
+//! key, and a retriggering note waiting for its gate). The random patches include envelopes with
+//! timed stages and halfways.
 
 use std::sync::Arc;
 
@@ -16,7 +43,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// connected to any parameter.
 ///
 /// It opens and closes by the gate it hears, which is the key held and its gate input open,
-/// together (Rory, 29 September 2026). The gate input rests at 1 and what is connected to it
+/// together, the input heard through a gate (`Gate`). The gate input rests at 1 and what is connected to it
 /// multiplies, so that with nothing connected the envelope follows the key; with a rhythm
 /// connected, it follows the rhythm while the key is held and closes with the key, so no gate
 /// keeps a released voice sounding.
@@ -31,8 +58,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// The decay and release are each timed, their times the seconds to reach the sustain level or
 /// nothing exactly, or exponential, their times a fall of 60 dB; the attack is always timed.
 /// A timed stage's curve is its level halfway through, as a share of its height from 0 to 1,
-/// a half a straight line, and it takes its time and curve when it begins (Rory, 30 September
-/// 2026; the share, where it was dB, 2 October 2026).
+/// a half a straight line, and it takes its time and curve when it begins.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Envelope {
     /// Seconds to rise from nothing to full.
@@ -48,7 +74,7 @@ pub struct Envelope {
     pub retrigger: Retrigger,
     pub mode: EnvelopeMode,
     /// Whether it begins again when its note glides to another key, legato, as it would for a
-    /// new note, whatever `retrigger` says (Rory, 30 September 2026).
+    /// new note, whatever `retrigger` says.
     pub retrigger_on_glide: bool,
     pub curves: EnvelopeCurves,
 }
@@ -79,7 +105,7 @@ impl EnvelopeCurves {
 
 impl Default for EnvelopeCurves {
     /// A new envelope's: the decay and release timed, so that each lasts the seconds it says,
-    /// and every stage straight (Rory, 2 October 2026).
+    /// and every stage straight.
     fn default() -> Self {
         Self {
             decay: StageShape::Timed,
@@ -446,6 +472,9 @@ impl Voice for EnvelopeVoice {
         }
     }
 
+    /// Begins again where retrigger says, at the next sample where the gate is open: this matters
+    /// to a global envelope, which hears every key, and to a voice taken for a new note while its
+    /// gate is still open; a fresh voice opens on its gate's rising edge whatever it says.
     fn note_on(&mut self, first: bool) {
         self.again = first || self.retrigger == Retrigger::EveryNote;
     }

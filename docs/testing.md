@@ -62,7 +62,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
 * sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (docs/modules/notes/), groups playing their notes, an envelope hearing their numbers, and past the most sources and groups.
-* notes.rs: notes as signals (docs/modules/core/midi-notes.md), and groups playing them by their note's inputs (docs/engine/voices.md, section 2.2).
+* notes.rs: notes as signals (engine/src/modules/core/midi_notes.rs), and groups playing them by their note's inputs (docs/engine/voices.md, section 2.2).
 * noise.rs: noise colours and sample and hold.
 * probe.rs: the probe and its readings.
 * rendering.rs: a patch rendered to a file as an instance renders it.
