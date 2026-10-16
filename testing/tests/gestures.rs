@@ -749,3 +749,21 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
     };
     assert_eq!(through, render_notes(&[60, 64, 67]));
 }
+
+#[test]
+fn replacing_carries_the_rests_the_player_moved_and_not_the_old_kinds_defaults() {
+    let kind = |key| (calmsynth_engine::kinds::by_key(key).expect("a kind").make)();
+    let detune = |spec: &Arc<dyn calmsynth_engine::ModuleSpec>| spec.inputs().iter().position(|input| input.name == "detune").unwrap();
+    let (wavetable, kit) = (kind("wavetable"), kind("instrument"));
+    let kits_own = kit.inputs()[detune(&kit)].rest;
+    assert_ne!(kits_own, wavetable.inputs()[detune(&wavetable)].rest);
+    for moved in [None, Some(0.5)] {
+        let (mut patch, osc, ..) = modulated();
+        let wt = gestures::replace(&mut patch, osc, kind("wavetable")).unwrap();
+        if let Some(rest) = moved {
+            patch.set_rest(wt.port(detune(&wavetable)), rest).unwrap();
+        }
+        let replaced = gestures::replace(&mut patch, wt, kind("instrument")).unwrap();
+        assert_eq!(patch.rest(replaced.port(detune(&kit))), Some(moved.unwrap_or(kits_own)));
+    }
+}

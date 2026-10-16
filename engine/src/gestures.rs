@@ -623,10 +623,10 @@ fn copy_of(
     Ok(copy)
 }
 
-/// Replaces a module with a new one, of another kind or the same, keeping what it can (Rory, 29
-/// September 2026). A connection to an input or from an output is kept where the new module has
-/// a port of the same name, pitch to pitch, and failing a name, the old module's first port for
-/// sound goes to the new one's; the rest of every input of the same name is kept, as is the
+/// Replaces a module with a new one, of another kind or the same, keeping what it can. A connection
+/// to an input or from an output is kept where the new module has a port of the same name, pitch to
+/// pitch, and failing a name, the old module's first port for sound goes to the new one's; the rest
+/// of every input of the same name is kept where it is not the old kind's default, as is the
 /// voicing where the new module's is not its nature. A modulation left feeding nothing, or fed by
 /// nothing, is deleted, as it would do nothing. The new module keeps the old one's name where the
 /// player gave it one, and is otherwise named as its own kind is: "VA1" replaced by a wavetable
@@ -663,11 +663,18 @@ pub fn replace(
         old.outputs().iter().map(|o| (o.name, o.audio)).collect(),
         new.outputs().iter().map(|o| (o.name, o.audio)).collect(),
     );
+    // A rest is carried only where it is not the old kind's own default, so that an input the
+    // player never moved takes the new kind's default rather than the old one's.
+    let defaults = crate::kinds::by_name(old.name()).map(|kind| (kind.make)().inputs());
     let rests: Vec<(&'static str, f32)> = old
         .inputs()
         .iter()
         .enumerate()
         .map(|(port, input)| (input.name, document.rest_set(module.port(port)).unwrap_or(input.rest)))
+        .filter(|&(name, rest)| {
+            let default = defaults.as_ref().and_then(|inputs| inputs.iter().find(|input| input.name == name));
+            default.is_none_or(|input| input.rest.to_bits() != rest.to_bits())
+        })
         .collect();
     let old_stem = old.short_name();
     let voicing = document.voicing(module).expect("the document's own module");
