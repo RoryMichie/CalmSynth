@@ -3704,6 +3704,8 @@ impl Planner {
             let channels = ports[port].channels;
             let summed = source.per_voice && specs[bodies[from].module].sums_voices();
             let modulation = specs[bodies[from].module].is_modulation();
+            // From its own voices into a module that hears them as one, as from another group's.
+            let apart = source.group != destination.group || specs[bodies[to].module].hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.
             let by_note = voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];
             let delay = if connection.delayed {
@@ -3720,8 +3722,8 @@ impl Planner {
                 // From a source's notes into a group's voices, each voice its note's channel.
                 (true, true) if source.group != destination.group && by_note => Across::ByNote,
                 // From one group's voices into another's, as from beyond the voices.
-                (true, true) if source.group != destination.group && modulation => Across::NewestAndSpread,
-                (true, true) if source.group != destination.group => Across::SummedAndSpread,
+                (true, true) if apart && modulation => Across::NewestAndSpread,
+                (true, true) if apart => Across::SummedAndSpread,
                 (true, true) => Across::Level,
                 (true, false) if modulation => Across::Newest,
                 (true, false) => Across::Summed,

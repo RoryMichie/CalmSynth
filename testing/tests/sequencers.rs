@@ -694,3 +694,25 @@ fn keys_that_sound_until_played_sound_from_their_press_and_begin_again_at_their_
     let heard = the_same_everywhere(&patch, &held, 5 * STEP);
     assert_same_bits(&heard, &render(&plain, CONFIG, &[5 * STEP], &keys).both());
 }
+
+/// An arpeggiator hears its controls as one for all its channels, however they are split among
+/// shards: what comes to them from its own channels, its pitch by way of a modulation into its
+/// step length and its velocity straight into its note length, is heard as from beyond its
+/// channels, a modulation's first channel and the rest summed, where each shard had heard its own
+/// first channel's and played other notes than the whole.
+#[test]
+fn an_arpeggiator_fed_by_its_own_channels_plays_the_same_split() {
+    use calmsynth_engine::modules::Arpeggiator;
+    let mut patch = Document::new();
+    let arp = patch.add(Arpeggiator { channels: 4, ..Arpeggiator::default() });
+    patch.set_rest(arp.port(Arpeggiator::NOTE_LENGTH), 0.2).unwrap();
+    let modulated = patch.modulate(arp.port(Arpeggiator::PITCH), arp.port(Arpeggiator::STEP_LENGTH), 0.0625, 0.5).unwrap();
+    assert!(modulated.from.delayed || modulated.to.delayed);
+    assert!(patch.connect(arp.port(Arpeggiator::VELOCITY), arp.port(Arpeggiator::NOTE_LENGTH)).unwrap().delayed);
+    let output = patch.output();
+    patch.connect(arp.port(Arpeggiator::PITCH), output.port(0)).unwrap();
+    patch.connect(arp.port(Arpeggiator::GATE), output.port(0)).unwrap();
+    let played = [pressed(0, 48), pressed(0, 79), pressed(0, 64), pressed(0, 55), released(3 * STEP, 79)];
+    let heard = the_same_everywhere(&patch, &played, 5 * STEP);
+    assert!(heard.iter().any(|&sample| sample != 0.0));
+}

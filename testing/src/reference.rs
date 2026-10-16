@@ -209,13 +209,17 @@ pub fn render_one_sample_at_a_time(
                 delayed: connection.delayed,
                 delay: 0,
                 combines: connection.combines,
-                // Voice for voice within a group; from one group's voices into another's, as into
-                // a global module, and heard by every voice.
+                // Voice for voice within a group; from one group's voices into another's, or into
+                // a module that hears its own voices as one, as into a global module, and heard by
+                // every voice.
                 voiced: placed[from.0].gives_voices()
                     && placed[to.0].per_voice
-                    && placed[from.0].group == placed[to.0].group,
+                    && placed[from.0].group == placed[to.0].group
+                    && !specs[placed[to.0].module].hears_its_voices_as_one(),
                 newest: placed[from.0].gives_voices()
-                    && (!placed[to.0].per_voice || placed[from.0].group != placed[to.0].group)
+                    && (!placed[to.0].per_voice
+                        || placed[from.0].group != placed[to.0].group
+                        || specs[placed[to.0].module].hears_its_voices_as_one())
                     && specs[placed[from.0].module].is_modulation(),
                 on_the_way: Vec::new(),
                 by_note: placed[from.0].gives_voices()

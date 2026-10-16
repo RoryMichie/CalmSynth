@@ -1978,6 +1978,16 @@ pub trait ModuleSpec: Debug + Send + Sync {
         0
     }
 
+    /// Whether every voice of it hears what comes from its own voices as one, as from another
+    /// group's voices: summed, or a modulation's newest, the same for every voice. For a module
+    /// whose voices are worked out together, each from what its first hears, as the arpeggiator's
+    /// channels are: what one voice hears from its own would otherwise differ from what another
+    /// does, and a shard holding other voices than the first would play otherwise than the whole
+    /// (docs/engine/planning.md, section 5.1).
+    fn hears_its_voices_as_one(&self) -> bool {
+        false
+    }
+
     /// How its group's notes become voices, where this is the note, which holds it; nothing for
     /// every other kind.
     fn voice_settings(&self) -> Option<crate::polyphony::VoiceSettings> {

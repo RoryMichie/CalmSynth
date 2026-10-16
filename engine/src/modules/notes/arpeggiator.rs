@@ -6,12 +6,16 @@
 //! input note, and fixed.
 //!
 //! Its octaves, pattern, and the pattern's steps are inputs rather than settings, so that a
-//! flow's controls can drive them and anything can move them. Its walk through the keys follows
-//! RMPx's arpeggiator, which CalmSynth-Factory's RMPx CL needs note for note.
+//! flow's controls can drive them and anything can move them. Each of its modules, one in each
+//! shard, works out every channel from what its first channel hears, so every channel hears the
+//! same: what comes from its own channels is heard as from another group's, summed, or a
+//! modulation's first channel (`ModuleSpec::hears_its_voices_as_one`). Its walk through the keys
+//! follows RMPx's arpeggiator, which CalmSynth-Factory's RMPx CL needs note for note.
 //!
 //! Tested in testing/tests/sequencers.rs: every mode's order at two octaves, keys pressed out of
 //! order, a pattern's off step, and a group playing its notes as the same keys played, to the bit,
-//! in any blocks, as the reference, and split among shards.
+//! in any blocks, as the reference, and split among shards, fed by its own channels too
+//! (`an_arpeggiator_fed_by_its_own_channels_plays_the_same_split`).
 //!
 //! Open: orders by pitch (up, down, random) beside the order pressed; notes held by the pedal are
 //! not held keys to it.
@@ -210,6 +214,11 @@ impl ModuleSpec for Arpeggiator {
         Some(self.channels)
     }
 
+    /// Every channel works out every channel, from what its first hears, so all must hear the same.
+    fn hears_its_voices_as_one(&self) -> bool {
+        true
+    }
+
     fn voicing_is_fixed(&self) -> bool {
         true
     }
@@ -383,8 +392,8 @@ impl Module for ArpModule {
             }
         }
         held[..count_held].sort_unstable_by_key(|&(number, ..)| number);
-        // Returning here lets a shard with nothing sounding fall behind the others:
-        // docs/bugs/arpeggiator-split-among-shards.md.
+        // Every channel of an arpeggiator always sounds, so a module with none sounding is one
+        // whose shard holds none of its channels, which never gives anything out.
         let Some(&first) = voices.sounding().first() else { return };
         let span = inputs.mono(Arpeggiator::STEP_LENGTH, first).len();
         if self.made_for != Some((now, span)) {
