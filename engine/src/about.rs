@@ -490,7 +490,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "MIDI notes",
-        text: "The keys the host plays, as notes you can change before they become voices. Whatever you connect after it is copied once for every key held, so a function of x + 4 on its pitch transposes every key by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Send the result to the note's inputs to play it. Every patch has one, and it cannot be removed.",
+        text: "The keys the host plays, as notes you can change before they become voices. Whatever you connect after it is copied once for every key held, so a function of x + 4 on its pitch, its range set to any, transposes every key by a major third, and a comparator on its pitch multiplied into its gate splits the keyboard. Send the result to the note's inputs to play it. Every patch has one, and it cannot be removed.",
         inputs: &[],
         outputs: &[
             ("pitch", "The key's pitch, in semitones from the A at 440 Hz."),

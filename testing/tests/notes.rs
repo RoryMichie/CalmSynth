@@ -4,7 +4,7 @@
 //! group whose note hears them by its inputs plays them as it plays the keys, and as they are
 //! changed on the way: moved in pitch, or let through only above a key.
 
-use calmsynth_engine::modules::{Comparator, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Flow, Gain, MidiNotes, NoteSignals, Oscillator, Retrigger, Shape};
+use calmsynth_engine::modules::{Comparator, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Flow, Function, Gain, MidiNotes, NoteSignals, Oscillator, Retrigger, Shape};
 use calmsynth_engine::polyphony::{Glide, Polyphony, VoiceSettings};
 use calmsynth_engine::{Copies, Document, EngineConfig, Event, ModuleId, Played, Serial, Voicing};
 use calmsynth_render::{render, render_split};
@@ -220,6 +220,73 @@ fn four_added_to_the_pitch_on_the_way_plays_every_key_a_third_up() {
         let played = the_same_everywhere(&cabled, &chord(), 4000);
         assert_same_bits(&played, &render(&keyed, CONFIG, &[4000], &moved).both());
     }
+}
+
+/// The chord, every key a major third up.
+fn a_third_up() -> Vec<Event> {
+    let up = |key: u8| key + 4;
+    chord()
+        .into_iter()
+        .map(|event| Event {
+            played: match event.played {
+                Played::Pressed { key, velocity } => Played::Pressed { key: up(key), velocity },
+                Played::Released { key } => Played::Released { key: up(key) },
+                other => other,
+            },
+            ..event
+        })
+        .collect()
+}
+
+/// A group whose note hears MIDI notes' gate and velocity, and whose pitch in is wired by
+/// `wire` from MIDI notes' pitch, the controller's way (gestures::connect): what it plays, or
+/// none where it plays nothing at all.
+fn transposed(wire: impl Fn(&mut Document, ModuleId, ModuleId)) -> Vec<f32> {
+    let (mut cabled, notes, note) = group(Polyphony::Poly(16), true);
+    cable(&mut cabled, notes, note, Some(NoteSignals::PITCH_IN));
+    wire(&mut cabled, notes, note);
+    the_same_everywhere(&cabled, &chord(), 4000)
+}
+
+/// The two ways the description of MIDI notes and docs/engine/voices.md, section 2.2, transpose,
+/// each wired as the controller wires it: a constant of 4 added into a gain's sound on the way,
+/// and a function of x + 4 with its range any; a function over its first range, 0 to 1, holds the
+/// pitch there and does not.
+#[test]
+fn the_ways_the_controller_transposes_by_a_third_play_every_key_a_third_up() {
+    use calmsynth_engine::gestures;
+    use calmsynth_protocol as protocol;
+    let (keyed, ..) = group(Polyphony::Poly(16), true);
+    let wanted = render(&keyed, CONFIG, &[4000], &a_third_up()).both();
+    let by_gain = transposed(|patch, notes, note| {
+        let gain = patch.add(Gain { amplitude: 1.0 });
+        let four = patch.add(Constant::default());
+        patch.set_rest(four.port(Constant::VALUE), 4.0).unwrap();
+        gestures::connect(patch, notes.port(MidiNotes::PITCH), gain.port(Gain::AUDIO)).unwrap();
+        gestures::connect(patch, four.port(0), gain.port(Gain::AUDIO)).unwrap();
+        gestures::connect(patch, gain.port(0), note.port(NoteSignals::PITCH_IN)).unwrap();
+    });
+    assert_same_bits(&by_gain, &wanted);
+    let by_function = |range: Option<u32>| {
+        transposed(|patch, notes, note| {
+            let function = patch.add(Function::identity());
+            let set = |patch: &mut Document, setting: &str, value| {
+                calmsynth_editing::edit(
+                    patch,
+                    protocol::Command::SetSetting { module: function.number(), setting: setting.into(), value },
+                )
+                .unwrap();
+            };
+            set(patch, "formula", protocol::SettingChange::Formula { text: "x + 4".into() });
+            if let Some(chosen) = range {
+                set(patch, "range", protocol::SettingChange::Choice { chosen });
+            }
+            gestures::connect(patch, notes.port(MidiNotes::PITCH), function.port(Function::X)).unwrap();
+            gestures::connect(patch, function.port(0), note.port(NoteSignals::PITCH_IN)).unwrap();
+        })
+    };
+    assert_same_bits(&by_function(Some(2)), &wanted);
+    assert!(by_function(None) != wanted);
 }
 
 #[test]
