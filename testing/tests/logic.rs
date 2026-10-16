@@ -4,7 +4,7 @@
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
     Alternator, AlternatorOrder, Envelope, EnvelopeCurves, EnvelopeMode, FlipFlop, Gain, HoldSource, Oscillator, Retrigger,
-    SampleAndHold, Shape, Smoothing,
+    SampleAndHold, Shape, Smoothing, SummedVoices,
 };
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, EngineConfig, Event, Played, Voicing};
@@ -343,6 +343,26 @@ fn sample_and_hold_put_into_a_path_of_sound_holds_that_sound() {
     assert!(ends.contains(&(hold.port(0), gain.port(0))));
     // It plays per voice, as the oscillator that feeds it does.
     assert_eq!(patch.voicing(hold), Some(Voicing::PerVoice));
+}
+
+#[test]
+fn sample_and_hold_put_before_the_voice_sum_plays_as_what_feeds_it() {
+    let mut patch = Document::new();
+    let oscillator = patch.add(Oscillator::ratio(1.0));
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    let summed = patch.add(SummedVoices { amplitude: 1.0 });
+    patch.connect(oscillator.port(0), gain.port(0)).unwrap();
+    patch.connect(gain.port(0), summed.port(SummedVoices::AUDIO)).unwrap();
+    let hold = gestures::insert(
+        &mut patch,
+        Insert::Before(summed.port(SummedVoices::AUDIO)),
+        std::sync::Arc::new(SampleAndHold::hertz(2.0)),
+    )
+    .unwrap();
+    // The gain follows the oscillator, per voice; the sample and hold follows as the gain does,
+    // and so holds each voice's sound before the voices are added.
+    assert_eq!(patch.voicing(hold), patch.voicing(gain));
+    assert!(patch.per_voice().contains(&hold));
 }
 
 #[test]

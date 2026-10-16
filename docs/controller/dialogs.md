@@ -38,7 +38,7 @@ Connected to nothing, named "free" and its short name, "free VA1", and made read
 
 ### 2.5. Voicing of a new oscillator
 
-An oscillator inserted beside another, or between or before where another feeds, plays per voice or for all voices as that one does (`ModuleSpec::is_oscillator`). Every other kind takes its own voicing.
+An oscillator inserted beside another, or between or before where another feeds, plays per voice or for all voices as that one does (`ModuleSpec::is_oscillator`); one made to take up the sound it is put in, as a sample and hold is (`ModuleSpec::threaded`), plays as whatever feeds it does. Every other kind takes its own voicing.
 
 ## 3. Replace, Ctrl+R
 
@@ -129,7 +129,7 @@ A formula setting (an MSEG segment's curve, a resonator's ratio or level formula
 
 Enter replaces rather than inserting at the cursor because every snippet is a whole formula, and one put into a box with something typed in it would run the two together into a formula that is refused.
 
-The snippets are in controller/CalmSynth/snippets.json, built into the controller's assembly, with six lists: `harmonics` (23, each a name, a formula, and where it has one a phase), `wave` (17), `curve` (8), `ratios` (11), `levels` (9), and `function` (19). They are in the controller and not the plugin because a snippet is text for a box, and sending lists over the protocol would bump it for nothing the plugin does. testing/tests/snippets.rs reads the same file and runs every snippet through the formula language, so one the language refuses cannot ship; a snippet is added by adding it to the file. Which formulas the wavetable lists hold is in docs/files/wavetables.md, section 3.9; the curve, ratio, level, and function lists belong to their modules (docs/modules/oscillators/mseg.md, engine/src/modules/filters/resonator.rs, docs/modules/logic/function.md).
+The snippets are in controller/CalmSynth/snippets.json, built into the controller's assembly, with six lists: `harmonics` (23, each a name, a formula, and where it has one a phase), `wave` (17), `curve` (8), `ratios` (11), `levels` (9), and `function` (19). They are in the controller and not the plugin because a snippet is text for a box, and sending lists over the protocol would bump it for nothing the plugin does. testing/tests/snippets.rs reads the same file and runs every snippet through the formula language, so one the language refuses cannot ship; a snippet is added by adding it to the file. Which formulas the wavetable lists hold is in docs/files/wavetables.md, section 3.9; the curve, ratio, level, and function lists belong to their modules (engine/src/modules/oscillators/mseg.rs, engine/src/modules/filters/resonator.rs, docs/modules/logic/function.md).
 
 ## 9. Render patch, Ctrl+Shift+R
 

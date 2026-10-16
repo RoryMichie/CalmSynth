@@ -348,10 +348,13 @@ pub fn insert(
         _ => false,
     };
     // Into a path of sound, a module is made to take the sound up.
-    let new = match how {
-        Insert::Before(_) if parameter => new.freed().unwrap_or(new),
-        Insert::Between(_) | Insert::Before(_) => new.threaded().unwrap_or(new),
-        _ => new,
+    let (new, threaded) = match how {
+        Insert::Before(_) if parameter => (new.freed().unwrap_or(new), false),
+        Insert::Between(_) | Insert::Before(_) => match new.threaded() {
+            Some(threaded) => (threaded, true),
+            None => (new, false),
+        },
+        _ => (new, false),
     };
     // Everything is checked before the module is added, so that a refusal leaves the patch as
     // it was.
@@ -382,7 +385,8 @@ pub fn insert(
         Insert::Free => {}
     }
     // Free, a module is made ready to modulate; elsewhere a new oscillator plays per voice or
-    // for all voices as the oscillator it goes in beside does (Rory, 29 September 2026).
+    // for all voices as the oscillator it goes in beside does, and one made to take up the sound
+    // (a sample and hold) as whatever feeds it does.
     let new = match how {
         Insert::Free => new.freed().unwrap_or(new),
         _ => new,
@@ -397,7 +401,7 @@ pub fn insert(
             .map(|(_, c)| c.from.module),
         Insert::Free => None,
     }
-    .filter(|&module| spec(document, module).is_ok_and(|s| s.is_oscillator()))
+    .filter(|&module| threaded || spec(document, module).is_ok_and(|s| s.is_oscillator()))
     .and_then(|module| document.voicing(module));
     let stem = match how {
         Insert::Free => format!("free {}", new.short_name()),
