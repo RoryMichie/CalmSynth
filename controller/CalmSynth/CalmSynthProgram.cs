@@ -194,7 +194,7 @@ public static class CalmSynthProgram
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
                         foreach (var each in instance.Views.ToList())
-                            each.Apply(patched.Patch.Patch, patched.Patch.Unsaved);
+                            each.Apply(patched.Patch.Patch, patched.Patch.Unsaved, patched.Patch.Revision);
                         AnswerClients(instance);
                         break;
                     case LinkEvent.RestsMoved moved when Find(moved.Connection) is { } instance:
@@ -376,7 +376,7 @@ public static class CalmSynthProgram
             instance.Flows.Add(view);
             var tree = view.MakeTree(_app, instance.Name);
             if (instance.Latest is { } latest)
-                view.Apply(latest.Patch, latest.Unsaved);
+                view.Apply(latest.Patch, latest.Unsaved, latest.Revision);
             tree.Focus();
         }
 

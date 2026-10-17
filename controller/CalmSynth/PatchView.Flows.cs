@@ -159,8 +159,6 @@ internal sealed partial class PatchView
                 };
                 line = node(key, Part.Input, control.Id, (said is null ? $"{label} in" : $"{label} {said}") + Pinned(control));
                 line.Said = said;
-                if (input is not null)
-                    Arrived(key, input.Rest);
                 line.Children.AddRange(connections(key, control, 0, false, Side.Both));
             }
             line.Port = 0;

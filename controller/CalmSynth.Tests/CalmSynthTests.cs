@@ -1108,6 +1108,56 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void ANudgeAnsweredCountsFromThePatchAfterItWhateverThePatchHolds()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(1, 0, 1), link.Sent[^1]);
+        // Answered, and the patch after it has the pitch elsewhere, as one set
+        // by other means would: the next nudge counts from there, and not from
+        // what was sent (Rory, 17 October 2026: it counted from the old value
+        // until the controller was restarted).
+        var patch = ThePatch();
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 2, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2,
+            patch with { Modules = [Osc(1, "osc 1", pitch: 7), .. patch.Modules.Skip(1)] })));
+        ui.Wait(50);
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(1, 0, 8), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void ControlLeftAndRightScaleTheNudgeStepByFives()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("ctrl+right");
+        ui.Expect("Step 5 semitones, 5 times.");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(1, 0, 5), link.Sent[^1]);
+        ui.Press("ctrl+right");
+        ui.Press("ctrl+right");
+        ui.Expect("25 times is the largest step.");
+        // A fifth of a tenth on the phase.
+        ui.Press("ctrl+left");
+        ui.Press("ctrl+left");
+        ui.Press("down");
+        ui.Press("ctrl+left");
+        ui.Expect("Step 0.02 cycles, a fifth.");
+        ui.Press("ctrl+down");
+        Assert.Equal(new SetRest(1, 1, -0.02f), link.Sent[^1]);
+        // Off a number, the factor alone.
+        ui.Press("left");
+        ui.Press("ctrl+left");
+        ui.Expect("Step a twenty-fifth.");
+    }
+
+    [Fact]
     public void F3NamesTheInstanceAndTheTreeTakesTheName()
     {
         var (ui, link) = Start();

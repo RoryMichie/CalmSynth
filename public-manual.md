@@ -65,7 +65,7 @@ Above the modules sits one line that belongs to the instance rather than the pat
 
 ## 2.2. Parameters and connections
 
-Pressing Alt+Space on a module or parameter reads its description. Pressing Enter on a parameter allows you to change its value precisely. Pressing Ctrl+Up or Ctrl+Down nudges a parameter's value, or steps a whole-number setting. Enter on a setting opens its choices or a box to type in; an on/off switch flips straight away.
+Pressing Alt+Space on a module or parameter reads its description. Pressing Enter on a parameter allows you to change its value precisely. Pressing Ctrl+Up or Ctrl+Down nudges a parameter's value, or steps a whole-number setting. Ctrl+Right and Ctrl+Left make the nudge step five times larger or smaller, from a twenty-fifth of each number's own step to 25 times it, and say the step for the number you're on; whole numbers never step by less than one, and choices always step one option at a time. The step stays as you set it until the controller closes. Enter on a setting opens its choices or a box to type in; an on/off switch flips straight away.
 
 If a port or parameter has a bracketed number, it means something is connected to it. The tree of modules is effectively endless because you can press right arrow to jump "through" a connection.
 

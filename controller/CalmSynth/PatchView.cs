@@ -96,9 +96,19 @@ internal sealed partial class PatchView(
     /// <summary>Where the cursor goes when the next patch arrives: the
     /// module an insert made, or where to stand after a delete.</summary>
     private string? _landing;
-    /// <summary>Values nudged and sent, by node, until a patch shows
-    /// them: a nudge before the patch comes back counts from here.</summary>
-    private readonly Dictionary<string, double> _nudged = [];
+    /// <summary>Values nudged and sent, by node, until a patch at least as
+    /// late as the plugin's answer arrives: a nudge before then counts from
+    /// here, and after it from the patch, whatever the patch holds. Matching
+    /// the value that came back instead kept a rest sent as a float, or a
+    /// number setting, forever, and a later nudge counted from it, however the
+    /// value had moved since.</summary>
+    private readonly Dictionary<string, Nudged> _nudged = [];
+    private readonly record struct Nudged(double Value, ulong Request, ulong? Revision = null);
+    /// <summary>The revision of the patch last applied.</summary>
+    private ulong _revision;
+    /// <summary>How many fifths the nudge step is from each number's own:
+    /// -2 to 2, Ctrl+Left and Ctrl+Right moving it (Rory, 17 October 2026).</summary>
+    private int _stepFifths;
     /// <summary>Where the host has each macro, by its number from 1, from 0
     /// to 1, as the plugin last said; a macro not here is at 0.</summary>
     private readonly Dictionary<uint, float> _macros = [];
@@ -280,7 +290,7 @@ internal sealed partial class PatchView(
 
     // ── What the plugin says ──
 
-    public void Apply(Patch patch, bool unsaved = false)
+    public void Apply(Patch patch, bool unsaved = false, ulong revision = 0)
     {
         var first = _patch is null;
         _patch = patch;
@@ -289,6 +299,13 @@ internal sealed partial class PatchView(
         var cursor = _tree?.SelectedNode;
         var nudged = cursor is not null && _nudged.ContainsKey(cursor.Key);
         var before = cursor?.Value;
+        // A plugin started afresh counts its revisions afresh.
+        if (revision < _revision)
+            _nudged.Clear();
+        _revision = revision;
+        foreach (var (key, sent) in _nudged.ToList())
+            if (sent.Revision <= revision)
+                _nudged.Remove(key);
         // A stepped patch was named as the key was pressed; one stepped past is not heard at all.
         var passed = _fresh && _stepping is not null;
         if (_fresh && (_stepped || passed))
@@ -389,7 +406,16 @@ internal sealed partial class PatchView(
         foreach (var moved in macros)
         {
             _macros[moved.Number] = moved.Value;
-            mine |= _macrosSet.Remove(moved.Number);
+            var set = _macrosSet.Remove(moved.Number);
+            mine |= set;
+            // A macro comes back by itself and not in a patch: a nudge of it is
+            // forgotten when the host moves it, or when it comes back as sent,
+            // and kept when an earlier nudge comes back.
+            foreach (var module in _patch?.Modules ?? [])
+                if (MacroOf(module) is var (number, bipolar) && number == moved.Number
+                    && _nudged.TryGetValue($"m{module.Id}value", out var sent)
+                    && (!set || Math.Abs(Heard(number, bipolar) - sent.Value) < 1e-4))
+                    _nudged.Remove($"m{module.Id}value");
         }
         if (_patch is null)
             return;
@@ -502,6 +528,15 @@ internal sealed partial class PatchView(
             else
                 _silencing = null;
         }
+        if (reply.Error is null)
+            foreach (var (key, sent) in _nudged.ToList())
+                if (sent.Request == reply.Id)
+                {
+                    if (_revision >= reply.Revision)
+                        _nudged.Remove(key);
+                    else
+                        _nudged[key] = sent with { Revision = reply.Revision };
+                }
         if (reply.Error is { } error)
         {
             _landing = null;
@@ -856,7 +891,6 @@ internal sealed partial class PatchView(
         {
             var add = Node("velocity-add", Part.VelocityAdd, NoModule, $"MIDI velocity add {patch.VelocityAdd}");
             add.Said = patch.VelocityAdd.ToString(CultureInfo.InvariantCulture);
-            Arrived(add.Key, patch.VelocityAdd);
             _roots.Add(add);
         }
         // A module's line and everything inside it.
@@ -906,7 +940,6 @@ internal sealed partial class PatchView(
                 var heard = Heard(number, bipolar);
                 var node = Node($"m{module.Id}value", Part.MacroValue, module.Id, $"value {Number(heard)}");
                 node.Said = Number(heard);
-                Arrived(node.Key, heard);
                 root.Children.Add(node);
             }
             // A parameter with a bass end and a treble end, "bass hardness" and
@@ -959,7 +992,6 @@ internal sealed partial class PatchView(
                 var node = Node(key, Part.Input, module.Id, text);
                 node.Port = (uint)i;
                 node.Said = input.Audio ? null : value;
-                Arrived(key, input.Rest);
                 node.Children.AddRange(Connections(key, module, (uint)i, output: false));
                 // A parameter with two channels has its left and right inside
                 // it, each a place to connect to that side alone (Rory, 30
@@ -989,8 +1021,6 @@ internal sealed partial class PatchView(
                     $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
-                if (setting.Value is WholeValue whole)
-                    Arrived(node.Key, whole.Value);
                 Under(setting.Category).Add(node);
             }
             root.Children.AddRange(categories);
@@ -1096,13 +1126,6 @@ internal sealed partial class PatchView(
             below.Add(module);
         }
         return [.. order.Select(id => byId[id])];
-    }
-
-    /// <summary>A nudged value is forgotten once the patch has it.</summary>
-    private void Arrived(string key, double value)
-    {
-        if (_nudged.TryGetValue(key, out var sent) && sent == value)
-            _nudged.Remove(key);
     }
 
     /// <summary>What the nodes that belong to no module give as their
@@ -1649,55 +1672,97 @@ internal sealed partial class PatchView(
     /// <summary>A number, in a box holding the one it replaces. <paramref
     /// name="done"/> says whether the number was taken; the dialog stays
     /// open on one that was not.</summary>
+    /// <summary>A number a nudge can change: where it is, by how much a
+    /// step, within what, and the command that sets it. A whole number's step
+    /// is never below one; a choice steps one option at a time, whatever the
+    /// nudge step.</summary>
+    private sealed record Nudgeable(double From, double Step, string Unit, Func<double, Command> Change,
+        WholeValue? Bounds = null, bool Whole = false, bool Choice = false);
+
     /// <summary>What a nudge of the node would change, or null where
     /// nothing can be nudged: an input's rest by its nudge, or a whole
     /// number by one.</summary>
-    private (double From, double Step, Func<double, Command> Change, WholeValue? Whole)? Nudging(PatchNode node)
+    private Nudgeable? Nudging(PatchNode node)
     {
+        double From(double shown) => _nudged.TryGetValue(node.Key, out var sent) ? sent.Value : shown;
         // The velocity add: by one, from -127 to 127.
         if (node.Part == Part.VelocityAdd && _patch is { } added)
-            return (_nudged.GetValueOrDefault(node.Key, added.VelocityAdd), 1,
-                value => new SetVelocityAdd((int)value), new WholeValue(0, -127, 127));
+            return new(From(added.VelocityAdd), 1, "", value => new SetVelocityAdd((int)value),
+                new WholeValue(0, -127, 127), Whole: true);
         if (ModuleOf(node) is not { } module)
             return null;
         // A macro: by a twentieth, within its range.
         if (node.Part == Part.MacroValue && MacroOf(module) is var (number, bipolar))
-            return (_nudged.GetValueOrDefault(node.Key, Heard(number, bipolar)), 0.05,
-                value => MacroAt(number, bipolar, value), new WholeValue(0, bipolar ? -1 : 0, 1));
+            return new(From(Heard(number, bipolar)), 0.05, "", value => MacroAt(number, bipolar, value),
+                new WholeValue(0, bipolar ? -1 : 0, 1));
         if (node.Part == Part.Input && module.Inputs[(int)node.Port] is { Nudge: > 0 } input)
-            return (_nudged.GetValueOrDefault(node.Key, input.Rest), input.Nudge,
-                value => new SetRest(module.Id, node.Port, (float)value), null);
+            return new(From(input.Rest), input.Nudge, input.Unit, value => new SetRest(module.Id, node.Port, (float)value),
+                Choice: node.Port == 0 && module.Face is { Kind: FaceKind.Choice });
         if (node.Part == Part.Setting && module.Settings.FirstOrDefault(s => s.Name == node.Setting) is
             { Value: WholeValue whole } setting)
-            return (_nudged.GetValueOrDefault(node.Key, whole.Value), 1,
-                value => new SetSetting(module.Id, setting.Name, new WholeChange((long)value)), whole);
+            return new(From(whole.Value), 1, "", value => new SetSetting(module.Id, setting.Name, new WholeChange((long)value)),
+                whole, Whole: true);
         // A number setting that says how far: by so much, and not below nothing.
         if (node.Part == Part.Setting && module.Settings.FirstOrDefault(s => s.Name == node.Setting) is
             { Value: NumberValue amount, Nudge: > 0 } nudged)
-            return (_nudged.GetValueOrDefault(node.Key, amount.Value), nudged.Nudge,
+            return new(From(amount.Value), nudged.Nudge, amount.Unit,
                 value => new SetSetting(module.Id, nudged.Name, new NumberChange(value)),
                 new WholeValue(0, 0, long.MaxValue));
         return null;
+    }
+
+    /// <summary>A number's step as the nudge step stands: its own times a
+    /// power of five.</summary>
+    private double Step(Nudgeable number)
+    {
+        if (number.Choice)
+            return number.Step;
+        var step = Math.Round(number.Step * Math.Pow(5, _stepFifths), 9);
+        return number.Whole ? Math.Max(1, step) : step;
     }
 
     private void Nudge(int direction)
     {
         if (Cursor is not { } node)
             return;
-        if (Nudging(node) is not var (from, step, change, whole))
+        if (Nudging(node) is not { } number)
         {
             app.Announce("Can only nudge a number.");
             return;
         }
         // Rounded, so that tenths added up stay tenths.
-        var to = Math.Round(from + direction * step, 6);
-        if (whole is not null && (to < whole.Least || to > whole.Most))
+        var to = Math.Round(number.From + direction * Step(number), 6);
+        if (number.Bounds is { } bounds && (to < bounds.Least || to > bounds.Most))
         {
-            app.Announce(direction > 0 ? $"{whole.Most} is the most." : $"{whole.Least} is the least.");
+            app.Announce(direction > 0 ? $"{bounds.Most} is the most." : $"{bounds.Least} is the least.");
             return;
         }
-        if (Send(change(to)))
-            _nudged[node.Key] = to;
+        if (Send(number.Change(to)))
+            _nudged[node.Key] = new Nudged(to, _requests);
+    }
+
+    /// <summary>The nudge step five times larger or smaller, from a
+    /// twenty-fifth of each number's own to 25 times it, said as the step on
+    /// the number under the cursor, or as the factor elsewhere.</summary>
+    private void ScaleStep(int direction)
+    {
+        if (Math.Abs(_stepFifths + direction) > 2)
+        {
+            app.Announce(direction > 0 ? "25 times is the largest step." : "A twenty-fifth is the smallest step.");
+            return;
+        }
+        _stepFifths += direction;
+        var factor = _stepFifths switch
+        {
+            -2 => "a twenty-fifth",
+            -1 => "a fifth",
+            0 => "as set",
+            1 => "5 times",
+            _ => "25 times",
+        };
+        app.Announce(Cursor is { } node && Nudging(node) is { Choice: false } number
+            ? $"Step {WithUnit(Step(number), number.Unit)}, {factor}."
+            : $"Step {factor}.");
     }
 
     private void AskNumber(double current, Func<double, bool> done)
@@ -2173,6 +2238,14 @@ internal sealed partial class PatchView(
                 Category = "Patch",
                 Binding = KeyCombo.WithCtrl(key),
                 Execute = () => Nudge(direction),
+            });
+        foreach (var (name, key, direction) in new[] { ("Larger nudge step", Key.Right, 1), ("Smaller nudge step", Key.Left, -1) })
+            commands.Add(new Lightspeed.Core.Command
+            {
+                Name = name,
+                Category = "Patch",
+                Binding = KeyCombo.WithCtrl(key),
+                Execute = () => ScaleStep(direction),
             });
         commands.Add(new Lightspeed.Core.Command
         {
