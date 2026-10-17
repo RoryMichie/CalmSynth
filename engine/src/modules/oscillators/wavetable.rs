@@ -996,7 +996,9 @@ impl ModuleSpec for WavetableOscillator {
     ) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
         let first = WavetableOscillator::REMAP_FIRST;
         let points = PointSet::resting(&self.remap, rests, first);
-        let (points, after) = PointSet::reshape(points, change, false, MOST_REMAP_POINTS)?;
+        let count = points.len();
+        let next = |k: usize| (k + 1 < count).then_some(k + 1);
+        let (points, after) = PointSet::reshape(points, change, &next, MOST_REMAP_POINTS)?;
         // The inputs before the points stay; a point's three go with their point.
         let mut moved: Vec<Option<usize>> = (0..first).map(Some).collect();
         for to in after {

@@ -39,17 +39,19 @@ fn every_part_of_a_described_kind_is_described() {
         let made: Vec<_> = std::iter::once((kind.make)())
             .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()))
             .collect();
-        // Every choice of every setting, and every choice of those: a remap point's treads are
-        // offered only once a remap is the warp and a staircase its curve.
+        // Every choice of every setting and every switch turned over, and every one of those: a
+        // remap point's treads are offered only once a remap is the warp and a staircase its
+        // curve, and an MSEG's transition point once its release section is on.
         let choices = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| -> Vec<std::sync::Arc<dyn calmsynth_engine::ModuleSpec>> {
             spec.settings()
                 .into_iter()
                 .flat_map(|setting| {
-                    let options = match setting.value {
-                        SettingValue::Choice { options, .. } => options.len(),
-                        _ => 0,
+                    let changes: Vec<SettingChange> = match setting.value {
+                        SettingValue::Choice { options, .. } => (0..options.len()).map(SettingChange::Choice).collect(),
+                        SettingValue::Switch(on) => vec![SettingChange::Switch(!on)],
+                        _ => Vec::new(),
                     };
-                    (0..options).filter_map(move |option| spec.with_setting(setting.name, &SettingChange::Choice(option)).ok())
+                    changes.into_iter().filter_map(move |change| spec.with_setting(setting.name, &change).ok())
                 })
                 .collect()
         };

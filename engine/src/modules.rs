@@ -49,8 +49,8 @@ pub use notes::{
 pub use notes::{polyphonic_sequencer as sequencer, stack};
 pub use oscillators::{
     ALIASED, Bow, Breath, BreathKind, FrameInterpolation, GranularOscillator, HoldSource, Mallet, Mseg, MsegCurve,
-    MsegMode, MsegPoint, MsegRange, Noise, NoiseColour, Oscillator, SampleAndHold, Sampler, Shape, Smoothing,
-    SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
+    MsegMode, MsegPoint, MsegRange, MsegRelease, Noise, NoiseColour, Oscillator, SampleAndHold, Sampler, Shape,
+    Smoothing, SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
 };
 
 mod core;

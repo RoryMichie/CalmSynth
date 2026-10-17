@@ -31,7 +31,21 @@
 //! move with them; the points setting; formulas; saving every part of a point; the halfway used
 //! only while curved; and the range. The curves and corrections themselves in dsp/src/mseg.rs.
 //!
-//! Open: a sustain point, at which a oneshot waits while its key is held; correcting more than
+//! A release section ([`MsegRelease`]) splits the points into those played while the key is held
+//! and those played once it is let go, with a point between that is the way from one to the
+//! other (Rory, 17 October 2026): an envelope of any stages with a looping sustain, or a waveform
+//! that turns into another when the key comes up, in one module. Off, as every MSEG was made
+//! before, it plays as it did, to the bit. The corner where the key is let go, and the jump of a
+//! transition with no length, are not corrected, as neither can be foreseen and the sample before
+//! is already played; every meeting after them is.
+//!
+//! Tested in testing/tests/mseg.rs as well: the held points looping and the released points
+//! played once, a transition from wherever the wave was by its own length and curve, the
+//! released points looping after it, the voice held until they end and ended opening then, a
+//! release the same in any blocks, points split and removed about the transition, and the
+//! release section saved and loaded.
+//!
+//! Open: correcting more than
 //! the nearest point behind and ahead where several fall in one sample, and the jumps inside a
 //! formula's table, which are steep lines; and a stereo phase offset, as Vital's LFO has.
 
@@ -82,6 +96,22 @@ pub struct Mseg {
     /// Whether the jumps and corners where segments meet are smoothed over the sample either
     /// side, as a sound wants, or left plain, as a modulator wants.
     pub smoothing: Smoothing,
+    /// Where the points split into held and released, where they do.
+    pub release: Option<MsegRelease>,
+}
+
+/// An MSEG's release section. Point `transition` is the way from the held points to the
+/// released ones: when the key is let go the wave goes from wherever it is, by that point's
+/// length and curve, to the start of the point after, its own start never heard. The points
+/// before it are the held points, played by the MSEG's mode; those after it, the released
+/// points, played by this mode, a loop going round them alone and not back through the
+/// transition. Released points played once hold their voice until they end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MsegRelease {
+    /// The transition, from 0: at least 1, so that a point is held, and at most two short of
+    /// the count, so that a point is released.
+    pub transition: usize,
+    pub mode: MsegMode,
 }
 
 /// One point of an MSEG.
@@ -300,11 +330,12 @@ impl PointSet {
     }
 
     /// A point split in two or removed: the points after, and for each point before, the point
-    /// it is after, or none for the one removed.
+    /// it is after, or none for the one removed. `next` is the point whose start each point's
+    /// segment goes to, none where its segment is never played, as a oneshot's last point's is.
     pub(crate) fn reshape(
         mut points: Vec<MsegPoint>,
         change: Reshape,
-        looping: bool,
+        next: &dyn Fn(usize) -> Option<usize>,
         most: usize,
     ) -> Result<(Vec<MsegPoint>, Vec<Option<usize>>), EditError> {
         let count = points.len();
@@ -320,7 +351,7 @@ impl PointSet {
                 // The new point is halfway along the segment, at the level the curve has
                 // there; each half is half as long, by the same curve. A oneshot's last point
                 // has no segment, and its half starts where it does.
-                let towards = if looping || k + 1 < count { points[(k + 1) % count].start } else { points[k].start };
+                let towards = next(k).map_or(points[k].start, |n| points[n].start);
                 let was = points[k].clone();
                 let share = curve_of(&was, Bend::new(f64::from(was.halfway))).at(0.5) as f32;
                 let half = MsegPoint {
@@ -341,14 +372,18 @@ impl PointSet {
                 }
                 // Its length goes to the segment before it, so that everything after keeps
                 // its time: the last point's, for the first of a loop. A oneshot's first has
-                // none before it, and its last has no length that is played.
+                // none before it, and its last has no length that is played. Where two
+                // segments go to it, the one just before it in the list has it: a released
+                // loop's first point follows the transition once and the last after.
+                let before = next(k).and_then(|_| {
+                    if k > 0 && next(k - 1) == Some(k) {
+                        Some(k - 1)
+                    } else {
+                        (0..count).find(|&j| j != k && next(j) == Some(k))
+                    }
+                });
+                let before = before.map(|j| if j > k { j - 1 } else { j });
                 let removed = points.remove(k);
-                let before = match (looping, k) {
-                    (true, 0) => Some(count - 2),
-                    (_, 0) => None,
-                    (false, k) if k == count - 1 => None,
-                    (_, k) => Some(k - 1),
-                };
                 if let Some(before) = before {
                     points[before].length += removed.length;
                 }
@@ -384,7 +419,9 @@ impl Mseg {
     pub const TRIGGER: usize = 1;
 
     /// The output that opens once a oneshot has played through, at the sample it reaches its
-    /// last point, and stays open until a note sends it back; looping, it is always closed. The
+    /// last point, and stays open until a note sends it back; looping, it is always closed. With
+    /// a release section it is the released points that play through, and held points waiting
+    /// for the key never open it. The
     /// Serum import stops a oneshot LFO's smoothing with it (docs/cli/import.md).
     pub const ENDED: usize = 1;
 
@@ -414,12 +451,30 @@ impl Mseg {
             speed: 1.0,
             range: MsegRange::Bipolar,
             smoothing: Smoothing::Smooth,
+            release: None,
         }
     }
 
     /// The same, with these points.
     pub fn with_points(self, points: Vec<MsegPoint>) -> Self {
         Self { points: Arc::from(points), ..self }
+    }
+
+    /// The point whose start a point's segment goes to, as the points are drawn: none for the
+    /// last point of a oneshot, held or released, whose segment is never played.
+    fn next_point(&self, point: usize) -> Option<usize> {
+        let count = self.points.len();
+        let (looping, first, last) = match self.release {
+            Some(release) if point < release.transition => (self.mode == MsegMode::Loop, 0, release.transition - 1),
+            Some(release) => (release.mode == MsegMode::Loop, release.transition + 1, count - 1),
+            None => (self.mode == MsegMode::Loop, 0, count - 1),
+        };
+        if point < last { Some(point + 1) } else { looping.then_some(first) }
+    }
+
+    /// The points whose segments are never played: a oneshot's last, held or released.
+    fn unplayed(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.points.len()).filter(|&point| self.next_point(point).is_none())
     }
 }
 
@@ -466,6 +521,35 @@ impl ModuleSpec for Mseg {
                     options::MSEG_MODES,
                 ),
             },
+            Setting { category: "", name: "release section", value: SettingValue::Switch(self.release.is_some()) },
+        ];
+        // Offered only with a release section, and so saved only with one: a patch loads them
+        // once the switch has made them, as it does any setting a module lists only later.
+        if let Some(release) = self.release {
+            settings.extend([
+                Setting {
+                    category: "",
+                    name: "transition point",
+                    value: SettingValue::Whole {
+                        value: release.transition as i64 + 1,
+                        least: 2,
+                        most: self.points.len() as i64 - 1,
+                    },
+                },
+                Setting {
+                    category: "",
+                    name: "release mode",
+                    value: choice(
+                        match release.mode {
+                            MsegMode::Loop => 0,
+                            MsegMode::Oneshot => 1,
+                        },
+                        options::MSEG_MODES,
+                    ),
+                },
+            ]);
+        }
+        settings.extend([
             Setting { category: "", name: "key tracking", value: SettingValue::Switch(self.tracking) },
             Setting {
                 category: "",
@@ -491,7 +575,7 @@ impl ModuleSpec for Mseg {
                     options::SMOOTHINGS,
                 ),
             },
-        ];
+        ]);
         settings.extend(MSEG_POINTS.settings(&self.points));
         settings
     }
@@ -502,15 +586,36 @@ impl ModuleSpec for Mseg {
         match name {
             "points" => {
                 let count = change.whole(FEWEST_POINTS as i64, MOST_POINTS as i64)? as usize;
+                // A release section keeps its transition and a point after it.
+                if self.release.is_some_and(|release| count < release.transition + 2) {
+                    return Err(EditError::ReleaseSection);
+                }
                 // A point that is new starts where the last one does, a straight line as long
                 // as the last one's; one that goes is forgotten.
                 points.truncate(count);
-                while points.len() < count {
-                    let last = points.last().expect("an MSEG has two points or more");
-                    points.push(MsegPoint::new(last.start, last.length));
-                }
+                extend_to(&mut points, count);
             }
             "mode" => changed.mode = [MsegMode::Loop, MsegMode::Oneshot][change.choice(options::MSEG_MODES)?],
+            "release section" => {
+                // Turned on, the last point is released and the one before it the transition,
+                // a point added at the end where there are too few for one held.
+                changed.release = match (change.switch()?, self.release) {
+                    (false, _) => None,
+                    (true, Some(release)) => Some(release),
+                    (true, None) => {
+                        extend_to(&mut points, 3);
+                        Some(MsegRelease { transition: points.len() - 2, mode: MsegMode::Oneshot })
+                    }
+                };
+            }
+            "transition point" => {
+                let release = changed.release.as_mut().ok_or(EditError::NoSuchSetting)?;
+                release.transition = change.whole(2, points.len() as i64 - 1)? as usize - 1;
+            }
+            "release mode" => {
+                let release = changed.release.as_mut().ok_or(EditError::NoSuchSetting)?;
+                release.mode = [MsegMode::Loop, MsegMode::Oneshot][change.choice(options::MSEG_MODES)?];
+            }
             "key tracking" => changed.tracking = change.switch()?,
             "retrigger" => {
                 changed.retrigger = Retrigger::for_oscillator(change.choice(options::OSCILLATOR_RETRIGGERS)?)
@@ -528,14 +633,35 @@ impl ModuleSpec for Mseg {
     fn reshaped(&self, change: Reshape, rests: &[f32]) -> Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError> {
         let points = PointSet::resting(&self.points, rests, Self::start(0));
         let speed = rests.get(Self::SPEED).copied().unwrap_or(self.speed);
-        let looping = self.mode == MsegMode::Loop;
-        let (points, after) = PointSet::reshape(points, change, looping, MOST_POINTS)?;
+        // A release section keeps a held point, its transition, and a released point; the
+        // transition is moved by its setting, and the points about it move it as they come
+        // and go before it.
+        let mut release = self.release;
+        if let (Some(release), Reshape::Remove(k)) = (&release, change) {
+            let count = self.points.len();
+            if k == release.transition {
+                return Err(EditError::TransitionPoint);
+            }
+            if (k < release.transition && release.transition == 1)
+                || (k > release.transition && k < count && count - release.transition == 2)
+            {
+                return Err(EditError::ReleaseSection);
+            }
+        }
+        let (points, after) = PointSet::reshape(points, change, &|k| self.next_point(k), MOST_POINTS)?;
+        if let Some(release) = &mut release {
+            match change {
+                Reshape::Split(k) if k < release.transition => release.transition += 1,
+                Reshape::Remove(k) if k < release.transition => release.transition -= 1,
+                _ => {}
+            }
+        }
         // Where each input goes: the speed stays, and a point's three go with their point.
         let mut moved: Vec<Option<usize>> = vec![Some(Self::SPEED), Some(Self::TRIGGER)];
         for to in after {
             moved.extend([Self::start, Self::length, Self::halfway].map(|port| to.map(port)));
         }
-        let reshaped = Self { points: Arc::from(points), speed, ..self.clone() };
+        let reshaped = Self { points: Arc::from(points), speed, release, ..self.clone() };
         Ok((Arc::new(reshaped), moved))
     }
 
@@ -545,22 +671,23 @@ impl ModuleSpec for Mseg {
             self.retrigger.input(),
         ];
         inputs.extend(MSEG_POINTS.inputs(&self.points, true));
-        // A oneshot stays at its last point's start, so that point's length and halfway do
-        // nothing.
-        if self.mode != MsegMode::Loop {
-            let last = inputs.len() - 3;
-            inputs[last + 1].used = false;
-            inputs[last + 2].used = false;
+        // A oneshot stays at its last point's start, held or released, so that point's length
+        // and halfway do nothing; the transition starts wherever the wave was, so its own start
+        // does nothing.
+        for point in self.unplayed() {
+            inputs[Self::length(point)].used = false;
+            inputs[Self::halfway(point)].used = false;
+        }
+        if let Some(release) = self.release {
+            inputs[Self::start(release.transition)].used = false;
         }
         inputs
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {
-        if self.mode == MsegMode::Loop {
-            return Vec::new();
-        }
-        let last = self.points.len() - 1;
-        ["curve", "steps", "formula"].map(|part| MSEG_POINTS.part_name(last, part)).to_vec()
+        self.unplayed()
+            .flat_map(|point| ["curve", "steps", "formula"].map(|part| MSEG_POINTS.part_name(point, part)))
+            .collect()
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -588,6 +715,10 @@ impl ModuleSpec for Mseg {
             drawing: Drawing {
                 points: Arc::clone(&self.points),
                 looping: self.mode == MsegMode::Loop,
+                release: self.release,
+                released: false,
+                from: 0.0,
+                wrapped: Cell::new(false),
                 smoothed: self.smoothing == Smoothing::Smooth,
                 bend: Cell::new((0.5f32.to_bits(), Bend::STRAIGHT)),
             },
@@ -598,6 +729,15 @@ impl ModuleSpec for Mseg {
             within: 0.0,
         });
         self.retrigger.wrap(module, Mseg::TRIGGER, numbering)
+    }
+}
+
+/// Adds points at the end until there are `count`, each where the last one starts, a straight
+/// line as long as the last one's.
+fn extend_to(points: &mut Vec<MsegPoint>, count: usize) {
+    while points.len() < count {
+        let last = points.last().expect("an MSEG has two points or more");
+        points.push(MsegPoint::new(last.start, last.length));
     }
 }
 
@@ -631,11 +771,23 @@ struct MsegVoice {
 }
 
 /// What a voice plays, apart from where it is in it.
+///
+/// It plays one run of points at a time: all of them, or with a release section the held points
+/// until the key is let go, then the transition once and the released points.
 struct Drawing {
     /// The points, for their curves; where each starts and how long it is are heard at the
     /// inputs.
     points: Arc<[MsegPoint]>,
+    /// Whether the points, or the held points, go round.
     looping: bool,
+    release: Option<MsegRelease>,
+    /// Whether the key has been let go, and the voice plays the transition and released points.
+    released: bool,
+    /// The level the wave had when the key was let go, where the transition starts.
+    from: f64,
+    /// Whether the released points have gone round, so that their first point's segment follows
+    /// their last's, and no longer the transition's.
+    wrapped: Cell<bool>,
     /// Whether the meetings of segments are smoothed; plain, nothing is added near them.
     smoothed: bool,
     /// The halfway last heard, to the bit, and the bend it makes: a halfway at rest is turned
@@ -673,7 +825,67 @@ impl Meets {
 }
 
 impl Drawing {
+    /// The first point of the run being played.
+    #[inline]
+    fn first(&self) -> usize {
+        match self.release {
+            Some(release) if self.released => release.transition + 1,
+            _ => 0,
+        }
+    }
+
+    /// The last point of the run being played.
+    #[inline]
+    fn last(&self) -> usize {
+        match self.release {
+            Some(release) if !self.released => release.transition - 1,
+            _ => self.points.len() - 1,
+        }
+    }
+
+    /// Whether the run being played goes round.
+    #[inline]
+    fn loops(&self) -> bool {
+        match self.release {
+            Some(release) if self.released => release.mode == MsegMode::Loop,
+            _ => self.looping,
+        }
+    }
+
+    /// The transition, once the key is let go: played once, from where the wave was, into the
+    /// released points.
+    #[inline]
+    fn lead(&self) -> Option<usize> {
+        self.release.filter(|_| self.released).map(|release| release.transition)
+    }
+
+    /// Whether reaching the end of the run being played is the end of the whole drawing, at
+    /// which ended opens and the voice is no longer held: not where held points played once
+    /// wait for the key.
+    fn finishes(&self) -> bool {
+        self.release.is_none() || self.released
+    }
+
+    /// Lets the key go: the transition begins from the wave as it is drawn at `within` seconds
+    /// into the segment at `here`, before anything is corrected.
+    fn let_go(&mut self, inputs: &VoiceInputs<'_>, here: usize, within: f64) {
+        let a = self.level(inputs, here, 0);
+        self.from = if self.ends_at(here) {
+            a
+        } else {
+            let b = self.level(inputs, self.next(here), 0);
+            let length = self.length(inputs, here, 0);
+            let t = if length > 0.0 { (within / length).min(1.0) } else { 0.0 };
+            a + self.curve(inputs, here, 0).at(t) * (b - a)
+        };
+        self.released = true;
+        self.wrapped.set(false);
+    }
+
     fn level(&self, inputs: &VoiceInputs<'_>, point: usize, at: usize) -> f64 {
+        if self.lead() == Some(point) {
+            return self.from;
+        }
         f64::from(inputs.mono(Mseg::start(point))[at])
     }
 
@@ -702,17 +914,36 @@ impl Drawing {
         curve_of(&self.points[point], bend)
     }
 
-    /// The point after `point`, round to the first; by a comparison, as a remainder is a
-    /// division, and a point passed asked for several (benchmarked by render/benches/mseg.rs).
+    /// The point after `point`, round to the first of its run; by a comparison, as a remainder
+    /// is a division, and a point passed asked for several (benchmarked by
+    /// render/benches/mseg.rs). The transition's is the first released point, the one after it.
     #[inline]
     fn next(&self, point: usize) -> usize {
-        if point + 1 == self.points.len() { 0 } else { point + 1 }
+        if point == self.last() { self.first() } else { point + 1 }
     }
 
     /// Whether the point is where a oneshot ends, and stays.
     #[inline]
     fn ends_at(&self, point: usize) -> bool {
-        !self.looping && point + 1 == self.points.len()
+        !self.loops() && point == self.last()
+    }
+
+    /// The point whose segment comes before `point`'s: none for the first of a oneshot, and
+    /// none for the transition, whose start is wherever the key was let go.
+    #[inline]
+    fn previous(&self, point: usize) -> Option<usize> {
+        if self.lead() == Some(point) {
+            return None;
+        }
+        if point == self.first() {
+            if let Some(lead) = self.lead()
+                && !self.wrapped.get()
+            {
+                return Some(lead);
+            }
+            return self.loops().then(|| self.last());
+        }
+        Some(point - 1)
     }
 
     fn meets(&self, inputs: &VoiceInputs<'_>, point: usize, at: usize) -> Meets {
@@ -731,10 +962,7 @@ impl Drawing {
         let count = self.points.len();
         let mut k = point;
         for _ in 0..count {
-            if k == 0 && !self.looping {
-                return None;
-            }
-            k = if k == 0 { count - 1 } else { k - 1 };
+            k = self.previous(k)?;
             if self.length(inputs, k, at) > 0.0 {
                 return Some(k);
             }
@@ -815,6 +1043,9 @@ impl Drawing {
                 return;
             }
             *within -= length;
+            if *segment == self.last() && self.released {
+                self.wrapped.set(true);
+            }
             *segment = self.next(*segment);
         }
         *within = 0.0;
@@ -830,6 +1061,17 @@ fn met(left: &Meets, right: &Meets, rate: f64, apart: f64, passed: bool) -> f64 
 
 impl Voice for MsegVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        // A key let go is heard at the start of a span, as the player splits spans at notes.
+        if let Some(release) = self.drawing.release
+            && !note.gate
+            && !self.drawing.released
+        {
+            self.drawing.let_go(&inputs, self.segment, self.within);
+            self.segment = release.transition;
+            self.within = 0.0;
+            // A transition with no length is a jump straight to the released points.
+            self.drawing.pass(&inputs, 0, &mut self.segment, &mut self.within);
+        }
         let speed = inputs.mono(Mseg::SPEED);
         // With key tracking, a second of the drawing is a cycle of the note.
         let scale = if self.tracking { note.frequency } else { 1.0 } * self.period;
@@ -842,7 +1084,9 @@ impl Voice for MsegVoice {
         while at < span {
             let here = self.segment;
             if drawing.ends_at(here) {
-                ended = at;
+                if drawing.finishes() {
+                    ended = at;
+                }
                 for (at, sample) in left.iter_mut().enumerate().skip(at) {
                     let rate = f64::from(speed[at]).max(0.0) * scale;
                     *sample = drawing.stayed(&inputs, at, rate, here, self.within) as f32;
@@ -854,6 +1098,8 @@ impl Voice for MsegVoice {
             // found once for as long as the voice is in it and not every sample (benchmarked by
             // render/benches/mseg.rs).
             let starts = inputs.mono(Mseg::start(here));
+            // The transition starts where the wave was when the key was let go.
+            let from = (drawing.lead() == Some(here)).then_some(drawing.from);
             let nexts = inputs.mono(Mseg::start(drawing.next(here)));
             let lengths = inputs.mono(Mseg::length(here));
             let point = &drawing.points[here];
@@ -861,7 +1107,7 @@ impl Voice for MsegVoice {
             let plain = curve_of(point, Bend::STRAIGHT);
             while at < span && self.segment == here {
                 let rate = f64::from(speed[at]).max(0.0) * scale;
-                let (a, b) = (f64::from(starts[at]), f64::from(nexts[at]));
+                let (a, b) = (from.unwrap_or_else(|| f64::from(starts[at])), f64::from(nexts[at]));
                 let length = f64::from(lengths[at]).max(0.0);
                 let curve = match halfways {
                     Some(halfways) => Curve::Curved(drawing.bent(halfways[at])),
@@ -897,9 +1143,29 @@ impl Voice for MsegVoice {
         }
     }
 
-    /// Back to the start of the first segment.
+    /// Back to the start of the first segment, held again.
     fn restart(&mut self) {
         self.segment = 0;
         self.within = 0.0;
+        self.drawing.released = false;
+        self.drawing.wrapped.set(false);
+    }
+
+    /// Released points played once hold the voice until they end.
+    fn holds(&self) -> bool {
+        match self.drawing.release {
+            Some(release) if release.mode == MsegMode::Oneshot => {
+                !(self.drawing.released && self.drawing.ends_at(self.segment))
+            }
+            _ => false,
+        }
+    }
+
+    /// A voice let go begins its next note among its held points, from the first, whatever its
+    /// retrigger: a note given to a voice is a key held.
+    fn ended(&mut self) {
+        if self.drawing.released {
+            self.restart();
+        }
     }
 }

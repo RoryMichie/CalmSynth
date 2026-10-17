@@ -1,14 +1,17 @@
 //! The MSEG in a patch: it plays its drawing in seconds, and with key tracking a second of the
 //! drawing is a cycle of the note, so that what it draws is the VA oscillator's wave of the same
 //! shape; a oneshot stays at its last point; its points are split and removed with what is
-//! connected to them; and a segment's curve may be a formula.
+//! connected to them; a segment's curve may be a formula; and a release section plays points of its
+//! own once the key is let go.
 
 use std::sync::Arc;
 
 use calmsynth_engine::gestures;
-use calmsynth_engine::modules::{Mseg, MsegCurve, MsegMode, MsegPoint, Oscillator, Retrigger, Shape, Smoothing};
+use calmsynth_engine::modules::{
+    Mseg, MsegCurve, MsegMode, MsegPoint, MsegRelease, Oscillator, Retrigger, Shape, Smoothing,
+};
 use calmsynth_engine::settings::{FormulaAbout, Reshape, SettingChange, SettingValue};
-use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played};
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_patchfile::{from_text, load, save, to_text};
 use calmsynth_protocol as protocol;
 use calmsynth_render::render;
@@ -347,4 +350,200 @@ fn its_range_says_where_a_modulation_made_from_it_has_its_minimum() {
     assert_eq!(spec.outputs()[0].lowest, -1.0);
     let envelope = spec.with_setting("range", &SettingChange::Choice(1)).unwrap();
     assert_eq!((envelope.outputs()[0].lowest, envelope.outputs()[0].highest), (0.0, 1.0));
+}
+
+fn released(at: usize, key: u8) -> Event {
+    Event { at, played: Played::Released { key } }
+}
+
+/// An envelope drawn with a release section, plain, for all voices: up to 1 in 10 ms and down to
+/// a half in 10 more, waiting there while the key is held; let go, to nothing in 20 ms by the
+/// transition, point 4, whose own start of 7 is never heard.
+fn released_envelope(mode: MsegMode) -> Mseg {
+    Mseg {
+        mode: MsegMode::Oneshot,
+        smoothing: Smoothing::None,
+        release: Some(MsegRelease { transition: 3, mode }),
+        ..free(vec![
+            MsegPoint::new(0.0, 0.01),
+            MsegPoint::new(1.0, 0.01),
+            MsegPoint::new(0.5, 9.0),
+            MsegPoint::new(7.0, 0.02),
+            MsegPoint::new(0.0, 1.0),
+        ])
+    }
+}
+
+#[test]
+fn let_go_the_transition_goes_from_wherever_the_wave_was_by_its_own_length_and_curve() {
+    let (patch, _) = alone(released_envelope(MsegMode::Oneshot));
+    // Held past its decay, it waits at a half until the key comes up at 100 ms, then falls to
+    // nothing in 20 ms.
+    let heard = render(&patch, CONFIG, &[9_600], &[pressed(0, 69), released(4_800, 69)]).left;
+    assert!(heard[960..4_800].iter().all(|&s| s == 0.5));
+    assert_eq!(heard[4_800], 0.5);
+    assert!((heard[5_280] - 0.25).abs() < 1e-6);
+    assert!(heard[5_760..].iter().all(|&s| s == 0.0));
+    // Let go halfway down the decay, at three quarters, it falls from there, with no jump.
+    let heard = render(&patch, CONFIG, &[9_600], &[pressed(0, 69), released(720, 69)]).left;
+    assert!((heard[719] - 0.751).abs() < 1e-3);
+    assert!((heard[720] - 0.75).abs() < 1e-6);
+    assert!((heard[1_200] - 0.375).abs() < 1e-6);
+    assert!(heard[1_680..].iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn held_points_loop_while_the_key_is_held_and_released_points_loop_round_themselves_alone() {
+    // A square of 1 at 50 Hz while held; let go, a transition of no length jumps straight to a
+    // square of a half at 100 Hz, which goes round its own two points and never back through
+    // the transition or the held points.
+    let (patch, _) = alone(Mseg {
+        smoothing: Smoothing::None,
+        release: Some(MsegRelease { transition: 2, mode: MsegMode::Loop }),
+        ..free(vec![
+            square(1.0, 0.01),
+            square(-1.0, 0.01),
+            MsegPoint::new(0.0, 0.0),
+            square(0.5, 0.005),
+            square(-0.5, 0.005),
+        ])
+    });
+    let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 69), released(4_800, 69)]).left;
+    for (n, &sample) in heard.iter().enumerate().take(4_800) {
+        let drawn = if n % 960 < 480 { 1.0 } else { -1.0 };
+        assert_eq!(sample, drawn, "sample {n}");
+    }
+    for (n, &sample) in heard.iter().enumerate().skip(4_800) {
+        let drawn = if (n - 4_800) % 480 < 240 { 0.5 } else { -0.5 };
+        assert_eq!(sample, drawn, "sample {n}");
+    }
+}
+
+#[test]
+fn released_points_played_once_hold_the_voice_and_looping_ones_leave_that_to_others() {
+    // Per voice, the voice is kept sounding through a transition played once, and the key alone
+    // keeps it where the released points loop.
+    let heard = |mode: MsegMode| {
+        let (mut patch, module) = alone(released_envelope(mode));
+        patch.set_voicing(module, Voicing::PerVoice).unwrap();
+        render(&patch, CONFIG, &[9_600], &[pressed(0, 69), released(4_800, 69)]).left
+    };
+    let once = heard(MsegMode::Oneshot);
+    assert!((once[5_280] - 0.25).abs() < 1e-6);
+    let looping = heard(MsegMode::Loop);
+    assert_eq!(looping[4_799], 0.5);
+    assert!(looping[5_280..].iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn ended_opens_when_released_points_played_once_end_and_never_while_held_points_wait() {
+    let mut patch = Document::new();
+    let mseg = patch.add(released_envelope(MsegMode::Oneshot));
+    let output = patch.output();
+    patch.connect(mseg.port(Mseg::ENDED), output.port(0)).unwrap();
+    // The held points reach their last at 20 ms and wait there; the released points end 20 ms
+    // after the key is let go at 100 ms.
+    let heard = render(&patch, CONFIG, &[9_600], &[pressed(0, 69), released(4_800, 69)]).left;
+    assert!(heard[..5_759].iter().all(|&g| g == 0.0));
+    assert!(heard[5_761..].iter().all(|&g| g == 1.0));
+}
+
+#[test]
+fn a_release_moved_by_modulators_is_the_same_bits_however_it_is_played() {
+    // In tune and smoothed, as a sound: a triangle held, a square let go, by a curved
+    // transition, with a modulator on the transition's length and the released points.
+    let (mut patch, module) = alone(Mseg {
+        release: Some(MsegRelease { transition: 2, mode: MsegMode::Loop }),
+        ..Mseg::triangle().with_points(vec![
+            MsegPoint::new(-1.0, 0.5),
+            MsegPoint::new(1.0, 0.5),
+            MsegPoint::new(0.0, 2.0).curved(MsegCurve::Curved),
+            square(0.5, 0.5),
+            square(-0.5, 0.5),
+        ])
+    });
+    let mover = patch.add(Oscillator::hertz(3.0));
+    for port in [Mseg::length(2), Mseg::halfway(2), Mseg::start(3), Mseg::SPEED] {
+        patch.modulate(mover.port(0), module.port(port), 0.0, 0.3).unwrap();
+    }
+    let events = [pressed(0, 45), pressed(500, 81), released(1_001, 45), released(2_003, 81), pressed(3_000, 45)];
+    let whole = render(&patch, CONFIG, &[4_096], &events).both();
+    assert_same_bits(&whole, &render(&patch, CONFIG, &[8; 512], &events).both());
+    let sevens: Vec<usize> = std::iter::repeat_n(7, 585).chain([1]).collect();
+    assert_same_bits(&whole, &render(&patch, CONFIG, &sevens, &events).both());
+    assert!(whole.iter().all(|sample| sample.is_finite()));
+}
+
+#[test]
+fn the_release_section_is_turned_on_with_a_transition_and_a_released_point_and_off_again() {
+    let set = |spec: &dyn ModuleSpec, name: &str, change: SettingChange| spec.with_setting(name, &change);
+    let names = |spec: &dyn ModuleSpec| spec.settings().into_iter().map(|s| s.name).collect::<Vec<_>>();
+    let triangle = Mseg::triangle();
+    assert!(!names(&triangle).contains(&"transition point"));
+    // Two points are too few: a third is added, released, and the second is the transition.
+    let on = set(&triangle, "release section", SettingChange::Switch(true)).unwrap();
+    assert_eq!(on.inputs().len(), 2 + 3 * 3);
+    let transition = on.settings().into_iter().find(|s| s.name == "transition point").unwrap();
+    assert_eq!(transition.value, SettingValue::Whole { value: 2, least: 2, most: 2 });
+    assert!(names(&*on).contains(&"release mode"));
+    // The transition's start is not heard, nor the released oneshot's last length and curve.
+    assert!(!on.inputs()[Mseg::start(1)].used);
+    assert!(!on.inputs()[Mseg::length(2)].used);
+    assert!(on.unused_settings().contains(&"point 3 curve"));
+    // Neither the first point nor the last can be the transition.
+    assert_eq!(set(&*on, "transition point", SettingChange::Whole(1)).err(), Some(EditError::OutOfRange));
+    assert_eq!(set(&*on, "transition point", SettingChange::Whole(3)).err(), Some(EditError::OutOfRange));
+    assert_eq!(set(&*on, "points", SettingChange::Whole(2)).err(), Some(EditError::ReleaseSection));
+    let off = set(&*on, "release section", SettingChange::Switch(false)).unwrap();
+    assert!(!names(&*off).contains(&"transition point"));
+    assert!(off.inputs()[Mseg::start(1)].used);
+}
+
+#[test]
+fn points_split_and_removed_before_the_transition_move_it_and_it_keeps_a_point_either_side() {
+    let (mut patch, module) = alone(Mseg {
+        release: Some(MsegRelease { transition: 2, mode: MsegMode::Loop }),
+        ..free(vec![
+            MsegPoint::new(0.0, 0.1),
+            MsegPoint::new(1.0, 0.1),
+            MsegPoint::new(0.0, 0.2),
+            MsegPoint::new(0.5, 0.3),
+            MsegPoint::new(-0.5, 0.4),
+        ])
+    });
+    let transition = |patch: &Document| {
+        let setting = patch.module(module).unwrap().settings().into_iter().find(|s| s.name == "transition point");
+        match setting.unwrap().value {
+            SettingValue::Whole { value, .. } => value,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(transition(&patch), 3);
+    gestures::reshape(&mut patch, module, Reshape::Split(0)).unwrap();
+    assert_eq!(transition(&patch), 4);
+    gestures::reshape(&mut patch, module, Reshape::Split(4)).unwrap();
+    assert_eq!(transition(&patch), 4);
+    // The first released point taken out, its length goes to the transition before it, and not
+    // to the last released point, whose segment also comes before it.
+    gestures::reshape(&mut patch, module, Reshape::Remove(4)).unwrap();
+    assert_eq!(transition(&patch), 4);
+    assert!((patch.rest(module.port(Mseg::length(3))).unwrap() - 0.35).abs() < 1e-6);
+    gestures::reshape(&mut patch, module, Reshape::Remove(0)).unwrap();
+    assert_eq!(transition(&patch), 3);
+    assert_eq!(gestures::reshape(&mut patch, module, Reshape::Remove(2)), Err(EditError::TransitionPoint));
+    gestures::reshape(&mut patch, module, Reshape::Remove(0)).unwrap();
+    assert_eq!(gestures::reshape(&mut patch, module, Reshape::Remove(0)), Err(EditError::ReleaseSection));
+    gestures::reshape(&mut patch, module, Reshape::Remove(3)).unwrap();
+    assert_eq!(gestures::reshape(&mut patch, module, Reshape::Remove(2)), Err(EditError::ReleaseSection));
+}
+
+#[test]
+fn a_release_section_is_saved_and_loaded() {
+    let (mut patch, module) = alone(released_envelope(MsegMode::Loop));
+    patch.set_voicing(module, Voicing::PerVoice).unwrap();
+    let events = [pressed(0, 69), released(4_800, 69)];
+    let saved = save(&patch, None);
+    let loaded = load(&from_text(&to_text(&saved)).unwrap()).unwrap();
+    assert_eq!(save(&loaded, None), saved);
+    assert_same_bits(&render(&loaded, CONFIG, &[9_600], &events).left, &render(&patch, CONFIG, &[9_600], &events).left);
 }

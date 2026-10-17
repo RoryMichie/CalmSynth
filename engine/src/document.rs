@@ -155,6 +155,10 @@ pub enum EditError {
     FewestPoints,
     /// An MSEG has at most so many points.
     MostPoints,
+    /// An MSEG's release section keeps a held point, its transition, and a released point.
+    ReleaseSection,
+    /// An MSEG's transition is moved by its setting, not removed.
+    TransitionPoint,
     /// Only a module with sound in and sound out can be bypassed.
     CannotBypass,
     /// A module may be put only into a flow.
@@ -202,6 +206,8 @@ impl fmt::Display for EditError {
             Self::NoSuchPoint => "the module has no such point",
             Self::FewestPoints => "an MSEG has at least two points",
             Self::MostPoints => "an MSEG has no more points than that",
+            Self::ReleaseSection => "a release section keeps a held point, the transition, and a released point",
+            Self::TransitionPoint => "the transition is moved by the transition point setting, not removed",
         })
     }
 }

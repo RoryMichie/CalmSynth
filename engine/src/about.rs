@@ -3044,7 +3044,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "MSEG",
-        text: "A multi-segment envelope you draw as points, which works as an LFO, an envelope, or an oscillator. Each point has a level, a length in seconds, and a curve to the next point. Looping, it repeats as a custom LFO; as a oneshot it plays through once, an envelope with any number of stages. With key tracking on, one second of the drawing becomes one cycle of the note, so a loop whose lengths add up to 1 plays in tune as a waveform you drew: two square points make a square wave, two linear points a triangle. Split a point to add one halfway along its segment, and remove one with Delete.",
+        text: "A multi-segment envelope you draw as points, which works as an LFO, an envelope, or an oscillator. Each point has a level, a length in seconds, and a curve to the next point. Looping, it repeats as a custom LFO; as a oneshot it plays through once, an envelope with any number of stages. With key tracking on, one second of the drawing becomes one cycle of the note, so a loop whose lengths add up to 1 plays in tune as a waveform you drew: two square points make a square wave, two linear points a triangle. Split a point to add one halfway along its segment, and remove one with Delete. Turn on its release section to give it points for after the key is let go as well as while it is held: a multi-stage envelope with a looping sustain, or a waveform that changes when the key comes up.",
         inputs: &[
             (
                 "speed",
@@ -3071,7 +3071,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "ended",
-                "A gate, open once a oneshot reaches its last point and until a note restarts it; always closed when it loops. Use it to start something as an envelope finishes.",
+                "A gate, open once a oneshot reaches its last point and until a note restarts it; always closed when it loops. With a release section, it opens when released points played once reach their last point, and never while the key is held. Use it to start something as an envelope finishes.",
             ),
         ],
         settings: &[
@@ -3081,7 +3081,19 @@ static ABOUT: &[About] = &[
             ),
             (
                 "mode",
-                "Loop goes round, returning to the first point after the last and repeating. Oneshot plays through once and stays at the last point's level.",
+                "Loop goes round, returning to the first point after the last and repeating. Oneshot plays through once and stays at the last point's level. With a release section, this is how the held points play: a oneshot waits at the last held point until the key is let go.",
+            ),
+            (
+                "release section",
+                "On, the points split in two: those before the transition point play while the key is held, and those after it once the key is let go. Off, every point plays whatever the key does. Turned on, the last point is the released one and the point before it the transition, a point being added if there are only two.",
+            ),
+            (
+                "transition point",
+                "Which point leads from the held points to the released ones. When the key is let go the shape goes from wherever it is to the next point's level, taking this point's length and curve; this point's own level is not used. The points before it are held, and those after it released. It cannot be the first or the last point.",
+            ),
+            (
+                "release mode",
+                "How the released points play once the transition reaches them. Oneshot plays through once, stays at the last point's level, and keeps the voice sounding until then, as an envelope's release does. Loop goes round the released points alone, never back through the transition, and leaves ending the voice to an envelope.",
             ),
             (
                 "key tracking",

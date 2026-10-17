@@ -23,7 +23,7 @@ pub use bow::Bow;
 pub use breath::{Breath, BreathKind};
 pub use granular::GranularOscillator;
 pub use mallet::Mallet;
-pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange};
+pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange, MsegRelease};
 pub use noise::{Noise, NoiseColour};
 pub use sample_and_hold::{HoldSource, SampleAndHold};
 pub use sampler::Sampler;
