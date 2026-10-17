@@ -1,6 +1,6 @@
 # The patch tree
 
-The controller is a Lightspeed program written with SRUI, in controller/ (controller/CLAUDE.md has building and testing). It is CalmSynth's whole interface: the plugin has no window of its own (docs/plugin/clap.md). public-manual.md is the player's account of the same gestures; this file is the developer's.
+The controller is a Lightspeed program written with SRUI, in controller/ (controller/CLAUDE.md has building and testing). It is CalmSynth's whole interface: the plugin has no window of its own (docs/plugin/clap.md). The book (book/src) is the player's account of the same gestures; this file is the developer's.
 
 The files: CalmSynthProgram.cs (the program, instances, clients, settings), Link.cs and ClientLink.cs (the sockets), Protocol.cs (the protocol's C# side), PatchView.cs (one instance's tree and its gestures), PatchView.Fitting.cs and Fitting.cs (the fitter, docs/controller/dialogs.md, section 10), PatchTree.cs (the tree widget and its node kinds), Readings.cs (probe readings), Recent.cs (From patches), Samples.cs, Snippets.cs, KeyNames.cs, WavetableEditor.cs.
 

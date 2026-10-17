@@ -1,0 +1,31 @@
+[book]
+title = "CalmSynth"
+authors = ["Rory A. Michie"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "build"
+create-missing = false
+
+[output.html]
+site-url = "/calmsynth/"
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = false
+additional-js = ["copy-commands.js"]
+additional-css = ["calmsynth.css"]
+
+[output.html.print]
+enable = false
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.playground]
+copyable = false
+runnable = false
+
+[output.html.search]
+enable = true

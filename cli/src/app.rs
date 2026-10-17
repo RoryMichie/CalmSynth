@@ -104,6 +104,10 @@ enum Action {
         /// Says what each kind is.
         #[arg(long, short)]
         describe: bool,
+        /// Prints every kind as JSON, as a new one of it stands: its category, what it is, and
+        /// each input, output, and setting with what it is, for the manual's module pages.
+        #[arg(long)]
+        json: bool,
     },
     /// Lists what the player last inserted from other patches in the controller, newest first:
     /// each named for its patch and modules, then the file and names as `insert-from` takes them.
@@ -863,7 +867,10 @@ fn run(cli: Cli) -> Result<(), String> {
                 import_serum(&preset, &out, force)
             }
         }
-        Action::Kinds { category, describe } => {
+        Action::Kinds { category, describe, json } => {
+            if json {
+                return kinds_json(category.as_deref());
+            }
             kinds(category.as_deref(), describe);
             Ok(())
         }
@@ -2441,13 +2448,17 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
     }
 }
 
+/// Whether a kind in the category `path` is among those `category` asks for: all where none.
+fn in_category(path: &str, category: Option<&str>) -> bool {
+    category.is_none_or(|c| {
+        path.eq_ignore_ascii_case(c) || path.to_ascii_lowercase().starts_with(&format!("{}/", c.to_ascii_lowercase()))
+    })
+}
+
 fn kinds(category: Option<&str>, describe: bool) {
     for entry in calmsynth_editing::catalogue() {
         let path = entry.category();
-        if category.is_some_and(|c| {
-            !(path.eq_ignore_ascii_case(c)
-                || path.to_ascii_lowercase().starts_with(&format!("{}/", c.to_ascii_lowercase())))
-        }) {
+        if !in_category(path, category) {
             continue;
         }
         println!("{}: {}, in {path}", entry.key(), entry.title());
@@ -2455,6 +2466,47 @@ fn kinds(category: Option<&str>, describe: bool) {
             println!("{}: {}", entry.key(), entry.description());
         }
     }
+}
+
+/// Every kind as a new one of it stands, made alone in a patch and read as the controller is
+/// sent it, so that what is printed is what the player hears on Alt+Space.
+fn kinds_json(category: Option<&str>) -> Result<(), String> {
+    let mut kinds = Vec::new();
+    for entry in calmsynth_editing::catalogue() {
+        if !in_category(entry.category(), category) {
+            continue;
+        }
+        let mut document = calmsynth_engine::Document::new();
+        document.add_named(entry.make(), entry.key().to_string());
+        let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
+        let module = patch
+            .modules
+            .into_iter()
+            .find(|m| m.name == entry.key())
+            .ok_or_else(|| format!("{} was made but not found", entry.key()))?;
+        // A shortcut is its kind with some settings chosen; the manual describes the kind once.
+        let kind = match &entry {
+            calmsynth_engine::kinds::Entry::Kind(kind) => *kind,
+            calmsynth_engine::kinds::Entry::Shortcut(shortcut) => shortcut.kind(),
+        };
+        kinds.push(serde_json::json!({
+            "key": entry.key(),
+            "shortcut_of": matches!(entry, calmsynth_engine::kinds::Entry::Shortcut(_)).then_some(kind.key),
+            "kind_title": kind.title,
+            "about": calmsynth_engine::kinds::description_of(kind.name),
+            "title": entry.title(),
+            "category": entry.category(),
+            "description": entry.description(),
+            "kind": module.kind,
+            "voicing": module.voicing,
+            "voicing_fixed": module.voicing_fixed,
+            "inputs": module.inputs,
+            "outputs": module.outputs,
+            "settings": module.settings,
+        }));
+    }
+    println!("{}", serde_json::to_string_pretty(&kinds).map_err(|e| e.to_string())?);
+    Ok(())
 }
 
 fn describe(patch: &Patch, module: &str, part: Option<&str>) -> Result<(), String> {
