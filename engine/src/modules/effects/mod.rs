@@ -2,8 +2,8 @@
 //! supertap, pitch shifter), modulated lines (the chorus, flanger, phaser, and Serum's unison, quad
 //! chorus, sweep flanger, and spread phaser), reverbs (CalmSynth's own, Serum's hall and plate,
 //! Surge XT's classic, lush, and spring, and Nimbus), dynamics (the compressor, the multiband and
-//! three-band compressors, the spectral compressor), and the rest (the convolver, frequency
-//! shifter, vocoder, granulator, buffer glitch).
+//! three-band compressors, the spectral compressor), the tape, and the rest (the convolver,
+//! frequency shifter, vocoder, granulator, buffer glitch).
 //!
 //! Shared within: lines.rs, the measures every delay line keeps; swing.rs, the chorus's and
 //! flanger's voice; surge.rs, what Surge's reverbs share. Most effects that keep a line or a tail
@@ -36,6 +36,7 @@ mod supertap;
 mod surge;
 mod sweep_flanger;
 mod swing;
+mod tape;
 mod three_band_compressor;
 mod unison_effect;
 mod vocoder;
@@ -64,6 +65,7 @@ pub use spread_phaser::SpreadPhaserEffect;
 pub use spring_reverb::SpringReverb;
 pub use supertap::{MOST_TAPS, Supertap, Tap, Tape};
 pub use sweep_flanger::SweepFlangerEffect;
+pub use tape::TapeMachine;
 pub use three_band_compressor::ThreeBandCompressor;
 pub use unison_effect::UnisonEffect;
 pub use vocoder::Vocoder;

@@ -21,7 +21,6 @@ Allen and Berkley's image sources: the room's size and where the sound and the l
 * A correlation output, for mono safety.
 * An ensemble.
 * A transient shaper.
-* Tape saturation and wow (ChowTape is GPL, so it could be ported).
 * A tape stop.
 * A reverser.
 * A slew limiter.

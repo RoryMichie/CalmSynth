@@ -86,6 +86,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * surge_reverbs.rs: Surge XT's reverbs and Nimbus.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.
+* tape.rs: the tape: a quiet sound at its level, saturation with drive and bias and its ceiling, the head's spacing loss and bump, wow and flutter within their depths, the latency, the same in any blocks, loud noise kept finite; an ignored `cost` at each oversampling.
 * tempo.rs: tempo sync, as docs/engine/tempo.md, section 3, has it.
 * voices.rs: voices given out, taken, held, summed, and let go; release hold and the pedal.
 * triggers.rs: sources begun by their trigger input in place of by notes (docs/engine/voices.md, section 6.3).

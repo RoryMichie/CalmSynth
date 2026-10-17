@@ -18,7 +18,7 @@ pub use effects::{
     BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
     MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
     Reverb2, SpectralCompressor, SpectralWay, SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap,
-    Tape, ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
+    Tape, TapeMachine, ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
 };
 pub use filters::{
     ChamberlinFilter, Comb, CombReverbFilter, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, EqBand,

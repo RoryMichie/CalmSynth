@@ -20,8 +20,8 @@ use crate::modules::{
     PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb,
     Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter, SpectralCompressor, Splitter,
     SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter, StaticPhaser, StepSequencer, StringResonator,
-    SummedVoices, Supertap, SweepFlangerEffect, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder,
-    VowelFilter, WavetableOscillator, Width,
+    SummedVoices, Supertap, SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect,
+    Vocoder, VowelFilter, WavetableOscillator, Width,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -350,6 +350,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: EFFECTS,
             make: || Arc::new(Supertap::default()),
+        },
+        Kind {
+            key: "tape",
+            name: "tape",
+            title: "tape",
+            insertable: true,
+            category: EFFECTS,
+            make: || Arc::new(TapeMachine::default()),
         },
         Kind {
             key: "chorus",

@@ -61,6 +61,7 @@ pub mod spring;
 pub mod stage_phaser;
 pub mod string;
 pub mod svf;
+pub mod tape;
 pub mod sweep_flanger;
 pub mod three_band;
 pub mod tube;

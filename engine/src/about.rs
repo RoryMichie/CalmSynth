@@ -1096,6 +1096,48 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "tape",
+        text: "A tape machine, recording and playing back: the warm saturation and soft compression of driven tape, the gentle pitch wander of wow and flutter, and the darker, softer top end of slow or worn tape, with the swell in the bass that tape heads give. Modelled on the physics of magnetic tape. Use it on a whole mix for glue, drive it on drums and bass for weight, or turn up the wow and flutter for a lo-fi or cassette wobble. Its sound is a fraction of a millisecond late, and the rest of the patch is kept in step with it.",
+        inputs: &[
+            ("audio", "The sound recorded to tape."),
+            (
+                "drive",
+                "How hard the sound is recorded. Around 0 dB the tape colours gently; higher, it saturates and compresses, rounding the peaks and thickening the sound; lower, it is nearly clean.",
+            ),
+            (
+                "bias",
+                "How the tape is biased, from 0 to 1. High bias is clean and smooth, saturating softly. Low bias leaves the tape's hysteresis audible: grittier, with a lag and roughness on quiet details. 0.5 is a typical machine.",
+            ),
+            (
+                "speed",
+                "How fast the tape runs, in inches a second: 30 and 15 are studio speeds, 7.5 a home or broadcast machine, 3.75 and 1.875 cassette and dictation speeds. Slower loses more of the top end for the same spacing, and moves the head bump lower.",
+            ),
+            (
+                "spacing",
+                "How far the playback head is from the tape, in micrometres. The further, the more of the top end is lost, more at slower speeds: a worn, dirty, or cheap machine. Near 1 is a machine in good order; 5 to 10 is dull; 0 loses only what the head's gap does.",
+            ),
+            (
+                "head bump",
+                "How much the playback head lifts the bass near the frequency it favours, in dB: about 27 Hz at 7.5 inches a second, 55 Hz at 15, and 110 Hz at 30. 0 leaves the bass flat.",
+            ),
+            (
+                "wow",
+                "How far the tape's speed wanders slowly, in percent, which bends the pitch up and down by about that much, irregularly. 0.1 is a good studio machine, 0.3 to 1 a cassette, more a warped tape.",
+            ),
+            ("wow rate", "How quickly the wow wanders, in hertz: around half a hertz for reels and capstans."),
+            (
+                "flutter",
+                "How far the tape's speed shakes quickly, in percent: a fast, fine wobble in the pitch from the machine's turning parts. 0.05 is a good machine; more gives a gritty, watery shimmer.",
+            ),
+            ("flutter rate", "How fast the flutter shakes, in hertz, from a few hertz to tens."),
+        ],
+        outputs: &[("audio", "The sound played back from tape.")],
+        settings: &[(
+            "oversampling",
+            "How many times over the sample rate the tape's saturation runs, to keep its new harmonics from aliasing. More is cleaner and costs more processing. Two times is the default.",
+        )],
+    },
+    About {
         name: "chorus",
         text: "A chorus: up to sixteen copies of the sound, each delayed by a slowly swinging time, drifting in and out of tune with one another and spread wide. Use it to thicken pads and strings, widen a mono sound, or give an electric piano its shimmer. Based on Serum's chorus.",
         inputs: &[
