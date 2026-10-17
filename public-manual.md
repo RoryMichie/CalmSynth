@@ -288,7 +288,7 @@ Gain has two inputs that multiply together: amplitude, a plain multiplier where 
 
 * Dry wet: mixes a dry sound and a wet one, each at its own level. End an effect made of several modules here, and bypassing the dry wet switches the whole effect off.
 * Binaural pan: places a sound as a head hears it, the far ear a little later and duller, by an angle in degrees. Outside the head on headphones, wider and more natural on speakers; a drift lets it wander a little.
-* Imager: a widener that leaves the mono sum exactly as it was, so nothing combs or goes quiet in mono, with a frequency below which it is mono.
+* Imager: a widener that leaves the mono sum exactly as it was, so nothing combs or goes quiet in mono, with a frequency below which it is mono. Bold on a fully mono sound; at its best accentuating side content already there, which a unison effect before it gives most gently.
 * Phase inverter: turns the sound upside down, on both sides or one. Added to the sound it came from, it cancels it.
 * DC blocker: takes out a constant offset, which you cannot hear but which eats headroom and thumps. A gentle high pass at 5 Hz to begin with.
 

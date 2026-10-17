@@ -1364,7 +1364,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "imager",
-        text: "A stereo widener that leaves the mono sum exactly as it was: summed to mono, nothing is lost, combed, or quieter. In the lows both sides stay equally loud and bright and only their phase is spread; in the highs, ranges of frequencies lean left and right in turn, and drift can let them wander slowly. Use it to widen pads, leads, and mono synths with no worry about how they'll sound on a club system or a phone.",
+        text: "A stereo widener that leaves the mono sum exactly as it was: summed to mono, nothing is lost, combed, or quieter. In the lows both sides stay equally loud and bright and only their phase is spread; in the highs, ranges of frequencies lean left and right in turn, and drift can let them wander slowly. Because it is exact, on a fully mono sound it is a bold move, all the width its own; it works best accentuating side content a sound already has, and a unison effect before it is the gentlest way to give a mono sound some. Either way, there's no worry about how it'll sound on a club system or a phone.",
         inputs: &[
             ("audio", "The sound to widen. A stereo sound keeps its own width, and the imager's is added to it."),
             (
