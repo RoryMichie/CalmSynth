@@ -25,7 +25,7 @@ A patch loaded from a file is numbered afresh, so after one the tree starts agai
 
 ### 3.1. The order of the modules
 
-`PatchView.Ordered`. Sound flows downward and a module's modulators are directly above it, so modules connected to one another are near one another, and the order is predictable:
+`PatchView.Ordered`. Sound flows downward, in rows across the patch, as a desk is read across rather than down one strip (Rory, 18 October 2026): the oscillators beside one another, then their volumes, then their pans, each row's modulators above it. Operators sounding into others are a row above them, so an FM patch reads as a netlist, its algorithm a row at a time. The order is predictable:
 
     links: the connections shown, plus each connection into a modulation's
            minimum or maximum counted as a link to what that modulation moves;
@@ -33,13 +33,29 @@ A patch loaded from a file is numbered afresh, so after one the tree starts agai
     feeders of m: sorted sound inputs first, then parameters, then by input
                   number, then by connection number (the order made)
     walk(m): depth first, without recursion, place every feeder before m
-    order = walk(note), then walk(master)
+    order = walk(MIDI notes), walk(note), walk(each macro), then walk(master)
+
+    a modulator feeds only parameters; every other module is on the sound path
+    floor(m) = the most, over each feeder f of m, of
+               floor(f) + 1  where f sounds into m, or feeds a modulator m from
+                             the sound path
+               floor(f)      otherwise
+               and 0 where nothing feeds m
+    layer(m) = floor(m) on the sound path; for a modulator, taken from the
+               bottom of the order up, max(floor(m), least layer of what it moves)
+    sort order stably by (MIDI notes, the note, macros, the rest),
+        then layer, then modulators before the sound
+
     for each module the walks did not reach (it leads nowhere, or only back
         round a cycle: a probe, a delay that feeds back):
-        put it directly below the last of what feeds it, after any put there
+        put it below the row of the last of what feeds it, after any put there
         before it; if nothing placed feeds it, at the bottom, in the patch's order
 
-A modulator shared by several modules lands above the first of them. The walk keeps its own stack, as a patch may be a chain of thousands. Nothing is said when the order changes, and the cursor stays on its node. The order is the patch's alone, so two machines show the same, and it changes only when a connection does. The order is not a setting, and there is no way back to the order of making.
+What holds, and is tested on 500 random patches (`InAnyPatchEveryConnectionGoesDownwardAndTheSourcesAreOneRun`): every connection goes downward, and the modules nothing sounds into are one unbroken row, with no modulator and nothing a sound goes through among them. Everything a module moves has a floor at least its own, so a modulator's layer is never below what it moves; one fed from the sound, as a follower, lies below what feeds it, and pushes what it moves down a row with it. A module the walk did not reach goes below a row, never into it.
+
+The cost: a modulator is above its row, not directly above its module, wherever the row holds more than one. Beside one another and beside their own chains cannot both hold in a line: a run of oscillators has two neighbours outside it, so at most two of their modulators can touch one. An oscillator connected to nothing is not reached, and stays at the bottom until it is.
+
+A modulator shared by several modules lands above the first row of them. The walk keeps its own stack, as a patch may be a chain of thousands. Nothing is said when the order changes, and the cursor stays on its node. The order is the patch's alone, so two machines show the same, and it changes only when a connection does. The order is not a setting, and there is no way back to the order of making.
 
 Why a rule and not an optimum: putting a graph's nodes in a line with connected ones nearest is the minimum linear arrangement problem, which is NP-hard, and the heuristics that do well at it (spectral ordering, Cuthill-McKee) reshuffle the whole list after a small edit. A predictable rule was put before the shortest distances. The cost: a module's place by count no longer holds across an edit; typed letters and the staircase do not need it.
 

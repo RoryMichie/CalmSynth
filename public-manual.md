@@ -55,7 +55,7 @@ Pressing Tab moves between instances, and pressing F3 renames an instance; the n
 
 Ctrl+I reads information about the instance: its processing load and how far behind it has fallen, its thread pool, how many voices are sounding, memory, sample rate and block size, latency, its host, who the patch is credited to, and last of all the patch's description. If an instance falls more than 10 milliseconds behind, the controller tells you once, with how far into the sound it happened and how many voices were playing, so a patch too heavy for the machine doesn't go unnoticed.
 
-Your modules are in a tree view. Each module has a spot on the root level. The tree is sorted so that connected modules sit near one another: sound flows downward, and a module's modulators sit directly above it.
+Your modules are in a tree view. Each module has a spot on the root level. The tree is sorted so that sound flows downward, in rows across the patch: your oscillators sit beside one another, then the modules they feed (their volumes, say), then whatever those feed, and so on down to the output. Each row's modulators sit just above it. Your macros are at the top, under the note.
 
 If you hear a bracketed number after something, it means there are items inside; press right arrow to open it. On a module, this shows its parameters and ports. Some modules also have submodules, such as the operators of the FM kit or the points of an MSEG, and right arrow opens those up too.
 

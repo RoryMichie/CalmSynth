@@ -907,7 +907,9 @@ public sealed partial class PatchTreeTests
         // In the middle of the host's travel, which is 0 from -1 to 1.
         link.Heard.Enqueue(new LinkEvent.MacrosMoved(1, [new MacroValue(1, 0.5f)]));
         ui.Wait(50);
-        ui.Press("end");
+        // The macros at the top, below the note, which this patch has not.
+        ui.Press("home");
+        ui.Press("down");
         ui.Expect("speed (4)");
         ui.Press("right");
         ui.Press("down");
@@ -2158,16 +2160,136 @@ public sealed partial class PatchTreeTests
         ui.Press("tab");
         ui.Type("F");
         ui.Expect("free lfo1 (3)");
-        // Connected to VA2's amount, it is above VA2, and nothing is said of the move.
+        // Connected to VA2's amount, it is above the row of oscillators VA2 is in, and nothing
+        // is said of the move.
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
             OutOfOrder(new Connection(12, new End(1, 0), new End(10, 1), false, Combines.Adds)))));
         ui.Wait(50);
         ui.ExpectNoSpeech();
         ui.Press("down");
+        ui.Expect("VA1 (3)");
+        ui.Press("down");
         ui.Expect("VA2 (3)");
         ui.Press("up");
         ui.Press("up");
-        ui.Expect("VA1 (3)");
+        ui.Press("up");
+        ui.Expect("note (1)");
+    }
+
+    /// <summary>Modules of one shape, a sound in, an amount, and a sound out;
+    /// the output core, and the note core with nothing in.</summary>
+    private static Module Shaped(uint id, string name, string kind = "gain") => new(id, name, kind, "", kind is "output" or "note",
+        false, Voicing.Follow, true, kind == "note" ? [] : [Sound("audio"), Parameter("amount", 0)],
+        kind == "output" ? [] : [Out("audio")], []);
+
+    /// <summary>The roots of modules connected so, each (from, to, port):
+    /// port 0 the sound, 1 the amount.</summary>
+    private static string Rows(Module[] modules, params (uint From, uint To, uint Port)[] connections)
+    {
+        var links = connections.Select((c, i) =>
+            new PatchLink((uint)i, new End(c.From, 0), new End(c.To, c.Port), Combines.Adds, false, null, 0, 0)).ToList();
+        return string.Join(", ", PatchView.Ordered(modules, links, new Dictionary<uint, PatchLink>()).Select(m => m.Name));
+    }
+
+    [Fact]
+    public void TheRootsAreInRowsTheOscillatorsBesideOneAnotherThenTheirVolumesThenTheirPans()
+    {
+        // Two strips into a mixer, each oscillator with an LFO on it, and a macro on B's volume.
+        var modules = new[]
+        {
+            Shaped(0, "output", "output"), Shaped(1, "mixer"), Shaped(2, "pan A"), Shaped(3, "pan B"),
+            Shaped(4, "volume A"), Shaped(5, "volume B"), Shaped(6, "osc A", "oscillator"),
+            Shaped(7, "osc B", "oscillator"), Shaped(8, "lfo 1", "LFO"), Shaped(9, "lfo 2", "LFO"),
+            Shaped(10, "macro 1", "macro"), Shaped(11, "note", "note"),
+        };
+        Assert.Equal(
+            "note, macro 1, lfo 1, lfo 2, osc A, osc B, volume A, volume B, pan A, pan B, mixer, output",
+            Rows(modules, (1, 0, 0), (2, 1, 0), (3, 1, 0), (4, 2, 0), (5, 3, 0), (6, 4, 0), (7, 5, 0),
+                (8, 6, 1), (9, 7, 1), (10, 5, 1)));
+    }
+
+    [Fact]
+    public void OperatorsSoundingIntoOthersAreARowAboveThemAsANetlist()
+    {
+        // Two stacks of two, the DX7's algorithm 5 in small: 2 into 1, 4 into 3.
+        var modules = new[]
+        {
+            Shaped(0, "output", "output"), Shaped(1, "op 1", "oscillator"), Shaped(2, "op 2", "oscillator"),
+            Shaped(3, "op 3", "oscillator"), Shaped(4, "op 4", "oscillator"),
+        };
+        Assert.Equal("op 2, op 4, op 1, op 3, output", Rows(modules, (1, 0, 0), (3, 0, 0), (2, 1, 0), (4, 3, 0)));
+    }
+
+    [Fact]
+    public void AModulatorFedFromTheSoundIsBelowWhatFeedsItAndWhatItMovesBelowIt()
+    {
+        // A follower hears osc A and moves osc B, which cannot then be beside osc A.
+        var modules = new[]
+        {
+            Shaped(0, "output", "output"), Shaped(1, "osc A", "oscillator"), Shaped(2, "osc B", "oscillator"),
+            Shaped(3, "follower", "follower"),
+        };
+        Assert.Equal("osc A, follower, osc B, output", Rows(modules, (1, 0, 0), (2, 0, 0), (1, 3, 0), (3, 2, 1)));
+    }
+
+    [Fact]
+    public void AModuleLeadingNowhereIsBelowTheRowOfWhatFeedsItAndBreaksNoRow()
+    {
+        var modules = new[]
+        {
+            Shaped(0, "output", "output"), Shaped(1, "osc A", "oscillator"), Shaped(2, "osc B", "oscillator"),
+            Shaped(3, "probe", "probe") with { Outputs = [] },
+        };
+        Assert.Equal("osc A, osc B, probe, output", Rows(modules, (1, 0, 0), (2, 0, 0), (1, 3, 0)));
+    }
+
+    [Fact]
+    public void InAnyPatchEveryConnectionGoesDownwardAndTheSourcesAreOneRun()
+    {
+        for (var seed = 0; seed < 500; seed++)
+        {
+            var random = new Random(seed);
+            var count = random.Next(2, 24);
+            var modules = Enumerable.Range(0, count)
+                .Select(i => Shaped((uint)i, $"m{i}", i == 0 ? "output" : "gain")).ToArray();
+            // Made in a random order of making, each feeding only what was made after it, so
+            // that there is no cycle; the output last of all.
+            var made = Enumerable.Range(1, count - 1).OrderBy(_ => random.Next()).Append(0).ToArray();
+            var connections = new List<(uint, uint, uint)>();
+            for (var a = 0; a < made.Length; a++)
+                for (var b = a + 1; b < made.Length; b++)
+                    if (random.NextDouble() < 2.5 / count)
+                        connections.Add(((uint)made[a], (uint)made[b], made[b] == 0 ? 0u : (uint)random.Next(2)));
+            var order = Rows(modules, [.. connections]).Split(", ").ToList();
+            int At(uint module) => order.IndexOf($"m{module}");
+            foreach (var (from, to, _) in connections)
+                Assert.True(At(from) < At(to), $"seed {seed}: m{from} to m{to} goes up in {string.Join(", ", order)}");
+
+            // The sources: fed by nothing, sounding into something heard. Between the first and
+            // the last of them, only modules into which nothing sounds and which sound into
+            // something themselves: no modulator, and nothing a sound goes through.
+            var heard = new HashSet<uint> { 0 };
+            for (var grew = true; grew;)
+            {
+                grew = false;
+                foreach (var (from, to, _) in connections)
+                    if (heard.Contains(to) && heard.Add(from))
+                        grew = true;
+            }
+            bool Sounds(uint m, bool intoHeard) =>
+                connections.Any(c => c.Item1 == m && c.Item3 == 0 && (!intoHeard || heard.Contains(c.Item2)));
+            bool SoundedInto(uint m) => connections.Any(c => c.Item2 == m && c.Item3 == 0);
+            var sources = heard.Where(m => m != 0 && !connections.Any(c => c.Item2 == m) && Sounds(m, intoHeard: true))
+                .Select(At).Order().ToList();
+            if (sources.Count < 2)
+                continue;
+            for (var at = sources[0]; at <= sources[^1]; at++)
+            {
+                var m = uint.Parse(order[at][1..], System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(Sounds(m, intoHeard: false) && !SoundedInto(m),
+                    $"seed {seed}: {order[at]} breaks the sources in {string.Join(", ", order)}");
+            }
+        }
     }
 
     /// <summary>An MSEG of so many points, each a category of its start,

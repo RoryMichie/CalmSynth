@@ -1043,9 +1043,10 @@ internal sealed partial class PatchView(
     /// parameters, in the order of its inputs, so that its modulators are
     /// directly above it. The note is first. It is a walk back from the
     /// output, depth first, over the connections that are not delayed, a
-    /// module placed where the walk first comes to it. A module the walk
+    /// module placed where the walk first comes to it, then sorted into rows
+    /// across the patch (Rows), the macros after the note. A module the walk
     /// does not reach, as it leads nowhere or only back round a cycle,
-    /// comes directly below the last of what feeds it, and at the bottom
+    /// comes below the row of the last of what feeds it, and at the bottom
     /// where nothing placed does. The order is the patch's alone, and
     /// changes only when its connections do.</summary>
     internal static List<Module> Ordered(
@@ -1102,14 +1103,19 @@ internal sealed partial class PatchView(
             Walk(keys.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "note" }) is { } note)
             Walk(note.Id, order);
+        foreach (var module in shown.Where(module => module.Kind == "macro"))
+            Walk(module.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "output" }) is { } output)
             Walk(output.Id, order);
+        var row = Rows(order, feeders, byId);
+        order = [.. order.OrderBy(module => row[module])];
         var unreached = new List<uint>();
         foreach (var module in shown)
             Walk(module.Id, unreached);
-        // Each of the rest below the last of what feeds it, after those
-        // put there before it; its own feeders among the rest are placed
-        // by then, the walk having put them first.
+        // Each of the rest below the row of the last of what feeds it, after
+        // those put there before it, so that no row is broken; its own
+        // feeders among the rest are placed by then, the walk having put
+        // them first.
         var below = new HashSet<uint>();
         foreach (var module in unreached)
         {
@@ -1119,13 +1125,77 @@ internal sealed partial class PatchView(
                 order.Add(module);
                 continue;
             }
-            for (at++; at < order.Count && below.Contains(order[at]); at++)
+            var its = row.TryGetValue(order[at], out var placed) ? placed : ((int, int, int)?)null;
+            bool InRow(uint next) => its is { } same && row.TryGetValue(next, out var other) && other == same;
+            for (at++; at < order.Count && (below.Contains(order[at]) || InRow(order[at])); at++)
             {
             }
             order.Insert(at, module);
             below.Add(module);
         }
         return [.. order.Select(id => byId[id])];
+    }
+
+    /// <summary>The row of each module the walk placed, in rows across the
+    /// patch rather than down one chain at a time (Rory, 18 October 2026), so
+    /// that the oscillators are beside one another, then their volumes,
+    /// then their pans, as a desk is read across. Sorted on this, stably,
+    /// the walk's order holding within a row: MIDI notes, the note, and the
+    /// macros first; then each layer, its modulators above its sound. A
+    /// module that is not a modulator is on the sound path, its layer one
+    /// below the deepest that sounds into it; a modulator, which feeds only
+    /// parameters, sits in the layer of the shallowest it moves, but never
+    /// above what feeds it. So the modules nothing sounds into are one row,
+    /// and every connection goes downward:
+    ///
+    ///     floor(m) = the most, over each feeder f of m, of
+    ///                floor(f) + 1  where f sounds into m, or feeds a
+    ///                              modulator m from the sound path;
+    ///                floor(f)      otherwise; 0 where nothing feeds m
+    ///     layer(m) = floor(m) on the sound path; for a modulator, from the
+    ///                last up, max(floor(m), least layer of what it moves)
+    ///
+    /// Everything m moves has a floor at least m's, so a modulator's layer
+    /// is never below what it moves.</summary>
+    private static Dictionary<uint, (int Pinned, int Layer, int Sound)> Rows(
+        List<uint> order, Dictionary<uint, List<(bool Parameter, uint Port, uint Connection, uint From)>> feeders,
+        Dictionary<uint, Module> byId)
+    {
+        var moves = new Dictionary<uint, List<(bool Parameter, uint To)>>();
+        foreach (var (to, mine) in feeders)
+            foreach (var feeder in mine)
+            {
+                if (!moves.TryGetValue(feeder.From, out var its))
+                    moves[feeder.From] = its = [];
+                its.Add((feeder.Parameter, to));
+            }
+        bool Modulator(uint module) => moves.TryGetValue(module, out var its) && its.All(moved => moved.Parameter);
+
+        // The walk's order is topological: every feeder of a placed module
+        // is placed before it.
+        var floor = new Dictionary<uint, int>();
+        foreach (var module in order)
+            floor[module] = feeders.TryGetValue(module, out var mine)
+                ? mine.Max(f => floor[f.From] + (!f.Parameter || (Modulator(module) && !Modulator(f.From)) ? 1 : 0))
+                : 0;
+        var layer = new Dictionary<uint, int>(floor);
+        for (var at = order.Count - 1; at >= 0; at--)
+            if (Modulator(order[at]))
+                // The note or a macro may move only what the walk left out.
+                layer[order[at]] = Math.Max(floor[order[at]], moves[order[at]]
+                    .Where(moved => layer.ContainsKey(moved.To)).Select(moved => layer[moved.To])
+                    .DefaultIfEmpty(floor[order[at]]).Min());
+
+        var row = new Dictionary<uint, (int, int, int)>();
+        foreach (var module in order)
+            row[module] = (byId[module] switch
+            {
+                { Core: true, Kind: "MIDI notes" } => 0,
+                { Core: true, Kind: "note" } => 1,
+                { Kind: "macro" } => 2,
+                _ => 3,
+            }, layer[module], Modulator(module) ? 0 : 1);
+        return row;
     }
 
     /// <summary>What the nodes that belong to no module give as their
