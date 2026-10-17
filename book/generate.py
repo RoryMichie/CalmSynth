@@ -333,8 +333,12 @@ def tutorial_pages(factory):
 # ---------------------------------------------------------------------------------------------
 # Statistics
 
+# Converted plugins' flows and banks, left out of the book until their makers give leave (Rory,
+# 16 October 2026): their folders in patches/flows and their flow files' first words.
+WITHHELD = {"kruudster", "crio", "rmpx", "bleep"}
+
 # Kinds every patch has, and the parts of a patch the player does not insert as modules.
-NOT_COUNTED = {"output", "note", "midi notes", "voice sum", "modulation", "control"}
+NOT_COUNTED = {"output", "note", "midi notes", "voice sum", "summed voices", "modulation", "control"}
 
 
 def factory_stats(factory):
@@ -342,7 +346,9 @@ def factory_stats(factory):
     largest = (0, "")
     modules = modulations = connections = macros = 0
     patches = 0
-    for top, _, files in os.walk(os.path.join(factory, "patches")):
+    for top, dirs, files in os.walk(os.path.join(factory, "patches")):
+        if os.path.basename(os.path.dirname(top)) == "flows" or os.path.basename(top) == "flows":
+            dirs[:] = [d for d in dirs if d.lower() not in WITHHELD]
         for name in files:
             if not name.endswith(".calmsynth"):
                 continue
@@ -363,11 +369,15 @@ def factory_stats(factory):
             for module in these:
                 stats["kinds"][module["kind"]] += 1
             connections += len(document.get("connections") or [])
-            macros += len(document.get("macros") or [])
+            macros += sum(1 for m in these if m["kind"] == "macro")
             if len(these) > largest[0]:
                 largest = (len(these), name[: -len(".calmsynth")])
     stats.update(patches=patches, modules=modules, modulations=modulations, connections=connections, macros=macros, largest=largest)
-    stats["flows"] = len([f for f in os.listdir(os.path.join(factory, "flows")) if f.endswith(".calmflow")])
+    stats["flows"] = len([
+        f
+        for f in os.listdir(os.path.join(factory, "flows"))
+        if f.endswith(".calmflow") and f.split()[0].lower() not in WITHHELD
+    ])
     stats["wavetables"] = len(os.listdir(os.path.join(factory, "wavetables")))
     return stats
 
