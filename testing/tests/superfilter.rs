@@ -200,3 +200,32 @@ fn every_port_is_in_its_filter_and_across_in_its_snapshot() {
     assert_eq!((port.name, port.category, port.across), ("filter 2 snapshot 3 Q", "filter 2", "snapshot 3"));
     assert_eq!(inputs[Superfilter::MORPH].across, "");
 }
+
+#[test]
+fn auto_gain_keeps_a_chain_of_boosts_as_loud_as_the_sound() {
+    let rms = |samples: &[f32]| {
+        let tail = &samples[4800..];
+        (tail.iter().map(|s| s * s).sum::<f32>() / tail.len() as f32).sqrt()
+    };
+    let mut plain = Document::new();
+    let saw = plain.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let output = plain.output();
+    plain.connect(saw.port(0), output.port(0)).unwrap();
+    let dry = rms(&heard(&plain).0);
+    // Four bells 12 dB up across the saw's harmonics.
+    let boosts = |auto_gain| Superfilter {
+        filters: [200.0, 500.0, 1200.0, 3000.0]
+            .map(|frequency| SuperfilterBand {
+                response: SuperfilterResponse::Bell,
+                snapshots: vec![point(frequency, 12.0, 1.0)],
+            })
+            .to_vec(),
+        auto_gain,
+        ..Superfilter::default()
+    };
+    let db = |wet: f32| 20.0 * (wet / dry).log10();
+    let on = db(rms(&heard(&patched(boosts(true)).0).0));
+    let off = db(rms(&heard(&patched(boosts(false)).0).0));
+    assert!(on.abs() < 2.0, "{on} dB with auto gain");
+    assert!(off > 10.0, "{off} dB without");
+}

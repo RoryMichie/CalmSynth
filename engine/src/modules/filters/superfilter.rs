@@ -15,6 +15,10 @@
 //! moves every port after the first filter's, and carries their rests and connections with them
 //! (`ModuleSpec::with_setting_moving`).
 //!
+//! With auto gain on, as a new one has it, the chain is kept as loud as the sound it is given,
+//! measured as loudness meters weigh it (calmsynth_dsp's `Makeup`), so a morph moves the tone
+//! and not the level; the level input trims after it.
+//!
 //! The snapshots' inputs and the morph are read every [`STEP`] samples, counted by the voice
 //! whatever its blocks, and the sections worked out afresh where they have moved: Randomize, a slow morph, and an
 //! LFO on it are what it is for, and a chain of sixty-four filters is cheap only so. The two
@@ -28,7 +32,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::line::Line;
-use calmsynth_dsp::superfilter::{Heard, LOWEST_COMB, Path, Point, Response, Section, Shape};
+use calmsynth_dsp::superfilter::{Heard, LOWEST_COMB, Makeup, Path, Point, Response, Section, Shape};
 
 use crate::document::EditError;
 use crate::module::{
@@ -74,6 +78,8 @@ pub struct Superfilter {
     pub filters: Vec<Band>,
     pub smooth: bool,
     pub looped: bool,
+    /// Whether the chain is kept as loud as the sound it is given (calmsynth_dsp's `Makeup`).
+    pub auto_gain: bool,
     pub morph: f32,
     /// dB, after the chain.
     pub level: f32,
@@ -104,7 +110,7 @@ impl Default for Superfilter {
                     .collect(),
             })
             .collect();
-        Self { filters, smooth: true, looped: false, morph: 0.0, level: 0.0 }
+        Self { filters, smooth: true, looped: false, auto_gain: true, morph: 0.0, level: 0.0 }
     }
 }
 
@@ -244,6 +250,7 @@ impl ModuleSpec for Superfilter {
             },
             Setting { category: "", name: "smooth", value: SettingValue::Switch(self.smooth) },
             Setting { category: "", name: "loop", value: SettingValue::Switch(self.looped) },
+            Setting { category: "", name: "auto gain", value: SettingValue::Switch(self.auto_gain) },
         ];
         for (k, band) in self.filters.iter().enumerate() {
             settings.push(Setting {
@@ -270,6 +277,7 @@ impl ModuleSpec for Superfilter {
             }
             "smooth" => changed.smooth = change.switch()?,
             "loop" => changed.looped = change.switch()?,
+            "auto gain" => changed.auto_gain = change.switch()?,
             _ => {
                 let (k, part) = Self::filter_setting(name).ok_or(EditError::NoSuchSetting)?;
                 let band = changed.filters.get_mut(k).ok_or(EditError::NoSuchSetting)?;
@@ -353,8 +361,11 @@ impl ModuleSpec for Superfilter {
         let mut inputs = vec![
             Input::audio("audio"),
             Input::stereo_parameter("morph", self.morph, Combines::Adds).range(0.0, 1.0).nudged_by(0.05),
+            // Randomize brings it back to 0 dB, where auto gain keeps the chain as loud as
+            // what comes in, rather than drawing a trim that would only jump.
             Input::parameter("level", self.level, Combines::Adds)
                 .range(-36.0, 12.0)
+                .random(0.0, 0.0)
                 .unit("dB")
                 .depth(-3.0, 3.0)
                 .nudged_by(1.0),
@@ -451,6 +462,7 @@ impl ModuleSpec for Superfilter {
                 morph: [f32::NAN; 2],
                 fresh: false,
                 until: 0,
+                makeup: self.auto_gain.then(|| Makeup::new(period)),
             }
         })
     }
@@ -486,6 +498,8 @@ struct SuperfilterVoice {
     fresh: bool,
     /// Samples until the snapshots and the morph are read again.
     until: usize,
+    /// With auto gain, what keeps the chain as loud as what comes in.
+    makeup: Option<Makeup>,
 }
 
 impl SuperfilterVoice {
@@ -558,6 +572,13 @@ impl Voice for SuperfilterVoice {
             self.until -= end - at;
             at = end;
         }
+        if let Some(makeup) = &mut self.makeup {
+            for at in 0..span {
+                let gain = makeup.next([sound[0][at], sound[1][at]], [left[at], right[at]]);
+                left[at] *= gain;
+                right[at] *= gain;
+            }
+        }
         let gain = |db: f32| libm::powf(10.0, db / 20.0);
         match steady(level) {
             Some(db) if db == 0.0 => {}
@@ -584,5 +605,8 @@ impl Voice for SuperfilterVoice {
             line.clear();
         }
         self.until = 0;
+        if let Some(makeup) = &mut self.makeup {
+            *makeup = Makeup::new(self.period);
+        }
     }
 }

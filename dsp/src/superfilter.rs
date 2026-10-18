@@ -271,6 +271,75 @@ impl Section {
     }
 }
 
+/// The makeup gain that keeps the chain as loud as the sound it is given: the weighted power of
+/// what comes in over that of what goes out, each smoothed over [`MAKEUP_SECONDS`], its square
+/// root the gain, held within [`MOST_MAKEUP`] dB either way.
+///
+/// ```text
+/// p_in  <- p_in  + c (w(x_l)^2 + w(x_r)^2 - p_in)       c = 1 - exp(-1 / (seconds rate))
+/// p_out <- p_out + c (w(y_l)^2 + w(y_r)^2 - p_out)
+/// gain   = sqrt(p_in / p_out)
+/// ```
+///
+/// Measured on the sound itself, not on the chain's curve, so a boost counts only where the
+/// sound has something to boost, as it is heard. w is the K weighting of loudness meters
+/// (ITU-R BS.1770: a shelf about 4 dB up above 1.7 kHz and a high pass at 38 Hz, here in the
+/// state-variable filter's forms), so the bass, which carries the power but not the loudness,
+/// does not rule it. Both sides are measured together, so the image holds. Below -90 dB of
+/// sound coming in the gain is held, so a tail ringing on after the sound does not swell.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Makeup {
+    shelf: Stage,
+    high_pass: Stage,
+    /// The weighting's states: coming in and going out, each side, each of its two stages.
+    states: [[[[f32; 2]; 2]; 2]; 2],
+    coefficient: f32,
+    power: [f32; 2],
+    gain: f32,
+}
+
+/// How long the makeup's powers are smoothed over.
+pub const MAKEUP_SECONDS: f32 = 0.05;
+/// The most makeup either way, in dB.
+pub const MOST_MAKEUP: f32 = 24.0;
+
+impl Makeup {
+    pub fn new(period: f32) -> Self {
+        let shelf = Shape::new(Response::HighShelf, Point { frequency: 1682.0, gain: 4.0, q: 0.707 }, period);
+        let Shape::Svf(shelf) = shelf else { unreachable!("a shelf is one stage") };
+        let k = 1.0 / 0.5;
+        let high_pass = Stage::new(warped(38.0, period), k, 1.0, -k, -1.0);
+        Self {
+            shelf,
+            high_pass,
+            states: [[[[0.0; 2]; 2]; 2]; 2],
+            coefficient: 1.0 - libm::expf(-period / MAKEUP_SECONDS),
+            power: [0.0; 2],
+            gain: 1.0,
+        }
+    }
+
+    /// The gain for this sample, the sound coming in `x` and going out `y`, a side each.
+    #[inline(always)]
+    pub fn next(&mut self, x: [f32; 2], y: [f32; 2]) -> f32 {
+        for (way, sides) in [x, y].into_iter().enumerate() {
+            let mut power = 0.0;
+            for (side, &s) in sides.iter().enumerate() {
+                let [shelf, high_pass] = &mut self.states[way][side];
+                let w = tick(high_pass, &self.high_pass, tick(shelf, &self.shelf, s));
+                power += w * w;
+            }
+            self.power[way] += self.coefficient * (power - self.power[way]);
+        }
+        let [coming, going] = self.power;
+        if coming > 1e-9 && going > 1e-20 {
+            let most = libm::powf(10.0, MOST_MAKEUP / 20.0);
+            self.gain = libm::sqrtf(coming / going).clamp(1.0 / most, most);
+        }
+        self.gain
+    }
+}
+
 /// One sample of `x` through a stage, Simper's trapezoidal state-variable filter.
 #[inline(always)]
 fn tick(state: &mut [f32; 2], s: &Stage, x: f32) -> f32 {
@@ -351,6 +420,25 @@ mod tests {
         let (formants, _) = bands(FormantTable::Sung, note / 128.0, 0.5);
         let at = gain_at(Response::Vowel, f64::from(formants[0].0), point);
         assert!(at > 9.0, "{at}");
+    }
+
+    #[test]
+    fn the_makeup_brings_a_boost_back_to_the_level_it_was() {
+        // A sine at 1 kHz boosted 12 dB by a bell: the makeup settles at a quarter.
+        let shape = Shape::new(Response::Bell, Point { frequency: 1000.0, gain: 12.0, q: 1.0 }, 1.0 / RATE);
+        let (mut section, mut makeup) = (Section::new(), Makeup::new(1.0 / RATE));
+        let mut gain = 0.0;
+        for k in 0..48_000 {
+            let x = (std::f32::consts::TAU * 1000.0 * k as f32 / RATE).sin() * 0.5;
+            let y = section.next(&shape, x, None);
+            gain = makeup.next([x, x], [y, y]);
+        }
+        assert!((20.0 * gain.log10() + 12.0).abs() < 0.2, "{gain}");
+        // Silence holds it.
+        for _ in 0..48_000 {
+            gain = makeup.next([0.0; 2], [0.0; 2]);
+        }
+        assert!((20.0 * gain.log10() + 12.0).abs() < 0.2, "{gain}");
     }
 
     fn snapshots() -> Vec<Heard> {

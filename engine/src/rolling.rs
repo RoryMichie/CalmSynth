@@ -22,6 +22,7 @@ const NEVER: &[&str] = &[
     "sum",
     "random seed",
     "loop",
+    "auto gain",
     "voices",
     "channel",
     "controller",

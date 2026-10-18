@@ -2076,10 +2076,7 @@ static ABOUT: &[About] = &[
                 "morph",
                 "Where the chain is among its snapshots, from 0 at the first to 1 at the last, passing through each in turn. With loop on, 1 comes back round to the first, so an LFO can turn it forever. Set the two sides differently for a wide stereo sound.",
             ),
-            (
-                "level",
-                "How loud the chain is afterwards, in dB. Many boosts in a row can add up; turn this down to match.",
-            ),
+            ("level", "How loud the chain is afterwards, in dB, after the auto gain where it is on. Randomize sets it back to 0."),
             (
                 "filter # snapshot # frequency",
                 "Where this filter is centred at this snapshot, in hertz. For a shelf, where it is halfway; for a comb, the pitch of its teeth; for a vowel, which vowel, from low to high through the vowels.",
@@ -2110,6 +2107,10 @@ static ABOUT: &[About] = &[
             (
                 "loop",
                 "Whether the morph's end comes back round to the first snapshot, the last snapshot leading on to the first. On, the snapshots are spaced so that 0 and 1 are both the first, for an LFO or a ramp to drive round and round.",
+            ),
+            (
+                "auto gain",
+                "Whether the chain is kept as loud as the sound going in, so the morph changes the tone but not the level. On by default. It listens as a loudness meter does, so a boost counts only where the sound has something to boost. Off, many boosts in a row can make the chain much louder or quieter as it moves.",
             ),
             (
                 "filter # type",
