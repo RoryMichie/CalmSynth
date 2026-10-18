@@ -20,8 +20,8 @@ use crate::modules::{
     PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb,
     Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter, SpectralCompressor, Splitter,
     SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter, StaticPhaser, StepSequencer, StringResonator,
-    SummedVoices, Supertap, SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect,
-    Vocoder, VowelFilter, WavetableOscillator, Width,
+    SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TransportSignals, Tube,
+    UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -575,6 +575,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(EqBand { band: EqResponse::Bell, frequency: 1000.0, gain: 0.0, q: 1.0 }),
+        },
+        Kind {
+            key: "superfilter",
+            name: "superfilter",
+            title: "superfilter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(Superfilter::default()),
         },
         Kind {
             key: "formant",

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 43;
+pub const PROTOCOL: u32 = 44;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,6 +383,11 @@ pub struct Input {
     /// port whose name begins with its category is spoken without it inside the category.
     #[serde(default)]
     pub category: String,
+    /// The category it is shown under the other way round, or empty for none: a module whose
+    /// ports form a grid, a superfilter's filters by its snapshots, is shown by either, as the
+    /// controller chooses. A port without one keeps its category either way. Since version 44.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub across: String,
     /// Whether Randomize rolls it, outside a flow, and whether it is pinned against that.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub randomized: bool,
@@ -885,10 +890,14 @@ pub enum Command {
     /// Splits a point of an MSEG in two: a new point halfway along its segment, at the level
     /// the curve has there, each half half as long, by the same curve. `point` is the point's
     /// number as its ports name it, from 1; the new point is the next number, and what was
-    /// connected to the points after it moves with them.
+    /// connected to the points after it moves with them. A superfilter's filter is copied
+    /// after itself at 0 dB; `across`, its snapshot of that number, a new one halfway to the
+    /// next (since version 44).
     SplitPoint {
         module: u32,
         point: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        across: bool,
     },
     /// Fills a polyphonic sequencer with the notes of a MIDI file (.mid), every track and channel
     /// together, from a fixed root of middle C, its loop the whole bars that hold them
@@ -900,10 +909,13 @@ pub enum Command {
     },
     /// Takes a point of an MSEG out, its length going to the segment before it. What was
     /// connected to it goes with it, and what was connected to the points after it moves with
-    /// them. An MSEG keeps two points.
+    /// them. An MSEG keeps two points. A superfilter's filter, or `across` its snapshot, of
+    /// that number (since version 44); it keeps one of each.
     RemovePoint {
         module: u32,
         point: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        across: bool,
     },
     Rename {
         module: u32,

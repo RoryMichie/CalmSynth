@@ -1,0 +1,10 @@
+{
+  "type": "request",
+  "id": 4,
+  "command": {
+    "kind": "remove_point",
+    "module": 2,
+    "point": 3,
+    "across": true
+  }
+}

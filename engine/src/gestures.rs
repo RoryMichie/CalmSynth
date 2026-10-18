@@ -274,6 +274,34 @@ pub fn reshape(document: &mut Document, module: ModuleId, change: crate::setting
     Ok(())
 }
 
+/// Changes a setting that moves a module's inputs to other places, as
+/// [`ModuleSpec::with_setting_moving`] says, carrying their rests and connections as [`reshape`]
+/// does; false, changing nothing, for a setting that moves none.
+pub fn change_setting_moving(
+    document: &mut Document,
+    module: ModuleId,
+    name: &str,
+    change: &crate::settings::SettingChange,
+) -> Result<bool, EditError> {
+    let spec = spec(document, module)?;
+    let rests: Vec<f32> = spec
+        .inputs()
+        .iter()
+        .enumerate()
+        .map(|(port, input)| document.rest_set(module.port(port)).unwrap_or(input.rest))
+        .collect();
+    let Some(changed) = spec.with_setting_moving(name, change, &rests) else {
+        return Ok(false);
+    };
+    let (changed, moved) = changed?;
+    for from in document.replace_moving(module, changed, &moved)? {
+        if is_idle_modulation(document, from) {
+            remove_modulation(document, from)?;
+        }
+    }
+    Ok(true)
+}
+
 /// The input a new module is joined by: its first for sound that it listens to, or else its
 /// first.
 fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {

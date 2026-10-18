@@ -158,10 +158,23 @@ enum Action {
     /// Takes a module away, joining what fed its sound to where its sound went.
     Remove { module: String },
     /// Splits a point of an MSEG in two, by its number: a new point halfway along its segment,
-    /// which takes the next number.
-    SplitPoint { module: String, point: u32 },
+    /// which takes the next number. A superfilter's filter is copied after itself at 0 dB.
+    SplitPoint {
+        module: String,
+        point: u32,
+        /// A superfilter's snapshot of that number, not its filter: a new one halfway to the next.
+        #[arg(long)]
+        across: bool,
+    },
     /// Takes a point of an MSEG out, by its number; its length goes to the segment before it.
-    RemovePoint { module: String, point: u32 },
+    /// A superfilter's filter, or with --across its snapshot.
+    RemovePoint {
+        module: String,
+        point: u32,
+        /// A superfilter's snapshot of that number, not its filter.
+        #[arg(long)]
+        across: bool,
+    },
     /// Makes a module of a kind, somewhere.
     Insert {
         /// The kind, by its key from `kinds`.
@@ -2140,8 +2153,12 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             Command::RemoveConnection { connection }
         }
         Action::Remove { module: name } => Command::RemoveModule { module: module(&name)?.id },
-        Action::SplitPoint { module: name, point } => Command::SplitPoint { module: module(&name)?.id, point },
-        Action::RemovePoint { module: name, point } => Command::RemovePoint { module: module(&name)?.id, point },
+        Action::SplitPoint { module: name, point, across } => {
+            Command::SplitPoint { module: module(&name)?.id, point, across }
+        }
+        Action::RemovePoint { module: name, point, across } => {
+            Command::RemovePoint { module: module(&name)?.id, point, across }
+        }
         Action::InsertFrom { file, modules, replace, place } => {
             let modules = modules.split(',').map(|name| name.trim().to_string()).collect();
             let path = absolute(&file);

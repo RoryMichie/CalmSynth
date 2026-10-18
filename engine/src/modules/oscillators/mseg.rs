@@ -393,6 +393,7 @@ impl PointSet {
                     std::cmp::Ordering::Greater => Some(from - 1),
                 }));
             }
+            Reshape::SplitAcross(_) | Reshape::RemoveAcross(_) => return Err(EditError::NoPoints),
         }
         Ok((points, moved))
     }

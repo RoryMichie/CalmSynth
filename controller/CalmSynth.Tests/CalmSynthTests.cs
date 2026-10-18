@@ -2556,7 +2556,7 @@ public sealed partial class PatchTreeTests
         ui.Press("left");
         ui.Expect("MSEG1 (7)");
         ui.Press("ctrl+l");
-        ui.Expect("Can only split a point of an MSEG or a remap curve, or a step.");
+        ui.Expect("Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
         Assert.Single(link.Sent);
     }
 
@@ -2590,6 +2590,64 @@ public sealed partial class PatchTreeTests
         ui.Expect("remap point 1 (3)");
         ui.Press("ctrl+l");
         Assert.Equal(new SplitPoint(8, 1), Assert.Single(link.Sent));
+    }
+
+    /// <summary>A superfilter of two filters at two snapshots, named Sift:
+    /// each port in its filter, and across in its snapshot.</summary>
+    private static Module Superfilter() => new(7, "Sift", "superfilter", "", false, false, Voicing.Global, true,
+        [
+            Sound("audio"),
+            Parameter("morph", 0),
+            .. Enumerable.Range(1, 2).SelectMany(k => Enumerable.Range(1, 2).SelectMany(s => new[]
+            {
+                Parameter($"filter {k} snapshot {s} frequency", 100 * k + s, "Hz") with { Category = $"filter {k}", Across = $"snapshot {s}" },
+                Parameter($"filter {k} snapshot {s} gain", s, "dB") with { Category = $"filter {k}", Across = $"snapshot {s}" },
+            })),
+        ],
+        [Out("audio")],
+        [
+            .. Enumerable.Range(1, 2).Select(k =>
+                new Setting($"filter {k} type", new ChoiceValue(0, ["bell", "comb"])) with { Category = $"filter {k}" }),
+        ]);
+
+    [Fact]
+    public void ChangeViewShowsASuperfilterBySnapshotAndBackAndDeleteTakesOutTheOneItIsOn()
+    {
+        var (ui, link) = Start(Superfilter());
+        using var _ui = ui;
+        ui.Type("S");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("filter 1 (5)");
+        ui.Press("right");
+        ui.Expect("snapshot 1 frequency 101 Hz");
+        ui.Press("ctrl+shift+p");
+        ui.Type("change view");
+        ui.Press("enter");
+        // The cursor keeps its port, now under snapshot 1 and named by its filter.
+        ui.Expect("By snapshot.", "Bass tree view filter 1 frequency 101 Hz");
+        ui.Press("down");
+        ui.Expect("filter 1 gain 1 dB");
+        ui.Press("down");
+        ui.Expect("filter 2 frequency 201 Hz");
+        ui.Press("left");
+        ui.Expect("snapshot 1 (4)");
+        ui.Press("down");
+        ui.Expect("snapshot 2 (4)");
+        ui.Press("delete");
+        Assert.Equal(new RemovePoint(7, 2, Across: true), Assert.Single(link.Sent));
+        ui.Press("ctrl+l");
+        Assert.Equal(new SplitPoint(7, 2, Across: true), link.Sent[^1]);
+        // The settings keep their filters, after the snapshots.
+        ui.Press("down");
+        ui.Expect("filter 1 (1)");
+        ui.Press("delete");
+        Assert.Equal(new RemovePoint(7, 1), link.Sent[^1]);
+        ui.Press("ctrl+shift+p");
+        ui.Type("change view");
+        ui.Press("enter");
+        ui.Expect("By filter.", "Bass tree view filter 1 (5)");
     }
 
     [Fact]

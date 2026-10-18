@@ -256,6 +256,11 @@ pub struct Input {
     /// module with many ports groups them. A port whose name begins with its category is spoken
     /// without it inside the category.
     pub category: &'static str,
+    /// The category it is shown under the other way round, or empty for none: a module whose
+    /// ports form a grid, a superfilter's filters by its snapshots, groups them by either, the
+    /// controller choosing which (docs/controller/tree.md, section 4.1). A port without one
+    /// keeps its category either way.
+    pub across: &'static str,
     /// Which half of a module of two halves it is in; the voice half for every port of a module
     /// of one.
     pub half: Half,
@@ -299,6 +304,7 @@ impl Input {
             straight: false,
             range: None,
             category: "",
+            across: "",
             half: Half::Voice,
             steps: false,
             random: None,
@@ -332,6 +338,7 @@ impl Input {
             straight: false,
             range: None,
             category: "",
+            across: "",
             half: Half::Voice,
             steps: false,
             random: None,
@@ -440,12 +447,18 @@ impl Input {
         Self { step: Some(step), ..self }
     }
 
-    /// The same input, used or not.
     /// The same input, shown under a category in the controller's tree.
     pub const fn in_category(self, category: &'static str) -> Self {
         Self { category, ..self }
     }
 
+    /// The same input, shown under `across` where the controller groups the module's ports the
+    /// other way round ([`Input::across`]).
+    pub const fn across(self, across: &'static str) -> Self {
+        Self { across, ..self }
+    }
+
+    /// The same input, used or not.
     pub const fn used(self, used: bool) -> Self {
         Self { used, ..self }
     }
@@ -1964,6 +1977,30 @@ pub trait ModuleSpec: Debug + Send + Sync {
     ) -> Result<(std::sync::Arc<dyn ModuleSpec>, Vec<Option<usize>>), crate::document::EditError> {
         let _ = (change, rests);
         Err(crate::document::EditError::NoPoints)
+    }
+
+    /// The same module with one setting changed, where the change moves its inputs to other
+    /// places: a superfilter's count of snapshots, whose ports are its filters' snapshots in
+    /// turn. As [`ModuleSpec::reshaped`], `rests` is where each input rests in the patch, which
+    /// the new module takes for its own, and with it comes where each old input is among the
+    /// new ones. None, as most specs have it, for a change [`ModuleSpec::with_setting`] makes.
+    #[allow(clippy::type_complexity)]
+    fn with_setting_moving(
+        &self,
+        name: &str,
+        change: &crate::settings::SettingChange,
+        rests: &[f32],
+    ) -> Option<Result<(std::sync::Arc<dyn ModuleSpec>, Vec<Option<usize>>), crate::document::EditError>> {
+        let _ = (name, change, rests);
+        None
+    }
+
+    /// The options of a choice Randomize draws from, by their number from 0, an option given
+    /// more than once drawn as often more: a superfilter's types, mostly bells. None, as most
+    /// specs have it, for every option but the formula, alike (rolling::drawn_options).
+    fn drawn_options(&self, setting: &str) -> Option<Vec<usize>> {
+        let _ = setting;
+        None
     }
 
     /// The inputs whose rests a patch forgets when this setting is changed so, for the rests

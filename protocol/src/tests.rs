@@ -39,6 +39,7 @@ fn sample_patch() -> Patch {
         usually,
         description: format!("What the {name} is."),
         category: String::new(),
+        across: String::new(),
         randomized: !audio,
         pinned: name == "pitch",
     };
@@ -597,9 +598,11 @@ fn requests() {
     );
     check("request-remove-connection", request(3, Command::RemoveConnection { connection: 0 }));
     check("request-remove-module", request(4, Command::RemoveModule { module: 2 }));
-    check("request-split-point", request(4, Command::SplitPoint { module: 2, point: 3 }));
+    check("request-split-point", request(4, Command::SplitPoint { module: 2, point: 3, across: false }));
+    check("request-split-point-across", request(4, Command::SplitPoint { module: 2, point: 3, across: true }));
     check("request-import-midi-clip", request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }));
-    check("request-remove-point", request(4, Command::RemovePoint { module: 2, point: 3 }));
+    check("request-remove-point", request(4, Command::RemovePoint { module: 2, point: 3, across: false }));
+    check("request-remove-point-across", request(4, Command::RemovePoint { module: 2, point: 3, across: true }));
     for (name, place) in [
         ("between", Place::Between { connection: 0 }),
         ("before", Place::Before { module: 0, port: 0 }),

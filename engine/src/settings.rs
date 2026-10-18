@@ -113,6 +113,11 @@ pub enum Reshape {
     Split(usize),
     /// This part taken out.
     Remove(usize),
+    /// As [`Reshape::Split`], of the parts the other way round, what a port's `across` names: a
+    /// superfilter's snapshots, where its parts are its filters.
+    SplitAcross(usize),
+    /// As [`Reshape::Remove`], of the parts the other way round.
+    RemoveAcross(usize),
 }
 
 impl SettingChange {
@@ -217,6 +222,7 @@ pub(crate) mod options {
     pub const TAPES: &[&str] = &["separate", "one tape"];
     /// A supertap tap's filters: its low and high cuts, or a band between them.
     pub const TAP_FILTERS: &[&str] = &["cuts", "band"];
+    pub const SUPERFILTER_RESPONSES: &[&str] = &["bell", "low shelf", "high shelf", "comb", "vowel"];
     /// What the note's order counts.
     pub const ORDER_COUNTS: &[&str] = &["held keys", "sounding voices"];
     /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of

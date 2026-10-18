@@ -218,6 +218,7 @@ fn message(
                         usually: combines(input.usually),
                         description: about(spec.name(), Part::Input, input.name),
                         category: input.category.to_string(),
+                        across: input.across.to_string(),
                         randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
                         pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                     })
@@ -564,11 +565,15 @@ pub fn edit_with(
             }
             Ok(Some(made))
         }
-        Command::SplitPoint { module: id, point } => {
-            done(gestures::reshape(document, module(id), Reshape::Split(point_named(point)?)))
+        Command::SplitPoint { module: id, point, across } => {
+            let point = point_named(point)?;
+            let change = if across { Reshape::SplitAcross(point) } else { Reshape::Split(point) };
+            done(gestures::reshape(document, module(id), change))
         }
-        Command::RemovePoint { module: id, point } => {
-            done(gestures::reshape(document, module(id), Reshape::Remove(point_named(point)?)))
+        Command::RemovePoint { module: id, point, across } => {
+            let point = point_named(point)?;
+            let change = if across { Reshape::RemoveAcross(point) } else { Reshape::Remove(point) };
+            done(gestures::reshape(document, module(id), change))
         }
         Command::Rename { module: id, name } => done(document.rename(module(id), &name)),
         Command::SetMuted { module: id, muted } => done(document.set_muted(module(id), muted)),
@@ -748,6 +753,11 @@ pub(crate) fn change_setting(
             return Err(words(calmsynth_engine::EditError::WrongKindOfValue));
         };
         return document.set_tempo_synced(module, *on).map(|()| None).map_err(words);
+    }
+    // A setting that moves the module's inputs, as a superfilter's count of snapshots does,
+    // carries their rests and connections with them.
+    if gestures::change_setting_moving(document, module, name, change).map_err(words)? {
+        return Ok(None);
     }
     let spec = document.module(module).ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
     let changed = spec.with_setting(name, change).map_err(words)?;

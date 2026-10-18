@@ -48,7 +48,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `set <module> <input> <value>`: an input's rest, in its units.
 * `setting <module> <setting> <value>`: a number, a whole number, an option by its words, on or off, or a formula.
 * `voicing <module> per-voice|global|follow`.
-* `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, a step sequencer's steps, and a polyphonic sequencer's notes, from 1.
+* `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, a step sequencer's steps, and a polyphonic sequencer's notes, from 1; a superfilter's filters, or with `--across` its snapshots. A filter split is a copy after it at 0 dB, and a snapshot split a new one halfway to the next.
 * `clip <module> <file>`: a polyphonic sequencer filled with a MIDI file's notes (editing/src/clip.rs), saying how many notes, over how many beats, on how many channels.
 * `mute <module> [--off]`, `solo <module> [--off]`, `bypass <module> [--off]`, `unmute-all`, `unsolo-all`, `unbypass-all`.
 * `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one. `description "<line>"...`: the patch's description, a line to each argument; `description` alone clears it.

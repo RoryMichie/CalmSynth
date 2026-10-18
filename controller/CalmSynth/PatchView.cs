@@ -20,6 +20,9 @@ internal sealed partial class PatchView(
     private FileDialogs? Files => files;
     private readonly List<PatchNode> _roots = [];
     private readonly Dictionary<uint, long> _followed = [];
+    /// <summary>The modules shown the other way round, by the across of
+    /// their ports (Change view), for as long as the controller runs.</summary>
+    private readonly HashSet<uint> _acrossViews = [];
     private long _follows;
     private ulong _requests;
     /// <summary>The request that saves the patch, until its reply: the
@@ -907,6 +910,10 @@ internal sealed partial class PatchView(
             // (Rory, 1 October 2026, for kits with many ports); inside it, a
             // name that begins with the category is spoken without it.
             var categories = new List<PatchNode>();
+            // Shown the other way round, a port goes under its across where it has one: a
+            // superfilter by snapshot, where it is otherwise by filter (Rory, 19 October 2026,
+            // to take out or hear a whole snapshot as readily as a whole filter).
+            var across = _acrossViews.Contains(module.Id);
             List<PatchNode> Under(string category)
             {
                 if (category.Length == 0)
@@ -919,11 +926,17 @@ internal sealed partial class PatchView(
                 }
                 return branch.Children;
             }
-            static string Within(string category, string name) =>
-                category.Length > 0 && name.Length > category.Length + 1
-                && name.StartsWith(category + " ", StringComparison.Ordinal)
-                    ? name[(category.Length + 1)..]
-                    : name;
+            string Within(string category, string name)
+            {
+                if (category.Length == 0 || name.Length <= category.Length + 1)
+                    return name;
+                if (name.StartsWith(category + " ", StringComparison.Ordinal))
+                    return name[(category.Length + 1)..];
+                // Shown the other way round, the category is inside the name: "filter 3
+                // snapshot 2 Q" under snapshot 2 is "filter 3 Q".
+                var inside = across ? name.IndexOf(" " + category + " ", StringComparison.Ordinal) : -1;
+                return inside < 0 ? name : name[..inside] + name[(inside + category.Length + 1)..];
+            }
             for (var i = 0; i < module.Outputs.Count; i++)
             {
                 var output = module.Outputs[i];
@@ -980,7 +993,8 @@ internal sealed partial class PatchView(
                 if (!input.Used)
                     continue;
                 var key = $"m{module.Id}i{i}";
-                var shown = Within(input.Category, input.Name);
+                var category = across && input.Across is { Length: > 0 } other ? other : input.Category;
+                var shown = Within(category, input.Name);
                 var pair = PairOf(input, shown, out var end);
                 if (pair is not null)
                     shown = end;
@@ -1008,7 +1022,7 @@ internal sealed partial class PatchView(
                         branch.Children.AddRange(Connections(sideKey, module, (uint)i, output: false, side));
                         node.Children.Add(branch);
                     }
-                (pair?.Children ?? Under(input.Category)).Add(node);
+                (pair?.Children ?? Under(category)).Add(node);
             }
             if (!module.VoicingFixed)
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
@@ -1310,6 +1324,38 @@ internal sealed partial class PatchView(
         _tree?.SelectNode(port);
     }
 
+    /// <summary>Shows the module under the cursor the other way round, by
+    /// the across of its ports, or back: a superfilter by snapshot or by
+    /// filter. The cursor stays on the port it is on; on a category it goes
+    /// to the first of the other view's.</summary>
+    private void SwitchView()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { } module)
+        {
+            app.Announce("Not on a module.");
+            return;
+        }
+        var across = module.Inputs.FirstOrDefault(input => input.Across is { Length: > 0 })?.Across;
+        if (across is null)
+        {
+            app.Announce($"{module.Name} has one view.");
+            return;
+        }
+        var turned = _acrossViews.Add(module.Id);
+        if (!turned)
+            _acrossViews.Remove(module.Id);
+        // Said by the kind of category now shown, its name without its number: "By snapshot."
+        var category = turned ? across : module.Inputs.First(input => input.Across is { Length: > 0 }).Category;
+        app.Announce($"By {category.TrimEnd("0123456789".ToCharArray()).TrimEnd()}.");
+        var key = node.Key;
+        Build();
+        if ((node.Part == Part.Category || !_nodes.ContainsKey(key))
+            && _nodes.TryGetValue($"m{module.Id}", out var root))
+            key = root.Children.FirstOrDefault(n => n.Part == Part.Category)?.Key ?? root.Key;
+        if (_nodes.TryGetValue(key, out var landed))
+            _tree?.SelectNode(landed);
+    }
+
     /// <summary>Whether a connection can start or end on the node: an
     /// output, an input or one side of it, or a modulation, whose minimum
     /// and maximum are inputs as any other.</summary>
@@ -1419,12 +1465,18 @@ internal sealed partial class PatchView(
                 var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
-            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix):
+            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix, across):
                 // The points after it take its number and those that follow, so the node the
                 // cursor is on is the next point's, or, of the last, gone: said, as the line
                 // may be the same.
-                if (Send(new RemovePoint(module.Id, point), node.Key))
-                    _removing = (_requests, prefix == "step " ? $"Step {point} removed." : $"Point {point} removed.");
+                if (Send(new RemovePoint(module.Id, point, across), node.Key))
+                    _removing = (_requests, prefix switch
+                    {
+                        "step " => $"Step {point} removed.",
+                        "filter " => $"Filter {point} removed.",
+                        "snapshot " => $"Snapshot {point} removed.",
+                        _ => $"Point {point} removed.",
+                    });
                 break;
         }
     }
@@ -1439,26 +1491,30 @@ internal sealed partial class PatchView(
     /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
     /// remap curve.</summary>
     private (Module Module, uint Point)? PointOf(PatchNode node) =>
-        PointAndPrefixOf(node) is var (module, point, _) ? (module, point) : null;
+        PointAndPrefixOf(node) is var (module, point, _, _) ? (module, point) : null;
 
     /// <summary>As <see cref="PointOf"/>, with the prefix its category is
-    /// named by: "point ", "remap point ", or a step sequencer's "step ".</summary>
-    private (Module Module, uint Point, string Prefix)? PointAndPrefixOf(PatchNode node)
+    /// named by: "point ", "remap point ", a step sequencer's "step ", or a
+    /// superfilter's "filter ", or shown by snapshot, "snapshot ", which is
+    /// across.</summary>
+    private (Module Module, uint Point, string Prefix, bool Across)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
         if (category?.Value is not { } named || ModuleOf(category) is not { } module)
             return null;
+        var across = module.Kind == "superfilter" && named.StartsWith("snapshot ", StringComparison.Ordinal);
         var prefix = module.Kind switch
         {
             "MSEG" => "point ",
             "wavetable oscillator" => "remap point ",
             "step sequencer" => "step ",
+            "superfilter" => across ? "snapshot " : "filter ",
             _ => null,
         };
         if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
             || !uint.TryParse(named[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
             return null;
-        return (module, point, prefix);
+        return (module, point, prefix, across);
     }
 
     public void Edit(PatchNode node)
@@ -2326,10 +2382,10 @@ internal sealed partial class PatchView(
             {
                 // On a point of an MSEG, or anything in it: a new point halfway along its
                 // segment, which takes the next number, and the cursor goes to it.
-                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix))
-                    Send(new SplitPoint(module.Id, point), $"m{module.Id}g{prefix}{point + 1}");
+                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix, across))
+                    Send(new SplitPoint(module.Id, point, across), $"m{module.Id}g{prefix}{point + 1}");
                 else
-                    app.Announce("Can only split a point of an MSEG or a remap curve, or a step.");
+                    app.Announce("Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -2342,8 +2398,14 @@ internal sealed partial class PatchView(
                     && (node.Part == Part.Category ? node : node.Parent) is { } category)
                     Delete(category);
                 else
-                    app.Announce("Can only remove a point of an MSEG or a remap curve, or a step.");
+                    app.Announce("Can only remove a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
             },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Change view",
+            Category = "Patch",
+            Execute = () => SwitchView(),
         });
         commands.Add(new Lightspeed.Core.Command
         {

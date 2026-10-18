@@ -2068,6 +2068,56 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
+        name: "superfilter",
+        text: "Many filters in a row, each a bell, a shelf, a comb, or a vowel, set differently at each of its snapshots, and a morph that moves the whole chain smoothly from one snapshot to the next. With many random bells and the morph moving slowly, a sound seems to talk, its tone always shifting. Use it for moving, vocal textures on basses and pads, slow evolving colour, and with an LFO on the morph, a wobble no single filter makes. Randomize it to draw a new chain. The tree shows it by filter; Change view, in the palette, shows it by snapshot and back, and Delete or Ctrl+L on a filter or a snapshot removes or splits it. Inspired by an idea of Virtual Riot's.",
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "morph",
+                "Where the chain is among its snapshots, from 0 at the first to 1 at the last, passing through each in turn. With loop on, 1 comes back round to the first, so an LFO can turn it forever. Set the two sides differently for a wide stereo sound.",
+            ),
+            (
+                "level",
+                "How loud the chain is afterwards, in dB. Many boosts in a row can add up; turn this down to match.",
+            ),
+            (
+                "filter # snapshot # frequency",
+                "Where this filter is centred at this snapshot, in hertz. For a shelf, where it is halfway; for a comb, the pitch of its teeth; for a vowel, which vowel, from low to high through the vowels.",
+            ),
+            (
+                "filter # snapshot # gain",
+                "How much this filter boosts or cuts at this snapshot, in dB, from -36 to 36. At 0 the filter does nothing, so a snapshot can leave it out. A comb below 0 cuts a row of notches.",
+            ),
+            (
+                "filter # snapshot # Q",
+                "How narrow this filter is at this snapshot, from 0.1 to 25. For a bell, how narrow its band; for a shelf, how steeply it rises; for a comb, how sharp its teeth; for a vowel, how sharp its formants.",
+            ),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            (
+                "filters",
+                "How many filters are in the chain, from 1 to 64. A new filter is a bell at 0 dB, so it changes nothing until you set it.",
+            ),
+            (
+                "snapshots",
+                "How many snapshots the morph moves through, from 1 to 32. A new snapshot copies the last. The snapshots are evenly spaced along the morph.",
+            ),
+            (
+                "smooth",
+                "Whether the morph curves smoothly through the snapshots, or goes in straight lines between them. Smooth has no sudden change of direction at a snapshot.",
+            ),
+            (
+                "loop",
+                "Whether the morph's end comes back round to the first snapshot, the last snapshot leading on to the first. On, the snapshots are spaced so that 0 and 1 are both the first, for an LFO or a ramp to drive round and round.",
+            ),
+            (
+                "filter # type",
+                "What this filter is. A bell boosts or cuts around its frequency. A low shelf boosts or cuts below it, a high shelf above it. A comb boosts or cuts at its pitch and every harmonic of it. A vowel boosts the formants of a sung vowel.",
+            ),
+        ],
+    },
+    About {
         name: "formant filter",
         text: "A formant filter that makes a sound sing a vowel, gliding smoothly between a, e, i, o, and u. A bright sound put through it seems to speak or sing. Use it for talking basses, choral pads, and vowel sweeps.",
         inputs: &[

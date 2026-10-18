@@ -9,6 +9,7 @@ pub use calmsynth_dsp::mallet::BlowShape;
 pub use calmsynth_dsp::oversample::Factor as Oversampling;
 pub use calmsynth_dsp::shaper::Shape as DistortionShape;
 pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
+pub use calmsynth_dsp::superfilter::{Point as SuperfilterPoint, Response as SuperfilterResponse};
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
@@ -24,7 +25,7 @@ pub use filters::{
     ChamberlinFilter, Comb, CombReverbFilter, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, EqBand,
     FeedbackCombFilter, Filter, Formant, Korg35, Ladder, LoopedLowPassFilter, MOST_STRINGS, ModeFormula, Resonator,
     ResonatorKind, RingModulator, SaturatingLadderFilter, ScreamFilter, Splitter, StagePhaserFilter, StaticPhaser,
-    StringResonator, Tube, VowelFilter,
+    StringResonator, Superfilter, SuperfilterBand, Tube, VowelFilter,
 };
 pub use flows::{
     CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph,

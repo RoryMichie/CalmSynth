@@ -240,7 +240,7 @@ fn roll_module(
         }
         let (before, after) = match setting.value {
             SettingValue::Choice { chosen, options } => {
-                let drawn = rolling::drawn_options(options);
+                let drawn = spec.drawn_options(setting.name).unwrap_or_else(|| rolling::drawn_options(options));
                 let (take, pick) =
                     (draws.uniform(), drawn[((draws.uniform() * drawn.len() as f64) as usize).min(drawn.len() - 1)]);
                 if take >= amount || pick == chosen {

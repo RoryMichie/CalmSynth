@@ -188,10 +188,13 @@ public enum Voicing
 // "operator 3", or empty for none; a name that begins with its category is
 // spoken without it inside the category. Randomized is whether Randomize
 // rolls it outside a flow, and pinned whether the player keeps it from that
-// (docs/engine/randomize.md).
+// (docs/engine/randomize.md). Across is the category it is shown under the
+// other way round, a superfilter's snapshot where its category is its filter,
+// or null for none (docs/controller/tree.md, section 4.1).
 public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null);
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
@@ -458,10 +461,14 @@ public sealed record SetControls(IReadOnlyList<ControlValue> Values) : Command
 /// flow deleted.</summary>
 public sealed record DissolveFlow(uint Module) : Command;
 /// <summary>Splits a point of an MSEG in two, by its number as its ports
-/// name it, from 1; the new point is the next number.</summary>
-public sealed record SplitPoint(uint Module, uint Point) : Command;
-/// <summary>Takes a point of an MSEG out, by its number.</summary>
-public sealed record RemovePoint(uint Module, uint Point) : Command;
+/// name it, from 1; the new point is the next number. A superfilter's
+/// filter, or across, its snapshot.</summary>
+public sealed record SplitPoint(uint Module, uint Point,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Across = false) : Command;
+/// <summary>Takes a point of an MSEG out, by its number; a superfilter's
+/// filter, or across, its snapshot.</summary>
+public sealed record RemovePoint(uint Module, uint Point,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Across = false) : Command;
 public sealed record Rename(uint Module, string Name) : Command;
 public sealed record SetMuted(uint Module, bool Muted) : Command;
 public sealed record SetSoloed(uint Module, bool Soloed) : Command;
@@ -695,7 +702,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 43;
+    public const uint Version = 44;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

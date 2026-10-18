@@ -245,14 +245,14 @@ fn an_mseg_keeps_two_points_and_only_an_mseg_has_points() {
 fn a_request_names_a_point_by_its_number_from_1() {
     let (mut patch, module) = alone(Mseg::triangle());
     let split = |patch: &mut Document, point: u32| {
-        calmsynth_editing::edit(patch, protocol::Command::SplitPoint { module: module.number(), point })
+        calmsynth_editing::edit(patch, protocol::Command::SplitPoint { module: module.number(), point, across: false })
     };
     split(&mut patch, 2).unwrap();
     // The second point's segment, from 1 back down to -1 in a loop, is split at 0.
     assert_eq!(patch.rest(module.port(Mseg::start(2))), Some(0.0));
     assert_eq!(split(&mut patch, 0).unwrap_err(), "the module has no such point");
     assert_eq!(split(&mut patch, 4).unwrap_err(), "the module has no such point");
-    let remove = protocol::Command::RemovePoint { module: module.number(), point: 3 };
+    let remove = protocol::Command::RemovePoint { module: module.number(), point: 3, across: false };
     calmsynth_editing::edit(&mut patch, remove).unwrap();
     assert_eq!(patch.module(module).unwrap().inputs().len(), 2 + 3 * 2);
 }
