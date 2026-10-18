@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 44;
+pub const PROTOCOL: u32 = 45;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -625,6 +625,33 @@ pub struct TableReading {
     pub undo: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<FrameReading>,
+    /// How the module reads its frames: as waves, left out; as filter responses, a filter
+    /// table's; or as curves, a shaper table's. Since version 45.
+    #[serde(default, skip_serializing_if = "TableReads::is_wave")]
+    pub reads_as: TableReads,
+    /// For responses, the harmonic at the cutoff, where the module's cutoff harmonic rests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<f32>,
+    /// For responses and curves, each frame in words, in order: "low pass, -3 dB at the
+    /// cutoff, falls 24 dB an octave".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<String>,
+}
+
+/// How a module reads its table's frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TableReads {
+    #[default]
+    Wave,
+    Response,
+    Curve,
+}
+
+impl TableReads {
+    pub fn is_wave(&self) -> bool {
+        *self == TableReads::Wave
+    }
 }
 
 /// What one frame of a wavetable measures.
@@ -653,6 +680,10 @@ pub struct FrameReading {
     pub frame: u32,
     pub amplitudes: Vec<f32>,
     pub phases: Vec<f32>,
+    /// For a curve, its output at inputs from -1 to 1 in steps of an eighth, 17 of them. Since
+    /// version 45.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<f32>,
 }
 
 /// What a table formula gives: a wave, sample by sample, or the harmonics' amplitudes.

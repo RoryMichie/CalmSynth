@@ -241,7 +241,11 @@ pub fn table_lines(module: &str, table: &TableReading) -> Vec<String> {
     let mut lines =
         vec![format!("table \"{}\" of \"{module}\": {}", table.name, plural(table.frames.len() as u32, "frame"))];
     lines.extend(
-        table.frames.iter().enumerate().map(|(frame, measure)| format!("frame {}: {}", frame + 1, measures(measure))),
+        // A filter table's or a shaper table's frame in words first, as the editor says it.
+        table.frames.iter().enumerate().map(|(frame, measure)| match table.said.get(frame) {
+            Some(said) => format!("frame {}: {said}; {}", frame + 1, measures(measure)),
+            None => format!("frame {}: {}", frame + 1, measures(measure)),
+        }),
     );
     lines
 }
@@ -708,7 +712,11 @@ mod tests {
                 frame: 1,
                 amplitudes: vec![0.25, 0.0, 1.0],
                 phases: vec![0.0, 0.0, 0.25],
+                points: Vec::new(),
             }),
+            reads_as: calmsynth_protocol::TableReads::Wave,
+            reference: None,
+            said: Vec::new(),
         };
         assert_eq!(
             table_lines("WT1", &table),

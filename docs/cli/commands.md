@@ -71,7 +71,7 @@ Numbers may be negative where an argument is a number.
 
 `table <command> <module> ...`, a wavetable oscillator's table, read in words and changed (docs/files/wavetables.md has what each does; `calmsynth help table` sets out the formula language). Frames and harmonics from 1; `--frames` is one frame (3), a range (1-16), or all, which is the default.
 
-* `table show <module> [frame] [--harmonics <n|all>] [--hertz <pitch>]`: a line to a frame, or one frame with its sixteen loudest harmonics and as many more in order as asked, each with its frequency where a pitch is given.
+* `table show <module> [frame] [--harmonics <n|all>] [--hertz <pitch>]`: a line to a frame, or one frame with its sixteen loudest harmonics and as many more in order as asked, each with its frequency where a pitch is given. A filter table's or shaper table's frame line begins with the frame in words, as the editor says it (docs/controller/wavetable-editor.md, section 2.1).
 * `table wave <module> "<formula>" [--frames ...]`; `table harmonics <module> "<amplitude>" [--phase "<phase>"] [--frames ...]`. A formula may begin with a minus.
 * `table harmonic <module> <frame> <harmonic> <amplitude> [phase]`.
 * `table sort <module> "<formula>" [--descending] [--frames ...]`.

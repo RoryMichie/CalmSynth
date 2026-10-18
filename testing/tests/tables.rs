@@ -123,7 +123,7 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
     let mut refused = |edit_asked| change(&mut document, module, edit_asked).unwrap_err();
     assert_eq!(
         refused(harmonics(1, 1, "1 / q", None)),
-        "there is no q in a harmonics formula; it has h, a, p, frame, frames, z, and the numbers pi, tau, and e"
+        "there is no q in a harmonics formula; it has h, r, a, p, frame, frames, z, and the numbers pi, tau, and e"
     );
     assert_eq!(
         refused(harmonics(1, 1, "1 / h", Some("sin("))),

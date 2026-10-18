@@ -469,7 +469,67 @@ fn replies() {
                     FrameMeasure { peak: 0.0, rms: 0.0, dc: 0.0, brightness: 0.0, harmonics: 0, highest: 0, odd: 0.0 },
                 ],
                 undo: 2,
-                frame: Some(FrameReading { frame: 1, amplitudes: vec![1.0, 0.0, 0.25], phases: vec![0.0, 0.0, 0.5] }),
+                frame: Some(FrameReading {
+                    frame: 1,
+                    amplitudes: vec![1.0, 0.0, 0.25],
+                    phases: vec![0.0, 0.0, 0.5],
+                    points: Vec::new(),
+                }),
+                reads_as: TableReads::Wave,
+                reference: None,
+                said: Vec::new(),
+            }),
+            said: Vec::new(),
+            read: None,
+        }),
+    );
+    // A filter table's, read as responses, and a shaper table's, read as curves.
+    let measure = FrameMeasure { peak: 1.0, rms: 0.7, dc: 0.0, brightness: 12.0, harmonics: 40, highest: 40, odd: 0.5 };
+    check(
+        "reply-table-response",
+        FromPlugin::Reply(Reply {
+            id: 10,
+            revision: 5,
+            error: None,
+            made: None,
+            table: Some(TableReading {
+                name: "sweep".into(),
+                frames: vec![measure],
+                undo: 0,
+                frame: Some(FrameReading {
+                    frame: 1,
+                    amplitudes: vec![1.0, 0.5],
+                    phases: vec![0.0, 0.0],
+                    points: Vec::new(),
+                }),
+                reads_as: TableReads::Response,
+                reference: Some(24.0),
+                said: vec!["low pass, -6.0 dB at the cutoff, falls 24 dB an octave".into()],
+            }),
+            said: Vec::new(),
+            read: None,
+        }),
+    );
+    check(
+        "reply-table-curve",
+        FromPlugin::Reply(Reply {
+            id: 10,
+            revision: 5,
+            error: None,
+            made: None,
+            table: Some(TableReading {
+                name: "drive".into(),
+                frames: vec![measure],
+                undo: 0,
+                frame: Some(FrameReading {
+                    frame: 1,
+                    amplitudes: vec![0.6],
+                    phases: vec![0.0],
+                    points: vec![-1.0, -0.5, 0.0, 0.5, 1.0],
+                }),
+                reads_as: TableReads::Curve,
+                reference: None,
+                said: vec!["clean, the sound as it is".into()],
             }),
             said: Vec::new(),
             read: None,

@@ -23,6 +23,8 @@ const NEVER: &[&str] = &[
     "random seed",
     "loop",
     "auto gain",
+    "phase mode",
+    "DC filter",
     "voices",
     "channel",
     "controller",

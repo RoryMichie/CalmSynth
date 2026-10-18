@@ -1995,6 +1995,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         None
     }
 
+    /// How the wavetable editor reads the module's table (`TableReads`): as waves, unless the
+    /// module reads it as filter responses or curves.
+    fn table_reads(&self) -> crate::settings::TableReads {
+        crate::settings::TableReads::Wave
+    }
+
     /// The options of a choice Randomize draws from, by their number from 0, an option given
     /// more than once drawn as often more: a superfilter's types, mostly bells. None, as most
     /// specs have it, for every option but the formula, alike (rolling::drawn_options).

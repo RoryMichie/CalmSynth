@@ -20,6 +20,13 @@ A wavetable is a row of frames, at most 1024 (dsp's `MOST_FRAMES`). Each frame i
 
 Frames and harmonics are numbered from 1 in formulas, the protocol, and everything a player sees; from 0 inside table.rs.
 
+### 1.1. Read as filters and curves
+
+The same tables serve two modules that read a frame otherwise than as a wave (Rory and Claude, 19 October 2026, after Kilohearts' Filter Table and Shaper Table). The editor says their frames in their terms (docs/controller/wavetable-editor.md, section 2.1).
+
+* **The filter table** (engine/src/modules/filters/filter_table.rs, dsp/src/filter_table.rs) reads a frame's amplitudes as a response: harmonic h the gain at h / H times the cutoff, H the cutoff harmonic, 24 by default; amplitude 1 is 0 dB, and phases matter only in its original and raw modes. Harmonics 1 to 1023 are read: the 1024th can only be a cosine (section 1), so a table drawn in sines has nothing there. A 24 dB Butterworth low pass at the cutoff is the harmonic formula `1 / (1 + r ^ 8) ^ 0.5`.
+* **The shaper table** (engine/src/modules/distortion/shaper_table.rs, dsp/src/shaper_table.rs) reads a frame's samples as a curve, sample j the output at the input -1 + 2 j / 2048, in a straight line between them and on past the last. A rising line is the sound as it is: the wave formula `u`. A saw made by a harmonic formula falls, so read as a curve it turns the sound over, and has Gibbs' ripple at its ends; a curve is best made by a wave formula of `u`.
+
 ## 2. What a table can be made to do
 
 table.rs. Every change reads the table as it was before the change, and changes nothing where it is refused, saying why in words to be spoken (`TableError`).
@@ -137,8 +144,8 @@ There is no `log`, because mathematicians and engineers mean different things by
 
 What a formula may name depends on what it is about (`About`):
 
-* **Wave formula**: `x`, the sample's place in the cycle, from 0 up to but not reaching 1; `w`, the wave there now; `wave(x)` and `wave(x, f)`, the wave anywhere in the cycle of this frame or frame f, read between samples as the oscillator reads, a place beyond 1 or below 0 going round.
-* **Harmonic formula**: `h`, the harmonic's number, 1 to 1024; `a`, its amplitude now; `p`, its phase now, in cycles.
+* **Wave formula**: `x`, the sample's place in the cycle, from 0 up to but not reaching 1; `u`, the same as a shaper table reads it, the input from -1 to 1, 2 x - 1, so a curve is `tanh(3 * u)`; `w`, the wave there now; `wave(x)` and `wave(x, f)`, the wave anywhere in the cycle of this frame or frame f, read between samples as the oscillator reads, a place beyond 1 or below 0 going round.
+* **Harmonic formula**: `h`, the harmonic's number, 1 to 1024; `r`, the harmonic over the cutoff as a filter table reads it at its usual cutoff harmonic, h / 24, so a 24 dB low pass is `1 / (1 + r ^ 8) ^ 0.5`; `a`, its amplitude now; `p`, its phase now, in cycles.
 * **Sort formula**, about a frame: `peak rms crest brightness harmonics highest dc odd` (section 2.3).
 * **Wave and harmonic formulas** also: `frame`, the frame being made, from 1; `frames`, how many the table will have; `z`, how far through the frames being made this one is, 0 at the first to 1 at the last, and 0 where there is one.
 * **Sort formulas** also have `frame` and `frames`, but not `z`.
@@ -213,7 +220,7 @@ Sort formulas: `brightness` (dull to bright), `rms`, `amp(1)`, `amp(2) / max(amp
 
 Every refusal is in words to be spoken, and changes nothing:
 
-    there is no q in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e
+    there is no q in a wave formula; it has x, u, w, frame, frames, z, and the numbers pi, tau, and e
     there is no function called log
     sin wants its values in brackets after it
     max takes 2 values or more, and 1 was given

@@ -64,7 +64,22 @@ public sealed record Reply(
 /// for, a frame's harmonics.</summary>
 public sealed record TableReading(
     string Name, IReadOnlyList<FrameMeasure> Frames, uint Undo,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReading? Frame = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FrameReading? Frame = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] TableReads ReadsAs = TableReads.Wave,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? Reference = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Said = null);
+
+/// <summary>How a module reads its table's frames: as waves an oscillator
+/// plays, as filter responses (a filter table's, harmonic h the gain at h /
+/// Reference times the cutoff), or as curves from input to output (a shaper
+/// table's). Said holds each frame in words for the last two.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<TableReads>))]
+public enum TableReads
+{
+    [JsonStringEnumMemberName("wave")] Wave,
+    [JsonStringEnumMemberName("response")] Response,
+    [JsonStringEnumMemberName("curve")] Curve,
+}
 
 /// <summary>What one frame measures: its peak and RMS; how far its wave
 /// sits from nothing; its brightness, the mean of its harmonics' numbers
@@ -76,7 +91,8 @@ public sealed record FrameMeasure(
 /// <summary>One frame's harmonics, the first first, as far as the last
 /// that sounds: amplitudes, where 1 is a sine of full scale, and phases
 /// in cycles, where 0 is a sine and a quarter a cosine.</summary>
-public sealed record FrameReading(uint Frame, IReadOnlyList<float> Amplitudes, IReadOnlyList<float> Phases);
+public sealed record FrameReading(uint Frame, IReadOnlyList<float> Amplitudes, IReadOnlyList<float> Phases,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<float>? Points = null);
 
 /// <summary>How the instance is running, once a second: what the host set
 /// it up with, and since the last, how many blocks it made and the time
@@ -702,7 +718,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 44;
+    public const uint Version = 45;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

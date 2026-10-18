@@ -8,6 +8,7 @@ use calmsynth_dsp::oversample::Factor;
 mod bit_crusher;
 mod distortion;
 mod pickup;
+mod shaper_table;
 
 /// The oversampling factors, in the order the setting lists them.
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
@@ -15,3 +16,4 @@ const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Ei
 pub use bit_crusher::Crusher;
 pub use distortion::Distortion;
 pub use pickup::Pickup;
+pub use shaper_table::{ShaperTable, default_table as default_shaper_table};

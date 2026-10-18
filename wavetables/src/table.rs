@@ -588,8 +588,10 @@ impl Scope for Standing<'_> {
     fn variable(&self, variable: Variable) -> f64 {
         match variable {
             Variable::X => self.x.get(),
+            Variable::U => 2.0 * self.x.get() - 1.0,
             Variable::W => self.w.get(),
             Variable::H => self.harmonic.get() as f64,
+            Variable::R => self.harmonic.get() as f64 / 24.0,
             Variable::A => self.harmonic_named(self.harmonic.get() as f64, None).0,
             Variable::P => self.harmonic_named(self.harmonic.get() as f64, None).1,
             Variable::Frame => (self.frame + 1) as f64,

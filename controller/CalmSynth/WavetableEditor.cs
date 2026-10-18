@@ -67,6 +67,15 @@ internal sealed class WavetableEditor
     /// <summary>How many harmonics a frame has.</summary>
     private const int Harmonics = 1024;
 
+    /// <summary>How many places a curve is read at: every eighth from -1
+    /// to 1.</summary>
+    private const int Points = 17;
+
+    /// <summary>How the module reads its frames, which sets what the lines
+    /// say; a module's kind, and so this, does not change while the editor
+    /// is open.</summary>
+    private readonly TableReads _reads;
+
     private readonly SruiApp _app;
     private readonly Func<Command, ulong?> _ask;
     private readonly Func<Module?> _module;
@@ -126,18 +135,33 @@ internal sealed class WavetableEditor
             Release();
             Closed?.Invoke();
         };
+        _reads = table.ReadsAs;
         _title = new Label(_dialog, Title(table));
         var commands = new CommandSet(bindings, "CalmSynth wavetable");
-        _frames = new TableList(_dialog, "Frames", table.Frames.Select(FrameLine).ToList(), numbered: true, commands);
-        _harmonics = new TableList(_dialog, "Harmonics",
-            Enumerable.Range(1, Harmonics).Select(h => HarmonicLine(table.Frame, h)).ToList(), numbered: false, commands);
+        _frames = new TableList(_dialog, "Frames",
+            Enumerable.Range(0, table.Frames.Count).Select(i => FrameLine(table, i)).ToList(), numbered: true, commands);
+        // A curve is read at its points, not by its harmonics, which say nothing of how it shapes.
+        _harmonics = new TableList(_dialog, _reads == TableReads.Curve ? "Points" : "Harmonics",
+            Enumerable.Range(1, SecondCount).Select(h => SecondLine(table, h)).ToList(), numbered: false, commands);
         _shown = table.Frame?.Frame ?? 1;
         _frames.SelectedIndex = (int)_shown - 1;
         _frames.Changed += Read;
         _frames.Activated += _harmonics.Focus;
         _frames.Deleted += () => Edit(new RemoveEdit(Frame, Frame));
-        _harmonics.Activated += EditHarmonic;
-        _harmonics.Deleted += () => Edit(new HarmonicEdit(Frame, Harmonic, 0, 0));
+        _harmonics.Activated += () =>
+        {
+            if (_reads == TableReads.Curve)
+                _app.Announce(PointsAreRead);
+            else
+                EditHarmonic();
+        };
+        _harmonics.Deleted += () =>
+        {
+            if (_reads == TableReads.Curve)
+                _app.Announce(PointsAreRead);
+            else
+                Edit(new HarmonicEdit(Frame, Harmonic, 0, 0));
+        };
         AddCommands(commands);
         _frames.Focus();
         _dialog.AnnounceOpened();
@@ -145,7 +169,60 @@ internal sealed class WavetableEditor
 
     // ── What is said ──
 
-    private static string Title(TableReading table) => $"Wavetable {table.Name}";
+    private static string Title(TableReading table) => table.ReadsAs switch
+    {
+        TableReads.Response => $"Filter table {table.Name}",
+        TableReads.Curve => $"Shaper table {table.Name}",
+        _ => $"Wavetable {table.Name}",
+    };
+
+    /// <summary>What Enter or Delete on a curve's point says: a curve is
+    /// changed by formula.</summary>
+    internal const string PointsAreRead =
+        "A curve's points are read, not set: change it with a wave formula, Ctrl+F, where u is the input from -1 to 1.";
+
+    /// <summary>How many lines the second list has: a curve's points, or a
+    /// frame's harmonics.</summary>
+    private int SecondCount => _reads == TableReads.Curve ? Points : Harmonics;
+
+    /// <summary>Frame i's line, from 0: in words, for a filter or shaper
+    /// table, or by its measures.</summary>
+    internal static string FrameLine(TableReading table, int i) =>
+        table.Said is { } said && i < said.Count ? said[i] : FrameLine(table.Frames[i]);
+
+    /// <summary>The second list's line h, from 1: a curve's point, a
+    /// response's harmonic, or a wave's harmonic.</summary>
+    internal static string SecondLine(TableReading table, int h) => table.ReadsAs switch
+    {
+        TableReads.Curve => PointLine(table.Frame, h),
+        TableReads.Response => ResponseLine(table.Frame, h, table.Reference ?? 24),
+        _ => HarmonicLine(table.Frame, h),
+    };
+
+    /// <summary>A curve's point: the input, every eighth from -1 to 1, and
+    /// what comes out.</summary>
+    internal static string PointLine(FrameReading? frame, int point)
+    {
+        var input = -1 + (point - 1) / 8.0;
+        var output = frame?.Points is { } points && point <= points.Count ? points[point - 1] : 0;
+        return $"at {Short(input)}, {Short(output, 3)}";
+    }
+
+    /// <summary>A response's harmonic: its number, where it is against the
+    /// cutoff, and its gain in dB, to a tenth.</summary>
+    internal static string ResponseLine(FrameReading? frame, int harmonic, float reference)
+    {
+        var amplitude = frame is not null && harmonic <= frame.Amplitudes.Count ? frame.Amplitudes[harmonic - 1] : 0;
+        var gain = amplitude > 0 ? Decibels(amplitude) : "nothing";
+        return $"{harmonic}, {Short(harmonic / reference, 3)} times the cutoff, {gain}";
+    }
+
+    /// <summary>An amplitude as dB, to a tenth: "-3.0 dB", "+6.0 dB".</summary>
+    internal static string Decibels(double amplitude)
+    {
+        var db = Math.Round(20 * Math.Log10(amplitude), 1);
+        return db == 0 ? "0.0 dB" : db.ToString("+0.0;-0.0", CultureInfo.InvariantCulture) + " dB";
+    }
 
     /// <summary>A number to so many figures that count, four unless said.</summary>
     internal static string Short(double value, int figures = 4)
@@ -258,7 +335,7 @@ internal sealed class WavetableEditor
             _title.Name = Title(table);
         for (var i = 0; i < table.Frames.Count; i++)
         {
-            var line = FrameLine(table.Frames[i]);
+            var line = FrameLine(table, i);
             if (i >= _frames.Items.Count)
                 _frames.Add(line);
             else if (_frames.Items[i].Value != line)
@@ -274,9 +351,9 @@ internal sealed class WavetableEditor
         if (table.Frame is { } frame)
         {
             _shown = frame.Frame;
-            for (var h = 1; h <= Harmonics; h++)
+            for (var h = 1; h <= SecondCount; h++)
             {
-                var line = HarmonicLine(frame, h);
+                var line = SecondLine(table, h);
                 if (_harmonics.Items[h - 1].Value != line)
                     _harmonics.Items[h - 1].Value = line;
             }
@@ -614,8 +691,12 @@ internal sealed class WavetableEditor
         var reading = _table.Frame is { } shown && shown.Frame == frame ? shown : null;
         var at = (int)harmonic - 1;
         var dialog = _app.OpenDialog();
-        var amplitude = new EditBox(dialog, "Amplitude",
-            Short(reading is not null && at < reading.Amplitudes.Count ? reading.Amplitudes[at] : 0));
+        var was = reading is not null && at < reading.Amplitudes.Count ? reading.Amplitudes[at] : 0;
+        // A response's harmonic is a gain, set in dB; nothing below -120 dB.
+        var response = _reads == TableReads.Response;
+        var amplitude = response
+            ? new EditBox(dialog, "Gain in dB", was > 0 ? Short(Math.Round(20 * Math.Log10(was), 2)) : "-120")
+            : new EditBox(dialog, "Amplitude", Short(was));
         var phase = new EditBox(dialog, "Phase",
             Short(reading is not null && at < reading.Phases.Count ? Math.Round(reading.Phases[at], 3) : 0));
         var ok = new Button(dialog, "OK");
@@ -623,6 +704,8 @@ internal sealed class WavetableEditor
         {
             if (Number(amplitude) is not { } loud || Number(phase) is not { } turned)
                 return;
+            if (response)
+                loud = loud <= -120 ? 0 : Math.Pow(10, loud / 20);
             dialog.Close();
             EditAndGo(new EditTable(_id, new HarmonicEdit(frame, harmonic, loud, turned)));
         };

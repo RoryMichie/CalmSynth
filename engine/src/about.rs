@@ -2068,6 +2068,93 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
+        name: "filter table",
+        text: "A filter drawn as a wavetable: each frame's harmonics are a filter's shape, harmonic 24 at the cutoff, and the position moves through the frames, morphing smoothly from one filter to the next. A frame can be any shape at all: a low pass, a vowel, a comb, a curve you draw by formula, or the tone of a recorded sound. Use it for filter sweeps no ordinary filter makes, talking and vowel movement, and evolving tone; edit its table with Ctrl+Shift+W. A new one sweeps from a resonant low pass through a band pass to a high pass. It cannot ring or self-oscillate, as a resonant analog filter does. Based on Kilohearts' Filter Table.",
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "position",
+                "Where in the table the filter is, from 0 at the first frame to 1 at the last, morphing smoothly between frames. Set the two sides differently for a wide sound.",
+            ),
+            (
+                "cutoff",
+                "Where the table's cutoff harmonic sits, in hertz: the whole shape moves up and down with it. A connection that adds moves it by a fixed number of hertz.",
+            ),
+            (
+                "cutoff harmonic",
+                "Which of the frame's harmonics is at the cutoff, 24 by default, as Kilohearts' Filter Table has it. Lower it and the shape spreads out above the cutoff; raise it and it squeezes in. Moving it stretches the whole filter, which makes unusual sweeps.",
+            ),
+            (
+                "resonance",
+                "How strongly the shape's peaks and dips are drawn. At 1 the filter is as the table has it; at 2 every peak is twice as tall and every dip twice as deep; at 0 it is flat and does nothing; below 0 peaks become dips. It shapes, but does not ring.",
+            ),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            (
+                "table",
+                "The wavetable the filters are drawn from. Open it with Ctrl+Shift+W, where each frame is read as a filter.",
+            ),
+            (
+                "phase mode",
+                "How the shape becomes a filter. Minimum is tight and immediate, like an analog filter, with no delay. Linear keeps every frequency in time with the others, best for mixing with the dry sound and in parallel, at about 21 milliseconds of delay that the host makes up. Original keeps the table's own phases, also delayed. Raw plays the frame's wave itself as the filter, unprocessed, for strange and unpredictable results; resonance does nothing in raw.",
+            ),
+            ("key tracking", FILTER_TRACKING),
+            (
+                "auto gain",
+                "Whether the filtered sound is kept as loud as the sound going in, so the position changes the tone but not the level. Off by default, since a low pass is meant to darken. Useful for vowel and formant tables.",
+            ),
+        ],
+    },
+    About {
+        name: "shaper table",
+        text: "A distortion drawn as a wavetable: each frame is a curve from the sound going in to the sound coming out, and the position morphs from one curve to the next. A new one goes from clean through soft clipping and hard clipping to wavefolding, so turning the position up drives it harder. Use it for distortion that changes over time, from gentle warmth to aggressive folds, and for curves you draw yourself; edit its table with Ctrl+Shift+W. Based on Kilohearts' Shaper Table.",
+        inputs: &[
+            ("audio", PROCESSED),
+            (
+                "position",
+                "Which curve shapes the sound, from 0 at the first frame to 1 at the last, morphing smoothly between them. Set the two sides differently for a wide sound.",
+            ),
+            (
+                "drive",
+                "How loud the sound is going into the curve, in dB. More drive pushes it further along the curve, towards its ends and past them.",
+            ),
+            (
+                "bias",
+                "An offset added to the sound before the curve, from -1 to 1, which moves it along the curve. A curve the same both ways gives only odd harmonics; a bias makes it lopsided, adding even harmonics, warmer and more like a tube.",
+            ),
+            (
+                "smooth",
+                "How far the curve is softened, from 0 as drawn to 1 smoothed, which rounds its corners and makes the distortion gentler.",
+            ),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            (
+                "table",
+                "The wavetable the curves are drawn from. Open it with Ctrl+Shift+W, where each frame is read as a curve.",
+            ),
+            (
+                "overflow",
+                "What happens when the sound goes past the curve's ends. Hold keeps the end's value, a clip. Repeat starts the curve again from the other end. Mirror runs back along the curve, folding the sound.",
+            ),
+            (
+                "phase",
+                "Turns every frame round before it is read, from 0 to 1 of a cycle, moving where each curve starts. A rising line turned by a half becomes a line with a jump in the middle.",
+            ),
+            (
+                "DC filter",
+                "Takes out the offset the bias and lopsided curves leave, which wastes headroom and thumps where notes start and stop. On by default.",
+            ),
+            (
+                "oversampling",
+                "How many times faster it runs inside, to keep the harmonics it makes from folding back down as harsh, unrelated tones. 4 times by default; none saves processing.",
+            ),
+        ],
+    },
+    About {
         name: "superfilter",
         text: "Many filters in a row, each a bell, a shelf, a comb, or a vowel, set differently at each of its snapshots, and a morph that moves the whole chain smoothly from one snapshot to the next. With many random bells and the morph moving slowly, a sound seems to talk, its tone always shifting. Use it for moving, vocal textures on basses and pads, slow evolving colour, and with an LFO on the morph, a wobble no single filter makes. Randomize it to draw a new chain. The tree shows it by filter; Change view, in the palette, shows it by snapshot and back, and Delete or Ctrl+L on a filter or a snapshot removes or splits it. Inspired by an idea of Virtual Riot's.",
         inputs: &[
@@ -2076,7 +2163,10 @@ static ABOUT: &[About] = &[
                 "morph",
                 "Where the chain is among its snapshots, from 0 at the first to 1 at the last, passing through each in turn. With loop on, 1 comes back round to the first, so an LFO can turn it forever. Set the two sides differently for a wide stereo sound.",
             ),
-            ("level", "How loud the chain is afterwards, in dB, after the auto gain where it is on. Randomize sets it back to 0."),
+            (
+                "level",
+                "How loud the chain is afterwards, in dB, after the auto gain where it is on. Randomize sets it back to 0.",
+            ),
             (
                 "filter # snapshot # frequency",
                 "Where this filter is centred at this snapshot, in hertz. For a shelf, where it is halfway; for a comb, the pitch of its teeth; for a vowel, which vowel, from low to high through the vowels.",

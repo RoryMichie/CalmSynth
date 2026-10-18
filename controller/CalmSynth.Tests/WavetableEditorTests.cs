@@ -91,6 +91,63 @@ public sealed class WavetableEditorTests
         ui.Expect("Wavetable sine to square Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
     }
 
+    /// <summary>The editor open on a table read as `reads`: a filter table's
+    /// two frames as responses, or a shaper table's as curves.</summary>
+    private static (ShellTestUi, FakeLink) OpenReadAs(TableReads reads)
+    {
+        var (ui, link) = Start();
+        ui.Press("ctrl+shift+w");
+        var said = reads == TableReads.Response
+            ? new[] { "low pass, -6.0 dB at the cutoff, falls 24 dB an octave", "band pass, peak 0.0 dB at 1 times" }
+            : new[] { "clean, the sound as it is", "symmetric, slope 3 at the middle, peak 1" };
+        var frame = new FrameReading(1, [1, 0.5f, 0], [0, 0, 0],
+            reads == TableReads.Curve ? [.. Enumerable.Range(0, 17).Select(k => -1 + k / 8f)] : null);
+        Answer(ui, link, 1, new TableReading("sweep", [Sine, Square], 0, frame, reads,
+            reads == TableReads.Response ? 24 : null, said));
+        return (ui, link);
+    }
+
+    [Fact]
+    public void AFilterTablesFramesAreSaidAsResponsesAndItsHarmonicsInDecibels()
+    {
+        var (ui, link) = OpenReadAs(TableReads.Response);
+        using var _ui = ui;
+        ui.Expect("Filter table sweep Frames list low pass, -6.0 dB at the cutoff, falls 24 dB an octave 1 of 2");
+        ui.Press("tab");
+        ui.Expect("Harmonics list 1, 0.0417 times the cutoff, 0.0 dB");
+        ui.Press("down");
+        ui.Expect("2, 0.0833 times the cutoff, -6.0 dB");
+        ui.Press("down");
+        ui.Expect("3, 0.125 times the cutoff, nothing");
+        // A harmonic's gain is set in dB.
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Expect("Gain in dB edit selected -6.02");
+        ui.Press("ctrl+a");
+        ui.Type("-12");
+        ui.Press("enter");
+        var edit = Assert.IsType<HarmonicEdit>(Assert.IsType<EditTable>(link.Sent[^1]).Edit);
+        Assert.Equal(0.2512, edit.Amplitude, 3);
+    }
+
+    [Fact]
+    public void AShaperTablesFramesAreSaidAsCurvesAndItsPointsRead()
+    {
+        var (ui, link) = OpenReadAs(TableReads.Curve);
+        using var _ui = ui;
+        ui.Expect("Shaper table sweep Frames list clean, the sound as it is 1 of 2");
+        ui.Press("tab");
+        ui.Expect("Points list at -1, -1");
+        ui.Press("end");
+        ui.Expect("at 1, 1");
+        var sent = link.Sent.Count;
+        ui.Press("enter");
+        ui.Expect(WavetableEditor.PointsAreRead);
+        ui.Press("delete");
+        ui.Expect(WavetableEditor.PointsAreRead);
+        Assert.Equal(sent, link.Sent.Count);
+    }
+
     [Fact]
     public void OffAWavetableOscillatorControlWIsNotTheEditors()
     {

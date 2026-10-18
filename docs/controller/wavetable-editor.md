@@ -8,6 +8,8 @@ What it is for: a player who cannot see a waveform can change a wave by its harm
 
 Ctrl+Shift+W anywhere in a module with a table (a wavetable oscillator) reads its table with the first frame's harmonics, and the editor opens when the reading comes, so it is heard once, whole: "Wavetable sine Frames list brightness 1, peak 1, 1 harmonic 1 of 1" for a new oscillator, whose table is one frame, a sine. Off such a module the command is not enabled, so its key falls through to Lightspeed, where Ctrl+Shift+W closes the task (section 6).
 
+A filter table's or a shaper table's table opens the same way, its frames read as filter responses or as curves (section 2.1), and its title "Filter table <name>" or "Shaper table <name>".
+
 The editor is a dialog of a title label, "Wavetable <name>", and two lists, with no buttons: its commands are on keys and in the palette, as the patch tree's are, rather than a row of a dozen buttons to tab through. Escape closes it. It also closes when its module goes or no longer has a table.
 
 ## 2. The two lists
@@ -18,6 +20,14 @@ The editor is a dialog of a title label, "Wavetable <name>", and two lists, with
 Enter on a frame goes to its harmonics; Enter on a harmonic opens a dialog of its amplitude and phase. Delete takes the frame away, or silences the harmonic.
 
 Lines change in place when the table is read back, so the reader hears what changed under the cursor and not the list again. Any patch that arrives reads the table again, so a change from the command line or the host is shown.
+
+### 2.1. Responses and curves
+
+A filter table reads each frame as a filter's response, harmonic h the gain at h / the cutoff harmonic times the cutoff, and a shaper table as a curve from input to output (docs/files/wavetables.md, section 1.1). The lists say what those mean, as the plugin works it out (editing/src/tables.rs):
+
+* **Frames** in words. A response: its kind, its level at the cutoff, and its peak, slope, width, or notch, "low pass, +7.1 dB at the cutoff, peak +8.1 dB at 0.88 times, falls 27 dB an octave", "band pass, peak 0.0 dB at 1 times, 0.23 octaves wide", "comb, 15 peaks, 20.0 dB from peaks to dips", "notch, -40.0 dB at 1 times", "flat, -6.0 dB", or "shaped" with its bottom, cutoff, and top. A curve: "clean, the sound as it is", "the sound turned over", or whether it is the same both ways, its slope at the middle, its peak, how often it folds back, and which harmonics a sine of full scale comes out with, "symmetric, slope 3 at the middle, peak 1, odd harmonics to the 9th within 40 dB". The words are the measures' place; sorting still sorts by the measures.
+* **Harmonics**, for a response: each its number, where it is against the cutoff, and its gain in dB to a tenth, "48, 2 times the cutoff, -24.1 dB", or "nothing". Enter asks for "Gain in dB" and the phase; -120 or below is nothing.
+* **Points**, for a curve, in the harmonics' place: its output at every eighth of the input from -1 to 1, "at -0.5, -0.762". They are read, not set: Enter and Delete say to change the curve with a wave formula, where u is the input.
 
 ## 3. Commands
 
@@ -52,7 +62,7 @@ The formulas typed are kept from one opening to the next while the controller ru
 
 ## 5. Tests
 
-controller/CalmSynth.Tests/WavetableEditorTests.cs, 24, each asserting what a reader hears: Ctrl+Shift+W opening the table once it has been read, and not being the editor's off a wavetable oscillator; a table that cannot be read saying why; walking the frames and the harmonics under the cursor; a change by a key heard as the line under the cursor; a frame moved taking the cursor; a formula typed in a dialog and the list heard once; snippets (three); a formula refused, then where the player is; a range that is not one keeping the dialog open; sorting by a measure or a formula; resampling at a remembered note, with a remembered pre-roll, and the pre-roll's forms; F2 renaming; a harmonic set and silenced by Delete; undo; hearing a frame; the editor closing with its module; the commands in the palette from either list; flattening's refusals; lines to four figures. On the Rust side, testing/tests/tables.rs and the plugin's editing.rs hold the edits (docs/files/wavetables.md, section 5).
+controller/CalmSynth.Tests/WavetableEditorTests.cs, 26, each asserting what a reader hears: Ctrl+Shift+W opening the table once it has been read, and not being the editor's off a wavetable oscillator; a filter table's frames as responses and its harmonics in dB, set in dB; a shaper table's frames as curves and its points, which are not set; a table that cannot be read saying why; walking the frames and the harmonics under the cursor; a change by a key heard as the line under the cursor; a frame moved taking the cursor; a formula typed in a dialog and the list heard once; snippets (three); a formula refused, then where the player is; a range that is not one keeping the dialog open; sorting by a measure or a formula; resampling at a remembered note, with a remembered pre-roll, and the pre-roll's forms; F2 renaming; a harmonic set and silenced by Delete; undo; hearing a frame; the editor closing with its module; the commands in the palette from either list; flattening's refusals; lines to four figures. On the Rust side, testing/tests/tables.rs and the plugin's editing.rs hold the edits (docs/files/wavetables.md, section 5).
 
 ## 6. Open
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use calmsynth_dsp::files::MOST_FRAMES;
 use calmsynth_dsp::pitch::frequency_of_key;
 use calmsynth_dsp::wavetable::{FRAME, MOST_HARMONICS, Wavetable};
-use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::settings::{SettingChange, SettingValue, TableReads};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, MACROS, ModuleId, Planner, Played, SYNC_TEMPO};
 use calmsynth_protocol::{self as protocol, TableAbout, TableEdit};
 use calmsynth_wavetables::sound::{every_period, find_period, frames_from_sound, frames_in_order};
@@ -385,6 +385,27 @@ pub fn read_table(
 ) -> Result<protocol::TableReading, String> {
     let (current, name) = table_of(document, module)?;
     let table = Table::from_wavetable(&current);
+    let spec = document.module(module).ok_or_else(|| calmsynth_engine::EditError::NoSuchModule.to_string())?;
+    let reads_as = match spec.table_reads() {
+        TableReads::Wave => protocol::TableReads::Wave,
+        TableReads::Response => protocol::TableReads::Response,
+        TableReads::Curve => protocol::TableReads::Curve,
+    };
+    // A response's places are against the cutoff harmonic where it rests.
+    let reference = (reads_as == protocol::TableReads::Response).then(|| {
+        spec.inputs()
+            .iter()
+            .position(|input| input.name == "cutoff harmonic")
+            .map_or(24.0, |port| document.rest_set(module.port(port)).unwrap_or(spec.inputs()[port].rest))
+    });
+    let said = match reads_as {
+        protocol::TableReads::Wave => Vec::new(),
+        protocol::TableReads::Response => {
+            let reference = f64::from(reference.unwrap_or(24.0));
+            (0..table.frames()).map(|frame| response_words(&table, frame, reference)).collect()
+        }
+        protocol::TableReads::Curve => (0..table.frames()).map(|frame| curve_words(&table, frame)).collect(),
+    };
     let frames = (0..table.frames())
         .map(|frame| {
             let measure = table.measure(frame);
@@ -426,10 +447,11 @@ pub fn read_table(
                 frame: number,
                 amplitudes: harmonics.iter().map(|&(amplitude, _)| amplitude).collect(),
                 phases: harmonics.iter().map(|&(_, phase)| phase).collect(),
+                points: if reads_as == protocol::TableReads::Curve { curve_points(&table, frame) } else { Vec::new() },
             })
         })
         .transpose()?;
-    Ok(protocol::TableReading { name, frames, undo, frame })
+    Ok(protocol::TableReading { name, frames, undo, frame, reads_as, reference, said })
 }
 
 /// Writes the module's table to a WAV file as Serum writes one.
@@ -437,4 +459,221 @@ pub fn save_table(document: &Document, module: ModuleId, path: &str) -> Result<(
     let (table, _) = table_of(document, module)?;
     let bytes = calmsynth_wavetables::wav::to_wav(&Table::from_wavetable(&table));
     std::fs::write(path, bytes).map_err(|error| format!("could not write the file: {error}"))
+}
+
+/// The highest harmonic a response is read to, as the filter table reads it
+/// (calmsynth_dsp::filter_table::LAST).
+const LAST: usize = MOST_HARMONICS - 1;
+
+/// A frame read as a filter response, in words, `reference` the harmonic at the cutoff: what
+/// kind of filter it is, its level at the cutoff, and its peak, slope, width, or notch as the
+/// kind has one. Levels in dB to a tenth, places as times the cutoff to two figures.
+///
+/// ```text
+/// flat         the peak and the dip within 1 dB
+/// comb         four or more peaks, each 6 dB over the lowest within half an octave on each
+///              side and no more than 60 dB under the loudest, below which is rounding
+/// band pass    the peak 9 dB over both ends, rising 6 dB an octave below the cutoff and
+///              falling 6 above, so a resonant low or high pass is not one
+/// low pass     the bottom 12 dB over 8 times the cutoff; slope from 2 to 4 times the cutoff
+/// high pass    8 times the cutoff 12 dB over the bottom; slope from a half to a quarter
+/// notch        both ends 9 dB over the dip
+/// shaped       none of those: the bottom, the cutoff, and the top
+/// ```
+///
+/// A peak is said only where it is 1 dB over the pass band and away from the cutoff, whose
+/// level is said already.
+pub fn response_words(table: &Table, frame: usize, reference: f64) -> String {
+    // To the 1023rd: the 1024th can only be a cosine, and is nothing in a table drawn in sines.
+    let levels: Vec<f64> =
+        (0..=LAST).map(|h| if h == 0 { 0.0 } else { 20.0 * table.harmonic(frame, h).0.max(1e-6).log10() }).collect();
+    if levels[1..].iter().all(|&l| l <= -119.0) {
+        return "silent".into();
+    }
+    let db = |h: f64| {
+        let h = h.clamp(1.0, LAST as f64);
+        let below = (h as usize).min(LAST - 1);
+        let t = h - below as f64;
+        levels[below] + (levels[below + 1] - levels[below]) * t
+    };
+    let reference = reference.clamp(1.0, LAST as f64);
+    let decibels = |level: f64| format!("{:+.1} dB", level).replace("+0.0", "0.0").replace("-0.0", "0.0");
+    let times = |h: f64| format!("{} times", figures(h / reference, 2));
+    let (mut peak_h, mut trough_h) = (1, 1);
+    for h in 1..=LAST {
+        if levels[h] > levels[peak_h] {
+            peak_h = h;
+        }
+        if levels[h] < levels[trough_h] {
+            trough_h = h;
+        }
+    }
+    let (peak, trough) = (levels[peak_h], levels[trough_h]);
+    let at_cutoff = format!("{} at the cutoff", decibels(db(reference)));
+    let (bottom, top) = (levels[1], db(reference * 8.0));
+    // Peaks standing 6 dB over the lowest within half an octave on each side.
+    let lowest = |from: usize, to: usize| levels[from.max(1)..=to.min(LAST)].iter().copied().fold(f64::MAX, f64::min);
+    let peaks = (2..LAST)
+        .filter(|&h| levels[h] >= levels[h - 1] && levels[h] > levels[h + 1] && levels[h] >= peak - 60.0)
+        .filter(|&h| {
+            let (from, to) = (((h as f64) / 1.414) as usize, ((h as f64) * 1.414) as usize);
+            levels[h] - lowest(from, h) >= 6.0 && levels[h] - lowest(h, to) >= 6.0
+        })
+        .count();
+    let peak_words = |over: f64| {
+        let at_cutoff = (peak_h as f64 / reference - 1.0).abs() < 0.05;
+        if peak > over + 1.0 && !at_cutoff {
+            format!(", peak {} at {}", decibels(peak), times(peak_h as f64))
+        } else {
+            String::new()
+        }
+    };
+    let rises_below = reference / 4.0 < 1.0 || db(reference / 2.0) - db(reference / 4.0) > 6.0;
+    let falls_above = reference * 4.0 > LAST as f64 || db(reference * 2.0) - db(reference * 4.0) > 6.0;
+    if peak - trough < 1.0 {
+        format!("flat, {}", decibels(peak))
+    } else if peaks >= 4 {
+        format!("comb, {peaks} peaks, {:.1} dB from peaks to dips", peak - trough.max(peak - 60.0))
+    } else if peak - bottom.max(top) > 9.0 && rises_below && falls_above {
+        // The points 3 dB down either side of the peak, between harmonics in a straight line.
+        let edge = |step: isize| {
+            let mut h = peak_h as isize;
+            while (1..=LAST as isize).contains(&(h + step)) {
+                let next = (h + step) as usize;
+                if levels[next] <= peak - 3.0 {
+                    let t = (peak - 3.0 - levels[h as usize]) / (levels[next] - levels[h as usize]);
+                    return Some(h as f64 + step as f64 * t);
+                }
+                h += step;
+            }
+            None
+        };
+        let width = match (edge(-1), edge(1)) {
+            (Some(low), Some(high)) => format!(", {} octaves wide", figures((high / low).log2(), 2)),
+            _ => String::new(),
+        };
+        format!("band pass, peak {} at {}{width}", decibels(peak), times(peak_h as f64))
+    } else if bottom - top > 12.0 {
+        let slope = (reference * 4.0 <= LAST as f64).then(|| db(reference * 2.0) - db(reference * 4.0));
+        let slope = slope.filter(|&s| s > 1.0).map_or(String::new(), |s| format!(", falls {:.0} dB an octave", s));
+        format!("low pass, {at_cutoff}{}{slope}", peak_words(bottom))
+    } else if top - bottom > 12.0 {
+        let slope = (reference / 4.0 >= 1.0).then(|| db(reference / 2.0) - db(reference / 4.0));
+        let slope = slope.filter(|&s| s > 1.0).map_or(String::new(), |s| format!(", rises {:.0} dB an octave", s));
+        format!("high pass, {at_cutoff}{}{slope}", peak_words(top))
+    } else if bottom.min(top) - trough > 9.0 {
+        format!("notch, {} at {}", decibels(trough), times(trough_h as f64))
+    } else {
+        format!("shaped, {} at the bottom, {at_cutoff}, {} at the top", decibels(bottom), decibels(levels[LAST]))
+    }
+}
+
+/// A frame's curve, input from -1 to 1 to output, at every sample and the end at 1, as the
+/// shaper table reads it (dsp/src/shaper_table.rs).
+fn curve_of(table: &Table, frame: usize) -> Vec<f64> {
+    let samples = table.samples(frame);
+    let mut points: Vec<f64> = samples.iter().map(|&s| f64::from(s)).collect();
+    points.push(2.0 * points[FRAME - 1] - points[FRAME - 2]);
+    points
+}
+
+/// The curve at `u`, from -1 to 1, between its points in a straight line.
+fn curve_at(points: &[f64], u: f64) -> f64 {
+    let place = ((u + 1.0) / 2.0 * FRAME as f64).clamp(0.0, FRAME as f64);
+    let j = (place as usize).min(FRAME - 1);
+    points[j] + (points[j + 1] - points[j]) * (place - j as f64)
+}
+
+/// A frame's curve at inputs from -1 to 1 in steps of an eighth.
+pub fn curve_points(table: &Table, frame: usize) -> Vec<f32> {
+    let points = curve_of(table, frame);
+    // To four places, so the rounding of the transform does not read as a tiny number.
+    (0..=16).map(|k| ((curve_at(&points, -1.0 + f64::from(k) / 8.0) * 1e4).round() / 1e4) as f32).collect()
+}
+
+/// A frame read as a curve, in words: clean or turned over where it is a straight line; else
+/// whether it is the same both ways, its slope at the middle, its peak, how often it folds back,
+/// and which harmonics a sine of full scale comes out with, within 40 dB of the loudest.
+pub fn curve_words(table: &Table, frame: usize) -> String {
+    let points = curve_of(table, frame);
+    let peak = points.iter().fold(0.0f64, |most, p| most.max(p.abs()));
+    if peak < 1e-6 {
+        return "silent".into();
+    }
+    let input = |j: usize| -1.0 + 2.0 * j as f64 / FRAME as f64;
+    let off = |sign: f64| points.iter().enumerate().fold(0.0f64, |most, (j, p)| most.max((p - sign * input(j)).abs()));
+    if off(1.0) < 0.005 {
+        return "clean, the sound as it is".into();
+    }
+    if off(-1.0) < 0.005 {
+        return "the sound turned over".into();
+    }
+    let lopsided =
+        (0..=FRAME / 2).any(|j| (curve_at(&points, input(j)) + curve_at(&points, -input(j))).abs() > 0.01 * peak);
+    let slope = (curve_at(&points, 1.0 / 64.0) - curve_at(&points, -1.0 / 64.0)) * 32.0;
+    // Where it turns back: the way it goes changing, over steps of 16 samples.
+    let mut folds = 0;
+    let mut going = 0.0f64;
+    for j in (16..=FRAME).step_by(16) {
+        let step = points[j] - points[j - 16];
+        if step.abs() > 1e-4 {
+            if going != 0.0 && step.signum() != going {
+                folds += 1;
+            }
+            going = step.signum();
+        }
+    }
+    let sine: Vec<f32> =
+        (0..FRAME).map(|n| curve_at(&points, (std::f64::consts::TAU * n as f64 / FRAME as f64).sin()) as f32).collect();
+    let spectrum = calmsynth_dsp::fft::forward_real(&sine);
+    let amplitudes: Vec<f64> = spectrum.iter().map(|bin| f64::from(bin.abs()) * 2.0 / FRAME as f64).collect();
+    let loudest = amplitudes[1..].iter().copied().fold(0.0, f64::max);
+    let heard: Vec<usize> = (2..amplitudes.len()).filter(|&h| amplitudes[h] >= loudest * 0.01).collect();
+    let harmonics = match heard.last() {
+        None => "no harmonics within 40 dB".to_string(),
+        Some(&highest) => {
+            let odd = heard.iter().any(|h| h % 2 == 1);
+            let even = heard.iter().any(|h| h % 2 == 0);
+            let which = match (odd, even) {
+                (true, false) => "odd harmonics",
+                (false, true) => "even harmonics",
+                _ => "odd and even harmonics",
+            };
+            format!("{which} to the {} within 40 dB", ordinal(highest))
+        }
+    };
+    let mut words = vec![
+        if lopsided { "lopsided" } else { "symmetric" }.to_string(),
+        format!("slope {} at the middle", figures(slope, 2)),
+        format!("peak {}", figures(peak, 3)),
+    ];
+    match folds {
+        0 => {}
+        1 => words.push("folds back once".into()),
+        n => words.push(format!("folds back {n} times")),
+    }
+    words.push(harmonics);
+    words.join(", ")
+}
+
+/// A number to so many figures that count.
+fn figures(value: f64, figures: i32) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return "0".into();
+    }
+    let decimals = (figures - 1 - value.abs().log10().floor() as i32).clamp(0, 6) as usize;
+    let text = format!("{value:.decimals$}");
+    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text }
+}
+
+/// 1st, 2nd, 3rd, 4th, 11th, 21st.
+fn ordinal(n: usize) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
 }

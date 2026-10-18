@@ -1,0 +1,38 @@
+{
+  "type": "reply",
+  "id": 10,
+  "revision": 5,
+  "error": null,
+  "made": null,
+  "table": {
+    "name": "sweep",
+    "frames": [
+      {
+        "peak": 1.0,
+        "rms": 0.7,
+        "dc": 0.0,
+        "brightness": 12.0,
+        "harmonics": 40,
+        "highest": 40,
+        "odd": 0.5
+      }
+    ],
+    "undo": 0,
+    "frame": {
+      "frame": 1,
+      "amplitudes": [
+        1.0,
+        0.5
+      ],
+      "phases": [
+        0.0,
+        0.0
+      ]
+    },
+    "reads_as": "response",
+    "reference": 24.0,
+    "said": [
+      "low pass, -6.0 dB at the cutoff, falls 24 dB an octave"
+    ]
+  }
+}

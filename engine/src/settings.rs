@@ -105,6 +105,16 @@ pub enum SettingChange {
     Text(String),
 }
 
+/// How the wavetable editor reads a module's table: as waves an oscillator plays, as filter
+/// responses, harmonic h the gain at h / the cutoff harmonic times the cutoff (the filter table),
+/// or as curves from input to output (the shaper table).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableReads {
+    Wave,
+    Response,
+    Curve,
+}
+
 /// A change to the parts a module has so many of, by a setting: an MSEG's points (Rory, 2
 /// October 2026). Each names a part by its place, from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,6 +233,8 @@ pub(crate) mod options {
     /// A supertap tap's filters: its low and high cuts, or a band between them.
     pub const TAP_FILTERS: &[&str] = &["cuts", "band"];
     pub const SUPERFILTER_RESPONSES: &[&str] = &["bell", "low shelf", "high shelf", "comb", "vowel"];
+    pub const FILTER_TABLE_PHASES: &[&str] = &["minimum", "linear", "original", "raw"];
+    pub const OVERFLOWS: &[&str] = &["repeat", "hold", "mirror"];
     /// What the note's order counts.
     pub const ORDER_COUNTS: &[&str] = &["held keys", "sounding voices"];
     /// An MSEG's curves, in the order of modules::MsegCurve: REAPER's names for the shapes of

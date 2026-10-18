@@ -72,6 +72,7 @@ impl About {
         match self {
             Self::Wave => &[
                 ("x", Variable::X),
+                ("u", Variable::U),
                 ("w", Variable::W),
                 ("frame", Variable::Frame),
                 ("frames", Variable::Frames),
@@ -79,6 +80,7 @@ impl About {
             ],
             Self::Harmonics => &[
                 ("h", Variable::H),
+                ("r", Variable::R),
                 ("a", Variable::A),
                 ("p", Variable::P),
                 ("frame", Variable::Frame),
@@ -108,8 +110,13 @@ impl About {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variable {
     X,
+    /// A wave formula's place as a shaper table reads it, the input from -1 to 1: 2 x - 1.
+    U,
     W,
     H,
+    /// A harmonic's frequency over the cutoff as a filter table reads it at its usual cutoff
+    /// harmonic: h / 24.
+    R,
     A,
     P,
     Frame,
@@ -996,11 +1003,11 @@ mod tests {
         assert_eq!(refused("1 + 2 )", About::Wave), "the formula makes sense as far as \")\"");
         assert_eq!(
             refused("h", About::Wave),
-            "there is no h in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no h in a wave formula; it has x, u, w, frame, frames, z, and the numbers pi, tau, and e"
         );
         assert_eq!(
             refused("x", About::Harmonics),
-            "there is no x in a harmonics formula; it has h, a, p, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no x in a harmonics formula; it has h, r, a, p, frame, frames, z, and the numbers pi, tau, and e"
         );
         assert_eq!(refused("log(2)", About::Wave), "there is no function called log");
         assert_eq!(refused("sin(1, 2)", About::Wave), "sin takes 1 value, and 2 were given");
@@ -1013,7 +1020,7 @@ mod tests {
         assert_eq!(refused("2 * * 3", About::Wave), "a value is wanted at \"* 3\"");
         assert_eq!(
             refused("brightness", About::Wave),
-            "there is no brightness in a wave formula; it has x, w, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no brightness in a wave formula; it has x, u, w, frame, frames, z, and the numbers pi, tau, and e"
         );
         assert!(Formula::parse("brightness / peak", About::Frame).is_ok());
     }
