@@ -1,23 +1,83 @@
 # 6. The wavetable editor
 
-Ctrl+Shift+W anywhere in a wavetable oscillator opens the editor, a dialog of two lists.
+A wavetable is a list of frames. Each frame is one cycle of a wave. The wavetable oscillator plays one frame at a time, and can move between them.
 
-* Frames: one line per frame, each described by its brightness, peak and number of harmonics. A new oscillator's table is one frame, a sine.
-* Harmonics: all 1024 harmonics of the frame under the cursor, each with its number, amplitude and phase. Typed digits find a harmonic by number.
+To open the editor, press Ctrl+Shift+W anywhere in a wavetable oscillator. The editor is a dialog with two lists:
 
-Enter on a frame moves to its harmonics. Enter on a harmonic opens its amplitude and phase for editing. Delete removes a frame, or silences a harmonic.
+* Frames. There is one line for each frame. Each line tells you the frame's brightness, its peak, and how many harmonics it has. A new oscillator's table has one frame, a sine.
+* Harmonics. This list has all 1024 harmonics of the frame under the cursor. Each line tells you the harmonic's number, amplitude and phase. Type a number to jump to that harmonic.
 
-The commands, on keys and in the palette:
+Press Enter on a frame to move to its harmonics. Press Enter on a harmonic to edit its amplitude and phase.
 
-* Wave formula (Ctrl+F): a formula of x, from 0 to 1 through the cycle, which writes the chosen frames sample by sample. `sin(tau * x)` is a sine.
-* Harmonic formula (Ctrl+H): an amplitude formula of h, the harmonic's number, and a phase formula beneath it; a blank phase keeps the phases as they are. `1 / h` is a saw, and `if(h % 2 == 1, 1 / h, 0)` a square.
-* Both dialogs end with a first and last frame, starting at the frame under the cursor, and have a list of snippets beside the box: ready-made formulas, found by typing, which Enter places in the box. Alt+S jumps to the snippets. A last frame past the end of the table extends it, up to 1024 frames.
-* Sort frames (Ctrl+T): by brightness, level, peak, crest, number of harmonics, highest harmonic, odd share, first harmonic, or a formula; least first, or greatest first with that box checked.
-* Resample patch (Ctrl+R): plays the whole patch, effects included, on one held key, and cuts the result into frames, one cycle each, as Serum does. Length is in minims with Tempo sync checked (2 being Serum's bar), or in seconds without it. Frames defaults to 256. Pre-roll seconds runs the patch in silence before the key goes down, so a chorus or anything else free-running is met partway; a range such as 2-8 draws a length at random from it, and announces it. Normalize brings the whole table to full scale by one gain, keeping its frames' levels relative to one another as Serum's own resampled tables do; it can instead bring every frame to its own peak, as Au5 does, or be off. Each resample draws its unison's random phases afresh, as Serum does, so resampling a resampled table adds something new on every pass. The dialog remembers its choices while the controller is open.
-* Hear frame (Ctrl+P): moves the oscillator to the frame under the cursor and plays C 3 briefly.
-* Duplicate frame (Ctrl+D), move frame earlier and later (Ctrl+Up and Ctrl+Down), frame count (Ctrl+L), normalize (Ctrl+N), normalize each frame (Ctrl+Shift+N), undo (Ctrl+Z, the last 32 changes), and rename (F2).
-* Flatten, from the palette: removes a tilt in the spectrum, such as one that accumulates when a table is resampled repeatedly. It asks for a slope in dB per octave (-6 by default), an amount from 0 to 1, a width in octaves, and whether to change this frame only.
-* Open and save (Ctrl+O and Ctrl+S): wavetables are WAV files that other synthesizers read. Open also accepts Surge's .wt files.
-* Cut a recording into frames, from the palette: a file, then its pitch (left blank to detect it), and the most frames to make. Whatever repeats at a steady rate becomes a table, played at that rate with key tracking off.
+Press Delete on a frame to remove it. Press Delete on a harmonic to silence it.
 
-Formulas may use `+ - * / % ^`, comparisons, `and`, `or`, `not`, `if(test, then, otherwise)`, and the usual functions: sin, cos, tanh, exp, ln, log2, sqrt, abs, floor, min, max, clamp, lerp, db and more. `frame`, `frames` and `z` (0 at the first frame written, 1 at the last) let one formula write a range of frames that change along the way. `a`, `p`, `w`, `amp(h)`, `phase(h)` and `wave(x)` read the table as it stands, so a formula can transform what is there rather than replace it. F1 in a formula's box reads a summary. Typed formulas are remembered while the controller is open.
+Every command below has a shortcut, and is also in the command palette.
+
+## 6.1. Writing frames with formulas
+
+There are two kinds of formula.
+
+* Wave formula (Ctrl+F) draws the wave itself. You write a formula of x, which goes from 0 to 1 through the cycle. The formula is worked out for every sample of the chosen frames. For example, `sin(tau * x)` is a sine.
+* Harmonic formula (Ctrl+H) sets the harmonics. You write a formula of h, the harmonic's number, for the amplitude. Below it is a second box for the phase. If you leave the phase blank, the phases stay as they are. For example, `1 / h` is a saw, and `if(h % 2 == 1, 1 / h, 0)` is a square.
+
+Both dialogs end with a first frame and a last frame. These both start at the frame under the cursor, so by default a formula writes one frame. If you set the last frame past the end of the table, the table gets longer, up to 1024 frames.
+
+### 6.1.1. Snippets
+
+Beside each formula box is a list of snippets. These are ready-made formulas. You can search the list by typing, and Enter puts the snippet in the box. Press Alt+S to jump to the snippets.
+
+### 6.1.2. What a formula can use
+
+A formula can use:
+
+* the operators `+ - * / % ^`
+* comparisons
+* `and`, `or` and `not`
+* `if(test, then, otherwise)`
+* the usual functions, such as sin, cos, tanh, exp, ln, log2, sqrt, abs, floor, min, max, clamp, lerp, db and more.
+
+To write a range of frames that change along the way, use `frame`, `frames` and `z`. `z` is 0 at the first frame written and 1 at the last.
+
+A formula can also read the table as it is now, with `a`, `p`, `w`, `amp(h)`, `phase(h)` and `wave(x)`. This means a formula can change what is already there, instead of replacing it.
+
+Press F1 in a formula box to hear a summary. Formulas you type are remembered until you close the controller.
+
+## 6.2. Arranging frames
+
+* Sort frames (Ctrl+T) puts the frames in order. You can sort by brightness, level, peak, crest, number of harmonics, highest harmonic, odd share, first harmonic, or by a formula. The smallest comes first, unless you check the box for greatest first.
+* Duplicate frame (Ctrl+D) copies the frame under the cursor.
+* Ctrl+Up and Ctrl+Down move a frame earlier or later.
+* Frame count (Ctrl+L) sets how many frames the table has.
+* Hear frame (Ctrl+P) moves the oscillator to the frame under the cursor and plays a short C 3.
+* Undo (Ctrl+Z) undoes the last change. The editor keeps the last 32 changes.
+* Rename (F2) renames the table.
+
+## 6.3. Levels and tone
+
+* Normalize (Ctrl+N) brings the whole table up to full level.
+* Normalize each frame (Ctrl+Shift+N) brings every frame up to full level on its own.
+* Flatten, in the command palette, removes a tilt in the spectrum. A tilt like this can build up when you resample a table again and again. Flatten asks for:
+  * a slope, in dB per octave (-6 by default)
+  * an amount, from 0 to 1
+  * a width, in octaves
+  * whether to change this frame only.
+
+## 6.4. Resampling the patch
+
+Resample patch (Ctrl+R) makes a table from the patch itself. It plays the whole patch on one held key, effects included. Then it cuts the sound into frames, one cycle each, as Serum does.
+
+The dialog has these settings:
+
+* Length. With Tempo sync checked, this is in minims; 2 is one bar, as in Serum. With Tempo sync unchecked, it is in seconds.
+* Frames. This is 256 by default.
+* Pre-roll seconds. The patch runs in silence for this long before the key goes down. This means a chorus, or anything else that runs freely, is caught partway through. You can type a range, such as 2-8. Then a length is picked at random from that range, and the controller says what it picked.
+* Normalize. By default, this brings the whole table to full level with one gain. The frames keep their levels compared with one another, as in Serum's own resampled tables. It can instead bring every frame to its own peak, as Au5 does. It can also be turned off.
+
+Every resample picks new random phases for the patch's unison, as Serum does. So if you resample a table that was already resampled, each pass adds something new.
+
+The dialog remembers your choices until you close the controller.
+
+## 6.5. Files
+
+* Open (Ctrl+O) and Save (Ctrl+S) work with WAV files that other synthesizers can read. Open also reads Surge's .wt files.
+* Cut a recording into frames, in the command palette, makes a table from a recording. Choose a file, then type its pitch, or leave the pitch blank to detect it. Then type the most frames to make. Whatever repeats at a steady rate in the recording becomes a table. It is played at that rate, with key tracking off.

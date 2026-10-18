@@ -1,69 +1,155 @@
 # 5. Notes and triggers
 
-The modules in the notes category make notes, or change them, before they become voices. A note travels as a few signals together: a pitch, in semitones from the A at 440 Hz; a gate; a velocity; and sometimes a pressure. The gate carries the note's number, 1 for the first note, 2 for the next and so on, and 0 when nothing is playing. A new number is a new note, so the same key played twice needs no gap, and a number held while the pitch moves is one note gliding.
+The modules in the notes category make notes, or change them, before they become voices.
+
+A note travels as a few signals together:
+
+* a pitch, in semitones from the A at 440 Hz
+* a gate
+* a velocity
+* sometimes a pressure.
+
+The gate carries the note's number: 1 for the first note, 2 for the next, and so on. It is 0 when nothing is playing. A new number means a new note. So the same key played twice needs no gap between the notes, and a number that stays the same while the pitch moves is one note gliding.
 
 ## 5.1. MIDI notes and per input note
 
-Every patch has a MIDI notes module, at the top of the tree above the note. It is the keys being played, with a channel for each key held, and outputs for pitch, gate, velocity and pressure. Anything connected after it is copied once for every key held; this voicing is called per input note. Adding 4 semitones to its pitch on the way moves every held key up a major third, and a comparator on its pitch, multiplied into its gate, lets through only the keys above a split point. MIDI notes cannot be deleted, and does nothing unless something is connected to it.
+Every patch has a MIDI notes module. It is at the top of the tree, above the note. It is the keys being played, with a channel for each key you hold. It has outputs for pitch, gate, velocity and pressure.
 
-An input note is not a voice. It lasts while its key is held and has no release; voices, which ring on after the key, come later.
+Anything connected after MIDI notes is copied once for every key you hold. This voicing is called per input note. Here are two examples:
+
+* Add 4 semitones to its pitch on the way, and every key you hold moves up a major third.
+* Put a comparator on its pitch, and multiply the result into its gate. Now only the keys above a split point get through.
+
+You cannot delete MIDI notes. It does nothing unless something is connected to it.
+
+An input note is not a voice. It lasts while its key is held, and it has no release. Voices, which ring on after the key comes up, come later.
 
 ## 5.2. Playing notes from a source
 
-The note module has four inputs in its notes in category: pitch in, gate in, velocity in and pressure in. Connect a source's gate to the note's gate in, and that note's voices play the notes the source brings instead of the keys. Connect its pitch and velocity too; anything left unconnected is the key's own. These connections are always plain, never modulations.
+The note module has four inputs, in its notes in category: pitch in, gate in, velocity in and pressure in.
 
-A source can be MIDI notes, through whatever is placed on the way to change the notes, or one of the modules below. Notes that arrive by cable still pass through the note's release hold and the sustain pedal as keys do, and polyphony and glide work as usual. Smart glide is off for them.
+Connect a source's gate to the note's gate in. That note's voices now play the notes the source brings, instead of the keys. Connect the source's pitch and velocity too. Anything you leave unconnected comes from the key. These connections are always plain connections, never modulations.
 
-Connections into a group's note must come from before it. A source the group itself feeds, however indirectly, is ignored, and the group returns to the keys.
+A source can be MIDI notes, through whatever modules you place on the way to change the notes. Or it can be one of the modules in section 5.3.
+
+Notes that arrive by cable still pass through the note's release hold and the sustain pedal, as keys do. Polyphony and glide work as usual. Smart glide is off for them.
+
+Connections into a group's note must come from before it. If a source is fed by the group itself, even indirectly, it is ignored, and the group goes back to playing the keys.
 
 ## 5.3. The modules
 
-* Arpeggiator: plays the held keys one at a time, a step each, in the order they were pressed, every key at each octave before moving up to the next.
-  * Step length, in beats of the host's tempo (0.25, a sixteenth note, by default), and note length, in seconds (0.5 by default). Each note sounds for its note length on a channel of its own, so notes can overlap; a step that returns to a note still sounding restarts it.
-  * Octaves, 1 to 4. Lowest key and highest key, as MIDI numbers; keys outside them are left alone.
-  * Mode: off (the keys play as held, as though there were no arpeggiator), forward, back, forward and back, back and forward, and both of the last two with the ends played twice. Forward is the default.
-  * A pattern of 16 steps. Open the pattern input (set it to 1) and every step whose place is off rests. Pattern, octaves and the steps are inputs, so anything can move them.
-  * Keys sound until played: on, a pressed key sounds as itself straight away, until the arpeggiator reaches it.
-  * Notes at once: 1 to 32 (8 by default), how many notes it carries at a time.
-* Step sequencer: a loop of up to 64 steps, one note at a time, played while a key is held. Each step is a note, a rest, or a glide (a tie into this step's pitch), with its own semitones and velocity. Open a step with right arrow, and split or delete steps as with an MSEG's points. Step length is in beats, and gate length is how much of its step a note sounds, from 0 to 1. A new one plays 0, 3, 7 and 12 semitones.
-* Polyphonic sequencer: notes placed in a loop, each with a start and length in beats, semitones and velocity, as many sounding at once as overlap. The loop length is in beats, from a quarter to 1024. Import MIDI clip, in the palette, fills it from a MIDI file and reports how many notes it read, over how many beats, on how many channels. A clip's pitches count from middle C with a fixed root, and its loop is however many whole bars hold the last note.
-* Stack: joins sources of notes into one. It has a block of inputs for each source (2 to 8 of them), each with a semitones setting. Connect the keys from MIDI notes into three blocks at 0, 4 and 7 semitones, and every held key plays a major chord. A sequencer's block beside the keys plays both together.
-* Transport: the host's song position as signals: position in beats, progress through the bar and the beat, whether it is playing, and its tempo. Use it to lock an LFO to the song, or to change a sound as the song progresses.
+### 5.3.1. Arpeggiator
 
-The sequencers' pitches count from a root: held key, the key pressed most recently, so the pattern follows the hand; or fixed, from a root key you set (60 is middle C). Their velocity is the held key's multiplied by the step's or note's own, for accents.
+The arpeggiator plays the held keys one at a time, one step each, in the order you pressed them. It plays every key at one octave before it moves up to the next.
+
+* Step length is in beats of the host's tempo. The default is 0.25, a sixteenth note.
+* Note length is in seconds. The default is 0.5. Each note sounds for its note length, on a channel of its own, so notes can overlap. If a step comes back to a note that is still sounding, it restarts that note.
+* Octaves goes from 1 to 4.
+* Lowest key and highest key are MIDI numbers. Keys outside them are left alone.
+* Mode. The choices are off, forward, back, forward and back, back and forward, and both of the last two with the ends played twice. Off plays the keys as you hold them, as if there were no arpeggiator. Forward is the default.
+* There is a pattern of 16 steps. Turn on the pattern input (set it to 1), and every step whose place is off rests. The pattern, the octaves and the steps are inputs, so anything can move them.
+* Keys sound until played. When this is on, a key you press sounds as itself straight away, until the arpeggiator reaches it.
+* Notes at once is how many notes the arpeggiator carries at a time, from 1 to 32. The default is 8.
+
+### 5.3.2. Step sequencer
+
+The step sequencer is a loop of up to 64 steps. It plays one note at a time, while a key is held.
+
+Each step is a note, a rest, or a glide. A glide is a tie into this step's pitch. Each step has its own semitones and velocity. Press Right arrow to open a step. You can split or delete steps, in the same way as an MSEG's points.
+
+Step length is in beats. Gate length is how much of its step a note sounds, from 0 to 1.
+
+A new step sequencer plays 0, 3, 7 and 12 semitones.
+
+### 5.3.3. Polyphonic sequencer
+
+The polyphonic sequencer holds notes placed in a loop. Each note has a start and a length in beats, semitones, and a velocity. As many notes sound at once as overlap. The loop length is in beats, from a quarter to 1024.
+
+Import MIDI clip, in the command palette, fills the sequencer from a MIDI file. It reports how many notes it read, over how many beats, and on how many channels. A clip's pitches count from middle C with a fixed root. Its loop is the smallest number of whole bars that holds the last note.
+
+### 5.3.4. Stack
+
+The stack joins several sources of notes into one. It has a block of inputs for each source, from 2 to 8 blocks. Each block has a semitones setting.
+
+For example, connect the keys from MIDI notes into three blocks, at 0, 4 and 7 semitones. Every key you hold now plays a major chord. Or put a sequencer's block beside the keys, and both play together.
+
+### 5.3.5. Transport
+
+The transport gives out the host's song position as signals:
+
+* the position in beats
+* how far through the bar and the beat it is
+* whether the song is playing
+* the tempo.
+
+Use it to lock an LFO to the song, or to change a sound as the song goes on.
+
+### 5.3.6. The sequencers' pitch and velocity
+
+The sequencers' pitches count from a root. The root has two choices:
+
+* Held key. This is the key you pressed most recently, so the pattern follows your hand.
+* Fixed. This counts from a root key that you set. 60 is middle C.
+
+The sequencers' velocity is the held key's velocity, multiplied by the step's or note's own velocity. Use this for accents.
 
 ## 5.4. Timing
 
 The arpeggiator and both sequencers play by the host's tempo, and only while a key is held. Their timing setting has two choices:
 
-* From the first key: they start from the beginning whenever a key goes down with none held, and stop when the last key comes up.
-* With the host: while the song plays, their steps are laid over the song from its start, so a key pressed at any moment lands its notes on the host's beats and bars. While the song is stopped, they play from the first key.
+* From the first key. They start from the beginning whenever a key goes down with no other key held. They stop when the last key comes up.
+* With the host. While the song plays, their steps are laid over the song from its start. So whenever you press a key, its notes land on the host's beats and bars. While the song is stopped, they play from the first key.
 
 ## 5.5. An arpeggiated pluck
 
-Start from the pluck of chapter 3.
+Start from the pluck you made in chapter 3.
 
 1. Press Ctrl+F (Insert Free) and choose arpeggiator. It arrives as Arp1.
-2. Open Arp1. Hold Shift on its pitch output, move to the note's pitch in (in the note's notes in category) and release Shift. Do the same from its gate to gate in, and from its velocity to velocity in.
-3. Hold a chord. The arpeggiator plays its keys one at a time, a sixteenth each, in the order they were pressed.
-4. Each note's gate stays open for the arpeggiator's note length, half a second by default, longer than a sixteenth step. Set Arp1's note length to 0.1 seconds so each note releases before the next.
-5. Set octaves to 2 and the mode to forward and back, so it climbs over two octaves and returns.
-6. For a rhythm, set the pattern input to 1, then set step 2 and step 6 to 0; those places in the 16 now rest.
+2. Open Arp1. Hold Shift on its pitch output, move to the note's pitch in (in the note's notes in category), and release Shift. Do the same from its gate to gate in, and from its velocity to velocity in.
+3. Hold a chord. The arpeggiator plays its keys one at a time, a sixteenth note each, in the order you pressed them.
+4. Each note's gate stays open for the arpeggiator's note length. This is half a second by default, which is longer than a sixteenth step. Set Arp1's note length to 0.1 seconds, so that each note releases before the next one.
+5. Set octaves to 2, and the mode to forward and back. It now climbs over two octaves and comes back down.
+6. For a rhythm, set the pattern input to 1. Then set step 2 and step 6 to 0. Those places in the 16 steps now rest.
 7. To play in time with the song, set timing to with the host.
 
-To keep a pad playing the keys underneath, put the arpeggiated part in a flow with its own voices (section 4.7) and connect the arpeggiator to that flow's note instead. The rest of the patch still plays the keys.
+To keep a pad playing the keys underneath, put the arpeggiated part in a flow with its own voices (section 4.7). Connect the arpeggiator to that flow's note instead. The rest of the patch still plays the keys.
 
 ## 5.6. Sources begun by a trigger
 
-The VA oscillator, wavetable oscillator, MSEG, sample and hold, classic FM kit, sampler and granular oscillator all restart on each note, as their retrigger setting says. Each can instead be started by a trigger. Set its retrigger to every trigger and it gains a trigger input, and notes no longer restart it. Each time that input opens (rising past 0.5) it starts over as a note would, at that exact sample: an oscillator's phase returns to its start, an MSEG to its first point, a sample and hold takes a new value, and a sampler or granular oscillator begins its recording again. A sampler or granular oscillator set to every trigger is silent until its trigger first opens.
+### 5.6.1. Retrigger: every trigger
 
-Connect a rhythm to the trigger and it restarts on every step; connect an envelope's end output and it starts as the envelope finishes.
+These modules restart on each note, as their retrigger setting says:
 
-A sampler started by a trigger keeps its voice alive until its sample has played through (unless it loops), even after the envelopes are done. It can therefore play a one-shot as a note ends: a key-off click, a damper thump, a breath. For a release noise on the pluck from chapter 3:
+* the VA oscillator
+* the wavetable oscillator
+* the MSEG
+* sample and hold
+* the classic FM kit
+* the sampler
+* the granular oscillator.
 
-1. The voice sum's amplitude closes at the end of the envelope, which would silence the noise, so move the envelope onto a gain. Put the cursor on the connection from the filter to the voice sum, press Ctrl+T (Insert Between) and choose gain. Set its amplitude to 0.
-2. Hold Shift on the amp envelope's output, move to the gain's amplitude and release, giving the modulation a minimum of 0 and a maximum of 1. Then delete the envelope's connection to the voice sum's amplitude, and set the voice sum's amplitude back to 0.25.
-3. Put the cursor on the gain, press Ctrl+E (Insert Beside) and choose sampler. It joins the voice sum alongside the gain. Choose the release recording as its sample, set its mode to one-shot, turn key tracking off so every note plays it as recorded, and set its retrigger to every trigger.
-4. Hold Shift on the amp envelope's end output, move to the sampler's trigger and release.
+Each of them can be started by a trigger instead. Set its retrigger to every trigger. It gains a trigger input, and notes no longer restart it.
 
-Each note now plays out its pluck, and as its release finishes, the noise plays once in full.
+Each time that input opens, by rising past 0.5, the module starts over as it would for a note, at that exact sample:
+
+* An oscillator's phase goes back to its start.
+* An MSEG goes back to its first point.
+* A sample and hold takes a new value.
+* A sampler or granular oscillator starts its recording again.
+
+A sampler or granular oscillator set to every trigger is silent until its trigger opens for the first time.
+
+Connect a rhythm to the trigger, and the module restarts on every step. Connect an envelope's end output, and it starts as the envelope finishes.
+
+### 5.6.2. A release noise
+
+A sampler started by a trigger keeps its voice alive until its sample has played to the end, even after the envelopes are done. (A looping sample is the exception.) So it can play a one-shot as a note ends: a key-off click, a damper thump, or a breath.
+
+To add a release noise to the pluck from chapter 3:
+
+1. The voice sum's amplitude closes at the end of the envelope, which would silence the noise. So move the envelope onto a gain. Put the cursor on the connection from the filter to the voice sum, press Ctrl+T (Insert Between), and choose gain. Set its amplitude to 0.
+2. Hold Shift on the amp envelope's output, move to the gain's amplitude, and release Shift. Give the modulation a minimum of 0 and a maximum of 1. Then delete the envelope's connection to the voice sum's amplitude, and set the voice sum's amplitude back to 0.25.
+3. Put the cursor on the gain, press Ctrl+E (Insert Beside), and choose sampler. It joins the voice sum next to the gain. Choose the release recording as its sample, and set its mode to one-shot. Turn key tracking off, so that every note plays the sample as it was recorded. Set its retrigger to every trigger.
+4. Hold Shift on the amp envelope's end output, move to the sampler's trigger, and release Shift.
+
+Each note now plays out its pluck. As its release finishes, the noise plays once, all the way through.

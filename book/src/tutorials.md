@@ -1,7 +1,13 @@
 # 13. Tutorials
 
-Each tutorial builds a factory patch from a new one, a step at a time, then a family of variations on it. Every step is described in full, and can be followed in the controller.
+Each tutorial builds one factory patch, starting from a new patch and going one step at a time. It then builds a family of variations on it. Every step is described in full, so you can follow it in the controller.
 
-Each step also has a button that copies its commands for the command line. They run against a live instance, so the patch is heard as it is built. Paste them into PowerShell, in the folder the patches should be saved to; the controller must be open, with one instance connected. Steps build on one another, so start from the first, or copy the whole tutorial.
+Each step also has a button that copies its commands for the command line. The commands run against a live instance, so you hear the patch as it is built. To use them:
 
-The commands are the ones that built the factory patches, and every tutorial is replayed against the shipped files before a release.
+1. Open the controller, with one instance connected.
+2. Open PowerShell in the folder where you want the patches saved.
+3. Paste the commands.
+
+The steps build on each other. Start from the first step, or copy the whole tutorial at once.
+
+These are the same commands that built the factory patches. Before each release, every tutorial is run again and checked against the patches that ship.

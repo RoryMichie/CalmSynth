@@ -1,9 +1,9 @@
 # 12. Modules
 
-Every kind of module, with each of its inputs, outputs and settings, as Alt+Space describes them in the controller. This reference is generated from the engine, and matches the release it was built from.
+This part of the book lists every kind of module, with all of its inputs, outputs and settings. Each one is described as Alt+Space describes it in the controller. The reference is generated from the engine, so it matches the release it was built from.
 
-Some modules are inserted under several names, each a starting point: saw and square are both the VA oscillator, with its shape chosen. They are described once, under the module.
+Some modules can be inserted under several names. Each name is a different starting point. For example, saw and square are both the VA oscillator, with a different shape chosen. These modules are described once, under the module's own name.
 
-Inputs rest at a value, in their own units, and connections add to it or multiply it. Outputs give a signal, usually within the range shown.
+Each input rests at a value, in its own units. Connections to the input add to that value or multiply it. Each output gives out a signal, usually within the range shown.
 
-Any module with a rate or a time in hertz, seconds or milliseconds has a tempo sync setting. With it on, the module follows the host's tempo, taking 120 BPM as what its numbers say: at 120 BPM a 2 Hz LFO is a quarter note, and at 60 it slows to half that speed.
+Any module with a rate or a time, in hertz, seconds or milliseconds, has a tempo sync setting. When it is on, the module follows the host's tempo. Its numbers are read as if the tempo were 120 BPM. For example, at 120 BPM, one cycle of a 2 Hz LFO lasts a quarter note. At 60 BPM, it slows down to half that speed.

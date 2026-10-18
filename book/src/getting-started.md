@@ -1,71 +1,180 @@
 # 2. Getting Started
 
-The CalmSynth controller is installed through Lightspeed. Place CalmSynth.clap with your other CLAP plugins; on Windows the default folder is:
+The CalmSynth controller is installed through Lightspeed. The plugin itself is a file called CalmSynth.clap. Put it in the same folder as your other CLAP plugins. On Windows, the default folder is:
 
 C:\Program Files\Common Files\CLAP
 
-This chapter covers the basics of the user interface. Chapter 3 builds a first patch.
+This chapter covers the basics of the user interface. Chapter 3 shows you how to build your first patch.
 
-Instances of the plugin connect to the controller automatically. An instance opened before the controller, or one whose connection is lost, keeps retrying until it finds one.
+Each instance of the plugin connects to the controller by itself. If you open an instance before the controller, it keeps trying until the controller is running. It does the same if it loses its connection.
 
-CalmSynth plays without a controller connected. Automation and playback work as normal, so a project opens and plays on a machine without Lightspeed. Editing the patch needs the controller.
+CalmSynth still plays when no controller is connected. Automation and playback work as normal, so you can open and play a project on a machine that does not have Lightspeed. You only need the controller to edit a patch.
 
 ## 2.1. Instances and the tree
 
-Tab moves between instances, and F3 renames one; the name is saved with its patch. Ctrl+S saves the patch, Ctrl+O loads one, and Ctrl+N initializes. Ctrl+Right bracket and Ctrl+Left bracket step to the next or previous patch in the folder, and Ctrl+Shift+R renders the patch to a WAV file. Section 2.4 has the details.
+Each instance of the plugin has its own patch. Press Tab to move between instances. Press F3 to rename an instance; the name is saved with its patch.
 
-Ctrl+I reads the instance's information: processing load and how far it has fallen behind, the thread pool, voices sounding, memory, sample rate and block size, latency, the host, who the patch is credited to, and finally the patch's description. If an instance falls more than 10 milliseconds behind, the controller reports it once, with how far into the sound it happened and how many voices were playing.
+These keys work on the whole patch:
 
-Modules are shown in a tree view, each with its own place on the root level. The tree is sorted so that sound flows downward, in rows across the patch: the oscillators beside one another, then the modules they feed (their volumes, for instance), then whatever those feed, down to the output. Each row's modulators sit just above it. Macros are at the top, under the note.
+* Ctrl+S saves the patch.
+* Ctrl+O opens a patch.
+* Ctrl+N starts again from the init patch.
+* Ctrl+Right bracket and Ctrl+Left bracket open the next or previous patch in the same folder.
+* Ctrl+Shift+R renders the patch to a WAV file.
 
-A bracketed number after an item means it has items inside; right arrow opens it. On a module this shows its parameters and ports. Some modules also have submodules, such as the operators of the FM kit or the points of an MSEG, and right arrow opens those as well.
+Section 2.4 explains these in more detail.
 
-F5 mutes the module under the cursor, F6 solos it, and F7 bypasses it, sending its sound straight past; the same key again undoes it. Shift+F5, Shift+F6 and Shift+F7 unmute, unsolo and unbypass everything. Only a module with sound in and sound out can be bypassed, so an oscillator is muted instead. A patch that loads with anything muted, soloed or bypassed says so.
+Ctrl+I reads information about the instance. It tells you:
 
-Above the modules is one line that belongs to the instance rather than the patch: MIDI velocity add. It adds a number from -127 to 127 to the velocity of every note the host plays, for testing a sound at velocities a virtual keyboard cannot reach, and is not saved with the patch. Below it are MIDI notes, the keys you hold (chapter 5), and the note, which holds the patch's polyphony (chapter 4).
+* the processing load, and how far the instance has fallen behind
+* the thread pool
+* how many voices are sounding
+* memory use
+* the sample rate and block size
+* the latency
+* the host
+* who made the patch
+* the patch's description, last of all.
+
+If an instance falls more than 10 milliseconds behind, the controller tells you once. It says how far into the sound this happened and how many voices were playing.
+
+### 2.1.1. The tree
+
+The modules of a patch are shown in a tree view. Each module has its own item at the top level of the tree.
+
+The tree is sorted so that sound flows downward. It is laid out in rows, like reading across a mixing desk. The oscillators come first, next to each other. Below them are the modules they feed, such as their volume controls. Below those are the modules that those feed, and so on, down to the output. Each row's modulators are just above it. The macros are at the top, under the note.
+
+A number in brackets after an item means that it has more items inside it. Press Right arrow to open it. On a module, this shows its parameters and ports. Some modules also contain smaller modules, such as the operators of the FM kit or the points of an MSEG. Right arrow opens these too.
+
+### 2.1.2. Mute, solo and bypass
+
+* F5 mutes the module under the cursor.
+* F6 solos it.
+* F7 bypasses it. A bypassed module passes its sound straight through, unchanged.
+
+Press the same key again to undo it. Shift+F5, Shift+F6 and Shift+F7 unmute, unsolo and unbypass every module at once.
+
+You can only bypass a module that has a sound input and a sound output. An oscillator has no sound input, so you mute it instead.
+
+When you open a patch that has anything muted, soloed or bypassed, the controller tells you.
+
+### 2.1.3. The lines above the modules
+
+The first line of the tree belongs to the instance, not to the patch. It is called MIDI velocity add. It adds a number, from -127 to 127, to the velocity of every note the host plays. This is useful for testing a sound at velocities that a virtual keyboard cannot reach. It is not saved with the patch.
+
+Below it are two more lines:
+
+* MIDI notes: the keys you are holding (chapter 5).
+* The note: this holds the patch's polyphony (chapter 4).
 
 ## 2.2. Parameters and connections
 
-Alt+Space on a module or parameter reads its description. Enter on a parameter sets its value precisely. Ctrl+Up and Ctrl+Down nudge a parameter, or step a whole-number setting. Ctrl+Right and Ctrl+Left make the nudge step five times larger or smaller, from a twenty-fifth of each number's own step to 25 times it, and say the step for the number under the cursor; whole numbers never step by less than one, and choices always step one option at a time. The step holds until the controller closes. Enter on a setting opens its choices or a box to type in, and an on/off switch flips immediately.
+### 2.2.1. Changing a parameter
 
-A bracketed number on a port or parameter means something is connected to it. Right arrow follows the connection through to the other end, so the tree can be walked indefinitely along the signal path.
+Press Alt+Space on a module or a parameter to hear its description.
 
-Delete removes a connection or a module, and the graph is joined up again around it. With an oscillator into a filter into the voice sum, deleting the filter connects the oscillator straight to the voice sum.
+Press Enter on a parameter to type an exact value. On a setting with a list of choices, Enter opens the list. An on/off switch flips as soon as you press Enter.
 
-To make a connection, hold Shift on the starting port, move to the target with typeahead or the arrow keys, and release Shift. A module with only one audio input accepts the connection on its own line.
+Ctrl+Up and Ctrl+Down nudge a parameter up or down. On a whole-number setting, they step it by one.
 
-A sound connection is made at once, and the input's count of connections goes up by one. A connection to a parameter opens the modulation's depth dialog instead. Enter on a connection opens the same dialog later: the minimum and maximum the modulation reaches, in the parameter's own units, and whether it adds to the parameter or multiplies it.
+Ctrl+Right makes the nudge step five times larger, and Ctrl+Left makes it five times smaller. The controller says the new step for the number under the cursor. The step can go from a twenty-fifth of the number's normal step up to 25 times it. Some limits apply:
 
-A connection that would close a loop is made delayed, with one sample of latency, which is what makes feedback possible; it is announced as delayed. Modules in a loop are processed one sample at a time, which costs more than the rest of the patch, so build loops deliberately.
+* A whole number never steps by less than one.
+* A list of choices always steps one choice at a time.
+* The step stays the same until you close the controller.
+
+### 2.2.2. Following connections
+
+A number in brackets on a port or parameter means that something is connected to it. Press Right arrow to follow the connection to its other end. You can keep doing this to walk along the whole signal path.
+
+### 2.2.3. Making a connection
+
+To connect two modules:
+
+1. Move to the port you want to connect from.
+2. Hold Shift.
+3. Move to the target, with the arrow keys or by typing its name.
+4. Release Shift.
+
+If a module has only one audio input, you can drop the connection on the module's own line.
+
+A sound connection is made straight away, and the input's count of connections goes up by one.
+
+A connection to a parameter is a modulation. When you make one, a dialog opens to set its depth. You set the lowest and highest values the modulation reaches, in the parameter's own units. You also choose whether the modulation adds to the parameter or multiplies it. To open this dialog again later, press Enter on the connection.
+
+### 2.2.4. Feedback loops
+
+Sometimes a connection would make a loop, with a module's sound coming back into itself. CalmSynth allows this. It delays that connection by one sample, which is what makes feedback possible, and announces it as delayed.
+
+Loops cost more processing power. The modules in a loop have to be processed one sample at a time, while the rest of the patch is processed in blocks. Only build loops when you want them.
+
+### 2.2.5. Deleting
+
+Press Delete to remove a connection or a module. When you delete a module, CalmSynth joins up the connections around it. For example, take an oscillator, going into a filter, going into the voice sum. If you delete the filter, the oscillator is connected straight to the voice sum.
 
 ## 2.3. Inserting modules
 
-There are four ways to insert a module, each in the command palette and on a shortcut:
+There are four ways to insert a module. Each one is in the command palette and has a shortcut.
 
-* Insert Before (Ctrl+B), on an input port. Connections to the port are routed through the new module.
-* Insert Between (Ctrl+T), on a single connection. The port's other connections are untouched.
-* Insert Beside (Ctrl+E), on a module. The new module is connected to wherever the first module's outputs go. Its modulations are not copied; for a full copy, use Duplicate.
-* Insert Free (Ctrl+F), anywhere. The new module has no connections, and often different starting settings: oscillators arrive with a frequency and key tracking off, ready to modulate rather than sound.
+* Insert Before (Ctrl+B) works on an input port. Everything that was connected to the port now goes through the new module first.
+* Insert Between (Ctrl+T) works on one connection. The port's other connections are not changed.
+* Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
+* Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.
 
-Each opens a list of module kinds, grouped by category and searched by typing; Alt+Space describes the kind under the cursor. Some entries are shortcuts to a kind with a setting already chosen: "saw" is the VA oscillator with its shape set to saw, and "low pass" is the state-variable filter with that response.
+Each of these opens a list of module kinds. The list is grouped by category, and you can search it by typing. Press Alt+Space to hear a description of the kind under the cursor.
 
-Tab in the list reaches two buttons:
+Some items in the list are shortcuts to a kind with a setting already chosen. For example, "saw" is the VA oscillator with its shape set to saw. "Low pass" is the state-variable filter with its response set to low pass.
 
-* From a patch: choose a patch file, then the modules to take from it. Space checks a module, and Shift+Space checks it with everything that feeds it. Enter brings them in, connected to one another as they were, wherever you were inserting.
-* Flow: choose a flow file and insert it (chapter 8).
+### 2.3.1. Bringing in modules from a patch or a flow
 
-Whatever has been brought in from a patch is remembered at the end of the list, under From patches. Enter inserts the same chain again, and Shift+Enter chooses its modules afresh. Delete removes an entry, and Clear from patches, in the palette, empties the list. Saved and inserted flows follow, under My flows.
+Press Tab in the list to reach two buttons:
 
-Ctrl+R replaces the module under the cursor with another kind, keeping its name and whatever connections the new kind has ports for. Its list has the same two buttons, so a module can be replaced by modules from another patch, or by a flow. Ctrl+C duplicates a module with its settings and every connection to and from it, modulations included. F2 renames a module.
+* From a patch. Choose a patch file, then choose which of its modules to bring in. Space checks a module. Shift+Space checks a module together with everything that feeds it. Press Enter to bring them in. They stay connected to each other as they were, and they are inserted where you were inserting.
+* Flow. Choose a flow file to insert (chapter 8).
+
+Everything you bring in from a patch is remembered at the end of the list, under From patches:
+
+* Enter inserts the same modules again.
+* Shift+Enter lets you choose its modules again.
+* Delete removes it from the list.
+* Clear from patches, in the command palette, empties the whole list.
+
+Your saved and inserted flows come after these, under My flows.
+
+### 2.3.2. Replacing, duplicating and renaming
+
+Ctrl+R replaces the module under the cursor with a different kind. The module keeps its name, and it keeps every connection that the new kind has a port for. The list has the same two buttons as the insert list, so you can also replace a module with modules from another patch, or with a flow.
+
+Ctrl+C duplicates a module. The copy has the same settings and the same connections to and from other modules, modulations included.
+
+F2 renames a module.
 
 ## 2.4. Patch files
 
-Ctrl+S saves the patch. Set author, in the palette, takes your full name and a short tag; patches you save are then credited to you, and the suggested file name ends with your tag. Saving a patch credited to someone else asks whether to keep their name or replace it with yours.
+### 2.4.1. Saving and the author
 
-Ctrl+O opens a patch. The instance keeps its name and velocity add, and a patch saved by an older CalmSynth is brought up to date as it loads.
+Ctrl+S saves the patch.
 
-Once a patch is open, Ctrl+Right bracket and Ctrl+Left bracket step to the next and previous patch in the same folder, wrapping at the ends. Only the patch's name is spoken, so holding the key skims a folder quickly. After an import they step through Serum presets or DX7 voices instead (section 11.3). Unsaved changes are confirmed first. The position is remembered between sessions.
+Use Set author, in the command palette, to enter your full name and a short tag. After that, the patches you save are credited to you, and the suggested file name ends with your tag. If you save a patch that is credited to someone else, CalmSynth asks whether to keep their name or use yours.
 
-Ctrl+N initializes, loading the init patch that every new instance starts with. Set as init patch, in the palette, makes the current patch the init patch, and Reset init patch returns to the default, a wavetable sine. Neither has a shortcut, so the init patch cannot be lost by accident. Initializing keeps the instance's name and velocity add, and confirms unsaved changes first, as it cannot be undone.
+### 2.4.2. Opening patches
 
-A patch can carry a description: what it is, how to play it, which macro does what. Set description, in the palette, opens a box of as many lines as you need; Enter starts a new line, so Tab to OK when done. The description is saved with the patch and read last in Instance information (Ctrl+I). Opening a patch without one clears it. Imports write their report here, and the command line sets it with `calmsynth description`.
+Ctrl+O opens a patch. The instance keeps its own name and its velocity add. If the patch was saved by an older version of CalmSynth, it is updated as it opens.
+
+Once a patch is open, Ctrl+Right bracket opens the next patch in the same folder, and Ctrl+Left bracket opens the previous one. At the end of the folder, they wrap around to the start. Only the patch's name is spoken, so you can hold the key down to skim through a folder quickly. After an import, these keys step through Serum presets or DX7 voices instead (section 11.3).
+
+If you have unsaved changes, CalmSynth asks before it opens another patch. Your place in the folder is remembered between sessions.
+
+### 2.4.3. The init patch
+
+Ctrl+N opens the init patch. This is the patch that every new instance starts with. CalmSynth asks first if you have unsaved changes, because this cannot be undone. The instance keeps its name and its velocity add.
+
+To make the current patch your init patch, use Set as init patch in the command palette. To go back to the default init patch, a wavetable sine, use Reset init patch. Neither of these has a shortcut, so you cannot lose your init patch by accident.
+
+### 2.4.4. The description
+
+A patch can have a description. You can use it to say what the patch is, how to play it, or what each macro does.
+
+Use Set description, in the command palette, to write one. It opens a box that holds as many lines as you need. Enter starts a new line, so press Tab to reach OK when you are done.
+
+The description is saved with the patch. Ctrl+I reads it, last of all. If you open a patch that has no description, the box is cleared. Imports write their report into the description, and the command line can set it with `calmsynth description`.

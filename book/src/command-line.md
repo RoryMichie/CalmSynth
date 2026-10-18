@@ -1,42 +1,77 @@
 # 11. Rendering, measuring and the command line
 
-Ctrl+Shift+R renders the patch to a WAV file. It asks for a note (the last one rendered, C 3 the first time) and how many seconds to hold it, then where to save, and plays the patch away from the host until it falls silent, or for 30 seconds after the key comes up if it never does. Playing continues while it works.
+Ctrl+Shift+R renders the patch to a WAV file. It asks you three things:
+
+1. Which note to play. This starts as the last note you rendered, or C 3 the first time.
+2. How many seconds to hold the note.
+3. Where to save the file.
+
+The patch is then played separately from the host. It plays until the sound falls silent. If the sound never falls silent, it stops 30 seconds after the key comes up. You can keep playing while it works.
 
 ## 11.1. Measuring
 
-The Analysis category of the command palette measures the patch and reports in words. Each report opens as a tree, and can be saved and reopened later. Playing and editing continue while one runs.
+The Analysis category of the command palette measures the patch and reports what it finds in words. Each report opens as a tree. You can save a report and open it again later. You can keep playing and editing while a measurement runs.
 
-* Analyze: level, envelope, pitch, harmonics and spectrum of a chosen note.
-* Partials: each sinusoid in the sound, followed through time.
-* Movement: how the level, brightness, pitch and each part of the spectrum move, how far and how fast.
-* Tap: on an input or output, what that port hears, note by note, without touching the patch.
-* Compare with a recording: where and when the patch and a recording would be heard to differ. Differ two recordings does the same for two files.
-* Show report reopens the last report, and Open report reads a saved one.
+* Analyze measures the level, envelope, pitch, harmonics and spectrum of a note you choose.
+* Partials finds each sine wave in the sound and follows it through time.
+* Movement tells you how the level, brightness, pitch and each part of the spectrum move: how far, and how fast.
+* Tap works on an input or an output. It tells you what that port hears, note by note, without changing the patch.
+* Compare with a recording tells you where and when the patch and a recording would sound different. Differ two recordings does the same for two files.
+* Show report opens the last report again, and Open report opens one you saved.
 
-Measuring and fitting use the command line, which the controller locates on its own; if it cannot, Set command line points it there.
+Measuring and fitting use the command line (section 11.4). The controller finds the command line by itself. If it cannot, use Set command line to show it where it is.
 
 ## 11.2. Fitting
 
-The fitter adjusts chosen numbers until the patch sounds as close as it can to a recording. Ctrl+Space on a parameter, modulation, setting or wavetable chooses it for fitting, with its range and how certain you are of where it should be. Ctrl+A sets up the fit: one or more recordings as targets, each with its note, and how many minutes to search. While it runs it reports how close it has come, and plays the best result so far. When it finishes, keep what it found or discard it.
+The fitter adjusts the numbers you choose until the patch sounds as close as it can to a recording.
+
+1. Press Ctrl+Space on a parameter, modulation, setting or wavetable to choose it for fitting. You give it a range, and say how sure you are of where it should be.
+2. Press Ctrl+A to set up the fit. Choose one or more recordings as targets, each with its note, and choose how many minutes to search for.
+3. While the fit runs, it tells you how close it has come, and plays the best result so far.
+4. When it finishes, you can keep what it found or throw it away.
 
 ## 11.3. Importing
 
-All of these are in the palette's Patch category.
+All of these commands are in the Patch category of the command palette.
 
-Import Serum preset makes a CalmSynth patch from a Serum 1 preset and loads it. Many come out close. What the import had to substitute or leave out, including features not yet made, is not read out on load; it becomes the patch's description, at the end of Instance information (Ctrl+I). Parts the preset's designer set up and switched off arrive muted or bypassed, ready to be turned on in the tree. Save the result wherever you like.
+### 11.3.1. Serum presets
 
-Import DX7 sysex reads a .syx file, a single voice or a bank of 32, and loads its first voice onto the DX7 flow (chapter 8), speaking the voice's name. Every number of the voice is set on the flow's controls, so it plays by the DX7's own rules, with nothing substituted. Ctrl+Right bracket and Ctrl+Left bracket then step through the bank's voices, speaking each name, and on into the next file in the folder, whose name is spoken before the voice's. The report becomes the description here too, noting that the mod wheel's and aftertouch's ranges are the flow's own, since a DX7 keeps those outside its voices.
+Import Serum preset makes a CalmSynth patch from a Serum 1 preset and opens it. Many presets come out close to the original.
 
-Import MIDI clip, on a polyphonic sequencer, fills it with a MIDI file's notes (section 5.3).
+Sometimes the import has to substitute something or leave it out, for example a feature CalmSynth does not have yet. This is not read out when the patch opens. Instead, it becomes the patch's description, which you can read at the end of Instance information (Ctrl+I).
+
+If the preset's designer set something up and then switched it off, it arrives muted or bypassed. You can turn it on in the tree. Save the result wherever you like.
+
+### 11.3.2. DX7 sysex
+
+Import DX7 sysex reads a .syx file. The file can hold a single voice or a bank of 32. The first voice is loaded onto the DX7 flow (chapter 8), and its name is spoken.
+
+Every number in the voice is set on the flow's controls. This means the voice plays by the DX7's own rules, and nothing is substituted.
+
+After the import, Ctrl+Right bracket and Ctrl+Left bracket step through the bank's voices, speaking each name. At the end of the bank, they go on into the next file in the folder. The file's name is spoken before the voice's name.
+
+Here, too, the report becomes the patch's description. It notes that the ranges of the mod wheel and aftertouch come from the flow, because a DX7 stores those outside its voices.
+
+### 11.3.3. MIDI clips
+
+Import MIDI clip works on a polyphonic sequencer. It fills the sequencer with the notes of a MIDI file (section 5.3).
 
 ## 11.4. The command line
 
-The command line, `calmsynth.exe`, does everything the controller does, on a patch file or on a live instance through the controller, and more. It renders notes or MIDI files offline, plays notes on a live instance, measures a WAV (level, envelope, pitch, harmonics, spectrum), and compares the patch against a target recording. It is designed so that an AI assistant can build and voice sounds alongside you; `calmsynth help` lists its commands. The tutorials of chapter 13 can be run with it.
+The command line is a program called `calmsynth.exe`. It does everything the controller does, and more. It can work on a patch file, or on a live instance through the controller. It can:
 
-Some of its abilities:
+* render notes or MIDI files offline
+* play notes on a live instance
+* measure a WAV file: its level, envelope, pitch, harmonics and spectrum
+* compare the patch with a target recording.
 
-* MIDI files bring every controller along with the notes and the sustain pedal: mod wheel, pitch wheel, aftertouch and poly aftertouch, all heard in a render.
-* `import` takes Serum presets and DX7 sysex, a whole bank at once, a patch per voice.
-* `clip` fills a polyphonic sequencer from a MIDI file, and `description` sets the patch's description.
+It is designed so that an AI assistant can build and voice sounds with you. Type `calmsynth help` to list its commands. You can also follow the tutorials of chapter 13 with it.
+
+Some more of the things it can do:
+
+* MIDI files bring every controller with them, as well as the notes and the sustain pedal. The mod wheel, pitch wheel, aftertouch and poly aftertouch are all heard in a render.
+* `import` reads Serum presets and DX7 sysex. It can import a whole bank at once, making one patch for each voice.
+* `clip` fills a polyphonic sequencer from a MIDI file.
+* `description` sets the patch's description.
 * `randomize`, `pin` and `unpin` do what Randomize does in the controller (chapter 9).
-* `table history` reads what a wavetable records of how it was made: the detune of a unison it was resampled through, how many passes it has been through, and how its harmonics wobble from frame to frame. Given another table with `--against`, it says how far apart their wobbles are, which helps in matching a resampled growl.
+* `table history` reads what a wavetable records about how it was made. It tells you the detune of any unison it was resampled through, how many times it has been resampled, and how its harmonics wobble from frame to frame. Give it another table with `--against`, and it says how far apart the two tables' wobbles are. This helps when you are trying to match a resampled growl.
