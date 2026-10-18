@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 45;
+pub const PROTOCOL: u32 = 46;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -694,6 +694,18 @@ pub enum TableAbout {
     Harmonics,
 }
 
+/// How a recording is cut into a table's frames.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Slicing {
+    /// 2048 samples a frame, harmonic h at h rate / 2048 of the file's rate: anything at all.
+    Time,
+    /// A period a frame, harmonic h the sound's h-th: a held note.
+    Pitch,
+    /// Each slice's spectral envelope, the formants without the pitch: speech and singing.
+    Envelope,
+}
+
 /// A change to a wavetable oscillator's table. Frames and harmonics are numbered from 1, as a
 /// formula numbers them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -763,6 +775,18 @@ pub enum TableEdit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hertz: Option<f64>,
         frames: u32,
+    },
+    /// Makes the table from a WAV file for a filter table or a shaper table, `frames` of it
+    /// evenly spaced (since version 46): sliced by time, 2048 samples a frame; by pitch, a period
+    /// a frame, its pitch `hertz` or found, as `Slice`; or as spectral envelopes, a filter
+    /// table's alone (calmsynth_wavetables::sound::envelopes). A filter table's is brought so
+    /// its loudest harmonic is 0 dB, a shaper table's so its highest peak is 1.
+    Import {
+        path: String,
+        slicing: Slicing,
+        frames: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hertz: Option<f64>,
     },
     /// Calls the table something else; its frames stay as they are. A name of nothing is
     /// refused.
@@ -934,6 +958,21 @@ pub enum Command {
     /// together, from a fixed root of middle C, its loop the whole bars that hold them
     /// (editing/src/clip.rs). The reply's `said` says how many
     /// notes, over how many beats, on how many channels. Since version 42.
+    /// What follows an `Import` table edit on a filter or shaper table, from the same file
+    /// (since version 46): `line_up`, a filter table's cutoff harmonic set to 1 and its cutoff
+    /// to the frequency harmonic 1 was in the file, so every gain falls where it was recorded;
+    /// `play_through`, a new MSEG that rises from 0 to 1 over the file's length, once a note,
+    /// modulating the position from 0 to 1, so a note plays the file through. `slicing` and
+    /// `hertz` as the import had them.
+    AfterImport {
+        module: u32,
+        path: String,
+        slicing: Slicing,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hertz: Option<f64>,
+        line_up: bool,
+        play_through: bool,
+    },
     ImportMidiClip {
         module: u32,
         path: String,

@@ -385,6 +385,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(ImportSerum), "import_serum")]
 [JsonDerivedType(typeof(ImportDx7), "import_dx7")]
 [JsonDerivedType(typeof(ImportMidiClip), "import_midi_clip")]
+[JsonDerivedType(typeof(AfterImport), "after_import")]
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
@@ -533,6 +534,22 @@ public sealed record ImportDx7(string Path, uint Voice) : Command;
 /// <summary>Fills a polyphonic sequencer with the notes of a MIDI file, the
 /// reply's said saying what it took.</summary>
 public sealed record ImportMidiClip(uint Module, string Path) : Command;
+/// <summary>What follows an import on a filter or shaper table: its
+/// frequencies lined up, and an MSEG that plays the file through on each
+/// note.</summary>
+public sealed record AfterImport(uint Module, string Path, Slicing Slicing,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz,
+    bool LineUp, bool PlayThrough) : Command;
+
+/// <summary>How a recording is cut into frames: by time, 2048 samples a
+/// frame; by pitch, a period a frame; or as spectral envelopes.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Slicing>))]
+public enum Slicing
+{
+    [JsonStringEnumMemberName("time")] Time,
+    [JsonStringEnumMemberName("pitch")] Pitch,
+    [JsonStringEnumMemberName("envelope")] Envelope,
+}
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
 /// feeds nothing chosen joined there.</summary>
@@ -601,6 +618,7 @@ public enum TableAbout
 [JsonDerivedType(typeof(FlattenEdit), "flatten")]
 [JsonDerivedType(typeof(ResampleEdit), "resample")]
 [JsonDerivedType(typeof(SliceEdit), "slice")]
+[JsonDerivedType(typeof(ImportEdit), "import")]
 [JsonDerivedType(typeof(RenameEdit), "rename")]
 [JsonDerivedType(typeof(UndoEdit), "undo")]
 public abstract record TableEdit;
@@ -643,6 +661,10 @@ public sealed record SliceEdit(
     string Path,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz,
     uint Frames) : TableEdit;
+/// <summary>A filter or shaper table's table from a WAV file, so many
+/// frames of it, sliced as asked.</summary>
+public sealed record ImportEdit(string Path, Slicing Slicing, uint Frames,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz = null) : TableEdit;
 /// <summary>The table called something else, its frames as they are.</summary>
 public sealed record RenameEdit(string Name) : TableEdit;
 public sealed record UndoEdit : TableEdit;
@@ -718,7 +740,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 45;
+    public const uint Version = 46;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

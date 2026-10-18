@@ -74,6 +74,7 @@ Numbers may be negative where an argument is a number.
 * `table show <module> [frame] [--harmonics <n|all>] [--hertz <pitch>]`: a line to a frame, or one frame with its sixteen loudest harmonics and as many more in order as asked, each with its frequency where a pitch is given. A filter table's or shaper table's frame line begins with the frame in words, as the editor says it (docs/controller/wavetable-editor.md, section 2.1).
 * `table wave <module> "<formula>" [--frames ...]`; `table harmonics <module> "<amplitude>" [--phase "<phase>"] [--frames ...]`. A formula may begin with a minus.
 * `table harmonic <module> <frame> <harmonic> <amplitude> [phase]`.
+* `table import <module> <file.wav> [--slicing time|pitch|envelope] [--frames 256] [--hertz <pitch>] [--line-up] [--play-through]`: a filter table's or a shaper table's table from a recording (docs/files/wavetables.md, section 4.3); with `--line-up` and `--play-through`, what follows it as the editor asks.
 * `table sort <module> "<formula>" [--descending] [--frames ...]`.
 * `table duplicate <module> <frame>`; `table remove <module> <first> [last]`; `table move <module> <from> <to>`; `table resize <module> <frames>`.
 * `table normalize <module> [--each]`; `table flatten <module> [--slope -6] [--amount 1] [--width 0.5] [--frames ...]`.

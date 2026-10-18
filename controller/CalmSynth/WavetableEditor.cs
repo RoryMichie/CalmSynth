@@ -96,6 +96,10 @@ internal sealed class WavetableEditor
     /// <summary>Requests of the editor's awaiting their replies.</summary>
     private readonly HashSet<ulong> _mine = [];
     private ulong? _saving;
+    /// <summary>An import asked for, and what follows it once the table is
+    /// in: its frequencies lined up and an MSEG to play it through, or
+    /// nothing.</summary>
+    private (ulong Request, AfterImport? Then)? _importing;
     /// <summary>The request that renames the table, until its reply: the
     /// name is in the dialog's title, which the cursor is never on, so the
     /// outcome is said.</summary>
@@ -270,6 +274,12 @@ internal sealed class WavetableEditor
             Release();
             _app.Announce(error);
         }
+        else if (_importing is { } pending && pending.Then is { } then && reply.Id == pending.Request)
+        {
+            Ask(then);
+        }
+        if (_importing?.Request == reply.Id)
+            _importing = null;
         else if (reply.Id == _saving)
         {
             _app.Announce("Saved.");
@@ -829,6 +839,80 @@ internal sealed class WavetableEditor
         });
     }
 
+    /// <summary>A recording into a filter or shaper table: the file, then a
+    /// dialog of how to slice it, how many frames, its pitch for slicing by
+    /// pitch, and what follows: the frequencies lined up, a filter table's,
+    /// and an MSEG that plays the file through on each note.</summary>
+    private void ImportAudio()
+    {
+        if (_reads == TableReads.Wave)
+        {
+            _app.Announce("Import audio is a filter table's or a shaper table's; for an oscillator, cut a recording into frames.");
+            return;
+        }
+        if (TestImportPath is { } chosen)
+        {
+            ImportDialog(chosen);
+            return;
+        }
+        if (!HasFiles())
+            return;
+        _files!.PushOpenFile(Folder(_settings.SampleOpenFolder), path =>
+        {
+            if (path is null)
+                return;
+            _settings.SampleOpenFolder = Path.GetDirectoryName(path);
+            _app.Post(() => ImportDialog(path));
+        });
+    }
+
+    /// <summary>The file a test imports, in the file dialog's place.</summary>
+    internal static string? TestImportPath;
+
+    private void ImportDialog(string path)
+    {
+        var filter = _reads == TableReads.Response;
+        var dialog = _app.OpenDialog();
+        Slicing[] ways = filter ? [Slicing.Envelope, Slicing.Time, Slicing.Pitch] : [Slicing.Time, Slicing.Pitch];
+        string[] names = filter
+            ? ["envelope, the vowels without the pitch, for speech and singing", "by time, any sound", "by pitch, a held note"]
+            : ["by time, any sound", "by pitch, a held note"];
+        var slicing = new ListBox(dialog, "Slicing", names) { SelectedIndex = 0 };
+        var frames = new EditBox(dialog, "Frames", "256");
+        var hertz = new EditBox(dialog, "Pitch in hertz, for slicing by pitch", "")
+        {
+            KeyHelp = "The pitch of the recording, whose period becomes a frame. Left blank, it is found from the sound.",
+        };
+        var lineUp = filter ? new CheckBox(dialog, "Line up frequencies", true) : null;
+        var through = new CheckBox(dialog, "Play through the file on each note", true);
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            var way = ways[Math.Clamp(slicing.SelectedIndex, 0, ways.Length - 1)];
+            double? pitch = null;
+            if (way == Slicing.Pitch && hertz.Text.Trim().Length > 0)
+            {
+                if (Number(hertz) is not { } said)
+                    return;
+                pitch = said;
+            }
+            if (Whole(frames, 1, MostFrames) is not { } count)
+                return;
+            dialog.Close();
+            var then = lineUp?.Checked == true || through.Checked
+                ? new AfterImport(_id, path, way, pitch, lineUp?.Checked == true, through.Checked)
+                : null;
+            if (Ask(new EditTable(_id, new ImportEdit(path, way, count, pitch))) is not { } sent)
+                return;
+            _importing = (sent, then);
+            _app.HoldReading();
+            _held = true;
+        };
+        _app.SetPrimary(ok);
+        slicing.Focus();
+        dialog.AnnounceOpened();
+    }
+
     private void AddCommands(CommandSet commands)
     {
         void Add(string name, KeyCombo? binding, Action execute) => commands.Add(new Lightspeed.Core.Command
@@ -862,5 +946,6 @@ internal sealed class WavetableEditor
         Add("Open wavetable", KeyCombo.WithCtrl(Key.Char('o')), Open);
         Add("Save wavetable", KeyCombo.WithCtrl(Key.Char('s')), Save);
         Add("Cut a recording into frames", null, Slice);
+        Add("Import audio", KeyCombo.WithCtrl(Key.Char('i')), ImportAudio);
     }
 }

@@ -18,6 +18,14 @@ pub enum Normalizing {
     Off,
 }
 
+/// How an imported recording is cut into frames.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Slicing {
+    Time,
+    Pitch,
+    Envelope,
+}
+
 #[derive(Subcommand)]
 pub enum TableArg {
     /// Says what the table is: a line for each frame, or one frame and its harmonics.
@@ -183,6 +191,28 @@ pub enum TableArg {
         /// The most frames; a sound of more periods gives this many, evenly spaced.
         #[arg(long, default_value_t = 256)]
         frames: u32,
+    },
+    /// Makes a filter table's or a shaper table's table from a WAV file: sliced by time, 2048
+    /// samples a frame; by pitch, a period a frame; or as spectral envelopes, the vowels without
+    /// the pitch, a filter table's alone. A filter table's is brought to 0 dB at its loudest.
+    Import {
+        module: String,
+        file: PathBuf,
+        #[arg(long, value_enum, default_value_t = Slicing::Time)]
+        slicing: Slicing,
+        /// The most frames, evenly spaced through the file.
+        #[arg(long, default_value_t = 256)]
+        frames: u32,
+        /// For slicing by pitch, the sound's pitch in hertz; found if not given.
+        #[arg(long)]
+        hertz: Option<f64>,
+        /// A filter table's cutoff harmonic set to 1 and cutoff to where harmonic 1 was, so the
+        /// gains fall where they were recorded.
+        #[arg(long)]
+        line_up: bool,
+        /// An MSEG rising from 0 to 1 over the file's length, once a note, on the position.
+        #[arg(long)]
+        play_through: bool,
     },
     /// Calls the table something else: what the patch shows it as, and what a file saved from
     /// the controller's editor is first named.
@@ -605,6 +635,23 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         }
         TableArg::Slice { module, file, hertz, frames } => {
             (find(&module)?, TableEdit::Slice { path: crate::absolute(&file), hertz, frames })
+        }
+        TableArg::Import { module, file, slicing, frames, hertz, line_up, play_through } => {
+            let found = find(&module)?;
+            let path = crate::absolute(&file);
+            let slicing = match slicing {
+                Slicing::Time => calmsynth_protocol::Slicing::Time,
+                Slicing::Pitch => calmsynth_protocol::Slicing::Pitch,
+                Slicing::Envelope => calmsynth_protocol::Slicing::Envelope,
+            };
+            session.apply(Command::EditTable {
+                module: found.0,
+                edit: TableEdit::Import { path: path.clone(), slicing, frames, hertz },
+            })?;
+            if line_up || play_through {
+                session.apply(Command::AfterImport { module: found.0, path, slicing, hertz, line_up, play_through })?;
+            }
+            return say_now(session, found.0, &found.1);
         }
         TableArg::Rename { module, name } => (find(&module)?, TableEdit::Rename { name }),
         TableArg::Undo { module } => (find(&module)?, TableEdit::Undo),

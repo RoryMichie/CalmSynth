@@ -18,7 +18,7 @@
 use std::f64::consts::PI;
 use std::sync::OnceLock;
 
-use calmsynth_dsp::fft::{Complex, forward_real};
+use calmsynth_dsp::fft::{Complex, ComplexFft, Direction, forward_real};
 use calmsynth_dsp::wavetable::{BINS, FRAME};
 
 /// How many crossings of the sinc are kept either side of a place.
@@ -145,6 +145,70 @@ pub fn frames_in_order(samples: &[f32], frames: usize) -> Vec<Vec<Complex>> {
         .collect()
 }
 
+/// How long the envelopes' lifter keeps, in seconds: what changes faster across the spectrum
+/// than a quefrency of 2 ms, a voice's harmonics up to 500 Hz, is smoothed away.
+pub const LIFTER_SECONDS: f64 = 0.002;
+
+/// The spectral envelope of `frames` slices of a sound at `rate`, evenly spaced from a frame
+/// after its start to a frame before its end (from end to end where it is under four frames), each a frame whose harmonic h is the envelope at h rate / 2048, the frequency a
+/// frame of 2048 samples of it would put there, with no phase (a sine). Each slice is 4096
+/// samples under a Hann window, centred on its place; its log spectrum is smoothed by the
+/// cepstrum, the transform of the log spectrum kept below [`LIFTER_SECONDS`] of quefrency with a
+/// half-cosine taper, so that the harmonics of a voice are smoothed into the formants they sit
+/// on and the voice's pitch is gone (Oppenheim and Schafer; the "cepstral smoothing" of speech
+/// coding). A harmonic's amplitude is the envelope's, as a sine of full scale the window turns
+/// into 1024, so a table of them is near the sound's own level; a filter table brings it to 0 dB.
+pub fn envelopes(samples: &[f32], rate: f64, frames: usize) -> Vec<Vec<Complex>> {
+    const SIZE: usize = 2 * FRAME;
+    let forward = ComplexFft::new(SIZE.trailing_zeros(), Direction::Forward);
+    let inverse = ComplexFft::new(SIZE.trailing_zeros(), Direction::Inverse);
+    let window: Vec<f32> = (0..SIZE).map(|n| (0.5 - 0.5 * (2.0 * PI * n as f64 / SIZE as f64).cos()) as f32).collect();
+    let keep = ((LIFTER_SECONDS * rate) as usize).clamp(4, SIZE / 2 - 1);
+    let frames = frames.max(1);
+    let length = samples.len();
+    let mut work = vec![Complex::ZERO; SIZE];
+    (0..frames)
+        .map(|frame| {
+            // A frame in from each end, where the sound is long enough, so no window hangs over
+            // the edge of the file, whose step is a click across every harmonic.
+            let (first, last) = if length > 4 * FRAME { (FRAME, length - FRAME) } else { (0, length) };
+            let centre = if frames == 1 {
+                (first + last) / 2
+            } else {
+                first + (frame as f64 * (last - first) as f64 / (frames - 1) as f64) as usize
+            };
+            for (n, bin) in work.iter_mut().enumerate() {
+                let at = (centre + n).checked_sub(SIZE / 2);
+                let x = at.and_then(|at| samples.get(at)).copied().unwrap_or(0.0);
+                *bin = Complex::new(x * window[n], 0.0);
+            }
+            forward.run(&mut work);
+            // The log spectrum, a real even signal, into the cepstrum.
+            for bin in work.iter_mut() {
+                *bin = Complex::new((bin.abs() + 1e-9).ln(), 0.0);
+            }
+            inverse.run(&mut work);
+            for (n, bin) in work.iter_mut().enumerate() {
+                let quefrency = n.min(SIZE - n);
+                let taper = if quefrency >= keep {
+                    0.0
+                } else {
+                    (0.5 + 0.5 * (PI * quefrency as f64 / keep as f64).cos()) as f32
+                };
+                *bin = Complex::new(bin.re * taper / SIZE as f32, 0.0);
+            }
+            forward.run(&mut work);
+            let mut spectrum = vec![Complex::ZERO; BINS];
+            for (h, bin) in spectrum.iter_mut().enumerate().skip(1) {
+                let amplitude = (work[2 * h].re.exp() / (FRAME as f32 / 2.0)).min(1e3);
+                // A sine of amplitude a is the bin -i a N / 2.
+                *bin = Complex::new(0.0, -amplitude * FRAME as f32 / 2.0);
+            }
+            spectrum
+        })
+        .collect()
+}
+
 /// Where the frames of a sound `length` samples long start, for `frames` of them evenly spaced
 /// from its first period to its last. A sound shorter than a period gives one frame, from its
 /// start.
@@ -213,6 +277,45 @@ pub fn find_period(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Opt
 
 #[cfg(test)]
 mod tests {
+
+    /// A second at 48 kHz of a voice at `pitch`: its harmonics shaped by one formant at 1 kHz,
+    /// 200 Hz wide, over a floor a tenth as loud.
+    fn voice(pitch: f64) -> Vec<f32> {
+        let formant = |f: f64| 0.1 + 1.0 / (1.0 + ((f - 1000.0) / 100.0).powi(2));
+        (0..48_000)
+            .map(|n| {
+                let t = n as f64 / 48_000.0;
+                (1..(20_000.0 / pitch) as usize)
+                    .map(|h| formant(h as f64 * pitch) * (2.0 * PI * h as f64 * pitch * t).sin())
+                    .sum::<f64>() as f32
+                    * 0.05
+            })
+            .collect()
+    }
+
+    /// The envelope's level in dB at `hertz`, harmonic hertz / (48000 / 2048).
+    fn level(spectrum: &[Complex], hertz: f64) -> f64 {
+        let h = (hertz / (48_000.0 / FRAME as f64)).round() as usize;
+        20.0 * f64::from(spectrum[h].abs()).log10()
+    }
+
+    #[test]
+    fn an_envelope_has_the_formant_and_not_the_voices_pitch() {
+        for pitch in [120.0, 180.0] {
+            let frames = envelopes(&voice(pitch), 48_000.0, 3);
+            let middle = &frames[1];
+            let peak = level(middle, 1000.0);
+            assert!(peak - level(middle, 4000.0) > 12.0, "{pitch}: the formant stands out");
+            // Between two harmonics as on one: the harmonics are smoothed away.
+            let between = level(middle, 1000.0 + pitch / 2.0);
+            assert!((peak - between).abs() < 3.0, "{pitch}: {peak} against {between}");
+        }
+        // Two pitches, one formant: the same envelope there, within 3 dB.
+        let (low, high) = (envelopes(&voice(120.0), 48_000.0, 3), envelopes(&voice(180.0), 48_000.0, 3));
+        let difference =
+            (level(&low[1], 1000.0) - level(&low[1], 3000.0)) - (level(&high[1], 1000.0) - level(&high[1], 3000.0));
+        assert!(difference.abs() < 3.0, "{difference}");
+    }
     use std::f64::consts::TAU;
 
     use super::*;

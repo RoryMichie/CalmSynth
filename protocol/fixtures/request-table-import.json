@@ -1,0 +1,14 @@
+{
+  "type": "request",
+  "id": 40,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "import",
+      "path": "C:\\Samples\\vox.wav",
+      "slicing": "envelope",
+      "frames": 256
+    }
+  }
+}

@@ -627,6 +627,18 @@ fn tables() {
         "request-table-slice",
         request(40, TableEdit::Slice { path: r"C:\Samples\growl.wav".into(), hertz: Some(19.4), frames: 256 }),
     );
+    check(
+        "request-table-import",
+        request(
+            40,
+            TableEdit::Import {
+                path: r"C:\Samples\vox.wav".into(),
+                slicing: Slicing::Envelope,
+                frames: 256,
+                hertz: None,
+            },
+        ),
+    );
     check("request-table-undo", request(41, TableEdit::Undo));
     check(
         "request-table-flatten",
@@ -661,6 +673,20 @@ fn requests() {
     check("request-split-point", request(4, Command::SplitPoint { module: 2, point: 3, across: false }));
     check("request-split-point-across", request(4, Command::SplitPoint { module: 2, point: 3, across: true }));
     check("request-import-midi-clip", request(4, Command::ImportMidiClip { module: 2, path: "clip.mid".into() }));
+    check(
+        "request-after-import",
+        request(
+            4,
+            Command::AfterImport {
+                module: 2,
+                path: "vox.wav".into(),
+                slicing: Slicing::Time,
+                hertz: None,
+                line_up: true,
+                play_through: true,
+            },
+        ),
+    );
     check("request-remove-point", request(4, Command::RemovePoint { module: 2, point: 3, across: false }));
     check("request-remove-point-across", request(4, Command::RemovePoint { module: 2, point: 3, across: true }));
     for (name, place) in [

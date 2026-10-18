@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 4,
+  "command": {
+    "kind": "after_import",
+    "module": 2,
+    "path": "vox.wav",
+    "slicing": "time",
+    "line_up": true,
+    "play_through": true
+  }
+}

@@ -55,7 +55,7 @@ pub fn set_table(document: &mut Document, module: ModuleId, table: Arc<Wavetable
 /// Whether an edit takes long enough that a plugin does it away from its lock: one that plays
 /// the patch, or reads a file.
 pub fn is_slow(edit: &TableEdit) -> bool {
-    matches!(edit, TableEdit::Resample { .. } | TableEdit::Slice { .. })
+    matches!(edit, TableEdit::Resample { .. } | TableEdit::Slice { .. } | TableEdit::Import { .. })
 }
 
 /// A frame's or a harmonic's place from its number, which counts from 1.
@@ -149,6 +149,13 @@ pub fn made_table(
         }
         TableEdit::Slice { path, hertz, frames } => {
             table = sliced(path, *hertz, *frames)?;
+            name = std::path::Path::new(path)
+                .file_stem()
+                .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
+        }
+        TableEdit::Import { path, slicing, frames, hertz } => {
+            let reads = document.module(module).map_or(TableReads::Wave, |spec| spec.table_reads());
+            table = imported(path, *slicing, *hertz, *frames, reads)?;
             name = std::path::Path::new(path)
                 .file_stem()
                 .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
@@ -352,26 +359,164 @@ const PITCHES: (f64, f64) = (15.0, 2000.0);
 
 fn sliced(path: &str, hertz: Option<f64>, frames: u32) -> Result<Table, String> {
     let most = frame_count(frames)?;
+    let (sound, rate) = mono(path)?;
+    let period = period_of(&sound, rate, hertz)?;
+    let starts = every_period(sound.len() as f64, period, most);
+    Ok(Table::from_spectra(frames_from_sound(&sound, period, &starts)))
+}
+
+/// A WAV file's sound, the mean of its channels, and its rate.
+fn mono(path: &str) -> Result<(Vec<f32>, f64), String> {
     let bytes = std::fs::read(path).map_err(|error| format!("could not read the file: {error}"))?;
     let wav = calmsynth_dsp::files::read_wav_sample(&bytes).map_err(|error| error.to_string())?;
     let length = wav.channels.first().map_or(0, Vec::len);
-    let sound: Vec<f32> = (0..length)
+    let sound = (0..length)
         .map(|n| wav.channels.iter().map(|channel| channel[n]).sum::<f32>() / wav.channels.len() as f32)
         .collect();
+    Ok((sound, wav.rate))
+}
+
+/// A sound's period in samples: from `hertz`, or found between [`PITCHES`].
+fn period_of(sound: &[f32], rate: f64, hertz: Option<f64>) -> Result<f64, String> {
     let period = match hertz {
-        Some(hertz) if hertz > 0.0 && hertz.is_finite() => wav.rate / hertz,
+        Some(hertz) if hertz > 0.0 && hertz.is_finite() => rate / hertz,
         Some(_) => return Err("a frequency is above 0".into()),
-        None => find_period(&sound, wav.rate, PITCHES.0, PITCHES.1)
+        None => find_period(sound, rate, PITCHES.0, PITCHES.1)
             .ok_or("no period was found in the sound; say its frequency in hertz")?,
     };
     if period < 2.0 {
         return Err("that frequency is above half the file's rate".into());
     }
-    if (length as f64) < period {
+    if (sound.len() as f64) < period {
         return Err("the sound is shorter than one period".into());
     }
-    let starts = every_period(length as f64, period, most);
-    Ok(Table::from_spectra(frames_from_sound(&sound, period, &starts)))
+    Ok(period)
+}
+
+/// A recording made into a filter table's or a shaper table's table, as `Import` asks: sliced by
+/// time, a frame to every 2048 samples, harmonic h at h rate / 2048; by pitch, as `Slice`; or as
+/// spectral envelopes at the same places as time's. A filter table's is brought so that its
+/// loudest harmonic is 1, 0 dB, so the loudest place in the recording passes as it is; a shaper
+/// table's so that its highest peak is 1.
+fn imported(
+    path: &str,
+    slicing: protocol::Slicing,
+    hertz: Option<f64>,
+    frames: u32,
+    reads: TableReads,
+) -> Result<Table, String> {
+    let most = frame_count(frames)?;
+    match (reads, slicing) {
+        (TableReads::Wave, _) => {
+            return Err(
+                "import is a filter table's or a shaper table's; cut a recording into frames for an oscillator".into(),
+            );
+        }
+        (TableReads::Curve, protocol::Slicing::Envelope) => {
+            return Err("envelopes are a filter table's; slice a shaper table's by time or by pitch".into());
+        }
+        _ => {}
+    }
+    let (sound, rate) = mono(path)?;
+    if sound.is_empty() {
+        return Err("the file has no sound in it".into());
+    }
+    let mut spectra = match slicing {
+        protocol::Slicing::Time => {
+            let period = FRAME as f64;
+            frames_from_sound(&sound, period, &every_period(sound.len() as f64, period, most))
+        }
+        protocol::Slicing::Pitch => {
+            let period = period_of(&sound, rate, hertz)?;
+            frames_from_sound(&sound, period, &every_period(sound.len() as f64, period, most))
+        }
+        protocol::Slicing::Envelope => {
+            let slices = (sound.len() / FRAME).clamp(1, most);
+            calmsynth_wavetables::sound::envelopes(&sound, rate, slices)
+        }
+    };
+    if reads == TableReads::Response {
+        let loudest = spectra
+            .iter()
+            .flat_map(|spectrum| spectrum[1..LAST + 1].iter().map(|bin| bin.abs()))
+            .fold(0.0f32, f32::max);
+        if loudest <= 0.0 {
+            return Err("the file is silent".into());
+        }
+        let scale = (FRAME / 2) as f32 / loudest;
+        for bin in spectra.iter_mut().flatten() {
+            *bin = bin.scale(scale);
+        }
+        return Ok(Table::from_spectra(spectra));
+    }
+    let mut table = Table::from_spectra(spectra);
+    table.normalize(false).map_err(|error| error.0)?;
+    Ok(table)
+}
+
+/// What follows an import from `path` on a filter or shaper table (`Command::AfterImport`):
+/// with `line_up`, a filter table's cutoff harmonic set to 1 and its cutoff to where harmonic 1
+/// was in the file, rate / 2048 sliced by time or as envelopes, the pitch sliced by pitch, so
+/// every gain falls at the frequency it was recorded at; with `play_through`, an MSEG beside it,
+/// a straight line from 0 to 1 over the file's length played once a note, its key tracking off,
+/// modulating the position from 0 to 1, so a note plays the file through at the speed it was
+/// recorded; for all voices where the module is, as after the voice sum. The MSEG's mode set to
+/// loop goes round the file again and again.
+pub(crate) fn after_import(
+    document: &mut Document,
+    module: ModuleId,
+    path: &str,
+    slicing: protocol::Slicing,
+    hertz: Option<f64>,
+    line_up: bool,
+    play_through: bool,
+) -> Result<(), String> {
+    use calmsynth_engine::modules::{Mseg, MsegMode, MsegPoint, MsegRange, Retrigger};
+    let words = |error: calmsynth_engine::EditError| error.to_string();
+    let (sound, rate) = mono(path)?;
+    let spec = document.module(module).ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
+    let inputs = spec.inputs();
+    let port = |name: &str| inputs.iter().position(|input| input.name == name);
+    let (reference, cutoff, position) = (port("cutoff harmonic"), port("cutoff"), port("position"));
+    if line_up {
+        let (Some(reference), Some(cutoff)) = (reference, cutoff) else {
+            return Err("only a filter table's frequencies are lined up".into());
+        };
+        let first = match slicing {
+            protocol::Slicing::Pitch => rate / period_of(&sound, rate, hertz)?,
+            protocol::Slicing::Time | protocol::Slicing::Envelope => rate / FRAME as f64,
+        };
+        document.set_rest(module.port(reference), 1.0).map_err(words)?;
+        document.set_rest(module.port(cutoff), first as f32).map_err(words)?;
+    }
+    if play_through {
+        let Some(position) = position else {
+            return Err("that module has no position to play through".into());
+        };
+        let seconds = sound.len() as f64 / rate;
+        let ramp = Mseg {
+            points: Arc::from(vec![MsegPoint::new(0.0, seconds as f32), MsegPoint::new(1.0, 0.0)]),
+            mode: MsegMode::Oneshot,
+            tracking: false,
+            retrigger: Retrigger::EveryNote,
+            speed: 1.0,
+            range: MsegRange::Unipolar,
+            smoothing: calmsynth_dsp::oscillator::Smoothing::None,
+            release: None,
+        };
+        // As the module plays: per voice, an MSEG per voice, each note its own way through; for
+        // all voices, as after the voice sum, one MSEG for all voices, begun by every note, as a
+        // per-voice one there would add its voices' positions together.
+        let per_voice = document.per_voice().contains(&module);
+        let made = document.add(ramp);
+        document.set_flow(made, document.flow(module)).map_err(words)?;
+        let voicing = if per_voice { calmsynth_engine::Voicing::PerVoice } else { calmsynth_engine::Voicing::Global };
+        document.set_voicing(made, voicing).map_err(words)?;
+        document
+            .modulate_side(made.port(0), module.port(position), calmsynth_engine::Side::Both, 0.0, 1.0)
+            .map_err(words)?;
+    }
+    Ok(())
 }
 
 /// Reads the module's table for an editor: every frame's measures, and the harmonics of

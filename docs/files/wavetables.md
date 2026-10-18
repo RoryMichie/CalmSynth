@@ -287,9 +287,19 @@ A patch that plays nothing leaves the table as it was, "the patch played nothing
 
 `sliced`. Reads a WAV and takes the mean of all its channels; takes its period from a pitch said in hertz or found between 15 and 2000 Hz; and makes a frame of every whole period, or as many evenly spaced as asked (256 by default) where there are more. The table is named for the file and is not brought to full scale (normalize is one more command). Refused: a frequency above half the file's rate, a sound shorter than a period, no period found ("say its frequency in hertz").
 
-### 4.3. Slow edits
+### 4.3. Importing for a filter or shaper table
 
-An edit that plays the patch or reads a file (resample, slice, load; `is_slow`) is made in the plugin from a copy of the patch with the plugin's lock let go, so the host's main thread never waits on it, and only the table is put in, whatever else changed meanwhile (docs/plugin/clap.md, section 8).
+`imported` (editing/src/tables.rs), the table edit `Import`, a filter table's or a shaper table's alone (Rory and Claude, 19 October 2026). The file's channels are taken together, as slicing takes them, and cut one of three ways into at most so many frames, 256 from the controller:
+
+* **By time**: a frame to every 2048 samples, or so many evenly spaced, as `frames_from_sound` reads a period of exactly 2048. Harmonic h of a frame is h rate / 2048 of the file's rate, 23.4 Hz at 48 kHz, whatever the sound: a snapshot of its spectrum, the voice's pitch and all.
+* **By pitch**: as slicing (section 4.2), harmonic h the sound's h-th: cleanest for a held note.
+* **Envelope**, a filter table's alone: `sound::envelopes`, a slice to every 2048 samples, centred from a frame after the start to a frame before the end so that no window hangs over the file's edge: 4096 samples under a Hann window, its log spectrum smoothed by keeping the cepstrum below 2 ms (`LIFTER_SECONDS`) under a half-cosine taper, read at harmonic h's frequency, h rate / 2048, with no phase. The voice's harmonics, a pitch up to 500 Hz, are smoothed into the formants they sit on, so speech and a moving melody give the vowels alone. Tested in sound.rs: a formant stands 12 dB over 4 kHz, the envelope between two harmonics is within 3 dB of on one, and two pitches over one formant give envelopes within 3 dB.
+
+A filter table's is then brought so its loudest harmonic is 1, 0 dB; a shaper table's so its highest peak is 1. The command `after_import` follows it from the controller and the command line's `--line-up` and `--play-through`: the cutoff harmonic set to 1 and the cutoff to harmonic 1's frequency, rate / 2048 or the pitch, so each gain falls where it was recorded; and an MSEG, one point at 0 lasting the file and one at 1, a oneshot with no key tracking, modulating the position from 0 to 1, per voice where the module is per voice and for all voices where it is for all. Measured on a voice gliding from "ah" through "ee" to "oo" over 2 seconds, its pitch from 110 to 160 Hz, as envelopes on a C major triad of saws: the energy at 2 to 2.6 kHz over that at 0.8 to 1.3 kHz went -4, +4, +11, +15, +10, +2, and -2 dB through it, against the voice's own -1 to +19 and back, and the triad's alone between -4 and -8 throughout.
+
+### 4.4. Slow edits
+
+An edit that plays the patch or reads a file (resample, slice, import, load; `is_slow`) is made in the plugin from a copy of the patch with the plugin's lock let go, so the host's main thread never waits on it, and only the table is put in, whatever else changed meanwhile (docs/plugin/clap.md, section 8).
 
 ## 5. A table as a file
 

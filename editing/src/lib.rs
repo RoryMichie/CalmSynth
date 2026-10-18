@@ -702,6 +702,9 @@ pub fn edit_with(
         Command::ImportSerum { .. } => Err("a Serum preset is imported elsewhere".into()),
         Command::ImportDx7 { .. } => Err("DX7 sysex is imported elsewhere".into()),
         Command::ImportMidiClip { module: id, path } => import_midi_clip(document, module(id), &path).map(|_| None),
+        Command::AfterImport { module: id, path, slicing, hertz, line_up, play_through } => {
+            tables::after_import(document, module(id), &path, slicing, hertz, line_up, play_through).map(|()| None)
+        }
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
             Ok(insert_from(document, command)?.made.first().copied())
         }

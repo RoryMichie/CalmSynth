@@ -149,6 +149,62 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void ImportAudioSlicesAFileAndThenLinesItUpAndPlaysItThrough()
+    {
+        WavetableEditor.TestImportPath = @"C:\Samples\vox.wav";
+        try
+        {
+            var (ui, link) = OpenReadAs(TableReads.Response);
+            using var _ui = ui;
+            ui.Press("ctrl+i");
+            ui.Expect("Slicing list envelope, the vowels without the pitch, for speech and singing");
+            ui.Press("tab");
+            ui.Press("ctrl+a");
+            ui.Type("64");
+            ui.Press("enter");
+            Assert.Equal(new EditTable(Table, new ImportEdit(@"C:\Samples\vox.wav", Slicing.Envelope, 64)), link.Sent[^1]);
+            // Once the table is in, what follows it.
+            var asked = link.Sent.Count;
+            Answer(ui, link, (ulong)asked);
+            Assert.Equal(new AfterImport(Table, @"C:\Samples\vox.wav", Slicing.Envelope, null, true, true), link.Sent[^1]);
+        }
+        finally
+        {
+            WavetableEditor.TestImportPath = null;
+        }
+    }
+
+    [Fact]
+    public void ImportAudioIsATablesNotAnOscillators()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+i");
+        ui.Expect("Import audio is a filter table's or a shaper table's; for an oscillator, cut a recording into frames.");
+    }
+
+    [Fact]
+    public void AShaperTablesImportSlicesByTimeOrPitchAndDoesNotLineUp()
+    {
+        WavetableEditor.TestImportPath = @"C:\Samples\hit.wav";
+        try
+        {
+            var (ui, link) = OpenReadAs(TableReads.Curve);
+            using var _ui = ui;
+            ui.Press("ctrl+i");
+            ui.Expect("Slicing list by time, any sound");
+            ui.Press("enter");
+            Assert.Equal(new EditTable(Table, new ImportEdit(@"C:\Samples\hit.wav", Slicing.Time, 256)), link.Sent[^1]);
+            Answer(ui, link, (ulong)link.Sent.Count);
+            Assert.Equal(new AfterImport(Table, @"C:\Samples\hit.wav", Slicing.Time, null, false, true), link.Sent[^1]);
+        }
+        finally
+        {
+            WavetableEditor.TestImportPath = null;
+        }
+    }
+
+    [Fact]
     public void OffAWavetableOscillatorControlWIsNotTheEditors()
     {
         var (ui, link) = Start();
