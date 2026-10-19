@@ -113,6 +113,8 @@ Every object is the world's, none a voice's (Rory). A voice is the kit's only no
 
 While its voice lasts, what a voice launched follows the voice's inputs as they move: a glide is heard in it, an envelope on a mode's level shapes it, the mod wheel bends it. When the voice ends, each of those inputs holds where it last was. So a shape meant to outlast the note is the object's own, a decay, and not a modulator's. The voice half hands its inputs to the whole half by a slot a voice in the hidden link, not as the newest voice's value (principle 6), so that two voices' objects each follow their own.
 
+What follows, follows at three rates. Where an object is and how fast it goes, at the physics step (section 10.2), which is faster than anything physical moves. A mode's level, at every sample, since it is a multiplier on what is heard: an LFO at the rate of sound on it is a mode's own AM. A mode's pitch, at the resonator's retuning, every third of a millisecond: a glide or a vibrato is whole, and FM is stepped, as the resonator's is. FM on the modes is left to the instrument kit and the oscillators (Rory).
+
 ### 4.4. Objects for keys
 
 An object or a launcher may have a lowest and a highest key (Rory). An object with keys is one for each key between them, a tuned bar for each key as the instrument kit's part is, made in the world the first time its key is struck and taken away when it falls silent. Struck again while it rings, it is struck where it is, still moving, as a bar is, and as the instrument kit's notes are with "reuse old voice if key is played again" on. Anything about it may follow the note as section 4.3 says: its size by the key, its strike speed by the velocity, any part by an envelope while the voice lasts.
