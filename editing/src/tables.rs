@@ -412,7 +412,7 @@ fn imported(
                 "import is a filter table's or a shaper table's; cut a recording into frames for an oscillator".into(),
             );
         }
-        (TableReads::Curve, protocol::Slicing::Envelope) => {
+        (TableReads::Curve, protocol::Slicing::Envelope | protocol::Slicing::TrueEnvelope) => {
             return Err("envelopes are a filter table's; slice a shaper table's by time or by pitch".into());
         }
         _ => {}
@@ -430,9 +430,10 @@ fn imported(
             let period = period_of(&sound, rate, hertz)?;
             frames_from_sound(&sound, period, &every_period(sound.len() as f64, period, most))
         }
-        protocol::Slicing::Envelope => {
+        protocol::Slicing::Envelope | protocol::Slicing::TrueEnvelope => {
             let slices = (sound.len() / FRAME).clamp(1, most);
-            calmsynth_wavetables::sound::envelopes(&sound, rate, slices)
+            let upper = slicing == protocol::Slicing::TrueEnvelope;
+            calmsynth_wavetables::sound::envelopes(&sound, rate, slices, upper)
         }
     };
     if reads == TableReads::Response {
@@ -484,7 +485,9 @@ pub(crate) fn after_import(
         };
         let first = match slicing {
             protocol::Slicing::Pitch => rate / period_of(&sound, rate, hertz)?,
-            protocol::Slicing::Time | protocol::Slicing::Envelope => rate / FRAME as f64,
+            protocol::Slicing::Time | protocol::Slicing::Envelope | protocol::Slicing::TrueEnvelope => {
+                rate / FRAME as f64
+            }
         };
         document.set_rest(module.port(reference), 1.0).map_err(words)?;
         document.set_rest(module.port(cutoff), first as f32).map_err(words)?;

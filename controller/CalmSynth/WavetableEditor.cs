@@ -873,9 +873,16 @@ internal sealed class WavetableEditor
     {
         var filter = _reads == TableReads.Response;
         var dialog = _app.OpenDialog();
-        Slicing[] ways = filter ? [Slicing.Envelope, Slicing.Time, Slicing.Pitch] : [Slicing.Time, Slicing.Pitch];
+        Slicing[] ways = filter
+            ? [Slicing.Envelope, Slicing.TrueEnvelope, Slicing.Time, Slicing.Pitch]
+            : [Slicing.Time, Slicing.Pitch];
         string[] names = filter
-            ? ["envelope, the vowels without the pitch, for speech and singing", "by time, any sound", "by pitch, a held note"]
+            ? [
+                "envelope, the vowels without the pitch, for speech and singing",
+                "true envelope, on the voice's peaks, its level steady as the pitch moves, slower to make",
+                "by time, any sound",
+                "by pitch, a held note",
+            ]
             : ["by time, any sound", "by pitch, a held note"];
         var slicing = new ListBox(dialog, "Slicing", names) { SelectedIndex = 0 };
         var frames = new EditBox(dialog, "Frames", "256");

@@ -549,6 +549,7 @@ public enum Slicing
     [JsonStringEnumMemberName("time")] Time,
     [JsonStringEnumMemberName("pitch")] Pitch,
     [JsonStringEnumMemberName("envelope")] Envelope,
+    [JsonStringEnumMemberName("true_envelope")] TrueEnvelope,
 }
 /// <summary>Modules of a patch in a file, by their names there, added with
 /// the connections among them and joined where the place says, each that
@@ -740,7 +741,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 46;
+    public const uint Version = 47;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

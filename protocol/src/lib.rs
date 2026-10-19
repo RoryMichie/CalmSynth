@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 46;
+pub const PROTOCOL: u32 = 47;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -704,6 +704,9 @@ pub enum Slicing {
     Pitch,
     /// Each slice's spectral envelope, the formants without the pitch: speech and singing.
     Envelope,
+    /// Each slice's true envelope, resting on the harmonics' peaks, so its level holds at any
+    /// pitch: a melody. Since version 47.
+    TrueEnvelope,
 }
 
 /// A change to a wavetable oscillator's table. Frames and harmonics are numbered from 1, as a

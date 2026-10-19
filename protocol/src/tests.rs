@@ -639,6 +639,18 @@ fn tables() {
             },
         ),
     );
+    check(
+        "request-table-import-true-envelope",
+        request(
+            40,
+            TableEdit::Import {
+                path: r"C:\Samples\vox.wav".into(),
+                slicing: Slicing::TrueEnvelope,
+                frames: 256,
+                hertz: None,
+            },
+        ),
+    );
     check("request-table-undo", request(41, TableEdit::Undo));
     check(
         "request-table-flatten",

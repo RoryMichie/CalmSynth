@@ -156,17 +156,45 @@ pub const LIFTER_SECONDS: f64 = 0.002;
 /// cepstrum, the transform of the log spectrum kept below [`LIFTER_SECONDS`] of quefrency with a
 /// half-cosine taper, so that the harmonics of a voice are smoothed into the formants they sit
 /// on and the voice's pitch is gone (Oppenheim and Schafer; the "cepstral smoothing" of speech
-/// coding). A harmonic's amplitude is the envelope's, as a sine of full scale the window turns
+/// coding).
+///
+/// `upper` takes the true envelope instead (Röbel and Rodet, "Efficient spectral envelope
+/// estimation and its application to pitch shifting and envelope preservation", DAFx 2005): the
+/// log spectrum, wherever it is below its smoothed curve, lifted to it, and smoothed again, until
+/// the curve is within 2 dB of every peak. The plain smoothing averages a voice's harmonics with
+/// the gaps between them, so its formants are washed a little and its level falls the further
+/// apart the harmonics are; the true envelope rests on the harmonics' peaks, so its formants are
+/// as sharp as the voice's and its level the same at any pitch. A harmonic's amplitude is the envelope's, as a sine of full scale the window turns
 /// into 1024, so a table of them is near the sound's own level; a filter table brings it to 0 dB.
-pub fn envelopes(samples: &[f32], rate: f64, frames: usize) -> Vec<Vec<Complex>> {
+pub fn envelopes(samples: &[f32], rate: f64, frames: usize, upper: bool) -> Vec<Vec<Complex>> {
     const SIZE: usize = 2 * FRAME;
     let forward = ComplexFft::new(SIZE.trailing_zeros(), Direction::Forward);
     let inverse = ComplexFft::new(SIZE.trailing_zeros(), Direction::Inverse);
     let window: Vec<f32> = (0..SIZE).map(|n| (0.5 - 0.5 * (2.0 * PI * n as f64 / SIZE as f64).cos()) as f32).collect();
-    let keep = ((LIFTER_SECONDS * rate) as usize).clamp(4, SIZE / 2 - 1);
+    let plain_keep = ((LIFTER_SECONDS * rate) as usize).clamp(4, SIZE / 2 - 1);
     let frames = frames.max(1);
     let length = samples.len();
     let mut work = vec![Complex::ZERO; SIZE];
+    // A log spectrum smoothed by the cepstrum: into it, kept below `keep` samples of quefrency
+    // under a half-cosine taper, and back.
+    let mut smooth = |log: &[f32], into: &mut [f32], keep: usize| {
+        for (bin, &l) in work.iter_mut().zip(log) {
+            *bin = Complex::new(l, 0.0);
+        }
+        inverse.run(&mut work);
+        for (n, bin) in work.iter_mut().enumerate() {
+            let quefrency = n.min(SIZE - n);
+            let taper =
+                if quefrency >= keep { 0.0 } else { (0.5 + 0.5 * (PI * quefrency as f64 / keep as f64).cos()) as f32 };
+            *bin = Complex::new(bin.re * taper / SIZE as f32, 0.0);
+        }
+        forward.run(&mut work);
+        for (out, bin) in into.iter_mut().zip(&work) {
+            *out = bin.re;
+        }
+    };
+    let (mut log, mut lifted, mut smoothed) = (vec![0.0f32; SIZE], vec![0.0f32; SIZE], vec![0.0f32; SIZE]);
+    let mut spectrum_in = vec![Complex::ZERO; SIZE];
     (0..frames)
         .map(|frame| {
             // A frame in from each end, where the sound is long enough, so no window hangs over
@@ -177,30 +205,54 @@ pub fn envelopes(samples: &[f32], rate: f64, frames: usize) -> Vec<Vec<Complex>>
             } else {
                 first + (frame as f64 * (last - first) as f64 / (frames - 1) as f64) as usize
             };
-            for (n, bin) in work.iter_mut().enumerate() {
+            for (n, bin) in spectrum_in.iter_mut().enumerate() {
                 let at = (centre + n).checked_sub(SIZE / 2);
                 let x = at.and_then(|at| samples.get(at)).copied().unwrap_or(0.0);
                 *bin = Complex::new(x * window[n], 0.0);
             }
-            forward.run(&mut work);
-            // The log spectrum, a real even signal, into the cepstrum.
-            for bin in work.iter_mut() {
-                *bin = Complex::new((bin.abs() + 1e-9).ln(), 0.0);
+            forward.run(&mut spectrum_in);
+            for (l, bin) in log.iter_mut().zip(&spectrum_in) {
+                *l = (bin.abs() + 1e-9).ln();
             }
-            inverse.run(&mut work);
-            for (n, bin) in work.iter_mut().enumerate() {
-                let quefrency = n.min(SIZE - n);
-                let taper = if quefrency >= keep {
-                    0.0
-                } else {
-                    (0.5 + 0.5 * (PI * quefrency as f64 / keep as f64).cos()) as f32
-                };
-                *bin = Complex::new(bin.re * taper / SIZE as f32, 0.0);
+            if !upper {
+                smooth(&log, &mut smoothed, plain_keep);
+            } else {
+                // The slice's own period, where it has one: the lifter half of it and the fill
+                // half the gap between its harmonics, as Röbel and Rodet set them; a slice
+                // without one, noise or a consonant, as the plain smoothing has them.
+                let slice: Vec<f32> = (0..SIZE)
+                    .map(|n| (centre + n).checked_sub(SIZE / 2).and_then(|at| samples.get(at)).copied().unwrap_or(0.0))
+                    .collect();
+                let period = find_period(&slice, rate, 60.0, 1000.0);
+                let keep = period.map_or(plain_keep, |p| ((p / 2.0) as usize).clamp(4, SIZE / 2 - 1));
+                let gap = period.map_or(TRUE_ENVELOPE_FILL, |p| rate / p / 2.0);
+                // Begun from the spectrum with its valleys filled to the peaks either side,
+                // smoothed: near the peaks already, where from the plain smoothing it takes
+                // hundreds of passes to climb out of a low voice's deep gaps between harmonics.
+                let reach = (gap * SIZE as f64 / rate).round() as usize;
+                for (k, l) in lifted.iter_mut().enumerate() {
+                    *l = (k.saturating_sub(reach)..=(k + reach).min(SIZE - 1)).map(|j| log[j]).fold(f32::MIN, f32::max);
+                }
+                smooth(&lifted, &mut smoothed, keep);
+                // The true envelope: the spectrum lifted to the smoothed curve wherever it is
+                // below, and smoothed again, until the curve is within 2 dB of every peak.
+                for _ in 0..TRUE_ENVELOPE_PASSES {
+                    let mut gap = 0.0f32;
+                    for ((l, &original), &s) in lifted.iter_mut().zip(&log).zip(&smoothed) {
+                        gap = gap.max(original - s);
+                        // Overshot by the step where the curve is under a peak, so it climbs in a
+                        // few passes rather than hundreds.
+                        *l = if original > s { s + TRUE_ENVELOPE_STEP * (original - s) } else { s };
+                    }
+                    if gap < TRUE_ENVELOPE_GAP {
+                        break;
+                    }
+                    smooth(&lifted, &mut smoothed, keep);
+                }
             }
-            forward.run(&mut work);
             let mut spectrum = vec![Complex::ZERO; BINS];
             for (h, bin) in spectrum.iter_mut().enumerate().skip(1) {
-                let amplitude = (work[2 * h].re.exp() / (FRAME as f32 / 2.0)).min(1e3);
+                let amplitude = (smoothed[2 * h].exp() / (FRAME as f32 / 2.0)).min(1e3);
                 // A sine of amplitude a is the bin -i a N / 2.
                 *bin = Complex::new(0.0, -amplitude * FRAME as f32 / 2.0);
             }
@@ -208,6 +260,20 @@ pub fn envelopes(samples: &[f32], rate: f64, frames: usize) -> Vec<Vec<Complex>>
         })
         .collect()
 }
+
+/// The most passes the true envelope takes, and how near every peak it stops: 2 dB, in the
+/// natural log's units.
+const TRUE_ENVELOPE_PASSES: usize = 80;
+const TRUE_ENVELOPE_GAP: f32 = 2.0 / 8.685_89;
+/// How far past a peak the true envelope aims, as times its shortfall under it: at 16 a voice's
+/// envelope converges in a pass or two and lies within half a dB of its peaks and of the dips
+/// between its formants (measured on a voice at "ee": 300 Hz, 1 kHz, 2.25, 3, and 5 kHz), where
+/// at 1, the plain lifting, it climbs 0.03 dB a pass, stops 4 dB short after 80, and fills the
+/// dips 13 dB.
+const TRUE_ENVELOPE_STEP: f32 = 16.0;
+/// How far either side the true envelope's start fills a valley from, in hertz, where a slice
+/// has no pitch: half the gap between the harmonics of a voice at 300 Hz.
+const TRUE_ENVELOPE_FILL: f64 = 150.0;
 
 /// Where the frames of a sound `length` samples long start, for `frames` of them evenly spaced
 /// from its first period to its last. A sound shorter than a period gives one frame, from its
@@ -302,7 +368,7 @@ mod tests {
     #[test]
     fn an_envelope_has_the_formant_and_not_the_voices_pitch() {
         for pitch in [120.0, 180.0] {
-            let frames = envelopes(&voice(pitch), 48_000.0, 3);
+            let frames = envelopes(&voice(pitch), 48_000.0, 3, false);
             let middle = &frames[1];
             let peak = level(middle, 1000.0);
             assert!(peak - level(middle, 4000.0) > 12.0, "{pitch}: the formant stands out");
@@ -311,10 +377,29 @@ mod tests {
             assert!((peak - between).abs() < 3.0, "{pitch}: {peak} against {between}");
         }
         // Two pitches, one formant: the same envelope there, within 3 dB.
-        let (low, high) = (envelopes(&voice(120.0), 48_000.0, 3), envelopes(&voice(180.0), 48_000.0, 3));
+        let (low, high) = (envelopes(&voice(120.0), 48_000.0, 3, false), envelopes(&voice(180.0), 48_000.0, 3, false));
         let difference =
             (level(&low[1], 1000.0) - level(&low[1], 3000.0)) - (level(&high[1], 1000.0) - level(&high[1], 3000.0));
         assert!(difference.abs() < 3.0, "{difference}");
+    }
+
+    #[test]
+    fn the_true_envelope_rests_on_the_peaks_at_any_pitch() {
+        // At the formant the voice's loudest harmonics are within a dB or two of 0.05 * 1.1 of
+        // full scale, a bin of 0.055 * 1024 as a frame keeps them, +35.0 dB. The plain smoothing
+        // averages the gaps between them in, 30 dB and more under, and lower the further apart
+        // they are; the true envelope, on them, is near them at either pitch.
+        let peak = 20.0 * (0.055f64 * 1024.0).log10();
+        let at = |pitch: f64, upper: bool, hertz: f64| level(&envelopes(&voice(pitch), 48_000.0, 3, upper)[1], hertz);
+        for pitch in [120.0, 180.0] {
+            let (plain, upper) = (at(pitch, false, 1000.0), at(pitch, true, 1000.0));
+            assert!(peak - upper < 10.0, "{pitch}: the true envelope at {upper}, the peaks at {peak}");
+            assert!(peak - plain > 30.0, "{pitch}: the plain envelope at {plain}");
+            // The formant still stands out.
+            assert!(upper - at(pitch, true, 4000.0) > 10.0, "{pitch}");
+        }
+        let apart = |upper: bool| (at(120.0, upper, 1000.0) - at(180.0, upper, 1000.0)).abs();
+        assert!(apart(true) < 3.0 && apart(false) > 6.0, "{} against {}", apart(true), apart(false));
     }
     use std::f64::consts::TAU;
 

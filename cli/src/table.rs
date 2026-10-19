@@ -24,6 +24,7 @@ pub enum Slicing {
     Time,
     Pitch,
     Envelope,
+    TrueEnvelope,
 }
 
 #[derive(Subcommand)]
@@ -643,6 +644,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
                 Slicing::Time => calmsynth_protocol::Slicing::Time,
                 Slicing::Pitch => calmsynth_protocol::Slicing::Pitch,
                 Slicing::Envelope => calmsynth_protocol::Slicing::Envelope,
+                Slicing::TrueEnvelope => calmsynth_protocol::Slicing::TrueEnvelope,
             };
             session.apply(Command::EditTable {
                 module: found.0,
