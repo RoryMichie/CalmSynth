@@ -272,6 +272,10 @@ internal sealed partial class PatchView(
         _patch?.Modules.FirstOrDefault(m => m.Id == TableModule(node)) is { } module
         && module.Settings.Any(setting => setting.Value is TableValue);
 
+    /// <summary>A recording to import once the editor opens, where the
+    /// editor was opened by pasting one (`PasteFile`).</summary>
+    private string? _importing;
+
     private void EditWavetable()
     {
         if (Cursor is not { } node || !HasTable(node))
@@ -493,7 +497,13 @@ internal sealed partial class PatchView(
             if (reply.Error is { } refused)
                 app.Announce(refused);
             else if (reply.Table is { } table)
+            {
                 OpenEditor(module, table);
+                // A recording pasted to be imported goes straight to the import's dialog.
+                if (_importing is { } recording)
+                    _editor?.ImportFrom(recording);
+            }
+            _importing = null;
             return;
         }
         if (_choosing is var (reading, path, chosen, ticked) && reply.Id == reading)
@@ -2590,6 +2600,13 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
+            Name = "Paste file",
+            Category = "Patch",
+            Binding = KeyCombo.WithCtrl(Key.Char('v')),
+            Execute = PasteFile,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
             Name = "Render patch",
             Category = "Patch",
             Binding = KeyCombo.CtrlShift(Key.Char('r')),
@@ -2880,11 +2897,7 @@ internal sealed partial class PatchView(
     /// description.</summary>
     private void ImportSerumPreset()
     {
-        void Import(string path)
-        {
-            settings.Browsed = path;
-            AfterClosing(() => _loading = SendAndGo(new ImportSerum(path)) ? _requests : null);
-        }
+        void Import(string path) => ImportSerumFrom(path);
         if (TestPresetPath is { } chosen)
         {
             Import(chosen);
@@ -2904,25 +2917,19 @@ internal sealed partial class PatchView(
         });
     }
 
+    private void ImportSerumFrom(string path)
+    {
+        settings.Browsed = path;
+        AfterClosing(() => _loading = SendAndGo(new ImportSerum(path)) ? _requests : null);
+    }
+
     /// <summary>The first voice of a file of DX7 sysex, a bank's 32 or a
     /// single voice, made into the patch by the import, its name said; the
     /// next and previous patch then step through the file's voices before
     /// the folder's other files of sysex (Rory, 13 October 2026).</summary>
     private void ImportDx7Sysex()
     {
-        void Import(string path)
-        {
-            // A file with no voice goes to the plugin all the same, which says why it is refused.
-            var names = Dx7Sysex.Names(path);
-            settings.Browsed = path;
-            settings.BrowsedVoice = 1;
-            AfterClosing(() =>
-            {
-                if (names.Count > 0)
-                    app.Announce(names[0]);
-                _loading = SendAndGo(new ImportDx7(path, 1)) ? _requests : null;
-            });
-        }
+        void Import(string path) => ImportDx7From(path);
         if (TestSysexPath is { } chosen)
         {
             Import(chosen);
@@ -2939,6 +2946,20 @@ internal sealed partial class PatchView(
                 return;
             settings.Dx7Folder = Path.GetDirectoryName(path);
             Import(path);
+        });
+    }
+
+    private void ImportDx7From(string path)
+    {
+        // A file with no voice goes to the plugin all the same, which says why it is refused.
+        var names = Dx7Sysex.Names(path);
+        settings.Browsed = path;
+        settings.BrowsedVoice = 1;
+        AfterClosing(() =>
+        {
+            if (names.Count > 0)
+                app.Announce(names[0]);
+            _loading = SendAndGo(new ImportDx7(path, 1)) ? _requests : null;
         });
     }
 

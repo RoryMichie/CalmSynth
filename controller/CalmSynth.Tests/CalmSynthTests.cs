@@ -2537,6 +2537,71 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>A filter table named Quill.</summary>
+    private static Module FilterTable() =>
+        new(9, "Quill", "filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
+            [new Setting("table", new TableValue("init"))]);
+
+    /// <summary>Ctrl+V puts the file on Lightspeed's file clipboard where
+    /// the cursor is: said so where there is none; a MIDI file straight into
+    /// a polyphonic sequencer, the one thing it can be there; and a WAV on a
+    /// filter table offered as its wavetable or a recording to import, the
+    /// second read for the editor to open on; and a patch, which replaces
+    /// the whole patch, refused on a module of sound.</summary>
+    [Fact]
+    public void ControlVPastesTheFileClipboardWhereTheCursorIs()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"calmsynth paste {Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        var clip = Path.Combine(folder, "clip.mid");
+        var wav = Path.Combine(folder, "vowels.wav");
+        File.WriteAllBytes(clip, []);
+        File.WriteAllBytes(wav, []);
+        var patchFile = Path.Combine(folder, "bass.calmsynth");
+        File.WriteAllBytes(patchFile, []);
+        var clipboard = Lightspeed.Files.FileClipboard.Shared;
+        try
+        {
+            clipboard.Clear();
+            var (ui, link) = Start(Sequencer(true));
+            using var _ui = ui;
+            ui.Type("Z");
+            ui.Expect("Zed (4)");
+            ui.Press("ctrl+v");
+            ui.Expect("Nothing on the file clipboard. Copy a file in an explorer tab.");
+            clipboard.SetCopy([clip]);
+            ui.Press("ctrl+v");
+            ui.Wait(50);
+            Assert.Equal(new ImportMidiClip(7, clip), Assert.Single(link.Sent));
+
+            var (filterUi, filterLink) = Start(FilterTable());
+            using var _filterUi = filterUi;
+            filterUi.Type("Q");
+            clipboard.SetCopy([wav]);
+            filterUi.Press("ctrl+v");
+            filterUi.Expect("Paste vowels.wav list Wavetable");
+            filterUi.Press("down");
+            filterUi.Expect("Import recording into the table");
+            filterUi.Press("enter");
+            filterUi.Wait(50);
+            Assert.Equal(new ReadTable(9, 1), Assert.Single(filterLink.Sent));
+            filterUi.Press("ctrl+v");
+            filterUi.Expect("Paste vowels.wav list Wavetable");
+            filterUi.Press("enter");
+            filterUi.Wait(50);
+            Assert.Equal(new LoadWavetable(9, wav), filterLink.Sent[^1]);
+            // A patch replaces the whole patch, so it is not pasted on a module of sound.
+            clipboard.SetCopy([patchFile]);
+            filterUi.Press("ctrl+v");
+            filterUi.Expect("bass.calmsynth replaces the patch: paste it on the voice sum or another core module.");
+        }
+        finally
+        {
+            clipboard.Clear();
+            Directory.Delete(folder, true);
+        }
+    }
+
     [Fact]
     public void ControlLSplitsAPointAndGoesToTheNewOne()
     {

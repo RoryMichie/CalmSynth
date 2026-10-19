@@ -823,34 +823,92 @@ internal sealed class WavetableEditor
             if (path is null)
                 return;
             _settings.SampleOpenFolder = Path.GetDirectoryName(path);
-            _app.Post(() =>
-            {
-                var dialog = _app.OpenDialog();
-                var hertz = new EditBox(dialog, "Pitch in hertz", "")
-                {
-                    KeyHelp = "The pitch of the recording, whose period becomes a frame. Left blank, it is found from the sound.",
-                };
-                var frames = new EditBox(dialog, "Most frames", "256");
-                var ok = new Button(dialog, "OK");
-                ok.Activated += () =>
-                {
-                    double? pitch = null;
-                    if (hertz.Text.Trim().Length > 0)
-                    {
-                        if (Number(hertz) is not { } said)
-                            return;
-                        pitch = said;
-                    }
-                    if (Whole(frames, 1, MostFrames) is not { } most)
-                        return;
-                    dialog.Close();
-                    EditAndGo(new EditTable(_id, new SliceEdit(path, pitch, most)));
-                };
-                _app.SetPrimary(ok);
-                hertz.Focus();
-                dialog.AnnounceOpened();
-            });
+            _app.Post(() => SliceDialog(path));
         });
+    }
+
+    private void SliceDialog(string path)
+    {
+        var dialog = _app.OpenDialog();
+        var hertz = new EditBox(dialog, "Pitch in hertz", "")
+        {
+            KeyHelp = "The pitch of the recording, whose period becomes a frame. Left blank, it is found from the sound.",
+        };
+        var frames = new EditBox(dialog, "Most frames", "256");
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            double? pitch = null;
+            if (hertz.Text.Trim().Length > 0)
+            {
+                if (Number(hertz) is not { } said)
+                    return;
+                pitch = said;
+            }
+            if (Whole(frames, 1, MostFrames) is not { } most)
+                return;
+            dialog.Close();
+            EditAndGo(new EditTable(_id, new SliceEdit(path, pitch, most)));
+        };
+        _app.SetPrimary(ok);
+        hertz.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>Ctrl+V: the file on Lightspeed's file clipboard as the
+    /// table, or a recording imported into it, a filter or shaper table's,
+    /// or cut into frames, an oscillator's; asked which where it could be
+    /// more than one (Rory, 19 October 2026).</summary>
+    private void Paste()
+    {
+        var clipboard = FileClipboard.Shared;
+        if (clipboard.IsEmpty)
+        {
+            _app.Announce("Nothing on the file clipboard. Copy a file in an explorer tab.");
+            return;
+        }
+        var path = clipboard.Paths[0];
+        var name = Path.GetFileName(path);
+        if (!File.Exists(path))
+        {
+            _app.Announce(Directory.Exists(path) ? $"{name} is a folder." : $"{name} is gone.");
+            return;
+        }
+        var extension = Path.GetExtension(path);
+        var options = new List<(string Label, Action Paste)>();
+        if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) || extension.Equals(".wt", StringComparison.OrdinalIgnoreCase))
+            options.Add(("Wavetable", () =>
+            {
+                _settings.WavetableFolder = Path.GetDirectoryName(path);
+                EditAndGo(new LoadWavetable(_id, path));
+            }));
+        if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.SampleOpenFolder = Path.GetDirectoryName(path);
+            options.Add(_reads == TableReads.Wave
+                ? ("Cut a recording into frames", () => SliceDialog(path))
+                : ("Import recording", () => ImportDialog(path)));
+        }
+        if (options.Count == 0)
+        {
+            _app.Announce($"A table takes no {name}.");
+            return;
+        }
+        if (options.Count == 1)
+        {
+            options[0].Paste();
+            return;
+        }
+        var dialog = _app.OpenDialog();
+        var list = new ListBox(dialog, $"Paste {name}", [.. options.Select(o => o.Label)], activateItems: true) { SelectedIndex = 0 };
+        list.Activated += () =>
+        {
+            var picked = list.SelectedIndex;
+            dialog.Close();
+            _app.Post(() => options[picked].Paste());
+        };
+        list.Focus();
+        dialog.AnnounceOpened();
     }
 
     /// <summary>A recording into a filter or shaper table: the file, then a
@@ -878,6 +936,19 @@ internal sealed class WavetableEditor
             _settings.SampleOpenFolder = Path.GetDirectoryName(path);
             _app.Post(() => ImportDialog(path));
         });
+    }
+
+    /// <summary>A recording into the table, chosen elsewhere: pasted from
+    /// Lightspeed's file clipboard onto the module, the editor opening for
+    /// it.</summary>
+    internal void ImportFrom(string path)
+    {
+        if (_reads == TableReads.Wave)
+        {
+            _app.Announce("Import audio is a filter table's or a shaper table's; for an oscillator, cut a recording into frames.");
+            return;
+        }
+        _app.Post(() => ImportDialog(path));
     }
 
     /// <summary>The file a test imports, in the file dialog's place.</summary>
@@ -980,5 +1051,6 @@ internal sealed class WavetableEditor
         Add("Save wavetable", KeyCombo.WithCtrl(Key.Char('s')), Save);
         Add("Cut a recording into frames", null, Slice);
         Add("Import audio", KeyCombo.WithCtrl(Key.Char('i')), ImportAudio);
+        Add("Paste file", KeyCombo.WithCtrl(Key.Char('v')), Paste);
     }
 }
