@@ -2158,7 +2158,7 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, OutOfOrder())));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Type("F");
+        ui.Type("Fr");
         ui.Expect("free lfo1 (3)");
         // Connected to VA2's amount, it is above the row of oscillators VA2 is in, and nothing
         // is said of the move.
