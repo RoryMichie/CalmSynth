@@ -13,7 +13,7 @@ internal sealed record Snippet(string Name, string Formula, string? Phase = null
 /// Rust side's tests run through the formula language, every one.</summary>
 internal static class Snippets
 {
-    private sealed record Book(Snippet[] Harmonics, Snippet[] Wave, Snippet[] Curve, Snippet[] Ratios, Snippet[] Levels, Snippet[] Function);
+    private sealed record Book(Snippet[] Harmonics, Snippet[] Wave, Snippet[] Response, Snippet[] Shaper, Snippet[] Curve, Snippet[] Ratios, Snippet[] Levels, Snippet[] Function);
 
     private static readonly Book All = Load();
 
@@ -34,6 +34,12 @@ internal static class Snippets
 
     /// <summary>For a wavetable's wave formula, of x.</summary>
     public static IReadOnlyList<Snippet> Wave => All.Wave;
+
+    /// <summary>For a filter table's harmonic formulas: a response, of r.</summary>
+    public static IReadOnlyList<Snippet> Response => All.Response;
+
+    /// <summary>For a shaper table's wave formula: a curve, of u.</summary>
+    public static IReadOnlyList<Snippet> Shaper => All.Shaper;
 
     /// <summary>For the curve of an MSEG's segment, of t.</summary>
     public static IReadOnlyList<Snippet> Curve => All.Curve;

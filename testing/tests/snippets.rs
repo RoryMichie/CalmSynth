@@ -40,6 +40,11 @@ fn named(kind: &str, name: &str) -> Snippet {
 
 /// The saw patch with a wavetable oscillator in place of its oscillator: one frame, a sine.
 fn patch() -> (Document, ModuleId) {
+    patch_of("wavetable")
+}
+
+/// The saw patch with a module of `kind`, one with a table, in place of its oscillator.
+fn patch_of(kind: &str) -> (Document, ModuleId) {
     let mut document = saw_patch();
     let oscillator = patch_message(&document, None, 0, 0)
         .patch
@@ -48,9 +53,9 @@ fn patch() -> (Document, ModuleId) {
         .find(|module| module.kind == "VA oscillator")
         .expect("the saw patch's oscillator")
         .id;
-    let made = edit(&mut document, Command::Replace { module: oscillator, module_kind: "wavetable".into() })
+    let made = edit(&mut document, Command::Replace { module: oscillator, module_kind: kind.into() })
         .unwrap()
-        .expect("the wavetable oscillator");
+        .unwrap_or_else(|| panic!("the {kind}"));
     (document, made)
 }
 
@@ -89,12 +94,17 @@ fn close(a: f32, b: f32, within: f32) -> bool {
 
 #[test]
 fn every_snippet_is_a_formula_the_table_takes_on_one_frame_and_over_many() {
-    for (kind, about) in [("harmonics", TableAbout::Harmonics), ("wave", TableAbout::Wave)] {
+    for (kind, about, module_kind) in [
+        ("harmonics", TableAbout::Harmonics, "wavetable"),
+        ("wave", TableAbout::Wave, "wavetable"),
+        ("response", TableAbout::Harmonics, "filter table"),
+        ("shaper", TableAbout::Wave, "shaper table"),
+    ] {
         let all = snippets(kind);
         assert!(!all.is_empty());
         for snippet in &all {
             // On a table of four saws, so that one that changes what is there has something.
-            let (mut document, module) = patch();
+            let (mut document, module) = patch_of(module_kind);
             let saw = Snippet { name: "saw".into(), formula: "1 / h".into(), phase: Some("0".into()) };
             run(&mut document, module, TableAbout::Harmonics, &saw, 1, 4).unwrap();
             for (first, last) in [(2, 2), (1, 4), (3, 8)] {
@@ -104,6 +114,15 @@ fn every_snippet_is_a_formula_the_table_takes_on_one_frame_and_over_many() {
             }
             // A wave snippet has no phase formula to give.
             assert!(about == TableAbout::Harmonics || snippet.phase.is_none(), "{}", snippet.name);
+            // A response or a curve is a number everywhere: none of it is lost to a power of a
+            // negative or a root of one.
+            let reading = read_table(&document, module, Some(2), 0).unwrap();
+            let read = reading.frame.unwrap();
+            assert!(
+                read.amplitudes.iter().chain(&read.points).all(|v| v.is_finite()),
+                "{kind} snippet {}",
+                snippet.name
+            );
         }
         // A name is what the list says and what typed letters find: each its own.
         for (n, snippet) in all.iter().enumerate() {
@@ -247,5 +266,151 @@ fn every_mode_snippet_is_a_number_for_every_mode_and_the_first_mode_is_at_the_pi
     let bar = ratios("nearly a free bar");
     for (heard, wanted) in bar.iter().zip([1.0, 2.7565, 5.4039, 8.9330]) {
         assert!(close(*heard, wanted, 0.08), "{bar:?}");
+    }
+}
+
+/// A filter table's response snippet made on frames `first` to `last` of a new filter table, and
+/// each frame's gain at every harmonic, harmonic h at index h - 1, r being h / 24.
+fn responses(name: &str, first: u32, last: u32) -> Vec<Vec<f32>> {
+    let (mut document, module) = patch_of("filter table");
+    run(&mut document, module, TableAbout::Harmonics, &named("response", name), first, last).unwrap();
+    (first..=last)
+        .map(|frame| {
+            let mut gains = read_table(&document, module, Some(frame), 0).unwrap().frame.unwrap().amplitudes;
+            gains.resize(1024, 0.0);
+            gains
+        })
+        .collect()
+}
+
+fn db(gain: f32) -> f32 {
+    20.0 * gain.max(1e-6).log10()
+}
+
+#[test]
+fn the_responses_are_the_filters_they_are_named_for() {
+    let one = |name: &str| responses(name, 1, 1).remove(0);
+    let at = |gains: &[f32], h: usize| db(gains[h - 1]);
+    let near = |heard: f32, wanted: f32| (heard - wanted).abs() < 0.3;
+
+    // Butterworth: -3 dB at the cutoff, then 12 dB an octave for each two poles.
+    let low = one("low pass, 24 dB an octave");
+    assert!(near(at(&low, 24), -3.0) && near(at(&low, 6), 0.0) && near(at(&low, 96), -48.2), "{}", at(&low, 96));
+    let high = one("high pass, 12 dB an octave");
+    assert!(near(at(&high, 24), -3.0) && near(at(&high, 6), -24.1) && near(at(&high, 96), 0.0));
+    // Q 4: the peak at the cutoff is 12 dB.
+    assert!(near(at(&one("low pass with a peak of 12 dB"), 24), 12.0));
+    let narrow = one("band pass, narrow");
+    assert!(near(at(&narrow, 24), 0.0) && at(&narrow, 48) < -20.0 && at(&narrow, 12) < -20.0);
+    assert!(at(&one("notch"), 24) < -100.0);
+    let bell = one("bell, 12 dB up at the cutoff, an octave wide");
+    assert!(near(at(&bell, 24), 12.0) && near(at(&bell, 34), 6.0));
+
+    // Teeth on every whole r at 0 dB, the troughs between at -19 dB.
+    let comb = one("comb, teeth on the harmonics");
+    for tooth in [24, 48, 72, 96] {
+        assert!(near(at(&comb, tooth), 0.0) && near(at(&comb, tooth + 12), -19.1), "{tooth}");
+    }
+    // Only the odd ones.
+    let odd = one("comb, odd harmonics only, hollow");
+    assert!(near(at(&odd, 24), 0.0) && near(at(&odd, 72), 0.0) && near(at(&odd, 48), -19.1));
+    // A free bar's modes, 1, 2.76, 5.40: the teeth there, and the troughs between.
+    let bar = one("comb, teeth at a free bar's modes");
+    for (tooth, trough) in [(24, 44), (66, 94), (130, 170)] {
+        assert!(at(&bar, tooth) > -1.0 && at(&bar, trough) < -15.0, "{tooth}: {}", at(&bar, tooth));
+    }
+
+    // Mirrored, a low pass's gain at r is the high pass's at 1 / r.
+    let (mut document, module) = patch_of("filter table");
+    run(&mut document, module, TableAbout::Harmonics, &named("response", "low pass, 24 dB an octave"), 1, 1).unwrap();
+    run(
+        &mut document,
+        module,
+        TableAbout::Harmonics,
+        &named("response", "mirrored about the cutoff, so a low pass becomes a high pass"),
+        1,
+        1,
+    )
+    .unwrap();
+    let mirrored = read_table(&document, module, Some(1), 0).unwrap().frame.unwrap().amplitudes;
+    assert!(near(db(mirrored[12 - 1]), at(&low, 48)) && near(db(mirrored[96 - 1]), at(&low, 6)));
+
+    // Ah's first formant, 730 hertz at a cutoff of a kilohertz: r 0.73, harmonic 17.5.
+    let ah = one("vowel ah, with the cutoff at 1 kilohertz");
+    assert!(at(&ah, 18) > at(&ah, 10) + 6.0 && at(&ah, 18) > at(&ah, 36) + 6.0);
+}
+
+#[test]
+fn the_responses_over_the_frames_move_as_their_names_say() {
+    // Steeper each frame: the gain two octaves up falls further.
+    let steepening = responses("low pass steepening from 6 to 48 dB an octave, over the frames", 1, 8);
+    let falls: Vec<f32> = steepening.iter().map(|gains| db(gains[96 - 1])).collect();
+    assert!(falls.windows(2).all(|pair| pair[1] < pair[0]), "{falls:?}");
+    assert!((falls[0] + 12.3).abs() < 0.5 && (falls[7] + 96.3).abs() < 1.0, "{falls:?}");
+
+    // Each frame's loudest harmonic, climbing.
+    let loudest = |gains: &Vec<f32>| (0..gains.len()).max_by(|&a, &b| gains[a].total_cmp(&gains[b])).unwrap() + 1;
+    let band = responses("band pass sweeping up four octaves, over the frames", 1, 5);
+    assert_eq!(band.iter().map(loudest).collect::<Vec<_>>(), [6, 12, 24, 48, 96]);
+
+    // The vowels: ee's first formant, 270 hertz, at r 0.27, is the third frame's loudest.
+    let vowels = responses("vowels ah, eh, ee, oh, oo, with the cutoff at 1 kilohertz, over the frames", 1, 5);
+    let firsts: Vec<usize> = vowels.iter().map(loudest).collect();
+    assert_eq!(firsts, [18, 13, 6, 14, 7], "{firsts:?}");
+
+    // A comb's teeth sharpening: the trough deeper each frame, the teeth staying at 0 dB.
+    let comb = responses("comb feedback rising, over the frames", 1, 4);
+    let troughs: Vec<f32> = comb.iter().map(|gains| db(gains[36 - 1])).collect();
+    assert!(troughs.windows(2).all(|pair| pair[1] < pair[0]), "{troughs:?}");
+    assert!(comb.iter().all(|gains| db(gains[48 - 1]).abs() < 0.3));
+}
+
+/// A shaper table's snippet made on frames `first` to `last` of a new shaper table, and each
+/// frame's output at inputs from -1 to 1 in steps of an eighth.
+fn curves(name: &str, first: u32, last: u32) -> Vec<Vec<f32>> {
+    let (mut document, module) = patch_of("shaper table");
+    run(&mut document, module, TableAbout::Wave, &named("shaper", name), first, last).unwrap();
+    (first..=last).map(|frame| read_table(&document, module, Some(frame), 0).unwrap().frame.unwrap().points).collect()
+}
+
+#[test]
+fn the_shapers_are_the_curves_they_are_named_for() {
+    let one = |name: &str| curves(name, 1, 1).remove(0);
+    // Point 8 is the input 0, point 12 a half, point 16 full scale.
+    let straight = one("straight through");
+    assert!((straight[12] - 0.5).abs() < 1e-3 && straight[8].abs() < 1e-3);
+
+    // Every symmetric clipper goes through nothing and reaches full scale; the soft ones above
+    // the straight line between.
+    for name in ["soft clip", "soft clip, cubic, the gentlest", "arctangent, a rounder knee", "a long gentle knee"] {
+        let curve = one(name);
+        assert!(curve[8].abs() < 1e-3 && (curve[16] - 1.0).abs() < 0.02, "{name}: {curve:?}");
+        assert!(curve[12] > 0.5 && (curve[4] + curve[12]).abs() < 1e-3, "{name}: {curve:?}");
+    }
+
+    // Full-wave: the same up as down, so a sine comes out twice as often.
+    let rectified = one("full-wave rectified, an octave up");
+    assert!((rectified[4] - rectified[12]).abs() < 1e-3 && (rectified[8] + 1.0).abs() < 1e-3);
+
+    // The triangle fold is the input up to full scale, then folds back: 3 * 0.5 = 1.5 is 0.5.
+    let folded = one("triangle fold, three times over");
+    assert!((folded[9] - 0.375).abs() < 0.01 && (folded[12] - 0.5).abs() < 0.01, "{folded:?}");
+
+    // Chebyshev's third: T3(0.5) = cos(3 * 60 degrees) = -1.
+    let third = one("Chebyshev: a sine in, its third harmonic out");
+    assert!((third[12] + 1.0).abs() < 0.01 && (third[8]).abs() < 0.01, "{third:?}");
+
+    let crushed = one("crushed to 17 levels");
+    assert!(crushed.iter().all(|v| (v * 8.0 - (v * 8.0).round()).abs() < 1e-3), "{crushed:?}");
+}
+
+#[test]
+fn the_chebyshev_frames_turn_a_sine_into_each_harmonic_in_turn() {
+    // T_n(cos theta) = cos(n theta): at the input cos(60 degrees), a half, frame n gives
+    // cos(n * 60 degrees).
+    let frames = curves("Chebyshev: frame n gives a sine's nth harmonic, over the frames", 1, 6);
+    for (n, curve) in frames.iter().enumerate() {
+        let wanted = ((n + 1) as f32 * std::f32::consts::FRAC_PI_3).cos();
+        assert!((curve[12] - wanted).abs() < 0.01, "frame {}: {} for {wanted}", n + 1, curve[12]);
     }
 }

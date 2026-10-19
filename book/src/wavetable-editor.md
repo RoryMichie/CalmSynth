@@ -26,6 +26,8 @@ Both dialogs end with a first frame and a last frame. These both start at the fr
 
 Beside each formula box is a list of snippets. These are ready-made formulas. You can search the list by typing, and Enter puts the snippet in the box. Press Alt+S to jump to the snippets.
 
+A filter table and a shaper table have snippets of their own. A filter table's are responses: low passes, high passes, band passes, combs that ring on the note, vowels and more, written with `r`, the frequency over the cutoff. A shaper table's are curves: clippers, folders, rectifiers and more, written with `u`, the input from -1 to 1. Each one that ends "over the frames" makes a whole table: set the first and last frame, and it fills the frames between, changing along the way.
+
 ### 6.1.2. What a formula can use
 
 A formula can use:

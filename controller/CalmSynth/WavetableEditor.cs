@@ -451,6 +451,17 @@ internal sealed class WavetableEditor
         + "p its phase as it is. A saw is 1 / h; a square is if(h % 2 == 1, 1 / h, 0). "
         + "A phase formula gives its phase in cycles: 0 is a sine, 0.25 a cosine. Left blank, the phases stay as they are.";
 
+    private const string ShaperHelp = SnippetsHelp + FormulaHelp
+        + "A shaper's wave formula gives its curve: u is the input, from -1 to 1, and the formula what comes out; "
+        + "w is the curve as it is there. Straight through is u; a soft clip is tanh(3 * u) / tanh(3).";
+
+    private const string ResponseHelp = SnippetsHelp + FormulaHelp
+        + "An amplitude formula gives each harmonic's gain, where 1 is 0 dB: r is its frequency over the cutoff, "
+        + "so 1 is the cutoff and 2 an octave above; a is its gain as it is; db of x is x decibels as a gain. "
+        + "A low pass is 1 / sqrt(1 + r ^ 4). With the cutoff at 440 hertz and key tracking at 1, r is the note's harmonic, "
+        + "so a comb's teeth fall on the note; a vowel wants the cutoff at 1 kilohertz and no key tracking, so that r is kilohertz. "
+        + "A phase formula gives each phase in cycles, heard only in original phase; left blank, the phases stay as they are.";
+
     private const string SortHelp = FormulaHelp
         + "A formula about a frame gives the number the frames are put in order of: peak, rms, crest, brightness, harmonics, "
         + "highest, dc, and odd are the frame's measures.";
@@ -466,8 +477,9 @@ internal sealed class WavetableEditor
     private void WaveFormula()
     {
         var dialog = _app.OpenDialog();
-        var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = WaveHelp };
-        Snippets.Beside(dialog, Snippets.Wave, formula);
+        var shaper = _reads == TableReads.Curve;
+        var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = shaper ? ShaperHelp : WaveHelp };
+        Snippets.Beside(dialog, shaper ? Snippets.Shaper : Snippets.Wave, formula);
         var (first, last) = Range(dialog);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
@@ -486,9 +498,11 @@ internal sealed class WavetableEditor
     private void HarmonicFormula()
     {
         var dialog = _app.OpenDialog();
-        var amplitude = new EditBox(dialog, "Amplitude formula", _memory.Amplitude) { KeyHelp = HarmonicsHelp };
-        var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = HarmonicsHelp };
-        Snippets.Beside(dialog, Snippets.Harmonics, amplitude, phase);
+        var response = _reads == TableReads.Response;
+        var help = response ? ResponseHelp : HarmonicsHelp;
+        var amplitude = new EditBox(dialog, "Amplitude formula", _memory.Amplitude) { KeyHelp = help };
+        var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = help };
+        Snippets.Beside(dialog, response ? Snippets.Response : Snippets.Harmonics, amplitude, phase);
         var (first, last) = Range(dialog);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>

@@ -402,6 +402,38 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void AFilterTableOffersResponsesAndAShaperTableCurves()
+    {
+        var (ui, link) = OpenReadAs(TableReads.Response);
+        using (ui)
+        {
+            ui.Press("ctrl+h");
+            ui.Press("tab");
+            ui.Press("tab");
+            ui.Expect("Snippets list low pass, 12 dB an octave alt s");
+            ui.Type("comb, g");
+            ui.Expect("comb, glassy and ringing");
+            ui.Press("enter");
+            ui.Expect("Amplitude formula edit selected 0.03 / sqrt(1.9409 - 1.94 * cos(tau * r)) / sqrt(1 + (r / 12) ^ 4) with help");
+            // A response leaves the phases as they are.
+            ui.Press("enter");
+            Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 1,
+                "0.03 / sqrt(1.9409 - 1.94 * cos(tau * r)) / sqrt(1 + (r / 12) ^ 4)")), link.Sent[^1]);
+        }
+        (ui, link) = OpenReadAs(TableReads.Curve);
+        using (ui)
+        {
+            ui.Press("ctrl+f");
+            ui.Press("tab");
+            ui.Expect("Snippets list straight through alt s");
+            ui.Type("so");
+            ui.Expect("soft clip");
+            ui.Press("enter");
+            ui.Expect("Wave formula edit selected tanh(3 * u) / tanh(3) with help");
+        }
+    }
+
+    [Fact]
     public void AFormulaRefusedSaysWhyAndThenWhereThePlayerIs()
     {
         var (ui, link) = Open();
