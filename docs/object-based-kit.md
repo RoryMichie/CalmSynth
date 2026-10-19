@@ -1,6 +1,6 @@
-# The room
+# The object-based kit
 
-A design, not built (Rory and Claude, 20 October 2026). Objects in a room: struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard from where the listener stands. It grew out of wanting a kalimba struck harder than a hand can (section 8), and takes in docs/ideas.md, section 1.1, the shoebox room's early reflections.
+A design, not built (Rory and Claude, 20 October 2026). The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory). Objects in a room: struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard from where the listener stands. It grew out of wanting a kalimba struck harder than a hand can (section 8), and takes in docs/ideas.md, section 1.1, the shoebox room's early reflections.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -18,6 +18,7 @@ The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (20
 * **Size:** in centimetres; a bar or plate also its thickness.
 * **Material:** one choice, from which every number in section 2.2 follows.
 * **Tuned to the key,** where wanted: the size is solved from the note, so that a keyboard of steel balls is balls of every size.
+* **Fixed,** or free. A fixed object resonates and is struck but is not moved, as if too heavy and too strong to be: in a contact its mass is infinite. Furniture is a fixed box (Rory: it needs nothing more), and so is a key's object (section 4.4) unless it is set free.
 
 Every derived number may be pinned by hand, as a place to leave physics on purpose. So an object is four choices at the surface and as deep as wanted below.
 
@@ -94,6 +95,8 @@ A launcher holds:
 * **How far:** 0 for at once; more for a throw.
 * **After contact:** what the hand does, below.
 
+A launch reads its inputs at the sample it is launched, as the mallet reads its blow's, and holds them for its flight. Every input is a stream at the rate of sound (docs/principles.md, principle 4), so a launcher's direction from the mod wheel needs nothing of its own: the wheel throws left or right as it stands when the key goes down (Rory).
+
 ### 4.2. Held and thrown
 
 A thrown object is free after contact: it rebounds and falls, and what it does next is section 3's and gravity's. A held striker has a hand behind it, which does one of:
@@ -105,6 +108,19 @@ A thrown object is free after contact: it rebounds and falls, and what it does n
 ### 4.3. Where launched objects go
 
 A launched object outlives its note: it bounces until it is still, and is then taken away (section 10.3). So the room is played as the kit's whole half is (engine/src/modules/kits/instrument.rs), notes going into it as events, and a key let go does not stop what it threw. A launcher may instead hold what it launched to its voice, so that letting go silences it.
+
+### 4.4. Objects for keys
+
+An object or a launcher may have a lowest and a highest key (Rory). It is then per voice: each voice playing a key between them has its own, built in the voice half, a tuned bar for each key as the instrument kit's part is. So its parameters are per voice too, and anything may follow the note: its size by the key, its strike speed by the velocity, any part by an envelope.
+
+Its modes are set two ways, as the resonator's are, and the second over the first:
+
+* **Shortcuts:** a ratio formula and a level formula over the mode's number, a decay, and a top decay, for when that much depth is enough.
+* **Each mode:** a pitch in semitones, added to the ratio formula's, and a level, a plain multiplier resting at 1, times the level formula's (principle 2). Each is an input only once exposed (section 9.1).
+
+A mode's level is how much of it is heard, as the pickup point's share is, not how much it moves: an envelope on it gives that mode any attack, swell, or ringing the player likes without changing the physics, and an LFO a tremolo of that mode alone. How a mode moves, and so how it strikes back at what strikes it, is its decay's.
+
+A key's object is placed in the room like any other, and heard through the air (sections 6 and 7). What is open is whether the world's free objects may strike it (section 12).
 
 ## 5. The room's surfaces
 
@@ -136,7 +152,7 @@ The listener is two microphones, placed in the room, so that stereo comes from t
 * **Spaced (AB):** two omnis apart, 0.5 m by default. Width from time differences.
 * **Coincident (XY):** two cardioids at one point, 90 degrees apart. Width from level differences alone; mono-safe.
 * **ORTF:** cardioids 17 cm apart at 110 degrees. Between the two.
-* **Binaural,** later: a head, by engine/src/modules/mixing/binaural_pan.rs, for headphones, which adds above and below, and front and behind.
+* **Binaural,** later: a head, for headphones. engine/src/modules/mixing/binaural_pan.rs is Brown and Duda's structural model in the horizontal plane alone: the time round the head and the head's shadow, -90 to 90 degrees. The same model's pinna echoes, in that file's Open, would give it above and below and front from behind; with them it is the head here.
 
 Every path to a microphone is a delay of distance / 343 seconds and a gain of 1 / distance, times the pattern's gain toward where the sound comes from. A pair in stereo hears in front and behind alike.
 
@@ -156,7 +172,7 @@ Each path is a delay line read at its distance. An object moving moves the readi
 
 * **Through an opening:** sound from outside reaches the listener through the portal, as from a source in the opening, filtered by the opening's size: low frequencies bend through, and above the frequency whose wavelength is the opening's width, it is heard only in line with it.
 * **Through a closed surface:** by the mass law. A wall's loss of sound rises about 6 dB for each octave of frequency, and about 6 dB for each doubling of its mass a square metre. A heavy wall lets the bass through: the party next door.
-* **What leaves** falls onto an endless ground outside, bounces there until still, and is taken away, or sooner where it is too far to hear. Whatever it strikes out there is the ground, unless the room has neighbours, which is left open (section 12).
+* **What leaves** goes into a void (Rory): nothing out there to strike, so it flies off into the distance, heard through the portal or the walls as it goes, and is taken away when it is too far to hear (section 10.3). No neighbouring rooms, and no outside with objects of its own.
 
 ## 8. Hard hits
 
@@ -204,7 +220,7 @@ Past its threshold a material does as section 2.2 says. Dented metal is out of t
 
 ### 9.1. In the tree
 
-The room is one module, as the instrument kit is, because every object in it meets every other: they cannot be modules joined by connections, which carry sound one way. Its objects, launchers, surfaces, and microphones are its own, held in the patch with it, and its tree node opens the room editor.
+The object-based kit is one module, as the instrument kit is, because every object in it meets every other: they cannot be modules joined by connections, which carry sound one way. Its objects, launchers, surfaces, and microphones are its own, held in the patch with it, and its tree node opens the room editor.
 
 What is modulated from outside is exposed, as a flow's controls are (docs/engine/flows.md): a launcher's speed, a microphone pair's place, a surface's absorption, each exposed by the player becoming an input of the room, named "<object> <part>". Nothing is an input until it is exposed, so the room is as few inputs as the player wants.
 
@@ -251,9 +267,6 @@ Modes too quiet to hear are not worked (Raghuvanshi and Lin's culling), so a hun
 
 ## 12. Open
 
-* The module's name: "room" is clear, but patches already call their reverbs that.
-* Whether objects may be per voice (a tuned bar for each key, as the kit's part is) as well as in the world, and how a key finds its object.
-* A room's neighbours: a second room through an open wall, or outside as a place with objects of its own.
-* Furniture as anything but boxes.
-* Binaural, and with it above and behind.
-* A launcher's direction from a modulator (the mod wheel throwing left to right), and aiming by the room editor.
+* Whether the world's free objects may strike a key's object (section 4.4). The key's object lives in the voice half and the world in the whole half, which runs after every voice's block; a world object striking a key's object, and being struck back, is a cycle between the halves, which within a block is a block's delay where the engine breaks cycles by one sample (principle 9). The first build has a key's object struck by its own launchers alone, and heard through the room. What it may give the world one way, as a fragment breaking off it (section 8.7), goes over the kit's hidden link as an event.
+* Aiming a launcher in the room editor, beside its direction by numbers.
+* Binaural, with the pinna echoes (section 6.2).
