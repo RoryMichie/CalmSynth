@@ -2140,29 +2140,41 @@ impl KitVoice {
     /// the fundamental, which moves little there: at 0.12, C4 rang on 25 dB under its strike
     /// half a second after the key, where Pianoteq's is 37 under; and a partial with a still
     /// point under it would not be damped at all, where a felt has a width: at 0.2, C4's fifth
-    /// rang for its whole decay. So a share of the damping, EVENLY, is the strings' loss, every
-    /// partial alike, and the rest is the comb's, each partial by how far it moves there beside
-    /// the fundamental, up to the whole loop:
+    /// rang for its whole decay. A felt of width w on a string of length L damps partial n by
+    /// sin^2 averaged over its width, (1 - cos(2 pi n p) sinc(n w / L)) / 2, so a partial with a
+    /// still point under it is damped by (1 - sinc(w / (p L))) / 2 where the fundamental is by
+    /// about sin^2(pi p): nearly nothing on a long string, and as much as any other on a short
+    /// one, which the felt covers a good part of. That share, `evenly`, is the strings' loss,
+    /// every partial alike, and the rest is the comb's, each partial by how far it moves there
+    /// beside the fundamental, up to the whole loop. A felt 1.5 cm wide, on strings 62 cm long at
+    /// C4 and shorter by the 0.9th power of the pitch (a grand's scale, its bass held at 2 m):
+    /// evenly is 0.11 at C4 and the whole at C6, where a tenth throughout left C6's seventh
+    /// partial ringing at 7.5 kHz 23 dB under the note after the key, Pianoteq's being 66 under.
     ///
     /// ```text
+    /// evenly = clamp((1 - sinc(w / (p L))) / (2 sin^2(pi p)), 0.03, 1)
     /// k1 = 1 - g(damped) / g(decay)              what the fundamental must lose a trip
     /// g(T) = 10^(-3 / (hertz T))                 the loop's gain a trip for a T60 of T
-    /// own:  g(own) = g(decay) (1 - EVENLY k1)
-    /// comb: k = min(1, (1 - EVENLY) k1 / sin^2(pi p)),  g(comb) = g(own) (1 - k)
+    /// own:  g(own) = g(decay) (1 - evenly k1)
+    /// comb: k = min(1, (1 - evenly) k1 / sin^2(pi p)),  g(comb) = g(own) (1 - k)
     /// ```
     fn damper_widths(&self, heard: &Heard) -> (f32, f32) {
-        const EVENLY: f64 = 0.1;
+        const FELT: f64 = 0.015;
         let point = f64::from(heard.damper_point.min(0.5));
         let hertz = if heard.hertz.is_finite() && heard.hertz > 0.0 { f64::from(heard.hertz) } else { 440.0 };
+        let length = (0.62 * libm::pow(261.63 / hertz, 0.9)).min(2.0);
         let decay = if heard.decay.is_finite() { f64::from(heard.decay).clamp(0.001, 1000.0) } else { 1000.0 };
         let damped =
             if heard.damped_decay.is_finite() { f64::from(heard.damped_decay).clamp(0.001, decay) } else { decay };
         let g = |t: f64| libm::pow(10.0, -3.0 / (hertz * t));
         let t = |gain: f64| if gain > 0.0 { (-3.0 / (hertz * libm::log10(gain))).clamp(0.001, decay) } else { 0.001 };
         let k1 = 1.0 - g(damped) / g(decay);
-        let own = g(decay) * (1.0 - EVENLY * k1);
         let moves = libm::pow(libm::sin(std::f64::consts::PI * point), 2.0).max(1e-6);
-        let k = ((1.0 - EVENLY) * k1 / moves).min(1.0);
+        let across = std::f64::consts::PI * FELT / (point.max(1e-3) * length);
+        let sinc = if across > 1e-9 { libm::sin(across) / across } else { 1.0 };
+        let evenly = ((1.0 - sinc) / (2.0 * moves)).clamp(0.03, 1.0);
+        let own = g(decay) * (1.0 - evenly * k1);
+        let k = ((1.0 - evenly) * k1 / moves).min(1.0);
         (t(own) as f32, t(own * (1.0 - k)) as f32)
     }
 
