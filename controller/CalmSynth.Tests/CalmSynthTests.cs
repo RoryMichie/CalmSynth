@@ -2546,7 +2546,8 @@ public sealed partial class PatchTreeTests
     /// the cursor is: said so where there is none; a MIDI file straight into
     /// a polyphonic sequencer, the one thing it can be there; and a WAV on a
     /// filter table offered as its wavetable or a recording to import, the
-    /// second read for the editor to open on; and a patch, which replaces
+    /// second read for the editor to open on, the first held until the
+    /// table is in and then read on the table's line; and a patch, which replaces
     /// the whole patch, refused on a module of sound.</summary>
     [Fact]
     public void ControlVPastesTheFileClipboardWhereTheCursorIs()
@@ -2590,6 +2591,12 @@ public sealed partial class PatchTreeTests
             filterUi.Press("enter");
             filterUi.Wait(50);
             Assert.Equal(new LoadWavetable(9, wav), filterLink.Sent[^1]);
+            // Held until the table is in, and then on its line, the folder having gone first.
+            filterUi.ExpectNoSpeech();
+            filterLink.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(3, 2, null, null)));
+            filterLink.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, ThePatch(FilterTable()))));
+            filterUi.Wait(50);
+            filterUi.Expect("Bass tree view table init");
             // A patch replaces the whole patch, so it is not pasted on a module of sound.
             clipboard.SetCopy([patchFile]);
             filterUi.Press("ctrl+v");

@@ -11,7 +11,9 @@ namespace Lightspeed.CalmSynth;
 /// nothing pasted on a module throws the patch away (Rory). One thing to
 /// do with it is done at once; more are offered as a list, the cursor's
 /// own first (Rory, 19 October 2026: so that Lightspeed's tabs and search
-/// stand in for a sampler's file browser).</summary>
+/// stand in for a sampler's file browser). A table or a sample, slow to
+/// load, holds the reading until it is in, and leaves the cursor on its
+/// line, as choosing it there does.</summary>
 internal sealed partial class PatchView
 {
     /// <summary>The clipboard pasted from: the one Lightspeed shares between
@@ -72,9 +74,10 @@ internal sealed partial class PatchView
                     {
                         settings.WavetableFolder = Path.GetDirectoryName(path);
                         SendFolders();
+                        // Held until the table is in, and then on its line.
                         SendAndGo(setting.Name == "table"
                             ? new LoadWavetable(module.Id, path)
-                            : new LoadTableInto(module.Id, setting.Name, path));
+                            : new LoadTableInto(module.Id, setting.Name, path), SettingKey(module, setting));
                     }));
             // A filter or shaper table also takes a recording, cut into frames by its import.
             var table = TableModule(node);
@@ -95,7 +98,14 @@ internal sealed partial class PatchView
                         options.Add((module.Kind == "convolver" ? "Impulse response" : "Sample", () =>
                         {
                             settings.SampleOpenFolder = Path.GetDirectoryName(path);
-                            OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing, asked: true));
+                            OfferSampleFolder(path, () =>
+                            {
+                                // The reading is held from here until the sample is in, the
+                                // cursor on its line by then, as when the sample is chosen there.
+                                Decode(module.Id, path, fresh: !sample.Missing, asked: true);
+                                if (_nodes.TryGetValue(SettingKey(module, setting), out var line))
+                                    _tree?.SelectNode(line);
+                            });
                         }));
             if (module.Kind == "polyphonic sequencer" && IsMidi(extension))
                 options.Add(("MIDI clip", () =>
@@ -122,6 +132,9 @@ internal sealed partial class PatchView
             options.Add(("Import DX7 sysex", () => ImportDx7From(path)));
         return options;
     }
+
+    /// <summary>The key of a setting's line in the tree.</summary>
+    private static string SettingKey(Module module, Setting setting) => $"m{module.Id}s{setting.Name}";
 
     private static bool ReplacesPatch(string extension) =>
         extension.Equals(Extension, StringComparison.OrdinalIgnoreCase)

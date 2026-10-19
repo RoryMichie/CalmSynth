@@ -1286,9 +1286,9 @@ internal sealed partial class PatchView(
     /// module, a value box leaves them on the new value. The reading is
     /// held until the patch after the last such request's reply, so the
     /// tree is read once, as it has become, and not first as it was.</summary>
-    private bool SendAndGo(Command command)
+    private bool SendAndGo(Command command, string? landing = null)
     {
-        if (!Send(command))
+        if (!Send(command, landing))
             return false;
         app.HoldReading();
         _held = true;
