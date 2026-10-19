@@ -58,8 +58,9 @@
 //! unison's frequencies together at the bridge (Weinreich's reactive coupling, of which the
 //! uneven bridge is a part). The after-sound is the strings' other way of moving
 //! (`StringsPart::other_way`), struck and not fed from the bridge. A key
-//! struck while its strings ring starts a new voice beside the old one, where a piano strikes the
-//! same strings again. The board is statistics, not a measured board, and the spacing is nothing
+//! struck while its strings ring starts a new voice beside the old one, unless the note's "reuse
+//! old voice if key is played again" is on, when the felt meets the same strings still moving,
+//! as a piano's does (patches/matched grand 2.calmsynth). The board is statistics, not a measured board, and the spacing is nothing
 //! through it alone; a board driven by each placed side would carry it at twice the cost. The
 //! bow is slow to settle and rough in its bottom octave (Guettler's matched attack, or a friction
 //! that grips), its high notes are a bare sawtooth before the body, and the bowed string and the
