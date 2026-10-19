@@ -109,9 +109,13 @@ A thrown object is free after contact: it rebounds and falls, and what it does n
 
 A launched object outlives its note: it bounces until it is still, and is then taken away (section 10.3). So the room is played as the kit's whole half is (engine/src/modules/kits/instrument.rs), notes going into it as events, and a key let go does not stop what it threw. A launcher may instead hold what it launched to its voice, so that letting go silences it.
 
+Every object is the world's, none a voice's (Rory). A voice is the kit's only nominally, so that the note's inputs are read: it lasts as its note does, and what it launched rings on after it. The kit's sound is bounded by the pool of objects, not by the polyphony.
+
+While its voice lasts, what a voice launched follows the voice's inputs as they move: a glide is heard in it, an envelope on a mode's level shapes it, the mod wheel bends it. When the voice ends, each of those inputs holds where it last was. So a shape meant to outlast the note is the object's own, a decay, and not a modulator's. The voice half hands its inputs to the whole half by a slot a voice in the hidden link, not as the newest voice's value (principle 6), so that two voices' objects each follow their own.
+
 ### 4.4. Objects for keys
 
-An object or a launcher may have a lowest and a highest key (Rory). It is then per voice: each voice playing a key between them has its own, built in the voice half, a tuned bar for each key as the instrument kit's part is. So its parameters are per voice too, and anything may follow the note: its size by the key, its strike speed by the velocity, any part by an envelope.
+An object or a launcher may have a lowest and a highest key (Rory). An object with keys is one for each key between them, a tuned bar for each key as the instrument kit's part is, made in the world the first time its key is struck and taken away when it falls silent. Struck again while it rings, it is struck where it is, still moving, as a bar is, and as the instrument kit's notes are with "reuse old voice if key is played again" on. Anything about it may follow the note as section 4.3 says: its size by the key, its strike speed by the velocity, any part by an envelope while the voice lasts.
 
 Its modes are set two ways, as the resonator's are, and the second over the first:
 
@@ -120,7 +124,7 @@ Its modes are set two ways, as the resonator's are, and the second over the firs
 
 A mode's level is how much of it is heard, as the pickup point's share is, not how much it moves: an envelope on it gives that mode any attack, swell, or ringing the player likes without changing the physics, and an LFO a tremolo of that mode alone. How a mode moves, and so how it strikes back at what strikes it, is its decay's.
 
-A key's object is placed in the room like any other, and heard through the air (sections 6 and 7). What is open is whether the world's free objects may strike it (section 12).
+A key's object is placed in the room like any other, heard through the air (sections 6 and 7), and struck by anything that meets it.
 
 ## 5. The room's surfaces
 
@@ -244,7 +248,7 @@ The keys are a first draft, to be checked against the controller's existing ones
 
 ### 10.1. Two halves
 
-As the kit: a voice half, per voice, turns notes into launches (and works the strikers it holds to its voices); a whole half, once, works the world and the air. Principle 6 (docs/principles.md) holds: the room's output into the voice sum is added once.
+As the kit: a voice half, per voice, turns notes into launches and hands on its inputs while it lasts (section 4.3); a whole half, once, works every object, the world, and the air. Nothing physical is in the voice half, so nothing is on a cycle between the halves. Principle 6 (docs/principles.md) holds: the room's output into the voice sum is added once.
 
 ### 10.2. Steps and sameness
 
@@ -267,6 +271,5 @@ Modes too quiet to hear are not worked (Raghuvanshi and Lin's culling), so a hun
 
 ## 12. Open
 
-* Whether the world's free objects may strike a key's object (section 4.4). The key's object lives in the voice half and the world in the whole half, which runs after every voice's block; a world object striking a key's object, and being struck back, is a cycle between the halves, which within a block is a block's delay where the engine breaks cycles by one sample (principle 9). The first build has a key's object struck by its own launchers alone, and heard through the room. What it may give the world one way, as a fragment breaking off it (section 8.7), goes over the kit's hidden link as an event.
 * Aiming a launcher in the room editor, beside its direction by numbers.
 * Binaural, with the pinna echoes (section 6.2).
