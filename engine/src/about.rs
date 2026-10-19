@@ -3646,6 +3646,10 @@ static ABOUT: &[About] = &[
                 "How loud each note's tube is beside its part, in dB. At 0, once it rings up, it about doubles the note's fundamental.",
             ),
             (
+                "after-sound",
+                "How loud the strings' other way of moving is struck, in dB under the blow: a string swings across the soundboard as well as toward it, and that way rings on long after the strings together have died, carrying the note on as a piano's does. -60 is none; -20 to -25 is a grand's treble.",
+            ),
+            (
                 "tube decay",
                 "How long a tube rings, in seconds, until it has faded by 60 dB, which is also how slowly it rings up: a quarter of a second blooms just after the stroke.",
             ),

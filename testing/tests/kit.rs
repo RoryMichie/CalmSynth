@@ -1156,3 +1156,29 @@ fn survey_held() {
         println!("{line}");
     }
 }
+
+/// The strings' other way of moving carries a note on once its strings together have been drawn
+/// off: C6 a second after the blow, its strings in tune and its prompt decay short, is at least 12 dB louder with the
+/// after-sound at -20 dB than with none; and the kit with it is the same in any blocks.
+#[test]
+fn the_after_sound_carries_the_note_on() {
+    let (mut patch, kit) = kit_patch_and_id("none");
+    let spec = patch.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(false)).unwrap();
+    patch.replace(kit, spec).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::TREBLE_PROMPT_DECAY), 0.15).unwrap();
+    // In tune, so that nothing of the strings' own rings on.
+    patch.set_rest(kit.port(InstrumentKit::DETUNE), 0.0).unwrap();
+    let played = [pressed(0, 84), released(96_000, 84)];
+    let late = |patch: &Document| {
+        let out = render(patch, CONFIG, &[64; 1500], &played).left;
+        let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let window = &out[43_200..52_800];
+        let rms = (window.iter().map(|s| s * s).sum::<f32>() / window.len() as f32).sqrt();
+        20.0 * (rms / peak).log10()
+    };
+    let without = late(&patch);
+    patch.set_rest(kit.port(InstrumentKit::AFTER_SOUND), -20.0).unwrap();
+    let with = late(&patch);
+    assert!(with - without > 12.0, "a second on, {with:.1} dB with the after-sound and {without:.1} without");
+    same_in_any_blocks(&patch);
+}

@@ -51,10 +51,11 @@
 //! modulation, so a function of the key bending a pair is to rest at its middle value and add the
 //! difference; an evening measured with the patch's modulators, or redone by the player, would
 //! free the rests; and a key that hardly speaks is brought up with the rest, so the clarinet's
-//! extremes are loud breath. There is no after-sound without beats: the bridge takes the strings'
-//! common motion but does not pull their frequencies together (Weinreich's reactive coupling),
-//! and a string has one polarisation, so the after-sound is only what the detune leaks;
-//! patches/matched grand.calmsynth works round it with a second kit of one string per note. A key
+//! extremes are loud breath. The bridge takes the strings' common motion but does not pull their
+//! frequencies together (Weinreich's reactive coupling), and takes the same share of every
+//! partial, so a note's partials fall together, where a piano's each fall at a rate of their
+//! own, as its bridge yields more at some frequencies than others; the after-sound is the
+//! strings' other way of moving (`StringsPart::other_way`), struck and not fed from the bridge. A key
 //! struck while its strings ring starts a new voice beside the old one, where a piano strikes the
 //! same strings again. The board is statistics, not a measured board, and the spacing is nothing
 //! through it alone; a board driven by each placed side would carry it at twice the cost. The
@@ -531,6 +532,9 @@ pub struct Rests {
     /// How loud a note's tube is beside its part, in dB, and how long it rings, in seconds.
     pub tube_level: f32,
     pub tube_decay: f32,
+    /// How loud the strings' other way of moving is struck, in dB under the blow; at -60, not
+    /// there (`StringsPart::other_way`).
+    pub after_sound: f32,
     /// How loud the sympathetic strings are, in dB.
     pub sympathetic_level: f32,
 }
@@ -628,20 +632,21 @@ impl InstrumentKit {
     pub const DAMPER_NOISE: usize = 38;
     pub const TUBE_LEVEL: usize = 39;
     pub const TUBE_DECAY: usize = 40;
+    pub const AFTER_SOUND: usize = 41;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 41;
+    pub const VOICE_INPUTS: usize = 42;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 41;
-    pub const BOARD_DECAY: usize = 42;
-    pub const BOARD_TOP_DECAY: usize = 43;
-    pub const BOARD_STRIKE_POINT: usize = 44;
-    pub const BOARD_PICKUP_POINT: usize = 45;
-    pub const BOARD_LEVEL: usize = 46;
-    pub const STRINGS_LEVEL: usize = 47;
-    pub const SYMPATHETIC_LEVEL: usize = 48;
-    pub const BOARD_WIDTH: usize = 49;
-    pub const BOARD_COINCIDENCE: usize = 50;
+    pub const BOARD_FREQUENCY: usize = 42;
+    pub const BOARD_DECAY: usize = 43;
+    pub const BOARD_TOP_DECAY: usize = 44;
+    pub const BOARD_STRIKE_POINT: usize = 45;
+    pub const BOARD_PICKUP_POINT: usize = 46;
+    pub const BOARD_LEVEL: usize = 47;
+    pub const STRINGS_LEVEL: usize = 48;
+    pub const SYMPATHETIC_LEVEL: usize = 49;
+    pub const BOARD_WIDTH: usize = 50;
+    pub const BOARD_COINCIDENCE: usize = 51;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 10;
@@ -743,6 +748,7 @@ impl InstrumentKit {
                 damper_noise: -24.0,
                 tube_level: 0.0,
                 tube_decay: 0.25,
+                after_sound: -60.0,
                 // As loud as the strings under the pedal (SYMPATHETIC_AT_0_DB); 5.5 dB under them
                 // is not loud enough.
                 sympathetic_level: 0.0,
@@ -1332,6 +1338,7 @@ impl ModuleSpec for InstrumentKit {
             db("damper noise", r.damper_noise).used(self.dampers_to > 0).in_category(DAMPERS),
             db("tube level", r.tube_level).used(self.tubes).in_category("tube"),
             seconds("tube decay", r.tube_decay, 0.1, 0.05).range(0.01, 10.0).used(self.tubes).in_category("tube"),
+            db("after-sound", r.after_sound).used(strings && strikes).in_category(PART),
             Input::frequency("soundboard frequency", r.board_frequency).used(board).in_category(BOARD).whole(),
             seconds("soundboard decay", r.board_decay, 1.0, 0.1).used(board).in_category(BOARD).whole(),
             seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05).used(board).in_category(BOARD).whole(),
@@ -1409,7 +1416,9 @@ impl ModuleSpec for InstrumentKit {
         let line = Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
         let part = match self.part {
             Part::Strings => {
+                // The strings, and the line of their other way of moving, held in the voice.
                 MOST_STRINGS * (size_of::<KarplusStrong>() + line)
+                    + line
                     + 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>()
             }
             Part::Bore => Line::storage_len(Bore::longest(LOWEST, rate)) * size_of::<f32>(),
@@ -1456,6 +1465,9 @@ impl ModuleSpec for InstrumentKit {
                     detune_was: u32::MAX,
                     bridge: 0.0,
                     bridge_heard: [u32::MAX; 3],
+                    other: KarplusStrong::new(LOWEST, rate),
+                    other_ratio: 1.0,
+                    other_heard: u32::MAX,
                     read: [0.0; MOST_STRINGS],
                     gave: 0.0,
                     quiet_for: u32::MAX,
@@ -1734,6 +1746,7 @@ struct Heard {
     damper_noise: f32,
     tube_level: f32,
     tube_decay: f32,
+    after_sound: f32,
 }
 
 /// What a part gives for one sample: what is heard of it, and what the exciter feels of it
@@ -1760,6 +1773,11 @@ struct StringsPart {
     /// decay, and the prompt decay it was found from, to the bit.
     bridge: f32,
     bridge_heard: [u32; 3],
+    /// The strings' other way of moving (`StringsPart::other_way`), its pitch over the note's,
+    /// and the key that was found for, to the bit.
+    other: KarplusStrong,
+    other_ratio: f32,
+    other_heard: u32,
     /// Between [`StringsPart::feel`] and [`StringsPart::finish`]: what the strings read, and
     /// what was put in a trip to the near end ago.
     read: [f32; MOST_STRINGS],
@@ -1914,6 +1932,7 @@ impl KitVoice {
             damper_noise: mono(InstrumentKit::DAMPER_NOISE),
             tube_level: mono(InstrumentKit::TUBE_LEVEL),
             tube_decay: mono(InstrumentKit::TUBE_DECAY),
+            after_sound: mono(InstrumentKit::AFTER_SOUND),
         }
     }
 
@@ -2139,6 +2158,43 @@ impl KitVoice {
 }
 
 impl StringsPart {
+    /// One sample of the strings' other way of moving. A string swings across the soundboard as
+    /// well as toward it; the bridge yields far less across, so that way loses next to nothing
+    /// to it and rings for the string's own decay, where the strings moving together toward the
+    /// board are drawn off in the prompt decay (`bridge_takes`). A hammer strikes a little
+    /// across, so some of every blow goes that way, and it is heard through the bridge's
+    /// rocking: the after-sound, which carries a note on once the prompt sound has gone, and
+    /// which the strings alone cannot give, what they do against one another not moving the
+    /// bridge (tried: a hammer meeting the strings unevenly gave nothing over the detune's own
+    /// leak). One line for a note's strings, given the blow `after_sound` dB under, its fit the
+    /// first string's and its pitch a little off the note's, as the bridge's give across is not
+    /// its give toward the board:
+    ///
+    /// ```text
+    /// cents = +-(0.4 + 0.8 turn), turn and sign from the key by the golden ratio
+    /// ```
+    ///
+    /// so that it swells against the prompt sound as that dies, slowly, and differently on each
+    /// key. At -60 dB it is not run.
+    fn other_way(&mut self, x: f32, heard: &Heard, decay: f32, top: f32) -> f32 {
+        let level = heard.after_sound;
+        if !(level > -60.0) {
+            return 0.0;
+        }
+        let hertz = heard.hertz;
+        let key = if hertz.is_finite() && hertz > 0.0 { (69.0 + 12.0 * (hertz / 440.0).log2()).round() } else { 69.0 };
+        if (key as i32) as u32 != self.other_heard {
+            self.other_heard = (key as i32) as u32;
+            let turn = (f64::from(key) * 0.618_033_988_749_895).rem_euclid(1.0);
+            let sign = if (turn * 7.0).fract() < 0.5 { 1.0 } else { -1.0 };
+            let cents = sign * (0.4 + 0.8 * turn);
+            self.other_ratio = exp2(cents / 1200.0) as f32;
+        }
+        self.other.adopt_fit(&self.strings[0]);
+        let out = self.other.read_tuned(hertz * self.other_ratio, decay, top, heard.stiffness, None);
+        self.other.rest(x * decibels::gain(level.min(24.0)), out)
+    }
+
     /// The strings' pitches over the note's, from the detune: the outermost the detune either
     /// side, the rest evenly between, as the string module has them.
     fn retune(&mut self, detune: f32) {
@@ -2190,7 +2246,8 @@ impl StringsPart {
             }
             sum / copies as f32
         };
-        Given { heard: rung, felt: x + self.felt_place.next(rung, heard.strike_point, hertz, rate) }
+        let felt = x + self.felt_place.next(rung, heard.strike_point, hertz, rate);
+        Given { heard: rung + self.other_way(x, heard, decay, top), felt }
     }
 
     /// The first half of a sample for a hammer that must feel the strings before it acts: the
@@ -2228,7 +2285,7 @@ impl StringsPart {
 
     /// The second half, after [`StringsPart::feel`]: `x` goes in through the strike point and
     /// the strings run.
-    fn finish(&mut self, x: f32, heard: &Heard, decay: f32, rate: f32) -> Given {
+    fn finish(&mut self, x: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> Given {
         let hertz = heard.hertz;
         let x = if Place::is_one(heard.strike_point) {
             self.struck.keep(x);
@@ -2250,7 +2307,7 @@ impl StringsPart {
             KarplusStrong::rest_coupled(strings, x, read, self.bridge);
             read.iter().sum::<f32>() / copies as f32
         };
-        Given { heard: rung, felt: 0.0 }
+        Given { heard: rung + self.other_way(x, heard, decay, top), felt: 0.0 }
     }
 
     /// One sample of the strings under a bow at the strike point, the bow moving at `speed`
@@ -2306,6 +2363,7 @@ impl StringsPart {
         for string in self.strings.iter_mut() {
             string.clear();
         }
+        self.other.clear();
         self.struck.clear();
         self.felt_place.clear();
         self.quiet_for = u32::MAX;
@@ -2519,7 +2577,7 @@ impl Voice for KitVoice {
                 KitPart::Strings(strings) if felt_on_strings => {
                     let (speed, yields) = strings.feel(&heard, decay, top, self.rate);
                     let blow = self.blow.next_against(x, speed, yields, heard.give);
-                    strings.finish(blow, &heard, decay, self.rate)
+                    strings.finish(blow, &heard, decay, top, self.rate)
                 }
                 KitPart::Strings(strings) if self.exciter == Exciter::Bow => {
                     let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
