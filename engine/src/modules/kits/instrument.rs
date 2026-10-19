@@ -51,11 +51,13 @@
 //! modulation, so a function of the key bending a pair is to rest at its middle value and add the
 //! difference; an evening measured with the patch's modulators, or redone by the player, would
 //! free the rests; and a key that hardly speaks is brought up with the rest, so the clarinet's
-//! extremes are loud breath. The bridge takes the strings' common motion but does not pull their
-//! frequencies together (Weinreich's reactive coupling), and takes the same share of every
-//! partial, so a note's partials fall together, where a piano's each fall at a rate of their
-//! own, as its bridge yields more at some frequencies than others; the after-sound is the
-//! strings' other way of moving (`StringsPart::other_way`), struck and not fed from the bridge. A key
+//! extremes are loud breath. The bridge takes the same share of every partial of the strings'
+//! common motion unless "bridge unevenness" is above 0 (calmsynth_dsp::string::Bridge), when
+//! each falls at a rate of its own and the bridge's give moves them a little in pitch, but its
+//! yielding is a pattern of the key's own, not a board's measured answer, and nothing pulls a
+//! unison's frequencies together at the bridge (Weinreich's reactive coupling, of which the
+//! uneven bridge is a part). The after-sound is the strings' other way of moving
+//! (`StringsPart::other_way`), struck and not fed from the bridge. A key
 //! struck while its strings ring starts a new voice beside the old one, where a piano strikes the
 //! same strings again. The board is statistics, not a measured board, and the spacing is nothing
 //! through it alone; a board driven by each placed side would carry it at twice the cost. The
@@ -77,7 +79,7 @@ use calmsynth_dsp::line::Line;
 use calmsynth_dsp::mallet::{self, Blow, BlowShape};
 use calmsynth_dsp::modal::{self, Body, Heard as ModeHeard, LANES, Lane, Loss, MOST_MODES, Modes, Tuned};
 use calmsynth_dsp::pitch::exp2;
-use calmsynth_dsp::string::{KarplusStrong, Place, TOP_HERTZ};
+use calmsynth_dsp::string::{BRIDGE_LONGEST, Bridge, KarplusStrong, Place, TOP_HERTZ};
 use calmsynth_dsp::tube::{Bore, JetTuning, Mouth, STOPPED_BLOCK, jet_switch, jet_tuning, reed_reflection};
 
 use crate::document::EditError;
@@ -535,6 +537,10 @@ pub struct Rests {
     /// How loud the strings' other way of moving is struck, in dB under the blow; at -60, not
     /// there (`StringsPart::other_way`).
     pub after_sound: f32,
+    /// How unevenly the bridge yields over frequency, from 0 to 0.95: 0 draws off every partial
+    /// of what a note's strings do together alike, more each partial at a rate of its own
+    /// (calmsynth_dsp::string::Bridge).
+    pub bridge_unevenness: f32,
     /// How loud the sympathetic strings are, in dB.
     pub sympathetic_level: f32,
 }
@@ -633,20 +639,21 @@ impl InstrumentKit {
     pub const TUBE_LEVEL: usize = 39;
     pub const TUBE_DECAY: usize = 40;
     pub const AFTER_SOUND: usize = 41;
+    pub const BRIDGE_UNEVENNESS: usize = 42;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 42;
+    pub const VOICE_INPUTS: usize = 43;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 42;
-    pub const BOARD_DECAY: usize = 43;
-    pub const BOARD_TOP_DECAY: usize = 44;
-    pub const BOARD_STRIKE_POINT: usize = 45;
-    pub const BOARD_PICKUP_POINT: usize = 46;
-    pub const BOARD_LEVEL: usize = 47;
-    pub const STRINGS_LEVEL: usize = 48;
-    pub const SYMPATHETIC_LEVEL: usize = 49;
-    pub const BOARD_WIDTH: usize = 50;
-    pub const BOARD_COINCIDENCE: usize = 51;
+    pub const BOARD_FREQUENCY: usize = 43;
+    pub const BOARD_DECAY: usize = 44;
+    pub const BOARD_TOP_DECAY: usize = 45;
+    pub const BOARD_STRIKE_POINT: usize = 46;
+    pub const BOARD_PICKUP_POINT: usize = 47;
+    pub const BOARD_LEVEL: usize = 48;
+    pub const STRINGS_LEVEL: usize = 49;
+    pub const SYMPATHETIC_LEVEL: usize = 50;
+    pub const BOARD_WIDTH: usize = 51;
+    pub const BOARD_COINCIDENCE: usize = 52;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 10;
@@ -749,6 +756,7 @@ impl InstrumentKit {
                 tube_level: 0.0,
                 tube_decay: 0.25,
                 after_sound: -60.0,
+                bridge_unevenness: 0.0,
                 // As loud as the strings under the pedal (SYMPATHETIC_AT_0_DB); 5.5 dB under them
                 // is not loud enough.
                 sympathetic_level: 0.0,
@@ -1339,6 +1347,10 @@ impl ModuleSpec for InstrumentKit {
             db("tube level", r.tube_level).used(self.tubes).in_category("tube"),
             seconds("tube decay", r.tube_decay, 0.1, 0.05).range(0.01, 10.0).used(self.tubes).in_category("tube"),
             db("after-sound", r.after_sound).used(strings && strikes).in_category(PART),
+            number("bridge unevenness", r.bridge_unevenness, (0.0, 0.5), 0.05)
+                .range(0.0, 0.95)
+                .used(strings && self.strings > 1)
+                .in_category(PART),
             Input::frequency("soundboard frequency", r.board_frequency).used(board).in_category(BOARD).whole(),
             seconds("soundboard decay", r.board_decay, 1.0, 0.1).used(board).in_category(BOARD).whole(),
             seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05).used(board).in_category(BOARD).whole(),
@@ -1416,9 +1428,11 @@ impl ModuleSpec for InstrumentKit {
         let line = Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
         let part = match self.part {
             Part::Strings => {
-                // The strings, and the line of their other way of moving, held in the voice.
+                // The strings, the line of their other way of moving, held in the voice, and
+                // the uneven bridge's echoes.
                 MOST_STRINGS * (size_of::<KarplusStrong>() + line)
                     + line
+                    + 2 * Bridge::storage_len(rate) * size_of::<f32>()
                     + 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>()
             }
             Part::Bore => Line::storage_len(Bore::longest(LOWEST, rate)) * size_of::<f32>(),
@@ -1464,10 +1478,13 @@ impl ModuleSpec for InstrumentKit {
                     ratios: [1.0; MOST_STRINGS],
                     detune_was: u32::MAX,
                     bridge: 0.0,
-                    bridge_heard: [u32::MAX; 3],
+                    bridge_heard: [u32::MAX; 4],
+                    yielding: Bridge::new(rate),
+                    stretch: 1.0,
                     other: KarplusStrong::new(LOWEST, rate),
                     other_ratio: 1.0,
                     other_heard: u32::MAX,
+                    across: Across::new(rate),
                     read: [0.0; MOST_STRINGS],
                     gave: 0.0,
                     quiet_for: u32::MAX,
@@ -1747,6 +1764,7 @@ struct Heard {
     tube_level: f32,
     tube_decay: f32,
     after_sound: f32,
+    bridge_unevenness: f32,
 }
 
 /// What a part gives for one sample: what is heard of it, and what the exciter feels of it
@@ -1772,12 +1790,18 @@ struct StringsPart {
     /// How much of what the strings do together the bridge takes each trip, and the pitch, the
     /// decay, and the prompt decay it was found from, to the bit.
     bridge: f32,
-    bridge_heard: [u32; 3],
+    bridge_heard: [u32; 4],
+    /// The bridge yielding unevenly over frequency, where the bridge unevenness is above 0, and
+    /// what the strings are tuned by for it (`Bridge::stretch`), 1 where it is even.
+    yielding: Bridge,
+    stretch: f32,
     /// The strings' other way of moving (`StringsPart::other_way`), its pitch over the note's,
     /// and the key that was found for, to the bit.
     other: KarplusStrong,
     other_ratio: f32,
     other_heard: u32,
+    /// How the bridge yields across, shaping what that way is given (`StringsPart::other_way`).
+    across: Across,
     /// Between [`StringsPart::feel`] and [`StringsPart::finish`]: what the strings read, and
     /// what was put in a trip to the near end ago.
     read: [f32; MOST_STRINGS],
@@ -1786,6 +1810,76 @@ struct StringsPart {
     /// taken to ring still.
     quiet_for: u32,
     rings_within: u32,
+}
+
+/// How a piano's bridge yields across its soundboard, as the strings' other way of moving is
+/// given its blow (`StringsPart::other_way`): two echoes, as the bridge's yielding toward the
+/// board has (calmsynth_dsp::string::Bridge), placed by the key with a turn of their own, so
+/// that the after-sound's partials are each louder or quieter than the prompt sound's,
+/// differently on every key, where the blow given as it is would ring every partial in the
+/// prompt sound's proportions. With s the bridge unevenness and d1, d2 from half a millisecond
+/// to [`BRIDGE_LONGEST`]:
+///
+/// ```text
+/// given(n) = (x(n) + s x(n - d1) - s x(n - d2)) / sqrt(1 + 2 s^2)
+/// ```
+///
+/// as loud on average as x, a partial anywhere from nothing, at s of 0.5 and above, to 1 + 2s
+/// times as loud. Half as deep, at 0.8 a C4's partials, a second and a half on, were 3.9 dB
+/// apart as a rule where Pianoteq's are 11.5. Outside the loop, so it cannot make anything
+/// grow. At 0 it gives x as it is.
+struct Across {
+    echoes: [(usize, f32); 2],
+    history: Box<[f32]>,
+    at: usize,
+    heard: [u32; 2],
+    even: f32,
+}
+
+impl Across {
+    fn new(rate: f32) -> Self {
+        Self {
+            echoes: [(1, 0.0); 2],
+            history: vec![0.0; Bridge::storage_len(rate)].into(),
+            at: 0,
+            heard: [u32::MAX; 2],
+            even: 1.0,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.history.fill(0.0);
+        self.at = 0;
+    }
+
+    fn next(&mut self, x: f32, unevenness: f32, key: f32, rate: f32) -> f32 {
+        let s = if unevenness.is_finite() { unevenness.clamp(0.0, 0.95) } else { 0.0 };
+        if s == 0.0 {
+            return x;
+        }
+        let mask = self.history.len() - 1;
+        let now = [s.to_bits(), key.to_bits()];
+        if now != self.heard {
+            self.heard = now;
+            let turn = (f64::from(key) * 0.569_840_290_998_053).rem_euclid(1.0);
+            let shortest = 0.0005 * f64::from(rate);
+            let longest = f64::from(BRIDGE_LONGEST * rate).min(mask as f64 - 1.0);
+            for (j, echo) in self.echoes.iter_mut().enumerate() {
+                let along = (turn + 0.618_033_988_749_895 * (j as f64 + 1.0) * (1.0 + turn)).rem_euclid(1.0);
+                let delay = (shortest + along * (longest - shortest)).round().max(1.0);
+                let sign = if j == 0 { 1.0 } else { -1.0 };
+                *echo = (delay as usize, sign * s);
+            }
+            self.even = 1.0 / (1.0 + 2.0 * s * s).sqrt();
+        }
+        let mut given = x;
+        for &(delay, c) in &self.echoes {
+            given += c * self.history[self.at.wrapping_sub(delay) & mask];
+        }
+        self.history[self.at & mask] = x;
+        self.at = self.at.wrapping_add(1);
+        given * self.even
+    }
 }
 
 /// A part of modes, as the resonator has them, driven at the strike point by how far each mode
@@ -1933,6 +2027,7 @@ impl KitVoice {
             tube_level: mono(InstrumentKit::TUBE_LEVEL),
             tube_decay: mono(InstrumentKit::TUBE_DECAY),
             after_sound: mono(InstrumentKit::AFTER_SOUND),
+            bridge_unevenness: mono(InstrumentKit::BRIDGE_UNEVENNESS),
         }
     }
 
@@ -2158,6 +2253,29 @@ impl KitVoice {
 }
 
 impl StringsPart {
+    /// Finds what the bridge takes, where the pitch, the decay, the prompt decay, or the bridge
+    /// unevenness has moved: the share of the fundamental (`bridge_takes`), and the uneven
+    /// bridge set to take that much of the fundamental, its echoes the key's own.
+    fn join(&mut self, heard: &Heard, decay: f32, rate: f32) {
+        let hertz = heard.hertz;
+        let now = [hertz.to_bits(), decay.to_bits(), heard.prompt_decay.to_bits(), heard.bridge_unevenness.to_bits()];
+        if now == self.bridge_heard {
+            return;
+        }
+        self.bridge_heard = now;
+        self.bridge = bridge_takes(hertz, decay, heard.prompt_decay, rate);
+        if heard.bridge_unevenness > 0.0 {
+            let finite = if hertz.is_finite() && hertz > 0.0 { hertz } else { 440.0 };
+            let key = (69.0 + 12.0 * (finite / 440.0).log2()).round();
+            let turn = (f64::from(key) * 0.754_877_666_246_693).rem_euclid(1.0);
+            let w1 = std::f64::consts::TAU * f64::from(finite) / f64::from(rate);
+            self.yielding.set(self.bridge, w1, heard.bridge_unevenness, turn, rate);
+            self.stretch = self.yielding.stretch();
+        } else {
+            self.stretch = 1.0;
+        }
+    }
+
     /// One sample of the strings' other way of moving. A string swings across the soundboard as
     /// well as toward it; the bridge yields far less across, so that way loses next to nothing
     /// to it and rings for the string's own decay, where the strings moving together toward the
@@ -2175,8 +2293,10 @@ impl StringsPart {
     /// ```
     ///
     /// so that it swells against the prompt sound as that dies, slowly, and differently on each
-    /// key. At -60 dB it is not run.
-    fn other_way(&mut self, x: f32, heard: &Heard, decay: f32, top: f32) -> f32 {
+    /// key. Its blow comes through how the bridge yields across ([`Across`]), so that where the
+    /// bridge is uneven the after-sound's partials are not the prompt sound's in proportion. At
+    /// -60 dB it is not run.
+    fn other_way(&mut self, x: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> f32 {
         let level = heard.after_sound;
         if !(level > -60.0) {
             return 0.0;
@@ -2190,9 +2310,10 @@ impl StringsPart {
             let cents = sign * (0.4 + 0.8 * turn);
             self.other_ratio = exp2(cents / 1200.0) as f32;
         }
+        let given = self.across.next(x, heard.bridge_unevenness, key, rate);
         self.other.adopt_fit(&self.strings[0]);
         let out = self.other.read_tuned(hertz * self.other_ratio, decay, top, heard.stiffness, None);
-        self.other.rest(x * decibels::gain(level.min(24.0)), out)
+        self.other.rest(given * decibels::gain(level.min(24.0)), out)
     }
 
     /// The strings' pitches over the note's, from the detune: the outermost the detune either
@@ -2218,28 +2339,29 @@ impl StringsPart {
             self.retune(heard.detune);
         }
         let hertz = heard.hertz;
+        let tuned = hertz * self.stretch;
         let x = self.struck.next(x, heard.strike_point, hertz, rate);
         let copies = self.copies;
         let mut read = [0.0f32; MOST_STRINGS];
         let strings = &mut self.strings[..copies];
         let (first, others) = strings.split_first_mut().expect("a note has a string");
-        read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
+        read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, None);
         let ratios = &self.ratios[1..copies];
         for (read, (string, &ratio)) in read[1..copies].iter_mut().zip(others.iter_mut().zip(ratios)) {
             string.adopt_fit(first);
-            *read = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
+            *read = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, None);
         }
         let rung = if copies == 1 {
             first.rest(x, read[0])
         } else {
             // The bridge: what the strings of a note do together moves it, and it takes that
             // from each, so they ring together for the prompt decay and apart for the decay.
-            let now = [hertz.to_bits(), decay.to_bits(), heard.prompt_decay.to_bits()];
-            if now != self.bridge_heard {
-                self.bridge_heard = now;
-                self.bridge = bridge_takes(hertz, decay, heard.prompt_decay, rate);
+            self.join(heard, decay, rate);
+            if heard.bridge_unevenness > 0.0 {
+                KarplusStrong::rest_bridged(&mut self.strings[..copies], x, &mut read[..copies], &mut self.yielding);
+            } else {
+                KarplusStrong::rest_coupled(&mut self.strings[..copies], x, &mut read[..copies], self.bridge);
             }
-            KarplusStrong::rest_coupled(strings, x, &mut read[..copies], self.bridge);
             let mut sum = 0.0;
             for &heard in &read[..copies] {
                 sum += heard;
@@ -2247,7 +2369,7 @@ impl StringsPart {
             sum / copies as f32
         };
         let felt = x + self.felt_place.next(rung, heard.strike_point, hertz, rate);
-        Given { heard: rung + self.other_way(x, heard, decay, top), felt }
+        Given { heard: rung + self.other_way(x, heard, decay, top, rate), felt }
     }
 
     /// The first half of a sample for a hammer that must feel the strings before it acts: the
@@ -2262,13 +2384,14 @@ impl StringsPart {
             self.retune(heard.detune);
         }
         let hertz = heard.hertz;
+        let tuned = hertz * self.stretch;
         let copies = self.copies;
         let (first, others) = self.strings[..copies].split_first_mut().expect("a note has a string");
-        self.read[0] = first.read_tuned(hertz * self.ratios[0], decay, top, heard.stiffness, None);
+        self.read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, None);
         let mut round = first.heard(self.read[0]);
         for (k, (string, &ratio)) in others.iter_mut().zip(&self.ratios[1..copies]).enumerate() {
             string.adopt_fit(first);
-            self.read[k + 1] = string.read_tuned(hertz * ratio, decay, top, heard.stiffness, None);
+            self.read[k + 1] = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, None);
             round += string.heard(self.read[k + 1]);
         }
         let round = round / copies as f32;
@@ -2286,7 +2409,6 @@ impl StringsPart {
     /// The second half, after [`StringsPart::feel`]: `x` goes in through the strike point and
     /// the strings run.
     fn finish(&mut self, x: f32, heard: &Heard, decay: f32, top: f32, rate: f32) -> Given {
-        let hertz = heard.hertz;
         let x = if Place::is_one(heard.strike_point) {
             self.struck.keep(x);
             0.5 * (x - self.gave)
@@ -2298,16 +2420,16 @@ impl StringsPart {
         let rung = if copies == 1 {
             strings[0].rest(x, self.read[0])
         } else {
-            let now = [hertz.to_bits(), decay.to_bits(), heard.prompt_decay.to_bits()];
-            if now != self.bridge_heard {
-                self.bridge_heard = now;
-                self.bridge = bridge_takes(hertz, decay, heard.prompt_decay, rate);
-            }
+            self.join(heard, decay, rate);
             let read = &mut self.read[..copies];
-            KarplusStrong::rest_coupled(strings, x, read, self.bridge);
+            if heard.bridge_unevenness > 0.0 {
+                KarplusStrong::rest_bridged(&mut self.strings[..copies], x, read, &mut self.yielding);
+            } else {
+                KarplusStrong::rest_coupled(&mut self.strings[..copies], x, read, self.bridge);
+            }
             read.iter().sum::<f32>() / copies as f32
         };
-        Given { heard: rung + self.other_way(x, heard, decay, top), felt: 0.0 }
+        Given { heard: rung + self.other_way(x, heard, decay, top, rate), felt: 0.0 }
     }
 
     /// One sample of the strings under a bow at the strike point, the bow moving at `speed`
@@ -2364,6 +2486,8 @@ impl StringsPart {
             string.clear();
         }
         self.other.clear();
+        self.across.clear();
+        self.yielding.clear();
         self.struck.clear();
         self.felt_place.clear();
         self.quiet_for = u32::MAX;

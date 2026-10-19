@@ -473,6 +473,28 @@ impl KarplusStrong {
     /// of tune, they give a note that falls quickly at first and slowly after, as a piano's
     /// does. With `takes` at 0 it is `rest_many` to the bit.
     pub fn rest_coupled(strings: &mut [Self], x: f32, read: &mut [f32], takes: f32) {
+        let n = strings.len() as f32;
+        Self::rest_joined(strings, x, read, takes > 0.0, |together| takes * together / n);
+    }
+
+    /// As [`KarplusStrong::rest_coupled`], the strings joined at a bridge that yields more at
+    /// some frequencies than others ([`Bridge`]), so that each partial of what they do together
+    /// is drawn off at a rate of its own.
+    pub fn rest_bridged(strings: &mut [Self], x: f32, read: &mut [f32], bridge: &mut Bridge) {
+        let n = strings.len() as f32;
+        Self::rest_joined(strings, x, read, true, |together| bridge.take(together / n));
+    }
+
+    /// The rest of a sample for strings joined at a bridge: `takes` is given the sum of what
+    /// comes back round the strings' loops, and says what is taken from each, where `joined`.
+    #[inline(always)]
+    fn rest_joined(
+        strings: &mut [Self],
+        x: f32,
+        read: &mut [f32],
+        joined: bool,
+        mut takes: impl FnMut(f32) -> f32,
+    ) {
         assert!(strings.len() <= MOST_TOGETHER && read.len() == strings.len());
         let mut v = [0.0f32; MOST_TOGETHER];
         for (k, string) in strings.iter_mut().enumerate() {
@@ -500,12 +522,12 @@ impl KarplusStrong {
                 }
             }
         }
-        if takes > 0.0 {
+        if joined {
             let mut together = 0.0;
             for &back in &v[..strings.len()] {
                 together += back;
             }
-            let taken = takes * together / strings.len() as f32;
+            let taken = takes(together);
             for back in &mut v[..strings.len()] {
                 *back -= taken;
             }
@@ -566,6 +588,128 @@ impl KarplusStrong {
         let heard = out - last_in + self.dc_pole * last_out;
         self.dc = (out, heard);
         heard
+    }
+}
+
+/// How many echoes a [`Bridge`] has, and the longest, in seconds.
+pub const BRIDGE_ECHOES: usize = 2;
+pub const BRIDGE_LONGEST: f32 = 0.012;
+
+/// A bridge that yields more at some frequencies than others, as a piano's does, its soundboard
+/// answering some and not others; what the strings do together is drawn off each trip by how
+/// much the bridge yields at that frequency, so each partial falls at a rate of its own where
+/// [`KarplusStrong::rest_coupled`] draws off every partial alike. The bridge is an admittance
+/// W, so much motion for so much force, the strings' joined force through it and back is
+/// what a wave meeting it gives back (Smith's scattering junction): of what comes round the
+/// strings together, the bridge takes
+///
+/// ```text
+/// T(z) = 2 W(z) / (1 + W(z))
+/// W(z) = w (1 + sum_j c_j z^(-d_j)),   sum_j |c_j| = spread < 1
+/// ```
+///
+/// and gives back 1 - T = (1 - W) / (1 + W), at most 1 wherever W's real part is at least 0,
+/// which the spread under 1 makes sure of: however it is set, the bridge cannot make a partial
+/// grow. W's echoes, two of them, from half a millisecond to [`BRIDGE_LONGEST`], at
+/// spread / 2 each with opposite signs, give its yielding a shape that changes every few tens
+/// of hertz, so a note's partials each land somewhere different on it: a rate of decay from
+/// (1 - spread) to (1 + spread) times what it would be, spread / 2 either way as a rule. Four
+/// echoes made the rule spread / 2.8, and at 0.8 a C4's partials fell within a quarter of one
+/// another's rates. w is chosen so that the real part
+/// of W at the fundamental is what [`KarplusStrong::rest_coupled`]'s `takes` would make it,
+/// w_t = takes / (2 - takes), so the fundamental's prompt decay is still the one asked for:
+/// w = w_t / (1 + sum_j c_j cos(w1 d_j)). W's imaginary part moves each partial a little in
+/// pitch, as a real bridge does; at the fundamental by about 1200 / ln 2 * Im(W) / pi cents,
+/// a few cents in the treble. The equation is solved for what is taken at this sample, the
+/// first term of W acting at once: with u = 2 mean - taken what goes into W,
+///
+/// ```text
+/// taken = w (2 mean + sum_j c_j u(n - d_j)) / (1 + w)
+/// ```
+#[derive(Clone)]
+pub struct Bridge {
+    gain: f32,
+    stretch: f32,
+    echoes: [(usize, f32); BRIDGE_ECHOES],
+    history: Box<[f32]>,
+    at: usize,
+}
+
+impl Bridge {
+    /// A bridge at rest that takes nothing, for strings at `rate`.
+    pub fn new(rate: f32) -> Self {
+        Self {
+            gain: 0.0,
+            stretch: 1.0,
+            echoes: [(1, 0.0); BRIDGE_ECHOES],
+            history: vec![0.0; Self::storage_len(rate)].into(),
+            at: 0,
+        }
+    }
+
+    /// How many samples a bridge at `rate` keeps.
+    pub fn storage_len(rate: f32) -> usize {
+        ((BRIDGE_LONGEST * rate).ceil() as usize + 2).next_power_of_two()
+    }
+
+    /// Sets the bridge for strings whose fundamental is `w1` radians a sample, to take `takes`
+    /// of the fundamental each trip as [`KarplusStrong::rest_coupled`] would, with its yielding
+    /// spread by `spread`, from 0 to 0.95, and its echoes placed by `turn`, from 0 to 1: a key
+    /// of its own.
+    pub fn set(&mut self, takes: f32, w1: f64, spread: f32, turn: f64, rate: f32) {
+        let spread = if spread.is_finite() { spread.clamp(0.0, 0.95) } else { 0.0 };
+        let takes = if takes.is_finite() { f64::from(takes).clamp(0.0, 1.0) } else { 0.0 };
+        let mask = self.history.len() - 1;
+        let shortest = 0.0005 * f64::from(rate);
+        let longest = (f64::from(BRIDGE_LONGEST * rate)).min(mask as f64 - 1.0);
+        let (mut real, mut imaginary) = (1.0, 0.0);
+        for (j, echo) in self.echoes.iter_mut().enumerate() {
+            // Each echo somewhere of its own between the shortest and the longest, by the
+            // golden ratio's turns, which keep apart however many there are.
+            let along = (turn + 0.618_033_988_749_895 * (j as f64 + 1.0) * (1.0 + turn)).rem_euclid(1.0);
+            let delay = (shortest + along * (longest - shortest)).round().max(1.0);
+            let sign = if j % 2 == 0 { 1.0 } else { -1.0 };
+            let c = sign * f64::from(spread) / BRIDGE_ECHOES as f64;
+            *echo = (delay as usize, c as f32);
+            real += c * (w1 * delay).cos();
+            imaginary -= c * (w1 * delay).sin();
+        }
+        let w = takes / (2.0 - takes) / real;
+        self.gain = (w / (1.0 + w)) as f32;
+        // What comes back at the fundamental, (1 - W) / (1 + W), turned by theta a trip, which
+        // moves the strings together by theta / 2 pi of the note.
+        let (wr, wi) = (w * real, w * imaginary);
+        let theta = (-wi).atan2(1.0 - wr) - wi.atan2(1.0 + wr);
+        self.stretch = (1.0 / (1.0 + theta / std::f64::consts::TAU)) as f32;
+    }
+
+    /// How much to tune the strings by for what they do together to sound at the note: the
+    /// bridge's yielding turns the fundamental each trip (`set`), and a piano is tuned by ear,
+    /// to what it sounds, so the strings are tuned to undo the turn. Their other way of moving,
+    /// and what they do against one another, which the bridge does not take, are then off the
+    /// note by as much, as a real bridge's give splits them (Weinreich).
+    pub fn stretch(&self) -> f32 {
+        self.stretch
+    }
+
+    /// Forgets what went through it.
+    pub fn clear(&mut self) {
+        self.history.fill(0.0);
+        self.at = 0;
+    }
+
+    /// What is taken from each string, for `mean`, the mean of what comes back round them.
+    #[inline(always)]
+    pub fn take(&mut self, mean: f32) -> f32 {
+        let mask = self.history.len() - 1;
+        let mut past = 0.0;
+        for &(delay, c) in &self.echoes {
+            past += c * self.history[self.at.wrapping_sub(delay) & mask];
+        }
+        let taken = self.gain * (2.0 * mean + past);
+        self.history[self.at & mask] = 2.0 * mean - taken;
+        self.at = self.at.wrapping_add(1);
+        taken
     }
 }
 

@@ -1182,3 +1182,86 @@ fn the_after_sound_carries_the_note_on() {
     assert!(with - without > 12.0, "a second on, {with:.1} dB with the after-sound and {without:.1} without");
     same_in_any_blocks(&patch);
 }
+
+/// The uneven bridge: struck in tune with a prompt decay of half a second and nothing else to
+/// carry them, C4's first six partials fall from 50 to 300 ms within 3 dB of one another with
+/// the bridge even, and at 0.8 at least two are 8 dB apart; at the piano's own prompt decays the
+/// fundamental stays within 1 cent of the even bridge's on every C and G from C2 to C7 (at half a
+/// second throughout, C2 and C3 are 3 cents flat, where untuned for the bridge C2 was 20); and the
+/// kit with it and the after-sound is the same in any blocks.
+#[test]
+fn the_uneven_bridge_draws_each_partial_off_at_its_own_rate_and_keeps_the_tuning() {
+    fn level(piece: &[f32], hertz: f64) -> f64 {
+        let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
+        let n = piece.len() as f64;
+        for (k, &sample) in piece.iter().enumerate() {
+            let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+            let w = std::f64::consts::TAU * hertz * k as f64 / 48_000.0;
+            re += window * f64::from(sample) * w.cos();
+            im += window * f64::from(sample) * w.sin();
+            weight += window;
+        }
+        2.0 * (re * re + im * im).sqrt() / weight
+    }
+    fn peak(piece: &[f32], near: f64) -> f64 {
+        let mut best = near;
+        for step in [2.0, 0.2, 0.02] {
+            let centre = best;
+            best = (-20..=20)
+                .map(|s| centre * 2f64.powf(f64::from(s) * step / 1200.0))
+                .max_by(|a, b| level(piece, *a).total_cmp(&level(piece, *b)))
+                .unwrap();
+        }
+        best
+    }
+    let (mut patch, kit) = kit_patch_and_id("none");
+    let spec = patch.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(false)).unwrap();
+    patch.replace(kit, spec).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::DETUNE), 0.0).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::BASS_PROMPT_DECAY), 0.5).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::TREBLE_PROMPT_DECAY), 0.5).unwrap();
+    let falls = |patch: &Document| -> Vec<f64> {
+        let played = [pressed(0, 60), released(24_000, 60)];
+        let out = render(patch, CONFIG, &[64; 300], &played).left;
+        let (early, late) = (&out[2_400..4_800], &out[14_400..16_800]);
+        let first = peak(early, 261.6);
+        (1..=6)
+            .map(|n| {
+                let hertz = peak(early, first * f64::from(n));
+                20.0 * (level(late, hertz) / level(early, hertz)).log10()
+            })
+            .collect()
+    };
+    let apart = |falls: &[f64]| {
+        let (least, most) = falls.iter().fold((f64::MAX, f64::MIN), |(l, m), &f| (l.min(f), m.max(f)));
+        most - least
+    };
+    let even = falls(&patch);
+    assert!(apart(&even) < 3.0, "the even bridge's partials fall {even:.1?} dB");
+    let pitches = |patch: &Document| -> Vec<f64> {
+        [36u8, 43, 48, 55, 60, 67, 72, 79, 84, 91, 96]
+            .iter()
+            .map(|&key| {
+                let hertz = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+                let played = [pressed(0, key), released(24_000, key)];
+                let out = render(patch, CONFIG, &[64; 300], &played).left;
+                peak(&out[1_200..9_600], hertz)
+            })
+            .collect()
+    };
+    let mut tuned = patch.clone();
+    let rests = InstrumentKit::piano().rests;
+    tuned.set_rest(kit.port(InstrumentKit::BASS_PROMPT_DECAY), rests.prompt_decay.0).unwrap();
+    tuned.set_rest(kit.port(InstrumentKit::TREBLE_PROMPT_DECAY), rests.prompt_decay.1).unwrap();
+    let in_tune = pitches(&tuned);
+    tuned.set_rest(kit.port(InstrumentKit::BRIDGE_UNEVENNESS), 0.8).unwrap();
+    let off: Vec<f64> = in_tune.iter().zip(pitches(&tuned)).map(|(even, uneven)| 1200.0 * (uneven / even).log2()).collect();
+    for (cents, key) in off.iter().zip([36, 43, 48, 55, 60, 67, 72, 79, 84, 91, 96]) {
+        assert!(cents.abs() < 1.0, "key {key}: {cents:.2} cents from the even bridge's, of {off:.2?}");
+    }
+    patch.set_rest(kit.port(InstrumentKit::BRIDGE_UNEVENNESS), 0.8).unwrap();
+    let uneven = falls(&patch);
+    assert!(apart(&uneven) > 8.0, "the uneven bridge's partials fall {uneven:.1?} dB");
+    patch.set_rest(kit.port(InstrumentKit::AFTER_SOUND), -20.0).unwrap();
+    same_in_any_blocks(&patch);
+}
