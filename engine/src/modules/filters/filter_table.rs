@@ -11,6 +11,10 @@
 //! kept as loud as the sound it is given, as the superfilter's is; off by default, as darkening
 //! is what a low pass is for.
 //!
+//! Its voiced output gives the voicing of the frames at its left side's position, which an import
+//! of a recording keeps in each frame's DC (docs/files/wavetables.md, section 4.3), for a
+//! crossfade from noise to a pitched carrier; 0 for a table drawn.
+//!
 //! A new one plays a table of sixteen frames: a 24 dB low pass from no resonance to a peak, a
 //! band pass from narrow to wide, and a high pass from a peak to none ([`default_table`]). The
 //! wavetable editor reads its frames as responses (`TableReads::Response`).
@@ -90,6 +94,8 @@ impl FilterTable {
     pub const REFERENCE: usize = 3;
     pub const RESONANCE: usize = 4;
     pub const MIX: usize = 5;
+    /// The voiced output.
+    pub const VOICED: usize = 1;
 }
 
 /// The table a new filter table plays: sixteen frames, r the frequency over the cutoff. Frames
@@ -192,7 +198,7 @@ impl ModuleSpec for FilterTable {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        vec![Output::audio("audio"), Output::mono("voiced", 0.0, 1.0)]
     }
 
     fn voicing(&self) -> Voicing {
@@ -260,6 +266,12 @@ impl Voice for FilterTableVoice {
             [FilterTable::CUTOFF, FilterTable::REFERENCE, FilterTable::RESONANCE, FilterTable::MIX]
                 .map(|port| inputs.mono(port));
         let scale = tracked(note, self.tracking);
+        // How voiced the frames are where the left side's position is, for a carrier to follow.
+        if outputs.heard(FilterTable::VOICED) {
+            for (out, &at) in outputs.mono(FilterTable::VOICED).iter_mut().zip(position[0]) {
+                *out = self.responses.voiced_at(at);
+            }
+        }
         let [left, right] = outputs.stereo(0);
         for at in 0..span {
             if self.convolver.ready() {

@@ -22,7 +22,7 @@ fn recording(name: &str, harmonic: f32, level: f32) -> String {
 }
 
 fn import(document: &mut Document, module: ModuleId, path: &str, slicing: Slicing) -> Result<(), String> {
-    let edit_asked = TableEdit::Import { path: path.into(), slicing, frames: 256, hertz: None };
+    let edit_asked = TableEdit::Import { path: path.into(), slicing, frames: 8, hertz: None, window: 2048 };
     edit(document, Command::EditTable { module: module.number(), edit: edit_asked }).map(drop)
 }
 
@@ -132,4 +132,60 @@ fn a_shaper_tables_import_is_brought_to_a_peak_of_1() {
         play_through: false,
     };
     assert_eq!(edit(&mut document, command).unwrap_err(), "only a filter table's frequencies are lined up");
+}
+
+#[test]
+fn each_frame_of_an_import_carries_its_voicing() {
+    // Half a second of a sung vowel at 150 Hz, then half a second of noise, at 48 kHz.
+    let mut seed = 7u32;
+    let sound: Vec<f32> = (0..48_000)
+        .map(|n| {
+            if n < 24_000 {
+                let t = n as f32 / 48_000.0;
+                (1..20).map(|h| (std::f32::consts::TAU * 150.0 * h as f32 * t).sin() / h as f32).sum::<f32>() * 0.2
+            } else {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
+            }
+        })
+        .collect();
+    let path = std::env::temp_dir().join(format!("calmsynth-import-voicing-{}.wav", std::process::id()));
+    std::fs::write(&path, wav_of(&sound)).unwrap();
+    let mut document = Document::new();
+    let filter = document.add(FilterTable::default());
+    let edit_asked = TableEdit::Import {
+        path: path.to_string_lossy().into_owned(),
+        slicing: Slicing::TrueEnvelope,
+        frames: 16,
+        hertz: None,
+        window: 2048,
+    };
+    edit(&mut document, Command::EditTable { module: filter.number(), edit: edit_asked }).unwrap();
+    let frames = read_table(&document, filter, None, 0).unwrap().frames;
+    assert_eq!(frames.len(), 16);
+    // The vowel's frames voiced, the noise's not; the frame across the join between.
+    assert!(frames[..6].iter().all(|f| f.dc > 0.8), "{:?}", frames.iter().map(|f| f.dc).collect::<Vec<_>>());
+    assert!(frames[10..].iter().all(|f| f.dc < 0.3), "{:?}", frames.iter().map(|f| f.dc).collect::<Vec<_>>());
+}
+
+/// A mono 16-bit WAV at 48 kHz.
+fn wav_of(sound: &[f32]) -> Vec<u8> {
+    let data: Vec<u8> = sound.iter().flat_map(|s| ((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
+    let mut bytes = Vec::new();
+    bytes.extend(b"RIFF");
+    bytes.extend((36 + data.len() as u32).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16u32.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(1u16.to_le_bytes());
+    bytes.extend(48_000u32.to_le_bytes());
+    bytes.extend(96_000u32.to_le_bytes());
+    bytes.extend(2u16.to_le_bytes());
+    bytes.extend(16u16.to_le_bytes());
+    bytes.extend(b"data");
+    bytes.extend((data.len() as u32).to_le_bytes());
+    bytes.extend(data);
+    bytes
 }

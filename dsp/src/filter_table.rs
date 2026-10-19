@@ -89,11 +89,14 @@ impl Asked {
 }
 
 /// A table's frames as responses, worked out once when the table is set: each harmonic's level
-/// in dB and its phase in radians, frame by harmonic, harmonic 0 unused.
+/// in dB and its phase in radians, frame by harmonic, harmonic 0 unused; and each frame's
+/// voicing, its DC, the mean of its wave, held from 0 to 1, which an import of a recording writes
+/// there and a response does not use.
 pub struct Responses {
     frames: usize,
     levels: Box<[f32]>,
     phases: Box<[f32]>,
+    voiced: Box<[f32]>,
 }
 
 impl std::fmt::Debug for Responses {
@@ -117,7 +120,19 @@ impl Responses {
                 phases[frame * (MOST_HARMONICS + 1) + h] = libm::atan2f(bin.im, bin.re) + core::f32::consts::FRAC_PI_2;
             }
         }
-        Self { frames, levels: levels.into_boxed_slice(), phases: phases.into_boxed_slice() }
+        let voiced = (0..frames).map(|frame| (table.spectrum(frame)[0].re / FRAME as f32).clamp(0.0, 1.0)).collect();
+        Self { frames, levels: levels.into_boxed_slice(), phases: phases.into_boxed_slice(), voiced }
+    }
+
+    /// The voicing at `position`, from 0 at the first frame to 1 at the last, between frames in
+    /// a straight line.
+    #[inline]
+    pub fn voiced_at(&self, position: f32) -> f32 {
+        let last = self.frames - 1;
+        let at = if position.is_nan() { 0.0 } else { position.clamp(0.0, 1.0) } * last as f32;
+        let below = (at as usize).min(last);
+        let above = (below + 1).min(last);
+        self.voiced[below] + (self.voiced[above] - self.voiced[below]) * (at - below as f32)
     }
 
     fn levels(&self, frame: usize) -> &[f32] {
@@ -309,6 +324,8 @@ impl Designer {
     /// samples.
     fn raw(&mut self, table: &Wavetable, position: f32, cutoff: f32, reference: f32, rate: f32, kernel: &mut [f32]) {
         table.spectrum_at(position, MOST_HARMONICS, &mut self.spectrum);
+        // The DC is a frame's voicing, not part of its wave as a filter.
+        self.spectrum[0] = Complex::ZERO;
         let wave = &mut self.work[..FRAME];
         for (k, bin) in self.spectrum.iter().enumerate() {
             wave[k] = *bin;
@@ -667,6 +684,16 @@ mod tests {
         assert!(centre(&kernel) < 20.0, "{}", centre(&kernel));
         designer.design(&table, &Responses::new(&table), asked, Phase::Linear, RATE, &mut kernel);
         assert!((centre(&kernel) - 1024.0).abs() < 2.0, "{}", centre(&kernel));
+    }
+
+    #[test]
+    fn the_voicing_is_each_frames_dc_between_frames_in_a_straight_line() {
+        let frames: Vec<Vec<f32>> = [0.0f32, 1.0, 0.25].iter().map(|&dc| vec![dc; FRAME]).collect();
+        let responses = Responses::new(&Wavetable::from_frames(&frames));
+        assert!((responses.voiced_at(0.0) - 0.0).abs() < 1e-5);
+        assert!((responses.voiced_at(0.25) - 0.5).abs() < 1e-5);
+        assert!((responses.voiced_at(0.5) - 1.0).abs() < 1e-5);
+        assert!((responses.voiced_at(1.0) - 0.25).abs() < 1e-5);
     }
 
     #[test]

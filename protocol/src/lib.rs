@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 47;
+pub const PROTOCOL: u32 = 48;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -694,6 +694,10 @@ pub enum TableAbout {
     Harmonics,
 }
 
+fn default_window() -> u32 {
+    4096
+}
+
 /// How a recording is cut into a table's frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -790,6 +794,11 @@ pub enum TableEdit {
         frames: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         hertz: Option<f64>,
+        /// For envelopes, the window each slice is read through, in samples: shorter follows
+        /// consonants sooner, longer resolves a low voice's harmonics. 4096 where left out.
+        /// Since version 48.
+        #[serde(default = "default_window")]
+        window: u32,
     },
     /// Calls the table something else; its frames stay as they are. A name of nothing is
     /// refused.

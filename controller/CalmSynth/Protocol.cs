@@ -665,7 +665,8 @@ public sealed record SliceEdit(
 /// <summary>A filter or shaper table's table from a WAV file, so many
 /// frames of it, sliced as asked.</summary>
 public sealed record ImportEdit(string Path, Slicing Slicing, uint Frames,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz = null) : TableEdit;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Hertz = null,
+    uint Window = 4096) : TableEdit;
 /// <summary>The table called something else, its frames as they are.</summary>
 public sealed record RenameEdit(string Name) : TableEdit;
 public sealed record UndoEdit : TableEdit;
@@ -741,7 +742,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 47;
+    public const uint Version = 48;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

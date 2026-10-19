@@ -2090,7 +2090,13 @@ static ABOUT: &[About] = &[
             ),
             ("mix", MIX),
         ],
-        outputs: &[("audio", FILTERED_OUT)],
+        outputs: &[
+            ("audio", FILTERED_OUT),
+            (
+                "voiced",
+                "How clearly the imported recording has a pitch where the position is, from 0 on consonants, breaths, and silence to 1 on vowels. Connect it to a crossfade between a pitched sound and noise, so the carrier sings on vowels and hisses on consonants, as a classic vocoder does. 0 for a table you draw yourself.",
+            ),
+        ],
         settings: &[
             (
                 "table",

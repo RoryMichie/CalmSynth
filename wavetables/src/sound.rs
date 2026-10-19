@@ -166,11 +166,22 @@ pub const LIFTER_SECONDS: f64 = 0.002;
 /// apart the harmonics are; the true envelope rests on the harmonics' peaks, so its formants are
 /// as sharp as the voice's and its level the same at any pitch. A harmonic's amplitude is the envelope's, as a sine of full scale the window turns
 /// into 1024, so a table of them is near the sound's own level; a filter table brings it to 0 dB.
-pub fn envelopes(samples: &[f32], rate: f64, frames: usize, upper: bool) -> Vec<Vec<Complex>> {
+pub fn envelopes(samples: &[f32], rate: f64, frames: usize, upper: bool, window: usize) -> Vec<Vec<Complex>> {
     const SIZE: usize = 2 * FRAME;
+    let window = window.clamp(256, SIZE);
     let forward = ComplexFft::new(SIZE.trailing_zeros(), Direction::Forward);
     let inverse = ComplexFft::new(SIZE.trailing_zeros(), Direction::Inverse);
-    let window: Vec<f32> = (0..SIZE).map(|n| (0.5 - 0.5 * (2.0 * PI * n as f64 / SIZE as f64).cos()) as f32).collect();
+    // The Hann window, `window` long, in the middle of the transform, zeros either side.
+    let hann: Vec<f32> = (0..SIZE)
+        .map(|n| {
+            let at = n as isize - (SIZE - window) as isize / 2;
+            if at < 0 || at >= window as isize {
+                0.0
+            } else {
+                (0.5 - 0.5 * (2.0 * PI * at as f64 / window as f64).cos()) as f32
+            }
+        })
+        .collect();
     let plain_keep = ((LIFTER_SECONDS * rate) as usize).clamp(4, SIZE / 2 - 1);
     let frames = frames.max(1);
     let length = samples.len();
@@ -195,20 +206,15 @@ pub fn envelopes(samples: &[f32], rate: f64, frames: usize, upper: bool) -> Vec<
     };
     let (mut log, mut lifted, mut smoothed) = (vec![0.0f32; SIZE], vec![0.0f32; SIZE], vec![0.0f32; SIZE]);
     let mut spectrum_in = vec![Complex::ZERO; SIZE];
-    (0..frames)
-        .map(|frame| {
-            // A frame in from each end, where the sound is long enough, so no window hangs over
-            // the edge of the file, whose step is a click across every harmonic.
-            let (first, last) = if length > 4 * FRAME { (FRAME, length - FRAME) } else { (0, length) };
-            let centre = if frames == 1 {
-                (first + last) / 2
-            } else {
-                first + (frame as f64 * (last - first) as f64 / (frames - 1) as f64) as usize
-            };
+    // A sine of amplitude a under the window is a bin of a window / 4.
+    let scale = window as f32 / 4.0;
+    slice_centres(length, frames, window)
+        .into_iter()
+        .map(|centre| {
             for (n, bin) in spectrum_in.iter_mut().enumerate() {
                 let at = (centre + n).checked_sub(SIZE / 2);
                 let x = at.and_then(|at| samples.get(at)).copied().unwrap_or(0.0);
-                *bin = Complex::new(x * window[n], 0.0);
+                *bin = Complex::new(x * hann[n], 0.0);
             }
             forward.run(&mut spectrum_in);
             for (l, bin) in log.iter_mut().zip(&spectrum_in) {
@@ -252,11 +258,44 @@ pub fn envelopes(samples: &[f32], rate: f64, frames: usize, upper: bool) -> Vec<
             }
             let mut spectrum = vec![Complex::ZERO; BINS];
             for (h, bin) in spectrum.iter_mut().enumerate().skip(1) {
-                let amplitude = (smoothed[2 * h].exp() / (FRAME as f32 / 2.0)).min(1e3);
+                let amplitude = (smoothed[2 * h].exp() / scale).min(1e3);
                 // A sine of amplitude a is the bin -i a N / 2.
                 *bin = Complex::new(0.0, -amplitude * FRAME as f32 / 2.0);
             }
             spectrum
+        })
+        .collect()
+}
+
+/// Where `frames` slices of a sound `length` samples long are centred, evenly spaced from half a
+/// `window` after its start to half one before its end, so that no window hangs over the edge of
+/// the file, whose step is a click across every harmonic; from end to end where the sound is
+/// under two windows.
+pub fn slice_centres(length: usize, frames: usize, window: usize) -> Vec<usize> {
+    let frames = frames.max(1);
+    let (first, last) = if length > 2 * window { (window / 2, length - window / 2) } else { (0, length) };
+    (0..frames)
+        .map(|frame| {
+            if frames == 1 {
+                (first + last) / 2
+            } else {
+                first + (frame as f64 * (last - first) as f64 / (frames - 1) as f64) as usize
+            }
+        })
+        .collect()
+}
+
+/// Each slice's voicing ([`voicing`]), centred at `centres`, read over `window` samples or 2048,
+/// whichever is longer, so that a voice down to 60 Hz has its three periods.
+pub fn voicings(samples: &[f32], rate: f64, centres: &[usize], window: usize) -> Vec<f64> {
+    let reach = window.max(FRAME) / 2;
+    centres
+        .iter()
+        .map(|&centre| {
+            let slice: Vec<f32> = (0..2 * reach)
+                .map(|n| (centre + n).checked_sub(reach).and_then(|at| samples.get(at)).copied().unwrap_or(0.0))
+                .collect();
+            voicing(&slice, rate)
         })
         .collect()
 }
@@ -304,6 +343,15 @@ pub fn every_period(length: f64, period: f64, most: usize) -> Vec<f64> {
 /// parabola through the dip. None where the sound is too short, or repeats so little that its
 /// deepest dip is above a half.
 pub fn find_period(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Option<f64> {
+    let (lag, depth) = yin(samples, rate, lowest, highest)?;
+    (depth < 0.5).then_some(lag)
+}
+
+/// YIN's best lag in samples, between parabolic neighbours, and how deep its dip is, the sound's
+/// difference from itself there over the mean of those before it: near 0 for a clear period, near
+/// 1 for noise. The first dip below 0.15, or failing one the deepest. None where the sound is too
+/// short for a period between `highest` and `lowest`, or silent.
+fn yin(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Option<(f64, f64)> {
     let longest = ((rate / lowest) as usize).min(samples.len() / 3);
     let shortest = ((rate / highest) as usize).max(2);
     if longest <= shortest + 2 {
@@ -324,21 +372,29 @@ pub fn find_period(samples: &[f32], rate: f64, lowest: f64, highest: f64) -> Opt
         running += difference;
         normalized[lag] = if running > 0.0 { difference * lag as f64 / running } else { 1.0 };
     }
+    if running <= 0.0 {
+        return None;
+    }
     let dips = |lag: usize| {
         lag > shortest
             && lag < longest
             && normalized[lag] <= normalized[lag - 1]
             && normalized[lag] <= normalized[lag + 1]
     };
-    let found = (shortest..longest).find(|&lag| dips(lag) && normalized[lag] < 0.15).or_else(|| {
-        (shortest + 1..longest)
-            .min_by(|&a, &b| normalized[a].total_cmp(&normalized[b]))
-            .filter(|&lag| normalized[lag] < 0.5)
-    })?;
+    let found = (shortest..longest)
+        .find(|&lag| dips(lag) && normalized[lag] < 0.15)
+        .or_else(|| (shortest + 1..longest).min_by(|&a, &b| normalized[a].total_cmp(&normalized[b])))?;
     let (before, at, after) = (normalized[found - 1], normalized[found], normalized[found + 1]);
     let bend = before - 2.0 * at + after;
     let nudge = if bend.abs() > 1e-12 { 0.5 * (before - after) / bend } else { 0.0 };
-    Some(found as f64 + nudge.clamp(-0.5, 0.5))
+    Some((found as f64 + nudge.clamp(-0.5, 0.5), at))
+}
+
+/// How clearly a sound has a pitch, from 0 to 1: 1 less twice the depth of YIN's best dip, held
+/// to 0 at a depth of a half, so a clear vowel is near 1 and a consonant, a breath, or noise near
+/// 0. Silence is 0.
+pub fn voicing(samples: &[f32], rate: f64) -> f64 {
+    yin(samples, rate, 60.0, 1000.0).map_or(0.0, |(_, depth)| (1.0 - 2.0 * depth).clamp(0.0, 1.0))
 }
 
 #[cfg(test)]
@@ -368,7 +424,7 @@ mod tests {
     #[test]
     fn an_envelope_has_the_formant_and_not_the_voices_pitch() {
         for pitch in [120.0, 180.0] {
-            let frames = envelopes(&voice(pitch), 48_000.0, 3, false);
+            let frames = envelopes(&voice(pitch), 48_000.0, 3, false, 2 * FRAME);
             let middle = &frames[1];
             let peak = level(middle, 1000.0);
             assert!(peak - level(middle, 4000.0) > 12.0, "{pitch}: the formant stands out");
@@ -377,10 +433,31 @@ mod tests {
             assert!((peak - between).abs() < 3.0, "{pitch}: {peak} against {between}");
         }
         // Two pitches, one formant: the same envelope there, within 3 dB.
-        let (low, high) = (envelopes(&voice(120.0), 48_000.0, 3, false), envelopes(&voice(180.0), 48_000.0, 3, false));
+        let (low, high) = (
+            envelopes(&voice(120.0), 48_000.0, 3, false, 2 * FRAME),
+            envelopes(&voice(180.0), 48_000.0, 3, false, 2 * FRAME),
+        );
         let difference =
             (level(&low[1], 1000.0) - level(&low[1], 3000.0)) - (level(&high[1], 1000.0) - level(&high[1], 3000.0));
         assert!(difference.abs() < 3.0, "{difference}");
+    }
+
+    #[test]
+    fn a_vowel_is_voiced_and_noise_and_silence_are_not() {
+        let vowel = voice(150.0);
+        let mut seed = 1u32;
+        let noise: Vec<f32> = (0..48_000)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as f32 / u32::MAX as f32 - 0.5
+            })
+            .collect();
+        let at = |sound: &[f32]| voicings(sound, 48_000.0, &slice_centres(sound.len(), 3, 2048), 2048);
+        assert!(at(&vowel).iter().all(|&v| v > 0.9), "{:?}", at(&vowel));
+        assert!(at(&noise).iter().all(|&v| v < 0.2), "{:?}", at(&noise));
+        assert_eq!(at(&vec![0.0; 48_000]), vec![0.0; 3]);
     }
 
     #[test]
@@ -390,7 +467,9 @@ mod tests {
         // averages the gaps between them in, 30 dB and more under, and lower the further apart
         // they are; the true envelope, on them, is near them at either pitch.
         let peak = 20.0 * (0.055f64 * 1024.0).log10();
-        let at = |pitch: f64, upper: bool, hertz: f64| level(&envelopes(&voice(pitch), 48_000.0, 3, upper)[1], hertz);
+        let at = |pitch: f64, upper: bool, hertz: f64| {
+            level(&envelopes(&voice(pitch), 48_000.0, 3, upper, 2 * FRAME)[1], hertz)
+        };
         for pitch in [120.0, 180.0] {
             let (plain, upper) = (at(pitch, false, 1000.0), at(pitch, true, 1000.0));
             assert!(peak - upper < 10.0, "{pitch}: the true envelope at {upper}, the peaks at {peak}");

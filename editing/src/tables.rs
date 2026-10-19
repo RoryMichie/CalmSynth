@@ -153,9 +153,9 @@ pub fn made_table(
                 .file_stem()
                 .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
         }
-        TableEdit::Import { path, slicing, frames, hertz } => {
+        TableEdit::Import { path, slicing, frames, hertz, window } => {
             let reads = document.module(module).map_or(TableReads::Wave, |spec| spec.table_reads());
-            table = imported(path, *slicing, *hertz, *frames, reads)?;
+            table = imported(path, *slicing, *hertz, *frames, *window, reads)?;
             name = std::path::Path::new(path)
                 .file_stem()
                 .map_or_else(|| "wavetable".to_string(), |stem| stem.to_string_lossy().into_owned());
@@ -403,8 +403,10 @@ fn imported(
     slicing: protocol::Slicing,
     hertz: Option<f64>,
     frames: u32,
+    window: u32,
     reads: TableReads,
 ) -> Result<Table, String> {
+    use calmsynth_wavetables::sound::{envelopes, slice_centres, voicings};
     let most = frame_count(frames)?;
     match (reads, slicing) {
         (TableReads::Wave, _) => {
@@ -421,19 +423,21 @@ fn imported(
     if sound.is_empty() {
         return Err("the file has no sound in it".into());
     }
-    let mut spectra = match slicing {
-        protocol::Slicing::Time => {
-            let period = FRAME as f64;
-            frames_from_sound(&sound, period, &every_period(sound.len() as f64, period, most))
-        }
-        protocol::Slicing::Pitch => {
-            let period = period_of(&sound, rate, hertz)?;
-            frames_from_sound(&sound, period, &every_period(sound.len() as f64, period, most))
+    let window = (window as usize).clamp(256, 2 * FRAME);
+    // The slices and where each is centred, for its voicing.
+    let (mut spectra, centres) = match slicing {
+        protocol::Slicing::Time | protocol::Slicing::Pitch => {
+            let period =
+                if slicing == protocol::Slicing::Time { FRAME as f64 } else { period_of(&sound, rate, hertz)? };
+            let starts = every_period(sound.len() as f64, period, most);
+            let centres = starts.iter().map(|start| (start + period / 2.0) as usize).collect::<Vec<_>>();
+            (frames_from_sound(&sound, period, &starts), centres)
         }
         protocol::Slicing::Envelope | protocol::Slicing::TrueEnvelope => {
-            let slices = (sound.len() / FRAME).clamp(1, most);
+            // As many slices as asked, overlapping where the sound is short: more than about four
+            // to a window follow nothing faster, but cost nothing to play.
             let upper = slicing == protocol::Slicing::TrueEnvelope;
-            calmsynth_wavetables::sound::envelopes(&sound, rate, slices, upper)
+            (envelopes(&sound, rate, most, upper, window), slice_centres(sound.len(), most, window))
         }
     };
     if reads == TableReads::Response {
@@ -447,6 +451,11 @@ fn imported(
         let scale = (FRAME / 2) as f32 / loudest;
         for bin in spectra.iter_mut().flatten() {
             *bin = bin.scale(scale);
+        }
+        // Each frame's voicing in its DC, which a response does not use: the filter table gives
+        // it out as its voiced output, to crossfade a pitched carrier to noise on consonants.
+        for (spectrum, voiced) in spectra.iter_mut().zip(voicings(&sound, rate, &centres, window)) {
+            spectrum[0] = calmsynth_dsp::fft::Complex::new(voiced as f32 * FRAME as f32, 0.0);
         }
         return Ok(Table::from_spectra(spectra));
     }

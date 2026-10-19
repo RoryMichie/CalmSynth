@@ -885,7 +885,18 @@ internal sealed class WavetableEditor
             ]
             : ["by time, any sound", "by pitch, a held note"];
         var slicing = new ListBox(dialog, "Slicing", names) { SelectedIndex = 0 };
-        var frames = new EditBox(dialog, "Frames", "256");
+        var frames = new EditBox(dialog, "Frames", "256")
+        {
+            KeyHelp = "From 1 to 1024. For envelopes, about four to a window follow all there is to follow: 2.5 seconds at a window of 2048 samples wants about 200.",
+        };
+        // For envelopes, the window each slice is read through: shorter follows consonants
+        // sooner, longer resolves a low voice's harmonics.
+        uint[] windows = [1024, 2048, 4096];
+        var window = filter
+            ? new ListBox(dialog, "Window, for envelopes",
+                ["1024 samples, sharpest on consonants", "2048 samples, for low voices", "4096 samples, smoothest"])
+            { SelectedIndex = 0 }
+            : null;
         var hertz = new EditBox(dialog, "Pitch in hertz, for slicing by pitch", "")
         {
             KeyHelp = "The pitch of the recording, whose period becomes a frame. Left blank, it is found from the sound.",
@@ -909,7 +920,8 @@ internal sealed class WavetableEditor
             var then = lineUp?.Checked == true || through.Checked
                 ? new AfterImport(_id, path, way, pitch, lineUp?.Checked == true, through.Checked)
                 : null;
-            if (Ask(new EditTable(_id, new ImportEdit(path, way, count, pitch))) is not { } sent)
+            var length = window is null ? 4096u : windows[Math.Clamp(window.SelectedIndex, 0, windows.Length - 1)];
+            if (Ask(new EditTable(_id, new ImportEdit(path, way, count, pitch, length))) is not { } sent)
                 return;
             _importing = (sent, then);
             _app.HoldReading();

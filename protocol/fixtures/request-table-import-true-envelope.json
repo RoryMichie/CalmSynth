@@ -8,7 +8,8 @@
       "kind": "import",
       "path": "C:\\Samples\\vox.wav",
       "slicing": "true_envelope",
-      "frames": 256
+      "frames": 256,
+      "window": 4096
     }
   }
 }

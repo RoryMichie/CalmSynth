@@ -207,6 +207,10 @@ pub enum TableArg {
         /// For slicing by pitch, the sound's pitch in hertz; found if not given.
         #[arg(long)]
         hertz: Option<f64>,
+        /// For envelopes, the window each slice is read through, in samples, from 256 to 4096:
+        /// shorter follows consonants sooner, longer resolves a low voice's harmonics.
+        #[arg(long, default_value_t = 1024)]
+        window: u32,
         /// A filter table's cutoff harmonic set to 1 and cutoff to where harmonic 1 was, so the
         /// gains fall where they were recorded.
         #[arg(long)]
@@ -637,7 +641,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         TableArg::Slice { module, file, hertz, frames } => {
             (find(&module)?, TableEdit::Slice { path: crate::absolute(&file), hertz, frames })
         }
-        TableArg::Import { module, file, slicing, frames, hertz, line_up, play_through } => {
+        TableArg::Import { module, file, slicing, frames, hertz, window, line_up, play_through } => {
             let found = find(&module)?;
             let path = crate::absolute(&file);
             let slicing = match slicing {
@@ -648,7 +652,7 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
             };
             session.apply(Command::EditTable {
                 module: found.0,
-                edit: TableEdit::Import { path: path.clone(), slicing, frames, hertz },
+                edit: TableEdit::Import { path: path.clone(), slicing, frames, hertz, window },
             })?;
             if line_up || play_through {
                 session.apply(Command::AfterImport { module: found.0, path, slicing, hertz, line_up, play_through })?;

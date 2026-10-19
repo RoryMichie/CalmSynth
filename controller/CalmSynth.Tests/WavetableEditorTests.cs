@@ -162,7 +162,7 @@ public sealed class WavetableEditorTests
             ui.Press("ctrl+a");
             ui.Type("64");
             ui.Press("enter");
-            Assert.Equal(new EditTable(Table, new ImportEdit(@"C:\Samples\vox.wav", Slicing.Envelope, 64)), link.Sent[^1]);
+            Assert.Equal(new EditTable(Table, new ImportEdit(@"C:\Samples\vox.wav", Slicing.Envelope, 64, null, 1024)), link.Sent[^1]);
             // Once the table is in, what follows it.
             var asked = link.Sent.Count;
             Answer(ui, link, (ulong)asked);

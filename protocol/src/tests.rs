@@ -636,6 +636,7 @@ fn tables() {
                 slicing: Slicing::Envelope,
                 frames: 256,
                 hertz: None,
+                window: 2048,
             },
         ),
     );
@@ -648,6 +649,7 @@ fn tables() {
                 slicing: Slicing::TrueEnvelope,
                 frames: 256,
                 hertz: None,
+                window: 4096,
             },
         ),
     );
