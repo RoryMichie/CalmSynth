@@ -541,6 +541,9 @@ pub struct Rests {
     /// of what a note's strings do together alike, more each partial at a rate of its own
     /// (calmsynth_dsp::string::Bridge).
     pub bridge_unevenness: f32,
+    /// Where along the strings the dampers press, from 0 to 0.5; at 0, nowhere, the damper
+    /// being the strings' loss retuned to the damped decay, every partial alike.
+    pub damper_point: f32,
     /// How loud the sympathetic strings are, in dB.
     pub sympathetic_level: f32,
 }
@@ -640,20 +643,21 @@ impl InstrumentKit {
     pub const TUBE_DECAY: usize = 40;
     pub const AFTER_SOUND: usize = 41;
     pub const BRIDGE_UNEVENNESS: usize = 42;
+    pub const DAMPER_POINT: usize = 43;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 43;
+    pub const VOICE_INPUTS: usize = 44;
     // The whole half's inputs, numbered as the module has them; the whole body has each at its
     // number less VOICE_INPUTS, and the link after them.
-    pub const BOARD_FREQUENCY: usize = 43;
-    pub const BOARD_DECAY: usize = 44;
-    pub const BOARD_TOP_DECAY: usize = 45;
-    pub const BOARD_STRIKE_POINT: usize = 46;
-    pub const BOARD_PICKUP_POINT: usize = 47;
-    pub const BOARD_LEVEL: usize = 48;
-    pub const STRINGS_LEVEL: usize = 49;
-    pub const SYMPATHETIC_LEVEL: usize = 50;
-    pub const BOARD_WIDTH: usize = 51;
-    pub const BOARD_COINCIDENCE: usize = 52;
+    pub const BOARD_FREQUENCY: usize = 44;
+    pub const BOARD_DECAY: usize = 45;
+    pub const BOARD_TOP_DECAY: usize = 46;
+    pub const BOARD_STRIKE_POINT: usize = 47;
+    pub const BOARD_PICKUP_POINT: usize = 48;
+    pub const BOARD_LEVEL: usize = 49;
+    pub const STRINGS_LEVEL: usize = 50;
+    pub const SYMPATHETIC_LEVEL: usize = 51;
+    pub const BOARD_WIDTH: usize = 52;
+    pub const BOARD_COINCIDENCE: usize = 53;
     /// The link's place among the whole body's inputs, and its channels: the note placed left
     /// and right, and the note before it was placed, for the board and the sympathetic strings.
     const LINK: usize = 10;
@@ -757,6 +761,7 @@ impl InstrumentKit {
                 tube_decay: 0.25,
                 after_sound: -60.0,
                 bridge_unevenness: 0.0,
+                damper_point: 0.0,
                 // As loud as the strings under the pedal (SYMPATHETIC_AT_0_DB); 5.5 dB under them
                 // is not loud enough.
                 sympathetic_level: 0.0,
@@ -1351,6 +1356,10 @@ impl ModuleSpec for InstrumentKit {
                 .range(0.0, 0.95)
                 .used(strings && self.strings > 1)
                 .in_category(PART),
+            place("damper point", r.damper_point)
+                .range(0.0, 0.5)
+                .used(strings && self.dampers_to > 0)
+                .in_category(DAMPERS),
             Input::frequency("soundboard frequency", r.board_frequency).used(board).in_category(BOARD).whole(),
             seconds("soundboard decay", r.board_decay, 1.0, 0.1).used(board).in_category(BOARD).whole(),
             seconds("soundboard top decay", r.board_top_decay, 0.5, 0.05).used(board).in_category(BOARD).whole(),
@@ -1425,13 +1434,14 @@ impl ModuleSpec for InstrumentKit {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let rate = config.sample_rate as f32;
-        let line = Line::storage_len(KarplusStrong::longest(LOWEST, rate)) * size_of::<f32>();
+        // A string's line is half as long again, for the damper's taps.
+        let damped_line = Line::storage_len(KarplusStrong::longest_damped(LOWEST, rate)) * size_of::<f32>();
         let part = match self.part {
             Part::Strings => {
                 // The strings, the line of their other way of moving, held in the voice, and
                 // the uneven bridge's echoes.
-                MOST_STRINGS * (size_of::<KarplusStrong>() + line)
-                    + line
+                MOST_STRINGS * (size_of::<KarplusStrong>() + damped_line)
+                    + damped_line
                     + 2 * Bridge::storage_len(rate) * size_of::<f32>()
                     + 2 * Place::storage_len(LOWEST, rate) * size_of::<f32>()
             }
@@ -1469,7 +1479,7 @@ impl ModuleSpec for InstrumentKit {
                 }),
                 (None, _) => KitPart::Strings(StringsPart {
                     strings: (0..MOST_STRINGS)
-                        .map(|_| KarplusStrong::new(LOWEST, rate))
+                        .map(|_| KarplusStrong::with_line(LOWEST, rate, KarplusStrong::longest_damped(LOWEST, rate)))
                         .collect::<Vec<_>>()
                         .into_boxed_slice(),
                     copies: 1,
@@ -1481,7 +1491,8 @@ impl ModuleSpec for InstrumentKit {
                     bridge_heard: [u32::MAX; 4],
                     yielding: Bridge::new(rate),
                     stretch: 1.0,
-                    other: KarplusStrong::new(LOWEST, rate),
+                    damper: None,
+                    other: KarplusStrong::with_line(LOWEST, rate, KarplusStrong::longest_damped(LOWEST, rate)),
                     other_ratio: 1.0,
                     other_heard: u32::MAX,
                     across: Across::new(rate),
@@ -1765,6 +1776,7 @@ struct Heard {
     tube_decay: f32,
     after_sound: f32,
     bridge_unevenness: f32,
+    damper_point: f32,
 }
 
 /// What a part gives for one sample: what is heard of it, and what the exciter feels of it
@@ -1795,6 +1807,8 @@ struct StringsPart {
     /// what the strings are tuned by for it (`Bridge::stretch`), 1 where it is even.
     yielding: Bridge,
     stretch: f32,
+    /// The damper, as `read_tuned` has it, while it presses at a point (`KitVoice::damper`).
+    damper: Option<(f32, f32)>,
     /// The strings' other way of moving (`StringsPart::other_way`), its pitch over the note's,
     /// and the key that was found for, to the bit.
     other: KarplusStrong,
@@ -2028,6 +2042,7 @@ impl KitVoice {
             tube_decay: mono(InstrumentKit::TUBE_DECAY),
             after_sound: mono(InstrumentKit::AFTER_SOUND),
             bridge_unevenness: mono(InstrumentKit::BRIDGE_UNEVENNESS),
+            damper_point: mono(InstrumentKit::DAMPER_POINT),
         }
     }
 
@@ -2093,11 +2108,62 @@ impl KitVoice {
     /// pedal is down; down, the top decay is held no longer than the damped decay.
     fn damping(&self, heard: &Heard, gate: bool) -> (f32, f32) {
         if self.damped && !gate {
-            let damped = heard.damped_decay.min(heard.decay);
+            let damped = match self.damper_presses(heard) {
+                true => self.damper_widths(heard).0,
+                false => heard.damped_decay.min(heard.decay),
+            };
             (damped, heard.top_decay.min(damped))
         } else {
             (heard.decay, heard.top_decay)
         }
+    }
+
+    /// Whether the damper presses at a point on strings (`StringsPart::damper`), where the
+    /// strings keep their own decay and the damper's comb damps each partial by how far it
+    /// moves there (calmsynth_dsp::string, `read_tuned`): a partial with a still point under the
+    /// felt rings on after the key, as Pianoteq's damper position has it.
+    fn damper_presses(&self, heard: &Heard) -> bool {
+        matches!(self.part, KitPart::Strings(_)) && heard.damper_point > 0.0
+    }
+
+    /// The damper as the strings read it while it is down and presses at a point: the damper
+    /// point, and the damped decay its comb is given (`damper_widths`).
+    fn damper(&self, heard: &Heard, gate: bool) -> Option<(f32, f32)> {
+        (self.damped && !gate && self.damper_presses(heard))
+            .then(|| (self.damper_widths(heard).1, heard.damper_point.min(0.5)))
+    }
+
+    /// A damper pressing at a point, as two decays: the strings' own while it is down, for what
+    /// its felt takes of every partial alike, and its comb's, so that the fundamental falls in
+    /// the damped decay asked for. The comb damps partial n by k sin^2(n pi p) of the loop's
+    /// gain, for p the point, so a point near the end, where a damper sits, would hardly touch
+    /// the fundamental, which moves little there: at 0.12, C4 rang on 25 dB under its strike
+    /// half a second after the key, where Pianoteq's is 37 under; and a partial with a still
+    /// point under it would not be damped at all, where a felt has a width: at 0.2, C4's fifth
+    /// rang for its whole decay. So a share of the damping, EVENLY, is the strings' loss, every
+    /// partial alike, and the rest is the comb's, each partial by how far it moves there beside
+    /// the fundamental, up to the whole loop:
+    ///
+    /// ```text
+    /// k1 = 1 - g(damped) / g(decay)              what the fundamental must lose a trip
+    /// g(T) = 10^(-3 / (hertz T))                 the loop's gain a trip for a T60 of T
+    /// own:  g(own) = g(decay) (1 - EVENLY k1)
+    /// comb: k = min(1, (1 - EVENLY) k1 / sin^2(pi p)),  g(comb) = g(own) (1 - k)
+    /// ```
+    fn damper_widths(&self, heard: &Heard) -> (f32, f32) {
+        const EVENLY: f64 = 0.1;
+        let point = f64::from(heard.damper_point.min(0.5));
+        let hertz = if heard.hertz.is_finite() && heard.hertz > 0.0 { f64::from(heard.hertz) } else { 440.0 };
+        let decay = if heard.decay.is_finite() { f64::from(heard.decay).clamp(0.001, 1000.0) } else { 1000.0 };
+        let damped =
+            if heard.damped_decay.is_finite() { f64::from(heard.damped_decay).clamp(0.001, decay) } else { decay };
+        let g = |t: f64| libm::pow(10.0, -3.0 / (hertz * t));
+        let t = |gain: f64| if gain > 0.0 { (-3.0 / (hertz * libm::log10(gain))).clamp(0.001, decay) } else { 0.001 };
+        let k1 = 1.0 - g(damped) / g(decay);
+        let own = g(decay) * (1.0 - EVENLY * k1);
+        let moves = libm::pow(libm::sin(std::f64::consts::PI * point), 2.0).max(1e-6);
+        let k = ((1.0 - EVENLY) * k1 / moves).min(1.0);
+        (t(own) as f32, t(own * (1.0 - k)) as f32)
     }
 
     /// What a hammer or a pluck gives at this sample: its blow, struck at the note and at its
@@ -2311,8 +2377,9 @@ impl StringsPart {
             self.other_ratio = exp2(cents / 1200.0) as f32;
         }
         let given = self.across.next(x, heard.bridge_unevenness, key, rate);
+        let damper = self.damper;
         self.other.adopt_fit(&self.strings[0]);
-        let out = self.other.read_tuned(hertz * self.other_ratio, decay, top, heard.stiffness, None);
+        let out = self.other.read_tuned(hertz * self.other_ratio, decay, top, heard.stiffness, damper);
         self.other.rest(given * decibels::gain(level.min(24.0)), out)
     }
 
@@ -2340,16 +2407,17 @@ impl StringsPart {
         }
         let hertz = heard.hertz;
         let tuned = hertz * self.stretch;
+        let damper = self.damper;
         let x = self.struck.next(x, heard.strike_point, hertz, rate);
         let copies = self.copies;
         let mut read = [0.0f32; MOST_STRINGS];
         let strings = &mut self.strings[..copies];
         let (first, others) = strings.split_first_mut().expect("a note has a string");
-        read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, None);
+        read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, damper);
         let ratios = &self.ratios[1..copies];
         for (read, (string, &ratio)) in read[1..copies].iter_mut().zip(others.iter_mut().zip(ratios)) {
             string.adopt_fit(first);
-            *read = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, None);
+            *read = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, damper);
         }
         let rung = if copies == 1 {
             first.rest(x, read[0])
@@ -2385,13 +2453,14 @@ impl StringsPart {
         }
         let hertz = heard.hertz;
         let tuned = hertz * self.stretch;
+        let damper = self.damper;
         let copies = self.copies;
         let (first, others) = self.strings[..copies].split_first_mut().expect("a note has a string");
-        self.read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, None);
+        self.read[0] = first.read_tuned(tuned * self.ratios[0], decay, top, heard.stiffness, damper);
         let mut round = first.heard(self.read[0]);
         for (k, (string, &ratio)) in others.iter_mut().zip(&self.ratios[1..copies]).enumerate() {
             string.adopt_fit(first);
-            self.read[k + 1] = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, None);
+            self.read[k + 1] = string.read_tuned(tuned * ratio, decay, top, heard.stiffness, damper);
             round += string.heard(self.read[k + 1]);
         }
         let round = round / copies as f32;
@@ -2665,6 +2734,10 @@ impl Voice for KitVoice {
             // taken back from the hammer, which can only lose what the part takes.
             let felt_on_strings = self.exciter == Exciter::FeltHammer && matches!(self.part, KitPart::Strings(_));
             let (decay, top) = self.damping(&heard, note.gate);
+            let damper = self.damper(&heard, note.gate);
+            if let KitPart::Strings(strings) = &mut self.part {
+                strings.damper = damper;
+            }
             // A part of modes is felt at this sample too: tuned where it is due, and how it
             // moves where the exciter acts, before the exciter acts, is what a reed or a bow
             // hears and a felt hammer meets.

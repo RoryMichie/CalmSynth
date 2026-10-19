@@ -3654,6 +3654,10 @@ static ABOUT: &[About] = &[
                 "How unevenly the bridge yields over frequency, from 0 to 0.95. At 0 the bridge draws every partial of a note's strings off alike, so they all fade at one rate; above, each partial fades at a rate of its own, as on a piano, whose soundboard answers some frequencies more than others, differently on every key. 0.5 lets one partial fade three times as fast as another.",
             ),
             (
+                "damper point",
+                "Where along the strings the dampers press, from 0 to 0.5 of their length. At 0 a damper stops every partial alike; above, it stops each by how far the string moves under it, so a partial with a still point there rings on softly after the key is let go, as on a piano. 0.12 is near a grand's.",
+            ),
+            (
                 "tube decay",
                 "How long a tube rings, in seconds, until it has faded by 60 dB, which is also how slowly it rings up: a quarter of a second blooms just after the stroke.",
             ),

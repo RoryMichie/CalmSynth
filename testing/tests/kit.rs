@@ -1265,3 +1265,53 @@ fn the_uneven_bridge_draws_each_partial_off_at_its_own_rate_and_keeps_the_tuning
     patch.set_rest(kit.port(InstrumentKit::AFTER_SOUND), -20.0).unwrap();
     same_in_any_blocks(&patch);
 }
+
+/// The damper pressing at a point: C4 let go after a quarter of a second, the fifth partial,
+/// which has a still point at 0.2, is at least 15 dB louder 150 ms on with the damper there than
+/// with it nowhere, and the fundamental is within 6 dB of the nowhere damper's; and the kit with
+/// it is the same in any blocks.
+#[test]
+fn a_damper_at_a_point_lets_the_partials_still_there_ring_on() {
+    fn level(piece: &[f32], hertz: f64) -> f64 {
+        let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
+        let n = piece.len() as f64;
+        for (k, &sample) in piece.iter().enumerate() {
+            let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+            let w = std::f64::consts::TAU * hertz * k as f64 / 48_000.0;
+            re += window * f64::from(sample) * w.cos();
+            im += window * f64::from(sample) * w.sin();
+            weight += window;
+        }
+        2.0 * (re * re + im * im).sqrt() / weight
+    }
+    let (mut patch, kit) = kit_patch_and_id("none");
+    let spec = patch.spec(kit).unwrap().with_setting("sympathetic", &SettingChange::Switch(false)).unwrap();
+    patch.replace(kit, spec).unwrap();
+    patch.set_rest(kit.port(InstrumentKit::DETUNE), 0.0).unwrap();
+    let played = [pressed(0, 60), released(12_000, 60)];
+    // The fifth partial where it is, sharp of five times the note by the strings' stiffness.
+    let fifth_at = |early: &[f32]| {
+        (-100..=100)
+            .map(|c| 261.63 * 5.0 * 2f64.powf(f64::from(c) / 1200.0))
+            .max_by(|a, b| level(early, *a).total_cmp(&level(early, *b)))
+            .unwrap()
+    };
+    let heard = |patch: &Document| {
+        let out = render(patch, CONFIG, &[64; 400], &played).left;
+        let fifth = fifth_at(&out[2_400..9_600]);
+        let late = &out[19_200..21_600];
+        (20.0 * level(late, 261.63).log10(), 20.0 * level(late, fifth).log10())
+    };
+    let (first_nowhere, fifth_nowhere) = heard(&patch);
+    patch.set_rest(kit.port(InstrumentKit::DAMPER_POINT), 0.2).unwrap();
+    let (first_there, fifth_there) = heard(&patch);
+    assert!(
+        fifth_there - fifth_nowhere > 15.0,
+        "the fifth partial: {fifth_there:.1} dB with the damper at 0.2, {fifth_nowhere:.1} with it nowhere"
+    );
+    assert!(
+        (first_there - first_nowhere).abs() < 6.0,
+        "the fundamental: {first_there:.1} dB with the damper at 0.2, {first_nowhere:.1} with it nowhere"
+    );
+    same_in_any_blocks(&patch);
+}
