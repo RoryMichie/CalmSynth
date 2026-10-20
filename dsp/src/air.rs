@@ -129,6 +129,30 @@ impl Room {
         if by >= 0.0 { Some((inward.map(|x| -x), by - radius)) } else { Some((inward, -by - radius)) }
     }
 
+    /// How far a sphere of `radius` at `place`, inside the room, goes along the unit `direction`
+    /// before it meets a closed surface, in metres; nothing where it meets none.
+    pub fn ahead(&self, place: [f64; 3], direction: [f64; 3], radius: f64) -> Option<f64> {
+        let mut nearest: Option<f64> = None;
+        for face in 0..SURFACES {
+            if self.surfaces[face].is_none() {
+                continue;
+            }
+            let (_, _, inward) = Self::face(face);
+            // Moving toward the face is moving against its inward normal.
+            let toward = -dot(direction, inward);
+            if toward <= 1e-9 {
+                continue;
+            }
+            let by = self.inside_by(face, place);
+            if by < 0.0 {
+                continue;
+            }
+            let t = ((by - radius) / toward).max(0.0);
+            nearest = Some(nearest.map_or(t, |n| n.min(t)));
+        }
+        nearest
+    }
+
     /// The share of sound each face takes, low and high: all of it where it is open.
     fn absorption(&self, face: usize) -> (f64, f64) {
         self.surfaces[face].map_or((1.0, 1.0), |m| m.properties().absorption)

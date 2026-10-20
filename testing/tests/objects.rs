@@ -112,6 +112,7 @@ fn glass() -> ObjectKit {
                 striker: Striker::Ball,
                 material: Material::Steel,
                 hand: Hand::Lifts,
+                short_of: false,
             },
         )
 }
@@ -213,6 +214,24 @@ fn a_dropped_ball_is_heard_to_bounce_each_time_sooner() {
     for gaps in found.windows(3).take(3) {
         assert!(gaps[2] - gaps[1] < gaps[1] - gaps[0], "{found:?}");
     }
+}
+
+#[test]
+fn a_ball_thrown_down_to_start_short_of_the_floor_bounces_off_it_at_once() {
+    // The dropped ball, thrown down at 4 m/s from 1.5 m, but begun touching the floor.
+    let kit = dropped()
+        .resting(port::of_launcher(0, port::SLOWEST), 4.0)
+        .resting(port::of_launcher(0, port::FASTEST), 4.0)
+        .with_launcher(0, LauncherSettings { mode: LaunchMode::Throw, short_of: true, ..LauncherSettings::OFF });
+    let (patch, _) = patch_of(kit);
+    let heard = render(&patch, CONFIG, &[seconds(2.0)], &[pressed(0, 60, 0.5), released(seconds(0.1), 60)]).left;
+    // Heard as soon as it reaches the microphones, some 5 ms, as loud there as anywhere after.
+    let loudest_at_once = heard[..seconds(0.02)].iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let loudest = heard.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!(loudest_at_once > 0.0 && loudest_at_once >= 0.9 * loudest, "{loudest_at_once} {loudest}");
+    // And bounces on: its second landing after its rebound's flight, 2 * v / g at about 2.1 m/s.
+    let found = onsets(&heard);
+    assert!(found.first().is_some_and(|&second| (0.38..0.47).contains(&second)), "{found:?}");
 }
 
 #[test]

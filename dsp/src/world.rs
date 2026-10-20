@@ -335,6 +335,10 @@ pub enum Launched {
         object: usize,
         /// In metres.
         from: [f64; 3],
+        /// Where it is put to begin: at `from`, or, with a distance, that far short of the first
+        /// thing it would meet going straight from `from`, 0 touching it, so that it meets it at
+        /// once.
+        short_of: Option<f64>,
     },
 }
 
@@ -700,12 +704,24 @@ impl World {
         let speed = if launch.speed.is_finite() { launch.speed.clamp(0.0, 1000.0) } else { 0.0 };
         let hertz = if launch.frequency.is_finite() && launch.frequency > 0.0 { launch.frequency } else { 440.0 };
         match launch.what {
-            Launched::Throw { object, from } => {
+            Launched::Throw { object, from, short_of } => {
                 let object = object.min(OBJECTS - 1);
                 let Some(slot) = self.free_slot(true) else { return };
                 self.make_object(slot, object, launch.key, Kind::Free, hertz);
+                let from = finite3(from, [2.5, 1.0, 1.0]);
+                let start = match short_of {
+                    Some(distance) => {
+                        let distance = if distance.is_finite() { distance.max(0.0) } else { 0.0 };
+                        let radius = self.bodies[slot].radius;
+                        match self.ahead(from, direction, radius, slot) {
+                            Some(t) => add(from, scale(direction, (t - distance - 1e-6).max(0.0))),
+                            None => from,
+                        }
+                    }
+                    None => from,
+                };
                 let body = &mut self.bodies[slot];
-                body.place = finite3(from, [2.5, 1.0, 1.0]);
+                body.place = start;
                 body.speed = scale(direction, speed);
                 body.voice = Some((launch.voice, launch.note));
             }
@@ -874,6 +890,29 @@ impl World {
         for contact in self.contacts.iter_mut().filter(|c| c.live && (c.a == body || c.b == body)) {
             contact.live = false;
         }
+    }
+
+    /// How far a sphere of `radius` at `from` goes along the unit `direction` before it meets a
+    /// closed surface or a placed or keyed body, other than body `besides`; nothing where it meets
+    /// none.
+    fn ahead(&self, from: [f64; 3], direction: [f64; 3], radius: f64, besides: usize) -> Option<f64> {
+        let mut nearest = if self.room.holds(from) { self.room.ahead(from, direction, radius) } else { None };
+        for (k, body) in self.bodies.iter().enumerate() {
+            if k == besides || !body.live || !matches!(body.kind, Kind::Placed | Kind::Key) {
+                continue;
+            }
+            // A sphere of the two radii about the body, met along the ray.
+            let reach = body.reach(scale(direction, -1.0)) + radius;
+            let towards = sub(body.place, from);
+            let along = dot(towards, direction);
+            let across = dot(towards, towards) - along * along;
+            if along <= 0.0 || across > reach * reach {
+                continue;
+            }
+            let t = (along - (reach * reach - across).sqrt()).max(0.0);
+            nearest = Some(nearest.map_or(t, |n: f64| n.min(t)));
+        }
+        nearest
     }
 
     /// The body struck for object `k` at `key`: the placed one; the key's, made if it is not
@@ -2207,7 +2246,7 @@ mod tests {
         };
         let mut world = world_of(&[(0, ball)]);
         world.launch(Launch {
-            what: Launched::Throw { object: 0, from: [2.5, 2.0, 1.0] },
+            what: Launched::Throw { object: 0, from: [2.5, 2.0, 1.0], short_of: None },
             direction: [0.0, 0.0, -1.0],
             speed: 0.0,
             ..strike(0, 0.0, Material::Rubber)
@@ -2375,7 +2414,7 @@ mod tests {
             room.surfaces[0] = Some(Material::Concrete);
             world.set_room(room);
             world.launch(Launch {
-                what: Launched::Throw { object: 0, from: [2.5, 2.0, 0.6] },
+                what: Launched::Throw { object: 0, from: [2.5, 2.0, 0.6], short_of: None },
                 direction: [0.0, 0.17, -0.98],
                 speed: thrown,
                 ..strike(0, 0.0, Material::Steel)

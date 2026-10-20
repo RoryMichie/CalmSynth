@@ -67,6 +67,7 @@ const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4"
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const HANDS: &[&str] = &["lifts", "presses", "lets fall"];
+const STARTS: &[&str] = &["at its place", "short of what it hits"];
 const BREAKS: &[&str] = &["as its material", "dents", "cracks", "shatters", "never"];
 const FAILURES: [Option<Failure>; 5] =
     [None, Some(Failure::Dents), Some(Failure::Cracks), Some(Failure::Shatters), Some(Failure::Never)];
@@ -145,6 +146,9 @@ pub struct LauncherSettings {
     pub striker: Striker,
     pub material: Material,
     pub hand: Hand,
+    /// For a throw, whether it begins just short of the first thing it would hit, by the
+    /// distance, so that it hits it at once, rather than at its place.
+    pub short_of: bool,
 }
 
 impl LauncherSettings {
@@ -157,6 +161,7 @@ impl LauncherSettings {
         striker: Striker::Ball,
         material: Material::Rubber,
         hand: Hand::Lifts,
+        short_of: false,
     };
 }
 
@@ -495,6 +500,7 @@ impl ModuleSpec for ObjectKit {
                 Hand::LetsFall => 2,
             };
             settings.push(choice(category, Self::launcher_name(j, "hand"), hand, HANDS));
+            settings.push(choice(category, Self::launcher_name(j, "throw starts"), usize::from(launcher.short_of), STARTS));
         }
         settings
     }
@@ -512,11 +518,11 @@ impl ModuleSpec for ObjectKit {
         for (j, launcher) in self.launchers.iter().enumerate() {
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
                 (LaunchMode::Off, _) => {
-                    &["lowest key", "highest key", "object", "striker", "striker material", "hand"]
+                    &["lowest key", "highest key", "object", "striker", "striker material", "hand", "throw starts"]
                 }
                 (LaunchMode::Throw, _) => &["striker", "striker material", "hand"],
-                (LaunchMode::Strike, Striker::Object(_)) => &["striker material"],
-                _ => &[],
+                (LaunchMode::Strike, Striker::Object(_)) => &["striker material", "throw starts"],
+                _ => &["throw starts"],
             };
             unused.extend(parts.iter().map(|part| Self::launcher_name(j, part)));
         }
@@ -584,6 +590,7 @@ impl ModuleSpec for ObjectKit {
                 }
                 "striker material" => launcher.material = material_of(change.choice(MATERIALS)?),
                 "hand" => launcher.hand = [Hand::Lifts, Hand::Presses, Hand::LetsFall][change.choice(HANDS)?],
+                "throw starts" => launcher.short_of = change.choice(STARTS)? == 1,
                 _ => return Err(EditError::NoSuchSetting),
             }
             return Ok(Arc::new(kit));
@@ -681,7 +688,8 @@ impl ModuleSpec for ObjectKit {
             let block = [
                 number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
                 number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
-                number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05).used(strike),
+                number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05)
+                    .used(strike || throw && launcher.short_of),
                 number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
                 number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
                 number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(own),
@@ -881,6 +889,7 @@ impl ObjectKitModule {
                     LaunchMode::Throw => Launched::Throw {
                         object: launcher.object,
                         from: [of(port::FROM_X), of(port::FROM_Y), of(port::FROM_Z)],
+                        short_of: launcher.short_of.then(|| of(port::DISTANCE)),
                     },
                     _ => Launched::Strike {
                         object: launcher.object,
