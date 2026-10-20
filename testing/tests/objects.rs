@@ -214,3 +214,26 @@ fn the_kit_is_the_same_in_any_blocks() {
         assert_same_bits(&whole.right, &cut.right[..whole.right.len()]);
     }
 }
+
+#[test]
+fn every_patch_of_the_kit_loads_and_plays_a_hard_note_within_full_scale() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../patches/objects");
+    let mut found = 0;
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "calmsynth") {
+            continue;
+        }
+        found += 1;
+        let text = std::fs::read_to_string(&path).unwrap();
+        let saved = calmsynth_patchfile::from_text(&text).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        let patch = calmsynth_patchfile::load(&saved).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        let played = [pressed(0, 60, 1.0), released(seconds(0.3), 60), pressed(seconds(0.5), 72, 0.5)];
+        let heard = render(&patch, CONFIG, &[seconds(2.0)], &played);
+        for &x in heard.left.iter().chain(&heard.right) {
+            assert!(x.is_finite() && x.abs() < 2.0, "{path:?}: {x}");
+        }
+        assert!(energy(&heard.left) > 0.0, "{path:?} is silent");
+    }
+    assert!(found >= 9, "{found}");
+}

@@ -146,6 +146,19 @@ impl Shape {
         }
     }
 
+    /// The size it gives its sound out across, in metres: below the frequency whose wavelength is
+    /// 2 pi times this (ka = 1) it is small beside its sound, and above it a piston. A ball's,
+    /// a shell's, a plate's, or a box's half size; a bar's or a tine's half width, as a long
+    /// strip gives out across its width; a rod's radius.
+    pub fn compact(self, size: f64, thickness: f64) -> f64 {
+        let (l, h) = (size.max(1e-4), thickness.max(1e-5));
+        match self {
+            Shape::Ball | Shape::Shell | Shape::Plate | Shape::Box => l / 2.0,
+            Shape::Bar | Shape::Tine | Shape::Formula => 1.5 * h,
+            Shape::Rod => h / 2.0,
+        }
+    }
+
     /// For a box, half its width, depth, and height, in metres; nothing for a shape that
     /// collides as a sphere.
     pub fn half_box(self, size: f64) -> Option<[f64; 3]> {

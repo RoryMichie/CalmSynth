@@ -75,8 +75,8 @@ use crate::air::{Air, Listener, Room};
 use crate::material::{Failure, Material, Properties};
 use crate::shape::{MOST_MODES, Shape, Shaped};
 
-/// How many times a sample a short contact is worked.
-pub const SUBSTEPS: usize = 16;
+/// How many times a sample a short contact is worked, at most.
+pub const SUBSTEPS: usize = 64;
 
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
@@ -372,8 +372,12 @@ struct Body {
     push: [f32; MOST_MODES],
     /// Pressure at a metre for each metre a second squared of the mode.
     radiate: [f32; MOST_MODES],
-    /// The modes' speeds, each by its share of what is heard, as last summed.
+    /// The modes' speeds, each by its share of what is heard, and its acceleration toward the
+    /// listener, each through a one-pole at ka = 1, as last taken; and that one-pole's
+    /// coefficient.
     heard_speed: f32,
+    heard_knock: f64,
+    compact: f64,
     /// A share of the glide of each mode's own, from -1 to 1.
     spread: [f32; MOST_MODES],
     /// The sample a caught mode is caught at; u64::MAX for none.
@@ -433,6 +437,11 @@ struct Contact {
     phi_a: [f32; MOST_MODES],
     phi_b: [f32; MOST_MODES],
     substeps: usize,
+    /// The mass it meets, for timing it again as it deepens.
+    mass: f64,
+    /// The overlap there already was where it began, beyond what a sample of coming together
+    /// makes, which it pushes from rather than against: the surfaces meet where they are.
+    offset: f64,
     /// The hardest push it gave, in newtons.
     peak: f64,
 }
@@ -450,6 +459,8 @@ impl Contact {
         phi_a: [0.0; MOST_MODES],
         phi_b: [0.0; MOST_MODES],
         substeps: 1,
+        mass: 1.0,
+        offset: 0.0,
         peak: 0.0,
     };
 }
@@ -694,13 +705,29 @@ impl World {
             body.was = body.speed;
         }
         self.find_contacts();
-        let substeps = self
-            .contacts
-            .iter()
-            .filter(|c| c.live)
-            .map(|c| c.substeps)
-            .max()
-            .unwrap_or(0);
+        // Each contact is timed again as it stands, as one that has gone deep is stiffer than
+        // it began: a sample is worked once, or SUBSTEPS times where any contact would turn more
+        // than 0.4 radians in a sample or began short, and a contact is softened where even
+        // that is not enough.
+        let mut substeps = 0;
+        for k in 0..self.contacts.len() {
+            if !self.contacts[k].live {
+                continue;
+            }
+            let contact = self.contacts[k];
+            let moved = self.bodies[contact.a].surface_moved(&contact.phi_a)
+                + self.bodies[contact.b].surface_moved(&contact.phi_b);
+            let deep = (-contact.gap + moved - contact.offset).max(1e-12);
+            let ringing = |stiffness: f64| (1.5 * stiffness * deep.sqrt() / contact.mass).sqrt();
+            let most = 0.4 * self.rate * SUBSTEPS as f64;
+            let mut w = ringing(contact.stiffness);
+            if w > most {
+                self.contacts[k].stiffness *= (most / w).powi(2);
+                w = most;
+            }
+            let needed = if w > 0.4 * self.rate || contact.substeps > 1 { SUBSTEPS } else { 1 };
+            substeps = substeps.max(needed);
+        }
         for body in self.bodies.iter_mut() {
             body.touching = false;
             body.resting = false;
@@ -946,7 +973,7 @@ impl World {
                     contact.normal = normal;
                     contact.gap = gap;
                     let reach = self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
-                    if gap - reach > 0.0 && closing(&self.bodies[a], &self.bodies[b], normal) <= 0.0 {
+                    if gap - reach + contact.offset > 0.0 && closing(&self.bodies[a], &self.bodies[b], normal) <= 0.0 {
                         self.part(k);
                     }
                 }
@@ -985,7 +1012,7 @@ impl World {
                 let coming = closing(&self.bodies[a], &self.bodies[b], normal);
                 let both_free = self.bodies[b].kind == Kind::Free;
                 let fresh = !both_free || -gap <= 3.0 * coming.max(0.0) / self.rate + 1e-4;
-                if gap < 0.0 && (coming > -1e-3 || !both_free) && fresh {
+                if gap < 0.0 && coming > -1e-3 && fresh {
                     self.begin(a, b, normal, gap);
                 }
             }
@@ -1042,26 +1069,22 @@ impl World {
             (false, false) => 0.01,
         };
         let mut stiffness = 4.0 / 3.0 * combined * curvature.max(1e-5).sqrt();
-        let (ia, ib) = (one.inertia(), two.inertia());
-        let mass = match (ia.is_finite(), ib.is_finite()) {
-            (true, true) => ia * ib / (ia + ib),
-            (true, false) => ia,
-            (false, true) => ib,
-            (false, false) => one.mass,
-        };
-        // A mode that pushes back is a mass of its own on the contact, a quarter of its body's
-        // over its shape there squared, often far lighter than the body: the contact is timed by
-        // the lightest it meets, or it would ring faster than it is worked.
-        let lightest = |body: &Body, point: f32, shaped: &Shaped| -> f64 {
-            if body.form == Shape::Ball || !body.mass.is_finite() || body.kind != Kind::Free && body.kind != Kind::Placed && body.kind != Kind::Key {
-                return f64::INFINITY;
+        // The mass the contact meets, all that moves where it touches: each body's rigid mass and
+        // each of its modes that pushes back, a quarter of the body's over its shape there
+        // squared, all of them moving at once, so 1 / m = the sum of 1 / M and phi^2 / (M / 4)
+        // over both bodies. It is often far lighter than either body, and the contact is timed
+        // by it, or it would ring faster than it is worked.
+        let give = |body: &Body, point: f32, shaped: &Shaped| -> f64 {
+            let rigid = 1.0 / body.inertia();
+            if body.form == Shape::Ball || !body.mass.is_finite() || body.kind == Kind::Surface && body.mass > 1e3 {
+                return rigid;
             }
-            let most = (0..body.modes).map(|m| shaped.at(m, point).abs()).fold(0.0f32, f32::max);
-            if most > 1e-6 { body.mass / 4.0 / f64::from(most * most) } else { f64::INFINITY }
+            let modal = body.mass / 4.0;
+            let shapes: f64 = (0..body.modes).map(|m| f64::from(shaped.at(m, point)).powi(2)).sum();
+            rigid + shapes / modal
         };
-        let mass = mass
-            .min(lightest(one, point_a, pick(&self.shapes, one.shape)))
-            .min(lightest(two, point_b, pick(&self.shapes, two.shape)));
+        let yielding = give(one, point_a, pick(&self.shapes, one.shape)) + give(two, point_b, pick(&self.shapes, two.shape));
+        let mass = if yielding > 0.0 && yielding.is_finite() { 1.0 / yielding } else { one.mass };
         // The contact is a spring, stiffest at its deepest, on the lightest mass it meets: it
         // rings at w = sqrt(1.5 K sqrt(deepest) / m), the deepest being what the blow presses in
         // or what the body's own weight does, whichever is more. It is worked often enough that
@@ -1078,7 +1101,7 @@ impl World {
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
         let substeps = if w <= most { 1 } else { SUBSTEPS };
-        let most = most * substeps as f64;
+        let most = most * SUBSTEPS as f64;
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
             // faster to come down, and the loop makes sure of the other.
@@ -1104,6 +1127,8 @@ impl World {
             phi_a: [0.0; MOST_MODES],
             phi_b: [0.0; MOST_MODES],
             substeps,
+            mass,
+            offset: 0.0,
             peak: 0.0,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
@@ -1111,6 +1136,9 @@ impl World {
             contact.phi_a[m] = if m < one.modes { shape_a.at(m, point_a) } else { 0.0 };
             contact.phi_b[m] = if m < two.modes { shape_b.at(m, point_b) } else { 0.0 };
         }
+        let overlap = -gap + one.surface_moved(&contact.phi_a) + two.surface_moved(&contact.phi_b);
+        let fair = 3.0 * met_at / self.rate + 1e-6;
+        contact.offset = (overlap - fair).max(0.0);
         self.contacts[k] = contact;
         self.bodies[b].asleep = false;
     }
@@ -1123,14 +1151,17 @@ impl World {
         let moved =
             self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
         let rigid = closing(&self.bodies[a], &self.bodies[b], normal);
-        let overlap = -contact.gap + moved;
+        let overlap = -contact.gap + moved - contact.offset;
         let mut force = 0.0;
         if overlap > 0.0 {
             // The damping follows the bodies coming together, not their surfaces ringing: a
             // ringing surface's speed, clamped where the force would pull, would be rectified
-            // into a push, and a piece on a piece would bounce higher each time.
+            // into a push, and a piece on a piece would bounce higher each time. Nor does it
+            // take the push away altogether, as it would for a body drifting off faster than it
+            // came, which a resting or buzzing contact does: a surface then sinks into what it
+            // touches unresisted, and meets the whole of Hertz's force at once when it turns.
             let rate = rigid;
-            force = contact.stiffness * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.0);
+            force = contact.stiffness * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.2);
             if !force.is_finite() {
                 force = 0.0;
             }
@@ -1186,6 +1217,20 @@ impl World {
             if body.held == Held::Pressing {
                 body.press = contact.normal;
                 body.speed = scale(contact.normal, 0.05);
+            }
+        }
+        // They part no faster than they met: a contact gives back no more than it took, whatever
+        // its arithmetic did with a body that bent a long way.
+        let parting = -closing(&self.bodies[a], &self.bodies[b], contact.normal);
+        let most = contact.met_at.max(0.05);
+        if parting > most {
+            let excess = parting - most;
+            let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
+            let share_a = if ia.is_finite() && ib.is_finite() { ib / (ia + ib) } else if ia.is_finite() { 1.0 } else { 0.0 };
+            let normal = contact.normal;
+            for axis in 0..3 {
+                self.bodies[a].speed[axis] += normal[axis] * excess * share_a;
+                self.bodies[b].speed[axis] -= normal[axis] * excess * (1.0 - share_a);
             }
         }
         if contact.met_at > 0.0 {
@@ -1585,6 +1630,8 @@ impl Body {
             push: [0.0; MOST_MODES],
             radiate: [0.0; MOST_MODES],
             heard_speed: 0.0,
+            heard_knock: 0.0,
+            compact: 0.5,
             spread: [0.0; MOST_MODES],
             caught_at: [u64::MAX; MOST_MODES],
             caught: 0,
@@ -1724,9 +1771,16 @@ impl Body {
         for m in 0..self.modes {
             speed -= self.radiate[m] * self.w[m] * self.im[m];
         }
-        let sum = (speed - self.heard_speed) * rate as f32;
-        self.heard_speed = speed;
-        let jerk = (self.knock - self.knocked) * rate;
+        // Small beside its wavelength, a body is heard by its acceleration; large, by its speed,
+        // as a piston is: the speed through a one-pole at the frequency where ka = 1, and then
+        // its change, which is the one and then the other.
+        let compact = self.compact as f32;
+        let held = self.heard_speed + compact * (speed - self.heard_speed);
+        let sum = (held - self.heard_speed) * rate as f32;
+        self.heard_speed = held;
+        let knock = self.heard_knock + self.compact * (self.knock - self.heard_knock);
+        let jerk = (knock - self.heard_knock) * rate;
+        self.heard_knock = knock;
         self.knocked = self.knock;
         let knock = AIR_DENSITY * 3.0 * self.volume / (8.0 * std::f64::consts::PI * 343.0) * jerk;
         let knock = if knock.is_finite() { knock.clamp(-1e5, 1e5) } else { 0.0 };
@@ -1798,9 +1852,14 @@ impl Body {
                     1.0 / crate::modal::Loss::new(low, top, lowest, 4000.0_f64.max(2.0 * lowest)).at(hertz)
                 }
             };
-            decay / f64::from(deadness.max(1.0))
+            // What lies at rest on something is damped by what it lies on.
+            let resting = if self.asleep { 8.0 } else { 1.0 };
+            decay / f64::from(deadness.max(1.0)) / resting
         };
         let modal_mass = (self.mass / 4.0).max(1e-9);
+        // ka = 1 where the wavelength is 2 pi times the size it gives out across.
+        let half = self.form.compact(self.size, self.thickness).max(1e-3);
+        self.compact = 1.0 - (-343.0 / half / rate).exp();
         let area = (self.area / 4.0) as f32;
         let level = t.level;
         for m in 0..MOST_MODES {
@@ -2140,9 +2199,53 @@ mod tests {
     }
 
     #[test]
+    fn a_thin_lid_dropped_on_concrete_bounces_no_higher_than_it_fell_and_settles() {
+        // A shell this thin bends a long way when it lands and buzzes on its rim as it settles,
+        // which a contact timed by the body's mass alone, begun from the rigid gap alone, or
+        // whose damping could take the push away, would blow up on.
+        for thrown in [1.2, 3.0, 10.0] {
+            let lid = Template {
+                role: Role::Launched,
+                shape: Shape::Shell,
+                material: Material::Aluminium,
+                size: 0.22,
+                thickness: 0.001,
+                modes: 6,
+                spin: 3.0,
+                ..Template::default()
+            };
+            let mut world = world_of(&[(0, lid)]);
+            let mut room = Room::default();
+            room.surfaces[0] = Some(Material::Concrete);
+            world.set_room(room);
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [2.5, 2.0, 0.6] },
+                direction: [0.0, 0.17, -0.98],
+                speed: thrown,
+                ..strike(0, 0.0, Material::Steel)
+            });
+            let falls_at = (thrown * thrown + 2.0 * 9.81 * 0.6).sqrt();
+            let mut loudest = 0.0f32;
+            for _ in 0..(4.0 * RATE) as usize {
+                let [l, r] = world.step();
+                loudest = loudest.max(l.abs()).max(r.abs());
+                for body in world.bodies.iter().filter(|b| b.live && b.kind == Kind::Free) {
+                    assert!(length(body.speed) < falls_at * 1.05, "at {thrown}: {:?}", body.speed);
+                    assert!(body.place[2] < 0.7 + thrown * thrown / 19.6 && body.place[2] > 0.05, "{:?}", body.place);
+                }
+            }
+            assert!(loudest < 100.0 * thrown as f32, "at {thrown}: {loudest} Pa");
+        }
+    }
+
+    #[test]
     fn a_world_takes_the_memory_it_says() {
         let size = World::memory(RATE, 24);
         assert!(size > 0);
     }
 }
+
+
+
+
 
