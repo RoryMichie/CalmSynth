@@ -27,7 +27,7 @@ The kit has six objects, each by its settings:
 * **Loudness:** as it is, or even (section 6.5).
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
-And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
+And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, wobble, wobble rate, wobble quickening, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
 
 ### 2.2. What a material sets
 
@@ -230,7 +230,14 @@ A mode broken off is silent from then on, and becomes a piece, or as many as the
 
 ### 8.1. Glide
 
-A body bent far is stiffer, and its modes rise while it moves most. Each mode goes sharp by glide * (amplitude / thickness)^2 * (1 + 0.5 * a spread of its own), in semitones, up to 36, as Duffing's oscillator and a plate's geometric nonlinearity have it: a hard hit starts sharp and falls to pitch as it dies. Below 0 it starts flat. Thin things move far beside their thickness, so a glide of 0.1 is a lot for a tine.
+A body bent far is stiffer, and its modes rise while it moves most, as Duffing's oscillator has it: a hard hit starts sharp and falls to pitch as it dies. Each mode's rise is
+
+    raw       = glide * (amplitude / reach)^2 * (1 + 0.2 * a spread of its own)
+    semitones = 12 * tanh(raw / 12)
+
+reach being how far the shape must move to stiffen (`Shape::glide_reach`). A plate, a shell, or a box's panels stretch as they bend, which goes as their movement over their thickness; a bar, a tine, or a rod bends without stretching, its ends free to come in, and stiffens only as its curve grows beside its length; a ball goes by its radius. Below 0 it starts flat. Every mode goes the same way, a little apart, and no further than an octave, which it nears smoothly.
+
+Until 21 October 2026 every shape went by its thickness, up to 36 semitones, each mode by a half of its own either way. A kalimba's tine is 1.2 mm thick and 6 cm long, and plucked hard its tip swings many times its thickness, so its glide reached three octaves, each mode its own way: the smashed kalimba's pitch spanned octaves and drove its clipper 10 to 20 dB harder than its plucks (Rory: very distorted and wibbly wobbly). Tested in dsp/src/world.rs: a steel tine with a glide of 1, struck by a rubber ball, is 0.03 semitones sharp at 3 m/s and 4.6 at 30.
 
 ### 8.2. Modes caught
 
@@ -242,7 +249,11 @@ Modes in pairs, the first and second, the third and fourth, trade what they hold
 
 ### 8.4. Wobble
 
-Every blow sets the body's pitch wobbling by wobble * speed / 3 semitones, at the wobble rate, settling as its lowest mode does: a thunder sheet's, a flexed saw's, and at superhuman speeds a cartoon's.
+Every blow sets the body's pitch wobbling by wobble * speed / 3 semitones, at the wobble rate, settling as its lowest mode does: a thunder sheet's, a flexed saw's, and at superhuman speeds a cartoon's. With wobble quickening, it goes at
+
+    rate = wobble rate / (1 + depth / quickening)
+
+as a softening spring does, slower the further it swings: a hard blow sets it swinging slowly, and it quickens to its rate as it settles (Rory: a vibrato that speeds up over time). Tested in dsp/src/world.rs: a wobble at 20 Hz with a quickening of 3, struck at 20 m/s, crosses its pitch more often four seconds on than at first, and with none as often.
 
 ### 8.5. Bend
 

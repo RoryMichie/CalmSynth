@@ -159,6 +159,20 @@ impl Shape {
         }
     }
 
+    /// How far it must move, in metres, to stiffen as its glide says: a plate, a shell, or a
+    /// box's panels stretch as they bend, which goes as their movement over their thickness; a
+    /// bar, a tine, or a rod bends without stretching, its ends free to come in, and stiffens
+    /// only as its curve grows beside its length, far less for the same movement; a ball, by its
+    /// radius.
+    pub fn glide_reach(self, size: f64, thickness: f64) -> f64 {
+        let (l, h) = (size.max(1e-4), thickness.max(1e-5));
+        match self {
+            Shape::Plate | Shape::Shell | Shape::Box => h,
+            Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => l,
+            Shape::Ball => l / 2.0,
+        }
+    }
+
     /// For a box, half its width, depth, and height, in metres; nothing for a shape that
     /// collides as a sphere.
     pub fn half_box(self, size: f64) -> Option<[f64; 3]> {

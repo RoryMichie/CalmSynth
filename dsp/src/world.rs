@@ -60,7 +60,8 @@
 //! kept by its object and key until [`World::repair`]. Any blow sets the body's wobble going, and
 //! one past its strength may catch its modes, each at a random time, as a rattling part does.
 //! A body whose glide is not 0 goes sharp (or flat) as the square of how far it moves over its
-//! thickness, each mode by a share of its own; and a body left spinning on the floor spins down as
+//! shape's reach, its thickness or its length ([`Shape::glide_reach`]), each mode by a share of
+//! its own, no further than an octave; its wobble may quicken as it settles; and a body left spinning on the floor spins down as
 //! Euler's disk, ticking faster as it settles ([`spin_rate`]), each tick weaker as the tilt,
 //! (time left / T)^(1/3), and striking the floor under it too.
 //!
@@ -95,6 +96,9 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
+
+/// The most a glide takes a mode, in semitones, reached smoothly.
+const GLIDE_MOST: f32 = 12.0;
 
 /// How a surface of the room rings: its pitch in semitones, on its own or, tuned, on A 440;
 /// its lowest mode's decay in seconds, or 0 for its material's, damped by the building; and its
@@ -258,11 +262,14 @@ pub struct Template {
     pub stiffness: f64,
     pub bounce: f64,
     pub friction: f64,
-    /// In semitones, at a movement as large as its thickness.
+    /// In semitones, at a movement as large as its shape's reach ([`Shape::glide_reach`]).
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
     pub wobble: f32,
     pub wobble_rate: f32,
+    /// In semitones: the wobble's depth at which it goes at half its rate, so that it quickens
+    /// as it settles; 0 for a steady rate.
+    pub wobble_quickening: f32,
     /// In semitones.
     pub bend: f32,
     /// From 0 to 1.
@@ -336,6 +343,7 @@ impl Default for Template {
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
+            wobble_quickening: 0.0,
             bend: 0.0,
             rattle: 0.0,
             coupling: 0.0,
@@ -2212,6 +2220,7 @@ impl Template {
             glide: g(self.glide, 0.0, -48.0, 48.0),
             wobble: g(self.wobble, 0.0, -48.0, 48.0),
             wobble_rate: g(self.wobble_rate, 6.0, 0.0, 200.0),
+            wobble_quickening: g(self.wobble_quickening, 0.0, 0.0, 48.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2519,20 +2528,26 @@ impl Body {
     fn tune(&mut self, rate: f64, levels: Option<&[f32]>) {
         let t = self.template;
         let props = self.material;
-        let thickness = self.thickness.max(1e-5) as f32;
         let mut size = 0.0f32;
         for m in 0..self.modes {
             size += self.re[m] * self.re[m] + self.im[m] * self.im[m];
         }
-        let over = size / (thickness * thickness);
+        // How far it moves beside how far its shape must move to stiffen: a plate or a shell
+        // stretches as it bends, beside its thickness, and a bar or a tine bends, beside its length.
+        let reach = self.form.glide_reach(self.size, self.thickness).max(1e-5) as f32;
+        let over = size / (reach * reach);
         let bend = t.bend;
         let trap = (bend.abs() / 24.0).min(0.9);
         // The wobble: it settles as the body's lowest mode does, and spins up as it spins down.
         let lowest_decay = props.decay_at(self.lowest * self.follow).max(0.05);
         let settle = (-6.91 * f64::from(RETUNED_EVERY) / (rate * (0.5 * lowest_decay).max(0.2))).exp() as f32;
         self.wobble *= settle;
+        // A wobble quickening is a softening spring: slower the further it swings, it speeds up to
+        // its rate as it settles.
         let wobble_rate = if self.spin_left > 0.0 {
             spin_rate(self.spin_total, self.spin_left) as f32
+        } else if t.wobble_quickening > 0.0 {
+            t.wobble_rate / (1.0 + self.wobble.abs() / t.wobble_quickening)
         } else {
             t.wobble_rate
         };
@@ -2603,8 +2618,11 @@ impl Body {
                 continue;
             }
             let own = if m < OWN_MODES { (t.mode_pitches[m], t.mode_levels[m]) } else { (0.0, 1.0) };
-            let glide = t.glide * over * (1.0 + 0.5 * self.spread[m]);
-            let semitones = own.0 + self.damage.detune[m] + glide.clamp(-36.0, 36.0) + wobbling + bend;
+            // Every mode goes the same way, each a little apart, and no further than an octave,
+            // reached smoothly: a body bent so far breaks before it rises further.
+            let glide = t.glide * over * (1.0 + 0.2 * self.spread[m]);
+            let glide = GLIDE_MOST * (glide / GLIDE_MOST).tanh();
+            let semitones = own.0 + self.damage.detune[m] + glide + wobbling + bend;
             let ratio = self.ratio_of(m);
             let hertz = self.lowest * self.follow * ratio * crate::pitch::exp2(f64::from(semitones) / 12.0);
             let cycles = hertz / rate;
@@ -3193,7 +3211,7 @@ mod tests {
                     ..Template::default()
                 };
                 let mut world = world_of(&[(0, plate)]);
-                world.launch(strike(0, speed, Material::Steel));
+                world.launch(strike(0, speed, Material::Rubber));
                 for [l, r] in run(&mut world, 4800) {
                     assert!(l.is_finite() && r.is_finite(), "{material:?} at {speed}");
                 }
@@ -3299,6 +3317,66 @@ mod tests {
             run(&mut world, 9600)
         };
         assert_eq!(make(), make());
+    }
+
+    fn steel_tine(glide: f32, wobble: f32, wobble_rate: f32, wobble_quickening: f32) -> Template {
+        Template {
+            role: Role::Placed,
+            shape: Shape::Tine,
+            material: Material::Steel,
+            size: 0.06,
+            thickness: 0.0012,
+            modes: 4,
+            strength: 1e5,
+            glide,
+            wobble,
+            wobble_rate,
+            wobble_quickening,
+            ..Template::default()
+        }
+    }
+
+    #[test]
+    fn a_tine_glides_by_its_length_and_no_further_than_an_octave() {
+        // Measured over its thickness, a tine plucked hard swings dozens of times as far, and
+        // glided three octaves, each mode its own way; struck by a rubber ball, it hardly moves at 3 m/s and is 4.6 semitones sharp at 30 (Rory: the kalimba's pitch spanned octaves).
+        for (speed, least, most) in [(3.0, 0.0, 0.2), (30.0, 1.0, 12.0)] {
+            let mut world = world_of(&[(0, steel_tine(1.0, 0.0, 6.0, 0.0))]);
+            world.launch(strike(0, 0.0, Material::Steel));
+            run(&mut world, 32);
+            let rest = world.sounding_lowest(0, None).unwrap();
+            world.launch(strike(0, speed, Material::Rubber));
+            let mut highest = rest;
+            for _ in 0..(0.3 * RATE) as usize / 16 {
+                run(&mut world, 16);
+                highest = highest.max(world.sounding_lowest(0, None).unwrap());
+            }
+            let semitones = 12.0 * (highest / rest).log2();
+            assert!(semitones > least && semitones < most, "at {speed} m/s: {semitones} semitones");
+        }
+    }
+
+    #[test]
+    fn a_quickening_wobble_speeds_up_as_it_settles() {
+        let crossings = |quickening: f32| {
+            let mut world = world_of(&[(0, steel_tine(0.0, 0.3, 20.0, quickening))]);
+            world.launch(strike(0, 0.0, Material::Steel));
+            run(&mut world, 32);
+            let rest = world.sounding_lowest(0, None).unwrap();
+            world.launch(strike(0, 20.0, Material::Steel));
+            let mut sides = Vec::new();
+            for _ in 0..(5.0 * RATE) as usize / 16 {
+                run(&mut world, 16);
+                sides.push(world.sounding_lowest(0, None).unwrap() > rest);
+            }
+            let per_second = (RATE / 16.0) as usize;
+            let count = |from: usize| sides[from..from + per_second].windows(2).filter(|w| w[0] != w[1]).count();
+            (count(per_second / 10), count(4 * per_second))
+        };
+        let (early, late) = crossings(0.0);
+        assert!(early.abs_diff(late) <= 2, "steady: {early} then {late}");
+        let (early, late) = crossings(3.0);
+        assert!(late >= early + 6 && late <= 41, "quickening: {early} then {late}");
     }
 
     #[test]

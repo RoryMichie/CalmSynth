@@ -271,7 +271,8 @@ pub mod port {
     pub const STIFFNESS: usize = 38;
     pub const BOUNCE: usize = 39;
     pub const FRICTION: usize = 40;
-    pub const OBJECT: usize = 41;
+    pub const WOBBLE_QUICKENING: usize = 41;
+    pub const OBJECT: usize = 42;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -791,6 +792,9 @@ impl ModuleSpec for ObjectKit {
                         .used(on),
                 );
             }
+            block.push(
+                number(name("wobble quickening"), at(port::WOBBLE_QUICKENING), "semitones", (0.0, 24.0), 1.0, 0.1).used(on),
+            );
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1003,6 +1007,7 @@ impl ObjectKitModule {
                 glide: of(port::GLIDE),
                 wobble: of(port::WOBBLE),
                 wobble_rate: of(port::WOBBLE_RATE),
+                wobble_quickening: of(port::WOBBLE_QUICKENING),
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),
