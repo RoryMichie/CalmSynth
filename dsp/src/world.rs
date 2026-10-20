@@ -100,6 +100,11 @@ pub const RETUNED_EVERY: u32 = 16;
 /// The most a glide takes a mode, in semitones, reached smoothly.
 const GLIDE_MOST: f32 = 12.0;
 
+/// How far, in its reach squared, a drive's spring stiffens before it holds: at most about 4.5
+/// times the drive times its lowest mode's own spring, so that a blow ever harder fills in no
+/// further, as a body bent so far breaks first.
+const DRIVE_MOST: f64 = 4.0;
+
 /// How a surface of the room rings: its pitch in semitones, on its own or, tuned, on A 440;
 /// its lowest mode's decay in seconds, or 0 for its material's, damped by the building; and its
 /// level, a plain multiplier.
@@ -270,6 +275,10 @@ pub struct Template {
     /// In semitones: the wobble's depth at which it goes at half its rate, so that it quickens
     /// as it settles; 0 for a steady rate.
     pub wobble_quickening: f32,
+    /// How much it stiffens as it moves far, a cubic spring where it is struck: at a movement
+    /// as large as its reach ([`Shape::glide_reach`]), so many times its lowest mode's own
+    /// spring. 0 for none.
+    pub drive: f32,
     /// In semitones.
     pub bend: f32,
     /// From 0 to 1.
@@ -344,6 +353,7 @@ impl Default for Template {
             wobble: 0.0,
             wobble_rate: 6.0,
             wobble_quickening: 0.0,
+            drive: 0.0,
             bend: 0.0,
             rattle: 0.0,
             coupling: 0.0,
@@ -540,6 +550,9 @@ struct Body {
     compact: f64,
     /// A share of the glide of each mode's own, from -1 to 1.
     spread: [f32; MOST_MODES],
+    /// Each mode's glide as it was last tuned, in semitones, and how far it swings, held.
+    glided: [f32; MOST_MODES],
+    swing: f32,
     /// The sample a caught mode is caught at; u64::MAX for none.
     caught_at: [u64; MOST_MODES],
     caught: u32,
@@ -590,7 +603,14 @@ struct Body {
     was: [f64; 3],
     /// How far each mode moves where it is struck, which sound put through it pushes at; and
     /// how loud its modes ring, which sound put in by its hits follows.
-    drive: [f32; MOST_MODES],
+    struck_shape: [f32; MOST_MODES],
+    /// Its drive's cubic spring where it is struck (Template::drive): the push, in newtons, of
+    /// a movement as large as its reach; one over the reach squared; and how far, in reaches
+    /// squared, the spring stiffens before it holds, so that it is never stiffer than a sample
+    /// can work.
+    drive_push: f64,
+    drive_over: f64,
+    drive_most: f64,
     envelope: f32,
     /// Silent, untouched, and not moving: neither turned, heard, nor tuned until something
     /// strikes it, which is most of a room's bodies most of the time.
@@ -1071,9 +1091,10 @@ impl World {
             let input = if body.shape < OBJECTS { self.inputs[body.shape] } else { 0.0 };
             if body.template.sound == Sound::Through && input != 0.0 {
                 let push = (f64::from(input) * body.mass * IN_PUSH * dt) as f32;
-                let drive = body.drive;
-                body.struck_by(&drive, push);
+                let shape = body.struck_shape;
+                body.struck_by(&shape, push);
             }
+            body.driven(dt);
             if !body.touching {
                 body.turn();
             }
@@ -2007,7 +2028,7 @@ impl World {
             let shaped = pick(&self.shapes, self.bodies[k].shape);
             let body = &mut self.bodies[k];
             for m in 0..MOST_MODES {
-                body.drive[m] = if m < body.modes { shaped.at(m, body.strike_at) } else { 0.0 };
+                body.struck_shape[m] = if m < body.modes { shaped.at(m, body.strike_at) } else { 0.0 };
             }
             body.toward = unit(sub(listener, body.place), [0.0, 1.0, 0.0]);
             body.tune(self.rate, level_table.as_deref());
@@ -2221,6 +2242,7 @@ impl Template {
             wobble: g(self.wobble, 0.0, -48.0, 48.0),
             wobble_rate: g(self.wobble_rate, 6.0, 0.0, 200.0),
             wobble_quickening: g(self.wobble_quickening, 0.0, 0.0, 48.0),
+            drive: g(self.drive, 0.0, 0.0, 1e4),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2277,6 +2299,8 @@ impl Body {
             heard_knock: 0.0,
             compact: 0.5,
             spread: [0.0; MOST_MODES],
+            glided: [0.0; MOST_MODES],
+            swing: 0.0,
             caught_at: [u64::MAX; MOST_MODES],
             caught: 0,
             wobble: 0.0,
@@ -2304,7 +2328,10 @@ impl Body {
             strike_at: 0.5,
             strike_fresh: false,
             was: [0.0; 3],
-            drive: [0.0; MOST_MODES],
+            struck_shape: [0.0; MOST_MODES],
+            drive_push: 0.0,
+            drive_over: 0.0,
+            drive_most: 0.0,
             envelope: 0.0,
             still: false,
             outside: false,
@@ -2430,6 +2457,32 @@ impl Body {
         }
     }
 
+    /// One sample's push of its drive: a hardening spring where it is struck,
+    ///     x = sum over modes of phi_k q_k,  u = (x / reach)^2
+    ///     F = -push * (x / reach) * u / (1 + u / most)
+    /// given back to every mode by its phi_k, as a contact's push is. The cube mixes the modes,
+    /// sums and differences of all they hold, so a hard blow fills in upward and rounds toward a
+    /// square, as a thin shell's stretching does (brassiness), and it fades with the movement.
+    /// It is a spring, giving back what it takes.
+    fn driven(&mut self, dt: f64) {
+        if self.drive_push <= 0.0 || self.still {
+            return;
+        }
+        let mut x = 0.0f64;
+        for m in 0..self.modes {
+            x += f64::from(self.struck_shape[m] * self.re[m]);
+        }
+        let reaches = x * self.drive_over;
+        let u = reaches * reaches;
+        let force = -self.drive_push * reaches * u / (1.0 + u / self.drive_most);
+        if force.is_finite() && force != 0.0 {
+            // A mode holds -q' / w as its imaginary part, so an impulse given it is pushed toward
+            // -q: the spring's restoring force is given as its opposite.
+            let shape = self.struck_shape;
+            self.struck_by(&shape, (-force * dt) as f32);
+        }
+    }
+
     /// One sample's turn of every mode.
     fn turn(&mut self) {
         for m in 0..self.modes.min(MOST_MODES) {
@@ -2528,14 +2581,43 @@ impl Body {
     fn tune(&mut self, rate: f64, levels: Option<&[f32]>) {
         let t = self.template;
         let props = self.material;
+        // How far it moves, by its energy: what a mode holds glided is as far as it would move
+        // at its own pitch, so that gliding it never feeds its glide.
         let mut size = 0.0f32;
         for m in 0..self.modes {
-            size += self.re[m] * self.re[m] + self.im[m] * self.im[m];
+            let own = crate::pitch::exp2(f64::from(self.glided[m]) / 12.0) as f32;
+            size += (self.re[m] * self.re[m] + self.im[m] * self.im[m]) * own * own;
         }
         // How far it moves beside how far its shape must move to stiffen: a plate or a shell
         // stretches as it bends, beside its thickness, and a bar or a tine bends, beside its length.
         let reach = self.form.glide_reach(self.size, self.thickness).max(1e-5) as f32;
-        let over = size / (reach * reach);
+        // The glide follows the swing's envelope, not where it is in a cycle: rising at once and
+        // falling over four of its lowest periods. Within a cycle a drive's spring holds some of
+        // what the modes hold, twice a period, and a glide following that would stiffen the body
+        // at twice its pitch, which pumps a swing as a child on one does: a drive and a glide
+        // together grew a plucked tine 23 dB in half a second.
+        // And it is found by all it holds, its drive's spring too, so that it does not ripple
+        // as the spring takes and gives within a cycle: the spring's energy as so much more swing
+        // of the lowest mode, 2 V / (modal mass w0^2).
+        if self.drive_push > 0.0 {
+            let mut x = 0.0f64;
+            for m in 0..self.modes {
+                x += f64::from(self.struck_shape[m] * self.re[m]);
+            }
+            let u = (x * self.drive_over).powi(2);
+            let most = self.drive_most;
+            let held = self.drive_push / self.drive_over * most / 2.0 * (u - most * (1.0 + u / most).ln());
+            let w0 = std::f64::consts::TAU * self.lowest * self.follow;
+            let modal_mass = (self.mass / 4.0).max(1e-9);
+            let more = 2.0 * held / (modal_mass * w0 * w0);
+            if more.is_finite() && more > 0.0 {
+                size += more as f32;
+            }
+        }
+        let falls = (4.0 / (self.lowest * self.follow).max(1.0)).max(0.005);
+        let held = (-f64::from(RETUNED_EVERY) / (rate * falls)).exp() as f32;
+        self.swing = if size >= self.swing { size } else { size + held * (self.swing - size) };
+        let over = self.swing / (reach * reach);
         let bend = t.bend;
         let trap = (bend.abs() / 24.0).min(0.9);
         // The wobble: it settles as the body's lowest mode does, and spins up as it spins down.
@@ -2622,6 +2704,14 @@ impl Body {
             // reached smoothly: a body bent so far breaks before it rises further.
             let glide = t.glide * over * (1.0 + 0.2 * self.spread[m]);
             let glide = GLIDE_MOST * (glide / GLIDE_MOST).tanh();
+            // A mode glided keeps what it holds, its movement smaller as its pitch is higher, as
+            // a stiffening spring's does: so a glide gives nothing, nor a drive's trading feed it.
+            if glide != self.glided[m] {
+                let kept = crate::pitch::exp2(f64::from(self.glided[m] - glide) / 12.0) as f32;
+                self.re[m] *= kept;
+                self.im[m] *= kept;
+                self.glided[m] = glide;
+            }
             let semitones = own.0 + self.damage.detune[m] + glide + wobbling + bend;
             let ratio = self.ratio_of(m);
             let hertz = self.lowest * self.follow * ratio * crate::pitch::exp2(f64::from(semitones) / 12.0);
@@ -2660,7 +2750,22 @@ impl Body {
             self.radiate[m] = shaped * level;
             let heard_by = w / (1.0 + (w / corner).powi(2)).sqrt();
             let blown = 1.0 / (1.0 + (w * tau / std::f64::consts::PI).powi(4)).sqrt();
-            peak += f64::from(shaped * self.drive[m].abs()) * w * f64::from(self.push[m]) * heard_by * blown;
+            peak += f64::from(shaped * self.struck_shape[m].abs()) * w * f64::from(self.push[m]) * heard_by * blown;
+        }
+        // The drive's spring: so many times the lowest mode's own at a movement of its reach,
+        // stiffening no further than DRIVE_MOST reaches squared, nor past where a sample could
+        // follow it, (most / reach) * push * sum of phi^2 / modal mass < 0.2 / dt^2.
+        if t.drive > 0.0 {
+            let w0 = std::f64::consts::TAU * self.lowest * self.follow;
+            let push = f64::from(t.drive) * modal_mass * w0 * w0 * f64::from(reach);
+            let shaped: f64 = (0..self.modes).map(|m| f64::from(self.struck_shape[m]).powi(2)).sum();
+            let dt = 1.0 / rate;
+            self.drive_push = if push.is_finite() { push } else { 0.0 };
+            self.drive_over = 1.0 / f64::from(reach);
+            let steady = 0.2 * modal_mass * f64::from(reach) / (shaped.max(1e-6) * dt * dt * push.max(1e-30));
+            self.drive_most = steady.min(DRIVE_MOST).max(1e-6);
+        } else {
+            self.drive_push = 0.0;
         }
         self.loud = if t.even {
             let bounce = 1.0 + (props.restitution * t.bounce).clamp(0.0, 1.0);
@@ -3354,6 +3459,64 @@ mod tests {
             let semitones = 12.0 * (highest / rest).log2();
             assert!(semitones > least && semitones < most, "at {speed} m/s: {semitones} semitones");
         }
+    }
+
+    /// What a body holds, its modes and its drive's spring, in joules.
+    fn held(body: &Body) -> f64 {
+        let modal_mass = body.mass / 4.0;
+        let mut joules = 0.0;
+        let mut x = 0.0f64;
+        for m in 0..body.modes {
+            let w = f64::from(body.w[m]);
+            joules += 0.5 * modal_mass * w * w * f64::from(body.re[m] * body.re[m] + body.im[m] * body.im[m]);
+            x += f64::from(body.struck_shape[m] * body.re[m]);
+        }
+        if body.drive_push > 0.0 {
+            let u = (x * body.drive_over).powi(2);
+            let most = body.drive_most;
+            joules += body.drive_push / body.drive_over * most / 2.0 * (u - most * (1.0 + u / most).ln());
+        }
+        joules
+    }
+
+    #[test]
+    fn a_driven_tine_trades_among_its_modes_and_gains_nothing() {
+        // A tine plucked at its tip by a thumb's 8 g, ringing for good, its drive and its glide
+        // together: the glide once followed the swing within each cycle, which the drive's spring
+        // ripples at twice the pitch, and pumped it 23 dB in half a second.
+        let pluck = |drive: f32, speed: f64| {
+            let mut tine = steel_tine(0.3, 0.0, 6.0, 0.0);
+            tine.drive = drive;
+            tine.decay = 1000.0;
+            tine.top_decay = 1000.0;
+            let mut world = world_of(&[(0, tine)]);
+            let mut launch = strike(0, speed, Material::Rubber);
+            if let Launched::Strike { point, size, mass, .. } = &mut launch.what {
+                *point = 0.95;
+                *size = 0.018;
+                *mass = 0.008;
+            }
+            world.launch(launch);
+            run(&mut world, 480);
+            let body = |world: &World| world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap().clone();
+            let start = held(&body(&world));
+            let mut most = start;
+            let mut upper = 0.0;
+            for _ in 0..50 {
+                run(&mut world, 480);
+                let tine = body(&world);
+                most = most.max(held(&tine));
+                upper += (2..tine.modes).map(|m| f64::from(tine.re[m].powi(2) + tine.im[m].powi(2)) * f64::from(tine.w[m]).powi(2)).sum::<f64>();
+            }
+            (start, most, upper)
+        };
+        for speed in [2.4, 15.0, 30.0] {
+            let (start, most, _) = pluck(1.0, speed);
+            assert!(most < start * 1.05, "at {speed} m/s: {start} J rose to {most}");
+        }
+        let (_, _, plain) = pluck(0.0, 15.0);
+        let (_, _, driven) = pluck(1.0, 15.0);
+        assert!(driven > 3.0 * plain, "the upper modes: {plain} plain, {driven} driven");
     }
 
     #[test]

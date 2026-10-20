@@ -27,7 +27,7 @@ The kit has six objects, each by its settings:
 * **Loudness:** as it is, or even (section 6.5).
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
-And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, wobble, wobble rate, wobble quickening, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
+And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, drive, wobble, wobble rate, wobble quickening, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
 
 ### 2.2. What a material sets
 
@@ -263,6 +263,19 @@ Bend raises every mode by so many semitones, and fades the modes above the first
 
 A free body with a spin that comes to rest spins down for so many seconds as Euler's disk does: ticking on its rim where it touches the floor, the place going round, and on the floor under it, each tick weaker as its tilt, (time left / T)^(1/3), its wobble going round with it; then it stops dead. While it spins it is not damped as a body lying flat is. Moffatt (2000) has Euler's disk going round as (time left)^(-1/6), which over seconds hardly moves and rises only in its last microseconds, so that a lid spinning down so is heard to tick at one pace and stop; the kit has it go as the square root, 6 Hz * (T / time left)^(1/2), at most 150, which the ear hears speed up as a spun coin or lid is heard to (Rory: the lid did not seem to spin).
 
+### 8.7. Drive
+
+A thin body bent further than its thickness stretches as well as bends, and the stretching couples its modes: what was struck spills into what was not, upward, sums and differences of all it holds, so a hard blow fills in and its sound goes squarer, as a clipper's does, and clears again as it dies (von Karman's plate; in the extreme, wave turbulence). A cymbal's or a dropped copper bowl's crash is this; acoustics calls it brassiness, from the trombone's loud notes, which fill in alike for another reason (Rory heard it in things dropped and broken; the kit calls it drive). It is a hardening spring where the body is struck:
+
+    x = sum over modes of phi_k q_k,  s = x / reach,  u = s^2
+    F = -drive * (modal mass * w0^2 * reach) * s * u / (1 + u / 4)
+
+given back to every mode by its phi_k as a contact's push is (`Body::driven`). At a movement of its reach (section 8.1's) it is drive times as stiff as its lowest mode, and it stiffens no further than about 4.5 times that, nor past what a sample can follow. A spring gives back what it takes: tested in dsp/src/world.rs, a steel tine plucked at its tip by 8 g at 2.4, 15, and 30 m/s, ringing for good, holds no more than it was given, its modes and the spring together, and at 15 m/s holds more than three times as much in its upper modes as without.
+
+What it took to be so: the glide (section 8.1) followed how far the body swung at each retuning, and a drive's spring takes and gives back within each cycle, so that swing rippled at twice the pitch; a glide following it stiffened the body at twice its pitch, which pumps a swing as a child pumps one, and the tine grew 23 dB in half a second (60 J to 2544). The glide now follows the swing's envelope, rising at once and falling over four of its lowest periods, by all the body holds, its spring's energy too, and keeps a mode's energy as it glides it, its movement smaller as its pitch is higher.
+
+patches/objects/objects kalimba smash.calmsynth plays it at 1, where it had a soft clipper after the kit: its tines ring 5 seconds, as a kalimba's bridge damps them, so the brassiness is around the pluck, and a compressor and a soft clipper at full scale catch only the superhuman blows, 20 dB louder at 30 m/s than at 3.
+
 ## 9. Interface
 
 ### 9.1. In the tree
@@ -317,7 +330,7 @@ Rendering on the workstation, 13 seconds of the same chords and runs, start-up t
 * **The shared layer in the resonator and the mallet:** glide and modes caught in the resonator, and the mallet with mass and speed beside its hardness and amplitude. The kit has them; the modules do not.
 * **Binaural,** which needs the binaural pan's pinna echoes for above and behind (engine/src/modules/mixing/binaural_pan.rs, Open).
 * **Diffraction** through an opening, and second-order reflections.
-* **Wave turbulence** past coupling, and the flexatone's beaters on spring wires.
+* **Wave turbulence** past coupling and drive (section 8.7), and the flexatone's beaters on spring wires.
 * **Per-voice modulation** of an object (section 4.3), and per-voice outputs, a key's hit retriggering its own voice alone (section 9.3).
 * **Culling** quiet modes, and a benchmark in render/benches.
 * **In the room editor:** the ping, anchors, aiming, rebinding.

@@ -3,7 +3,7 @@
   "name": "Objects kalimba smash",
   "author": "Rory and Claude",
   "author_tag": "CC",
-  "description": "A kalimba of steel tines, one for each key, plucked at the tip by a thumb. Up to about velocity 100 it is a kalimba, the thumb from 0.5 to 3 metres a second; above that the speed climbs steeply to a superhuman 30, through a function of the velocity.\nHard plucks are brighter and knock, wobble a little, and drive a soft clipper; past 12 metres a second a tine shatters, its pieces flying and clattering, and stays broken until Repair objects, Ctrl+Shift+M on the kit.",
+  "description": "A kalimba of steel tines, one for each key, plucked at the tip by a thumb. Up to about velocity 100 it is a kalimba, the thumb from 0.5 to 3 metres a second; above that the speed climbs steeply to a superhuman 30, through a function of the velocity.\nHard plucks are brighter, wobble slowly and quicken as they settle, and by the tines' own drive go brassy, filling in upward around the pluck; past 12 metres a second a tine shatters, its pieces flying and clattering, and stays broken until Repair objects, Ctrl+Shift+M on the kit. The tines ring 5 seconds, as a kalimba's bridge damps them; a compressor and a soft clipper at full scale catch only the superhuman blows.",
   "modules": [
     {
       "kind": "output",
@@ -57,7 +57,7 @@
       "voicing": "per_voice",
       "settings": {},
       "rests": {
-        "amplitude": 0.25,
+        "amplitude": 1.0,
         "dB": 0.0
       }
     },
@@ -257,8 +257,9 @@
         "object 1 bend": 0.0,
         "object 1 bounce": 1.0,
         "object 1 coupling": 0.0,
-        "object 1 decay": 0.0,
+        "object 1 decay": 5.0,
         "object 1 density": 1.0,
+        "object 1 drive": 1.0,
         "object 1 friction": 1.0,
         "object 1 glide": 0.30000001192092896,
         "object 1 knock": 0.0,
@@ -300,6 +301,7 @@
         "object 2 coupling": 0.0,
         "object 2 decay": 0.0,
         "object 2 density": 1.0,
+        "object 2 drive": 0.0,
         "object 2 friction": 1.0,
         "object 2 glide": 0.0,
         "object 2 knock": 0.0,
@@ -341,6 +343,7 @@
         "object 3 coupling": 0.0,
         "object 3 decay": 0.0,
         "object 3 density": 1.0,
+        "object 3 drive": 0.0,
         "object 3 friction": 1.0,
         "object 3 glide": 0.0,
         "object 3 knock": 0.0,
@@ -382,6 +385,7 @@
         "object 4 coupling": 0.0,
         "object 4 decay": 0.0,
         "object 4 density": 1.0,
+        "object 4 drive": 0.0,
         "object 4 friction": 1.0,
         "object 4 glide": 0.0,
         "object 4 knock": 0.0,
@@ -423,6 +427,7 @@
         "object 5 coupling": 0.0,
         "object 5 decay": 0.0,
         "object 5 density": 1.0,
+        "object 5 drive": 0.0,
         "object 5 friction": 1.0,
         "object 5 glide": 0.0,
         "object 5 knock": 0.0,
@@ -464,6 +469,7 @@
         "object 6 coupling": 0.0,
         "object 6 decay": 0.0,
         "object 6 density": 1.0,
+        "object 6 drive": 0.0,
         "object 6 friction": 1.0,
         "object 6 glide": 0.0,
         "object 6 knock": 0.0,
@@ -553,8 +559,37 @@
       }
     },
     {
+      "kind": "gain",
+      "name": "trim",
+      "voicing": "follow",
+      "settings": {},
+      "rests": {
+        "amplitude": 1.0,
+        "dB": -6.0
+      }
+    },
+    {
+      "kind": "compressor",
+      "name": "catch",
+      "voicing": "follow",
+      "settings": {
+        "sidechain": false
+      },
+      "rests": {
+        "attack": 0.0003000000142492354,
+        "knee": 6.0,
+        "makeup": 0.0,
+        "ratio": 20.0,
+        "release": 0.20000000298023224,
+        "threshold": -5.0,
+        "upward limit": 24.0,
+        "upward ratio": 1.0,
+        "upward threshold": -40.0
+      }
+    },
+    {
       "kind": "distortion",
-      "name": "clip",
+      "name": "safety",
       "voicing": "follow",
       "settings": {
         "oversampling": "4 times",
@@ -563,18 +598,8 @@
       "rests": {
         "amount": 0.5,
         "bias": 0.20000000298023224,
-        "drive": 6.0,
+        "drive": 0.0,
         "mix": 1.0
-      }
-    },
-    {
-      "kind": "gain",
-      "name": "trim",
-      "voicing": "follow",
-      "settings": {},
-      "rests": {
-        "amplitude": 1.0,
-        "dB": -10.0
       }
     }
   ],
@@ -657,7 +682,7 @@
         "audio"
       ],
       "to": [
-        "clip",
+        "trim",
         "audio"
       ],
       "delayed": false,
@@ -665,11 +690,11 @@
     },
     {
       "from": [
-        "clip",
+        "trim",
         "audio"
       ],
       "to": [
-        "trim",
+        "catch",
         "audio"
       ],
       "delayed": false,
@@ -677,7 +702,19 @@
     },
     {
       "from": [
-        "trim",
+        "catch",
+        "audio"
+      ],
+      "to": [
+        "safety",
+        "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "safety",
         "audio"
       ],
       "to": [
