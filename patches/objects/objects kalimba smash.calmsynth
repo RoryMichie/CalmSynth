@@ -3,7 +3,7 @@
   "name": "Objects kalimba smash",
   "author": "Rory and Claude",
   "author_tag": "CC",
-  "description": "A kalimba of steel tines, one for each key, plucked at the tip by a thumb that can go from a touch at 0.3 metres a second to a superhuman 80, evenly in ratio over the velocities: past about velocity 0.6 no hand could do it.\nHard plucks are brighter and knock, as a shorter contact is; the tines glide flat from sharp as they settle and wobble a little; a soft clipper after them grits only the hardest.",
+  "description": "A kalimba of steel tines, one for each key, plucked at the tip by a thumb. Up to about velocity 100 it is a kalimba, the thumb from 0.5 to 3 metres a second; above that the speed climbs steeply to a superhuman 30, through a function of the velocity.\nHard plucks are brighter and knock, wobble a little, and drive a soft clipper; past 12 metres a second a tine shatters, its pieces flying and clattering, and stays broken until Repair objects, Ctrl+Shift+M on the kit.",
   "modules": [
     {
       "kind": "output",
@@ -101,6 +101,7 @@
         "most objects": 32,
         "north wall": "oak",
         "object 1": "one for each key",
+        "object 1 breaks": "shatters",
         "object 1 level formula": "1 / n^4",
         "object 1 material": "steel",
         "object 1 modes": 4,
@@ -108,6 +109,7 @@
         "object 1 shape": "tine",
         "object 1 tuned": true,
         "object 2": "off",
+        "object 2 breaks": "as its material",
         "object 2 level formula": "1",
         "object 2 material": "steel",
         "object 2 modes": 4,
@@ -115,6 +117,7 @@
         "object 2 shape": "ball",
         "object 2 tuned": false,
         "object 3": "off",
+        "object 3 breaks": "as its material",
         "object 3 level formula": "1",
         "object 3 material": "steel",
         "object 3 modes": 4,
@@ -122,6 +125,7 @@
         "object 3 shape": "ball",
         "object 3 tuned": false,
         "object 4": "off",
+        "object 4 breaks": "as its material",
         "object 4 level formula": "1",
         "object 4 material": "steel",
         "object 4 modes": 4,
@@ -129,6 +133,7 @@
         "object 4 shape": "ball",
         "object 4 tuned": false,
         "object 5": "off",
+        "object 5 breaks": "as its material",
         "object 5 level formula": "1",
         "object 5 material": "steel",
         "object 5 modes": 4,
@@ -136,6 +141,7 @@
         "object 5 shape": "ball",
         "object 5 tuned": false,
         "object 6": "off",
+        "object 6 breaks": "as its material",
         "object 6 level formula": "1",
         "object 6 material": "steel",
         "object 6 modes": 4,
@@ -152,8 +158,8 @@
         "launcher 1 direction": 0.0,
         "launcher 1 distance": 0.0,
         "launcher 1 elevation": 60.0,
-        "launcher 1 fastest": 60.0,
-        "launcher 1 slowest": 1.0,
+        "launcher 1 fastest": 0.0,
+        "launcher 1 slowest": 0.0,
         "launcher 1 spread": 0.0,
         "launcher 1 strike point": 0.949999988079071,
         "launcher 1 striker mass": 8.0,
@@ -197,7 +203,7 @@
         "launcher 4 x": 2.5,
         "launcher 4 y": 1.5,
         "launcher 4 z": 1.5,
-        "level": 6.0,
+        "level": 12.0,
         "listener facing": 0.0,
         "listener x": 2.5,
         "listener y": 1.0,
@@ -206,7 +212,8 @@
         "object 1 bend": 0.0,
         "object 1 coupling": 0.0,
         "object 1 decay": 0.0,
-        "object 1 glide": 0.15000000596046448,
+        "object 1 glide": 0.019999999552965164,
+        "object 1 knock": 0.0,
         "object 1 level": 0.0,
         "object 1 mode 1 level": 1.0,
         "object 1 mode 1 pitch": 0.0,
@@ -232,8 +239,8 @@
         "object 1 strength": 0.0,
         "object 1 thickness": 0.11999999731779099,
         "object 1 top decay": 0.0,
-        "object 1 wobble": 0.10000000149011612,
-        "object 1 wobble rate": 9.0,
+        "object 1 wobble": 0.15000000596046448,
+        "object 1 wobble rate": 7.0,
         "object 1 x": 2.5,
         "object 1 y": 1.7999999523162842,
         "object 1 z": 1.0,
@@ -241,6 +248,7 @@
         "object 2 coupling": 0.0,
         "object 2 decay": 0.0,
         "object 2 glide": 0.0,
+        "object 2 knock": 0.0,
         "object 2 level": 0.0,
         "object 2 mode 1 level": 1.0,
         "object 2 mode 1 pitch": 0.0,
@@ -275,6 +283,7 @@
         "object 3 coupling": 0.0,
         "object 3 decay": 0.0,
         "object 3 glide": 0.0,
+        "object 3 knock": 0.0,
         "object 3 level": 0.0,
         "object 3 mode 1 level": 1.0,
         "object 3 mode 1 pitch": 0.0,
@@ -309,6 +318,7 @@
         "object 4 coupling": 0.0,
         "object 4 decay": 0.0,
         "object 4 glide": 0.0,
+        "object 4 knock": 0.0,
         "object 4 level": 0.0,
         "object 4 mode 1 level": 1.0,
         "object 4 mode 1 pitch": 0.0,
@@ -343,6 +353,7 @@
         "object 5 coupling": 0.0,
         "object 5 decay": 0.0,
         "object 5 glide": 0.0,
+        "object 5 knock": 0.0,
         "object 5 level": 0.0,
         "object 5 mode 1 level": 1.0,
         "object 5 mode 1 pitch": 0.0,
@@ -377,6 +388,7 @@
         "object 6 coupling": 0.0,
         "object 6 decay": 0.0,
         "object 6 glide": 0.0,
+        "object 6 knock": 0.0,
         "object 6 level": 0.0,
         "object 6 mode 1 level": 1.0,
         "object 6 mode 1 pitch": 0.0,
@@ -414,6 +426,46 @@
       }
     },
     {
+      "kind": "function",
+      "name": "curve",
+      "voicing": "follow",
+      "settings": {
+        "formula": "0.108 * x + 0.892 * max(0, (x - 0.78) / 0.22)^2",
+        "memory": "off",
+        "range": "0 to 1"
+      },
+      "rests": {
+        "reset": 0.0,
+        "x": 0.0
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod1",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.5
+      }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod2",
+      "voicing": "follow",
+      "settings": {
+        "highest": 1.0,
+        "lowest": 0.0
+      },
+      "rests": {
+        "maximum": 30.0,
+        "minimum": 0.5
+      }
+    },
+    {
       "kind": "distortion",
       "name": "clip",
       "voicing": "follow",
@@ -424,7 +476,7 @@
       "rests": {
         "amount": 0.5,
         "bias": 0.20000000298023224,
-        "drive": 0.0,
+        "drive": 6.0,
         "mix": 1.0
       }
     },
@@ -435,7 +487,7 @@
       "settings": {},
       "rests": {
         "amplitude": 1.0,
-        "dB": -6.0
+        "dB": -4.0
       }
     }
   ],
@@ -448,6 +500,66 @@
       "to": [
         "master",
         "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "velocity"
+      ],
+      "to": [
+        "curve",
+        "x"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "curve",
+        "out"
+      ],
+      "to": [
+        "mod1",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod1",
+        "modulation"
+      ],
+      "to": [
+        "objects",
+        "launcher 1 slowest"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "curve",
+        "out"
+      ],
+      "to": [
+        "mod2",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod2",
+        "modulation"
+      ],
+      "to": [
+        "objects",
+        "launcher 1 fastest"
       ],
       "delayed": false,
       "combines": "adds"

@@ -3590,6 +3590,7 @@ static ABOUT: &[About] = &[
             ("object # material", "What it is made of, which sets its pitch for its size, how long it rings, how it bounces, how hard it strikes, and how it fails."),
             ("object # modes", "How many modes it rings by, from the lowest up. More is richer and costs a little more."),
             ("object # tuned", "On, its lowest mode is at the key that strikes it, or at A 440 for a placed one, and its size follows. Off, its size sets its pitch."),
+            ("object # breaks", "How it gives way past its strength. As its material is steel and brass denting, glass shattering, wood cracking, rubber never. Dents put its modes out of tune for good; cracks make it deader and now and then shed a piece; shatters breaks pieces off it, and past twice its strength breaks it all into pieces. Repair mends any of them."),
             ("object # ratio formula", "For the formula shape, where each mode is, as a multiple of the lowest, a formula of n, the mode's number from 1."),
             ("object # level formula", "How loud each mode is heard, a formula of n, the mode's number from 1: 1 / n makes the upper modes quieter."),
             ("launcher #", "What the launcher does with each note between its keys. Off is nothing. Strike sends a striker at an object. Throw throws an object into the room."),

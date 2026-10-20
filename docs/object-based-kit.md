@@ -22,6 +22,7 @@ The kit has six objects, each by its settings:
 * **Shape:** ball, shell (a bowl or a bell), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
 * **Material:** one of thirteen (section 2.2).
 * **Modes:** 1 to 32.
+* **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch.
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
@@ -183,7 +184,7 @@ The levels are physical, and so far apart: a rubber mallet on a marimba bar at 1
 
 ## 8. Hard hits
 
-Each body's strength is a speed of blow, its material's or the object's own. Past it, by how far past, past = speed / strength - 1:
+Each body's strength is a speed of blow, its material's or the object's own, and how it fails is its material's or the object's breaks setting. Past it, by how far past, past = speed / strength - 1:
 
 * **Dents** (metal): each mode out of tune by a random step, 0.3 * past semitones at its spread.
 * **Cracks** (wood, plastic, brick, concrete, plaster): the body's losses times 1 + 0.4 * past, and a chance of 0.35 * past that a mode breaks off.
@@ -213,7 +214,7 @@ Bend raises every mode by so many semitones, and fades the modes above the first
 
 ### 8.6. Spinning down
 
-A free body with a spin that comes to rest spins down for so many seconds as Euler's disk does (Moffatt, 2000): ticking against the floor at 3 Hz * (T / time left)^(1/6), at most 120, each tick weaker as its tilt, (time left / T)^(1/3), and its wobble at the same rate; then it stops dead.
+A free body with a spin that comes to rest spins down for so many seconds as Euler's disk does: ticking on its rim where it touches the floor, the place going round, and on the floor under it, each tick weaker as its tilt, (time left / T)^(1/3), its wobble going round with it; then it stops dead. While it spins it is not damped as a body lying flat is. Moffatt (2000) has Euler's disk going round as (time left)^(-1/6), which over seconds hardly moves and rises only in its last microseconds, so that a lid spinning down so is heard to tick at one pace and stop; the kit has it go as the square root, 6 Hz * (T / time left)^(1/2), at most 150, which the ear hears speed up as a spun coin or lid is heard to (Rory: the lid did not seem to spin).
 
 ## 9. Interface
 

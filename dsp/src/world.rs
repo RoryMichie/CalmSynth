@@ -60,8 +60,8 @@
 //! one past its strength may catch its modes, each at a random time, as a rattling part does.
 //! A body whose glide is not 0 goes sharp (or flat) as the square of how far it moves over its
 //! thickness, each mode by a share of its own; and a body left spinning on the floor spins down as
-//! Euler's disk, ticking faster as it settles: rate = 3 Hz * (T / time left)^(1/6), each tick
-//! weaker as the tilt, (time left / T)^(1/3).
+//! Euler's disk, ticking faster as it settles ([`spin_rate`]), each tick weaker as the tilt,
+//! (time left / T)^(1/3), and striking the floor under it too.
 //!
 //! # Time
 //!
@@ -83,6 +83,14 @@ pub const SUBSTEPS: usize = 64;
 /// above half the rate, and comes out as a single sample's spike, a digital tick and not a knock;
 /// one softened to this keeps its push.
 const FASTEST: f64 = 2.0;
+
+/// How fast a body spinning down for `total` seconds goes round with `left` of them left, in
+/// hertz. Euler's disk goes as (time left)^(-1/6) (Moffatt, 2000), which over seconds hardly
+/// moves and rises only in its last microseconds; this goes as its square root, from 6 Hz to at
+/// most 150, which the ear hears speed up as a spun coin or lid is heard to.
+fn spin_rate(total: f64, left: f64) -> f64 {
+    (6.0 * (total / left.max(1e-6)).sqrt()).min(150.0)
+}
 
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
@@ -169,6 +177,8 @@ pub struct Template {
     pub top_decay: f64,
     /// In metres a second, 0 for the material's own.
     pub strength: f64,
+    /// How it fails past its strength, or nothing for as its material does.
+    pub breaks: Option<Failure>,
     /// In semitones, at a movement as large as its thickness.
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
@@ -215,6 +225,7 @@ impl Default for Template {
             decay: 0.0,
             top_decay: 0.0,
             strength: 0.0,
+            breaks: None,
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
@@ -397,7 +408,9 @@ struct Body {
     caught: u32,
     wobble: f32,
     wobble_phase: f32,
-    /// Euler's disk: how long it spins down in all, and how long is left, in seconds.
+    /// Euler's disk: how long it spins down in all, and how long is left, in seconds, and how
+    /// many times it has ticked.
+    ticks: u32,
     spin_total: f64,
     spin_left: f64,
     spin_phase: f64,
@@ -1303,7 +1316,7 @@ impl World {
                 }
             }
         };
-        match body.material.failure {
+        match template.breaks.unwrap_or(body.material.failure) {
             Failure::Dents => {
                 for m in 0..body.modes {
                     let step = (draw(&mut random) + draw(&mut random) + draw(&mut random)) / 1.7;
@@ -1346,7 +1359,7 @@ impl World {
             body.template.spin,
             body.radius,
         );
-        let breaks_spinning = matches!(body.material.failure, Failure::Shatters | Failure::Dents);
+        let breaks_spinning = matches!(template.breaks.unwrap_or(body.material.failure), Failure::Shatters | Failure::Dents);
         self.random = random;
         match kind {
             Kind::Placed => self.damage[object * 128] = damage,
@@ -1431,6 +1444,7 @@ impl World {
     /// and gone quiet are taken away.
     fn spin_down(&mut self, dt: f64) {
         let rate = self.rate;
+        let mut floor_blows = 0.0f32;
         let farthest = FARTHEST;
         let listener = self.air.listener_place();
         for k in SURFACES..self.bodies.len() {
@@ -1475,22 +1489,33 @@ impl World {
             if body.spin_left > 0.0 {
                 let left = body.spin_left;
                 let total = body.spin_total.max(1e-3);
-                let hertz = (3.0 * (total / left.max(1e-4)).powf(1.0 / 6.0)).min(120.0);
+                let hertz = spin_rate(total, left);
                 body.spin_phase += hertz * dt;
                 if body.spin_phase >= 1.0 {
                     body.spin_phase -= 1.0;
-                    // Each tick a little blow on the edge, weaker as it settles.
+                    // Each tick a blow on the rim where it touches, which goes round, weaker as
+                    // it settles; and on the floor under it.
                     let tilt = (left / total).powf(1.0 / 3.0);
-                    let blow = (body.mass * 0.08 * tilt) as f32;
-                    let place = (body.spin_phase as f32 * 7.31).fract();
+                    let blow = (body.mass * 0.2 * tilt) as f32;
+                    body.ticks = body.ticks.wrapping_add(1);
+                    let place = (body.ticks as f32 * 0.381_966).fract();
                     let phi: [f32; MOST_MODES] = std::array::from_fn(|m| {
-                        if m < body.modes { libm::cosf((m as f32 + 1.0) * place * 3.0) } else { 0.0 }
+                        if m < body.modes { libm::cosf((m as f32 + 2.0) * place * std::f32::consts::PI) } else { 0.0 }
                     });
                     body.struck_by(&phi, blow);
-                    body.knock += f64::from(blow) / body.mass / dt * 0.02;
+                    body.knock += f64::from(blow) / body.mass / dt * 0.05;
+                    floor_blows += blow;
                 }
                 body.spin_left -= dt;
             }
+        }
+        if floor_blows > 0.0 && self.bodies[0].live {
+            let floor = &mut self.bodies[0];
+            let place = (self.now as f32 * 0.618_034).fract();
+            let phi: [f32; MOST_MODES] = std::array::from_fn(|m| {
+                if m < floor.modes { libm::sinf((m as f32 + 1.0) * place * std::f32::consts::PI) } else { 0.0 }
+            });
+            floor.struck_by(&phi, floor_blows);
         }
     }
 
@@ -1656,6 +1681,7 @@ impl Body {
             caught: 0,
             wobble: 0.0,
             wobble_phase: 0.0,
+            ticks: 0,
             spin_total: 0.0,
             spin_left: 0.0,
             spin_phase: 0.0,
@@ -1850,7 +1876,7 @@ impl Body {
         let settle = (-6.91 * f64::from(RETUNED_EVERY) / (rate * (0.5 * lowest_decay).max(0.2))).exp() as f32;
         self.wobble *= settle;
         let wobble_rate = if self.spin_left > 0.0 {
-            (3.0 * (self.spin_total / self.spin_left.max(1e-4)).powf(1.0 / 6.0)).min(120.0) as f32
+            spin_rate(self.spin_total, self.spin_left) as f32
         } else {
             t.wobble_rate
         };
@@ -1873,7 +1899,13 @@ impl Body {
             };
             // What lies at rest on something is damped by what it lies on, and a surface of the
             // room by the building that holds it, or a wall would boom for seconds.
-            let resting = if self.kind == Kind::Surface { 10.0 } else if self.asleep { 8.0 } else { 1.0 };
+            let resting = if self.kind == Kind::Surface {
+                10.0
+            } else if self.asleep && self.spin_left <= 0.0 {
+                8.0
+            } else {
+                1.0
+            };
             decay / f64::from(deadness.max(1.0)) / resting
         };
         let modal_mass = (self.mass / 4.0).max(1e-9);

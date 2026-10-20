@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::air::{Listener, Room, Technique};
 use calmsynth_dsp::decibels;
-use calmsynth_dsp::material::Material;
+use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
     Hand, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Striker, Template, World,
@@ -67,6 +67,9 @@ const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4"
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const HANDS: &[&str] = &["lifts", "presses", "lets fall"];
+const BREAKS: &[&str] = &["as its material", "dents", "cracks", "shatters", "never"];
+const FAILURES: [Option<Failure>; 5] =
+    [None, Some(Failure::Dents), Some(Failure::Cracks), Some(Failure::Shatters), Some(Failure::Never)];
 const SURFACE_NAMES: [&str; SURFACES] = ["floor", "ceiling", "north wall", "east wall", "south wall", "west wall"];
 
 /// What a launcher does.
@@ -85,6 +88,8 @@ pub struct ObjectSettings {
     pub material: Material,
     pub modes: usize,
     pub tuned: bool,
+    /// How it fails past its strength, or nothing for as its material does.
+    pub breaks: Option<Failure>,
     /// For the formula shape, where each mode is; with none typed, the whole multiples.
     pub ratios: Option<ModeFormula>,
     /// How strongly each mode sounds; with none typed, 1.
@@ -96,7 +101,17 @@ pub struct ObjectSettings {
 impl ObjectSettings {
     fn new(role: Role, shape: Shape, material: Material, modes: usize, tuned: bool) -> Self {
         let modes = modes.clamp(1, MOST_MODES);
-        Self { role, shape, material, modes, tuned, ratios: None, levels: None, shaped: Arc::new(Shaped::new(shape, modes, None)) }
+        Self {
+            role,
+            shape,
+            material,
+            modes,
+            tuned,
+            breaks: None,
+            ratios: None,
+            levels: None,
+            shaped: Arc::new(Shaped::new(shape, modes, None)),
+        }
     }
 
     /// The same, its modes made again.
@@ -113,6 +128,7 @@ impl ObjectSettings {
             && self.material == other.material
             && self.modes == other.modes
             && self.tuned == other.tuned
+            && self.breaks == other.breaks
             && text(&self.ratios) == text(&other.ratios)
             && text(&self.levels) == text(&other.levels)
     }
@@ -434,6 +450,8 @@ impl ModuleSpec for ObjectKit {
                 value: SettingValue::Whole { value: object.modes as i64, least: 1, most: MOST_MODES as i64 },
             });
             settings.push(Setting { category, name: Self::object_name(k, "tuned"), value: SettingValue::Switch(object.tuned) });
+            let breaks = FAILURES.iter().position(|&f| f == object.breaks).unwrap_or(0);
+            settings.push(choice(category, Self::object_name(k, "breaks"), breaks, BREAKS));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -485,7 +503,7 @@ impl ModuleSpec for ObjectKit {
         let mut unused = Vec::new();
         for (k, object) in self.objects.iter().enumerate() {
             let parts: &[&str] = match (object.role, object.shape) {
-                (Role::Off, _) => &["shape", "material", "modes", "tuned", "ratio formula", "level formula"],
+                (Role::Off, _) => &["shape", "material", "modes", "tuned", "breaks", "ratio formula", "level formula"],
                 (_, Shape::Formula) => &[],
                 _ => &["ratio formula"],
             };
@@ -541,6 +559,7 @@ impl ModuleSpec for ObjectKit {
                 "material" => ObjectSettings { material: material_of(change.choice(MATERIALS)?), ..object },
                 "modes" => ObjectSettings { modes: change.whole(1, MOST_MODES as i64)? as usize, ..object }.reshaped(),
                 "tuned" => ObjectSettings { tuned: change.switch()?, ..object },
+                "breaks" => ObjectSettings { breaks: FAILURES[change.choice(BREAKS)?], ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -707,7 +726,7 @@ impl ModuleSpec for ObjectKit {
         let world = World::new(Making { rate: config.sample_rate, most_bodies: self.most_objects, objects });
         Box::new(ObjectKitModule {
             world,
-            settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned)),
+            settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks)),
             launchers: self.launchers,
             surfaces: self.surfaces,
             technique: self.microphones,
@@ -725,7 +744,7 @@ impl ModuleSpec for ObjectKit {
 
 struct ObjectKitModule {
     world: World,
-    settings: [(Role, Shape, Material, usize, bool); OBJECTS],
+    settings: [(Role, Shape, Material, usize, bool, Option<Failure>); OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     technique: Technique,
@@ -775,7 +794,7 @@ impl ObjectKitModule {
         );
         self.world.set_gravity(wide(port::GRAVITY));
         for k in 0..OBJECTS {
-            let (role, shape, material, modes, tuned) = self.settings[k];
+            let (role, shape, material, modes, tuned, breaks) = self.settings[k];
             let of = |field: usize| heard(port::of_object(k, field));
             let template = Template {
                 role,
@@ -791,6 +810,7 @@ impl ObjectKitModule {
                 decay: f64::from(of(port::DECAY)),
                 top_decay: f64::from(of(port::TOP_DECAY)),
                 strength: f64::from(of(port::STRENGTH)),
+                breaks,
                 glide: of(port::GLIDE),
                 wobble: of(port::WOBBLE),
                 wobble_rate: of(port::WOBBLE_RATE),
