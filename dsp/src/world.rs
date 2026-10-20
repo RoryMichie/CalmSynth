@@ -480,6 +480,9 @@ struct Body {
     strike_fresh: bool,
     /// Its speed as the sample began, for the knock.
     was: [f64; 3],
+    /// Whether it has left the room through an open face: until it has, the room's closed faces
+    /// hold it in, however deep it sinks into one.
+    outside: bool,
     /// For a pressed striker, the way the hand leans.
     press: [f64; 3],
     /// The blow a piece broke off in, which its fellows do not collide with it while they part;
@@ -797,8 +800,7 @@ impl World {
                 continue;
             }
             let contact = self.contacts[k];
-            let moved = self.bodies[contact.a].surface_moved(&contact.phi_a)
-                + self.bodies[contact.b].surface_moved(&contact.phi_b);
+            let moved = self.moved(&contact);
             let deep = (-contact.gap + moved - contact.offset).max(1e-12);
             let ringing = |stiffness: f64| (1.5 * stiffness * deep.sqrt() / contact.mass).sqrt();
             let most = FASTEST * self.rate;
@@ -856,6 +858,10 @@ impl World {
             if body.kind == Kind::Free && !body.asleep && body.held != Held::Away {
                 for axis in 0..3 {
                     body.place[axis] += body.speed[axis] * dt;
+                }
+                // Out of the room only through an open face.
+                if !body.outside && self.room.beyond(body.place).any(|face| self.room.surfaces[face].is_none()) {
+                    body.outside = true;
                 }
             }
             if !body.touching {
@@ -1088,10 +1094,10 @@ impl World {
                 // Apart by more than a centimetre is apart, whatever the modes say they reach.
                 Some((_, gap)) if gap > PARTED => self.part(k),
                 Some((normal, gap)) if self.bodies[a].live && self.bodies[b].live => {
-                    let contact = &mut self.contacts[k];
-                    contact.normal = normal;
-                    contact.gap = gap;
-                    let reach = self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
+                    self.contacts[k].normal = normal;
+                    self.contacts[k].gap = gap;
+                    let contact = self.contacts[k];
+                    let reach = self.moved(&contact);
                     if gap - reach + contact.offset > 0.0 && closing(&self.bodies[a], &self.bodies[b], normal) <= 0.0 {
                         self.part(k);
                     }
@@ -1148,7 +1154,7 @@ impl World {
     fn geometry(&self, a: usize, b: usize) -> Option<([f64; 3], f64)> {
         let (one, two) = (&self.bodies[a], &self.bodies[b]);
         if two.kind == Kind::Surface {
-            return self.room.against(b, one.place, one.radius);
+            return self.room.against(b, one.place, one.radius, !one.outside);
         }
         if let Some(half) = two.half {
             let low = sub(two.place, half);
@@ -1261,7 +1267,7 @@ impl World {
             contact.phi_a[m] = if m < one.modes { shape_a.at(m, point_a) } else { 0.0 };
             contact.phi_b[m] = if m < two.modes { shape_b.at(m, point_b) } else { 0.0 };
         }
-        let overlap = -gap + one.surface_moved(&contact.phi_a) + two.surface_moved(&contact.phi_b);
+        let overlap = -gap + self.moved(&contact);
         let fair = 3.0 * met_at / self.rate + 1e-6;
         contact.offset = (overlap - fair).max(0.0);
         if met_at >= TOLD_HIT {
@@ -1272,13 +1278,27 @@ impl World {
         self.bodies[b].asleep = false;
     }
 
+    /// How far the two surfaces of `contact` have moved toward each other by their modes, held
+    /// to half the smaller body's radius: a thin soft shell's lowest mode, linear, would bend it
+    /// further than it is wide, and let it sink through what it meets.
+    fn moved(&self, contact: &Contact) -> f64 {
+        let (one, two) = (&self.bodies[contact.a], &self.bodies[contact.b]);
+        let moved = one.surface_moved(&contact.phi_a) + two.surface_moved(&contact.phi_b);
+        let smaller = match (one.kind == Kind::Surface, two.kind == Kind::Surface) {
+            (true, _) => two.radius,
+            (_, true) => one.radius,
+            _ => one.radius.min(two.radius),
+        };
+        let most = 0.5 * smaller.max(1e-4);
+        moved.clamp(-most, most)
+    }
+
     /// Works contact `k` over a step of `dt` seconds.
     fn push(&mut self, k: usize, dt: f64) {
         let contact = self.contacts[k];
         let (a, b) = (contact.a, contact.b);
         let normal = contact.normal;
-        let moved =
-            self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
+        let moved = self.moved(&contact);
         let rigid = closing(&self.bodies[a], &self.bodies[b], normal);
         let overlap = -contact.gap + moved - contact.offset;
         let mut force = 0.0;
@@ -1336,16 +1356,20 @@ impl World {
         let contact = self.contacts[k];
         self.contacts[k].live = false;
         let (a, b) = (contact.a, contact.b);
-        if let Held::Toward(hand) = self.bodies[a].held {
-            let body = &mut self.bodies[a];
-            body.held = match hand {
-                Hand::Lifts => Held::Away,
-                Hand::Presses => Held::Pressing,
-                Hand::LetsFall => Held::No,
-            };
-            if body.held == Held::Pressing {
-                body.press = contact.normal;
-                body.speed = scale(contact.normal, 0.05);
+        // The hand does as it says with its striker, whichever of the two it is: a pair of free
+        // bodies is held in the order they were found, a ball struck as often first as last.
+        for (held, toward) in [(a, contact.normal), (b, scale(contact.normal, -1.0))] {
+            if let Held::Toward(hand) = self.bodies[held].held {
+                let body = &mut self.bodies[held];
+                body.held = match hand {
+                    Hand::Lifts => Held::Away,
+                    Hand::Presses => Held::Pressing,
+                    Hand::LetsFall => Held::No,
+                };
+                if body.held == Held::Pressing {
+                    body.press = toward;
+                    body.speed = scale(toward, 0.05);
+                }
             }
         }
         // They part no faster than they met: a contact gives back no more than it took, whatever
@@ -1857,6 +1881,7 @@ impl Body {
             strike_at: 0.5,
             strike_fresh: false,
             was: [0.0; 3],
+            outside: false,
             press: [0.0, 0.0, -1.0],
             family: 0,
         }
@@ -2556,11 +2581,88 @@ mod tests {
     }
 
     #[test]
+    fn a_soft_shell_driven_into_the_floor_bounces_and_never_goes_through_it() {
+        // A thin rubber shell's lowest mode is so soft that, linear, it bends further than the
+        // shell is wide: its centre once sank past the floor, which then pushed it on down.
+        let shell = Template {
+            role: Role::Launched,
+            shape: Shape::Shell,
+            material: Material::Rubber,
+            size: 0.067,
+            thickness: 0.003,
+            modes: 4,
+            ..Template::default()
+        };
+        for speed in [3.0, 9.0, 30.0] {
+            let mut world = world_of(&[(0, shell)]);
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [2.5, 2.0, 1.0], short_of: None },
+                direction: [0.0, 0.0, -1.0],
+                speed,
+                ..strike(0, 0.0, Material::Rubber)
+            });
+            let mut highest_after = 0.0f64;
+            let mut landed = false;
+            for _ in 0..(2.0 * RATE) as usize {
+                world.step();
+                let Some(place) = world.free_places().next() else { break };
+                assert!(place[2] > 0.0, "at {speed}: {place:?}");
+                landed |= place[2] < 0.05;
+                if landed {
+                    highest_after = highest_after.max(place[2]);
+                }
+            }
+            assert!(landed && highest_after > 0.1, "at {speed}: {highest_after}");
+        }
+    }
+
+    #[test]
+    fn a_racket_that_strikes_a_ball_is_lifted_whichever_was_found_first() {
+        // Struck from above, the ball is made before the racket and so is found first of the
+        // pair: the hand once lifted the ball and left the racket to fly on into the floor.
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Rubber, size: 0.067, ..Template::default() };
+        let racket = Template {
+            role: Role::Launched,
+            shape: Shape::Formula,
+            material: Material::Aluminium,
+            size: 0.27,
+            thickness: 0.012,
+            breaks: Some(Failure::Never),
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, ball), (1, racket)]);
+        world.launch(Launch {
+            what: Launched::Strike {
+                object: 0,
+                from: [2.5, 2.0, 2.0],
+                point: 0.5,
+                striker: Striker::Object(1),
+                material: Material::Oak,
+                size: 0.0,
+                mass: 0.0,
+                hand: Hand::Lifts,
+            },
+            direction: [0.0, -0.3, 0.95],
+            speed: 20.0,
+            ..strike(0, 20.0, Material::Oak)
+        });
+        let mut hits = Vec::new();
+        for _ in 0..(1.5 * RATE) as usize {
+            world.step();
+            world.take(|h| hits.push(h));
+        }
+        assert!(hits.iter().any(|h| h.one == 1 && h.other == 301), "{hits:?}");
+        assert!(!hits.iter().any(|h| h.one == 2 && h.other == 301), "{hits:?}");
+    }
+
+    #[test]
     fn a_world_takes_the_memory_it_says() {
         let size = World::memory(RATE, 24);
         assert!(size > 0);
     }
 }
+
+
 
 
 

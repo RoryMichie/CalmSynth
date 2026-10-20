@@ -97,6 +97,11 @@ impl Room {
         if far { self.size[axis] - place[axis] } else { place[axis] }
     }
 
+    /// The faces `place` is beyond, by their numbers: none where it is within the room.
+    pub fn beyond(&self, place: [f64; 3]) -> impl Iterator<Item = usize> + '_ {
+        (0..SURFACES).filter(move |&face| self.inside_by(face, place) < 0.0)
+    }
+
     /// Whether `place` is within the room.
     pub fn holds(&self, place: [f64; 3]) -> bool {
         (0..SURFACES).all(|face| self.inside_by(face, place) >= 0.0)
@@ -113,12 +118,23 @@ impl Room {
     /// For a sphere of `radius` at `place`, against closed face `face`: the normal from it toward
     /// the face and the gap between, from whichever side it is on; nothing where the face is open
     /// or the sphere is not near it.
-    pub fn against(&self, face: usize, place: [f64; 3], radius: f64) -> Option<([f64; 3], f64)> {
+    ///
+    /// A body known to be `inside` the room is always on the inside of a closed face: one sunk
+    /// past it is deep in it, and pushed back, and never on its far side to be pushed on through.
+    pub fn against(&self, face: usize, place: [f64; 3], radius: f64, inside: bool) -> Option<([f64; 3], f64)> {
         self.surfaces[face]?;
         let (axis, _, inward) = Self::face(face);
         let by = self.inside_by(face, place);
-        if by.abs() > radius + 1.0 {
+        if by.abs() > radius + 1.0 && !(inside && by < 0.0) {
             return None;
+        }
+        if inside {
+            for other in 0..3 {
+                if other != axis && !(-radius..=self.size[other] + radius).contains(&place[other]) {
+                    return None;
+                }
+            }
+            return Some((inward.map(|x| -x), by - radius));
         }
         // Within the face's rectangle, the other two ways.
         for other in 0..3 {

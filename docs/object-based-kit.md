@@ -103,7 +103,7 @@ A contact is a stiff spring on whatever moves where it touches: each body's rigi
 
 which is often far lighter than either body. It rings at w = sqrt(1.5 K sqrt(depth) / m), and is timed again every sample from its depth: a sample with a contact that would turn more than 0.4 radians in it, or that began short, is worked in 64 steps, its bodies' modes turned a 64th at a time. A contact ringing faster than 2 radians a sample, so shorter than about a sample and a half, is softened until it is not: shorter, it gives out only what is above half the rate, and comes out a single sample's spike, a digital tick, where it keeps its push softened. A contact begins where the surfaces meet, its modes' reach included: any overlap already there is pushed from, not against.
 
-### 3.4. Five things that went wrong, and what holds them
+### 3.4. Seven things that went wrong, and what holds them
 
 Each was found as a body thrown off at hundreds of metres a second, and each has a test in dsp/src/world.rs.
 
@@ -111,6 +111,8 @@ Each was found as a body thrown off at hundreds of metres a second, and each has
 * **A contact timed by the body's mass alone.** A thin shell landing bends a long way, its modes far lighter at the rim than the shell: timed by the shell, the contact rang faster than it was worked. Hence the mass of section 3.3.
 * **Damping that took the push away.** For a body drifting off faster than it met, 1 + lambda * closing speed goes below 0; clamped there, a buzzing lid's rim sank into the floor unresisted, and met the whole of Hertz's force at once when it turned. Hence the floor of a fifth.
 * **Gaining speed.** Whatever its arithmetic did, a contact parts its bodies no faster than they met.
+* **Sinking through the floor.** A thin rubber shell's lowest mode, linear, bends further than the shell is wide; driven into the floor at 9 m/s its centre sank past the floor's plane, where the floor, taking it for something below, pushed it on down for good (Rory: the tennis ball was never heard to bounce). A body now knows whether it has left the room, which it does only through an open face, and until it has the closed faces hold it in however deep it sinks; and what the modes add to an overlap is held to half the smaller body's radius.
+* **The wrong body lifted.** A pair of free bodies is held in the order they were found, and a hand lifted the first of the two, which for a ball struck from above was the ball: the racket flew on into the floor. The hand now acts on whichever of the two it holds.
 * **Contacts that never parted.** A stick lifted away stops where it is and rings on, and its light modes swung its surface further than the gap it had left, so the contact, which parts when the gap is wider than the surfaces reach, never did: it pushed a little sound in forever, at -57 dB, and was worked 64 times a sample, sixteen of them after a minute's hammering on the dented bells (Rory: the processor went up and stayed). A striker taken away now leaves every contact it is in, and no contact outlasts a rigid gap of a centimetre.
 
 ### 3.5. Coming to rest
