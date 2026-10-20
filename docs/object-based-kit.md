@@ -23,7 +23,7 @@ The kit has six objects, each by its settings:
 * **Material:** one of thirteen (section 2.2).
 * **Modes:** 1 to 32.
 * **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
-* **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch.
+* **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch. A free body is held to half the room's least measure and to 40 kg (section 3.4), keeping a tuned pitch; one sized by hand rings as the size it is held to.
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
 And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
@@ -103,7 +103,7 @@ A contact is a stiff spring on whatever moves where it touches: each body's rigi
 
 which is often far lighter than either body. It rings at w = sqrt(1.5 K sqrt(depth) / m), and is timed again every sample from its depth: a sample with a contact that would turn more than 0.4 radians in it, or that began short, is worked in 64 steps, its bodies' modes turned a 64th at a time. A contact ringing faster than 2 radians a sample, so shorter than about a sample and a half, is softened until it is not: shorter, it gives out only what is above half the rate, and comes out a single sample's spike, a digital tick, where it keeps its push softened. A contact begins where the surfaces meet, its modes' reach included: any overlap already there is pushed from, not against.
 
-### 3.4. Eight things that went wrong, and what holds them
+### 3.4. Nine things that went wrong, and what holds them
 
 Each was found as a body thrown off at hundreds of metres a second, and each has a test in dsp/src/world.rs.
 
@@ -115,6 +115,7 @@ Each was found as a body thrown off at hundreds of metres a second, and each has
 * **The wrong body lifted.** A pair of free bodies is held in the order they were found, and a hand lifted the first of the two, which for a ball struck from above was the ball: the racket flew on into the floor. The hand now acts on whichever of the two it holds.
 * **Half the speed lost off a wall.** In a sample worked in steps a contact changed its bodies' speeds a step at a time, but they were moved once, at the sample's end, by the speed they ended with: a ball turned about in a contact jumped, and a steel ball kept 0.56 of its speed off a steel wall at 6 m/s, though 0.91 at 1.8, where it was worked whole (Rory: the ball would not bounce merrily). Bodies in a contact now move a step at a time. And a contact is no longer softened as it deepens unless its steps cannot hold it, as a spring softened while pressed gives back less than it took.
 * **Contacts that never parted.** A stick lifted away stops where it is and rings on, and its light modes swung its surface further than the gap it had left, so the contact, which parts when the gap is wider than the surfaces reach, never did: it pushed a little sound in forever, at -57 dB, and was worked 64 times a sample, sixteen of them after a minute's hammering on the dented bells (Rory: the processor went up and stayed). A striker taken away now leaves every contact it is in, and no contact outlasts a rigid gap of a centimetre.
+* **Balls bigger than the room.** A tuned body's size is found from its pitch, and a solid steel ball rings as low as middle C only at ten metres across, 4000 tonnes; the lowest keys made it 100 m. Thrown into a room of 5 by 4 by 3, every wall pressed on it at once, peaking 80 dB over full scale (Rory: the ball shape is completely messed up). Held to the room it was still 14 tonnes, and bent the floor's thin oak a metre down and lay asleep in it, the contact humming on for good. A free body is now held to half the room's least measure and to 40 kg, its size made smaller by the power its mass goes as; a tuned one keeps its pitch, so the steel ball at middle C is 21 cm across and lies on the floor as it should.
 
 ### 3.5. Coming to rest
 

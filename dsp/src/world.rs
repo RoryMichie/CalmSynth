@@ -96,6 +96,10 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
+/// The heaviest a free body may be, in kilograms: a few bowling balls, more than a hand throws,
+/// and as much as a floor of the room's surfaces holds up as it should.
+pub const HEAVIEST: f64 = 40.0;
+
 /// How many objects the kit holds, each a template a body is made from.
 pub const OBJECTS: usize = 6;
 
@@ -1093,7 +1097,8 @@ impl World {
         for spread in body.spread.iter_mut() {
             *spread = draw(&mut random) as f32;
         }
-        body.shape_up(&self.shapes[k], self.rate);
+        let largest = 0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min);
+        body.shape_up(&self.shapes[k], largest);
     }
 
     fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
@@ -1144,6 +1149,11 @@ impl World {
 
     /// Finds the contacts this sample: those that go on, with their gaps and normals found again,
     /// and those that begin.
+    /// The most a free body may be across: half the room's least measure.
+    fn largest(&self) -> f64 {
+        0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min)
+    }
+
     /// How many of the contacts' slots to look through: none where none is live, as a quiet
     /// world's samples went on looking through all of them twice.
     fn scanned(&self) -> usize {
@@ -1753,6 +1763,7 @@ impl World {
     /// Retunes every body's modes and finds the air's paths again.
     fn retune(&mut self) {
         let listener = self.air.listener_place();
+        let largest = self.largest();
         for k in 0..self.bodies.len() {
             if !self.bodies[k].live {
                 continue;
@@ -1772,7 +1783,7 @@ impl World {
                     place[0] += (f64::from(body.key) - 60.0) * template.spacing;
                 }
                 body.place = place;
-                body.shape_up(pick(&self.shapes, body.shape), self.rate);
+                body.shape_up(pick(&self.shapes, body.shape), largest);
             }
             if self.bodies[k].still {
                 let body = &self.bodies[k];
@@ -2009,8 +2020,9 @@ impl Body {
         }
     }
 
-    /// Its size, mass, and lowest mode from its template, a key's struck note, and its shape.
-    fn shape_up(&mut self, shaped: &Shaped, _rate: f64) {
+    /// Its size, mass, and lowest mode from its template, a key's struck note, and its shape;
+    /// free, it is at most `largest` across.
+    fn shape_up(&mut self, shaped: &Shaped, largest: f64) {
         let t = self.template;
         let props = t.material.properties();
         self.material = props;
@@ -2028,6 +2040,26 @@ impl Body {
         } else {
             self.size = t.size;
             self.lowest = t.shape.lowest(t.size, t.thickness, &props) * pitch;
+        }
+        // A free body is held to fit its room and to HEAVIEST: a steel ball tuned to middle C is
+        // ten metres across and 4000 tonnes, pressed on by every wall at once, and even one held
+        // to the room bent the floor a metre down and lay humming in it. Held, it keeps the pitch
+        // it was tuned to, and one sized by hand rings as the size it is held to.
+        if self.kind == Kind::Free {
+            let mass = |size: f64| t.shape.mass(size, t.thickness, &props);
+            let mut held = self.size.min(largest);
+            if mass(held) > HEAVIEST {
+                // The mass goes as a power of the size: the cube for a ball, the square for a
+                // shell or a plate, the size itself for a bar.
+                let power = (mass(2.0 * held) / mass(held)).log2().max(1.0);
+                held *= (HEAVIEST / mass(held)).powf(1.0 / power);
+            }
+            if held < self.size {
+                self.size = held;
+                if !t.tuned {
+                    self.lowest = t.shape.lowest(held, t.thickness, &props) * pitch;
+                }
+            }
         }
         self.mass = t.shape.mass(self.size, self.thickness, &props);
         self.radius = t.shape.radius(self.size, self.thickness);
@@ -2457,6 +2489,30 @@ mod tests {
         // Rubber on oak keeps about 0.55 of its speed, so about 0.3 of its height.
         let first_rise = (tops[0] - 0.025) / 0.975;
         assert!((0.2..0.5).contains(&first_rise), "{tops:?}");
+    }
+
+    #[test]
+    fn a_tuned_steel_ball_thrown_low_is_held_to_the_heaviest_keeps_its_pitch_and_falls_silent() {
+        // Tuned to middle C, a steel ball would be ten metres across.
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, tuned: true, ..Template::default() };
+        let mut world = world_of(&[(0, ball)]);
+        let down = 60f64.to_radians();
+        world.launch(Launch {
+            what: Launched::Throw { object: 0, from: [2.5, 1.5, 1.2], short_of: Some(0.0) },
+            direction: [0.0, down.cos(), -down.sin()],
+            speed: 3.5,
+            ..strike(0, 3.5, Material::Steel)
+        });
+        world.step();
+        let thrown = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free).unwrap();
+        assert!(thrown.mass <= HEAVIEST * 1.001 && thrown.mass > 0.9 * HEAVIEST, "{}", thrown.mass);
+        assert!((thrown.lowest / 261.63 - 1.0).abs() < 1e-6, "{}", thrown.lowest);
+        // Held to 21 cm, it lies on the floor, not a metre into it, and dies away to nothing:
+        // held only to the room it lay humming in it.
+        let heard = run(&mut world, (12.0 * RATE) as usize);
+        assert!(energy(&heard[(11.0 * RATE) as usize..]) < 1e-8 * energy(&heard[..RATE as usize]));
+        assert_eq!(world.live_contacts, 0);
+        assert!(world.bodies.iter().filter(|b| b.live && b.kind == Kind::Free).all(|b| b.place[2] > 0.0));
     }
 
     #[test]
