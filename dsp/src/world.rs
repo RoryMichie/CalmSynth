@@ -756,6 +756,9 @@ pub struct World {
     inputs: [f32; OBJECTS],
     /// How many contacts are live, so that a world with none passes over them.
     live_contacts: usize,
+    /// How many steps the contacts have been worked in, for tests.
+    #[cfg(test)]
+    worked: u64,
     /// The heaviest a free body may be made, in kilograms.
     heaviest: f64,
     /// How each surface rings.
@@ -812,6 +815,8 @@ impl World {
             told: 0,
             events: [0; OBJECTS],
             hit_speeds: [0.0; OBJECTS],
+            #[cfg(test)]
+            worked: 0,
             surface_hits: [false; SURFACES],
             surface_speeds: [0.0; SURFACES],
             inputs: [0.0; OBJECTS],
@@ -1092,6 +1097,10 @@ impl World {
                     self.bodies[contact.a].support = 0.02;
                 }
             }
+            #[cfg(test)]
+            {
+                self.worked += substeps as u64;
+            }
             let dt_sub = dt / substeps as f64;
             for _ in 0..substeps {
                 for k in 0..self.contacts.len() {
@@ -1130,14 +1139,22 @@ impl World {
                 if self.bodies[k].held == Held::Away {
                     self.bodies[k].cavity.lifted += LIFTING * dt;
                 }
-                let (gap, joined) = self.bowl_gap(k);
+                let (gap, joined, fresh) = self.bowl_gap(k);
                 // No faster than a rim moves, whatever the geometry says: a step in it would push
-                // all the air between at once.
-                let was = self.bodies[k].cavity.gap;
+                // all the air between at once. But a bowl made this sample, or what its mouth
+                // closes on, its striker beginning already touching, begins with its air at rest
+                // as the gap stands: slid there, the gap pushed out air no blow had, a whump on
+                // every clap of the coconuts but the first.
+                let cavity = &mut self.bodies[k].cavity;
+                let was = cavity.gap;
                 let most = RIM_FASTEST * dt;
-                let gap = if was.is_finite() { was + (gap - was).clamp(-most, most) } else { gap };
-                self.bodies[k].cavity.gap = gap;
-                self.bodies[k].cavity.joined = joined;
+                if fresh || !was.is_finite() {
+                    cavity.gap = gap;
+                    cavity.begun = false;
+                } else {
+                    cavity.gap = was + (gap - was).clamp(-most, most);
+                }
+                cavity.joined = joined;
             }
         }
         // Free bodies move; every body not touching rings on.
@@ -1420,7 +1437,7 @@ impl World {
     /// how far the rim's centre is from it: a closed surface, or another bowl's mouth facing it,
     /// as two halves of a coconut are clapped; its radius, as good as open, where it faces
     /// nothing nearer. And whether it is another bowl's.
-    fn bowl_gap(&self, k: usize) -> (f64, bool) {
+    fn bowl_gap(&self, k: usize) -> (f64, bool, bool) {
         let body = &self.bodies[k];
         let (rim, a) = body.rim();
         let centre = add(body.place, rim);
@@ -1430,7 +1447,7 @@ impl World {
             let x = ((facing - FACING) / (1.0 - FACING) * 2.0).clamp(0.0, 1.0);
             x * x * (3.0 - 2.0 * x)
         };
-        let (mut gap, mut joined) = (a, false);
+        let (mut gap, mut joined, mut fresh) = (a, false, body.made == self.now);
         for face in 0..SURFACES {
             if let Some((inward, by)) = self.room.plane(face, centre)
                 && by > -a
@@ -1473,9 +1490,10 @@ impl World {
             if by < gap {
                 gap = by;
                 joined = lined_up > 0.5;
+                fresh |= other.made == self.now;
             }
         }
-        ((gap + body.cavity.lifted).min(a), joined)
+        ((gap + body.cavity.lifted).min(a), joined, fresh)
     }
 
     /// The most a free body may be across: half the room's least measure.
@@ -1654,7 +1672,9 @@ impl World {
                 return rigid;
             }
             let modal = body.mass / 4.0;
-            let shapes: f64 = (0..body.modes).map(|m| f64::from(shaped.at(m, point)).powi(2)).sum();
+            // A bowl met near its pole hardly moves there in its modes, and meets the contact by
+            // little more than its rigid mass.
+            let shapes: f64 = (0..body.modes).map(|m| f64::from(shaped.at(m, point) * body.rung_toward(toward, m)).powi(2)).sum();
             rigid + shapes / modal
         };
         let yielding = give(one, point_a, pick(&self.shapes, one.shape), normal) + give(two, point_b, pick(&self.shapes, two.shape), back);
@@ -3937,6 +3957,52 @@ mod tests {
         assert!(leaning > 40, "it rolls on its rim for {} of 120 twentieths", leaning);
         let open = gaps.iter().copied().fold(0.0, f64::max);
         assert!(open > 0.07 && *gaps.last().unwrap() < 0.005, "the slit from {open} to {:?}", gaps.last());
+    }
+
+    #[test]
+    fn a_bowl_rocking_on_its_dome_is_worked_once_a_sample() {
+        // Its modes hardly move at its pole, and a contact that took them all for moving there met
+        // a mass far lighter than the bowl's and was worked 64 times a sample for as long as it
+        // rocked, which a few notes of a patch made more than a core.
+        let mut world = on_oak(&[(0, bowl(85.0))]);
+        world.launch(dropped(0, [2.5, 2.0, 0.3], 0.5, [0.0; 3]));
+        run(&mut world, 48000);
+        let before = world.worked;
+        run(&mut world, 48000);
+        let steps = (world.worked - before) as f64 / 48000.0;
+        assert!(steps < 2.0, "{steps} steps a sample");
+    }
+
+    #[test]
+    fn a_coconut_clapped_again_and_again_sounds_alike_each_time() {
+        // A striker from a distance of 0 begins touching, and the gap between the halves' rims
+        // stepped shut: slid shut at 10 m/s it pushed out air no blow had, on every clap but the
+        // first, whose held half's air had not begun.
+        let coconut = |role: Role, elevation: f32, size: f64| Template {
+            role,
+            shape: Shape::Bowl,
+            material: Material::Oak,
+            size,
+            thickness: 0.0045,
+            modes: 8,
+            mouth_elevation: elevation,
+            place: [2.5, 2.5, 0.9],
+            ..Template::default()
+        };
+        let mut world = on_oak(&[(0, coconut(Role::Placed, 90.0, 0.11)), (1, coconut(Role::Launched, -90.0, 0.115))]);
+        world.set_air_levels(0.0, 0.0);
+        let mut peaks = Vec::new();
+        for _ in 0..3 {
+            world.launch(Launch {
+                what: Launched::Strike { object: 0, from: [2.5, 2.5, 1.5], point: 0.5, striker: Striker::Object(1), material: Material::Oak, size: 0.0, mass: 0.0, hand: Hand::Lifts },
+                direction: [0.0, 0.0, 1.0],
+                speed: 1.7,
+                ..strike(0, 0.0, Material::Steel)
+            });
+            peaks.push(run(&mut world, 12000).iter().fold(0.0f32, |most, [l, _]| most.max(l.abs())));
+        }
+        let (least, most) = (peaks.iter().copied().fold(f32::MAX, f32::min), peaks.iter().copied().fold(0.0, f32::max));
+        assert!(most / least < 1.05, "{peaks:?}");
     }
 
     #[test]

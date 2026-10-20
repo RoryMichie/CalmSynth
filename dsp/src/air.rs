@@ -39,7 +39,9 @@
 //! ```
 //!
 //! below about a kilohertz and above, and as loud beside the direct sound as the diffuse field
-//! is: 16 pi (1 - mean absorption) / (area * mean absorption) of it, in energy, at a metre.
+//! is: 16 pi (1 - mean absorption) / (area * mean absorption) of it, in energy, at a metre. What
+//! goes in is first spread by four allpasses in a row, Schroeder's diffusers, 1.3 to 7.1 ms,
+//! so that a click goes in as a short dense burst and not as eight clicks coming back apart.
 
 use crate::material::Material;
 use crate::world::{RETUNED_EVERY, SURFACES, dot, length, sub, unit};
@@ -60,6 +62,10 @@ const TAIL: usize = 8;
 
 /// The longest delay of the tail, in seconds.
 const TAIL_LONGEST: f64 = 0.25;
+
+/// The diffusers before the tail: each allpass's delay, in seconds, and how much it feeds back.
+const DIFFUSERS: [f64; 4] = [0.0013, 0.0029, 0.0047, 0.0071];
+const DIFFUSION: f32 = 0.65;
 
 /// A room: its width (east to west), depth (south to north), and height, in metres, and what each
 /// surface is, or nothing where it is open: the floor, the ceiling, and the north, east, south,
@@ -286,6 +292,9 @@ pub struct Air {
     keeps: [(f32, f32); TAIL],
     tail_held: [f32; TAIL],
     tail_pole: f32,
+    /// The diffusers' lines, one after another, and where each begins and how long it is.
+    diffused: Box<[f32]>,
+    diffusers: [(usize, usize); 4],
     send: f32,
     given: f32,
     /// What a gain moves of the way to its target each sample.
@@ -315,6 +324,17 @@ impl Air {
         bodies * Self::line_length(rate) * size_of::<f32>()
             + bodies * size_of::<Paths>()
             + TAIL * Self::tail_length(rate) * size_of::<f32>()
+            + Self::diffusers(rate).iter().map(|(_, n)| n).sum::<usize>() * size_of::<f32>()
+    }
+
+    /// Where each diffuser's line begins among them all, and how long it is, at `rate`.
+    fn diffusers(rate: f64) -> [(usize, usize); 4] {
+        let mut at = 0;
+        DIFFUSERS.map(|seconds| {
+            let n = ((seconds * rate).round() as usize).max(1);
+            at += n;
+            (at - n, n)
+        })
     }
 
     pub fn new(rate: f64, bodies: usize) -> Self {
@@ -337,6 +357,8 @@ impl Air {
             keeps: [(0.0, 0.0); TAIL],
             tail_held: [0.0; TAIL],
             tail_pole: (-std::f64::consts::TAU * 1000.0 / rate).exp() as f32,
+            diffused: vec![0.0; Self::diffusers(rate).iter().map(|(_, n)| n).sum()].into_boxed_slice(),
+            diffusers: Self::diffusers(rate),
             send: 0.0,
             given: 0.0,
             glide: (1.0 - (-1.0 / (0.01 * rate)).exp()) as f32,
@@ -452,6 +474,7 @@ impl Air {
     pub fn forget(&mut self) {
         self.lines.fill(0.0);
         self.tail.fill(0.0);
+        self.diffused.fill(0.0);
         self.tail_held = [0.0; TAIL];
         for paths in self.paths.iter_mut() {
             paths.held = [0.0; TAPS];
@@ -653,7 +676,14 @@ impl Air {
             }
         }
         // The tail.
-        let given = std::mem::take(&mut self.given) * self.send;
+        let mut given = std::mem::take(&mut self.given) * self.send;
+        for &(start, n) in &self.diffusers {
+            let at = start + now % n;
+            let delayed = self.diffused[at];
+            let into = given + DIFFUSION * delayed;
+            given = delayed - DIFFUSION * into;
+            self.diffused[at] = if into.is_finite() { into } else { 0.0 };
+        }
         let length = self.tail_length;
         let mut outs = [0.0f32; TAIL];
         for (k, out) in outs.iter_mut().enumerate() {
