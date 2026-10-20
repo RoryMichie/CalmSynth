@@ -35,7 +35,10 @@ pub use flows::{
     MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential,
 };
 pub use granular::GrainRests;
-pub use kits::{Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, Operator, Part, dx7};
+pub use kits::{
+    Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings, ObjectKit,
+    Operator, Part, dx7, objects,
+};
 pub use logic::{
     Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,

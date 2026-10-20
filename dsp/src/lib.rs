@@ -14,6 +14,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod air;
 pub mod analog;
 pub mod binaural;
 pub mod chamberlin;
@@ -41,6 +42,7 @@ pub mod imager;
 pub mod ladder;
 pub mod line;
 pub mod mallet;
+pub mod material;
 pub mod modal;
 pub mod mseg;
 pub mod oscillator;
@@ -54,6 +56,7 @@ pub mod reverb1;
 pub mod reverb2;
 pub mod sample;
 pub mod saturating_ladder;
+pub mod shape;
 pub mod shaper;
 pub mod shaper_table;
 pub mod spectral;
@@ -70,3 +73,4 @@ pub mod three_band;
 pub mod tube;
 pub mod warp;
 pub mod wavetable;
+pub mod world;

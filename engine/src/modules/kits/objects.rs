@@ -1,0 +1,912 @@
+//! The object-based kit (docs/object-based-kit.md): objects in a room, struck and thrown by the
+//! notes, sounding by their modes, falling, bouncing, breaking, and heard by a pair of
+//! microphones. The world is calmsynth_dsp::world, its air calmsynth_dsp::air, its materials and
+//! shapes calmsynth_dsp::material and calmsynth_dsp::shape; this module is the kit's inputs and
+//! settings, and the notes made launches.
+//!
+//! It is one module for all voices, as every object meets every other: a voice is the kit's only
+//! to be read, its note beginning a launch for each launcher whose keys it is between, and what it
+//! launched following its pitch while it plays (a glide, a bend) and holding where it was after.
+//! A note is known by its two random draws, which no two notes share, so the kit finds each new
+//! note among the patch's sounding voices where a span begins, which is where notes begin. A
+//! per-voice modulator reaches the kit as the newest voice's value (docs/principles.md,
+//! principle 6), so what follows each note is the note's own: its pitch, its velocity, its key.
+//!
+//! Six objects, each off, placed in the room, one for each key, or launched only, and four
+//! launchers, each off, striking an object, or throwing one. The room is six surfaces, each a
+//! material or open; the microphones a spaced pair, a coincident pair, or ORTF. A new kit is a
+//! bar of oak for each key, tuned, struck from above by a rubber ball, in a room of plaster with
+//! a wooden floor: a marimba of straight bars, which is brighter than a real one, whose bars are
+//! cut away beneath.
+//!
+//! Tested in dsp/src/world.rs, dsp/src/air.rs, dsp/src/shape.rs, and dsp/src/material.rs, and in
+//! testing/tests/objects.rs: a note striking its key's bar at its pitch, a harder one louder, a
+//! glass struck too hard breaking and repaired, a thrown ball heard to fall and bounce, and the
+//! kit the same in any blocks; and as every kind is, in testing/tests/kinds.rs and allocation.rs.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::air::{Listener, Room, Technique};
+use calmsynth_dsp::decibels;
+use calmsynth_dsp::material::Material;
+use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
+use calmsynth_dsp::world::{
+    Hand, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Striker, Template, World,
+};
+
+use crate::document::EditError;
+use crate::module::{
+    Combines, EngineConfig, Gate, Input, Inputs, MOST_RUNNING_VOICES, Module, ModuleSpec, Numbering, Output, Outputs,
+    VoiceInputs, Voices, Voicing, lasting,
+};
+use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue};
+
+/// How many launchers the kit has.
+pub const LAUNCHERS: usize = 4;
+
+/// A formula as typed, and its table.
+pub type ModeFormula = (Arc<str>, Arc<[f32]>);
+
+/// What is heard, in full scale, of a pascal at the microphones: 94 dB SPL is -26 dB, so a
+/// mallet on a bar a metre and a half off is near -20 dB.
+const OUT_PER_PASCAL: f32 = 0.05;
+
+const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only"];
+const SHAPES: &[&str] = &["ball", "shell", "bar", "tine", "rod", "plate", "box", "formula"];
+const MATERIALS: &[&str] = &[
+    "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
+    "carpet",
+];
+const SURFACE_CHOICES: &[&str] = &[
+    "open", "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete",
+    "plaster", "carpet",
+];
+const TECHNIQUES: &[&str] = &["spaced", "coincident", "ORTF"];
+const LAUNCHES: &[&str] = &["off", "strike", "throw"];
+const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
+const STRIKERS: &[&str] =
+    &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
+const HANDS: &[&str] = &["lifts", "presses", "lets fall"];
+const SURFACE_NAMES: [&str; SURFACES] = ["floor", "ceiling", "north wall", "east wall", "south wall", "west wall"];
+
+/// What a launcher does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchMode {
+    Off,
+    Strike,
+    Throw,
+}
+
+/// One object's settings.
+#[derive(Clone)]
+pub struct ObjectSettings {
+    pub role: Role,
+    pub shape: Shape,
+    pub material: Material,
+    pub modes: usize,
+    pub tuned: bool,
+    /// For the formula shape, where each mode is; with none typed, the whole multiples.
+    pub ratios: Option<ModeFormula>,
+    /// How strongly each mode sounds; with none typed, 1.
+    pub levels: Option<ModeFormula>,
+    /// The modes, made whenever a setting that says what they are is set.
+    shaped: Arc<Shaped>,
+}
+
+impl ObjectSettings {
+    fn new(role: Role, shape: Shape, material: Material, modes: usize, tuned: bool) -> Self {
+        let modes = modes.clamp(1, MOST_MODES);
+        Self { role, shape, material, modes, tuned, ratios: None, levels: None, shaped: Arc::new(Shaped::new(shape, modes, None)) }
+    }
+
+    /// The same, its modes made again.
+    fn reshaped(self) -> Self {
+        let table = self.ratios.as_ref().filter(|_| self.shape == Shape::Formula).map(|(_, table)| Arc::clone(table));
+        let shaped = Arc::new(Shaped::new(self.shape, self.modes, table.as_deref()));
+        Self { shaped, ..self }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        let text = |formula: &Option<ModeFormula>| formula.as_ref().map(|formula| formula.0.clone());
+        self.role == other.role
+            && self.shape == other.shape
+            && self.material == other.material
+            && self.modes == other.modes
+            && self.tuned == other.tuned
+            && text(&self.ratios) == text(&other.ratios)
+            && text(&self.levels) == text(&other.levels)
+    }
+}
+
+/// One launcher's settings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LauncherSettings {
+    pub mode: LaunchMode,
+    pub lowest: u8,
+    pub highest: u8,
+    /// The object struck or thrown.
+    pub object: usize,
+    pub striker: Striker,
+    pub material: Material,
+    pub hand: Hand,
+}
+
+impl LauncherSettings {
+    /// A launcher that launches nothing, answering every key.
+    pub const OFF: Self = Self {
+        mode: LaunchMode::Off,
+        lowest: 0,
+        highest: 127,
+        object: 0,
+        striker: Striker::Ball,
+        material: Material::Rubber,
+        hand: Hand::Lifts,
+    };
+}
+
+/// The object-based kit.
+#[derive(Clone)]
+pub struct ObjectKit {
+    pub objects: [ObjectSettings; OBJECTS],
+    pub launchers: [LauncherSettings; LAUNCHERS],
+    pub surfaces: [Option<Material>; SURFACES],
+    pub microphones: Technique,
+    /// How many bodies may be in the room at once, the surfaces among them.
+    pub most_objects: usize,
+    /// Where each input rests, in the order of the inputs.
+    rests: Vec<f32>,
+}
+
+impl std::fmt::Debug for ObjectKit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObjectKit")
+            .field("roles", &self.objects.each_ref().map(|o| o.role))
+            .field("launchers", &self.launchers)
+            .field("surfaces", &self.surfaces)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for ObjectKit {
+    fn eq(&self, other: &Self) -> bool {
+        self.objects.iter().zip(&other.objects).all(|(a, b)| a.same(b))
+            && self.launchers == other.launchers
+            && self.surfaces == other.surfaces
+            && self.microphones == other.microphones
+            && self.most_objects == other.most_objects
+            && self.rests.iter().map(|x| x.to_bits()).eq(other.rests.iter().map(|x| x.to_bits()))
+    }
+}
+
+/// The inputs of the room, then each object's, then each launcher's.
+pub mod port {
+    pub const LEVEL: usize = 0;
+    pub const WIDTH: usize = 1;
+    pub const DEPTH: usize = 2;
+    pub const HEIGHT: usize = 3;
+    pub const LISTENER_X: usize = 4;
+    pub const LISTENER_Y: usize = 5;
+    pub const LISTENER_Z: usize = 6;
+    pub const FACING: usize = 7;
+    pub const SPACING: usize = 8;
+    pub const REFLECTIONS: usize = 9;
+    pub const REVERB: usize = 10;
+    pub const GRAVITY: usize = 11;
+    pub const REPAIR: usize = 12;
+    pub const ROOM: usize = 13;
+
+    /// Within an object's block.
+    pub const X: usize = 0;
+    pub const Y: usize = 1;
+    pub const Z: usize = 2;
+    pub const SIZE: usize = 3;
+    pub const THICKNESS: usize = 4;
+    pub const PITCH: usize = 5;
+    pub const OBJECT_LEVEL: usize = 6;
+    pub const DECAY: usize = 7;
+    pub const TOP_DECAY: usize = 8;
+    pub const KEY_SPACING: usize = 9;
+    pub const STRENGTH: usize = 10;
+    pub const GLIDE: usize = 11;
+    pub const WOBBLE: usize = 12;
+    pub const WOBBLE_RATE: usize = 13;
+    pub const BEND: usize = 14;
+    pub const RATTLE: usize = 15;
+    pub const COUPLING: usize = 16;
+    pub const SPIN: usize = 17;
+    pub const MODE_LEVELS: usize = 18;
+    pub const MODE_PITCHES: usize = 26;
+    pub const OBJECT: usize = 34;
+
+    /// Within a launcher's block.
+    pub const SLOWEST: usize = 0;
+    pub const FASTEST: usize = 1;
+    pub const DISTANCE: usize = 2;
+    pub const POINT: usize = 3;
+    pub const STRIKER_SIZE: usize = 4;
+    pub const STRIKER_MASS: usize = 5;
+    pub const FROM_X: usize = 6;
+    pub const FROM_Y: usize = 7;
+    pub const FROM_Z: usize = 8;
+    pub const DIRECTION: usize = 9;
+    pub const ELEVATION: usize = 10;
+    pub const SPREAD: usize = 11;
+    pub const LAUNCHER: usize = 12;
+
+    /// Input `field` of object `k`, from 0.
+    pub const fn of_object(k: usize, field: usize) -> usize {
+        ROOM + k * OBJECT + field
+    }
+
+    /// Input `field` of launcher `j`, from 0.
+    pub const fn of_launcher(j: usize, field: usize) -> usize {
+        ROOM + super::OBJECTS * OBJECT + j * LAUNCHER + field
+    }
+
+    pub const ALL: usize = ROOM + super::OBJECTS * OBJECT + super::LAUNCHERS * LAUNCHER;
+}
+
+impl Default for ObjectKit {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ObjectKit {
+    /// A new kit: a tuned bar of oak for each key, struck from above by a rubber ball.
+    pub fn new() -> Self {
+        let mut objects: [ObjectSettings; OBJECTS] =
+            std::array::from_fn(|_| ObjectSettings::new(Role::Off, Shape::Ball, Material::Steel, 4, false));
+        objects[0] = ObjectSettings::new(Role::Keys, Shape::Bar, Material::Oak, 8, true);
+        let mut launchers = [LauncherSettings::OFF; LAUNCHERS];
+        launchers[0] = LauncherSettings { mode: LaunchMode::Strike, ..LauncherSettings::OFF };
+        let room = Room::default();
+        Self {
+            objects,
+            launchers,
+            surfaces: room.surfaces,
+            microphones: Technique::Spaced,
+            most_objects: 32,
+            rests: Self::defaults(),
+        }
+    }
+
+    /// Where every input rests in a new kit.
+    fn defaults() -> Vec<f32> {
+        let mut rests = vec![0.0f32; port::ALL];
+        rests[port::WIDTH] = 5.0;
+        rests[port::DEPTH] = 4.0;
+        rests[port::HEIGHT] = 3.0;
+        rests[port::LISTENER_X] = 2.5;
+        rests[port::LISTENER_Y] = 1.0;
+        rests[port::LISTENER_Z] = 1.2;
+        rests[port::SPACING] = 0.5;
+        rests[port::GRAVITY] = 9.81;
+        for k in 0..OBJECTS {
+            let at = |field| port::of_object(k, field);
+            rests[at(port::X)] = 2.5;
+            rests[at(port::Y)] = 2.5;
+            rests[at(port::Z)] = 0.8;
+            rests[at(port::SIZE)] = 40.0;
+            rests[at(port::THICKNESS)] = 2.0;
+            rests[at(port::KEY_SPACING)] = 3.0;
+            rests[at(port::WOBBLE_RATE)] = 6.0;
+            for m in 0..OWN_MODES {
+                rests[at(port::MODE_LEVELS + m)] = 1.0;
+            }
+        }
+        for j in 0..LAUNCHERS {
+            let at = |field| port::of_launcher(j, field);
+            rests[at(port::SLOWEST)] = 0.5;
+            rests[at(port::FASTEST)] = 4.0;
+            rests[at(port::POINT)] = 0.3;
+            rests[at(port::STRIKER_SIZE)] = 3.0;
+            rests[at(port::FROM_X)] = 2.5;
+            rests[at(port::FROM_Y)] = 1.5;
+            rests[at(port::FROM_Z)] = 1.5;
+            rests[at(port::ELEVATION)] = 90.0;
+        }
+        rests
+    }
+
+    /// The same kit, an input resting elsewhere, for building patches in code.
+    pub fn resting(mut self, port: usize, rest: f32) -> Self {
+        if let Some(r) = self.rests.get_mut(port) {
+            *r = rest;
+        }
+        self
+    }
+
+    /// The same kit, an object's settings changed.
+    pub fn with_object(mut self, k: usize, role: Role, shape: Shape, material: Material, modes: usize, tuned: bool) -> Self {
+        if k < OBJECTS {
+            let old = self.objects[k].clone();
+            self.objects[k] =
+                ObjectSettings { role, shape, material, modes: modes.clamp(1, MOST_MODES), tuned, ..old }.reshaped();
+        }
+        self
+    }
+
+    /// The same kit, a launcher's settings changed.
+    pub fn with_launcher(mut self, j: usize, launcher: LauncherSettings) -> Self {
+        if j < LAUNCHERS {
+            self.launchers[j] = launcher;
+        }
+        self
+    }
+
+    fn object_name(k: usize, part: &str) -> &'static str {
+        lasting(&format!("object {} {part}", k + 1))
+    }
+
+    fn object_category(k: usize) -> &'static str {
+        lasting(&format!("object {}", k + 1))
+    }
+
+    fn launcher_name(j: usize, part: &str) -> &'static str {
+        lasting(&format!("launcher {} {part}", j + 1))
+    }
+
+    fn launcher_category(j: usize) -> &'static str {
+        lasting(&format!("launcher {}", j + 1))
+    }
+
+    /// Which object a setting name is of, and the part of it named, as "object 2 shape" is the
+    /// second's shape.
+    fn numbered<'a>(name: &'a str, what: &str, most: usize) -> Option<(usize, &'a str)> {
+        let rest = name.strip_prefix(what)?.strip_prefix(' ')?;
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let k: usize = rest[..digits].parse().ok()?;
+        if !(1..=most).contains(&k) {
+            return None;
+        }
+        Some((k - 1, rest[digits..].trim_start()))
+    }
+}
+
+fn material_of(name: usize) -> Material {
+    Material::ALL[name.min(Material::ALL.len() - 1)]
+}
+
+fn material_index(material: Material) -> usize {
+    Material::ALL.iter().position(|&m| m == material).unwrap_or(0)
+}
+
+fn role_index(role: Role) -> usize {
+    match role {
+        Role::Off => 0,
+        Role::Placed => 1,
+        Role::Keys => 2,
+        Role::Launched => 3,
+    }
+}
+
+fn striker_index(striker: Striker) -> usize {
+    match striker {
+        Striker::Ball => 0,
+        Striker::Stick => 1,
+        Striker::Object(k) => 2 + k.min(OBJECTS - 1),
+    }
+}
+
+impl ModuleSpec for ObjectKit {
+    fn name(&self) -> &'static str {
+        "object-based kit"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "objects"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        let choice = |category: &'static str, name: &'static str, chosen: usize, options: &'static [&'static str]| {
+            Setting { category, name, value: SettingValue::Choice { chosen, options } }
+        };
+        let mut settings = Vec::new();
+        for (face, name) in SURFACE_NAMES.iter().enumerate() {
+            let chosen = self.surfaces[face].map_or(0, |m| material_index(m) + 1);
+            settings.push(choice("room", name, chosen, SURFACE_CHOICES));
+        }
+        let technique = match self.microphones {
+            Technique::Spaced => 0,
+            Technique::Coincident => 1,
+            Technique::Ortf => 2,
+        };
+        settings.push(choice("room", "microphones", technique, TECHNIQUES));
+        settings.push(Setting {
+            category: "room",
+            name: "most objects",
+            value: SettingValue::Whole { value: self.most_objects as i64, least: 12, most: 64 },
+        });
+        for (k, object) in self.objects.iter().enumerate() {
+            let category = Self::object_category(k);
+            let text = |formula: &Option<ModeFormula>, otherwise: &str| {
+                formula.as_ref().map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
+            };
+            settings.push(choice(category, category, role_index(object.role), ROLES));
+            let shape = Shape::ALL.iter().position(|&s| s == object.shape).unwrap_or(0);
+            settings.push(choice(category, Self::object_name(k, "shape"), shape, SHAPES));
+            settings.push(choice(category, Self::object_name(k, "material"), material_index(object.material), MATERIALS));
+            settings.push(Setting {
+                category,
+                name: Self::object_name(k, "modes"),
+                value: SettingValue::Whole { value: object.modes as i64, least: 1, most: MOST_MODES as i64 },
+            });
+            settings.push(Setting { category, name: Self::object_name(k, "tuned"), value: SettingValue::Switch(object.tuned) });
+            settings.push(Setting {
+                category,
+                name: Self::object_name(k, "ratio formula"),
+                value: SettingValue::Formula { text: text(&object.ratios, "n"), about: FormulaAbout::ModeRatio },
+            });
+            settings.push(Setting {
+                category,
+                name: Self::object_name(k, "level formula"),
+                value: SettingValue::Formula { text: text(&object.levels, "1"), about: FormulaAbout::ModeLevel },
+            });
+        }
+        for (j, launcher) in self.launchers.iter().enumerate() {
+            let category = Self::launcher_category(j);
+            let mode = match launcher.mode {
+                LaunchMode::Off => 0,
+                LaunchMode::Strike => 1,
+                LaunchMode::Throw => 2,
+            };
+            settings.push(choice(category, category, mode, LAUNCHES));
+            settings.push(Setting {
+                category,
+                name: Self::launcher_name(j, "lowest key"),
+                value: SettingValue::Key { value: launcher.lowest },
+            });
+            settings.push(Setting {
+                category,
+                name: Self::launcher_name(j, "highest key"),
+                value: SettingValue::Key { value: launcher.highest },
+            });
+            settings.push(choice(category, Self::launcher_name(j, "object"), launcher.object, OBJECT_CHOICES));
+            settings.push(choice(category, Self::launcher_name(j, "striker"), striker_index(launcher.striker), STRIKERS));
+            settings.push(choice(
+                category,
+                Self::launcher_name(j, "striker material"),
+                material_index(launcher.material),
+                MATERIALS,
+            ));
+            let hand = match launcher.hand {
+                Hand::Lifts => 0,
+                Hand::Presses => 1,
+                Hand::LetsFall => 2,
+            };
+            settings.push(choice(category, Self::launcher_name(j, "hand"), hand, HANDS));
+        }
+        settings
+    }
+
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        for (k, object) in self.objects.iter().enumerate() {
+            let parts: &[&str] = match (object.role, object.shape) {
+                (Role::Off, _) => &["shape", "material", "modes", "tuned", "ratio formula", "level formula"],
+                (_, Shape::Formula) => &[],
+                _ => &["ratio formula"],
+            };
+            unused.extend(parts.iter().map(|part| Self::object_name(k, part)));
+        }
+        for (j, launcher) in self.launchers.iter().enumerate() {
+            let parts: &[&str] = match (launcher.mode, launcher.striker) {
+                (LaunchMode::Off, _) => {
+                    &["lowest key", "highest key", "object", "striker", "striker material", "hand"]
+                }
+                (LaunchMode::Throw, _) => &["striker", "striker material", "hand"],
+                (LaunchMode::Strike, Striker::Object(_)) => &["striker material"],
+                _ => &[],
+            };
+            unused.extend(parts.iter().map(|part| Self::launcher_name(j, part)));
+        }
+        unused
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let formula = |about: FormulaAbout| match change {
+            SettingChange::Formula(table, text) if table.len() == about.places() => {
+                Ok(Some((Arc::from(text.as_str()), Arc::clone(table))))
+            }
+            SettingChange::Formula(..) => Err(EditError::OutOfRange),
+            _ => Err(EditError::WrongKindOfValue),
+        };
+        let mut kit = self.clone();
+        if let Some(face) = SURFACE_NAMES.iter().position(|&n| n == name) {
+            let chosen = change.choice(SURFACE_CHOICES)?;
+            kit.surfaces[face] = (chosen > 0).then(|| material_of(chosen - 1));
+            return Ok(Arc::new(kit));
+        }
+        match name {
+            "microphones" => {
+                kit.microphones = [Technique::Spaced, Technique::Coincident, Technique::Ortf][change.choice(TECHNIQUES)?];
+                return Ok(Arc::new(kit));
+            }
+            "most objects" => {
+                kit.most_objects = change.whole(12, 64)? as usize;
+                return Ok(Arc::new(kit));
+            }
+            _ => {}
+        }
+        if let Some((k, part)) = Self::numbered(name, "object", OBJECTS) {
+            let object = kit.objects[k].clone();
+            kit.objects[k] = match part {
+                "" => ObjectSettings {
+                    role: [Role::Off, Role::Placed, Role::Keys, Role::Launched][change.choice(ROLES)?],
+                    ..object
+                },
+                "shape" => ObjectSettings { shape: Shape::ALL[change.choice(SHAPES)?], ..object }.reshaped(),
+                "material" => ObjectSettings { material: material_of(change.choice(MATERIALS)?), ..object },
+                "modes" => ObjectSettings { modes: change.whole(1, MOST_MODES as i64)? as usize, ..object }.reshaped(),
+                "tuned" => ObjectSettings { tuned: change.switch()?, ..object },
+                "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
+                "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
+                _ => return Err(EditError::NoSuchSetting),
+            };
+            return Ok(Arc::new(kit));
+        }
+        if let Some((j, part)) = Self::numbered(name, "launcher", LAUNCHERS) {
+            let launcher = &mut kit.launchers[j];
+            match part {
+                "" => {
+                    launcher.mode = [LaunchMode::Off, LaunchMode::Strike, LaunchMode::Throw][change.choice(LAUNCHES)?]
+                }
+                "lowest key" => launcher.lowest = change.whole(0, 127)? as u8,
+                "highest key" => launcher.highest = change.whole(0, 127)? as u8,
+                "object" => launcher.object = change.choice(OBJECT_CHOICES)?,
+                "striker" => {
+                    launcher.striker = match change.choice(STRIKERS)? {
+                        0 => Striker::Ball,
+                        1 => Striker::Stick,
+                        k => Striker::Object(k - 2),
+                    }
+                }
+                "striker material" => launcher.material = material_of(change.choice(MATERIALS)?),
+                "hand" => launcher.hand = [Hand::Lifts, Hand::Presses, Hand::LetsFall][change.choice(HANDS)?],
+                _ => return Err(EditError::NoSuchSetting),
+            }
+            return Ok(Arc::new(kit));
+        }
+        Err(EditError::NoSuchSetting)
+    }
+
+    fn inputs(&self) -> Vec<Input> {
+        let r = &self.rests;
+        let number = |name: &'static str, port: usize, unit: &'static str, range: (f32, f32), depth: f32, nudge: f32| {
+            Input::parameter(name, r[port], Combines::Adds)
+                .unit(unit)
+                .range(range.0, range.1)
+                .depth(0.0, depth)
+                .nudged_by(nudge)
+        };
+        let db = |name: &'static str, port: usize| number(name, port, "dB", (-60.0, 24.0), 6.0, 1.0);
+        let metres = |name: &'static str, port: usize| number(name, port, "metres", (0.0, 30.0), 0.5, 0.1);
+        let mut inputs = vec![
+            db("level", port::LEVEL),
+            number("width", port::WIDTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            number("depth", port::DEPTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            number("height", port::HEIGHT, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            metres("listener x", port::LISTENER_X).in_category("listener"),
+            metres("listener y", port::LISTENER_Y).in_category("listener"),
+            metres("listener z", port::LISTENER_Z).in_category("listener"),
+            number("listener facing", port::FACING, "degrees", (-180.0, 180.0), 30.0, 15.0).in_category("listener"),
+            number("microphone spacing", port::SPACING, "metres", (0.0, 3.0), 0.2, 0.05).in_category("listener"),
+            db("reflections", port::REFLECTIONS).in_category("room"),
+            db("reverb", port::REVERB).in_category("room"),
+            number("gravity", port::GRAVITY, "metres a second squared", (-30.0, 30.0), 5.0, 1.0).in_category("room"),
+            Input::gate("repair", 0.0, Combines::Adds),
+        ];
+        for (k, object) in self.objects.iter().enumerate() {
+            let category = Self::object_category(k);
+            let name = |part: &str| Self::object_name(k, part);
+            let at = |field: usize| port::of_object(k, field);
+            let on = object.role != Role::Off;
+            let in_room = matches!(object.role, Role::Placed | Role::Keys);
+            let keys = object.role == Role::Keys;
+            let sized = !object.tuned;
+            let thin = object.shape != Shape::Ball;
+            let mut block = vec![
+                metres(name("x"), at(port::X)).used(in_room),
+                metres(name("y"), at(port::Y)).used(in_room),
+                metres(name("z"), at(port::Z)).used(in_room),
+                number(name("size"), at(port::SIZE), "centimetres", (0.5, 200.0), 10.0, 1.0).used(on && sized),
+                number(name("thickness"), at(port::THICKNESS), "centimetres", (0.01, 20.0), 0.5, 0.1).used(on && thin),
+                number(name("pitch"), at(port::PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
+                db(name("level"), at(port::OBJECT_LEVEL)).used(on),
+                number(name("decay"), at(port::DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
+                number(name("top decay"), at(port::TOP_DECAY), "seconds", (0.0, 30.0), 0.5, 0.05).used(on),
+                number(name("spacing"), at(port::KEY_SPACING), "centimetres", (-20.0, 20.0), 1.0, 0.5).used(keys),
+                number(name("strength"), at(port::STRENGTH), "metres a second", (0.0, 100.0), 5.0, 1.0).used(on),
+                number(name("glide"), at(port::GLIDE), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
+                number(name("wobble"), at(port::WOBBLE), "semitones", (0.0, 24.0), 1.0, 0.25).used(on),
+                number(name("wobble rate"), at(port::WOBBLE_RATE), "Hz", (0.0, 60.0), 4.0, 0.5).used(on),
+                number(name("bend"), at(port::BEND), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
+                number(name("rattle"), at(port::RATTLE), "", (0.0, 1.0), 0.25, 0.05).used(on),
+                number(name("coupling"), at(port::COUPLING), "Hz", (0.0, 50.0), 2.0, 0.5).used(on),
+                number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
+            ];
+            for m in 0..OWN_MODES {
+                let modes = on && m < object.modes;
+                block.push(
+                    Input::parameter(name(&format!("mode {} level", m + 1)), r[at(port::MODE_LEVELS + m)], Combines::Multiplies)
+                        .range(0.0, 4.0)
+                        .depth(0.0, 1.0)
+                        .nudged_by(0.1)
+                        .across(lasting(&format!("mode {} level", m + 1)))
+                        .used(modes),
+                );
+            }
+            for m in 0..OWN_MODES {
+                let modes = on && m < object.modes;
+                block.push(
+                    number(name(&format!("mode {} pitch", m + 1)), at(port::MODE_PITCHES + m), "semitones", (-24.0, 24.0), 1.0, 0.1)
+                        .across(lasting(&format!("mode {} pitch", m + 1)))
+                        .used(modes),
+                );
+            }
+            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
+        }
+        for (j, launcher) in self.launchers.iter().enumerate() {
+            let category = Self::launcher_category(j);
+            let name = |part: &str| Self::launcher_name(j, part);
+            let at = |field: usize| port::of_launcher(j, field);
+            let on = launcher.mode != LaunchMode::Off;
+            let strike = launcher.mode == LaunchMode::Strike;
+            let throw = launcher.mode == LaunchMode::Throw;
+            let own = strike && !matches!(launcher.striker, Striker::Object(_));
+            let block = [
+                number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
+                number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
+                number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05).used(strike),
+                number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
+                number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
+                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(own),
+                metres(name("x"), at(port::FROM_X)).used(throw),
+                metres(name("y"), at(port::FROM_Y)).used(throw),
+                metres(name("z"), at(port::FROM_Z)).used(throw),
+                number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
+                number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
+                number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
+            ];
+            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
+        }
+        debug_assert_eq!(inputs.len(), port::ALL);
+        inputs
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Global
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, _voices: usize) -> usize {
+        size_of::<ObjectKitModule>() + World::memory(config.sample_rate, self.most_objects)
+    }
+
+    fn build(&self, config: &EngineConfig, _numbering: Numbering) -> Box<dyn Module> {
+        let objects = std::array::from_fn(|k| {
+            let object = &self.objects[k];
+            (Arc::clone(&object.shaped), object.levels.as_ref().map(|(_, table)| Arc::clone(table)))
+        });
+        let world = World::new(Making { rate: config.sample_rate, most_bodies: self.most_objects, objects });
+        Box::new(ObjectKitModule {
+            world,
+            settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned)),
+            launchers: self.launchers,
+            surfaces: self.surfaces,
+            technique: self.microphones,
+            known: [0; MOST_RUNNING_VOICES],
+            pending: 0,
+            repair: Gate::default(),
+            level: 1.0,
+            ready: false,
+            following: [(0, 0, 0.0, false); MOST_RUNNING_VOICES],
+        })
+    }
+}
+
+struct ObjectKitModule {
+    world: World,
+    settings: [(Role, Shape, Material, usize, bool); OBJECTS],
+    launchers: [LauncherSettings; LAUNCHERS],
+    surfaces: [Option<Material>; SURFACES],
+    technique: Technique,
+    /// For each voice, the note it was last seen playing, by its random draws.
+    known: [u64; MOST_RUNNING_VOICES],
+    /// How many notes have begun that have not been found yet.
+    pending: u32,
+    repair: Gate,
+    level: f32,
+    /// Whether the inputs have been read once, so that a note at the very start finds the room.
+    ready: bool,
+    following: [(usize, u64, f64, bool); MOST_RUNNING_VOICES],
+}
+
+/// What a note is known by: its two random draws, which no two notes share.
+fn note_id(note: &crate::module::Note) -> u64 {
+    (u64::from(note.random.to_bits()) << 32 | u64::from(note.random_2.to_bits())) | 1
+}
+
+impl ObjectKitModule {
+    /// The inputs at sample `at`, handed to the world.
+    fn read(&mut self, inputs: &VoiceInputs<'_>, at: usize) {
+        let heard = |port: usize| {
+            let x = inputs.mono(port)[at];
+            if x.is_finite() { x } else { 0.0 }
+        };
+        let wide = |port: usize| f64::from(heard(port));
+        self.level = decibels::gain(heard(port::LEVEL).clamp(-120.0, 48.0));
+        self.world.set_room(Room {
+            size: [wide(port::WIDTH), wide(port::DEPTH), wide(port::HEIGHT)],
+            surfaces: self.surfaces,
+        });
+        self.world.set_listener(Listener {
+            place: [wide(port::LISTENER_X), wide(port::LISTENER_Y), wide(port::LISTENER_Z)],
+            facing: wide(port::FACING).to_radians(),
+            spacing: wide(port::SPACING),
+            technique: self.technique,
+        });
+        self.world.set_air_levels(
+            decibels::gain(heard(port::REFLECTIONS).clamp(-120.0, 24.0)),
+            decibels::gain(heard(port::REVERB).clamp(-120.0, 24.0)),
+        );
+        self.world.set_gravity(wide(port::GRAVITY));
+        for k in 0..OBJECTS {
+            let (role, shape, material, modes, tuned) = self.settings[k];
+            let of = |field: usize| heard(port::of_object(k, field));
+            let template = Template {
+                role,
+                shape,
+                material,
+                modes,
+                size: f64::from(of(port::SIZE)) / 100.0,
+                thickness: f64::from(of(port::THICKNESS)) / 100.0,
+                tuned,
+                pitch: f64::from(of(port::PITCH)),
+                level: decibels::gain(of(port::OBJECT_LEVEL).clamp(-120.0, 48.0)),
+                decay: f64::from(of(port::DECAY)),
+                top_decay: f64::from(of(port::TOP_DECAY)),
+                strength: f64::from(of(port::STRENGTH)),
+                glide: of(port::GLIDE),
+                wobble: of(port::WOBBLE),
+                wobble_rate: of(port::WOBBLE_RATE),
+                bend: of(port::BEND),
+                rattle: of(port::RATTLE),
+                coupling: of(port::COUPLING),
+                spin: of(port::SPIN),
+                mode_levels: std::array::from_fn(|m| of(port::MODE_LEVELS + m)),
+                mode_pitches: std::array::from_fn(|m| of(port::MODE_PITCHES + m)),
+                place: [f64::from(of(port::X)), f64::from(of(port::Y)), f64::from(of(port::Z))],
+                spacing: f64::from(of(port::KEY_SPACING)) / 100.0,
+            };
+            self.world.set(k, template);
+        }
+    }
+
+    /// The notes begun since the last span, each launching what its launchers launch.
+    fn begin_notes(&mut self, voices: &Voices<'_>, inputs: &VoiceInputs<'_>) {
+        let heard = |port: usize| {
+            let x = inputs.mono(port)[0];
+            if x.is_finite() { f64::from(x) } else { 0.0 }
+        };
+        for (voice, note) in voices.patch_voices() {
+            let Some(known) = self.known.get_mut(voice) else { continue };
+            let id = note_id(note);
+            if *known == id {
+                continue;
+            }
+            *known = id;
+            if self.pending == 0 {
+                continue;
+            }
+            self.pending -= 1;
+            for (j, launcher) in self.launchers.iter().enumerate() {
+                if launcher.mode == LaunchMode::Off || note.key < launcher.lowest || note.key > launcher.highest {
+                    continue;
+                }
+                let of = |field: usize| heard(port::of_launcher(j, field));
+                // Between the slowest and the fastest by the geometric line where both are above
+                // 0, as a hand's speeds are heard, so that a range from a tap to a smash keeps
+                // most of the keyboard's velocities for playing; by the straight line otherwise.
+                let velocity = f64::from(note.velocity.clamp(0.0, 1.0));
+                let (slowest, fastest) = (of(port::SLOWEST), of(port::FASTEST));
+                let speed = if slowest > 0.0 && fastest > 0.0 {
+                    slowest * (fastest / slowest).powf(velocity)
+                } else {
+                    slowest + (fastest - slowest) * velocity
+                };
+                let spread = of(port::SPREAD) * 0.5;
+                let azimuth = (of(port::DIRECTION) + spread * f64::from(note.random)).to_radians();
+                let elevation = (of(port::ELEVATION) + spread * f64::from(note.random_2)).to_radians();
+                let direction = [elevation.cos() * azimuth.sin(), elevation.cos() * azimuth.cos(), elevation.sin()];
+                let what = match launcher.mode {
+                    LaunchMode::Throw => Launched::Throw {
+                        object: launcher.object,
+                        from: [of(port::FROM_X), of(port::FROM_Y), of(port::FROM_Z)],
+                    },
+                    _ => Launched::Strike {
+                        object: launcher.object,
+                        point: of(port::POINT) as f32,
+                        striker: launcher.striker,
+                        material: launcher.material,
+                        size: of(port::STRIKER_SIZE) / 100.0,
+                        mass: of(port::STRIKER_MASS) / 1000.0,
+                        hand: launcher.hand,
+                    },
+                };
+                self.world.launch(Launch {
+                    what,
+                    direction,
+                    speed,
+                    distance: of(port::DISTANCE),
+                    key: note.key,
+                    frequency: note.frequency,
+                    voice,
+                    note: id,
+                });
+            }
+        }
+        self.pending = 0;
+    }
+
+    fn follow(&mut self, voices: &Voices<'_>) {
+        let mut count = 0;
+        for (voice, note) in voices.patch_voices() {
+            if count < self.following.len() {
+                self.following[count] = (voice, note_id(note), note.frequency, note.gate);
+                count += 1;
+            }
+        }
+        self.world.follow(&self.following[..count]);
+    }
+}
+
+impl Module for ObjectKitModule {
+    fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
+        let span = inputs.span();
+        let inputs = inputs.voice(0);
+        if !self.ready {
+            self.read(&inputs, 0);
+            self.ready = true;
+        }
+        if self.pending > 0 {
+            self.begin_notes(voices, &inputs);
+        }
+        self.follow(voices);
+        let repair = inputs.mono(port::REPAIR);
+        let mut out = outputs.voice(0);
+        let [left, right] = out.stereo(0);
+        for at in 0..span {
+            if self.repair.hear(repair[at]) {
+                self.world.repair();
+            }
+            if self.world.due() {
+                self.read(&inputs, at);
+            }
+            let [l, r] = self.world.step();
+            let gain = OUT_PER_PASCAL * self.level;
+            left[at] = if l.is_finite() { l * gain } else { 0.0 };
+            right[at] = if r.is_finite() { r * gain } else { 0.0 };
+        }
+    }
+
+    fn note_on_at(&mut self, _voice: usize, _first: bool, _now: u64, _time_seed: u64) {
+        self.pending = self.pending.saturating_add(1);
+    }
+
+    fn forget(&mut self) {
+        self.world.forget();
+    }
+}

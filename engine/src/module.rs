@@ -1100,6 +1100,12 @@ impl<'a> Voices<'a> {
         self.patch_sounding.iter().map(|&voice| &self.patch_notes[voice])
     }
 
+    /// The patch's sounding voices by their numbers, rising, each with its note: for a global
+    /// module that follows each note on its own, as the object-based kit does.
+    pub fn patch_voices(&self) -> impl Iterator<Item = (usize, &'a Note)> + '_ {
+        self.patch_sounding.iter().map(|&voice| (voice, &self.patch_notes[voice]))
+    }
+
     /// What the host has most lately set a macro to, from 0 to 1.
     pub fn macro_value(&self, index: usize) -> f32 {
         self.macros[index]

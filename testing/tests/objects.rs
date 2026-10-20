@@ -1,0 +1,216 @@
+//! The object-based kit (engine/src/modules/kits/objects.rs; docs/object-based-kit.md): a note
+//! striking its key's bar at its pitch, a harder note louder and brighter, glass shattered past its
+//! strength and mended by the repair gate, a thrown ball heard to fall and bounce, each bounce
+//! sooner than the last, and the kit the same in any blocks.
+
+use calmsynth_dsp::material::Material;
+use calmsynth_dsp::shape::Shape;
+use calmsynth_dsp::world::{Hand, Role, Striker};
+use calmsynth_engine::modules::objects::port;
+use calmsynth_engine::modules::{LaunchMode, LauncherSettings, ObjectKit};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
+use calmsynth_render::render;
+use calmsynth_testing::assert_same_bits;
+
+const RATE: f64 = 48_000.0;
+
+const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
+
+fn pressed(at: usize, key: u8, velocity: f32) -> Event {
+    Event { at, played: Played::Pressed { key, velocity } }
+}
+
+fn released(at: usize, key: u8) -> Event {
+    Event { at, played: Played::Released { key } }
+}
+
+/// The kit into the output.
+fn patch_of(kit: ObjectKit) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let kit = patch.add(kit);
+    let output = patch.output();
+    patch.connect(kit.port(0), output.port(0)).unwrap();
+    (patch, kit)
+}
+
+/// The level of `hertz` in `piece`, as an amplitude, by one bin under a Hann window.
+fn level(piece: &[f32], hertz: f64) -> f64 {
+    let (mut re, mut im, mut weight) = (0.0, 0.0, 0.0);
+    let n = piece.len() as f64;
+    for (k, &sample) in piece.iter().enumerate() {
+        let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / n).cos();
+        let w = std::f64::consts::TAU * hertz * k as f64 / RATE;
+        re += window * f64::from(sample) * w.cos();
+        im += window * f64::from(sample) * w.sin();
+        weight += window;
+    }
+    2.0 * (re * re + im * im).sqrt() / weight
+}
+
+/// The loudest frequency within 40 cents of `near`, a fiftieth of a cent at a time.
+fn peak(piece: &[f32], near: f64) -> f64 {
+    let mut best = near;
+    for step in [2.0, 0.2, 0.02] {
+        let centre = best;
+        best = (-20..=20)
+            .map(|s| centre * 2f64.powf(f64::from(s) * step / 1200.0))
+            .max_by(|a, b| level(piece, *a).total_cmp(&level(piece, *b)))
+            .unwrap();
+    }
+    best
+}
+
+fn energy(piece: &[f32]) -> f64 {
+    piece.iter().map(|&x| f64::from(x) * f64::from(x)).sum()
+}
+
+fn seconds(s: f64) -> usize {
+    (s * RATE) as usize
+}
+
+#[test]
+fn a_note_strikes_its_key_s_bar_at_its_pitch() {
+    let (patch, _) = patch_of(ObjectKit::new());
+    let heard = render(&patch, CONFIG, &[seconds(1.0)], &[pressed(0, 69, 0.8)]).left;
+    let piece = &heard[seconds(0.05)..seconds(0.6)];
+    let found = peak(piece, 440.0);
+    let cents = 1200.0 * (found / 440.0).log2();
+    assert!(cents.abs() < 1.0, "{found} Hz, {cents} cents");
+    // A free bar's second mode, 2.756 times up.
+    let second = peak(piece, 440.0 * 2.756);
+    assert!((1200.0 * (second / (440.0 * 2.756)).log2()).abs() < 5.0, "{second}");
+}
+
+#[test]
+fn a_harder_note_is_louder_and_brighter() {
+    let (patch, _) = patch_of(ObjectKit::new());
+    let soft = render(&patch, CONFIG, &[seconds(0.5)], &[pressed(0, 57, 0.1)]).left;
+    let hard = render(&patch, CONFIG, &[seconds(0.5)], &[pressed(0, 57, 1.0)]).left;
+    let (soft, hard) = (&soft[seconds(0.02)..], &hard[seconds(0.02)..]);
+    assert!(energy(hard) > 10.0 * energy(soft), "{} {}", energy(hard), energy(soft));
+    // A faster blow is a shorter one, and rings the upper modes more beside the lowest.
+    let bright = |piece: &[f32]| level(piece, 220.0 * 5.404) / level(piece, 220.0);
+    assert!(bright(hard) > bright(soft), "{} {}", bright(hard), bright(soft));
+}
+
+/// A glass plate, 30 cm across and 4 mm thick, that breaks at 1 m/s, struck by a steel ball
+/// from 0.5 m/s at the softest to 10 at the hardest.
+fn glass() -> ObjectKit {
+    ObjectKit::new()
+        .with_object(0, Role::Placed, Shape::Plate, Material::Glass, 8, false)
+        .resting(port::of_object(0, port::SIZE), 30.0)
+        .resting(port::of_object(0, port::THICKNESS), 0.4)
+        .resting(port::of_object(0, port::STRENGTH), 1.0)
+        .resting(port::of_launcher(0, port::FASTEST), 10.0)
+        .with_launcher(
+            0,
+            LauncherSettings {
+                mode: LaunchMode::Strike,
+                lowest: 0,
+                highest: 127,
+                object: 0,
+                striker: Striker::Ball,
+                material: Material::Steel,
+                hand: Hand::Lifts,
+            },
+        )
+}
+
+#[test]
+fn glass_struck_past_its_strength_shatters_and_the_repair_gate_mends_it() {
+    let lowest = Shape::Plate.lowest(0.3, 0.004, &Material::Glass.properties());
+    let (patch, kit) = patch_of(glass());
+    let soft_at = seconds(1.0);
+    let after_soft = |heard: &[f32]| level(&heard[soft_at + seconds(0.01)..soft_at + seconds(0.4)], lowest);
+    // Struck softly alone, it rings.
+    let whole = render(&patch, CONFIG, &[seconds(1.5)], &[pressed(soft_at, 60, 0.0)]).left;
+    // Shattered first, the soft blow finds nothing there.
+    let shattered = render(
+        &patch,
+        CONFIG,
+        &[seconds(1.5)],
+        &[pressed(0, 60, 1.0), released(seconds(0.1), 60), pressed(soft_at, 60, 0.0)],
+    )
+    .left;
+    assert!(after_soft(&shattered) < 0.1 * after_soft(&whole), "{} {}", after_soft(&shattered), after_soft(&whole));
+    // Mended between, it rings again.
+    let repair = calmsynth_engine::End { module: kit, port: port::REPAIR };
+    let mended = render(
+        &patch,
+        CONFIG,
+        &[seconds(1.5)],
+        &[
+            pressed(0, 60, 1.0),
+            released(seconds(0.1), 60),
+            Event { at: seconds(0.9), played: Played::Rest { input: repair, value: 1.0 } },
+            pressed(soft_at, 60, 0.0),
+        ],
+    )
+    .left;
+    assert!(after_soft(&mended) > 0.5 * after_soft(&whole), "{} {}", after_soft(&mended), after_soft(&whole));
+}
+
+/// A rubber ball 5 cm across, dropped from 1.5 m, in a room heard without its echoes.
+fn dropped() -> ObjectKit {
+    ObjectKit::new()
+        .resting(port::REFLECTIONS, -120.0)
+        .resting(port::REVERB, -120.0)
+        .with_object(0, Role::Launched, Shape::Ball, Material::Rubber, 3, false)
+        .resting(port::of_object(0, port::SIZE), 5.0)
+        .resting(port::of_launcher(0, port::SLOWEST), 0.0)
+        .resting(port::of_launcher(0, port::FASTEST), 0.0)
+        .resting(port::of_launcher(0, port::FROM_Z), 1.5)
+        .resting(port::of_launcher(0, port::ELEVATION), -90.0)
+        .with_launcher(0, LauncherSettings { mode: LaunchMode::Throw, ..LauncherSettings::OFF })
+}
+
+/// Where the sound comes in bursts: the starts of the 5 ms frames of its first difference, which
+/// leaves out the floor's low thud, far louder than the four frames before and loud beside the
+/// loudest, a burst every 30 ms at most.
+fn onsets(heard: &[f32]) -> Vec<f64> {
+    let frame = seconds(0.005);
+    let changes: Vec<f32> = heard.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let levels: Vec<f64> = changes.chunks(frame).map(energy).collect();
+    let loudest = levels.iter().copied().fold(0.0, f64::max);
+    let mut found: Vec<f64> = Vec::new();
+    for k in 4..levels.len() {
+        let before = levels[k - 4..k].iter().sum::<f64>() / 4.0;
+        if levels[k] > 8.0 * before && levels[k] > 1e-3 * loudest {
+            let at = k as f64 * 0.005;
+            if found.last().is_none_or(|&last| at - last > 0.03) {
+                found.push(at);
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn a_dropped_ball_is_heard_to_bounce_each_time_sooner() {
+    let (patch, _) = patch_of(dropped());
+    let heard = render(&patch, CONFIG, &[seconds(3.0)], &[pressed(0, 60, 0.5), released(seconds(0.1), 60)]).left;
+    let found = onsets(&heard);
+    assert!(found.len() >= 4, "{found:?}");
+    // From 1.5 m it lands after sqrt(2 * 1.5 / 9.81) = 0.55 s, a little later as it is heard
+    // across the room.
+    assert!((0.54..0.6).contains(&found[0]), "{found:?}");
+    for gaps in found.windows(3).take(3) {
+        assert!(gaps[2] - gaps[1] < gaps[1] - gaps[0], "{found:?}");
+    }
+}
+
+#[test]
+fn the_kit_is_the_same_in_any_blocks() {
+    for kit in [glass(), dropped()] {
+        let (patch, _) = patch_of(kit);
+        let played = [pressed(0, 60, 1.0), released(seconds(0.1), 60), pressed(seconds(0.3), 64, 0.5)];
+        let whole = render(&patch, CONFIG, &[seconds(1.0)], &played);
+        let mut blocks = Vec::new();
+        while blocks.iter().sum::<usize>() < seconds(1.0) {
+            blocks.extend([1, 7, 64, 333, 4096]);
+        }
+        let cut = render(&patch, CONFIG, &blocks, &played);
+        assert_same_bits(&whole.left, &cut.left[..whole.left.len()]);
+        assert_same_bits(&whole.right, &cut.right[..whole.right.len()]);
+    }
+}

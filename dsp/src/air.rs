@@ -1,0 +1,560 @@
+//! What carries the object-based kit's bodies to the listener (docs/object-based-kit.md,
+//! sections 5 to 7): the room, a pair of microphones, and the air between.
+//!
+//! Each body's pressure, at a metre, goes into a delay line of its own, and is read from it once
+//! for each path to each microphone: straight, and off each closed surface by Allen and Berkley's
+//! image sources of the first order, the body mirrored in the surface. A path is a delay of
+//! distance / 343 seconds and a gain of 1 / distance, times the microphone's pattern toward where
+//! the path arrives from and, off a surface, what the surface keeps of the sound: sqrt(1 - alpha)
+//! of it, alpha its absorption, below about 800 Hz and above, by a one-pole between. A body
+//! moving moves where its paths are read, so it is heard to go by, Doppler and all; the delays and
+//! gains are found every [`RETUNED_EVERY`](crate::world::RETUNED_EVERY) samples and slide there.
+//!
+//! A body outside the room is heard through whatever face of the room is between: an open one
+//! as nothing, a closed one by the mass law, the loss rising 6 dB an octave from 224 / (density
+//! * thickness) hertz, which a one-pole is. It has no reflections.
+//!
+//! The room's tail is a network of eight delays (a Householder feedback, Jot's) fed by every
+//! body, each delay falling as Sabine's formula has the room fall,
+//!
+//! ```text
+//! decay = 0.161 * volume / (sum of area * absorption),   an open face absorbing all
+//! ```
+//!
+//! below about a kilohertz and above, and as loud beside the direct sound as the diffuse field
+//! is: 16 pi (1 - mean absorption) / (area * mean absorption) of it, in energy, at a metre.
+
+use crate::material::Material;
+use crate::world::{RETUNED_EVERY, SURFACES, dot, length, sub, unit};
+
+/// The longest path heard, in metres.
+pub const LONGEST: f64 = 100.0;
+
+const SOUND: f64 = 343.0;
+
+/// Paths for each body: straight, and off each surface.
+const PATHS: usize = 1 + SURFACES;
+
+/// Taps for each body: a path to each microphone.
+const TAPS: usize = 2 * PATHS;
+
+/// The tail's delays.
+const TAIL: usize = 8;
+
+/// The longest delay of the tail, in seconds.
+const TAIL_LONGEST: f64 = 0.25;
+
+/// A room: its width (east to west), depth (south to north), and height, in metres, and what each
+/// surface is, or nothing where it is open: the floor, the ceiling, and the north, east, south,
+/// and west walls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub size: [f64; 3],
+    pub surfaces: [Option<Material>; SURFACES],
+}
+
+impl Default for Room {
+    fn default() -> Self {
+        Self {
+            size: [5.0, 4.0, 3.0],
+            surfaces: [
+                Some(Material::Oak),
+                Some(Material::Plaster),
+                Some(Material::Plaster),
+                Some(Material::Plaster),
+                Some(Material::Plaster),
+                Some(Material::Plaster),
+            ],
+        }
+    }
+}
+
+impl Room {
+    /// The room with every number a number and within reason.
+    pub fn sound(self) -> Self {
+        Self { size: self.size.map(|x| if x.is_finite() { x.clamp(1.0, 30.0) } else { 4.0 }), ..self }
+    }
+
+    /// The axis a face is across, whether it is at the far end of it, and its inward normal.
+    fn face(face: usize) -> (usize, bool, [f64; 3]) {
+        match face {
+            0 => (2, false, [0.0, 0.0, 1.0]),
+            1 => (2, true, [0.0, 0.0, -1.0]),
+            2 => (1, true, [0.0, -1.0, 0.0]),
+            3 => (0, true, [-1.0, 0.0, 0.0]),
+            4 => (1, false, [0.0, 1.0, 0.0]),
+            _ => (0, false, [1.0, 0.0, 0.0]),
+        }
+    }
+
+    /// How far `place` is inside the room from `face`, in metres; below 0 outside it.
+    fn inside_by(&self, face: usize, place: [f64; 3]) -> f64 {
+        let (axis, far, _) = Self::face(face);
+        if far { self.size[axis] - place[axis] } else { place[axis] }
+    }
+
+    /// Whether `place` is within the room.
+    pub fn holds(&self, place: [f64; 3]) -> bool {
+        (0..SURFACES).all(|face| self.inside_by(face, place) >= 0.0)
+    }
+
+    /// The middle of a face.
+    pub fn centre_of(&self, face: usize) -> [f64; 3] {
+        let (axis, far, _) = Self::face(face);
+        let mut centre = self.size.map(|x| x / 2.0);
+        centre[axis] = if far { self.size[axis] } else { 0.0 };
+        centre
+    }
+
+    /// For a sphere of `radius` at `place`, against closed face `face`: the normal from it toward
+    /// the face and the gap between, from whichever side it is on; nothing where the face is open
+    /// or the sphere is not near it.
+    pub fn against(&self, face: usize, place: [f64; 3], radius: f64) -> Option<([f64; 3], f64)> {
+        self.surfaces[face]?;
+        let (axis, _, inward) = Self::face(face);
+        let by = self.inside_by(face, place);
+        if by.abs() > radius + 1.0 {
+            return None;
+        }
+        // Within the face's rectangle, the other two ways.
+        for other in 0..3 {
+            if other != axis && !(-radius..=self.size[other] + radius).contains(&place[other]) {
+                return None;
+            }
+        }
+        if by >= 0.0 { Some((inward.map(|x| -x), by - radius)) } else { Some((inward, -by - radius)) }
+    }
+
+    /// The share of sound each face takes, low and high: all of it where it is open.
+    fn absorption(&self, face: usize) -> (f64, f64) {
+        self.surfaces[face].map_or((1.0, 1.0), |m| m.properties().absorption)
+    }
+
+    /// The area of a face.
+    fn area(&self, face: usize) -> f64 {
+        let (axis, ..) = Self::face(face);
+        let [w, d, h] = self.size;
+        match axis {
+            0 => d * h,
+            1 => w * h,
+            _ => w * d,
+        }
+    }
+}
+
+/// How the pair of microphones is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Technique {
+    /// Two omnis apart: width from time.
+    Spaced,
+    /// Two cardioids at one point, 90 degrees apart: width from level alone.
+    Coincident,
+    /// Two cardioids 17 cm apart, 110 degrees apart.
+    Ortf,
+}
+
+/// The listener: where the pair is, which way it faces, in radians from north toward east, how
+/// far apart a spaced pair is, in metres, and how it is set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Listener {
+    pub place: [f64; 3],
+    pub facing: f64,
+    pub spacing: f64,
+    pub technique: Technique,
+}
+
+impl Default for Listener {
+    fn default() -> Self {
+        Self { place: [2.5, 1.0, 1.2], facing: 0.0, spacing: 0.5, technique: Technique::Spaced }
+    }
+}
+
+/// One body's paths: for each tap, its delay in samples and its gain, each sliding by a step a
+/// sample toward where it was last found; and what it is filtered by.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Paths {
+    live: bool,
+    fresh: bool,
+    delay: [f32; TAPS],
+    delay_step: [f32; TAPS],
+    gain: [f32; TAPS],
+    gain_step: [f32; TAPS],
+    /// y = high * x + (low - high) * one-pole(x), the one-pole's coefficient `pole`.
+    low: [f32; TAPS],
+    high: [f32; TAPS],
+    pole: [f32; TAPS],
+    held: [f32; TAPS],
+}
+
+/// The air.
+pub struct Air {
+    rate: f64,
+    now: usize,
+    line_length: usize,
+    lines: Box<[f32]>,
+    paths: Box<[Paths]>,
+    listener: Listener,
+    /// Each microphone's place and the way it points; a zero aim for an omni.
+    mics: [([f64; 3], [f64; 3]); 2],
+    room: Room,
+    reflections: f32,
+    tail_level: f32,
+    /// The tail: its lines, each so long, falling so much a pass low and high, and the one-pole
+    /// between.
+    tail: Box<[f32]>,
+    tail_length: usize,
+    lengths: [usize; TAIL],
+    keeps: [(f32, f32); TAIL],
+    tail_held: [f32; TAIL],
+    tail_pole: f32,
+    send: f32,
+    given: f32,
+}
+
+impl Air {
+    fn line_length(rate: f64) -> usize {
+        (LONGEST / SOUND * rate).ceil() as usize + 4
+    }
+
+    fn tail_length(rate: f64) -> usize {
+        (TAIL_LONGEST * rate).ceil() as usize + 1
+    }
+
+    /// The bytes the air of `bodies` bodies takes at `rate`.
+    pub fn memory(rate: f64, bodies: usize) -> usize {
+        bodies * Self::line_length(rate) * size_of::<f32>()
+            + bodies * size_of::<Paths>()
+            + TAIL * Self::tail_length(rate) * size_of::<f32>()
+    }
+
+    pub fn new(rate: f64, bodies: usize) -> Self {
+        let line_length = Self::line_length(rate);
+        let tail_length = Self::tail_length(rate);
+        let mut air = Self {
+            rate,
+            now: 0,
+            line_length,
+            lines: vec![0.0; bodies * line_length].into_boxed_slice(),
+            paths: vec![Paths::default(); bodies].into_boxed_slice(),
+            listener: Listener::default(),
+            mics: [([0.0; 3], [0.0; 3]); 2],
+            room: Room::default(),
+            reflections: 1.0,
+            tail_level: 1.0,
+            tail: vec![0.0; TAIL * tail_length].into_boxed_slice(),
+            tail_length,
+            lengths: [1; TAIL],
+            keeps: [(0.0, 0.0); TAIL],
+            tail_held: [0.0; TAIL],
+            tail_pole: (-std::f64::consts::TAU * 1000.0 / rate).exp() as f32,
+            send: 0.0,
+            given: 0.0,
+        };
+        air.set_listener(Listener::default());
+        air.set_room(&Room::default());
+        air
+    }
+
+    pub fn listener_place(&self) -> [f64; 3] {
+        self.listener.place
+    }
+
+    pub fn set_levels(&mut self, reflections: f32, tail: f32) {
+        let g = |x: f32| if x.is_finite() { x.clamp(0.0, 16.0) } else { 1.0 };
+        self.reflections = g(reflections);
+        self.tail_level = g(tail);
+    }
+
+    pub fn set_listener(&mut self, listener: Listener) {
+        let place = listener.place.map(|x| if x.is_finite() { x.clamp(-100.0, 100.0) } else { 1.0 });
+        let facing = if listener.facing.is_finite() { listener.facing } else { 0.0 };
+        let spacing = if listener.spacing.is_finite() { listener.spacing.clamp(0.0, 10.0) } else { 0.5 };
+        self.listener = Listener { place, facing, spacing, ..listener };
+        let forward = [facing.sin(), facing.cos(), 0.0];
+        let right = [facing.cos(), -facing.sin(), 0.0];
+        let aimed = |degrees: f64| {
+            let turn = facing + degrees.to_radians();
+            [turn.sin(), turn.cos(), 0.0]
+        };
+        let apart = |by: f64| {
+            let half = by / 2.0;
+            [
+                [place[0] - right[0] * half, place[1] - right[1] * half, place[2]],
+                [place[0] + right[0] * half, place[1] + right[1] * half, place[2]],
+            ]
+        };
+        let _ = forward;
+        self.mics = match listener.technique {
+            Technique::Spaced => {
+                let [l, r] = apart(spacing);
+                [(l, [0.0; 3]), (r, [0.0; 3])]
+            }
+            Technique::Coincident => [(place, aimed(-45.0)), (place, aimed(45.0))],
+            Technique::Ortf => {
+                let [l, r] = apart(0.17);
+                [(l, aimed(-55.0)), (r, aimed(55.0))]
+            }
+        };
+    }
+
+    /// Sets the room, and the tail as it falls.
+    pub fn set_room(&mut self, room: &Room) {
+        self.room = room.sound();
+        let room = &self.room;
+        let [w, d, h] = room.size;
+        let volume = w * d * h;
+        let mut area = 0.0;
+        let (mut low, mut high) = (0.0, 0.0);
+        for face in 0..SURFACES {
+            let a = room.area(face);
+            let (lo, hi) = room.absorption(face);
+            area += a;
+            low += a * lo;
+            high += a * hi;
+        }
+        let decay = |absorbed: f64| (0.161 * volume / absorbed.max(1e-3)).clamp(0.05, 12.0);
+        let (decay_low, decay_high) = (decay(low), decay(high));
+        let mean_path = 4.0 * volume / area;
+        let base = (mean_path / SOUND * self.rate).max(37.0);
+        const SPREAD: [f64; TAIL] = [1.0, 1.19, 1.37, 1.56, 1.73, 1.91, 2.11, 2.29];
+        for (k, spread) in SPREAD.iter().enumerate() {
+            let length = ((base * spread).round() as usize).clamp(37, self.tail_length - 1);
+            self.lengths[k] = length;
+            let keep = |decay: f64| 10f64.powf(-3.0 * length as f64 / (decay * self.rate)) as f32;
+            self.keeps[k] = (keep(decay_low), keep(decay_high));
+        }
+        let mean_absorption = (low / area).clamp(0.01, 0.99);
+        let field = 16.0 * std::f64::consts::PI * (1.0 - mean_absorption) / (area * mean_absorption);
+        let mean_length = self.lengths.iter().sum::<usize>() as f64 / TAIL as f64;
+        self.send = (field * 13.8 * mean_length / (decay_low * self.rate)).sqrt().min(4.0) as f32;
+    }
+
+    pub fn forget(&mut self) {
+        self.lines.fill(0.0);
+        self.tail.fill(0.0);
+        self.tail_held = [0.0; TAIL];
+        for paths in self.paths.iter_mut() {
+            paths.held = [0.0; TAPS];
+            paths.fresh = true;
+        }
+    }
+
+    /// Body `index` gives out `pressure`, at a metre, this sample.
+    pub fn give(&mut self, index: usize, pressure: f32) {
+        let pressure = if pressure.is_finite() { pressure.clamp(-1e5, 1e5) } else { 0.0 };
+        let at = index * self.line_length + self.now % self.line_length;
+        self.lines[at] = pressure;
+        if self.paths[index].live {
+            self.given += pressure;
+        }
+    }
+
+    /// Finds body `index`'s paths again from where it is, to be slid to over the next retuning.
+    pub fn place(&mut self, index: usize, place: [f64; 3], live: bool, room: &Room) {
+        let paths = &mut self.paths[index];
+        if !live || !place.iter().all(|x| x.is_finite()) {
+            paths.live = false;
+            paths.fresh = true;
+            return;
+        }
+        let mut delays = [0.0f32; TAPS];
+        let mut gains = [0.0f32; TAPS];
+        let mut lows = [1.0f32; TAPS];
+        let mut highs = [1.0f32; TAPS];
+        let mut poles = [0.0f32; TAPS];
+        let longest = (self.line_length - 3) as f64;
+        let inside = room.holds(place);
+        let reflected_pole = (-std::f64::consts::TAU * 800.0 / self.rate).exp() as f32;
+        for path in 0..PATHS {
+            let (source, keeps, pole) = if path == 0 {
+                if inside {
+                    (place, (1.0, 1.0), 0.0)
+                } else {
+                    // Out through the face it is furthest beyond.
+                    let face = (0..SURFACES)
+                        .min_by(|&a, &b| room.inside_by(a, place).total_cmp(&room.inside_by(b, place)))
+                        .unwrap_or(0);
+                    match room.surfaces[face] {
+                        None => (place, (1.0, 1.0), 0.0),
+                        Some(material) => {
+                            let p = material.properties();
+                            let corner = 224.0 / (p.density * p.thickness).max(1e-3);
+                            (place, (1.0, 0.0), (-std::f64::consts::TAU * corner / self.rate).exp() as f32)
+                        }
+                    }
+                }
+            } else {
+                let face = path - 1;
+                if !inside || room.surfaces[face].is_none() {
+                    for mic in 0..2 {
+                        gains[2 * path + mic] = 0.0;
+                    }
+                    continue;
+                }
+                let (axis, far, _) = Room::face(face);
+                let mut image = place;
+                image[axis] = if far { 2.0 * room.size[axis] - place[axis] } else { -place[axis] };
+                let (lo, hi) = room.absorption(face);
+                ((image), ((1.0 - lo).sqrt() as f32, (1.0 - hi).sqrt() as f32), reflected_pole)
+            };
+            let level = if path == 0 { 1.0 } else { self.reflections };
+            for (mic, (at, aim)) in self.mics.iter().enumerate() {
+                let between = sub(source, *at);
+                let distance = length(between).max(0.25);
+                let tap = 2 * path + mic;
+                let pattern = if aim == &[0.0; 3] {
+                    1.0
+                } else {
+                    0.5 * (1.0 + dot(unit(between, [0.0, 1.0, 0.0]), *aim))
+                };
+                let samples = distance / SOUND * self.rate;
+                if samples >= longest {
+                    gains[tap] = 0.0;
+                    delays[tap] = longest as f32;
+                    continue;
+                }
+                delays[tap] = samples as f32;
+                gains[tap] = (pattern / distance) as f32 * level;
+                lows[tap] = keeps.0;
+                highs[tap] = keeps.1;
+                poles[tap] = pole;
+            }
+        }
+        let fresh = paths.fresh || !paths.live;
+        let every = RETUNED_EVERY as f32;
+        for tap in 0..TAPS {
+            if fresh {
+                paths.delay[tap] = delays[tap];
+                paths.gain[tap] = gains[tap];
+                paths.held[tap] = 0.0;
+            }
+            paths.delay_step[tap] = (delays[tap] - paths.delay[tap]) / every;
+            paths.gain_step[tap] = (gains[tap] - paths.gain[tap]) / every;
+            paths.low[tap] = lows[tap];
+            paths.high[tap] = highs[tap];
+            paths.pole[tap] = poles[tap];
+        }
+        paths.live = true;
+        paths.fresh = false;
+    }
+
+    /// Nothing more to find: the paths are found by [`Air::place`] and the tail by
+    /// [`Air::set_room`].
+    pub fn retune(&mut self) {}
+
+    /// What the microphones hear this sample, in pascals, left and right.
+    pub fn hear(&mut self) -> [f32; 2] {
+        let mut heard = [0.0f32; 2];
+        let length = self.line_length;
+        let now = self.now;
+        for (index, paths) in self.paths.iter_mut().enumerate() {
+            if !paths.live {
+                continue;
+            }
+            let line = &self.lines[index * length..(index + 1) * length];
+            for tap in 0..TAPS {
+                let gain = paths.gain[tap];
+                paths.gain[tap] += paths.gain_step[tap];
+                let delay = paths.delay[tap];
+                paths.delay[tap] += paths.delay_step[tap];
+                if gain == 0.0 && paths.gain_step[tap] == 0.0 {
+                    continue;
+                }
+                let delay = delay.clamp(0.0, (length - 3) as f32);
+                let whole = delay as usize;
+                let part = delay - whole as f32;
+                let first = line[(now + length - whole) % length];
+                let second = line[(now + 2 * length - whole - 1) % length];
+                let x = first + part * (second - first);
+                let (low, high, pole) = (paths.low[tap], paths.high[tap], paths.pole[tap]);
+                let y = if low == high {
+                    low * x
+                } else {
+                    let held = (1.0 - pole) * x + pole * paths.held[tap];
+                    paths.held[tap] = held;
+                    high * x + (low - high) * held
+                };
+                heard[tap % 2] += gain * y;
+            }
+        }
+        // The tail.
+        let given = std::mem::take(&mut self.given) * self.send;
+        let length = self.tail_length;
+        let mut outs = [0.0f32; TAIL];
+        for (k, out) in outs.iter_mut().enumerate() {
+            let at = (now + length - self.lengths[k]) % length;
+            *out = self.tail[k * length + at];
+        }
+        let mean = outs.iter().sum::<f32>() * (2.0 / TAIL as f32);
+        let mut tail = [0.0f32; 2];
+        for k in 0..TAIL {
+            let mixed = outs[k] - mean;
+            let held = (1.0 - self.tail_pole) * mixed + self.tail_pole * self.tail_held[k];
+            self.tail_held[k] = held;
+            let (keep_low, keep_high) = self.keeps[k];
+            let fed = keep_high * mixed + (keep_low - keep_high) * held;
+            let sign = if k % 4 < 2 { 1.0 } else { -1.0 };
+            let into = fed + sign * given * 0.354;
+            self.tail[k * length + now % length] = if into.is_finite() { into } else { 0.0 };
+            tail[k % 2] += 0.5 * sign * outs[k];
+        }
+        if !self.tail_held.iter().all(|x| x.is_finite()) {
+            self.tail_held = [0.0; TAIL];
+        }
+        heard[0] += tail[0] * self.tail_level;
+        heard[1] += tail[1] * self.tail_level;
+        self.now += 1;
+        heard
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sound_three_metres_away_is_heard_nine_milliseconds_later_a_third_as_loud() {
+        let rate = 48_000.0;
+        let room = Room { surfaces: [None; SURFACES], ..Room::default() };
+        let mut air = Air::new(rate, 1);
+        air.set_room(&room);
+        air.set_levels(1.0, 0.0);
+        air.set_listener(Listener { place: [2.5, 1.0, 1.2], spacing: 0.0, ..Listener::default() });
+        air.place(0, [2.5, 4.0, 1.2], true, &room);
+        let mut heard = Vec::new();
+        for n in 0..1000 {
+            air.give(0, if n == 0 { 1.0 } else { 0.0 });
+            heard.push(air.hear()[0]);
+        }
+        let (at, _) = heard.iter().enumerate().fold((0, 0.0f32), |m, (k, &x)| if x > m.1 { (k, x) } else { m });
+        let expected = 3.0 / 343.0 * rate;
+        assert!((at as f64 - expected).abs() <= 1.0, "{at} {expected}");
+        // The click falls between two samples, which share it.
+        let whole: f32 = heard[at - 1..=at + 1].iter().sum();
+        assert!((whole - 1.0 / 3.0).abs() < 0.01, "{whole}");
+    }
+
+    #[test]
+    fn a_sound_outside_a_brick_wall_is_hardly_heard_and_outside_an_open_one_is() {
+        let rate = 48_000.0;
+        let heard_through = |wall: Option<Material>| {
+            let mut room = Room { surfaces: [None; SURFACES], ..Room::default() };
+            room.surfaces[2] = wall;
+            let mut air = Air::new(rate, 1);
+            air.set_room(&room);
+            air.set_levels(0.0, 0.0);
+            air.place(0, [2.5, 6.0, 1.2], true, &room);
+            let mut energy = 0.0;
+            for n in 0..4000 {
+                let click = if n % 48 == 0 { 1.0 } else { 0.0 };
+                air.give(0, click);
+                let [l, r] = air.hear();
+                energy += l * l + r * r;
+            }
+            energy
+        };
+        let open = heard_through(None);
+        let brick = heard_through(Some(Material::Brick));
+        assert!(brick < open * 1e-3, "{brick} {open}");
+    }
+}

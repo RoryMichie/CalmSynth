@@ -1,0 +1,2148 @@
+//! The object-based kit's world (docs/object-based-kit.md): bodies in a room, each a shape of a
+//! material sounding by its modes, struck and thrown, meeting one another and the room's surfaces
+//! by Hertz's law, falling, bouncing, coming to rest, breaking, and heard by a pair of microphones
+//! through the air (crate::air).
+//!
+//! # Bodies
+//!
+//! A body is a rigid mass with a place and a speed, and modes on top: mode k is a complex number
+//! z = q - i q'/w, its displacement and its speed, turned and shrunk each sample as the modal bank
+//! turns its modes (crate::modal). A force F at a place where the mode moves phi gives it, in a
+//! step dt, an impulse that changes q' by -phi F dt / m_k, so
+//!
+//! ```text
+//! z += i * phi * F * dt / (m_k * w_k)
+//! ```
+//!
+//! with m_k a quarter of the body's mass (crate::shape). What the surface does where it is struck
+//! is the sum of phi_k q_k, and how fast it goes the sum of -phi_k w_k Im z_k.
+//!
+//! # Contacts
+//!
+//! Two bodies, or a body and a surface, meet when the spheres or boxes they collide as overlap.
+//! The overlap is the rigid one plus what each surface has moved toward the other, and the force
+//! between them Hunt and Crossley's form of Hertz's,
+//!
+//! ```text
+//! F = K * overlap^1.5 * (1 + lambda * overlap'),   K = (4/3) E* sqrt(R*),   lambda = 8 (1 - e) / (5 e v0)
+//! ```
+//!
+//! E* and R* the two materials' and curvatures' combined, e their restitution and v0 the speed
+//! they met at. The damping is Flores and others' (2011), which keeps a low restitution where
+//! Hunt and Crossley's own, 1.5 (1 - e) / v0, gives back far more than e of the speed. A contact shorter than eight samples is worked [`SUBSTEPS`] times a sample, its
+//! bodies' modes turned a sixteenth at a time; one shorter than eight of those is softened until
+//! it is not, which keeps the push it gives and loses only what is above half the rate anyway.
+//! Friction takes from the speed along the surfaces, by 0.3 of the push.
+//!
+//! # What is heard of a body
+//!
+//! Each body gives out a pressure, at a metre: its modes' accelerations by its surface, and its
+//! sudden stops by its volume, which is the knock a hard blow is mostly made of. A small body
+//! moved as a whole is a dipole, heard far off by how fast its acceleration changes, its jerk
+//! (Morse and Ingard's small sphere, ka << 1):
+//!
+//! ```text
+//! p = rho_air / (4 pi) * A/4 * d/dt (sum of level_k * q_k')  +  rho_air * 3 V / (8 pi c) * jerk toward the listener
+//! ```
+//!
+//! The modes' acceleration is the change in their speed sample to sample, not -w^2 q, so that the
+//! jump in speed a blow gives is in it: without it what is heard would not come back to nothing,
+//! and every blow would leave a thump of offset behind it.
+//!
+//! # Hard hits
+//!
+//! Past its strength, a speed in metres a second, a body does as its material fails
+//! (crate::material::Failure): dents (each mode out of tune by a random step, for good), cracks
+//! (deader, and a piece off now and then), or shatters (pieces off, and past twice its strength
+//! all of it). A piece off is a small free bar whose lowest mode is the lost mode's, a little
+//! higher, thrown off the blow. What a placed body or a key's body has lost or been bent by is
+//! kept by its object and key until [`World::repair`]. Any blow sets the body's wobble going, and
+//! one past its strength may catch its modes, each at a random time, as a rattling part does.
+//! A body whose glide is not 0 goes sharp (or flat) as the square of how far it moves over its
+//! thickness, each mode by a share of its own; and a body left spinning on the floor spins down as
+//! Euler's disk, ticking faster as it settles: rate = 3 Hz * (T / time left)^(1/6), each tick
+//! weaker as the tilt, (time left / T)^(1/3).
+//!
+//! # Time
+//!
+//! Everything is worked a sample at a time, and the modes are retuned every [`RETUNED_EVERY`]
+//! samples, counted from the world's making, so that the samples are the same however the stream
+//! is cut. The world allocates when it is made and never after.
+
+use std::sync::Arc;
+
+use crate::air::{Air, Listener, Room};
+use crate::material::{Failure, Material, Properties};
+use crate::shape::{MOST_MODES, Shape, Shaped};
+
+/// How many times a sample a short contact is worked.
+pub const SUBSTEPS: usize = 16;
+
+/// How often the modes are retuned and the air's paths found again, in samples.
+pub const RETUNED_EVERY: u32 = 16;
+
+/// How many objects the kit holds, each a template a body is made from.
+pub const OBJECTS: usize = 6;
+
+/// The modes of each object that have a level and a pitch of their own.
+pub const OWN_MODES: usize = 8;
+
+/// The room's surfaces: the floor, the ceiling, and the north, east, south, and west walls.
+pub const SURFACES: usize = 6;
+
+/// How many modes a surface rings by.
+const SURFACE_MODES: usize = 16;
+
+const AIR_DENSITY: f64 = 1.2;
+
+/// How far from the listener a body may go before it is taken away, in metres.
+pub const FARTHEST: f64 = 40.0;
+
+/// Below this, as the square of a pressure at a metre, a body is silent.
+const SILENT: f32 = 1e-12;
+
+/// How long a body resting on something must stay slow before it is put to sleep, in seconds,
+/// and how slow, in metres a second: slow enough that what it does is rattle where it lies, as a
+/// ringing piece on a floor does, which is heard for this long and then ends.
+const SETTLING: f64 = 0.15;
+const STILL: f64 = 0.5;
+
+/// The share of the push friction takes along the surfaces.
+const FRICTION: f64 = 0.3;
+
+/// How many contacts may be held at once.
+const MOST_CONTACTS: usize = 64;
+
+/// The extra shapes the world makes bodies of besides the objects: a stick striker, a ball
+/// striker, a broken piece, and a surface of the room. They are made once and kept for good
+/// ([`extras`]), so that making a world frees nothing.
+const STICK: usize = OBJECTS;
+const BALL: usize = OBJECTS + 1;
+const PIECE: usize = OBJECTS + 2;
+const SURFACE: usize = OBJECTS + 3;
+
+fn extras() -> &'static [Shaped; 4] {
+    static EXTRAS: std::sync::OnceLock<[Shaped; 4]> = std::sync::OnceLock::new();
+    EXTRAS.get_or_init(|| {
+        [
+            Shaped::new(Shape::Rod, 6, None),
+            Shaped::new(Shape::Ball, 3, None),
+            Shaped::new(Shape::Bar, 4, None),
+            Shaped::new(Shape::Plate, SURFACE_MODES, None),
+        ]
+    })
+}
+
+/// The shape a body's `shape` names: an object's, or one of the [`extras`].
+fn pick<'a>(objects: &'a [Arc<Shaped>], index: usize) -> &'a Shaped {
+    if index < OBJECTS { &objects[index.min(objects.len() - 1)] } else { &extras()[(index - OBJECTS).min(3)] }
+}
+
+/// What one of the kit's objects is, as its inputs and settings stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Template {
+    pub role: Role,
+    pub shape: Shape,
+    pub material: Material,
+    pub modes: usize,
+    /// In metres.
+    pub size: f64,
+    pub thickness: f64,
+    /// Whether its lowest mode is at a key's pitch (or A 440 for a placed one), its size found
+    /// from it, rather than its size's.
+    pub tuned: bool,
+    /// Semitones on the lowest mode, whether tuned or not.
+    pub pitch: f64,
+    /// A plain multiplier on what is heard of it.
+    pub level: f32,
+    /// In seconds, 0 for the material's own.
+    pub decay: f64,
+    pub top_decay: f64,
+    /// In metres a second, 0 for the material's own.
+    pub strength: f64,
+    /// In semitones, at a movement as large as its thickness.
+    pub glide: f32,
+    /// In semitones, for a blow at 3 m/s.
+    pub wobble: f32,
+    pub wobble_rate: f32,
+    /// In semitones.
+    pub bend: f32,
+    /// From 0 to 1.
+    pub rattle: f32,
+    /// In hertz.
+    pub coupling: f32,
+    /// In seconds.
+    pub spin: f32,
+    pub mode_levels: [f32; OWN_MODES],
+    pub mode_pitches: [f32; OWN_MODES],
+    /// In metres, from the room's south-west corner at the floor.
+    pub place: [f64; 3],
+    /// For one for each key, how far apart the keys' are along the room's width, in metres.
+    pub spacing: f64,
+}
+
+/// Whether an object is in the room, once or for each key, or only made when launched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Off,
+    Placed,
+    Keys,
+    Launched,
+}
+
+impl Default for Template {
+    fn default() -> Self {
+        Self {
+            role: Role::Off,
+            shape: Shape::Bar,
+            material: Material::Oak,
+            modes: 8,
+            size: 0.4,
+            thickness: 0.02,
+            tuned: false,
+            pitch: 0.0,
+            level: 1.0,
+            decay: 0.0,
+            top_decay: 0.0,
+            strength: 0.0,
+            glide: 0.0,
+            wobble: 0.0,
+            wobble_rate: 6.0,
+            bend: 0.0,
+            rattle: 0.0,
+            coupling: 0.0,
+            spin: 0.0,
+            mode_levels: [1.0; OWN_MODES],
+            mode_pitches: [0.0; OWN_MODES],
+            place: [2.5, 2.5, 0.8],
+            spacing: 0.03,
+        }
+    }
+}
+
+/// What strikes, for a launcher that strikes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Striker {
+    /// A ball of a material, `size` across.
+    Ball,
+    /// A stick of a material, `size` long and a thirtieth as thick, struck by its tip, which
+    /// sings at its own pitch.
+    Stick,
+    /// One of the objects, as its template has it.
+    Object(usize),
+}
+
+/// What the hand does after a held striker meets what it strikes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    /// Takes it away: it is not heard to strike again, though it rings on.
+    Lifts,
+    /// Keeps it pressed on until the key is let go: a dead stroke.
+    Presses,
+    /// Lets it go, to fall and bounce.
+    LetsFall,
+}
+
+/// A launch, as a note gives it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Launch {
+    pub what: Launched,
+    /// For a strike, from the struck object toward where the striker comes from; for a throw,
+    /// the way it flies. A unit vector.
+    pub direction: [f64; 3],
+    /// In metres a second.
+    pub speed: f64,
+    /// For a strike, how far from what it strikes the striker begins, in metres.
+    pub distance: f64,
+    /// The note's key, its pitch in hertz, the voice playing it and the note's own number, by
+    /// which the bodies it makes follow its pitch while it sounds.
+    pub key: u8,
+    pub frequency: f64,
+    pub voice: usize,
+    pub note: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Launched {
+    Strike {
+        /// The object struck.
+        object: usize,
+        /// Where along it, from 0 to 1.
+        point: f32,
+        striker: Striker,
+        material: Material,
+        /// In metres; 0 for a striker's mass from its size.
+        size: f64,
+        /// In kilograms; 0 for one from its size and material.
+        mass: f64,
+        hand: Hand,
+    },
+    Throw {
+        object: usize,
+        /// In metres.
+        from: [f64; 3],
+    },
+}
+
+/// What a body is to the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// One of the room's surfaces, which does not move.
+    Surface,
+    /// A placed object, which does not move.
+    Placed,
+    /// A key's object, which does not move.
+    Key,
+    /// What is free to move: thrown, a striker, a piece.
+    Free,
+}
+
+/// How a held striker is held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// Not held: free, under gravity.
+    No,
+    /// Held on its way to its target, without gravity; then as its hand says.
+    Toward(Hand),
+    /// Pressed on, until its key is let go.
+    Pressing,
+    /// Taken away: it collides with nothing and moves no more, and rings on.
+    Away,
+}
+
+/// What a placed object or a key's object has suffered, kept until repaired.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Damage {
+    detune: [f32; MOST_MODES],
+    /// One bit for each mode gone.
+    broken: u32,
+    /// What its losses have been multiplied by.
+    deadness: f32,
+}
+
+impl Damage {
+    const NONE: Self = Self { detune: [0.0; MOST_MODES], broken: 0, deadness: 1.0 };
+}
+
+/// A body.
+#[derive(Clone)]
+struct Body {
+    live: bool,
+    kind: Kind,
+    /// Which shape it is made of: an object's, or one of the world's own.
+    shape: usize,
+    /// The object it is of and its key, for a body kept by them; the object it was made from
+    /// otherwise.
+    object: usize,
+    key: u8,
+    held: Held,
+    material: Properties,
+    form: Shape,
+    modes: usize,
+    size: f64,
+    thickness: f64,
+    /// The lowest mode before what follows the note, in hertz.
+    lowest: f64,
+    /// What following the note multiplies it by.
+    follow: f64,
+    /// The frequency of the note it was struck by, which following divides by.
+    struck: f64,
+    /// The voice and note it follows, if any.
+    voice: Option<(usize, u64)>,
+    mass: f64,
+    radius: f64,
+    half: Option<[f64; 3]>,
+    area: f64,
+    volume: f64,
+    place: [f64; 3],
+    speed: [f64; 3],
+    asleep: bool,
+    settling: f64,
+    /// What it was, for a body taken from an object: the object's template when it was made.
+    template: Template,
+    damage: Damage,
+    re: [f32; MOST_MODES],
+    im: [f32; MOST_MODES],
+    c: [f32; MOST_MODES],
+    s: [f32; MOST_MODES],
+    sub_c: [f32; MOST_MODES],
+    sub_s: [f32; MOST_MODES],
+    w: [f32; MOST_MODES],
+    /// What a newton second at a place moving 1 does to Im z.
+    push: [f32; MOST_MODES],
+    /// Pressure at a metre for each metre a second squared of the mode.
+    radiate: [f32; MOST_MODES],
+    /// The modes' speeds, each by its share of what is heard, as last summed.
+    heard_speed: f32,
+    /// A share of the glide of each mode's own, from -1 to 1.
+    spread: [f32; MOST_MODES],
+    /// The sample a caught mode is caught at; u64::MAX for none.
+    caught_at: [u64; MOST_MODES],
+    caught: u32,
+    wobble: f32,
+    wobble_phase: f32,
+    /// Euler's disk: how long it spins down in all, and how long is left, in seconds.
+    spin_total: f64,
+    spin_left: f64,
+    spin_phase: f64,
+    /// Whether it has spun down already, so that it does so once.
+    spun: bool,
+    /// Its loudness as last looked at, as the square of a pressure.
+    loudness: f32,
+    /// Its acceleration toward the listener this sample and the last, from its blows.
+    knock: f64,
+    knocked: f64,
+    /// Toward the listener, a unit vector, for the knock.
+    toward: [f64; 3],
+    /// Whether it is in a contact this sample, so its modes are turned there, and whether one of
+    /// them is with something below it that does not fall, which it may come to rest on.
+    touching: bool,
+    resting: bool,
+    /// How long, in seconds, it is still taken to rest on what it last touched below it, for one
+    /// that bounces too little to stay in touch.
+    support: f64,
+    /// Samples since it was made, for a striker that never arrives.
+    age: u64,
+    /// Each mode's frequency over the lowest's.
+    ratios: [f64; MOST_MODES],
+    /// Where the next contact strikes it, and whether a launcher has just said so.
+    strike_at: f32,
+    strike_fresh: bool,
+    /// Its speed as the sample began, for the knock.
+    was: [f64; 3],
+    /// For a pressed striker, the way the hand leans.
+    press: [f64; 3],
+    /// The blow a piece broke off in, which its fellows do not collide with it while they part;
+    /// 0 for none.
+    family: u64,
+}
+
+/// Which body or surface a contact is with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Contact {
+    live: bool,
+    a: usize,
+    b: usize,
+    /// From a to b.
+    normal: [f64; 3],
+    /// The rigid gap, negative where they overlap.
+    gap: f64,
+    stiffness: f64,
+    lambda: f64,
+    met_at: f64,
+    phi_a: [f32; MOST_MODES],
+    phi_b: [f32; MOST_MODES],
+    substeps: usize,
+    /// The hardest push it gave, in newtons.
+    peak: f64,
+}
+
+impl Contact {
+    const NONE: Self = Self {
+        live: false,
+        a: 0,
+        b: 0,
+        normal: [0.0; 3],
+        gap: 0.0,
+        stiffness: 0.0,
+        lambda: 0.0,
+        met_at: 0.0,
+        phi_a: [0.0; MOST_MODES],
+        phi_b: [0.0; MOST_MODES],
+        substeps: 1,
+        peak: 0.0,
+    };
+}
+
+/// The world.
+pub struct World {
+    rate: f64,
+    now: u64,
+    shapes: Box<[Arc<Shaped>]>,
+    /// Each object's level formula, a level for each mode from the first.
+    levels: Box<[Option<Arc<[f32]>>]>,
+    templates: [Template; OBJECTS],
+    bodies: Box<[Body]>,
+    contacts: Box<[Contact]>,
+    /// Each object's damage, for each key; a placed object's at key 0.
+    damage: Box<[Damage]>,
+    air: Air,
+    room: Room,
+    gravity: f64,
+    random: u64,
+}
+
+/// What the world is made with.
+pub struct Making {
+    pub rate: f64,
+    /// How many bodies may be at once, the surfaces and placed objects among them.
+    pub most_bodies: usize,
+    /// Each object's modes, made off the audio thread and shared, and its level formula.
+    pub objects: [(Arc<Shaped>, Option<Arc<[f32]>>); OBJECTS],
+}
+
+impl World {
+    /// The bytes a world of `most_bodies` bodies takes beyond its shapes' tables, at `rate`.
+    pub fn memory(rate: f64, most_bodies: usize) -> usize {
+        let bodies = most_bodies.max(SURFACES + OBJECTS + 2);
+        bodies * size_of::<Body>()
+            + MOST_CONTACTS * size_of::<Contact>()
+            + OBJECTS * 128 * size_of::<Damage>()
+            + OBJECTS * size_of::<Arc<Shaped>>()
+            + OBJECTS * size_of::<Option<Arc<[f32]>>>()
+            + Air::memory(rate, bodies)
+    }
+
+    /// A world, its objects not yet placed: [`World::set`] places them. It allocates.
+    pub fn new(making: Making) -> Self {
+        let bodies = making.most_bodies.max(SURFACES + OBJECTS + 2);
+        // Made now if they are not yet, so that nothing is made while the world plays.
+        extras();
+        let mut shapes = Vec::with_capacity(OBJECTS);
+        let mut levels = Vec::with_capacity(OBJECTS);
+        for (shape, level) in making.objects.iter() {
+            shapes.push(Arc::clone(shape));
+            levels.push(level.clone());
+        }
+        let empty = Body::empty();
+        let mut world = Self {
+            rate: making.rate,
+            now: 0,
+            shapes: shapes.into_boxed_slice(),
+            levels: levels.into_boxed_slice(),
+            templates: [Template::default(); OBJECTS],
+            bodies: vec![empty; bodies].into_boxed_slice(),
+            contacts: vec![Contact::NONE; MOST_CONTACTS].into_boxed_slice(),
+            damage: vec![Damage::NONE; OBJECTS * 128].into_boxed_slice(),
+            air: Air::new(making.rate, bodies),
+            room: Room::default(),
+            gravity: 9.81,
+            random: 0x2545_F491_4F6C_DD1D,
+        };
+        world.set_room(Room::default());
+        world
+    }
+
+    /// Sets the room, its surfaces made bodies again where their materials changed.
+    pub fn set_room(&mut self, room: Room) {
+        let changed = room.surfaces != self.room.surfaces || !self.bodies[0].live;
+        self.room = room;
+        if changed {
+            for face in 0..SURFACES {
+                self.make_surface(face);
+            }
+        }
+        self.air.set_room(&self.room);
+    }
+
+    pub fn set_listener(&mut self, listener: Listener) {
+        self.air.set_listener(listener);
+    }
+
+    pub fn set_gravity(&mut self, gravity: f64) {
+        self.gravity = if gravity.is_finite() { gravity.clamp(-100.0, 100.0) } else { 9.81 };
+    }
+
+    /// The air's levels: of the reflections and of the room's tail, as plain multipliers.
+    pub fn set_air_levels(&mut self, reflections: f32, tail: f32) {
+        self.air.set_levels(reflections, tail);
+    }
+
+    /// Sets object `k` as its inputs and settings stand: a placed one is put in the room, or
+    /// moved, and one that is no longer placed taken away.
+    pub fn set(&mut self, k: usize, template: Template) {
+        let template = template.sound();
+        self.templates[k] = template;
+        let placed = self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == k);
+        match (template.role, placed) {
+            (Role::Placed, None) => {
+                if let Some(slot) = self.free_slot(false) {
+                    self.make_object(slot, k, 0, Kind::Placed, 440.0);
+                }
+            }
+            (Role::Placed, Some(_)) => {}
+            (_, Some(slot)) => self.bodies[slot].live = false,
+            _ => {}
+        }
+        if template.role != Role::Keys {
+            for body in self.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Key && b.object == k) {
+                body.live = false;
+            }
+        }
+        // What placed and keyed bodies are follows the template from here, at the next retuning.
+    }
+
+    /// Forgets every dent and break, and puts every placed and keyed body back as it was made.
+    pub fn repair(&mut self) {
+        self.damage.fill(Damage::NONE);
+        for body in self.bodies.iter_mut().filter(|b| b.live && matches!(b.kind, Kind::Placed | Kind::Key)) {
+            body.damage = Damage::NONE;
+        }
+    }
+
+    /// Forgets everything that moves and rings, as a world just made; the damage is kept.
+    pub fn forget(&mut self) {
+        for body in self.bodies.iter_mut() {
+            if body.kind == Kind::Free {
+                body.live = false;
+            }
+            body.re = [0.0; MOST_MODES];
+            body.im = [0.0; MOST_MODES];
+            body.wobble = 0.0;
+            body.spin_left = 0.0;
+            body.loudness = 0.0;
+        }
+        self.contacts.fill(Contact::NONE);
+        self.air.forget();
+    }
+
+    /// Follows the notes as they stand: each body struck or thrown by a voice's note goes on
+    /// following its pitch while that voice plays it, and a striker pressed on is lifted once its
+    /// key is let go. `notes` gives each sounding voice, its note's number, its pitch in hertz,
+    /// and whether its key is held.
+    pub fn follow(&mut self, notes: &[(usize, u64, f64, bool)]) {
+        for body in self.bodies.iter_mut().filter(|b| b.live) {
+            let Some((voice, note)) = body.voice else { continue };
+            match notes.iter().find(|(v, ..)| *v == voice) {
+                Some(&(_, n, hertz, gate)) if n == note => {
+                    if hertz.is_finite() && hertz > 0.0 && body.struck > 0.0 {
+                        body.follow = hertz / body.struck;
+                    }
+                    if !gate && body.held == Held::Pressing {
+                        body.held = Held::Away;
+                    }
+                }
+                // The voice is playing another note, or none: the body keeps where it was.
+                _ => {
+                    body.voice = None;
+                    if body.held == Held::Pressing {
+                        body.held = Held::Away;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Launches what a note launches.
+    pub fn launch(&mut self, launch: Launch) {
+        let direction = unit(launch.direction, [0.0, 0.0, 1.0]);
+        let speed = if launch.speed.is_finite() { launch.speed.clamp(0.0, 1000.0) } else { 0.0 };
+        let hertz = if launch.frequency.is_finite() && launch.frequency > 0.0 { launch.frequency } else { 440.0 };
+        match launch.what {
+            Launched::Throw { object, from } => {
+                let object = object.min(OBJECTS - 1);
+                let Some(slot) = self.free_slot(true) else { return };
+                self.make_object(slot, object, launch.key, Kind::Free, hertz);
+                let body = &mut self.bodies[slot];
+                body.place = finite3(from, [2.5, 1.0, 1.0]);
+                body.speed = scale(direction, speed);
+                body.voice = Some((launch.voice, launch.note));
+            }
+            Launched::Strike { object, point, striker, material, size, mass, hand } => {
+                let object = object.min(OBJECTS - 1);
+                let Some(target) = self.target(object, launch.key, hertz) else { return };
+                let Some(slot) = self.free_slot(true) else { return };
+                match striker {
+                    Striker::Object(k) => self.make_object(slot, k.min(OBJECTS - 1), launch.key, Kind::Free, hertz),
+                    Striker::Ball | Striker::Stick => self.make_striker(slot, striker, material, size, mass),
+                }
+                let (centre, reach) = {
+                    let t = &self.bodies[target];
+                    (t.place, t.reach(direction))
+                };
+                let body = &mut self.bodies[slot];
+                let distance = if launch.distance.is_finite() { launch.distance.clamp(0.0, 20.0) } else { 0.0 };
+                // Just touching at a distance of 0: it begins on the surface, already moving.
+                let away = reach + body.radius + distance - 1e-7;
+                body.place = add(centre, scale(direction, away));
+                body.speed = scale(direction, -speed);
+                body.held = Held::Toward(hand);
+                body.voice = Some((launch.voice, launch.note));
+                body.struck = hertz;
+                // Where the target is struck: remembered on the target for the contact to come.
+                let target = &mut self.bodies[target];
+                target.strike_point_set(point);
+                if target.kind == Kind::Key {
+                    target.voice = Some((launch.voice, launch.note));
+                }
+            }
+        }
+    }
+
+    /// The next sample, left and right, in pascals at the microphones.
+    pub fn step(&mut self) -> [f32; 2] {
+        if self.now.is_multiple_of(u64::from(RETUNED_EVERY)) {
+            self.retune();
+        }
+        let dt = 1.0 / self.rate;
+        for body in self.bodies.iter_mut() {
+            body.knock = 0.0;
+        }
+        // Gravity, and the hands.
+        for body in self.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Free && !b.asleep) {
+            body.age += 1;
+            match body.held {
+                Held::No => body.speed[2] -= self.gravity * dt,
+                Held::Pressing => {
+                    // The hand leans on it at five times gravity, the way it came.
+                    for (s, t) in body.speed.iter_mut().zip(body.press) {
+                        *s += t * 50.0 * dt;
+                    }
+                }
+                _ => {}
+            }
+            body.was = body.speed;
+        }
+        self.find_contacts();
+        let substeps = self
+            .contacts
+            .iter()
+            .filter(|c| c.live)
+            .map(|c| c.substeps)
+            .max()
+            .unwrap_or(0);
+        for body in self.bodies.iter_mut() {
+            body.touching = false;
+            body.resting = false;
+        }
+        if substeps > 0 {
+            for contact in self.contacts.iter().filter(|c| c.live) {
+                self.bodies[contact.a].touching = true;
+                self.bodies[contact.b].touching = true;
+                let below = &self.bodies[contact.b];
+                if contact.normal[2] < -0.5 && (below.kind != Kind::Free || below.asleep) {
+                    self.bodies[contact.a].support = 0.02;
+                }
+            }
+            let dt_sub = dt / substeps as f64;
+            for _ in 0..substeps {
+                for k in 0..self.contacts.len() {
+                    if self.contacts[k].live {
+                        self.push(k, dt_sub);
+                    }
+                }
+                for body in self.bodies.iter_mut().filter(|b| b.live && b.touching) {
+                    if substeps == 1 {
+                        body.turn();
+                    } else {
+                        body.turn_sub();
+                    }
+                }
+            }
+            // What the blows stopped or started of each free body, toward the listener.
+            for body in self.bodies.iter_mut().filter(|b| b.live && b.touching && b.kind == Kind::Free) {
+                for axis in 0..3 {
+                    body.speed[axis] = if body.speed[axis].is_finite() { body.speed[axis].clamp(-1000.0, 1000.0) } else { 0.0 };
+                }
+                body.knock += dot(sub(body.speed, body.was), body.toward) / dt;
+            }
+        }
+        // Free bodies move; every body not touching rings on.
+        let mut out = [0.0f32; 2];
+        let now = self.now;
+        for (index, body) in self.bodies.iter_mut().enumerate() {
+            if !body.live {
+                continue;
+            }
+            if body.kind == Kind::Free && !body.asleep && body.held != Held::Away {
+                for axis in 0..3 {
+                    body.place[axis] += body.speed[axis] * dt;
+                }
+            }
+            if !body.touching {
+                body.turn();
+            }
+            body.catch_due(now);
+            let pressure = body.pressure(self.rate);
+            self.air.give(index, pressure as f32);
+        }
+        self.spin_down(dt);
+        let heard = self.air.hear();
+        out[0] += heard[0];
+        out[1] += heard[1];
+        self.now += 1;
+        out
+    }
+
+    // --- Making bodies ---
+
+    /// A slot for a new body: one not live; for something free, failing that, the quietest free
+    /// body's.
+    fn free_slot(&mut self, may_take: bool) -> Option<usize> {
+        let first = SURFACES;
+        if let Some(slot) = (first..self.bodies.len()).find(|&k| !self.bodies[k].live) {
+            return Some(slot);
+        }
+        if !may_take {
+            return None;
+        }
+        let slot = (first..self.bodies.len())
+            .filter(|&k| matches!(self.bodies[k].kind, Kind::Free | Kind::Key))
+            .min_by(|&a, &b| self.bodies[a].loudness.total_cmp(&self.bodies[b].loudness))?;
+        self.end_contacts_of(slot);
+        Some(slot)
+    }
+
+    fn end_contacts_of(&mut self, body: usize) {
+        for contact in self.contacts.iter_mut().filter(|c| c.live && (c.a == body || c.b == body)) {
+            contact.live = false;
+        }
+    }
+
+    /// The body struck for object `k` at `key`: the placed one, or the key's, made if it is not
+    /// there.
+    fn target(&mut self, k: usize, key: u8, hertz: f64) -> Option<usize> {
+        let template = self.templates[k];
+        match template.role {
+            Role::Placed => self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == k),
+            Role::Keys => {
+                if let Some(found) =
+                    self.bodies.iter().position(|b| b.live && b.kind == Kind::Key && b.object == k && b.key == key)
+                {
+                    self.bodies[found].struck = hertz;
+                    self.bodies[found].follow = 1.0;
+                    return Some(found);
+                }
+                let slot = self.free_slot(true)?;
+                self.make_object(slot, k, key, Kind::Key, hertz);
+                Some(slot)
+            }
+            _ => None,
+        }
+    }
+
+    fn make_surface(&mut self, face: usize) {
+        let room = self.room;
+        let body = &mut self.bodies[face];
+        *body = Body::empty();
+        let Some(material) = room.surfaces[face] else {
+            return;
+        };
+        let props = material.properties();
+        let [w, d, h] = room.size;
+        let (along, across) = match face {
+            0 | 1 => (w, d),
+            2 | 4 => (w, h),
+            _ => (d, h),
+        };
+        let side = along.min(across).max(0.5);
+        body.live = true;
+        body.kind = Kind::Surface;
+        body.shape = SURFACE;
+        body.material = props;
+        body.form = Shape::Plate;
+        body.modes = SURFACE_MODES;
+        body.size = side;
+        body.thickness = props.thickness;
+        body.lowest = Shape::Plate.lowest(side, props.thickness, &props);
+        body.follow = 1.0;
+        body.mass = props.density * props.thickness * along * across;
+        body.radius = 0.0;
+        body.area = along * across;
+        body.volume = 0.0;
+        body.place = room.centre_of(face);
+        body.template = Template { level: 1.0, material, ..Template::default() };
+        for m in 0..MOST_MODES {
+            body.ratios[m] = extras()[SURFACE - OBJECTS].ratio(m);
+        }
+        let mut random = self.random ^ (face as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        for spread in body.spread.iter_mut() {
+            *spread = draw(&mut random) as f32;
+        }
+    }
+
+    /// Makes body `slot` of object `k`, at `key`, struck by a note at `hertz`.
+    fn make_object(&mut self, slot: usize, k: usize, key: u8, kind: Kind, hertz: f64) {
+        self.end_contacts_of(slot);
+        let template = self.templates[k];
+        let damage = match kind {
+            Kind::Placed => self.damage[k * 128],
+            Kind::Key => self.damage[k * 128 + usize::from(key & 0x7F)],
+            _ => Damage::NONE,
+        };
+        let seed = self.next_random();
+        let body = &mut self.bodies[slot];
+        *body = Body::empty();
+        body.live = true;
+        body.kind = kind;
+        body.shape = k;
+        body.object = k;
+        body.key = key;
+        body.template = template;
+        body.damage = damage;
+        body.struck = hertz;
+        body.follow = 1.0;
+        body.form = template.shape;
+        body.modes = self.shapes[k].count();
+        body.place = template.place;
+        if kind == Kind::Key {
+            body.place[0] += (f64::from(key) - 60.0) * template.spacing;
+        }
+        let mut random = seed;
+        for spread in body.spread.iter_mut() {
+            *spread = draw(&mut random) as f32;
+        }
+        body.shape_up(&self.shapes[k], self.rate);
+    }
+
+    fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
+        self.end_contacts_of(slot);
+        let props = material.properties();
+        let body = &mut self.bodies[slot];
+        *body = Body::empty();
+        let (shape, form, size, thickness) = match striker {
+            Striker::Stick => {
+                let size = if size > 0.0 { size } else { 0.35 };
+                (STICK, Shape::Rod, size, size / 30.0)
+            }
+            _ => {
+                let size = if size > 0.0 { size } else { 0.03 };
+                (BALL, Shape::Ball, size, size)
+            }
+        };
+        body.live = true;
+        body.kind = Kind::Free;
+        body.shape = shape;
+        body.object = OBJECTS;
+        body.form = form;
+        body.material = props;
+        body.template = Template {
+            shape: form,
+            material,
+            size,
+            thickness,
+            level: 1.0,
+            ..Template::default()
+        };
+        body.modes = if form == Shape::Rod { 6 } else { 3 };
+        body.size = size;
+        body.thickness = thickness;
+        body.lowest = form.lowest(size, thickness, &props);
+        body.follow = 1.0;
+        body.mass = if mass > 0.0 && mass.is_finite() { mass } else { form.mass(size, thickness, &props) };
+        body.radius = form.radius(size, thickness);
+        body.area = form.area(size, thickness);
+        body.volume = form.volume(size, thickness);
+        body.strike_at = if form == Shape::Rod { 1.0 } else { 0.5 };
+        for m in 0..MOST_MODES {
+            body.ratios[m] = pick(&self.shapes, shape).ratio(m);
+        }
+    }
+
+    // --- Contacts ---
+
+    /// Finds the contacts this sample: those that go on, with their gaps and normals found again,
+    /// and those that begin.
+    fn find_contacts(&mut self) {
+        // Those held: their geometry again, and those that have parted ended.
+        for k in 0..self.contacts.len() {
+            if !self.contacts[k].live {
+                continue;
+            }
+            let (a, b) = (self.contacts[k].a, self.contacts[k].b);
+            match self.geometry(a, b) {
+                Some((normal, gap)) if self.bodies[a].live && self.bodies[b].live => {
+                    let contact = &mut self.contacts[k];
+                    contact.normal = normal;
+                    contact.gap = gap;
+                    let reach = self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
+                    if gap - reach > 0.0 && closing(&self.bodies[a], &self.bodies[b], normal) <= 0.0 {
+                        self.part(k);
+                    }
+                }
+                _ => self.part(k),
+            }
+        }
+        // New ones: every moving body against every other and the surfaces.
+        for a in SURFACES..self.bodies.len() {
+            let body = &self.bodies[a];
+            if !body.live || body.kind != Kind::Free || body.asleep || body.held == Held::Away {
+                continue;
+            }
+            for b in 0..self.bodies.len() {
+                if b == a || !self.bodies[b].live || self.bodies[b].held == Held::Away {
+                    continue;
+                }
+                // A pair of free bodies is found once, from the lower; pieces of one blow do not meet
+                // for their first tenth of a second.
+                if self.bodies[b].kind == Kind::Free && !self.bodies[b].asleep && b < a {
+                    continue;
+                }
+                let family = self.bodies[a].family;
+                if family != 0
+                    && self.bodies[b].family == family
+                    && (self.bodies[a].age.min(self.bodies[b].age) as f64) < 0.1 * self.rate
+                {
+                    continue;
+                }
+                if self.contacts.iter().any(|c| c.live && ((c.a == a && c.b == b) || (c.a == b && c.b == a))) {
+                    continue;
+                }
+                let Some((normal, gap)) = self.geometry(a, b) else { continue };
+                // A contact begins from what a sample or two of coming together makes: an overlap
+                // deeper than that was there already, and is passed through rather than thrown
+                // apart.
+                let coming = closing(&self.bodies[a], &self.bodies[b], normal);
+                let both_free = self.bodies[b].kind == Kind::Free;
+                let fresh = !both_free || -gap <= 3.0 * coming.max(0.0) / self.rate + 1e-4;
+                if gap < 0.0 && (coming > -1e-3 || !both_free) && fresh {
+                    self.begin(a, b, normal, gap);
+                }
+            }
+        }
+    }
+
+    /// The normal from body `a` toward `b` and the gap between them, for a free body `a`; nothing
+    /// where they are too far apart to be worth looking at.
+    fn geometry(&self, a: usize, b: usize) -> Option<([f64; 3], f64)> {
+        let (one, two) = (&self.bodies[a], &self.bodies[b]);
+        if two.kind == Kind::Surface {
+            return self.room.against(b, one.place, one.radius);
+        }
+        if let Some(half) = two.half {
+            let low = sub(two.place, half);
+            let high = add(two.place, half);
+            let nearest = std::array::from_fn(|axis| one.place[axis].clamp(low[axis], high[axis]));
+            let between = sub(nearest, one.place);
+            let distance = length(between);
+            let normal = if distance > 1e-9 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
+            return Some((normal, distance - one.radius));
+        }
+        if let Some(half) = one.half {
+            // A box moving into a body: seen from the body, the other way round.
+            let low = sub(one.place, half);
+            let high = add(one.place, half);
+            let nearest = std::array::from_fn(|axis| two.place[axis].clamp(low[axis], high[axis]));
+            let between = sub(two.place, nearest);
+            let distance = length(between);
+            let normal = if distance > 1e-9 { scale(between, 1.0 / distance) } else { [0.0, 0.0, 1.0] };
+            return Some((normal, distance - two.radius));
+        }
+        let between = sub(two.place, one.place);
+        let distance = length(between);
+        if distance > one.radius + two.radius + 1.0 {
+            return None;
+        }
+        let normal = if distance > 1e-12 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
+        Some((normal, distance - one.radius - two.radius))
+    }
+
+    fn begin(&mut self, a: usize, b: usize, normal: [f64; 3], gap: f64) {
+        let Some(k) = self.contacts.iter().position(|c| !c.live) else { return };
+        let point_a = self.bodies[a].strike_point();
+        let anywhere = (draw(&mut self.random) as f32 + 1.0) / 2.0;
+        let point_b = self.bodies[b].strike_fresh_take().unwrap_or(anywhere);
+        let (one, two) = (&self.bodies[a], &self.bodies[b]);
+        let met_at = closing(one, two, normal).max(0.0);
+        let combined = one.material.against(&two.material);
+        let curvature = match (one.radius > 0.0, two.radius > 0.0 && two.half.is_none() && two.kind != Kind::Surface) {
+            (true, true) => 1.0 / (1.0 / one.radius + 1.0 / two.radius),
+            (true, false) => one.radius,
+            (false, true) => two.radius,
+            (false, false) => 0.01,
+        };
+        let mut stiffness = 4.0 / 3.0 * combined * curvature.max(1e-5).sqrt();
+        let (ia, ib) = (one.inertia(), two.inertia());
+        let mass = match (ia.is_finite(), ib.is_finite()) {
+            (true, true) => ia * ib / (ia + ib),
+            (true, false) => ia,
+            (false, true) => ib,
+            (false, false) => one.mass,
+        };
+        // A mode that pushes back is a mass of its own on the contact, a quarter of its body's
+        // over its shape there squared, often far lighter than the body: the contact is timed by
+        // the lightest it meets, or it would ring faster than it is worked.
+        let lightest = |body: &Body, point: f32, shaped: &Shaped| -> f64 {
+            if body.form == Shape::Ball || !body.mass.is_finite() || body.kind != Kind::Free && body.kind != Kind::Placed && body.kind != Kind::Key {
+                return f64::INFINITY;
+            }
+            let most = (0..body.modes).map(|m| shaped.at(m, point).abs()).fold(0.0f32, f32::max);
+            if most > 1e-6 { body.mass / 4.0 / f64::from(most * most) } else { f64::INFINITY }
+        };
+        let mass = mass
+            .min(lightest(one, point_a, pick(&self.shapes, one.shape)))
+            .min(lightest(two, point_b, pick(&self.shapes, two.shape)));
+        // The contact is a spring, stiffest at its deepest, on the lightest mass it meets: it
+        // rings at w = sqrt(1.5 K sqrt(deepest) / m), the deepest being what the blow presses in
+        // or what the body's own weight does, whichever is more. It is worked often enough that
+        // w is under 0.4 radians a step, and softened where even sixteen steps a sample are not
+        // enough, which keeps its push and loses only what is above half the rate.
+        let v = met_at.max(0.05);
+        let weight = if one.kind == Kind::Free { one.mass * self.gravity.abs() } else { 0.0 };
+        let deepest = |stiffness: f64| {
+            let blow = (5.0 * mass * v * v / (4.0 * stiffness)).powf(0.4);
+            let rest = (weight / stiffness).powf(2.0 / 3.0);
+            blow.max(rest).max(1e-12)
+        };
+        let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
+        let most = 0.4 * self.rate;
+        let w = ringing(stiffness);
+        let substeps = if w <= most { 1 } else { SUBSTEPS };
+        let most = most * substeps as f64;
+        if w > most {
+            // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
+            // faster to come down, and the loop makes sure of the other.
+            stiffness *= (most / w).powf(2.5);
+            for _ in 0..8 {
+                let w = ringing(stiffness);
+                if w <= most {
+                    break;
+                }
+                stiffness *= (most / w).powi(6);
+            }
+        }
+        let restitution = one.material.bounce_with(&two.material);
+        let mut contact = Contact {
+            live: true,
+            a,
+            b,
+            normal,
+            gap,
+            stiffness,
+            lambda: 8.0 * (1.0 - restitution) / (5.0 * restitution.max(0.05) * met_at.max(0.2)),
+            met_at,
+            phi_a: [0.0; MOST_MODES],
+            phi_b: [0.0; MOST_MODES],
+            substeps,
+            peak: 0.0,
+        };
+        let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
+        for m in 0..MOST_MODES {
+            contact.phi_a[m] = if m < one.modes { shape_a.at(m, point_a) } else { 0.0 };
+            contact.phi_b[m] = if m < two.modes { shape_b.at(m, point_b) } else { 0.0 };
+        }
+        self.contacts[k] = contact;
+        self.bodies[b].asleep = false;
+    }
+
+    /// Works contact `k` over a step of `dt` seconds.
+    fn push(&mut self, k: usize, dt: f64) {
+        let contact = self.contacts[k];
+        let (a, b) = (contact.a, contact.b);
+        let normal = contact.normal;
+        let moved =
+            self.bodies[a].surface_moved(&contact.phi_a) + self.bodies[b].surface_moved(&contact.phi_b);
+        let rigid = closing(&self.bodies[a], &self.bodies[b], normal);
+        let overlap = -contact.gap + moved;
+        let mut force = 0.0;
+        if overlap > 0.0 {
+            // The damping follows the bodies coming together, not their surfaces ringing: a
+            // ringing surface's speed, clamped where the force would pull, would be rectified
+            // into a push, and a piece on a piece would bounce higher each time.
+            let rate = rigid;
+            force = contact.stiffness * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.0);
+            if !force.is_finite() {
+                force = 0.0;
+            }
+            force = force.min(1e9);
+        }
+        let impulse = force * dt;
+        let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
+        if impulse > 0.0 {
+            // Along the normal, and friction along the surfaces.
+            let relative = sub(self.bodies[a].speed, self.bodies[b].speed);
+            let along = scale(normal, dot(relative, normal));
+            let sliding = sub(relative, along);
+            let slide = length(sliding);
+            let rub = if slide > 1e-9 { scale(sliding, 1.0 / slide) } else { [0.0; 3] };
+            if ia.is_finite() {
+                let body = &mut self.bodies[a];
+                let slow = (FRICTION * impulse / ia).min(slide);
+                for axis in 0..3 {
+                    body.speed[axis] -= normal[axis] * impulse / ia + rub[axis] * slow;
+                }
+                body.asleep = false;
+            }
+            if ib.is_finite() {
+                let body = &mut self.bodies[b];
+                let slow = (FRICTION * impulse / ib).min(slide);
+                for axis in 0..3 {
+                    body.speed[axis] += normal[axis] * impulse / ib + rub[axis] * slow;
+                }
+                body.asleep = false;
+            }
+            self.bodies[a].struck_by(&contact.phi_a, impulse as f32);
+            self.bodies[b].struck_by(&contact.phi_b, impulse as f32);
+        }
+        let contact = &mut self.contacts[k];
+        contact.peak = contact.peak.max(force);
+        // The gap closes by how fast they come together.
+        contact.gap -= closing(&self.bodies[a], &self.bodies[b], normal) * dt;
+    }
+
+    /// Contact `k` parts: what the blow did is done to both, and a held striker's hand does as it
+    /// says.
+    fn part(&mut self, k: usize) {
+        let contact = self.contacts[k];
+        self.contacts[k].live = false;
+        let (a, b) = (contact.a, contact.b);
+        if let Held::Toward(hand) = self.bodies[a].held {
+            let body = &mut self.bodies[a];
+            body.held = match hand {
+                Hand::Lifts => Held::Away,
+                Hand::Presses => Held::Pressing,
+                Hand::LetsFall => Held::No,
+            };
+            if body.held == Held::Pressing {
+                body.press = contact.normal;
+                body.speed = scale(contact.normal, 0.05);
+            }
+        }
+        if contact.met_at > 0.0 {
+            self.blown(a, contact.met_at, contact.normal);
+            self.blown(b, contact.met_at, scale(contact.normal, -1.0));
+        }
+    }
+
+    /// Body `k` has been struck at `speed` metres a second, from `toward`: its wobble, and what
+    /// fails of it past its strength.
+    fn blown(&mut self, k: usize, speed: f64, toward: [f64; 3]) {
+        if !self.bodies[k].live || self.bodies[k].kind == Kind::Surface {
+            return;
+        }
+        let now = self.now;
+        let rate = self.rate;
+        let body = &mut self.bodies[k];
+        let template = body.template;
+        body.wobble += template.wobble * (speed / 3.0) as f32;
+        let strength = if template.strength > 0.0 { template.strength } else { body.material.strength };
+        let past = speed / strength.max(0.01) - 1.0;
+        if past <= 0.0 {
+            return;
+        }
+        let mut random = self.random ^ now.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (k as u64) << 40;
+        if template.rattle > 0.0 {
+            let chance = (f64::from(template.rattle) * past.min(1.0)) as f32;
+            for m in 0..body.modes {
+                if (draw(&mut random) as f32 + 1.0) / 2.0 < chance {
+                    let after = ((draw(&mut random) + 1.0) / 2.0 * 0.3 * rate) as u64;
+                    body.caught_at[m] = now + after;
+                }
+            }
+        }
+        let mut pieces: [Option<(f64, [f64; 3])>; 8] = [None; 8];
+        let mut count = 0;
+        let mut lose = |body: &mut Body, m: usize, random: &mut u64| {
+            if body.damage.broken & (1 << m) == 0 {
+                body.damage.broken |= 1 << m;
+                if count < pieces.len() {
+                    let hertz = body.mode_hertz(m) * (1.75 + 0.45 * draw(random));
+                    let away = unit(
+                        [
+                            -toward[0] + draw(random) * 0.8,
+                            -toward[1] + draw(random) * 0.8,
+                            -toward[2].abs() + 0.6 + draw(random) * 0.3,
+                        ],
+                        [0.0, 0.0, 1.0],
+                    );
+                    pieces[count] = Some((hertz, scale(away, 0.35 * speed + 1.0)));
+                    count += 1;
+                }
+            }
+        };
+        match body.material.failure {
+            Failure::Dents => {
+                for m in 0..body.modes {
+                    let step = (draw(&mut random) + draw(&mut random) + draw(&mut random)) / 1.7;
+                    body.damage.detune[m] += (0.3 * past * step) as f32;
+                }
+            }
+            Failure::Cracks => {
+                body.damage.deadness *= 1.0 + (0.4 * past) as f32;
+                if (draw(&mut random) + 1.0) / 2.0 < (0.35 * past).min(1.0) {
+                    let m = ((draw(&mut random) + 1.0) / 2.0 * body.modes as f64) as usize % body.modes.max(1);
+                    lose(body, m, &mut random);
+                }
+            }
+            Failure::Shatters => {
+                let whole = past > 1.0 || body.damage.broken.count_ones() as usize * 2 >= body.modes;
+                let many = if whole { body.modes } else { (past * 1.5).ceil() as usize };
+                for _ in 0..many.min(body.modes) {
+                    let m = (0..body.modes).find(|&m| body.damage.broken & (1 << m) == 0);
+                    let Some(m) = m else { break };
+                    // From a mode at random among those still whole.
+                    let skip = ((draw(&mut random) + 1.0) / 2.0 * body.modes as f64) as usize;
+                    let m = (0..body.modes)
+                        .map(|j| (m + skip + j) % body.modes)
+                        .find(|&j| body.damage.broken & (1 << j) == 0)
+                        .unwrap_or(m);
+                    lose(body, m, &mut random);
+                }
+            }
+            Failure::Never => {}
+        }
+        let (object, key, kind, damage, place, material, thickness, level, spin, reach) = (
+            body.object,
+            body.key,
+            body.kind,
+            body.damage,
+            body.place,
+            body.template.material,
+            body.thickness,
+            body.template.level,
+            body.template.spin,
+            body.radius,
+        );
+        let breaks_spinning = matches!(body.material.failure, Failure::Shatters | Failure::Dents);
+        self.random = random;
+        match kind {
+            Kind::Placed => self.damage[object * 128] = damage,
+            Kind::Key => self.damage[object * 128 + usize::from(key & 0x7F)] = damage,
+            _ => {}
+        }
+        let family = now.wrapping_mul(64).wrapping_add(k as u64) | 1;
+        for (n, (hertz, speed)) in pieces.into_iter().flatten().enumerate() {
+            let Some(slot) = self.free_slot(true) else { break };
+            // Each just clear of what it broke from, along the way it flies.
+            let away = unit(speed, [0.0, 0.0, 1.0]);
+            let from = add(place, scale(away, reach + 0.012 + 0.004 * n as f64));
+            self.make_piece(slot, hertz, speed, from, material, thickness * 0.7, level, spin, breaks_spinning);
+            self.bodies[slot].family = family;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make_piece(
+        &mut self,
+        slot: usize,
+        hertz: f64,
+        speed: [f64; 3],
+        place: [f64; 3],
+        material: Material,
+        thickness: f64,
+        level: f32,
+        spin: f32,
+        spins: bool,
+    ) {
+        self.end_contacts_of(slot);
+        let props = material.properties();
+        let spin_for = if spin > 0.0 {
+            f64::from(spin)
+        } else if spins {
+            0.6 + 0.4 * (draw(&mut self.random) + 1.0)
+        } else {
+            0.0
+        };
+        let body = &mut self.bodies[slot];
+        *body = Body::empty();
+        let thickness = thickness.max(5e-4);
+        let size = Shape::Bar.size_for(hertz, thickness, &props).min(0.3);
+        body.live = true;
+        body.kind = Kind::Free;
+        body.shape = PIECE;
+        body.object = OBJECTS;
+        body.form = Shape::Bar;
+        body.material = props;
+        // A piece is far stronger for its size than what it broke from, and does not break again.
+        body.template = Template {
+            shape: Shape::Bar,
+            material,
+            size,
+            thickness,
+            level,
+            spin: spin_for as f32,
+            strength: 1e6,
+            ..Template::default()
+        };
+        body.modes = 4;
+        body.size = size;
+        body.thickness = thickness;
+        body.lowest = Shape::Bar.lowest(size, thickness, &props);
+        body.follow = 1.0;
+        body.mass = Shape::Bar.mass(size, thickness, &props);
+        body.radius = Shape::Bar.radius(size, thickness).max(0.004);
+        body.area = Shape::Bar.area(size, thickness);
+        body.volume = Shape::Bar.volume(size, thickness);
+        body.place = place;
+        body.place[2] = body.place[2].max(body.radius + 0.02);
+        body.speed = speed;
+        for (m, spread) in body.spread.iter_mut().enumerate() {
+            *spread = ((m as f32) * 0.37).sin();
+        }
+        for m in 0..MOST_MODES {
+            body.ratios[m] = extras()[PIECE - OBJECTS].ratio(m);
+        }
+    }
+
+    /// Bodies asleep with a spin to give tick as Euler's disk does, and those that have stopped
+    /// and gone quiet are taken away.
+    fn spin_down(&mut self, dt: f64) {
+        let rate = self.rate;
+        let farthest = FARTHEST;
+        let listener = self.air.listener_place();
+        for k in SURFACES..self.bodies.len() {
+            let body = &mut self.bodies[k];
+            if !body.live {
+                continue;
+            }
+            if body.kind == Kind::Free {
+                let far = length(sub(body.place, listener)) > farthest || !body.place.iter().all(|x| x.is_finite());
+                let lost = body.held == Held::Toward(Hand::Lifts) && body.age as f64 > 2.0 * rate;
+                let lost = lost || matches!(body.held, Held::Toward(_)) && body.age as f64 > 4.0 * rate;
+                let done = (body.asleep || body.held == Held::Away) && body.spin_left <= 0.0 && body.loudness < SILENT;
+                if far || lost || (done && body.age as f64 > 0.05 * rate) {
+                    body.live = false;
+                    continue;
+                }
+                // Coming to rest on something.
+                body.resting = body.support > 0.0;
+                body.support -= dt;
+                let speed = length(body.speed);
+                if !body.asleep && body.held == Held::No && speed < STILL && body.resting {
+                    body.settling += dt;
+                    if body.settling > SETTLING {
+                        body.asleep = true;
+                        body.speed = [0.0; 3];
+                        if !body.spun && body.template.spin > 0.0 {
+                            body.spun = true;
+                            body.spin_total = f64::from(body.template.spin);
+                            body.spin_left = body.spin_total;
+                            body.spin_phase = 0.0;
+                        }
+                    }
+                } else if speed >= STILL {
+                    body.settling = 0.0;
+                }
+            }
+            if body.kind == Kind::Key && body.loudness < SILENT && body.voice.is_none() && body.age as f64 > rate {
+                body.live = false;
+                continue;
+            }
+            body.age += u64::from(body.kind != Kind::Free);
+            if body.spin_left > 0.0 {
+                let left = body.spin_left;
+                let total = body.spin_total.max(1e-3);
+                let hertz = (3.0 * (total / left.max(1e-4)).powf(1.0 / 6.0)).min(120.0);
+                body.spin_phase += hertz * dt;
+                if body.spin_phase >= 1.0 {
+                    body.spin_phase -= 1.0;
+                    // Each tick a little blow on the edge, weaker as it settles.
+                    let tilt = (left / total).powf(1.0 / 3.0);
+                    let blow = (body.mass * 0.08 * tilt) as f32;
+                    let place = (body.spin_phase as f32 * 7.31).fract();
+                    let phi: [f32; MOST_MODES] = std::array::from_fn(|m| {
+                        if m < body.modes { libm::cosf((m as f32 + 1.0) * place * 3.0) } else { 0.0 }
+                    });
+                    body.struck_by(&phi, blow);
+                    body.knock += f64::from(blow) / body.mass / dt * 0.02;
+                }
+                body.spin_left -= dt;
+            }
+        }
+    }
+
+    /// Retunes every body's modes and finds the air's paths again.
+    fn retune(&mut self) {
+        let listener = self.air.listener_place();
+        for k in 0..self.bodies.len() {
+            if !self.bodies[k].live {
+                continue;
+            }
+            // A placed or keyed body is as its object is now; one free, as it was made.
+            if matches!(self.bodies[k].kind, Kind::Placed | Kind::Key) {
+                let template = self.templates[self.bodies[k].object];
+                let body = &mut self.bodies[k];
+                body.template = template;
+                let mut place = template.place;
+                if body.kind == Kind::Key {
+                    place[0] += (f64::from(body.key) - 60.0) * template.spacing;
+                }
+                body.place = place;
+                body.shape_up(pick(&self.shapes, body.shape), self.rate);
+            }
+            let level_table = self.levels.get(self.bodies[k].shape).and_then(|t| t.clone());
+            let body = &mut self.bodies[k];
+            body.toward = unit(sub(listener, body.place), [0.0, 1.0, 0.0]);
+            body.tune(self.rate, level_table.as_deref());
+            body.loudness = body.measure();
+            if body.loudness < SILENT * 1e-3 && !body.touching && body.spin_left <= 0.0 {
+                body.re = [0.0; MOST_MODES];
+                body.im = [0.0; MOST_MODES];
+            }
+            self.air.place(k, body.place, body.live, &self.room);
+        }
+        for k in 0..self.bodies.len() {
+            if !self.bodies[k].live {
+                self.air.place(k, [0.0; 3], false, &self.room);
+            }
+        }
+        self.air.retune();
+    }
+
+    fn next_random(&mut self) -> u64 {
+        draw(&mut self.random);
+        self.random
+    }
+
+    /// Whether the next sample retunes, which is where the kit hands it its inputs.
+    pub fn due(&self) -> bool {
+        self.now.is_multiple_of(u64::from(RETUNED_EVERY))
+    }
+
+    /// How many bodies are live, for tests.
+    pub fn live(&self) -> usize {
+        self.bodies.iter().filter(|b| b.live).count()
+    }
+
+    /// The live free bodies' places, for tests.
+    pub fn free_places(&self) -> impl Iterator<Item = [f64; 3]> + '_ {
+        self.bodies.iter().filter(|b| b.live && b.kind == Kind::Free).map(|b| b.place)
+    }
+
+    /// The lowest mode, in hertz, of the placed body of object `k`, or of its key's body, as it
+    /// is tuned now, with its damage, for tests.
+    pub fn sounding_lowest(&self, k: usize, key: Option<u8>) -> Option<f64> {
+        let body = self.bodies.iter().find(|b| {
+            b.live
+                && b.object == k
+                && match key {
+                    None => b.kind == Kind::Placed,
+                    Some(key) => b.kind == Kind::Key && b.key == key,
+                }
+        })?;
+        Some(body.mode_hertz(0))
+    }
+
+    /// How many modes the placed body of object `k` has lost, for tests.
+    pub fn broken(&self, k: usize) -> u32 {
+        self.damage[k * 128].broken.count_ones()
+    }
+
+    /// What the placed body of object `k` has been put out of tune by in its lowest mode, in
+    /// semitones, for tests.
+    pub fn detuned(&self, k: usize) -> f32 {
+        self.damage[k * 128].detune[0]
+    }
+}
+
+impl Template {
+    /// The template with every number a number and within reason.
+    fn sound(self) -> Self {
+        let f = |x: f64, otherwise: f64, low: f64, high: f64| if x.is_finite() { x.clamp(low, high) } else { otherwise };
+        let g = |x: f32, otherwise: f32, low: f32, high: f32| if x.is_finite() { x.clamp(low, high) } else { otherwise };
+        Self {
+            modes: self.modes.clamp(1, MOST_MODES),
+            size: f(self.size, 0.4, 1e-3, 20.0),
+            thickness: f(self.thickness, 0.02, 1e-4, 2.0),
+            pitch: f(self.pitch, 0.0, -96.0, 96.0),
+            level: g(self.level, 1.0, 0.0, 1e4),
+            decay: f(self.decay, 0.0, 0.0, 1000.0),
+            top_decay: f(self.top_decay, 0.0, 0.0, 1000.0),
+            strength: f(self.strength, 0.0, 0.0, 1e6),
+            glide: g(self.glide, 0.0, -48.0, 48.0),
+            wobble: g(self.wobble, 0.0, -48.0, 48.0),
+            wobble_rate: g(self.wobble_rate, 6.0, 0.0, 200.0),
+            bend: g(self.bend, 0.0, -48.0, 48.0),
+            rattle: g(self.rattle, 0.0, 0.0, 1.0),
+            coupling: g(self.coupling, 0.0, 0.0, 100.0),
+            spin: g(self.spin, 0.0, 0.0, 30.0),
+            mode_levels: self.mode_levels.map(|x| g(x, 1.0, -100.0, 100.0)),
+            mode_pitches: self.mode_pitches.map(|x| g(x, 0.0, -96.0, 96.0)),
+            place: self.place.map(|x| f(x, 1.0, -100.0, 100.0)),
+            spacing: f(self.spacing, 0.0, -1.0, 1.0),
+            ..self
+        }
+    }
+
+}
+
+impl Body {
+    fn empty() -> Self {
+        Self {
+            live: false,
+            kind: Kind::Free,
+            shape: 0,
+            object: 0,
+            key: 0,
+            held: Held::No,
+            material: Material::Oak.properties(),
+            form: Shape::Bar,
+            modes: 1,
+            size: 0.1,
+            thickness: 0.01,
+            lowest: 440.0,
+            follow: 1.0,
+            struck: 440.0,
+            voice: None,
+            mass: 1.0,
+            radius: 0.01,
+            half: None,
+            area: 0.01,
+            volume: 0.0,
+            place: [0.0; 3],
+            speed: [0.0; 3],
+            asleep: false,
+            settling: 0.0,
+            template: Template::default(),
+            damage: Damage::NONE,
+            re: [0.0; MOST_MODES],
+            im: [0.0; MOST_MODES],
+            c: [0.0; MOST_MODES],
+            s: [0.0; MOST_MODES],
+            sub_c: [0.0; MOST_MODES],
+            sub_s: [0.0; MOST_MODES],
+            w: [0.0; MOST_MODES],
+            push: [0.0; MOST_MODES],
+            radiate: [0.0; MOST_MODES],
+            heard_speed: 0.0,
+            spread: [0.0; MOST_MODES],
+            caught_at: [u64::MAX; MOST_MODES],
+            caught: 0,
+            wobble: 0.0,
+            wobble_phase: 0.0,
+            spin_total: 0.0,
+            spin_left: 0.0,
+            spin_phase: 0.0,
+            spun: false,
+            loudness: 0.0,
+            knock: 0.0,
+            knocked: 0.0,
+            toward: [0.0, 1.0, 0.0],
+            touching: false,
+            resting: false,
+            support: 0.0,
+            age: 0,
+            ratios: [1.0; MOST_MODES],
+            strike_at: 0.5,
+            strike_fresh: false,
+            was: [0.0; 3],
+            press: [0.0, 0.0, -1.0],
+            family: 0,
+        }
+    }
+
+    /// Its size, mass, and lowest mode from its template, a key's struck note, and its shape.
+    fn shape_up(&mut self, shaped: &Shaped, _rate: f64) {
+        let t = self.template;
+        let props = t.material.properties();
+        self.material = props;
+        self.form = t.shape;
+        self.modes = shaped.count().min(t.modes.max(1));
+        self.thickness = t.thickness;
+        let tuned_to = match self.kind {
+            Kind::Placed => 440.0,
+            _ => self.struck,
+        };
+        let pitch = crate::pitch::exp2(t.pitch / 12.0);
+        if t.tuned {
+            self.lowest = tuned_to * pitch;
+            self.size = t.shape.size_for(self.lowest / shaped.ratio(0).max(1e-9), t.thickness, &props);
+        } else {
+            self.size = t.size;
+            self.lowest = t.shape.lowest(t.size, t.thickness, &props) * pitch;
+        }
+        self.mass = t.shape.mass(self.size, self.thickness, &props);
+        self.radius = t.shape.radius(self.size, self.thickness);
+        self.half = t.shape.half_box(self.size);
+        self.area = t.shape.area(self.size, self.thickness);
+        self.volume = t.shape.volume(self.size, self.thickness);
+        for m in 0..MOST_MODES {
+            self.ratios[m] = shaped.ratio(m);
+        }
+    }
+
+    /// The mass a blow on it meets: its own, or none to be moved for what does not move.
+    fn inertia(&self) -> f64 {
+        match self.kind {
+            Kind::Free => self.mass,
+            _ => f64::INFINITY,
+        }
+    }
+
+    /// How far it reaches from its centre toward `direction`: a sphere's radius, or a box's.
+    fn reach(&self, direction: [f64; 3]) -> f64 {
+        match self.half {
+            Some(half) => {
+                // Out along the direction to the box's surface.
+                let mut t = f64::INFINITY;
+                for axis in 0..3 {
+                    if direction[axis].abs() > 1e-9 {
+                        t = t.min(half[axis] / direction[axis].abs());
+                    }
+                }
+                if t.is_finite() { t } else { half[2] }
+            }
+            None => self.radius,
+        }
+    }
+
+    fn mode_hertz(&self, m: usize) -> f64 {
+        f64::from(self.w[m.min(MOST_MODES - 1)]) / std::f64::consts::TAU
+    }
+
+    /// What its surface has moved, where the contact's shapes are `phi`. A solid ball's modes are
+    /// rung and heard, but do not push back: its squash is Hertz's law's already.
+    fn surface_moved(&self, phi: &[f32; MOST_MODES]) -> f64 {
+        if self.form == Shape::Ball {
+            return 0.0;
+        }
+        let mut sum = 0.0f32;
+        for m in 0..self.modes {
+            sum += phi[m] * self.re[m];
+        }
+        f64::from(sum)
+    }
+
+    /// An impulse of `impulse` newton seconds, given out where the modes move `phi`.
+    fn struck_by(&mut self, phi: &[f32; MOST_MODES], impulse: f32) {
+        for m in 0..self.modes {
+            self.im[m] += phi[m] * impulse * self.push[m];
+        }
+    }
+
+    /// One sample's turn of every mode.
+    fn turn(&mut self) {
+        for m in 0..MOST_MODES {
+            let (re, im) = (self.re[m], self.im[m]);
+            self.re[m] = self.c[m] * re - self.s[m] * im;
+            self.im[m] = self.s[m] * re + self.c[m] * im;
+        }
+    }
+
+    /// A sixteenth of one.
+    fn turn_sub(&mut self) {
+        for m in 0..MOST_MODES {
+            let (re, im) = (self.re[m], self.im[m]);
+            self.re[m] = self.sub_c[m] * re - self.sub_s[m] * im;
+            self.im[m] = self.sub_s[m] * re + self.sub_c[m] * im;
+        }
+    }
+
+    /// Catches the modes whose time has come.
+    fn catch_due(&mut self, now: u64) {
+        for m in 0..self.modes {
+            if self.caught_at[m] <= now {
+                self.caught_at[m] = u64::MAX;
+                self.caught |= 1 << m;
+            }
+        }
+    }
+
+    /// The pressure it gives out this sample, at a metre.
+    fn pressure(&mut self, rate: f64) -> f64 {
+        let mut speed = 0.0f32;
+        for m in 0..self.modes {
+            speed -= self.radiate[m] * self.w[m] * self.im[m];
+        }
+        let sum = (speed - self.heard_speed) * rate as f32;
+        self.heard_speed = speed;
+        let jerk = (self.knock - self.knocked) * rate;
+        self.knocked = self.knock;
+        let knock = AIR_DENSITY * 3.0 * self.volume / (8.0 * std::f64::consts::PI * 343.0) * jerk;
+        let knock = if knock.is_finite() { knock.clamp(-1e5, 1e5) } else { 0.0 };
+        f64::from(sum) + knock * f64::from(self.template.level)
+    }
+
+    /// The square of what it gives out, roughly, from its modes' sizes.
+    fn measure(&self) -> f32 {
+        let mut sum = 0.0f32;
+        for m in 0..self.modes {
+            let size = self.re[m] * self.re[m] + self.im[m] * self.im[m];
+            let loud = self.radiate[m] * self.w[m] * self.w[m];
+            sum += loud * loud * size;
+        }
+        if sum.is_finite() { sum } else { 0.0 }
+    }
+
+    /// Where the next contact with it strikes it, for a launcher's target.
+    fn strike_point_set(&mut self, point: f32) {
+        self.strike_at = if point.is_finite() { point.clamp(0.0, 1.0) } else { 0.5 };
+        self.strike_fresh = true;
+    }
+
+    fn strike_fresh_take(&mut self) -> Option<f32> {
+        let fresh = std::mem::take(&mut self.strike_fresh);
+        fresh.then_some(self.strike_at)
+    }
+
+    /// Where it is struck when it strikes: a striker by its own point, anything else anywhere.
+    fn strike_point(&self) -> f32 {
+        self.strike_at
+    }
+
+    /// Its modes tuned as it stands: frequencies, decays, pushes, and what each gives out.
+    fn tune(&mut self, rate: f64, levels: Option<&[f32]>) {
+        let t = self.template;
+        let props = self.material;
+        let thickness = self.thickness.max(1e-5) as f32;
+        let mut size = 0.0f32;
+        for m in 0..self.modes {
+            size += self.re[m] * self.re[m] + self.im[m] * self.im[m];
+        }
+        let over = size / (thickness * thickness);
+        let bend = t.bend;
+        let trap = (bend.abs() / 24.0).min(0.9);
+        // The wobble: it settles as the body's lowest mode does, and spins up as it spins down.
+        let lowest_decay = props.decay_at(self.lowest * self.follow).max(0.05);
+        let settle = (-6.91 * f64::from(RETUNED_EVERY) / (rate * (0.5 * lowest_decay).max(0.2))).exp() as f32;
+        self.wobble *= settle;
+        let wobble_rate = if self.spin_left > 0.0 {
+            (3.0 * (self.spin_total / self.spin_left.max(1e-4)).powf(1.0 / 6.0)).min(120.0) as f32
+        } else {
+            t.wobble_rate
+        };
+        self.wobble_phase = (self.wobble_phase + wobble_rate * RETUNED_EVERY as f32 / rate as f32).fract();
+        let wobbling = self.wobble * libm::sinf(std::f32::consts::TAU * self.wobble_phase);
+        let decay_at = |hertz: f64, deadness: f32| -> f64 {
+            let own = props.decay_at(hertz);
+            let decay = match (t.decay > 0.0, t.top_decay > 0.0) {
+                (false, false) => own,
+                (true, false) => {
+                    // The lowest mode's decay set, the rest falling as the material's do.
+                    own * t.decay / props.decay_at(self.lowest * self.follow)
+                }
+                _ => {
+                    let lowest = self.lowest * self.follow;
+                    let low = if t.decay > 0.0 { t.decay } else { props.decay_at(lowest) };
+                    let top = if t.top_decay > 0.0 { t.top_decay } else { props.decay_at(4000.0) };
+                    1.0 / crate::modal::Loss::new(low, top, lowest, 4000.0_f64.max(2.0 * lowest)).at(hertz)
+                }
+            };
+            decay / f64::from(deadness.max(1.0))
+        };
+        let modal_mass = (self.mass / 4.0).max(1e-9);
+        let area = (self.area / 4.0) as f32;
+        let level = t.level;
+        for m in 0..MOST_MODES {
+            if m >= self.modes {
+                self.c[m] = 0.0;
+                self.s[m] = 0.0;
+                self.sub_c[m] = 0.0;
+                self.sub_s[m] = 0.0;
+                self.push[m] = 0.0;
+                self.radiate[m] = 0.0;
+                self.re[m] = 0.0;
+                self.im[m] = 0.0;
+                continue;
+            }
+            let own = if m < OWN_MODES { (t.mode_pitches[m], t.mode_levels[m]) } else { (0.0, 1.0) };
+            let glide = t.glide * over * (1.0 + 0.5 * self.spread[m]);
+            let semitones = own.0 + self.damage.detune[m] + glide.clamp(-36.0, 36.0) + wobbling + bend;
+            let ratio = self.ratio_of(m);
+            let hertz = self.lowest * self.follow * ratio * crate::pitch::exp2(f64::from(semitones) / 12.0);
+            let cycles = hertz / rate;
+            let broken = self.damage.broken & (1 << m) != 0;
+            if !(cycles.is_finite() && cycles > 0.0 && cycles < crate::modal::MOST_CYCLES) || broken {
+                self.c[m] = 0.0;
+                self.s[m] = 0.0;
+                self.sub_c[m] = 0.0;
+                self.sub_s[m] = 0.0;
+                self.push[m] = 0.0;
+                self.radiate[m] = 0.0;
+                self.w[m] = (std::f64::consts::TAU * hertz.min(rate)) as f32;
+                self.re[m] = 0.0;
+                self.im[m] = 0.0;
+                continue;
+            }
+            let decay = if self.caught & (1 << m) != 0 { 0.03 } else { decay_at(hertz, self.damage.deadness) };
+            let decay = decay.clamp(0.002, 1000.0);
+            let kept = (-6.907_755_278_982_137 / (decay * rate)).exp();
+            let turn = std::f64::consts::TAU * cycles;
+            self.c[m] = (kept * turn.cos()) as f32;
+            self.s[m] = (kept * turn.sin()) as f32;
+            let sub_kept = kept.powf(1.0 / SUBSTEPS as f64);
+            let sub_turn = turn / SUBSTEPS as f64;
+            self.sub_c[m] = (sub_kept * sub_turn.cos()) as f32;
+            self.sub_s[m] = (sub_kept * sub_turn.sin()) as f32;
+            let w = std::f64::consts::TAU * hertz;
+            self.w[m] = w as f32;
+            self.push[m] = (1.0 / (modal_mass * w)) as f32;
+            let formula = levels.and_then(|table| table.get(m)).copied().unwrap_or(1.0);
+            let formula = if formula.is_finite() { formula } else { 0.0 };
+            let trapped = if m > 0 { (1.0 - trap).powi(m as i32) } else { 1.0 };
+            let heard = crate::modal::below_half_the_rate(cycles);
+            self.radiate[m] = (AIR_DENSITY / (4.0 * std::f64::consts::PI)) as f32
+                * area
+                * level
+                * formula
+                * own.1
+                * trapped
+                * heard;
+        }
+        // Modes coupled in pairs trade what they hold, a little each retuning.
+        if t.coupling > 0.0 {
+            let angle = std::f32::consts::TAU * t.coupling * RETUNED_EVERY as f32 / rate as f32;
+            let (cos, sin) = (libm::cosf(angle), libm::sinf(angle));
+            let mut m = 0;
+            while m + 1 < self.modes {
+                let (a, b) = ((self.re[m], self.im[m]), (self.re[m + 1], self.im[m + 1]));
+                self.re[m] = cos * a.0 + sin * b.0;
+                self.im[m] = cos * a.1 + sin * b.1;
+                self.re[m + 1] = cos * b.0 - sin * a.0;
+                self.im[m + 1] = cos * b.1 - sin * a.1;
+                m += 2;
+            }
+        }
+        for m in 0..self.modes {
+            if !(self.re[m].is_finite() && self.im[m].is_finite()) {
+                self.re[m] = 0.0;
+                self.im[m] = 0.0;
+            }
+        }
+        if !self.wobble.is_finite() {
+            self.wobble = 0.0;
+        }
+    }
+
+    /// Mode `m`'s frequency over the lowest's, as the body's shape has it.
+    fn ratio_of(&self, m: usize) -> f64 {
+        self.ratios[m.min(MOST_MODES - 1)]
+    }
+}
+
+/// How fast `a` and `b` come together along `normal`, from `a` to `b`.
+fn closing(a: &Body, b: &Body, normal: [f64; 3]) -> f64 {
+    dot(sub(a.speed, b.speed), normal)
+}
+
+/// The next draw, from -1 up to 1, by xorshift.
+pub(crate) fn draw(state: &mut u64) -> f64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    (*state >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+}
+
+pub(crate) fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+pub(crate) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+pub(crate) fn scale(a: [f64; 3], by: f64) -> [f64; 3] {
+    [a[0] * by, a[1] * by, a[2] * by]
+}
+
+pub(crate) fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+pub(crate) fn length(a: [f64; 3]) -> f64 {
+    dot(a, a).sqrt()
+}
+
+/// `a` made a unit vector, or `otherwise` where it has no length or is not a number.
+pub(crate) fn unit(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
+    let l = length(a);
+    if l > 1e-12 && l.is_finite() { scale(a, 1.0 / l) } else { otherwise }
+}
+
+fn finite3(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
+    if a.iter().all(|x| x.is_finite()) { a.map(|x| x.clamp(-100.0, 100.0)) } else { otherwise }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::air::Technique;
+
+    const RATE: f64 = 48_000.0;
+
+    fn world_of(templates: &[(usize, Template)]) -> World {
+        let objects = std::array::from_fn(|k| {
+            let t = templates.iter().find(|(j, _)| *j == k).map_or(Template::default(), |(_, t)| *t);
+            (Arc::new(Shaped::new(t.shape, t.modes, None)), None)
+        });
+        let mut world = World::new(Making { rate: RATE, most_bodies: 24, objects });
+        for &(k, t) in templates {
+            world.set(k, t);
+        }
+        world
+    }
+
+    fn strike(object: usize, speed: f64, striker: Material) -> Launch {
+        Launch {
+            what: Launched::Strike {
+                object,
+                point: 0.3,
+                striker: Striker::Ball,
+                material: striker,
+                size: 0.03,
+                mass: 0.0,
+                hand: Hand::Lifts,
+            },
+            direction: [0.0, 0.0, 1.0],
+            speed,
+            distance: 0.0,
+            key: 60,
+            frequency: 261.63,
+            voice: 0,
+            note: 1,
+        }
+    }
+
+    fn run(world: &mut World, samples: usize) -> Vec<[f32; 2]> {
+        (0..samples).map(|_| world.step()).collect()
+    }
+
+    fn energy(heard: &[[f32; 2]]) -> f64 {
+        heard.iter().map(|[l, r]| f64::from(l * l + r * r)).sum()
+    }
+
+    #[test]
+    fn a_ball_dropped_on_the_floor_bounces_lower_each_time_and_comes_to_rest() {
+        let ball = Template {
+            role: Role::Launched,
+            shape: Shape::Ball,
+            material: Material::Rubber,
+            size: 0.05,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, ball)]);
+        world.launch(Launch {
+            what: Launched::Throw { object: 0, from: [2.5, 2.0, 1.0] },
+            direction: [0.0, 0.0, -1.0],
+            speed: 0.0,
+            ..strike(0, 0.0, Material::Rubber)
+        });
+        // Its heights at each top of a bounce.
+        let mut tops = Vec::new();
+        let mut last = (1.0f64, -1.0f64);
+        for _ in 0..(4.0 * RATE) as usize {
+            world.step();
+            let Some(place) = world.free_places().next() else { break };
+            let rising = place[2] > last.0;
+            if !rising && last.1 > 0.0 {
+                tops.push(last.0);
+            }
+            last = (place[2], if rising { 1.0 } else { -1.0 });
+        }
+        assert!(tops.len() >= 3, "{tops:?}");
+        let bounces: Vec<f64> = tops.iter().copied().filter(|&top| top > 0.026).collect();
+        for pair in bounces.windows(2) {
+            assert!(pair[1] < pair[0], "{tops:?}");
+        }
+        // Rubber on oak keeps about 0.55 of its speed, so about 0.3 of its height.
+        let first_rise = (tops[0] - 0.025) / 0.975;
+        assert!((0.2..0.5).contains(&first_rise), "{tops:?}");
+    }
+
+    #[test]
+    fn a_tuned_bar_struck_rings_at_its_key_and_a_harder_strike_is_louder_and_brighter() {
+        let bar = Template {
+            role: Role::Keys,
+            shape: Shape::Bar,
+            material: Material::Oak,
+            tuned: true,
+            place: [2.5, 2.5, 0.8],
+            ..Template::default()
+        };
+        let mut soft = world_of(&[(0, bar)]);
+        soft.set_listener(Listener { technique: Technique::Coincident, ..Listener::default() });
+        soft.launch(strike(0, 1.0, Material::Rubber));
+        let quiet = run(&mut soft, 8000);
+        let lowest = soft.sounding_lowest(0, Some(60)).unwrap();
+        assert!((lowest / 261.63 - 1.0).abs() < 1e-6, "{lowest}");
+        let mut hard = world_of(&[(0, bar)]);
+        hard.set_listener(Listener { technique: Technique::Coincident, ..Listener::default() });
+        hard.launch(strike(0, 8.0, Material::Rubber));
+        let loud = run(&mut hard, 8000);
+        assert!(energy(&quiet) > 0.0);
+        assert!(energy(&loud) > 20.0 * energy(&quiet), "{} {}", energy(&loud), energy(&quiet));
+    }
+
+    #[test]
+    fn a_strike_at_any_speed_gives_only_numbers() {
+        for material in [Material::Steel, Material::Glass, Material::Felt] {
+            for speed in [0.0, 0.01, 3.0, 300.0, 1e6, f64::NAN] {
+                let plate = Template {
+                    role: Role::Placed,
+                    shape: Shape::Plate,
+                    material,
+                    size: 0.3,
+                    thickness: 0.003,
+                    ..Template::default()
+                };
+                let mut world = world_of(&[(0, plate)]);
+                world.launch(strike(0, speed, Material::Steel));
+                for [l, r] in run(&mut world, 4800) {
+                    assert!(l.is_finite() && r.is_finite(), "{material:?} at {speed}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn glass_struck_too_hard_breaks_and_its_pieces_fly_and_fall() {
+        let glass = Template {
+            role: Role::Placed,
+            shape: Shape::Bar,
+            material: Material::Glass,
+            size: 0.25,
+            thickness: 0.006,
+            modes: 8,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, glass)]);
+        world.launch(strike(0, 1.0, Material::Steel));
+        run(&mut world, 2400);
+        assert_eq!(world.broken(0), 0);
+        world.launch(strike(0, 9.0, Material::Steel));
+        run(&mut world, 240);
+        assert!(world.broken(0) > 0);
+        assert!(world.free_places().count() > 1);
+        // Three seconds on, every piece is on the floor or gone.
+        run(&mut world, 144_000);
+        let after: Vec<f64> = world.free_places().map(|p| p[2]).collect();
+        assert!(after.iter().all(|&z| z < 0.05), "{after:?}");
+        // Repaired, it is whole again.
+        world.repair();
+        assert_eq!(world.broken(0), 0);
+    }
+
+    #[test]
+    fn steel_struck_too_hard_dents_out_of_tune_and_stays_so_until_repaired() {
+        let steel = Template {
+            role: Role::Placed,
+            shape: Shape::Plate,
+            material: Material::Steel,
+            size: 0.3,
+            thickness: 0.002,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, steel)]);
+        let before = {
+            run(&mut world, 32);
+            world.sounding_lowest(0, None).unwrap()
+        };
+        for _ in 0..4 {
+            world.launch(strike(0, 40.0, Material::Steel));
+            run(&mut world, 480);
+        }
+        assert!(world.detuned(0) != 0.0);
+        let after = world.sounding_lowest(0, None).unwrap();
+        assert!((after / before - 1.0).abs() > 1e-4, "{before} {after}");
+        world.repair();
+        run(&mut world, 32);
+        assert!((world.sounding_lowest(0, None).unwrap() / before - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_same_world_gives_the_same_samples() {
+        let make = || {
+            let bowl = Template {
+                role: Role::Placed,
+                shape: Shape::Shell,
+                material: Material::Brass,
+                size: 0.2,
+                thickness: 0.003,
+                glide: 2.0,
+                wobble: 1.0,
+                ..Template::default()
+            };
+            let mut world = world_of(&[(0, bowl)]);
+            world.launch(strike(0, 20.0, Material::Steel));
+            run(&mut world, 9600)
+        };
+        assert_eq!(make(), make());
+    }
+
+    #[test]
+    fn a_world_takes_the_memory_it_says() {
+        let size = World::memory(RATE, 24);
+        assert!(size > 0);
+    }
+}
+

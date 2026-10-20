@@ -97,6 +97,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(InstrumentKit::piano()),
         },
         Kind {
+            key: "objects",
+            name: "object-based kit",
+            title: "object-based kit",
+            insertable: true,
+            category: KITS,
+            make: || Arc::new(crate::modules::ObjectKit::new()),
+        },
+        Kind {
             key: "wavetable",
             name: "wavetable oscillator",
             title: "wavetable oscillator",
