@@ -34,7 +34,11 @@ pub const MOST_MODES: usize = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Shape {
     Ball,
+    /// A closed hollow ball.
     Shell,
+    /// Half a shell, open at its rim: a bowl, a bell, a coconut's half, which knows which way its
+    /// mouth faces and meets things by its rim or its dome.
+    Bowl,
     Bar,
     Tine,
     Rod,
@@ -46,13 +50,23 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Shape; 8] =
-        [Shape::Ball, Shape::Shell, Shape::Bar, Shape::Tine, Shape::Rod, Shape::Plate, Shape::Box, Shape::Formula];
+    pub const ALL: [Shape; 9] = [
+        Shape::Ball,
+        Shape::Shell,
+        Shape::Bowl,
+        Shape::Bar,
+        Shape::Tine,
+        Shape::Rod,
+        Shape::Plate,
+        Shape::Box,
+        Shape::Formula,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Shape::Ball => "ball",
             Shape::Shell => "shell",
+            Shape::Bowl => "bowl",
             Shape::Bar => "bar",
             Shape::Tine => "tine",
             Shape::Rod => "rod",
@@ -75,7 +89,7 @@ impl Shape {
         let c = material.speed();
         match self {
             Shape::Ball => 0.42 * material.shear_speed() / (size / 2.0),
-            Shape::Shell => 0.1233 * c * h / (size * size / 4.0),
+            Shape::Shell | Shape::Bowl => 0.1233 * c * h / (size * size / 4.0),
             Shape::Bar | Shape::Formula => 1.028 * c * h / (size * size),
             Shape::Tine => 0.1615 * c * h / (size * size),
             Shape::Rod => 0.890 * c * h / (size * size),
@@ -100,6 +114,7 @@ impl Shape {
         let volume = match self {
             Shape::Ball => std::f64::consts::PI / 6.0 * l * l * l,
             Shape::Shell => std::f64::consts::PI * l * l * h,
+            Shape::Bowl => std::f64::consts::FRAC_PI_2 * l * l * h,
             Shape::Bar | Shape::Tine | Shape::Formula => l * 3.0 * h * h,
             Shape::Rod => l * std::f64::consts::FRAC_PI_4 * h * h,
             Shape::Plate => 1.5 * l * l * h,
@@ -113,6 +128,7 @@ impl Shape {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
             Shape::Ball | Shape::Shell => std::f64::consts::PI * l * l,
+            Shape::Bowl => std::f64::consts::FRAC_PI_2 * l * l,
             Shape::Bar | Shape::Tine | Shape::Formula => 2.0 * l * 3.0 * h,
             Shape::Rod => std::f64::consts::PI * h * l,
             Shape::Plate => 3.0 * l * l,
@@ -126,6 +142,7 @@ impl Shape {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
             Shape::Ball | Shape::Shell => std::f64::consts::PI / 6.0 * l * l * l,
+            Shape::Bowl => std::f64::consts::PI / 12.0 * l * l * l,
             Shape::Bar | Shape::Tine | Shape::Formula => l * 3.0 * h * h,
             Shape::Rod => l * std::f64::consts::FRAC_PI_4 * h * h,
             Shape::Plate => 1.5 * l * l * h,
@@ -134,11 +151,14 @@ impl Shape {
     }
 
     /// The radius of the sphere it collides as, in metres: a ball's or a shell's own, and for
-    /// what is long and thin, half the larger of its thickness and its width.
+    /// what is long and thin, half the larger of its thickness and its width. A bowl meets
+    /// things by its rim and its dome, and this is only the sphere about its centre of mass,
+    /// half its radius behind its rim, that holds it all, sqrt(1.25) of its radius.
     pub fn radius(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
             Shape::Ball | Shape::Shell => l / 2.0,
+            Shape::Bowl => 1.25f64.sqrt() * l / 2.0,
             Shape::Bar | Shape::Tine | Shape::Formula => 1.5 * h,
             Shape::Rod => h / 2.0,
             Shape::Plate => h / 2.0 + 0.02 * l,
@@ -153,7 +173,7 @@ impl Shape {
     pub fn compact(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
-            Shape::Ball | Shape::Shell | Shape::Plate | Shape::Box => l / 2.0,
+            Shape::Ball | Shape::Shell | Shape::Bowl | Shape::Plate | Shape::Box => l / 2.0,
             Shape::Bar | Shape::Tine | Shape::Formula => 1.5 * h,
             Shape::Rod => h / 2.0,
         }
@@ -167,7 +187,7 @@ impl Shape {
     pub fn glide_reach(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
-            Shape::Plate | Shape::Shell | Shape::Box => h,
+            Shape::Plate | Shape::Shell | Shape::Bowl | Shape::Box => h,
             Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => l,
             Shape::Ball => l / 2.0,
         }
@@ -190,7 +210,7 @@ impl Shape {
             Shape::Plate => Some([0.75 * l, l / 2.0, h / 2.0]),
             Shape::Bar | Shape::Tine | Shape::Formula => Some([1.5 * h, l / 2.0, h / 2.0]),
             Shape::Rod => Some([h / 2.0, l / 2.0, h / 2.0]),
-            Shape::Ball | Shape::Shell => None,
+            Shape::Ball | Shape::Shell | Shape::Bowl => None,
         }
     }
 
@@ -229,7 +249,7 @@ impl Shaped {
             *ratio = match (shape, &modes) {
                 (_, Some(modes)) => modes.ratio(k, 0.0),
                 (Shape::Ball, _) => (n + 0.5) / 2.5,
-                (Shape::Shell, _) => {
+                (Shape::Shell | Shape::Bowl, _) => {
                     let ring = |n: f64| n * (n * n - 1.0) / (n * n + 1.0).sqrt();
                     ring(n) / ring(2.0)
                 }
@@ -262,7 +282,7 @@ impl Shaped {
         let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 };
         match (&self.modes, self.shape) {
             (Some(modes), _) => modes.shape(k, x),
-            (None, Shape::Shell) => libm::cosf((k + 2) as f32 * std::f32::consts::PI * x),
+            (None, Shape::Shell | Shape::Bowl) => libm::cosf((k + 2) as f32 * std::f32::consts::PI * x),
             _ => 1.0,
         }
     }

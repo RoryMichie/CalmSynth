@@ -52,7 +52,7 @@ pub type ModeFormula = (Arc<str>, Arc<[f32]>);
 const OUT_PER_PASCAL: f32 = 0.05;
 
 const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only"];
-const SHAPES: &[&str] = &["ball", "shell", "bar", "tine", "rod", "plate", "box", "formula"];
+const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
     "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
     "carpet",
@@ -273,7 +273,9 @@ pub mod port {
     pub const FRICTION: usize = 40;
     pub const WOBBLE_QUICKENING: usize = 41;
     pub const DRIVE: usize = 42;
-    pub const OBJECT: usize = 43;
+    pub const MOUTH_ELEVATION: usize = 43;
+    pub const MOUTH_DIRECTION: usize = 44;
+    pub const OBJECT: usize = 45;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -364,6 +366,7 @@ impl ObjectKit {
             for field in [port::DENSITY, port::STIFFNESS, port::BOUNCE, port::FRICTION] {
                 rests[at(field)] = 1.0;
             }
+            rests[at(port::MOUTH_ELEVATION)] = 90.0;
             rests[at(port::SIZE)] = 40.0;
             rests[at(port::THICKNESS)] = 2.0;
             rests[at(port::KEY_SPACING)] = 3.0;
@@ -797,6 +800,9 @@ impl ModuleSpec for ObjectKit {
                 number(name("wobble quickening"), at(port::WOBBLE_QUICKENING), "semitones", (0.0, 24.0), 1.0, 0.1).used(on),
             );
             block.push(number(name("drive"), at(port::DRIVE), "times", (0.0, 1000.0), 1.0, 0.1).used(on));
+            let bowl = on && object.shape == Shape::Bowl;
+            block.push(number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(bowl));
+            block.push(number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(bowl));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1011,6 +1017,8 @@ impl ObjectKitModule {
                 wobble_rate: of(port::WOBBLE_RATE),
                 wobble_quickening: of(port::WOBBLE_QUICKENING),
                 drive: of(port::DRIVE),
+                mouth_elevation: of(port::MOUTH_ELEVATION),
+                mouth_direction: of(port::MOUTH_DIRECTION),
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),

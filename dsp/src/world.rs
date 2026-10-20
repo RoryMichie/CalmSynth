@@ -97,6 +97,24 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
+/// How far out of level, as the sine of the angle, a bowl's rim meets along so much of its length
+/// that where it meets is drawn in toward its middle: 3 degrees.
+const LEVEL_RIM: f64 = 0.05;
+
+/// How squarely a bowl's mouth must face something for the air in it to be closed in by it: the
+/// cosine of 45 degrees.
+const FACING: f64 = 0.7;
+
+/// A bowl's moment of inertia about its axis over that about a diameter through its centre of
+/// mass: 2/3 over 5/12.
+const BOWL_AXIAL: f64 = 1.6;
+
+/// The fastest a bowl's rim closes on or opens from what its mouth faces, in metres a second.
+const RIM_FASTEST: f64 = 10.0;
+
+/// How level a bowl lies to settle, as its axis's height: within 2 degrees.
+const LEVEL_BOWL: f64 = 0.9994;
+
 /// The most a glide takes a mode, in semitones, reached smoothly.
 const GLIDE_MOST: f32 = 12.0;
 
@@ -275,6 +293,11 @@ pub struct Template {
     /// In semitones: the wobble's depth at which it goes at half its rate, so that it quickens
     /// as it settles; 0 for a steady rate.
     pub wobble_quickening: f32,
+    /// For a bowl, which way its mouth faces as it is made, in degrees: up from level, and from
+    /// north toward east. A bowl struck with leads with its mouth, as a coconut's half held by
+    /// its back does.
+    pub mouth_elevation: f32,
+    pub mouth_direction: f32,
     /// How much it stiffens as it moves far, a cubic spring where it is struck: at a movement
     /// as large as its reach ([`Shape::glide_reach`]), so many times its lowest mode's own
     /// spring. 0 for none.
@@ -353,6 +376,8 @@ impl Default for Template {
             wobble: 0.0,
             wobble_rate: 6.0,
             wobble_quickening: 0.0,
+            mouth_elevation: 90.0,
+            mouth_direction: 0.0,
             drive: 0.0,
             bend: 0.0,
             rattle: 0.0,
@@ -578,6 +603,9 @@ struct Body {
     /// moment of inertia, the same about every axis.
     turning: [f64; 3],
     turn_inertia: f64,
+    /// For a bowl, the way its mouth faces, a unit vector, turned as it turns; and the air in it.
+    axis: [f64; 3],
+    cavity: Cavity,
     /// The sample it was made at.
     made: u64,
     /// Its acceleration toward the listener this sample and the last, from its blows.
@@ -624,6 +652,33 @@ struct Body {
     /// 0 for none.
     family: u64,
 }
+
+/// The air in a bowl, a Helmholtz resonator whose neck is the slit between its rim and what its
+/// mouth faces: how much air has gone out through the slit and how fast, in cubic metres and
+/// cubic metres a second; the slit's mean width, in metres, and whether what the mouth faces is
+/// another bowl's mouth, the two holding their air together; and whether it has begun.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cavity {
+    out: f64,
+    flow: f64,
+    gap: f64,
+    joined: bool,
+    begun: bool,
+    /// How far a lifted striker's rim has drawn away: it moves no more, but its hand takes it
+    /// away, and what its mouth was on lets the air back in as fast as a hand lifts.
+    lifted: f64,
+}
+
+impl Cavity {
+    const OPEN: Self = Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: false, begun: false, lifted: 0.0 };
+}
+
+/// How fast a hand lifts a striker away, in metres a second, as the air under a bowl knows it.
+const LIFTING: f64 = 1.0;
+
+/// Air's kinematic viscosity, in square metres a second, by which a closing slit's boundary layer
+/// damps the air through it.
+const AIR_VISCOSITY: f64 = 1.5e-5;
 
 /// Which body or surface a contact is with.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -913,7 +968,7 @@ impl World {
                 let start = match short_of {
                     Some(distance) => {
                         let distance = if distance.is_finite() { distance.max(0.0) } else { 0.0 };
-                        let radius = self.bodies[slot].radius;
+                        let radius = self.bodies[slot].extent(direction);
                         match self.ahead(from, direction, radius, slot) {
                             Some(t) => add(from, scale(direction, (t - distance - 1e-6).max(0.0))),
                             None => from,
@@ -940,9 +995,12 @@ impl World {
                     (t.place, t.reach(direction))
                 };
                 let body = &mut self.bodies[slot];
+                if body.form == Shape::Bowl {
+                    body.axis = scale(direction, -1.0);
+                }
                 let distance = if launch.distance.is_finite() { launch.distance.clamp(0.0, 20.0) } else { 0.0 };
                 // Just touching at a distance of 0: it begins on the surface, already moving.
-                let away = reach + body.radius + distance - 1e-7;
+                let away = reach + body.extent(scale(direction, -1.0)) + distance - 1e-7;
                 body.place = add(centre, scale(direction, away));
                 body.speed = scale(direction, -speed);
                 body.held = Held::Toward(hand);
@@ -1066,6 +1124,22 @@ impl World {
                 body.knock += dot(sub(body.speed, body.was), body.toward) / dt;
             }
         }
+        // Where each bowl's mouth faces something, how far its rim is from it.
+        for k in SURFACES..self.bodies.len() {
+            if self.bodies[k].live && self.bodies[k].form == Shape::Bowl && !self.bodies[k].still {
+                if self.bodies[k].held == Held::Away {
+                    self.bodies[k].cavity.lifted += LIFTING * dt;
+                }
+                let (gap, joined) = self.bowl_gap(k);
+                // No faster than a rim moves, whatever the geometry says: a step in it would push
+                // all the air between at once.
+                let was = self.bodies[k].cavity.gap;
+                let most = RIM_FASTEST * dt;
+                let gap = if was.is_finite() { was + (gap - was).clamp(-most, most) } else { gap };
+                self.bodies[k].cavity.gap = gap;
+                self.bodies[k].cavity.joined = joined;
+            }
+        }
         // Free bodies move; every body not touching rings on.
         let mut out = [0.0f32; 2];
         let now = self.now;
@@ -1078,6 +1152,14 @@ impl World {
                     for axis in 0..3 {
                         body.place[axis] += body.speed[axis] * dt;
                     }
+                }
+                if body.form == Shape::Bowl {
+                    // Its turning goes where its angular momentum says as its axis turns: a bowl
+                    // turns more easily about a diameter than about its axis, and so precesses as
+                    // a top, and rolls round on its rim as Euler's disk does.
+                    let momentum = body.momentum();
+                    body.axis = unit(add(body.axis, scale(cross(body.turning, body.axis), dt)), body.axis);
+                    body.turning = body.turned_by(momentum);
                 }
                 // Out of the room only through an open face.
                 if !body.outside && self.room.beyond(body.place).any(|face| self.room.surfaces[face].is_none()) {
@@ -1099,7 +1181,10 @@ impl World {
                 body.turn();
             }
             body.catch_due(now);
-            let pressure = body.pressure(self.rate, input);
+            let mut pressure = body.pressure(self.rate, input);
+            if body.form == Shape::Bowl {
+                pressure += body.cavity_sound(dt);
+            }
             body.peak = body.peak.max(pressure.abs() as f32);
             self.air.give(index, pressure as f32);
         }
@@ -1276,6 +1361,8 @@ impl World {
         }
         let largest = 0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min);
         body.shape_up(&self.shapes[k], largest, self.heaviest);
+        let (up, round) = (f64::from(template.mouth_elevation).to_radians(), f64::from(template.mouth_direction).to_radians());
+        body.axis = unit([up.cos() * round.sin(), up.cos() * round.cos(), up.sin()], [0.0, 0.0, 1.0]);
     }
 
     fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
@@ -1329,6 +1416,68 @@ impl World {
 
     /// Finds the contacts this sample: those that go on, with their gaps and normals found again,
     /// and those that begin.
+    /// How far bowl `k`'s rim is from what its mouth faces, the mean around the rim, which is
+    /// how far the rim's centre is from it: a closed surface, or another bowl's mouth facing it,
+    /// as two halves of a coconut are clapped; its radius, as good as open, where it faces
+    /// nothing nearer. And whether it is another bowl's.
+    fn bowl_gap(&self, k: usize) -> (f64, bool) {
+        let body = &self.bodies[k];
+        let (rim, a) = body.rim();
+        let centre = add(body.place, rim);
+        // Closed in by so much as its mouth faces it, from not at all at 45 degrees to wholly at
+        // 30: a step would push all the air between at once.
+        let closed = |facing: f64| {
+            let x = ((facing - FACING) / (1.0 - FACING) * 2.0).clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
+        let (mut gap, mut joined) = (a, false);
+        for face in 0..SURFACES {
+            if let Some((inward, by)) = self.room.plane(face, centre)
+                && by > -a
+            {
+                let by = a + (by.clamp(0.0, a) - a) * closed(-dot(body.axis, inward));
+                gap = gap.min(by);
+            }
+        }
+        // A slab's faces close it in as the room's do, where the rim is over one: a board a coconut
+        // is clopped on, a table a bowl is turned over on.
+        for (j, other) in self.bodies.iter().enumerate() {
+            let Some(half) = other.half else { continue };
+            if j == k || !other.live || other.kind == Kind::Free {
+                continue;
+            }
+            for axis in 0..3 {
+                for side in [-1.0, 1.0] {
+                    let mut outward = [0.0; 3];
+                    outward[axis] = side;
+                    let by = (centre[axis] - other.place[axis]) * side - half[axis];
+                    let over = (0..3).filter(|&o| o != axis).all(|o| (centre[o] - other.place[o]).abs() < half[o] + 0.5 * a);
+                    if over && by > -0.2 * a {
+                        let by = a + (by.clamp(0.0, a) - a) * closed(-dot(body.axis, outward));
+                        gap = gap.min(by);
+                    }
+                }
+            }
+        }
+        for (j, other) in self.bodies.iter().enumerate() {
+            if j == k || !other.live || other.form != Shape::Bowl {
+                continue;
+            }
+            let (their_rim, _) = other.rim();
+            let between = sub(add(other.place, their_rim), centre);
+            let along = dot(between, body.axis) + other.cavity.lifted;
+            let across = length(sub(between, scale(body.axis, along)));
+            // Lined up, rim to rim, and fading out as one goes into the other.
+            let lined_up = (1.0 - across / (0.5 * a)).clamp(0.0, 1.0) * ((along + 0.2 * a) / (0.2 * a)).clamp(0.0, 1.0);
+            let by = a + (along.clamp(0.0, a) - a) * closed(-dot(body.axis, other.axis)) * lined_up;
+            if by < gap {
+                gap = by;
+                joined = lined_up > 0.5;
+            }
+        }
+        ((gap + body.cavity.lifted).min(a), joined)
+    }
+
     /// The most a free body may be across: half the room's least measure.
     fn largest(&self) -> f64 {
         0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min)
@@ -1427,7 +1576,11 @@ impl World {
     fn geometry(&self, a: usize, b: usize) -> Option<([f64; 3], f64)> {
         let (one, two) = (&self.bodies[a], &self.bodies[b]);
         if two.kind == Kind::Surface {
-            return self.room.against(b, one.place, one.radius, !one.outside);
+            let met = self.room.against(b, one.place, one.radius, !one.outside);
+            if one.form == Shape::Bowl {
+                return met.map(|(normal, gap)| (normal, gap + one.radius - one.extent(normal)));
+            }
+            return met;
         }
         if let Some(half) = two.half {
             let low = sub(two.place, half);
@@ -1436,7 +1589,7 @@ impl World {
             let between = sub(nearest, one.place);
             let distance = length(between);
             let normal = if distance > 1e-9 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
-            return Some((normal, distance - one.radius));
+            return Some((normal, distance - one.extent(normal)));
         }
         if let Some(half) = one.half {
             // A box moving into a body: seen from the body, the other way round.
@@ -1446,7 +1599,7 @@ impl World {
             let between = sub(two.place, nearest);
             let distance = length(between);
             let normal = if distance > 1e-9 { scale(between, 1.0 / distance) } else { [0.0, 0.0, 1.0] };
-            return Some((normal, distance - two.radius));
+            return Some((normal, distance - two.extent(scale(normal, -1.0))));
         }
         let between = sub(two.place, one.place);
         let near = one.radius + two.radius + 0.05;
@@ -1455,7 +1608,7 @@ impl World {
         }
         let distance = length(between);
         let normal = if distance > 1e-12 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
-        Some((normal, distance - one.radius - two.radius))
+        Some((normal, distance - one.extent(normal) - two.extent(scale(normal, -1.0))))
     }
 
     fn begin(&mut self, a: usize, b: usize, normal: [f64; 3], gap: f64) {
@@ -1476,10 +1629,12 @@ impl World {
         let (one, two) = (&self.bodies[a], &self.bodies[b]);
         let met_at = closing(one, two, normal).max(0.0);
         let combined = one.material.against(&two.material);
-        let curvature = match (one.radius > 0.0, two.radius > 0.0 && two.half.is_none() && two.kind != Kind::Surface) {
-            (true, true) => 1.0 / (1.0 / one.radius + 1.0 / two.radius),
-            (true, false) => one.radius,
-            (false, true) => two.radius,
+        let back = scale(normal, -1.0);
+        let (curve_a, curve_b) = (one.curve(normal), two.curve(back));
+        let curvature = match (curve_a > 0.0, curve_b > 0.0 && two.half.is_none() && two.kind != Kind::Surface) {
+            (true, true) => 1.0 / (1.0 / curve_a + 1.0 / curve_b),
+            (true, false) => curve_a,
+            (false, true) => curve_b,
             (false, false) => 0.01,
         };
         let mut stiffness = 4.0 / 3.0 * combined * curvature.max(1e-5).sqrt();
@@ -1488,8 +1643,13 @@ impl World {
         // squared, all of them moving at once, so 1 / m = the sum of 1 / M and phi^2 / (M / 4)
         // over both bodies. It is often far lighter than either body, and the contact is timed
         // by it, or it would ring faster than it is worked.
-        let give = |body: &Body, point: f32, shaped: &Shaped| -> f64 {
-            let rigid = 1.0 / body.inertia();
+        let give = |body: &Body, point: f32, shaped: &Shaped, toward: [f64; 3]| -> f64 {
+            let mut rigid = 1.0 / body.inertia();
+            // A bowl met off its centre also turns: lighter, by the arm's square over its inertia.
+            if body.form == Shape::Bowl && body.kind == Kind::Free && body.turn_inertia > 0.0 {
+                let twist = cross(body.arm(toward), toward);
+                rigid += dot(twist, twist) / body.turn_inertia;
+            }
             if body.form == Shape::Ball || !body.mass.is_finite() || body.kind == Kind::Surface && body.mass > 1e3 {
                 return rigid;
             }
@@ -1497,7 +1657,7 @@ impl World {
             let shapes: f64 = (0..body.modes).map(|m| f64::from(shaped.at(m, point)).powi(2)).sum();
             rigid + shapes / modal
         };
-        let yielding = give(one, point_a, pick(&self.shapes, one.shape)) + give(two, point_b, pick(&self.shapes, two.shape));
+        let yielding = give(one, point_a, pick(&self.shapes, one.shape), normal) + give(two, point_b, pick(&self.shapes, two.shape), back);
         let mass = if yielding > 0.0 && yielding.is_finite() { 1.0 / yielding } else { one.mass };
         // The contact is a spring, stiffest at its deepest, on the lightest mass it meets: it
         // rings at w = sqrt(1.5 K sqrt(deepest) / m), the deepest being what the blow presses in
@@ -1550,8 +1710,8 @@ impl World {
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
         for m in 0..MOST_MODES {
-            contact.phi_a[m] = if m < one.modes { shape_a.at(m, point_a) } else { 0.0 };
-            contact.phi_b[m] = if m < two.modes { shape_b.at(m, point_b) } else { 0.0 };
+            contact.phi_a[m] = if m < one.modes { shape_a.at(m, point_a) * one.rung_toward(normal, m) } else { 0.0 };
+            contact.phi_b[m] = if m < two.modes { shape_b.at(m, point_b) * two.rung_toward(back, m) } else { 0.0 };
         }
         let overlap = -gap + self.moved(&contact);
         let fair = 3.0 * met_at / self.rate + 1e-6;
@@ -1614,8 +1774,8 @@ impl World {
             let (one, two) = (&self.bodies[a], &self.bodies[b]);
             let free = |inertia: f64, body: &Body| inertia.is_finite() && body.turn_inertia > 0.0;
             let (turns_a, turns_b) = (free(ia, one), free(ib, two));
-            let arm_a = if turns_a { scale(normal, one.reach(normal)) } else { [0.0; 3] };
-            let arm_b = if turns_b { scale(normal, -two.reach(scale(normal, -1.0))) } else { [0.0; 3] };
+            let arm_a = if turns_a { one.arm(normal) } else { [0.0; 3] };
+            let arm_b = if turns_b { two.arm(scale(normal, -1.0)) } else { [0.0; 3] };
             let surface_a = add(one.speed, cross(one.turning, arm_a));
             let surface_b = add(two.speed, cross(two.turning, arm_b));
             let relative = sub(surface_a, surface_b);
@@ -1654,15 +1814,21 @@ impl World {
                     };
                     let across = slowed(across, roll * impulse * reach / body.turn_inertia);
                     let about = slowed(about, contact.friction * impulse * 0.1 * reach / body.turn_inertia);
-                    body.turning = add(add(across, about), scale(twist, 1.0 / body.turn_inertia));
+                    body.turning = add(add(across, about), body.turned_by(twist));
                 }
                 body.asleep = false;
             }
-            for (k, inertia, sign) in [(a, ia, -1.0), (b, ib, 1.0)] {
+            for (k, inertia, turns, arm, sign) in [(a, ia, turns_a, arm_a, -1.0), (b, ib, turns_b, arm_b, 1.0)] {
                 if inertia.is_finite() {
                     let body = &mut self.bodies[k];
                     for axis in 0..3 {
                         body.speed[axis] += sign * normal[axis] * impulse / inertia;
+                    }
+                    // A bowl is pushed where it touches, off its centre: the push turns it, which
+                    // rocks it on its dome and tips it onto its rim.
+                    if turns && body.form == Shape::Bowl {
+                        let twist = cross(arm, scale(normal, sign * impulse));
+                        body.turning = add(body.turning, body.turned_by(twist));
                     }
                 }
             }
@@ -1938,7 +2104,11 @@ impl World {
                 body.support -= dt;
                 // What still rolls or spins is moving, by how fast its surface goes.
                 let speed = length(body.speed).max(length(body.turning) * body.radius);
-                if !body.asleep && body.held == Held::No && speed < still && body.resting {
+                // A bowl leaning on its rim is slow only for a moment before it tips, and one
+                // put to sleep there would lie leaning for good: it settles only lying level,
+                // mouth up or down.
+                let level = body.form != Shape::Bowl || body.axis[2].abs() > LEVEL_BOWL;
+                if !body.asleep && body.held == Held::No && speed < still && body.resting && level {
                     body.settling += dt;
                     if body.settling > SETTLING {
                         body.asleep = true;
@@ -2243,6 +2413,8 @@ impl Template {
             wobble_rate: g(self.wobble_rate, 6.0, 0.0, 200.0),
             wobble_quickening: g(self.wobble_quickening, 0.0, 0.0, 48.0),
             drive: g(self.drive, 0.0, 0.0, 1e4),
+            mouth_elevation: g(self.mouth_elevation, 90.0, -90.0, 90.0),
+            mouth_direction: g(self.mouth_direction, 0.0, -360.0, 360.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2316,6 +2488,8 @@ impl Body {
             aimed: None,
             made: 0,
             turning: [0.0; 3],
+            axis: [0.0, 0.0, 1.0],
+            cavity: Cavity::OPEN,
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -2415,8 +2589,140 @@ impl Body {
         }
     }
 
+    /// Where it reaches furthest toward the unit `direction`, from its centre of mass: a
+    /// sphere's or a box's surface straight along it; a bowl's dome, or where its mouth faces
+    /// that way, the nearest point of its rim. The rim's centre is half its radius ahead of
+    /// the centre of mass, along its axis.
+    fn arm(&self, direction: [f64; 3]) -> [f64; 3] {
+        if self.form != Shape::Bowl {
+            return scale(direction, self.reach(direction));
+        }
+        let (rim, a) = self.rim();
+        let along = dot(direction, self.axis);
+        if along <= 0.0 {
+            return add(rim, scale(direction, a));
+        }
+        let across = sub(direction, scale(self.axis, along));
+        let out = length(across);
+        // Nearly level, a rim meets along much of its length, and where it meets is nearer its
+        // middle: there the push turns it the less, so a bowl landing flat lands flat.
+        let lever = (out / LEVEL_RIM).min(1.0);
+        let lever = lever * lever * (3.0 - 2.0 * lever);
+        let way = unit(across, perpendicular(self.axis));
+        add(add(rim, scale(way, a * lever)), scale(direction, a * out * (1.0 - lever)))
+    }
+
+    /// The pressure at a metre of the air in a bowl this sample: a Helmholtz resonator, its neck
+    /// the slit between its rim and what its mouth faces, the slit's area 2 pi a times its mean
+    /// width, no more than the mouth's, and its length the rim's thickness and both ends'
+    /// corrections, 1.7 times the radius of a hole as large:
+    ///     w = c sqrt(A / (V L)),  V = 2/3 pi a^3, twice that for two bowls mouth to mouth
+    ///     1 / Q = 1 / (2 pi sqrt(V (L / A)^3)) + 2 delta / gap,  delta = sqrt(2 nu / w)
+    /// what it gives out through its mouth and what rubs in the slit's boundary layers. As the
+    /// slit closes it sounds lower and dies sooner, and sealed it is dead (Rory: a bowl spinning
+    /// down upside down sounds lower as it settles). It is driven by the air the bowl sweeps out
+    /// coming down, pi a^2 times the gap's closing, and gives out as a monopole by the flow's
+    /// change, rho / (4 pi) times it: a mouth slapped down on a floor whumps and rings, a coconut's
+    /// clop.
+    fn cavity_sound(&mut self, dt: f64) -> f64 {
+        let a = (self.size / 2.0).max(1e-3);
+        let gap = if self.cavity.gap.is_finite() { self.cavity.gap.clamp(0.0, a) } else { a };
+        let volume = 2.0 / 3.0 * std::f64::consts::PI * a * a * a * if self.cavity.joined { 2.0 } else { 1.0 };
+        let mouth = std::f64::consts::PI * a * a;
+        let opening = (2.0 * std::f64::consts::PI * a * gap.max(1e-6)).min(mouth);
+        let neck = self.thickness + 1.7 * (opening / std::f64::consts::PI).sqrt();
+        let w = (343.0 * (opening / (volume * neck)).sqrt()).min(0.5 / dt);
+        let radiating = 1.0 / (std::f64::consts::TAU * (volume * (neck / opening).powi(3)).sqrt());
+        let layer = (2.0 * AIR_VISCOSITY / w.max(1.0)).sqrt();
+        let damp = w * (radiating + 2.0 * layer / gap.max(1e-7));
+        let swept = -mouth * gap;
+        if !self.cavity.begun {
+            self.cavity = Cavity { out: swept, flow: 0.0, begun: true, ..self.cavity };
+        }
+        let was = self.cavity.flow;
+        // Damped as it is worked, so that a slit closing to nothing slows the flow to a crawl and
+        // never stops it within a sample.
+        let flow = (was + w * w * (swept - self.cavity.out) * dt) / (1.0 + damp * dt);
+        let flow = if flow.is_finite() { flow.clamp(-10.0, 10.0) } else { 0.0 };
+        self.cavity.flow = flow;
+        self.cavity.out += flow * dt;
+        // What is squeezed in pushes back: the air's pressure over the mouth, rho c^2 times the
+        // share of its volume pressed in, pushes the bowl off what its mouth faces, an air cushion
+        // that a bowl slapped down mouth first lands on, as the air hisses out under its rim.
+        if self.kind == Kind::Free && !self.asleep && gap < a {
+            let pressed = AIR_DENSITY * 343.0 * 343.0 * (swept - self.cavity.out) / volume;
+            let push = pressed * mouth * dt / self.mass.max(1e-9);
+            if push.is_finite() {
+                self.speed = sub(self.speed, scale(self.axis, push.clamp(-10.0, 10.0)));
+            }
+        }
+        let pressure = AIR_DENSITY / (4.0 * std::f64::consts::PI) * (flow - was) / dt;
+        pressure * f64::from(self.template.level * self.loud)
+    }
+
+    /// What a twist, in newton metre seconds, does to its turning: divided by its moment of
+    /// inertia, which for a bowl is 5/12 m a^2 about a diameter through its centre of mass and
+    /// 2/3 m a^2 about its axis.
+    fn turned_by(&self, twist: [f64; 3]) -> [f64; 3] {
+        let across = self.turn_inertia.max(1e-12);
+        if self.form != Shape::Bowl {
+            return scale(twist, 1.0 / across);
+        }
+        let along = across * BOWL_AXIAL;
+        let on_axis = dot(twist, self.axis);
+        add(scale(twist, 1.0 / across), scale(self.axis, on_axis * (1.0 / along - 1.0 / across)))
+    }
+
+    /// Its angular momentum, its turning times its moment of inertia about each way.
+    fn momentum(&self) -> [f64; 3] {
+        let across = self.turn_inertia;
+        if self.form != Shape::Bowl {
+            return scale(self.turning, across);
+        }
+        let on_axis = dot(self.turning, self.axis);
+        add(scale(self.turning, across), scale(self.axis, on_axis * across * (BOWL_AXIAL - 1.0)))
+    }
+
+    /// A bowl's rim's centre from its centre of mass, and its radius.
+    fn rim(&self) -> ([f64; 3], f64) {
+        let a = self.size / 2.0;
+        (scale(self.axis, a / 2.0), a)
+    }
+
+    /// How far it reaches toward the unit `direction`: for a bowl its rim's or dome's furthest,
+    /// for anything else the sphere it collides as.
+    fn extent(&self, direction: [f64; 3]) -> f64 {
+        if self.form == Shape::Bowl { dot(self.arm(direction), direction) } else { self.radius }
+    }
+
+    /// The radius of its surface where it reaches toward `direction`, for Hertz's law: a bowl's
+    /// rim is as sharp as it is thick, its dome as round as itself.
+    fn curve(&self, direction: [f64; 3]) -> f64 {
+        if self.form != Shape::Bowl {
+            return self.radius;
+        }
+        if dot(direction, self.axis) > 0.0 { self.thickness.max(1e-4) } else { self.size / 2.0 }
+    }
+
+    /// How much a bowl's modes are rung where it is met toward `direction`: a shell's mode of
+    /// n waves round the rim goes as sin(theta)^n from the dome's pole, so a bowl set down on its
+    /// bottom hardly rings and one met on its rim rings fully.
+    fn rung_toward(&self, direction: [f64; 3], m: usize) -> f32 {
+        if self.form != Shape::Bowl {
+            return 1.0;
+        }
+        let (rim, _) = self.rim();
+        let out = unit(sub(self.arm(direction), rim), direction);
+        let pole = (-dot(out, self.axis)).clamp(0.0, 1.0);
+        let sine = (1.0 - pole * pole).sqrt();
+        sine.powi(m as i32 + 2) as f32
+    }
+
     /// How far it reaches from its centre toward `direction`: a sphere's radius, or a box's.
     fn reach(&self, direction: [f64; 3]) -> f64 {
+        if self.form == Shape::Bowl {
+            return self.extent(direction);
+        }
         match self.half {
             Some(half) => {
                 // Out along the direction to the box's surface.
@@ -2819,7 +3125,12 @@ impl Body {
 
 /// How fast `a` and `b` come together along `normal`, from `a` to `b`.
 fn closing(a: &Body, b: &Body, normal: [f64; 3]) -> f64 {
-    dot(sub(a.speed, b.speed), normal)
+    // A bowl's surface where it meets moves by its turning too: a rocking bowl's rim comes down
+    // on the floor as it rocks, though its centre hardly moves.
+    let surface = |body: &Body, toward: [f64; 3]| {
+        if body.form == Shape::Bowl { add(body.speed, cross(body.turning, body.arm(toward))) } else { body.speed }
+    };
+    dot(sub(surface(a, normal), surface(b, scale(normal, -1.0))), normal)
 }
 
 /// The next draw, from -1 up to 1, by xorshift.
@@ -2858,6 +3169,9 @@ fn turn_inertia(shape: Shape, mass: f64, size: f64) -> f64 {
     let share = match shape {
         Shape::Ball => 0.4 * 0.25,
         Shape::Shell => 2.0 / 3.0 * 0.25,
+        // A hemispherical shell about a diameter through its centre of mass, 2/3 m a^2 less
+        // m (a / 2)^2: what rocks it and tips it over.
+        Shape::Bowl => 5.0 / 12.0 * 0.25,
         Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => 1.0 / 12.0,
         Shape::Plate => (2.25 + 1.0) / 12.0,
         Shape::Box => 1.0 / 6.0,
@@ -2867,6 +3181,12 @@ fn turn_inertia(shape: Shape, mass: f64, size: f64) -> f64 {
 
 pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// A unit vector square to the unit `a`.
+fn perpendicular(a: [f64; 3]) -> [f64; 3] {
+    let other = if a[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    unit(cross(a, other), [0.0, 1.0, 0.0])
 }
 
 /// `a` made a unit vector, or `otherwise` where it has no length or is not a number.
@@ -3540,6 +3860,95 @@ mod tests {
         assert!(early.abs_diff(late) <= 2, "steady: {early} then {late}");
         let (early, late) = crossings(3.0);
         assert!(late >= early + 6 && late <= 41, "quickening: {early} then {late}");
+    }
+
+    fn bowl(elevation: f32) -> Template {
+        Template {
+            role: Role::Launched,
+            shape: Shape::Bowl,
+            material: Material::Aluminium,
+            size: 0.16,
+            thickness: 0.0015,
+            modes: 6,
+            mouth_elevation: elevation,
+            ..Template::default()
+        }
+    }
+
+    fn on_oak(templates: &[(usize, Template)]) -> World {
+        let mut world = world_of(templates);
+        let mut room = Room::default();
+        room.surfaces[0] = Some(Material::Oak);
+        world.set_room(room);
+        world
+    }
+
+    fn dropped(object: usize, from: [f64; 3], speed: f64, spin: [f64; 3]) -> Launch {
+        Launch {
+            what: Launched::Throw { object, from, short_of: None },
+            direction: [0.0, 0.0, -1.0],
+            speed,
+            spin,
+            ..strike(0, 0.0, Material::Steel)
+        }
+    }
+
+    fn the_bowl(world: &World) -> Option<&Body> {
+        world.bodies.iter().find(|b| b.live && b.kind == Kind::Free && b.form == Shape::Bowl)
+    }
+
+    #[test]
+    fn a_bowl_dropped_mouth_up_settles_on_its_dome_and_mouth_down_falls_flat_on_its_rim() {
+        // Its centre of mass is half its radius from its rim, so lying either way it is 4 cm up.
+        for (elevation, ends) in [(90.0, 1.0), (85.0, 1.0), (-75.0, -1.0)] {
+            let mut world = on_oak(&[(0, bowl(elevation))]);
+            world.launch(dropped(0, [2.5, 2.0, 0.4], 0.5, [0.0; 3]));
+            let mut seen = None;
+            // Rocking on its dome, tipped 5 degrees, it settles in some 4 seconds.
+            for _ in 0..200 {
+                run(&mut world, 2400);
+                if let Some(b) = the_bowl(&world) {
+                    seen = Some((b.axis[2], b.place[2]));
+                }
+            }
+            let (axis, height) = seen.unwrap();
+            assert!((axis - ends).abs() < 0.01, "from {elevation} degrees: its axis ends {axis}");
+            assert!((height - 0.04).abs() < 0.005, "from {elevation} degrees: {height} m up");
+        }
+    }
+
+    #[test]
+    fn a_bowl_spun_mouth_down_rolls_on_its_rim_and_its_air_falls_as_it_settles() {
+        // Euler's disk, by a bowl's two moments of inertia: it rolls round on its rim for
+        // seconds, and lowering itself flat closes the slit under its rim, so the air in it sounds
+        // lower (Rory). With one moment of inertia it leaned further over and turned mouth up.
+        let mut world = on_oak(&[(0, bowl(-45.0))]);
+        world.launch(dropped(0, [2.5, 2.0, 0.12], 0.1, [0.0, 0.0, 38.0]));
+        let mut gaps = Vec::new();
+        let mut leaning = 0;
+        for _ in 0..120 {
+            run(&mut world, 2400);
+            let b = the_bowl(&world).unwrap();
+            gaps.push(b.cavity.gap);
+            leaning += usize::from(b.axis[2] > -0.9 && b.axis[2] < -0.3);
+        }
+        let b = the_bowl(&world).unwrap();
+        assert!(b.axis[2] < -0.999, "it ends flat: {:?}", b.axis);
+        assert!(leaning > 40, "it rolls on its rim for {} of 120 twentieths", leaning);
+        let open = gaps.iter().copied().fold(0.0, f64::max);
+        assert!(open > 0.07 && *gaps.last().unwrap() < 0.005, "the slit from {open} to {:?}", gaps.last());
+    }
+
+    #[test]
+    fn a_bowl_dropped_on_a_bowl_clangs_and_never_blasts() {
+        // Where one bowl takes another's mouth for what its own faces, the slit between them came
+        // and went at once, and pushed all the air between in a sample: 1900 Pa at a metre.
+        let mut world = on_oak(&[(0, bowl(85.0)), (1, bowl(-80.0))]);
+        world.launch(dropped(0, [2.5, 2.0, 0.6], 1.0, [0.0; 3]));
+        run(&mut world, 48000);
+        world.launch(dropped(1, [2.5, 2.0, 0.6], 1.0, [0.0; 3]));
+        let loudest = run(&mut world, 48000).iter().fold(0.0f32, |most, [l, r]| most.max(l.abs()).max(r.abs()));
+        assert!(loudest > 5.0 && loudest < 100.0, "{loudest} Pa");
     }
 
     #[test]

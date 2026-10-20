@@ -110,6 +110,14 @@ impl Room {
         if far { self.size[axis] - place[axis] } else { place[axis] }
     }
 
+    /// A closed face's way into the room, a unit vector, and how far `place` is inside the room
+    /// from it; nothing for an open face.
+    pub fn plane(&self, face: usize, place: [f64; 3]) -> Option<([f64; 3], f64)> {
+        self.surfaces[face]?;
+        let (_, _, inward) = Self::face(face);
+        Some((inward, self.inside_by(face, place)))
+    }
+
     /// The faces `place` is beyond, by their numbers: none where it is within the room.
     pub fn beyond(&self, place: [f64; 3]) -> impl Iterator<Item = usize> + '_ {
         (0..SURFACES).filter(move |&face| self.inside_by(face, place) < 0.0)

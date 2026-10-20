@@ -2,7 +2,7 @@
 
 Objects in a room (Rory and Claude, 20 October 2026): struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard by a pair of microphones standing in it. It grew out of wanting a kalimba struck harder than a hand can, and takes in the shoebox room's early reflections that docs/ideas.md, section 1.1, once proposed. The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory).
 
-Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world.rs, and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and eleven patches in patches/objects. Section 11 says what is not built.
+Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world.rs, and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and fifteen patches in patches/objects. Section 11 says what is not built.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -19,7 +19,7 @@ The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (20
 The kit has six objects, each by its settings:
 
 * **Role:** off; placed, once, at its place; one for each key, made in the room the first time its key is struck, each spacing apart along the width; or launched only, made when a launcher throws it or strikes with it.
-* **Shape:** ball, shell (a bowl or a bell), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
+* **Shape:** ball, shell (a closed hollow ball), bowl (half a shell, open at its rim, which faces a way: section 3.7), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
 * **Material:** one of thirteen (section 2.2).
 * **Modes:** 1 to 32.
 * **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
@@ -27,7 +27,7 @@ The kit has six objects, each by its settings:
 * **Loudness:** as it is, or even (section 6.5).
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
-And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, drive, wobble, wobble rate, wobble quickening, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
+And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; density, stiffness, and friction, plain multipliers of its material's, resting at 1, and bounce, a multiplier of the restitution of every blow it is in, the lesser of the two materials', held to 1 (Rory: steel as light as balsa); glide, drive, wobble, wobble rate, wobble quickening, bend, rattle, coupling, and spin (section 8); for a bowl, its mouth's elevation and direction in degrees (section 3.7); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
 
 ### 2.2. What a material sets
 
@@ -130,7 +130,15 @@ A free body turns (Rory). Each has a turning, radians a second about each axis, 
 
 pushing each body's speed and, by r x the push, its turning. So a ball slid along the floor skids, grips, and rolls at 5/7 of its speed; one landing with backspin leaves at (5 v - 2 r w) / 7, back toward the thrower where the spin is enough; and topspin kicks it on. Rolling is slowed by a share of the push, 0.02 (1 - the lesser restitution), at least 0.002, a soft ball giving way ahead of where it touches; turning about the normal, as a top's on the floor, is rubbed down by its friction at a tenth of its reach. In the air, Magnus's force, rho pi r^3 / 2 (w x v), curves it: a ping-pong ball of 2 g spun at 50 turns a second and thrown at 10 m/s curves round 5.7 m; a steel ball hardly. A body that turns is not still until its surface stops, and asleep it stops turning. Its turning sets no sound of its own. Before it turned, friction took away all a ball's sliding at every bounce, and balls settled within seconds; now a ball keeps 5/7 of it through a gripping bounce, as real ones do, and bounces about longer: patches/objects/objects merry bounces.calmsynth has up to 10 steel balls moving at once where it had 8, and takes some 26 percent of a core where it took 13.5.
 
-Not built: where a body faces. Bodies meet as spheres and as boxes square to the room, so a bar spins but does not tumble, and a superball's spring along its surface, which bounces it back further, is left out. Tested in dsp/src/world.rs: rolling at 5/7, the backspin bounce at -0.71 m/s, and a curve; and in testing/tests/objects.rs, sidespin meeting the east or west wall.
+Not built: where a body faces, but for a bowl (section 3.7). Other bodies meet as spheres and as boxes square to the room, so a bar spins but does not tumble, and a superball's spring along its surface, which bounces it back further, is left out. Tested in dsp/src/world.rs: rolling at 5/7, the backspin bounce at -0.71 m/s, and a curve; and in testing/tests/objects.rs, sidespin meeting the east or west wall.
+
+### 3.7. Bowls
+
+A bowl is half a shell, open at its rim: a bowl, a bell, a lid, a coconut's half (Rory: a bowl dropped right way up clunks and settles; upside down it spins its way down as a lid does, sounding lower as it comes to rest). Its modes are a shell's; it knows which way its mouth faces, an axis turned as it turns, set by its object's mouth elevation and direction, 90 degrees up to begin with; and one struck with leads with its mouth, as a coconut's half held by its back does.
+
+Its place is its centre of mass, half its radius behind its rim toward its dome, so gravity needs nothing of its own. It meets things by where it reaches furthest toward them (`Body::arm`): its dome, a sphere about its rim's centre, where that faces them, and the nearest point of its rim where its mouth does. Within 3 degrees of level its rim meets along much of its length, and the push is drawn toward the rim's middle, so a bowl landing flat lands flat. The push is where it touches, off its centre, so it turns the bowl: a bowl on its dome rocks, its centre of mass below the dome's, and one on its rim tips flat. A rim is as sharp to Hertz's law as it is thick, a dome as round as itself, so a rim clicks and a dome thuds; and met on its dome near the pole a bowl hardly rings, a mode of n waves round the rim going as sin(theta)^n from it. A bowl turns more easily about a diameter, 5/12 m a^2 through its centre of mass, than about its axis, 2/3 m a^2, and keeps its angular momentum as its axis turns, so a bowl spun on its rim precesses and rolls round as Euler's disk does. With one moment of inertia for every way it leaned further over and turned mouth up. It settles only lying level, mouth up or down: one put to sleep leaning on its rim would lie leaning for good.
+
+Tested in dsp/src/world.rs: dropped mouth up, tipped 5 degrees, and mouth down, it lies 4 cm up either way; rocking on its dome it settles in some 4 seconds; spun mouth down it rolls on its rim for seconds and ends flat, the slit under its rim closing from open to under 5 mm. patches/objects/objects dropped bowl.calmsynth and objects coconuts.calmsynth play them.
 
 ## 4. Playing
 
@@ -211,6 +219,17 @@ An even object is as loud whatever its size, material, and pitch (Rory: notes as
     J = (1 + restitution) * mass * 3 m/s,  tau = 2.87 (mass^2 / (radius E*^2 3 m/s))^(1/5)
 
 the last factor a half sine's spectrum falling past its length, Hertz's time of the blow: a free body's against its own material, tuned, as much longer as its periods are, so that it sets only how loud; and the striker's against a struck object's, as long at every key, so that a high key's modes ring less. A free body's knock adds its own, its speed's step through the same one-pole. Tested (`an_even_object_peaks_alike_at_every_key_and_one_as_it_is_does_not`): a tuned oak bar struck from C 2 to C 6 is within 3.3 dB, as it is 14 apart; a tuned rubber ball thrown from C 4 to C 7 within 0.7, 17 apart. What it lands on or is struck by is not made even: a heavy ball still rings the floor, and the floor is the room's.
+
+### 6.6. The air in a bowl
+
+A bowl's mouth closed in by what it faces, a surface, a slab's face, or another bowl's mouth, is a Helmholtz resonator whose neck is the slit between its rim and that (`Body::cavity_sound`). Averaged round the rim, the slit is as wide as the rim's centre is from what it faces, so its area is 2 pi a times that, no more than the mouth's, and
+
+    w = c sqrt(A / (V L)),  V = 2/3 pi a^3, twice that mouth to mouth,  L = rim + 1.7 sqrt(A / pi)
+    1 / Q = 1 / (2 pi sqrt(V (L / A)^3)) + 2 delta / gap,  delta = sqrt(2 nu / w)
+
+what goes out through the opening and what rubs in the slit's boundary layers. An aluminium bowl 16 cm across sounds near 640 Hz open, 450 a centimetre off a floor, 300 at 2 mm, and sealed is dead: spinning down on its rim, it sounds lower as it lowers itself flat (Rory). A mouth faces something wholly within 30 degrees, and not at all past 45, fading between.
+
+It is driven by what the bowl sweeps, pi a^2 times the gap, and gives out as a monopole, rho / (4 pi) times the flow's change: a mouth slapped down whumps and rings, the coconut's clop. What is squeezed in pushes back, rho c^2 times the share of its volume pressed in, over the mouth: an air cushion, as the air hisses out under the rim. A lifted striker's rim draws away at a metre a second as the air knows it, though it moves no more, so two halves parted pop. Three things that went wrong, each a step in the gap, pushing all the air between in a sample, as much as 1900 Pa at a metre: a mouth coming to face the floor as a bowl tipped, another bowl's mouth found or lost, and a lifted half taken away from the half it lay on two seconds later. The facing fades, and the gap moves no faster than 10 m/s whatever the geometry says.
 
 ## 7. Outside
 
