@@ -2690,7 +2690,8 @@ impl Body {
         // that a bowl slapped down mouth first lands on, as the air hisses out under its rim.
         if self.kind == Kind::Free && !self.asleep && gap < a {
             let pressed = AIR_DENSITY * 343.0 * 343.0 * (swept - self.cavity.out) / volume;
-            let push = pressed * mouth * dt / self.mass.max(1e-9);
+            // On all that moves with it, a striker's hand too.
+            let push = pressed * mouth * dt / self.inertia().max(1e-9);
             if push.is_finite() {
                 self.speed = sub(self.speed, scale(self.axis, push.clamp(-10.0, 10.0)));
             }
