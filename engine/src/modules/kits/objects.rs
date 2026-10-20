@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
+    HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
 };
 
 use crate::document::EditError;
@@ -227,8 +227,9 @@ pub mod port {
     pub const GRAVITY: usize = 11;
     pub const FALLOFF: usize = 12;
     pub const DOPPLER: usize = 13;
-    pub const REPAIR: usize = 14;
-    pub const ROOM: usize = 15;
+    pub const HEAVIEST: usize = 14;
+    pub const REPAIR: usize = 15;
+    pub const ROOM: usize = 16;
 
     /// Within an object's block.
     pub const X: usize = 0;
@@ -254,7 +255,11 @@ pub mod port {
     pub const AUDIO: usize = 20;
     pub const MODE_LEVELS: usize = 21;
     pub const MODE_PITCHES: usize = 29;
-    pub const OBJECT: usize = 37;
+    pub const DENSITY: usize = 37;
+    pub const STIFFNESS: usize = 38;
+    pub const BOUNCE: usize = 39;
+    pub const FRICTION: usize = 40;
+    pub const OBJECT: usize = 41;
 
     /// Within a launcher's block.
     pub const SLOWEST: usize = 0;
@@ -322,11 +327,15 @@ impl ObjectKit {
         rests[port::GRAVITY] = 9.81;
         rests[port::FALLOFF] = 100.0;
         rests[port::DOPPLER] = 1.0;
+        rests[port::HEAVIEST] = HEAVIEST as f32;
         for k in 0..OBJECTS {
             let at = |field| port::of_object(k, field);
             rests[at(port::X)] = 2.5;
             rests[at(port::Y)] = 2.5;
             rests[at(port::Z)] = 0.8;
+            for field in [port::DENSITY, port::STIFFNESS, port::BOUNCE, port::FRICTION] {
+                rests[at(field)] = 1.0;
+            }
             rests[at(port::SIZE)] = 40.0;
             rests[at(port::THICKNESS)] = 2.0;
             rests[at(port::KEY_SPACING)] = 3.0;
@@ -650,6 +659,7 @@ impl ModuleSpec for ObjectKit {
             number("gravity", port::GRAVITY, "metres a second squared", (-30.0, 30.0), 5.0, 1.0).in_category("room"),
             number("distance falloff", port::FALLOFF, "percent", (0.0, 100.0), 50.0, 10.0).in_category("listener"),
             number("doppler", port::DOPPLER, "times", (0.0, 10.0), 2.0, 0.5).in_category("listener"),
+            number("heaviest", port::HEAVIEST, "kilograms", (0.01, 1000.0), 10.0, 1.0).in_category("room"),
             Input::gate("repair", 0.0, Combines::Adds),
         ];
         for (k, object) in self.objects.iter().enumerate() {
@@ -701,6 +711,17 @@ impl ModuleSpec for ObjectKit {
                     number(name(&format!("mode {} pitch", m + 1)), at(port::MODE_PITCHES + m), "semitones", (-24.0, 24.0), 1.0, 0.1)
                         .across(lasting(&format!("mode {} pitch", m + 1)))
                         .used(modes),
+                );
+            }
+            for (part, field) in [("density", port::DENSITY), ("stiffness", port::STIFFNESS), ("bounce", port::BOUNCE), ("friction", port::FRICTION)] {
+                block.push(
+                    Input::parameter(name(part), r[at(field)], Combines::Multiplies)
+                        .unit("times")
+                        .range(0.01, 100.0)
+                        .depth(0.0, 1.0)
+                        .nudged_by(0.1)
+                        .across(lasting(part))
+                        .used(on),
                 );
             }
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
@@ -846,6 +867,7 @@ impl ObjectKitModule {
         );
         self.world.set_gravity(wide(port::GRAVITY));
         self.world.set_motion(wide(port::FALLOFF) / 100.0, wide(port::DOPPLER));
+        self.world.set_heaviest(wide(port::HEAVIEST));
         for k in 0..OBJECTS {
             let (role, shape, material, modes, tuned, breaks, sound, even) = self.settings[k];
             let of = |field: usize| heard(port::of_object(k, field));
@@ -866,6 +888,10 @@ impl ObjectKitModule {
                 breaks,
                 sound,
                 even,
+                density: f64::from(of(port::DENSITY)),
+                stiffness: f64::from(of(port::STIFFNESS)),
+                bounce: f64::from(of(port::BOUNCE)),
+                friction: f64::from(of(port::FRICTION)),
                 shards: of(port::SHARDS),
                 glide: of(port::GLIDE),
                 wobble: of(port::WOBBLE),

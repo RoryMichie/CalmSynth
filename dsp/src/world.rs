@@ -96,8 +96,8 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
-/// The heaviest a free body may be, in kilograms: a few bowling balls, more than a hand throws,
-/// and as much as a floor of the room's surfaces holds up as it should.
+/// The heaviest a free body may be, in kilograms, to begin with: a few bowling balls, more than a
+/// hand throws, and as much as a floor of the room's surfaces holds up as it should.
 pub const HEAVIEST: f64 = 40.0;
 
 /// How many objects the kit holds, each a template a body is made from.
@@ -229,6 +229,12 @@ pub struct Template {
     pub sound: Sound,
     /// As loud whatever its size, material, and pitch (`EVEN_SPEED`).
     pub even: bool,
+    /// What its material's density, stiffness, and friction are multiplied by, and the
+    /// restitution of every blow it is in, held to 1.
+    pub density: f64,
+    pub stiffness: f64,
+    pub bounce: f64,
+    pub friction: f64,
     /// In semitones, at a movement as large as its thickness.
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
@@ -300,6 +306,10 @@ impl Default for Template {
             shards: 1.0,
             sound: Sound::Modes,
             even: false,
+            density: 1.0,
+            stiffness: 1.0,
+            bounce: 1.0,
+            friction: 1.0,
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
@@ -311,6 +321,21 @@ impl Default for Template {
             mode_pitches: [0.0; OWN_MODES],
             place: [2.5, 2.5, 0.8],
             spacing: 0.03,
+        }
+    }
+}
+
+impl Template {
+    /// Its material's properties, as its multipliers make them, no less than a millionth as dense
+    /// or as stiff; its bounce is the blow's (`Template::bounce`).
+    pub fn properties(&self) -> Properties {
+        let own = self.material.properties();
+        let times = |x: f64| if x.is_finite() { x.clamp(1e-6, 1e6) } else { 1.0 };
+        Properties {
+            density: own.density * times(self.density),
+            stiffness: own.stiffness * times(self.stiffness),
+            friction: own.friction * times(self.friction),
+            ..own
         }
     }
 }
@@ -607,6 +632,8 @@ pub struct World {
     inputs: [f32; OBJECTS],
     /// How many contacts are live, so that a world with none passes over them.
     live_contacts: usize,
+    /// The heaviest a free body may be made, in kilograms.
+    heaviest: f64,
 }
 
 /// What the world is made with.
@@ -659,6 +686,7 @@ impl World {
             told: 0,
             inputs: [0.0; OBJECTS],
             live_contacts: 0,
+            heaviest: HEAVIEST,
         };
         world.set_room(Room::default());
         world
@@ -678,6 +706,11 @@ impl World {
 
     pub fn set_listener(&mut self, listener: Listener) {
         self.air.set_listener(listener);
+    }
+
+    /// The heaviest a free body may be made, in kilograms, from what is made next.
+    pub fn set_heaviest(&mut self, heaviest: f64) {
+        self.heaviest = if heaviest.is_finite() { heaviest.clamp(0.001, 1e6) } else { HEAVIEST };
     }
 
     pub fn set_gravity(&mut self, gravity: f64) {
@@ -1119,7 +1152,7 @@ impl World {
             *spread = draw(&mut random) as f32;
         }
         let largest = 0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min);
-        body.shape_up(&self.shapes[k], largest);
+        body.shape_up(&self.shapes[k], largest, self.heaviest);
     }
 
     fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
@@ -1360,7 +1393,9 @@ impl World {
                 stiffness *= (most / w).powi(6);
             }
         }
-        let restitution = one.material.bounce_with(&two.material);
+        // The lesser of the two materials', times what each object's bounce makes of it.
+        let bounce = |t: &Template| if t.bounce.is_finite() { t.bounce.clamp(0.0, 100.0) } else { 1.0 };
+        let restitution = (one.material.bounce_with(&two.material) * bounce(&one.template) * bounce(&two.template)).min(1.0);
         let mut contact = Contact {
             live: true,
             a,
@@ -1593,13 +1628,13 @@ impl World {
             Failure::Never => {}
         }
         let kind_of_body = body.kind;
-        let (object, key, kind, damage, place, material, thickness, level, spin, reach) = (
+        let (object, key, kind, damage, place, (material, props), thickness, level, spin, reach) = (
             body.object,
             body.key,
             body.kind,
             body.damage,
             body.place,
-            body.template.material,
+            (body.template.material, body.material),
             body.thickness,
             body.template.level,
             body.template.spin,
@@ -1629,7 +1664,7 @@ impl World {
             // Each just clear of what it broke from, along the way it flies.
             let away = unit(speed, [0.0, 0.0, 1.0]);
             let from = add(place, scale(away, reach + 0.012 + 0.004 * n as f64));
-            self.make_piece(slot, hertz, speed, from, material, thickness * 0.7, level, spin, breaks_spinning);
+            self.make_piece(slot, hertz, speed, from, (material, props), thickness * 0.7, level, spin, breaks_spinning);
             self.bodies[slot].family = family;
             // A piece is known by what it broke from.
             self.bodies[slot].object = object;
@@ -1643,14 +1678,13 @@ impl World {
         hertz: f64,
         speed: [f64; 3],
         place: [f64; 3],
-        material: Material,
+        (material, props): (Material, Properties),
         thickness: f64,
         level: f32,
         spin: f32,
         spins: bool,
     ) {
         self.end_contacts_of(slot);
-        let props = material.properties();
         let spin_for = if spin > 0.0 {
             f64::from(spin)
         } else if spins {
@@ -1785,6 +1819,7 @@ impl World {
     fn retune(&mut self) {
         let listener = self.air.listener_place();
         let largest = self.largest();
+        let heaviest = self.heaviest;
         for k in 0..self.bodies.len() {
             if !self.bodies[k].live {
                 continue;
@@ -1804,7 +1839,7 @@ impl World {
                     place[0] += (f64::from(body.key) - 60.0) * template.spacing;
                 }
                 body.place = place;
-                body.shape_up(pick(&self.shapes, body.shape), largest);
+                body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
             }
             if self.bodies[k].still {
                 let body = &self.bodies[k];
@@ -2044,10 +2079,10 @@ impl Body {
     }
 
     /// Its size, mass, and lowest mode from its template, a key's struck note, and its shape;
-    /// free, it is at most `largest` across.
-    fn shape_up(&mut self, shaped: &Shaped, largest: f64) {
+    /// free, it is at most `largest` across and `heaviest` kilograms.
+    fn shape_up(&mut self, shaped: &Shaped, largest: f64, heaviest: f64) {
         let t = self.template;
-        let props = t.material.properties();
+        let props = t.properties();
         self.material = props;
         self.form = t.shape;
         self.modes = shaped.count().min(t.modes.max(1));
@@ -2064,18 +2099,18 @@ impl Body {
             self.size = t.size;
             self.lowest = t.shape.lowest(t.size, t.thickness, &props) * pitch;
         }
-        // A free body is held to fit its room and to HEAVIEST: a steel ball tuned to middle C is
+        // A free body is held to fit its room and to `heaviest`, HEAVIEST to begin with: a steel ball tuned to middle C is
         // ten metres across and 4000 tonnes, pressed on by every wall at once, and even one held
         // to the room bent the floor a metre down and lay humming in it. Held, it keeps the pitch
         // it was tuned to, and one sized by hand rings as the size it is held to.
         if self.kind == Kind::Free {
             let mass = |size: f64| t.shape.mass(size, t.thickness, &props);
             let mut held = self.size.min(largest);
-            if mass(held) > HEAVIEST {
+            if mass(held) > heaviest {
                 // The mass goes as a power of the size: the cube for a ball, the square for a
                 // shell or a plate, the size itself for a bar.
                 let power = (mass(2.0 * held) / mass(held)).log2().max(1.0);
-                held *= (HEAVIEST / mass(held)).powf(1.0 / power);
+                held *= (heaviest / mass(held)).powf(1.0 / power);
             }
             if held < self.size {
                 self.size = held;
@@ -2373,7 +2408,7 @@ impl Body {
             peak += f64::from(shaped * self.drive[m].abs()) * w * f64::from(self.push[m]) * heard_by * blown;
         }
         self.loud = if t.even {
-            let bounce = 1.0 + props.restitution;
+            let bounce = 1.0 + (props.restitution * t.bounce).clamp(0.0, 1.0);
             let impulse = bounce * if free { self.mass } else { EVEN_STRIKER } * EVEN_SPEED;
             // A free body stopping as a whole knocks too: its speed's step through the one-pole.
             let knock = if free {
@@ -2632,6 +2667,46 @@ mod tests {
             let target = 20.0 * EVEN_PEAK.log10();
             assert!(even.iter().all(|&peak| (peak - target).abs() < 6.0), "{name}: {even:?}");
         }
+    }
+
+    /// The height of a rubber ball's first bounce, dropped from a metre, and its mass.
+    fn first_bounce(template: Template, heaviest: f64) -> (f64, f64) {
+        let mut world = world_of(&[(0, template)]);
+        world.set_heaviest(heaviest);
+        world.launch(Launch {
+            what: Launched::Throw { object: 0, from: [2.5, 2.0, 1.0], short_of: None },
+            direction: [0.0, 0.0, -1.0],
+            speed: 0.0,
+            ..strike(0, 0.0, Material::Rubber)
+        });
+        let mass = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free).unwrap().mass;
+        let (mut top, mut landed) = (0.0f64, false);
+        for _ in 0..(2.0 * RATE) as usize {
+            world.step();
+            let Some(place) = world.free_places().next() else { break };
+            if place[2] < 0.1 {
+                landed = true;
+            } else if landed {
+                top = top.max(place[2]);
+            }
+        }
+        (top, mass)
+    }
+
+    #[test]
+    fn the_bounce_and_density_multipliers_and_the_heaviest_reach_the_body() {
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Rubber, size: 0.05, ..Template::default() };
+        let (own, mass) = first_bounce(ball, HEAVIEST);
+        let (livelier, _) = first_bounce(Template { bounce: 1.2, ..ball }, HEAVIEST);
+        let (lighter, light) = first_bounce(Template { density: 0.5, ..ball }, HEAVIEST);
+        // Rubber on oak keeps the lesser of their 0.8 and 0.55, which the bounce multiplies.
+        assert!(livelier > own * 1.2, "{livelier} {own}");
+        assert!((light / mass - 0.5).abs() < 1e-9, "{light} {mass}");
+        assert!(lighter > 0.0, "{lighter}");
+        // A big one held to a tenth of a kilogram, its size made smaller by the cube root.
+        let big = Template { size: 0.3, ..ball };
+        let (_, held) = first_bounce(big, 0.1);
+        assert!((held - 0.1).abs() < 1e-6, "{held}");
     }
 
     #[test]
