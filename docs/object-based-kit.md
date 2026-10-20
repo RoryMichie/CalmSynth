@@ -24,6 +24,7 @@ The kit has six objects, each by its settings:
 * **Modes:** 1 to 32.
 * **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch. A free body is held to half the room's least measure and to 40 kg (section 3.4), keeping a tuned pitch; one sized by hand rings as the size it is held to.
+* **Loudness:** as it is, or even (section 6.5).
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
 And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
@@ -189,6 +190,15 @@ At a metre:
 The first is the modes, by the change in their speed: not -w^2 q, which leaves out the jump in speed a blow gives, so that what is heard would not come back to nothing and every blow would leave a thump of offset. The second is the knock, the body's sudden stop as a whole, a dipole heard by its jerk (Morse and Ingard's small sphere), times the object's knock input: a 6 cm steel ball landing at 5 m/s on oak stops in about 30 microseconds and ticks some 16 dB above its ringing, which is what it does, and which patches/objects/objects bouncing balls.calmsynth takes down 15 dB. Each goes through a one-pole at the frequency where ka = 1 first, a the size it gives out across (a ball's, shell's, plate's, or box's half size, a bar's or tine's half width, a rod's radius): small beside its sound a body is heard by its acceleration, and large, by its speed, as a piston. Then 1 Pa is -26 dBFS, so 94 dB SPL at the microphones is -26 dB.
 
 The levels are physical, and so far apart: a rubber mallet on a marimba bar at 1.5 m is near -30 dBFS, an aluminium lid on concrete near +10. Each patch sets the kit's level for its objects.
+
+### 6.5. Even loudness
+
+An even object is as loud whatever its size, material, and pitch (Rory: notes as loud as one another). Its sound, modes and knock, is multiplied by what makes a reference blow peak at 5 Pa at a metre, -12 dBFS before its level and the kit's: at 3 m/s, by its own mass where it is free, as a thrown thing lands, and by the kit's own striker, a 3 cm rubber ball of 15.5 g, where it is struck. The peak is worked out, not heard, at each retuning: an impulse J where it is struck starts each mode at phi * J / (modal mass * w), heard at first by its speed's change through the one-pole of ka = 1, and the modes starting together peak as their sum,
+
+    peak = J * sum over modes of radiate * w * phi * push * w / sqrt(1 + (w / corner)^2) * 1 / sqrt(1 + (w tau / pi)^4)
+    J = (1 + restitution) * mass * 3 m/s,  tau = 2.87 (mass^2 / (radius E*^2 3 m/s))^(1/5)
+
+the last factor a half sine's spectrum falling past its length, Hertz's time of the blow: a free body's against its own material, tuned, as much longer as its periods are, so that it sets only how loud; and the striker's against a struck object's, as long at every key, so that a high key's modes ring less. A free body's knock adds its own, its speed's step through the same one-pole. Tested (`an_even_object_peaks_alike_at_every_key_and_one_as_it_is_does_not`): a tuned oak bar struck from C 2 to C 6 is within 3.3 dB, as it is 14 apart; a tuned rubber ball thrown from C 4 to C 7 within 0.7, 17 apart. What it lands on or is struck by is not made even: a heavy ball still rings the floor, and the floor is the room's.
 
 ## 7. Outside
 

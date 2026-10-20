@@ -114,6 +114,13 @@ const SURFACE_MODES: usize = 16;
 
 const AIR_DENSITY: f64 = 1.2;
 
+/// An even object's reference blow: at this speed, in metres a second, by its own mass where it
+/// is free, or by the kit's own striker, a 3 cm rubber ball of EVEN_STRIKER kilograms, it peaks at EVEN_PEAK pascals at a metre,
+/// -12 dBFS before the kit's and the object's levels.
+const EVEN_SPEED: f64 = 3.0;
+const EVEN_STRIKER: f64 = 0.0155;
+const EVEN_PEAK: f64 = 5.0;
+
 /// How far from the listener a body may go before it is taken away, in metres.
 pub const FARTHEST: f64 = 40.0;
 
@@ -220,6 +227,8 @@ pub struct Template {
     pub shards: f32,
     /// What it sounds by.
     pub sound: Sound,
+    /// As loud whatever its size, material, and pitch (`EVEN_SPEED`).
+    pub even: bool,
     /// In semitones, at a movement as large as its thickness.
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
@@ -290,6 +299,7 @@ impl Default for Template {
             breaks: None,
             shards: 1.0,
             sound: Sound::Modes,
+            even: false,
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
@@ -486,6 +496,10 @@ struct Body {
     spun: bool,
     /// Its loudness as last looked at, as the square of a pressure.
     loudness: f32,
+    /// What an even object's sound is multiplied by, 1 for one as it is.
+    loud: f32,
+    /// The most it has given out, in pascals at a metre.
+    peak: f32,
     /// Its acceleration toward the listener this sample and the last, from its blows.
     knock: f64,
     knocked: f64,
@@ -945,6 +959,7 @@ impl World {
             }
             body.catch_due(now);
             let pressure = body.pressure(self.rate, input);
+            body.peak = body.peak.max(pressure.abs() as f32);
             self.air.give(index, pressure as f32);
         }
         self.spin_down(dt);
@@ -2006,6 +2021,8 @@ impl Body {
             spin_phase: 0.0,
             spun: false,
             loudness: 0.0,
+            loud: 1.0,
+            peak: 0.0,
             knock: 0.0,
             knocked: 0.0,
             toward: [0.0, 1.0, 0.0],
@@ -2195,7 +2212,7 @@ impl Body {
         self.knocked = self.knock;
         let knock = AIR_DENSITY * 3.0 * self.volume / (8.0 * std::f64::consts::PI * 343.0) * jerk;
         let knock = if knock.is_finite() { knock.clamp(-1e5, 1e5) } else { 0.0 };
-        f64::from(sum) + knock * f64::from(self.template.level * self.template.knock)
+        (f64::from(sum) + knock * f64::from(self.template.level * self.template.knock)) * f64::from(self.loud)
     }
 
     /// The square of what it gives out, roughly, from its modes' sizes.
@@ -2206,6 +2223,7 @@ impl Body {
             let loud = self.radiate[m] * self.w[m] * self.w[m];
             sum += loud * loud * size;
         }
+        let sum = sum * self.loud * self.loud;
         if sum.is_finite() { sum } else { 0.0 }
     }
 
@@ -2280,6 +2298,26 @@ impl Body {
         self.compact = 1.0 - (-343.0 / half / rate).exp();
         let area = (self.area / 4.0) as f32;
         let level = t.level;
+        // An even object's reference blow, worked out as it would sound: an impulse J where it is
+        // struck starts each mode at phi * J * push, and each is heard at first by its speed's
+        // change through the one-pole of ka = 1, w / sqrt(1 + (w / corner)^2) of it; the modes
+        // start together, so they peak as their sum. A free body's blow lasts Hertz's time,
+        //     tau = 2.87 (mu^2 / (R E*^2 v))^(1/5),
+        // against its own material by its own mass, and a mode at w is pushed by
+        // 1 / sqrt(1 + (w tau / pi)^4) of it, as a half sine's spectrum falls: tuned, its blow is
+        // as much longer as its periods are, so that this is alike at every key and sets only how
+        // loud, a soft ball's long blow ringing it far less. Anything else is struck by the
+        // kit's own striker, a 3 cm rubber ball of EVEN_STRIKER, whose blow is as long at every
+        // key, and so rings a high key's modes less.
+        let corner = 343.0 / half;
+        let free = self.kind == Kind::Free;
+        let (mu, curve, met) = if free {
+            (self.mass, self.radius.max(1e-4), props.against(&props))
+        } else {
+            (EVEN_STRIKER, 0.015, props.against(&Material::Rubber.properties()))
+        };
+        let tau = 2.87 * (mu * mu / (curve * met * met * EVEN_SPEED)).powf(0.2);
+        let mut peak = 0.0f64;
         for m in 0..MOST_MODES {
             if m >= self.modes {
                 self.c[m] = 0.0;
@@ -2328,14 +2366,31 @@ impl Body {
             let formula = if formula.is_finite() { formula } else { 0.0 };
             let trapped = if m > 0 { (1.0 - trap).powi(m as i32) } else { 1.0 };
             let heard = crate::modal::below_half_the_rate(cycles);
-            self.radiate[m] = (AIR_DENSITY / (4.0 * std::f64::consts::PI)) as f32
-                * area
-                * level
-                * formula
-                * own.1
-                * trapped
-                * heard;
+            let shaped = (AIR_DENSITY / (4.0 * std::f64::consts::PI)) as f32 * area * formula * own.1 * trapped * heard;
+            self.radiate[m] = shaped * level;
+            let heard_by = w / (1.0 + (w / corner).powi(2)).sqrt();
+            let blown = 1.0 / (1.0 + (w * tau / std::f64::consts::PI).powi(4)).sqrt();
+            peak += f64::from(shaped * self.drive[m].abs()) * w * f64::from(self.push[m]) * heard_by * blown;
         }
+        self.loud = if t.even {
+            let bounce = 1.0 + props.restitution;
+            let impulse = bounce * if free { self.mass } else { EVEN_STRIKER } * EVEN_SPEED;
+            // A free body stopping as a whole knocks too: its speed's step through the one-pole.
+            let knock = if free {
+                AIR_DENSITY * 3.0 * self.volume / (8.0 * std::f64::consts::PI * 343.0)
+                    * bounce
+                    * EVEN_SPEED
+                    * self.compact
+                    * rate
+                    * f64::from(t.knock)
+            } else {
+                0.0
+            };
+            let peak = peak * impulse + knock;
+            if peak > 0.0 && peak.is_finite() { (EVEN_PEAK / peak).clamp(1e-4, 1e4) as f32 } else { 1.0 }
+        } else {
+            1.0
+        };
         // Modes coupled in pairs trade what they hold, a little each retuning.
         if t.coupling > 0.0 {
             let angle = std::f32::consts::TAU * t.coupling * RETUNED_EVERY as f32 / rate as f32;
@@ -2519,6 +2574,64 @@ mod tests {
         assert!(energy(&heard[(11.0 * RATE) as usize..]) < 1e-8 * energy(&heard[..RATE as usize]));
         assert_eq!(world.live_contacts, 0);
         assert!(world.bodies.iter().filter(|b| b.live && b.kind == Kind::Free).all(|b| b.place[2] > 0.0));
+    }
+
+    /// The loudest of the first 0.2 s of `template` launched by `launch` at each key, with no
+    /// falloff and no room, in decibels.
+    /// The loudest `template` gives out, at a metre, in its first 0.2 s, launched by `launch` at
+    /// each key, in decibels.
+    fn peaks_by_key(template: Template, keys: &[u8], launch: impl Fn(u8) -> Launch) -> Vec<f64> {
+        keys.iter()
+            .map(|&key| {
+                let mut world = world_of(&[(0, template)]);
+                world.launch(launch(key));
+                run(&mut world, (0.2 * RATE) as usize);
+                let peak = world
+                    .bodies
+                    .iter()
+                    .filter(|b| b.object == 0 && matches!(b.kind, Kind::Free | Kind::Key))
+                    .map(|b| b.peak)
+                    .fold(0.0f32, f32::max);
+                20.0 * f64::from(peak).log10()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_even_object_peaks_alike_at_every_key_and_one_as_it_is_does_not() {
+        let key_of = |key: u8| 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+        let bar = Template {
+            role: Role::Keys,
+            shape: Shape::Bar,
+            material: Material::Oak,
+            tuned: true,
+            place: [2.5, 2.5, 0.8],
+            spacing: 0.0,
+            ..Template::default()
+        };
+        let struck = |key: u8| Launch { key, frequency: key_of(key), ..strike(0, 3.0, Material::Rubber) };
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Rubber, tuned: true, ..Template::default() };
+        let down = 60f64.to_radians();
+        let thrown = |key: u8| Launch {
+            what: Launched::Throw { object: 0, from: [2.5, 1.5, 1.2], short_of: Some(0.0) },
+            direction: [0.0, down.cos(), -down.sin()],
+            key,
+            frequency: key_of(key),
+            ..strike(0, 3.0, Material::Steel)
+        };
+        let tests: [(&str, Template, &[u8], &dyn Fn(u8) -> Launch); 2] =
+            [("bar", bar, &[36, 60, 84], &struck), ("ball", ball, &[60, 72, 84, 96], &thrown)];
+        for (name, template, keys, launch) in tests {
+            let as_it_is = peaks_by_key(template, keys, launch);
+            let even = peaks_by_key(Template { even: true, ..template }, keys, launch);
+            let spread = |peaks: &[f64]| peaks.iter().copied().fold(f64::MIN, f64::max) - peaks.iter().copied().fold(f64::MAX, f64::min);
+            // As it is, 14 dB between C 2 and C 6 for the bar, 17 between C 4 and C 7 for the ball.
+            assert!(spread(&as_it_is) > 10.0, "{name}: {as_it_is:?}");
+            assert!(spread(&even) < 4.0, "{name}: {even:?}");
+            // EVEN_PEAK is 14 dB over a pascal; the ball lands faster than 3 m/s, having fallen.
+            let target = 20.0 * EVEN_PEAK.log10();
+            assert!(even.iter().all(|&peak| (peak - target).abs() < 6.0), "{name}: {even:?}");
+        }
     }
 
     #[test]
