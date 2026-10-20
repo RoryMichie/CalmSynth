@@ -403,6 +403,9 @@ pub struct Launch {
     pub frequency: f64,
     pub voice: usize,
     pub note: u64,
+    /// How the thrown body, or the striker, turns as it goes, in radians a second about each
+    /// axis.
+    pub spin: [f64; 3],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -550,6 +553,10 @@ struct Body {
     peak: f32,
     /// For a striker, the body it was launched at.
     aimed: Option<usize>,
+    /// How it turns, in radians a second about each axis, and what resists its turning, its
+    /// moment of inertia, the same about every axis.
+    turning: [f64; 3],
+    turn_inertia: f64,
     /// The sample it was made at.
     made: u64,
     /// Its acceleration toward the listener this sample and the last, from its blows.
@@ -889,6 +896,7 @@ impl World {
                 let body = &mut self.bodies[slot];
                 body.place = start;
                 body.speed = scale(direction, speed);
+                body.turning = launch.spin.map(|w| if w.is_finite() { w.clamp(-2000.0, 2000.0) } else { 0.0 });
                 body.voice = Some((launch.voice, launch.note));
             }
             Launched::Strike { object, from, point, striker, material, size, mass, hand } => {
@@ -913,6 +921,7 @@ impl World {
                 body.voice = Some((launch.voice, launch.note));
                 body.struck = hertz;
                 body.aimed = Some(target);
+                body.turning = launch.spin.map(|w| if w.is_finite() { w.clamp(-2000.0, 2000.0) } else { 0.0 });
                 // Where the target is struck: remembered on the target for the contact to come.
                 let target = &mut self.bodies[target];
                 target.strike_point_set(point);
@@ -934,9 +943,17 @@ impl World {
         for body in self.bodies.iter_mut() {
             body.knock = 0.0;
         }
-        // Gravity, and the hands.
+        // Gravity, the hands, and the air on what spins: Magnus's force, rho pi r^3 / 2 (w x v),
+        // curving a spinning ball's flight, a ping-pong ball's far, a steel ball's hardly.
         for body in self.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Free && !b.asleep) {
             body.age += 1;
+            if body.turning != [0.0; 3] && body.held == Held::No {
+                let lift = 0.5 * AIR_DENSITY * std::f64::consts::PI * body.radius.powi(3) / body.mass.max(1e-9);
+                let curve = cross(body.turning, body.speed);
+                for axis in 0..3 {
+                    body.speed[axis] += (lift * curve[axis] * dt).clamp(-1.0, 1.0);
+                }
+            }
             match body.held {
                 Held::No => body.speed[2] -= self.gravity * dt,
                 Held::Pressing => {
@@ -1270,6 +1287,7 @@ impl World {
         body.follow = 1.0;
         body.mass = if mass > 0.0 && mass.is_finite() { mass } else { form.mass(size, thickness, &props) };
         body.radius = form.radius(size, thickness);
+        body.turn_inertia = turn_inertia(form, body.mass, size);
         body.area = form.area(size, thickness);
         body.volume = form.volume(size, thickness);
         body.strike_at = if form == Shape::Rod { 1.0 } else { 0.5 };
@@ -1559,27 +1577,65 @@ impl World {
         let impulse = force * dt;
         let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
         if impulse > 0.0 {
-            // Along the normal, and friction along the surfaces.
-            let relative = sub(self.bodies[a].speed, self.bodies[b].speed);
+            // Along the normal, and friction along the surfaces where they touch, each surface
+            // moving there by its body's speed and its turning: w x r, r from its centre to the
+            // touch. Friction takes the sliding away, but no more than stops it, by the mass the
+            // touch has along the surfaces, 1 / (1/ma + ra^2/Ia + 1/mb + rb^2/Ib): a ball thrown
+            // spinning skids, grips, and rolls.
+            let (one, two) = (&self.bodies[a], &self.bodies[b]);
+            let free = |inertia: f64, body: &Body| inertia.is_finite() && body.turn_inertia > 0.0;
+            let (turns_a, turns_b) = (free(ia, one), free(ib, two));
+            let arm_a = if turns_a { scale(normal, one.reach(normal)) } else { [0.0; 3] };
+            let arm_b = if turns_b { scale(normal, -two.reach(scale(normal, -1.0))) } else { [0.0; 3] };
+            let surface_a = add(one.speed, cross(one.turning, arm_a));
+            let surface_b = add(two.speed, cross(two.turning, arm_b));
+            let relative = sub(surface_a, surface_b);
             let along = scale(normal, dot(relative, normal));
             let sliding = sub(relative, along);
             let slide = length(sliding);
             let rub = if slide > 1e-9 { scale(sliding, 1.0 / slide) } else { [0.0; 3] };
-            if ia.is_finite() {
-                let body = &mut self.bodies[a];
-                let slow = (contact.friction * impulse / ia).min(slide);
+            let give = |inertia: f64, turns: bool, arm: [f64; 3], body: &Body| {
+                let moves = if inertia.is_finite() { 1.0 / inertia } else { 0.0 };
+                let spins = if turns { dot(arm, arm) / body.turn_inertia } else { 0.0 };
+                moves + spins
+            };
+            let gives = give(ia, turns_a, arm_a, one) + give(ib, turns_b, arm_b, two);
+            let rubbed = if gives > 0.0 { (contact.friction * impulse).min(slide / gives) } else { 0.0 };
+            // Rolling, a soft body gives way ahead of where it touches and is slowed: a share of
+            // the push, 0.02 (1 - restitution), against its turning across the normal; and
+            // turning about the normal, as a top on the floor, is rubbed down by its friction.
+            let roll = (0.02 * (1.0 - one.material.restitution.min(two.material.restitution))).max(0.002);
+            for (k, inertia, turns, arm, sign) in [(a, ia, turns_a, arm_a, -1.0), (b, ib, turns_b, arm_b, 1.0)] {
+                if !inertia.is_finite() {
+                    continue;
+                }
+                let body = &mut self.bodies[k];
+                let rub_force = scale(rub, sign * rubbed);
                 for axis in 0..3 {
-                    body.speed[axis] -= normal[axis] * impulse / ia + rub[axis] * slow;
+                    body.speed[axis] += rub_force[axis] / inertia;
+                }
+                if turns {
+                    let twist = cross(arm, rub_force);
+                    let reach = length(arm);
+                    let about = scale(normal, dot(body.turning, normal));
+                    let across = sub(body.turning, about);
+                    let slowed = |w: [f64; 3], by: f64| {
+                        let size = length(w);
+                        if size > 1e-12 { scale(w, 1.0 - (by / size).min(1.0)) } else { w }
+                    };
+                    let across = slowed(across, roll * impulse * reach / body.turn_inertia);
+                    let about = slowed(about, contact.friction * impulse * 0.1 * reach / body.turn_inertia);
+                    body.turning = add(add(across, about), scale(twist, 1.0 / body.turn_inertia));
                 }
                 body.asleep = false;
             }
-            if ib.is_finite() {
-                let body = &mut self.bodies[b];
-                let slow = (contact.friction * impulse / ib).min(slide);
-                for axis in 0..3 {
-                    body.speed[axis] += normal[axis] * impulse / ib + rub[axis] * slow;
+            for (k, inertia, sign) in [(a, ia, -1.0), (b, ib, 1.0)] {
+                if inertia.is_finite() {
+                    let body = &mut self.bodies[k];
+                    for axis in 0..3 {
+                        body.speed[axis] += sign * normal[axis] * impulse / inertia;
+                    }
                 }
-                body.asleep = false;
             }
             self.bodies[a].struck_by(&contact.phi_a, impulse as f32);
             self.bodies[b].struck_by(&contact.phi_b, impulse as f32);
@@ -1810,6 +1866,7 @@ impl World {
         body.follow = 1.0;
         body.mass = Shape::Bar.mass(size, thickness, &props);
         body.radius = Shape::Bar.radius(size, thickness).max(0.004);
+        body.turn_inertia = turn_inertia(Shape::Bar, body.mass, size);
         body.area = Shape::Bar.area(size, thickness);
         body.volume = Shape::Bar.volume(size, thickness);
         body.place = place;
@@ -1850,12 +1907,14 @@ impl World {
                 // Coming to rest on something.
                 body.resting = body.support > 0.0;
                 body.support -= dt;
-                let speed = length(body.speed);
+                // What still rolls or spins is moving, by how fast its surface goes.
+                let speed = length(body.speed).max(length(body.turning) * body.radius);
                 if !body.asleep && body.held == Held::No && speed < still && body.resting {
                     body.settling += dt;
                     if body.settling > SETTLING {
                         body.asleep = true;
                         body.speed = [0.0; 3];
+                        body.turning = [0.0; 3];
                         if !body.spun && body.template.spin > 0.0 {
                             body.spun = true;
                             body.spin_total = f64::from(body.template.spin);
@@ -2223,6 +2282,8 @@ impl Body {
             peak: 0.0,
             aimed: None,
             made: 0,
+            turning: [0.0; 3],
+            turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
             toward: [0.0, 1.0, 0.0],
@@ -2286,6 +2347,7 @@ impl Body {
         }
         self.mass = t.shape.mass(self.size, self.thickness, &props);
         self.radius = t.shape.radius(self.size, self.thickness);
+        self.turn_inertia = turn_inertia(t.shape, self.mass, self.size);
         // What does not move lies in the room as a slab; what is free is a sphere, or a box.
         self.half = if matches!(self.kind, Kind::Placed | Kind::Key) {
             t.shape.half_slab(self.size, self.thickness)
@@ -2665,6 +2727,25 @@ pub(crate) fn length(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()
 }
 
+/// The moment of inertia of `shape` of `mass` kilograms and `size` metres, about its centre, the
+/// same taken about every axis: a solid ball's 2/5 m r^2, a shell's 2/3, a bar's or a rod's
+/// m L^2 / 12 across it, a plate's of its two sides, and a box's of a cube.
+fn turn_inertia(shape: Shape, mass: f64, size: f64) -> f64 {
+    let (m, l) = (mass.max(1e-9), size.max(1e-4));
+    let share = match shape {
+        Shape::Ball => 0.4 * 0.25,
+        Shape::Shell => 2.0 / 3.0 * 0.25,
+        Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => 1.0 / 12.0,
+        Shape::Plate => (2.25 + 1.0) / 12.0,
+        Shape::Box => 1.0 / 6.0,
+    };
+    share * m * l * l
+}
+
+pub(crate) fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
 /// `a` made a unit vector, or `otherwise` where it has no length or is not a number.
 pub(crate) fn unit(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
     let l = length(a);
@@ -2713,6 +2794,7 @@ mod tests {
             frequency: 261.63,
             voice: 0,
             note: 1,
+            spin: [0.0; 3],
         }
     }
 
@@ -2986,6 +3068,92 @@ mod tests {
         let mut hit = sticks_hit(&mut world);
         hit.sort_unstable();
         assert_eq!(hit, vec![72, 76, 79, 84, 88, 91]);
+    }
+
+    /// A 5 cm `material` ball thrown from `from` along `direction` at `speed`, turning by `spin`,
+    /// and the world it is in.
+    fn spun(material: Material, from: [f64; 3], direction: [f64; 3], speed: f64, spin: [f64; 3]) -> World {
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material, size: 0.05, ..Template::default() };
+        let mut world = world_of(&[(0, ball)]);
+        world.launch(Launch {
+            what: Launched::Throw { object: 0, from, short_of: None },
+            direction,
+            speed,
+            spin,
+            ..strike(0, speed, material)
+        });
+        world
+    }
+
+    fn the_ball(world: &World) -> &Body {
+        world.bodies.iter().find(|b| b.live && b.kind == Kind::Free).unwrap()
+    }
+
+    #[test]
+    fn a_ball_slid_along_the_floor_without_spin_grips_and_rolls_at_five_sevenths_of_its_speed() {
+        let mut world = spun(Material::Steel, [2.5, 1.0, 0.0251], [0.0, 1.0, 0.0], 2.0, [0.0; 3]);
+        run(&mut world, (0.5 * RATE) as usize);
+        let ball = the_ball(&world);
+        // Rolling: its surface still where it touches, w r = v.
+        let rolling = -ball.turning[0] * ball.radius;
+        assert!((rolling / ball.speed[1] - 1.0).abs() < 0.02, "{rolling} {:?}", ball.speed);
+        // Friction has turned 2/7 of its speed into turning; rolling slows it a little more.
+        assert!((1.36..1.44).contains(&ball.speed[1]), "{:?}", ball.speed);
+    }
+
+    #[test]
+    fn backspin_bounces_a_ball_back_and_topspin_bounces_it_on() {
+        // Dropped moving north at 1 m/s, turning 200 radians a second about the east-west axis.
+        // Gripping, it leaves at (5 v - 2 r w) / 7, a solid ball's: -0.71 m/s, back.
+        let bounced = |spin: f64| {
+            let down = [0.0, 1.0, -3.0];
+            let mut world = spun(Material::Rubber, [2.5, 1.0, 0.3], unit(down, [0.0; 3]), length(down), [spin, 0.0, 0.0]);
+            for _ in 0..(0.5 * RATE) as usize {
+                world.step();
+                let ball = the_ball(&world);
+                if ball.speed[2] > 0.5 {
+                    return ball.speed[1];
+                }
+            }
+            panic!("it never bounced");
+        };
+        // Turning about east: its bottom moves north, so the floor pushes it south.
+        let back = bounced(200.0);
+        let on = bounced(-200.0);
+        let none = bounced(0.0);
+        assert!((-0.8..-0.5).contains(&back), "{back}");
+        assert!(on > none + 0.5, "{on} {none}");
+    }
+
+    #[test]
+    fn a_ball_thrown_with_sidespin_curves() {
+        // Weightless, thrown north at 10 m/s, a ping-pong-light ball: plastic, a tenth as dense.
+        let ball = Template {
+            role: Role::Launched,
+            shape: Shape::Shell,
+            material: Material::Plastic,
+            size: 0.04,
+            thickness: 0.0004,
+            ..Template::default()
+        };
+        let curve = |spin: f64| {
+            let mut world = world_of(&[(0, ball)]);
+            world.set_gravity(0.0);
+            world.set_room(Room { size: [20.0, 20.0, 20.0], ..Room::default() });
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [10.0, 1.0, 10.0], short_of: None },
+                direction: [0.0, 1.0, 0.0],
+                speed: 10.0,
+                spin: [0.0, 0.0, spin],
+                ..strike(0, 10.0, Material::Plastic)
+            });
+            run(&mut world, (0.5 * RATE) as usize);
+            the_ball(&world).place[0] - 10.0
+        };
+        // 50 turns a second about the vertical, anticlockwise from above: w x v points west.
+        assert!(curve(0.0).abs() < 1e-9);
+        assert!(curve(std::f64::consts::TAU * 50.0) < -0.3, "{}", curve(std::f64::consts::TAU * 50.0));
+        assert!(curve(-std::f64::consts::TAU * 50.0) > 0.3);
     }
 
     #[test]

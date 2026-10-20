@@ -3601,6 +3601,8 @@ static ABOUT: &[About] = &[
             ("launcher # direction", "For a strike, which side the striker comes from, and for a throw, which way it is thrown, in degrees from north: 90 is east."),
             ("launcher # elevation", "For a strike, how far above the object the striker comes from, and for a throw, how far upward it is thrown, in degrees: 90 is straight down onto it, or straight up; 0 is level."),
             ("launcher # spread", "How far each note's direction and elevation stray at random, in degrees, so that no two throws land alike."),
+            ("launcher # topspin", "How fast what it throws, or its striker, turns as it goes, in turns a second: its top forward with topspin, so that it dips in the air and kicks on as it bounces; below 0, backspin, so that it floats and bounces back. A ping-pong ball takes 50 or more; a steel ball hardly curves for any."),
+            ("launcher # sidespin", "Turns a second about the upright, clockwise seen from above, curving it right in the air and kicking it sideways off what it meets; below 0, left."),
         ],
         outputs: &[
             ("audio", "What the pair of microphones hears, left and right."),

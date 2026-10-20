@@ -297,7 +297,9 @@ pub mod port {
     pub const DIRECTION: usize = 9;
     pub const ELEVATION: usize = 10;
     pub const SPREAD: usize = 11;
-    pub const LAUNCHER: usize = 12;
+    pub const TOPSPIN: usize = 12;
+    pub const SIDESPIN: usize = 13;
+    pub const LAUNCHER: usize = 14;
 
     /// Input `field` of object `k`, from 0.
     pub const fn of_object(k: usize, field: usize) -> usize {
@@ -815,6 +817,8 @@ impl ModuleSpec for ObjectKit {
                 number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
                 number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
                 number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
+                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
+                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
@@ -1065,6 +1069,16 @@ impl ObjectKitModule {
                         hand: launcher.hand,
                     },
                 };
+                // Topspin turns its top the way it goes, about the level axis across its way;
+                // sidespin turns it clockwise seen from above, curving it right. A striker goes
+                // against the direction, toward what it strikes.
+                let going = if launcher.mode == LaunchMode::Throw { direction } else { direction.map(|x| -x) };
+                // Up x going: going north, -x, its top moving north as it turns.
+                let across = [-going[1], going[0], 0.0];
+                let level = (across[0] * across[0] + across[1] * across[1]).sqrt();
+                let across = if level > 1e-9 { across.map(|x| x / level) } else { [-1.0, 0.0, 0.0] };
+                let (top, side) = (of(port::TOPSPIN) * std::f64::consts::TAU, of(port::SIDESPIN) * std::f64::consts::TAU);
+                let spin = [across[0] * top, across[1] * top, -side];
                 self.world.launch(Launch {
                     what,
                     direction,
@@ -1074,6 +1088,7 @@ impl ObjectKitModule {
                     frequency: note.frequency,
                     voice,
                     note: id,
+                    spin,
                 });
             }
         }

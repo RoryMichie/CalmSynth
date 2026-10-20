@@ -204,6 +204,43 @@ fn the_kits_outputs_pulse_as_glass_is_struck_and_shatters_and_its_damage_holds_u
     assert_eq!(*mended.last().unwrap(), 0.0);
 }
 
+#[test]
+fn sidespin_curves_a_light_ball_right_and_its_opposite_left() {
+    // A ping-pong ball, 4 cm and 2 g, thrown north at 10 m/s, weightless, in a room 10 m wide and
+    // 20 deep: spun 50 turns a second it curves round some 5.7 m and meets a side wall first.
+    let first_wall = |sidespin: f32| {
+        let kit = ObjectKit::new()
+            .with_object(0, Role::Launched, Shape::Shell, Material::Plastic, 3, false)
+            .resting(port::of_object(0, port::SIZE), 4.0)
+            .resting(port::of_object(0, port::THICKNESS), 0.04)
+            .resting(port::WIDTH, 10.0)
+            .resting(port::DEPTH, 20.0)
+            .resting(port::HEIGHT, 10.0)
+            .resting(port::GRAVITY, 0.0)
+            .resting(port::of_launcher(0, port::SLOWEST), 10.0)
+            .resting(port::of_launcher(0, port::FASTEST), 10.0)
+            .resting(port::of_launcher(0, port::FROM_X), 5.0)
+            .resting(port::of_launcher(0, port::FROM_Y), 1.0)
+            .resting(port::of_launcher(0, port::FROM_Z), 5.0)
+            .resting(port::of_launcher(0, port::ELEVATION), 0.0)
+            .resting(port::of_launcher(0, port::SIDESPIN), sidespin)
+            .with_launcher(0, LauncherSettings { mode: LaunchMode::Throw, ..LauncherSettings::OFF });
+        let (patch, _) = patch_of(kit);
+        let heard = render(&patch, CONFIG, &[seconds(3.0)], &[pressed(0, 60, 1.0)]);
+        heard
+            .readings
+            .iter()
+            .filter(|reading| reading.report.reads == "hit")
+            .flat_map(|reading| reading.report.left)
+            .map(|code| code as u32)
+            .find(|code| (303..=306).contains(code))
+    };
+    // The north, east, and west walls.
+    assert_eq!(first_wall(0.0), Some(303));
+    assert_eq!(first_wall(50.0), Some(304));
+    assert_eq!(first_wall(-50.0), Some(306));
+}
+
 /// A rubber ball 5 cm across, dropped from 1.5 m, in a room heard without its echoes.
 fn dropped() -> ObjectKit {
     ObjectKit::new()
