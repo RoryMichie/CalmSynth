@@ -214,9 +214,10 @@ pub mod port {
     pub const RATTLE: usize = 15;
     pub const COUPLING: usize = 16;
     pub const SPIN: usize = 17;
-    pub const MODE_LEVELS: usize = 18;
-    pub const MODE_PITCHES: usize = 26;
-    pub const OBJECT: usize = 34;
+    pub const KNOCK: usize = 18;
+    pub const MODE_LEVELS: usize = 19;
+    pub const MODE_PITCHES: usize = 27;
+    pub const OBJECT: usize = 35;
 
     /// Within a launcher's block.
     pub const SLOWEST: usize = 0;
@@ -625,6 +626,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("rattle"), at(port::RATTLE), "", (0.0, 1.0), 0.25, 0.05).used(on),
                 number(name("coupling"), at(port::COUPLING), "Hz", (0.0, 50.0), 2.0, 0.5).used(on),
                 number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
+                db(name("knock"), at(port::KNOCK)).used(on),
             ];
             for m in 0..OWN_MODES {
                 let modes = on && m < object.modes;
@@ -654,6 +656,8 @@ impl ModuleSpec for ObjectKit {
             let on = launcher.mode != LaunchMode::Off;
             let strike = launcher.mode == LaunchMode::Strike;
             let throw = launcher.mode == LaunchMode::Throw;
+            // A launched-only object struck is made at the launcher's place, to be struck away.
+            let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
             let own = strike && !matches!(launcher.striker, Striker::Object(_));
             let block = [
                 number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
@@ -662,9 +666,9 @@ impl ModuleSpec for ObjectKit {
                 number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
                 number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
                 number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(own),
-                metres(name("x"), at(port::FROM_X)).used(throw),
-                metres(name("y"), at(port::FROM_Y)).used(throw),
-                metres(name("z"), at(port::FROM_Z)).used(throw),
+                metres(name("x"), at(port::FROM_X)).used(placed),
+                metres(name("y"), at(port::FROM_Y)).used(placed),
+                metres(name("z"), at(port::FROM_Z)).used(placed),
                 number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
                 number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
                 number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
@@ -783,6 +787,7 @@ impl ObjectKitModule {
                 tuned,
                 pitch: f64::from(of(port::PITCH)),
                 level: decibels::gain(of(port::OBJECT_LEVEL).clamp(-120.0, 48.0)),
+                knock: decibels::gain(of(port::KNOCK).clamp(-120.0, 48.0)),
                 decay: f64::from(of(port::DECAY)),
                 top_decay: f64::from(of(port::TOP_DECAY)),
                 strength: f64::from(of(port::STRENGTH)),
@@ -845,6 +850,7 @@ impl ObjectKitModule {
                     },
                     _ => Launched::Strike {
                         object: launcher.object,
+                        from: [of(port::FROM_X), of(port::FROM_Y), of(port::FROM_Z)],
                         point: of(port::POINT) as f32,
                         striker: launcher.striker,
                         material: launcher.material,

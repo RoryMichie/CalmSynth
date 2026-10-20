@@ -7,8 +7,12 @@
 //! distance / 343 seconds and a gain of 1 / distance, times the microphone's pattern toward where
 //! the path arrives from and, off a surface, what the surface keeps of the sound: sqrt(1 - alpha)
 //! of it, alpha its absorption, below about 800 Hz and above, by a one-pole between. A body
-//! moving moves where its paths are read, so it is heard to go by, Doppler and all; the delays and
-//! gains are found every [`RETUNED_EVERY`](crate::world::RETUNED_EVERY) samples and slide there.
+//! moving moves where its paths are read, so it is heard to go by, Doppler and all; the delays are
+//! found every [`RETUNED_EVERY`](crate::world::RETUNED_EVERY) samples and slide there, and the
+//! gains glide to theirs with a time of 10 ms, so that a path that comes or goes, as the
+//! reflections do when a body leaves through an open wall, is never a step. A body taken away is
+//! faded out by its paths before they are let go, and a new body's line is cleared, so that it
+//! never sounds what the last body in its place gave.
 //!
 //! A body outside the room is heard through whatever face of the room is between: an open one
 //! as nothing, a closed one by the mass law, the loss rising 6 dB an octave from 224 / (density
@@ -175,10 +179,12 @@ impl Default for Listener {
 struct Paths {
     live: bool,
     fresh: bool,
+    /// Being faded out, its body gone.
+    dying: bool,
     delay: [f32; TAPS],
     delay_step: [f32; TAPS],
     gain: [f32; TAPS],
-    gain_step: [f32; TAPS],
+    target: [f32; TAPS],
     /// y = high * x + (low - high) * one-pole(x), the one-pole's coefficient `pole`.
     low: [f32; TAPS],
     high: [f32; TAPS],
@@ -209,6 +215,8 @@ pub struct Air {
     tail_pole: f32,
     send: f32,
     given: f32,
+    /// What a gain moves of the way to its target each sample.
+    glide: f32,
 }
 
 impl Air {
@@ -249,6 +257,7 @@ impl Air {
             tail_pole: (-std::f64::consts::TAU * 1000.0 / rate).exp() as f32,
             send: 0.0,
             given: 0.0,
+            glide: (1.0 - (-1.0 / (0.01 * rate)).exp()) as f32,
         };
         air.set_listener(Listener::default());
         air.set_room(&Room::default());
@@ -353,8 +362,12 @@ impl Air {
     pub fn place(&mut self, index: usize, place: [f64; 3], live: bool, room: &Room) {
         let paths = &mut self.paths[index];
         if !live || !place.iter().all(|x| x.is_finite()) {
-            paths.live = false;
-            paths.fresh = true;
+            // Faded out, and let go once it is silent (`hear`).
+            if paths.live {
+                paths.dying = true;
+                paths.target = [0.0; TAPS];
+                paths.delay_step = [0.0; TAPS];
+            }
             return;
         }
         let mut delays = [0.0f32; TAPS];
@@ -420,8 +433,15 @@ impl Air {
                 poles[tap] = pole;
             }
         }
-        let fresh = paths.fresh || !paths.live;
+        let fresh = paths.fresh || !paths.live || paths.dying;
         let every = RETUNED_EVERY as f32;
+        if fresh {
+            // A new body: nothing of the last one's sound is left in its line.
+            let length = self.line_length;
+            self.lines[index * length..(index + 1) * length].fill(0.0);
+        }
+        let paths = &mut self.paths[index];
+        paths.dying = false;
         for tap in 0..TAPS {
             if fresh {
                 paths.delay[tap] = delays[tap];
@@ -429,7 +449,7 @@ impl Air {
                 paths.held[tap] = 0.0;
             }
             paths.delay_step[tap] = (delays[tap] - paths.delay[tap]) / every;
-            paths.gain_step[tap] = (gains[tap] - paths.gain[tap]) / every;
+            paths.target[tap] = gains[tap];
             paths.low[tap] = lows[tap];
             paths.high[tap] = highs[tap];
             paths.pole[tap] = poles[tap];
@@ -451,13 +471,23 @@ impl Air {
             if !paths.live {
                 continue;
             }
-            let line = &self.lines[index * length..(index + 1) * length];
+            let line = &mut self.lines[index * length..(index + 1) * length];
+            if paths.dying {
+                // Its body gives nothing now.
+                line[now % length] = 0.0;
+                if paths.gain.iter().all(|g| g.abs() < 1e-6) {
+                    paths.live = false;
+                    paths.dying = false;
+                    paths.fresh = true;
+                    continue;
+                }
+            }
             for tap in 0..TAPS {
                 let gain = paths.gain[tap];
-                paths.gain[tap] += paths.gain_step[tap];
+                paths.gain[tap] += (paths.target[tap] - gain) * self.glide;
                 let delay = paths.delay[tap];
                 paths.delay[tap] += paths.delay_step[tap];
-                if gain == 0.0 && paths.gain_step[tap] == 0.0 {
+                if gain == 0.0 && paths.target[tap] == 0.0 {
                     continue;
                 }
                 let delay = delay.clamp(0.0, (length - 3) as f32);

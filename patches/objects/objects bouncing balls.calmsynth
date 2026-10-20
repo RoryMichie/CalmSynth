@@ -3,7 +3,7 @@
   "name": "Objects bouncing balls",
   "author": "Rory and Claude",
   "author_tag": "CC",
-  "description": "Hollow steel balls, tuned to the keys, thrown from in front of the listener, up and away to the north.\nThey bounce off the wooden floor, the ceiling, and the walls, and ring each time; harder notes throw faster and higher. The north wall is open, so a hard throw can sail out of the room, and is heard ringing off into the distance, with nothing outside to land on.",
+  "description": "Hollow steel balls, tuned to the keys, thrown from in front of the listener, up and away: the low keys to the left, toward the west wall, the high keys to the right, toward the east, the middle straight ahead.\nThey bounce off the wooden floor, the ceiling, and the walls, and ring each time; harder notes throw faster and higher. The north wall is open, so a hard throw ahead can sail out of the room, and is heard ringing off into the distance, with nothing outside to land on.",
   "modules": [
     {
       "kind": "output",
@@ -207,6 +207,7 @@
         "object 1 coupling": 0.0,
         "object 1 decay": 0.0,
         "object 1 glide": 0.0,
+        "object 1 knock": -15.0,
         "object 1 level": 0.0,
         "object 1 mode 1 level": 1.0,
         "object 1 mode 1 pitch": 0.0,
@@ -241,6 +242,7 @@
         "object 2 coupling": 0.0,
         "object 2 decay": 0.0,
         "object 2 glide": 0.0,
+        "object 2 knock": 0.0,
         "object 2 level": 0.0,
         "object 2 mode 1 level": 1.0,
         "object 2 mode 1 pitch": 0.0,
@@ -275,6 +277,7 @@
         "object 3 coupling": 0.0,
         "object 3 decay": 0.0,
         "object 3 glide": 0.0,
+        "object 3 knock": 0.0,
         "object 3 level": 0.0,
         "object 3 mode 1 level": 1.0,
         "object 3 mode 1 pitch": 0.0,
@@ -309,6 +312,7 @@
         "object 4 coupling": 0.0,
         "object 4 decay": 0.0,
         "object 4 glide": 0.0,
+        "object 4 knock": 0.0,
         "object 4 level": 0.0,
         "object 4 mode 1 level": 1.0,
         "object 4 mode 1 pitch": 0.0,
@@ -343,6 +347,7 @@
         "object 5 coupling": 0.0,
         "object 5 decay": 0.0,
         "object 5 glide": 0.0,
+        "object 5 knock": 0.0,
         "object 5 level": 0.0,
         "object 5 mode 1 level": 1.0,
         "object 5 mode 1 pitch": 0.0,
@@ -377,6 +382,7 @@
         "object 6 coupling": 0.0,
         "object 6 decay": 0.0,
         "object 6 glide": 0.0,
+        "object 6 knock": 0.0,
         "object 6 level": 0.0,
         "object 6 mode 1 level": 1.0,
         "object 6 mode 1 pitch": 0.0,
@@ -412,6 +418,19 @@
         "reverb": 0.0,
         "width": 5.0
       }
+    },
+    {
+      "kind": "modulation",
+      "name": "mod1",
+      "voicing": "follow",
+      "settings": {
+        "highest": 58.0,
+        "lowest": -69.0
+      },
+      "rests": {
+        "maximum": 90.0,
+        "minimum": -90.0
+      }
     }
   ],
   "connections": [
@@ -435,6 +454,30 @@
       "to": [
         "voice sum",
         "audio"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "note",
+        "key"
+      ],
+      "to": [
+        "mod1",
+        "signal"
+      ],
+      "delayed": false,
+      "combines": "adds"
+    },
+    {
+      "from": [
+        "mod1",
+        "modulation"
+      ],
+      "to": [
+        "objects",
+        "launcher 1 direction"
       ],
       "delayed": false,
       "combines": "adds"

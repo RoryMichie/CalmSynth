@@ -78,6 +78,12 @@ use crate::shape::{MOST_MODES, Shape, Shaped};
 /// How many times a sample a short contact is worked, at most.
 pub const SUBSTEPS: usize = 64;
 
+/// The fastest a contact may ring, in radians a sample: a half cycle of it, the contact's
+/// time, is then about a sample and a half. A contact shorter than a sample gives out what is
+/// above half the rate, and comes out as a single sample's spike, a digital tick and not a knock;
+/// one softened to this keeps its push.
+const FASTEST: f64 = 2.0;
+
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
@@ -155,6 +161,9 @@ pub struct Template {
     pub pitch: f64,
     /// A plain multiplier on what is heard of it.
     pub level: f32,
+    /// A plain multiplier on its knock, what its sudden stops give out as a whole, beside its
+    /// level.
+    pub knock: f32,
     /// In seconds, 0 for the material's own.
     pub decay: f64,
     pub top_decay: f64,
@@ -202,6 +211,7 @@ impl Default for Template {
             tuned: false,
             pitch: 0.0,
             level: 1.0,
+            knock: 1.0,
             decay: 0.0,
             top_decay: 0.0,
             strength: 0.0,
@@ -267,6 +277,8 @@ pub enum Launched {
     Strike {
         /// The object struck.
         object: usize,
+        /// Where a launched-only object struck is made, at rest, in metres.
+        from: [f64; 3],
         /// Where along it, from 0 to 1.
         point: f32,
         striker: Striker,
@@ -649,9 +661,9 @@ impl World {
                 body.speed = scale(direction, speed);
                 body.voice = Some((launch.voice, launch.note));
             }
-            Launched::Strike { object, point, striker, material, size, mass, hand } => {
+            Launched::Strike { object, from, point, striker, material, size, mass, hand } => {
                 let object = object.min(OBJECTS - 1);
-                let Some(target) = self.target(object, launch.key, hertz) else { return };
+                let Some(target) = self.target(object, launch.key, hertz, from) else { return };
                 let Some(slot) = self.free_slot(true) else { return };
                 match striker {
                     Striker::Object(k) => self.make_object(slot, k.min(OBJECTS - 1), launch.key, Kind::Free, hertz),
@@ -673,7 +685,7 @@ impl World {
                 // Where the target is struck: remembered on the target for the contact to come.
                 let target = &mut self.bodies[target];
                 target.strike_point_set(point);
-                if target.kind == Kind::Key {
+                if matches!(target.kind, Kind::Key | Kind::Free) {
                     target.voice = Some((launch.voice, launch.note));
                 }
             }
@@ -719,7 +731,7 @@ impl World {
                 + self.bodies[contact.b].surface_moved(&contact.phi_b);
             let deep = (-contact.gap + moved - contact.offset).max(1e-12);
             let ringing = |stiffness: f64| (1.5 * stiffness * deep.sqrt() / contact.mass).sqrt();
-            let most = 0.4 * self.rate * SUBSTEPS as f64;
+            let most = FASTEST * self.rate;
             let mut w = ringing(contact.stiffness);
             if w > most {
                 self.contacts[k].stiffness *= (most / w).powi(2);
@@ -816,11 +828,17 @@ impl World {
         }
     }
 
-    /// The body struck for object `k` at `key`: the placed one, or the key's, made if it is not
-    /// there.
-    fn target(&mut self, k: usize, key: u8, hertz: f64) -> Option<usize> {
+    /// The body struck for object `k` at `key`: the placed one; the key's, made if it is not
+    /// there; or, for one launched only, a new one made at rest at `from`, to be struck away.
+    fn target(&mut self, k: usize, key: u8, hertz: f64, from: [f64; 3]) -> Option<usize> {
         let template = self.templates[k];
         match template.role {
+            Role::Launched => {
+                let slot = self.free_slot(true)?;
+                self.make_object(slot, k, key, Kind::Free, hertz);
+                self.bodies[slot].place = finite3(from, [2.5, 1.5, 1.0]);
+                Some(slot)
+            }
             Role::Placed => self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == k),
             Role::Keys => {
                 if let Some(found) =
@@ -1088,8 +1106,8 @@ impl World {
         // The contact is a spring, stiffest at its deepest, on the lightest mass it meets: it
         // rings at w = sqrt(1.5 K sqrt(deepest) / m), the deepest being what the blow presses in
         // or what the body's own weight does, whichever is more. It is worked often enough that
-        // w is under 0.4 radians a step, and softened where even sixteen steps a sample are not
-        // enough, which keeps its push and loses only what is above half the rate.
+        // w is under 0.4 radians a step, and softened until it is no faster than FASTEST radians
+        // a sample, which keeps its push and loses only what is above half the rate.
         let v = met_at.max(0.05);
         let weight = if one.kind == Kind::Free { one.mass * self.gravity.abs() } else { 0.0 };
         let deepest = |stiffness: f64| {
@@ -1101,7 +1119,7 @@ impl World {
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
         let substeps = if w <= most { 1 } else { SUBSTEPS };
-        let most = most * SUBSTEPS as f64;
+        let most = FASTEST * self.rate;
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
             // faster to come down, and the loop makes sure of the other.
@@ -1571,6 +1589,7 @@ impl Template {
             thickness: f(self.thickness, 0.02, 1e-4, 2.0),
             pitch: f(self.pitch, 0.0, -96.0, 96.0),
             level: g(self.level, 1.0, 0.0, 1e4),
+            knock: g(self.knock, 1.0, 0.0, 1e4),
             decay: f(self.decay, 0.0, 0.0, 1000.0),
             top_decay: f(self.top_decay, 0.0, 0.0, 1000.0),
             strength: f(self.strength, 0.0, 0.0, 1e6),
@@ -1784,7 +1803,7 @@ impl Body {
         self.knocked = self.knock;
         let knock = AIR_DENSITY * 3.0 * self.volume / (8.0 * std::f64::consts::PI * 343.0) * jerk;
         let knock = if knock.is_finite() { knock.clamp(-1e5, 1e5) } else { 0.0 };
-        f64::from(sum) + knock * f64::from(self.template.level)
+        f64::from(sum) + knock * f64::from(self.template.level * self.template.knock)
     }
 
     /// The square of what it gives out, roughly, from its modes' sizes.
@@ -1852,8 +1871,9 @@ impl Body {
                     1.0 / crate::modal::Loss::new(low, top, lowest, 4000.0_f64.max(2.0 * lowest)).at(hertz)
                 }
             };
-            // What lies at rest on something is damped by what it lies on.
-            let resting = if self.asleep { 8.0 } else { 1.0 };
+            // What lies at rest on something is damped by what it lies on, and a surface of the
+            // room by the building that holds it, or a wall would boom for seconds.
+            let resting = if self.kind == Kind::Surface { 10.0 } else if self.asleep { 8.0 } else { 1.0 };
             decay / f64::from(deadness.max(1.0)) / resting
         };
         let modal_mass = (self.mass / 4.0).max(1e-9);
@@ -2015,6 +2035,7 @@ mod tests {
         Launch {
             what: Launched::Strike {
                 object,
+                from: [2.5, 1.5, 1.0],
                 point: 0.3,
                 striker: Striker::Ball,
                 material: striker,
@@ -2236,6 +2257,46 @@ mod tests {
             }
             assert!(loudest < 100.0 * thrown as f32, "at {thrown}: {loudest} Pa");
         }
+    }
+
+    #[test]
+    fn a_ball_launched_only_and_struck_from_the_east_flies_west() {
+        let ball = Template {
+            role: Role::Launched,
+            shape: Shape::Shell,
+            material: Material::Steel,
+            size: 0.06,
+            thickness: 0.001,
+            ..Template::default()
+        };
+        let block = Template {
+            role: Role::Launched,
+            shape: Shape::Bar,
+            material: Material::Oak,
+            size: 0.4,
+            thickness: 0.04,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, ball), (1, block)]);
+        world.launch(Launch {
+            what: Launched::Strike {
+                object: 0,
+                from: [2.5, 2.0, 1.5],
+                point: 0.5,
+                striker: Striker::Object(1),
+                material: Material::Oak,
+                size: 0.0,
+                mass: 0.0,
+                hand: Hand::Lifts,
+            },
+            direction: [1.0, 0.0, 0.0],
+            speed: 5.0,
+            ..strike(0, 5.0, Material::Oak)
+        });
+        run(&mut world, 2400);
+        // The ball has gone west, at most as fast as the block met it, as they part no faster.
+        let ball = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free && b.form == Shape::Shell).unwrap();
+        assert!(ball.speed[0] < -3.0 && ball.place[0] < 2.4, "{:?} {:?}", ball.speed, ball.place);
     }
 
     #[test]

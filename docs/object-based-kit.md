@@ -2,7 +2,7 @@
 
 Objects in a room (Rory and Claude, 20 October 2026): struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard by a pair of microphones standing in it. It grew out of wanting a kalimba struck harder than a hand can, and takes in the shoebox room's early reflections that docs/ideas.md, section 1.1, once proposed. The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory).
 
-Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world.rs, and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and nine patches in patches/objects. Section 11 says what is not built.
+Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world.rs, and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and ten patches in patches/objects. Section 11 says what is not built.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -25,7 +25,7 @@ The kit has six objects, each by its settings:
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch.
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
-And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
+And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
 
 ### 2.2. What a material sets
 
@@ -100,7 +100,7 @@ A contact is a stiff spring on whatever moves where it touches: each body's rigi
 
     1 / m = sum over both bodies of (1 / M + sum over modes of phi_k^2 / (M / 4))
 
-which is often far lighter than either body. It rings at w = sqrt(1.5 K sqrt(depth) / m), and is timed again every sample from its depth: a sample with a contact that would turn more than 0.4 radians in it, or that began short, is worked in 64 steps, its bodies' modes turned a 64th at a time; a contact even 64 steps cannot hold is softened until they can, which keeps its push and loses only what is above half the rate. A contact begins where the surfaces meet, its modes' reach included: any overlap already there is pushed from, not against.
+which is often far lighter than either body. It rings at w = sqrt(1.5 K sqrt(depth) / m), and is timed again every sample from its depth: a sample with a contact that would turn more than 0.4 radians in it, or that began short, is worked in 64 steps, its bodies' modes turned a 64th at a time. A contact ringing faster than 2 radians a sample, so shorter than about a sample and a half, is softened until it is not: shorter, it gives out only what is above half the rate, and comes out a single sample's spike, a digital tick, where it keeps its push softened. A contact begins where the surfaces meet, its modes' reach included: any overlap already there is pushed from, not against.
 
 ### 3.4. Four things that went wrong, and what holds them
 
@@ -121,7 +121,7 @@ A free body that has touched something below it that does not fall, in the last 
 
 The kit has four launchers, each by its settings: off, strike, or throw; its lowest and highest keys; the object it strikes or throws; its striker, a ball, a stick (a rod a thirtieth as thick as it is long, struck by its tip, which rings at its own pitch), or an object; the striker's material; and its hand. Its inputs: the slowest and fastest speeds, in metres a second; the distance, the strike point, the striker's size in centimetres and mass in grams (0 for what its size and material make it); where a throw starts; and its direction, elevation, and spread in degrees.
 
-A note between its keys launches. A strike is a launch at a target from close by: from a distance of 0 the striker begins already touching, moving at its speed, so the key and the sound are at the same sample; from further, it flies there, held by the hand against gravity, and arrives distance / speed later (Rory's point). The speed goes between the slowest and the fastest by the velocity, evenly in ratio where both are above 0, as a hand's speeds are heard: from 1 to 60 m/s, half velocity is 7.7. A launch reads its inputs at the sample it is launched, so the mod wheel or a key-tracked modulation aims it as it stands then.
+A note between its keys launches. A strike is a launch at a target from close by: a placed object where it stands, a key's at its key's place, and a launched-only object made at the launcher's place, at rest, and struck away, as a hammer hits a ball, flying from the side the striker comes from (patches/objects/objects hammered balls.calmsynth). from a distance of 0 the striker begins already touching, moving at its speed, so the key and the sound are at the same sample; from further, it flies there, held by the hand against gravity, and arrives distance / speed later (Rory's point). The speed goes between the slowest and the fastest by the velocity, evenly in ratio where both are above 0, as a hand's speeds are heard: from 1 to 60 m/s, half velocity is 7.7. A launch reads its inputs at the sample it is launched, so the mod wheel or a key-tracked modulation aims it as it stands then.
 
 ### 4.2. Held and thrown
 
@@ -141,7 +141,7 @@ What follows, follows at three rates: a body's place and speed every sample; a m
 
 ## 5. The room's surfaces
 
-Six: the floor, the ceiling, and the north, east, south, and west walls, each a material or open; and the room's width, depth, and height, in metres, from 1 to 30. A surface is a reflector of sound (section 6.3) and a body that can be struck: a plate of its material's thickness the size of its face, 16 modes, its mass the face's. A brick wall's modes hardly move; a wooden floor's thud. An open surface is no surface: what falls through an open floor falls forever.
+Six: the floor, the ceiling, and the north, east, south, and west walls, each a material or open; and the room's width, depth, and height, in metres, from 1 to 30. A surface is a reflector of sound (section 6.3) and a body that can be struck: a plate of its material's thickness the size of its face, 16 modes, its mass the face's, ringing ten times shorter than its material alone would, as the building that holds it takes its sound; a plasterboard wall's lowest modes are near 15 Hz and would boom for seconds after every ball. A brick wall's modes hardly move; a wooden floor's thud. An open surface is no surface: what falls through an open floor falls forever.
 
 ## 6. The listener
 
@@ -161,7 +161,7 @@ Binaural is not built (section 11).
 
 ### 6.3. Paths
 
-Each body's pressure, at a metre, goes into a delay line of its own, 100 m long, and is read for each path to each microphone: straight, and off each closed surface by Allen and Berkley's image sources of the first order. A path is a delay of distance / 343 seconds and a gain of 1 / distance, times the microphone's pattern toward where it arrives from and, off a surface, sqrt(1 - absorption) below about 800 Hz and above, by a one-pole between. The delays and gains are found every 16 samples and slide there sample by sample, so a body moving is heard to move, Doppler and all. The reflections input scales the reflections.
+Each body's pressure, at a metre, goes into a delay line of its own, 100 m long, and is read for each path to each microphone: straight, and off each closed surface by Allen and Berkley's image sources of the first order. A path is a delay of distance / 343 seconds and a gain of 1 / distance, times the microphone's pattern toward where it arrives from and, off a surface, sqrt(1 - absorption) below about 800 Hz and above, by a one-pole between. The delays are found every 16 samples and slide there sample by sample, so a body moving is heard to move, Doppler and all; the gains glide to theirs with a time of 10 ms, so that a path that comes or goes, as the reflections do when a body leaves through an open wall, is never a step. A body taken away while it rings, as one 40 m off is, fades out by its paths before they are let go, and a new body's line is cleared, so that it never sounds what the last body in its place gave. The reflections input scales the reflections.
 
 The tail is eight delays in a Householder feedback (Jot's), fed by every body, each falling as Sabine's formula has the room fall, 0.161 * volume / (sum of area * absorption), an open face absorbing all, below a kilohertz and above; and as loud beside the direct sound as the diffuse field is, 16 pi (1 - mean absorption) / (area * mean absorption) of it in energy at a metre. The reverb input scales it.
 
@@ -171,7 +171,7 @@ At a metre:
 
     p = rho_air / (4 pi) * A / 4 * d/dt LP(sum of level_k * q_k')  +  rho_air * 3 V / (8 pi c) * d/dt LP(acceleration toward the listener)
 
-The first is the modes, by the change in their speed: not -w^2 q, which leaves out the jump in speed a blow gives, so that what is heard would not come back to nothing and every blow would leave a thump of offset. The second is the knock, the body's sudden stop as a whole, a dipole heard by its jerk (Morse and Ingard's small sphere). Each goes through a one-pole at the frequency where ka = 1 first, a the size it gives out across (a ball's, shell's, plate's, or box's half size, a bar's or tine's half width, a rod's radius): small beside its sound a body is heard by its acceleration, and large, by its speed, as a piston. Then 1 Pa is -26 dBFS, so 94 dB SPL at the microphones is -26 dB.
+The first is the modes, by the change in their speed: not -w^2 q, which leaves out the jump in speed a blow gives, so that what is heard would not come back to nothing and every blow would leave a thump of offset. The second is the knock, the body's sudden stop as a whole, a dipole heard by its jerk (Morse and Ingard's small sphere), times the object's knock input: a 6 cm steel ball landing at 5 m/s on oak stops in about 30 microseconds and ticks some 16 dB above its ringing, which is what it does, and which patches/objects/objects bouncing balls.calmsynth takes down 15 dB. Each goes through a one-pole at the frequency where ka = 1 first, a the size it gives out across (a ball's, shell's, plate's, or box's half size, a bar's or tine's half width, a rod's radius): small beside its sound a body is heard by its acceleration, and large, by its speed, as a piston. Then 1 Pa is -26 dBFS, so 94 dB SPL at the microphones is -26 dB.
 
 The levels are physical, and so far apart: a rubber mallet on a marimba bar at 1.5 m is near -30 dBFS, an aluminium lid on concrete near +10. Each patch sets the kit's level for its objects.
 
