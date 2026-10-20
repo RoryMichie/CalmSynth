@@ -3540,6 +3540,8 @@ static ABOUT: &[About] = &[
             ("reflections", "How loud the first echoes off the room's surfaces are, in dB, beside how the surfaces themselves would have them. -60 is a room with no walls to the ear."),
             ("reverb", "How loud the room's tail is, in dB, beside what its size and surfaces give."),
             ("gravity", "How fast things fall, in metres a second squared: 9.81 is the Earth's, 1.6 the Moon's, and below 0 things fall upward."),
+            ("distance falloff", "How much quieter things are further from the listener. At 100 percent, as in air, 6 dB quieter each time the distance doubles; at 0, everything is as loud as at a metre, near or far, though still heard to be near or far by its delay and its reflections and reverb. For playing the kit evenly wherever its notes land."),
+            ("doppler", "How far a moving thing's pitch bends as it goes by. At 1, as in air: a ball at 40 metres a second passing the listener swoops from about two semitones up to two down. At 2 twice as far, at 0 not at all. Changes of motion bend by this much, as a fly-by or a bounce; a thing coming steadily closer settles back to its own pitch over about 0.3 seconds, so that the room keeps its size."),
             ("repair", "A gate that mends every object: each time it rises past 0.5, dents, cracks, and broken pieces are forgotten and every object sounds as it was made."),
             ("object # x", "Where the object stands, east from the west wall, in metres. For one for each key, where middle C's stands; the other keys go east and west of it by the spacing."),
             ("object # y", "Where the object stands, north from the south wall, in metres."),

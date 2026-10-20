@@ -220,8 +220,10 @@ pub mod port {
     pub const REFLECTIONS: usize = 9;
     pub const REVERB: usize = 10;
     pub const GRAVITY: usize = 11;
-    pub const REPAIR: usize = 12;
-    pub const ROOM: usize = 13;
+    pub const FALLOFF: usize = 12;
+    pub const DOPPLER: usize = 13;
+    pub const REPAIR: usize = 14;
+    pub const ROOM: usize = 15;
 
     /// Within an object's block.
     pub const X: usize = 0;
@@ -313,6 +315,8 @@ impl ObjectKit {
         rests[port::LISTENER_Z] = 1.2;
         rests[port::SPACING] = 0.5;
         rests[port::GRAVITY] = 9.81;
+        rests[port::FALLOFF] = 100.0;
+        rests[port::DOPPLER] = 1.0;
         for k in 0..OBJECTS {
             let at = |field| port::of_object(k, field);
             rests[at(port::X)] = 2.5;
@@ -637,6 +641,8 @@ impl ModuleSpec for ObjectKit {
             db("reflections", port::REFLECTIONS).in_category("room"),
             db("reverb", port::REVERB).in_category("room"),
             number("gravity", port::GRAVITY, "metres a second squared", (-30.0, 30.0), 5.0, 1.0).in_category("room"),
+            number("distance falloff", port::FALLOFF, "percent", (0.0, 100.0), 50.0, 10.0).in_category("listener"),
+            number("doppler", port::DOPPLER, "times", (0.0, 10.0), 2.0, 0.5).in_category("listener"),
             Input::gate("repair", 0.0, Combines::Adds),
         ];
         for (k, object) in self.objects.iter().enumerate() {
@@ -832,6 +838,7 @@ impl ObjectKitModule {
             decibels::gain(heard(port::REVERB).clamp(-120.0, 24.0)),
         );
         self.world.set_gravity(wide(port::GRAVITY));
+        self.world.set_motion(wide(port::FALLOFF) / 100.0, wide(port::DOPPLER));
         for k in 0..OBJECTS {
             let (role, shape, material, modes, tuned, breaks, sound) = self.settings[k];
             let of = |field: usize| heard(port::of_object(k, field));

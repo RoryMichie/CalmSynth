@@ -169,6 +169,13 @@ Binaural is not built (section 11).
 
 Each body's pressure, at a metre, goes into a delay line of its own, 100 m long, and is read for each path to each microphone: straight, and off each closed surface by Allen and Berkley's image sources of the first order. A path is a delay of distance / 343 seconds and a gain of 1 / distance, times the microphone's pattern toward where it arrives from and, off a surface, sqrt(1 - absorption) below about 800 Hz and above, by a one-pole between. The delays are found every 16 samples and slide there sample by sample, so a body moving is heard to move, Doppler and all; the gains glide to theirs with a time of 10 ms, so that a path that comes or goes, as the reflections do when a body leaves through an open wall, is never a step. A body taken away while it rings, as one 40 m off is, fades out by its paths before they are let go, and a new body's line is cleared, so that it never sounds what the last body in its place gave. The reflections input scales the reflections.
 
+Two inputs bend the air from what it is, for playing the kit as an instrument (Rory: notes as loud as one another, wherever they land):
+
+* **Distance falloff,** 100 percent as in air. All a body gives, its paths and what it sends the tail alike, is scaled by its distance from the listener to the power 1 - falloff, at most 100 times, so at 0 every body is as loud as at a metre, near or far, and is still heard near or far by its delay and its reflections and reverb beside it.
+* **Doppler,** 1 as in air. Each tap's delay is followed slowly, by a one-pole of 0.3 s at the retunings, and the delay heard is delay + (amount - 1) * (delay - followed): a high pass on the path's length. A change of motion, a fly-by or a bounce, swoops the amount as far, and a body coming steadily closer settles back to its own pitch over about 0.3 s, so that the room keeps its size and its lines their 100 m. At 0, a body is heard where it was a moment ago, without a bend. A body's paths are found again until its followed delays have caught up, after it stops.
+
+Doppler itself is nothing added: a path's delay is its length, and a length changing reads its line faster or slower, by 1 - r' / c (Rory heard a ball thrown into the stratosphere swoop past the microphones at every bounce).
+
 The tail is eight delays in a Householder feedback (Jot's), fed by every body, each falling as Sabine's formula has the room fall, 0.161 * volume / (sum of area * absorption), an open face absorbing all, below a kilohertz and above; and as loud beside the direct sound as the diffuse field is, 16 pi (1 - mean absorption) / (area * mean absorption) of it in energy at a metre. The reverb input scales it.
 
 ### 6.4. What a body gives out

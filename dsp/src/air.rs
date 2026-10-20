@@ -18,6 +18,19 @@
 //! as nothing, a closed one by the mass law, the loss rising 6 dB an octave from 224 / (density
 //! * thickness) hertz, which a one-pole is. It has no reflections.
 //!
+//! Two things bend the air from what it is. The distance falloff, 1 as in air, scales all a
+//! body gives by its distance from the listener to the power 1 - falloff, so that at 0 every body
+//! is as loud as at a metre, near or far, its reflections and reverb beside it as they would be.
+//! And the Doppler amount multiplies how a body's paths change, not how long they are: each tap's
+//! delay is followed slowly, over about 0.3 s, and the delay heard is
+//!
+//! ```text
+//! heard = delay + (amount - 1) * (delay - followed)
+//! ```
+//!
+//! so a ball going by swoops as far again at 2, and not at all at 0, while the room keeps its
+//! size.
+//!
 //! The room's tail is a network of eight delays (a Householder feedback, Jot's) fed by every
 //! body, each delay falling as Sabine's formula has the room fall,
 //!
@@ -233,6 +246,12 @@ struct Paths {
     /// How many samples its body has given nothing: once more than its line is long, its line
     /// is silence and its paths are not read.
     quiet: usize,
+    /// Each tap's delay followed slowly, which the Doppler amount scales how far it is from.
+    followed: [f32; TAPS],
+    /// Whether each tap's followed delay has caught up with it.
+    settled: bool,
+    /// What its distance makes of all it gives, by the distance falloff.
+    near: f32,
     /// The air's version and the place its paths were last found for: found again only where
     /// either has changed, as a body at rest was found the same every retuning.
     found: Option<(u64, [f64; 3])>,
@@ -263,7 +282,13 @@ pub struct Air {
     given: f32,
     /// What a gain moves of the way to its target each sample.
     glide: f32,
-    /// Counted up whenever the room, the listener, or the levels change, which every path
+    /// 1 as in air, 0 for every body as loud as at a metre.
+    falloff: f64,
+    /// How far a moving body's pitch is bent, 1 as in air.
+    doppler: f64,
+    /// What a followed delay moves of the way to its delay at each retuning.
+    follow: f32,
+    /// Counted up whenever the room, the listener, the levels, or the falloff and Doppler change, which every path
     /// depends on.
     version: u64,
 }
@@ -307,6 +332,9 @@ impl Air {
             send: 0.0,
             given: 0.0,
             glide: (1.0 - (-1.0 / (0.01 * rate)).exp()) as f32,
+            falloff: 1.0,
+            doppler: 1.0,
+            follow: (1.0 - (-f64::from(RETUNED_EVERY) / (0.3 * rate)).exp()) as f32,
             version: 0,
         };
         air.set_listener(Listener::default());
@@ -324,6 +352,17 @@ impl Air {
         if (reflections, tail) != (self.reflections, self.tail_level) {
             self.reflections = reflections;
             self.tail_level = tail;
+            self.version += 1;
+        }
+    }
+
+    /// The distance falloff, 0 to 1, and the Doppler amount, 0 to 10.
+    pub fn set_motion(&mut self, falloff: f64, doppler: f64) {
+        let falloff = if falloff.is_finite() { falloff.clamp(0.0, 1.0) } else { 1.0 };
+        let doppler = if doppler.is_finite() { doppler.clamp(0.0, 10.0) } else { 1.0 };
+        if (falloff, doppler) != (self.falloff, self.doppler) {
+            self.falloff = falloff;
+            self.doppler = doppler;
             self.version += 1;
         }
     }
@@ -421,7 +460,7 @@ impl Air {
         let paths = &mut self.paths[index];
         paths.quiet = if pressure == 0.0 { paths.quiet.saturating_add(1) } else { 0 };
         if paths.live {
-            self.given += pressure;
+            self.given += pressure * paths.near;
         }
     }
 
@@ -439,7 +478,7 @@ impl Air {
             return;
         }
         let found = Some((self.version, place));
-        if paths.live && !paths.fresh && !paths.dying && paths.found == found {
+        if paths.live && !paths.fresh && !paths.dying && paths.settled && paths.found == found {
             // Where it was found last time, and slid there since.
             paths.delay_step = [0.0; TAPS];
             return;
@@ -509,6 +548,21 @@ impl Air {
         }
         let fresh = paths.fresh || !paths.live || paths.dying;
         let every = RETUNED_EVERY as f32;
+        // Near and far alike by the falloff, the most a hundred metres makes of it.
+        let away = length(sub(place, self.listener.place)).max(0.25);
+        let near = away.powf(1.0 - self.falloff).min(100.0) as f32;
+        let paths = &mut self.paths[index];
+        paths.near = near;
+        let mut settled = true;
+        for tap in 0..TAPS {
+            gains[tap] *= near;
+            let delay = delays[tap];
+            let followed = if fresh { delay } else { paths.followed[tap] + (delay - paths.followed[tap]) * self.follow };
+            paths.followed[tap] = followed;
+            settled &= (delay - followed).abs() < 0.01;
+            delays[tap] = (delay + (self.doppler as f32 - 1.0) * (delay - followed)).clamp(0.0, longest as f32);
+        }
+        paths.settled = settled;
         if fresh {
             // A new body: nothing of the last one's sound is left in its line.
             let length = self.line_length;
@@ -669,5 +723,57 @@ mod tests {
         let open = heard_through(None);
         let brick = heard_through(Some(Material::Brick));
         assert!(brick < open * 1e-3, "{brick} {open}");
+    }
+
+    #[test]
+    fn with_no_distance_falloff_a_sound_three_metres_away_is_as_loud_as_at_a_metre() {
+        let rate = 48_000.0;
+        let room = Room { surfaces: [None; SURFACES], ..Room::default() };
+        let mut air = Air::new(rate, 1);
+        air.set_room(&room);
+        air.set_levels(1.0, 0.0);
+        air.set_motion(0.0, 1.0);
+        air.set_listener(Listener { place: [2.5, 1.0, 1.2], spacing: 0.0, ..Listener::default() });
+        air.place(0, [2.5, 4.0, 1.2], true, &room);
+        let mut heard = Vec::new();
+        for n in 0..1000 {
+            air.give(0, if n == 0 { 1.0 } else { 0.0 });
+            heard.push(air.hear()[0]);
+        }
+        let whole: f32 = heard.iter().sum();
+        assert!((whole - 1.0).abs() < 0.01, "{whole}");
+    }
+
+    /// How far body 0's direct tap moves in 0.05 s, coming toward the listener at 5 m/s, beside
+    /// how far it would in air.
+    fn swoop(doppler: f64) -> f32 {
+        let rate = 48_000.0;
+        let room = Room { surfaces: [None; SURFACES], ..Room::default() };
+        let mut air = Air::new(rate, 1);
+        air.set_room(&room);
+        air.set_motion(1.0, doppler);
+        air.set_listener(Listener { place: [2.5, 1.0, 1.2], spacing: 0.0, ..Listener::default() });
+        let at = |n: usize| [2.5, 10.0 - 5.0 * n as f64 / rate, 1.2];
+        air.place(0, at(0), true, &room);
+        let before = air.paths[0].delay[0];
+        let steps = (0.05 * rate) as usize / RETUNED_EVERY as usize;
+        for step in 1..=steps {
+            air.place(0, at(step * RETUNED_EVERY as usize), true, &room);
+            for _ in 0..RETUNED_EVERY {
+                air.give(0, 0.0);
+                air.hear();
+            }
+        }
+        let moved = before - air.paths[0].delay[0];
+        let in_air = (5.0 * steps as f64 * f64::from(RETUNED_EVERY) / rate / SOUND * rate) as f32;
+        moved / in_air
+    }
+
+    #[test]
+    fn the_doppler_amount_scales_how_far_a_body_coming_closer_swoops() {
+        assert!((swoop(1.0) - 1.0).abs() < 0.02, "{}", swoop(1.0));
+        // A follower 0.3 s slow has come a twelfth of the way in 0.05 s, and takes that off.
+        assert!((2.6..3.0).contains(&swoop(3.0)), "{}", swoop(3.0));
+        assert!(swoop(0.0) < 0.15, "{}", swoop(0.0));
     }
 }

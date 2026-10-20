@@ -670,6 +670,12 @@ impl World {
         self.gravity = if gravity.is_finite() { gravity.clamp(-100.0, 100.0) } else { 9.81 };
     }
 
+    /// How the air carries what moves: the distance falloff, 1 as in air and 0 for every body as
+    /// loud as at a metre, and the Doppler amount, 1 as in air.
+    pub fn set_motion(&mut self, falloff: f64, doppler: f64) {
+        self.air.set_motion(falloff, doppler);
+    }
+
     /// The air's levels: of the reflections and of the room's tail, as plain multipliers.
     pub fn set_air_levels(&mut self, reflections: f32, tail: f32) {
         self.air.set_levels(reflections, tail);
