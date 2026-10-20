@@ -865,6 +865,9 @@ pub struct Report {
     pub at: usize,
     /// Whether it is to be told only where its voice plays the note most lately pressed.
     pub latest_only: bool,
+    /// Whether it is told though no voice sounds, which a probe's is not: the object-based kit's
+    /// happenings, as a ball bounces long after its key is let go.
+    pub always: bool,
     /// What it measured, in the words of the module's setting: "peak".
     pub reads: &'static str,
     /// How many of each channel's numbers mean something: two for a range, one otherwise.

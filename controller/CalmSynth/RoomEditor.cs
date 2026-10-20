@@ -4,6 +4,96 @@ using Srui;
 
 namespace Lightspeed.CalmSynth;
 
+/// <summary>What has happened lately in an object-based kit's room, as
+/// the kit reports it (docs/object-based-kit.md, section 9.2): how many
+/// pieces are about and how many things are moving, and the latest hits
+/// and breaks, oldest first, in words.</summary>
+internal sealed class KitLog
+{
+    /// <summary>How many happenings are kept.</summary>
+    public const int Most = 60;
+
+    public string State { get; private set; } = "Nothing broken yet, nothing moving";
+    public List<string> Lines { get; } = [];
+    private int _counted;
+
+    /// <summary>Changed, by a reading taken.</summary>
+    public event Action? Changed;
+
+    private static readonly string[] Surfaces =
+        ["the floor", "the ceiling", "the north wall", "the east wall", "the south wall", "the west wall"];
+
+    /// <summary>What a body is called by its code (calmsynth_dsp's
+    /// World::code), with its key where it is a key's object.</summary>
+    internal static string Who(int code, int key) => code switch
+    {
+        >= 1 and <= 6 when key >= 0 => $"object {code} at {KeyNames.Name(key)}",
+        >= 1 and <= 6 => $"object {code}",
+        >= 101 and <= 106 => $"a piece of object {code - 100}",
+        201 => "the ball",
+        202 => "the stick",
+        >= 301 and <= 306 => Surfaces[code - 301],
+        _ => "something",
+    };
+
+    private static string Speed(float speed) => speed.ToString(speed < 10 ? "0.0" : "0", CultureInfo.InvariantCulture);
+
+    /// <summary>A reading of the kit's, in words; null for one it does not
+    /// make.</summary>
+    internal static string? Say(Reading reading)
+    {
+        int Left(int i) => i < reading.Left.Count && reading.Left[i] is { } v ? (int)Math.Round(v) : 0;
+        float Right(int i) => i < reading.Right.Count && reading.Right[i] is { } v ? v : 0;
+        var (one, other, speed, key) = (Left(0), Left(1), Right(0), (int)Math.Round(Right(1)));
+        var keyOne = one is >= 1 and <= 6 ? key : -1;
+        var keyOther = keyOne < 0 && other is >= 1 and <= 6 ? key : -1;
+        return reading.Reads switch
+        {
+            "hit" => $"{Who(one, keyOne)} hit {Who(other, keyOther)} at {Speed(speed)} metres a second",
+            "dented" => $"{Who(one, key)} dented at {Speed(speed)} metres a second",
+            "cracked" => other > 0
+                ? $"{Who(one, key)} cracked at {Speed(speed)} metres a second, {Pieces(other)} off"
+                : $"{Who(one, key)} cracked at {Speed(speed)} metres a second",
+            "shattered" => $"{Who(one, key)} shattered at {Speed(speed)} metres a second, {Pieces(other)} off",
+            _ => null,
+        };
+    }
+
+    private static string Pieces(int n) => n == 1 ? "a piece" : $"{n} pieces";
+
+    /// <summary>Takes a reading of the kit's.</summary>
+    public void Take(Reading reading)
+    {
+        if (reading.Reads == "room")
+        {
+            var pieces = reading.Left.Count > 0 && reading.Left[0] is { } p ? (int)p : 0;
+            var moving = reading.Left.Count > 1 && reading.Left[1] is { } m ? (int)m : 0;
+            State = $"{(pieces == 0 ? "No pieces" : Pieces(pieces))} about, {(moving == 0 ? "nothing" : moving.ToString(CultureInfo.InvariantCulture))} moving";
+            if (State.StartsWith("a piece", StringComparison.Ordinal))
+                State = "A piece" + State[7..];
+        }
+        else if (Say(reading) is { } line)
+        {
+            _counted++;
+            Lines.Add($"{_counted}: {line}");
+            if (Lines.Count > Most)
+                Lines.RemoveAt(0);
+        }
+        else
+            return;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Forgets what has happened, as a patch loaded afresh does.</summary>
+    public void Clear()
+    {
+        Lines.Clear();
+        _counted = 0;
+        State = "Nothing broken yet, nothing moving";
+        Changed?.Invoke();
+    }
+}
+
 /// <summary>Something in an object-based kit's room that has a place:
 /// the listener, a placed or keyed object, or a throwing launcher, by its
 /// name and the inputs of its three coordinates.</summary>
@@ -217,6 +307,8 @@ internal sealed class RoomEditor
     private readonly Dialog _dialog;
     private readonly RoomPlan _plan;
     private readonly ListBox _things;
+    private readonly ListBox _recent;
+    private readonly KitLog _log;
     private RoomReading _room;
     private readonly double[] _cursor;
     /// <summary>What is being carried, by its place in the things.</summary>
@@ -227,8 +319,9 @@ internal sealed class RoomEditor
 
     public event Action? Closed;
 
-    public RoomEditor(SruiApp app, Func<Command, bool> send, Func<Module?> module, uint id, Module opened)
+    public RoomEditor(SruiApp app, Func<Command, bool> send, Func<Module?> module, uint id, Module opened, KitLog log)
     {
+        _log = log;
         _app = app;
         _send = send;
         _module = module;
@@ -253,8 +346,36 @@ internal sealed class RoomEditor
                 _plan.Focus();
             }
         };
+        // What has happened, oldest first, the room's state first: a line added below the cursor
+        // is not heard until the cursor goes to it, End to the latest.
+        _recent = new ListBox(_dialog, "Recent", RecentLines());
+        _log.Changed += Logged;
+        _dialog.Closed += () => _log.Changed -= Logged;
         _plan.Focus();
         _dialog.AnnounceOpened();
+    }
+
+    private List<string> RecentLines() => [_log.State, .. _log.Lines];
+
+    private void Logged()
+    {
+        if (!IsOpen)
+            return;
+        var lines = RecentLines();
+        // Lines that went off the top shift what is under the cursor: the list is set again
+        // whole, and the cursor kept on the same happening where it still is.
+        var shifted = _recent.Items.Count == lines.Count && lines.Count > KitLog.Most;
+        if (shifted || _recent.Items.Count > lines.Count)
+        {
+            var at = _recent.SelectedIndex;
+            _recent.SetItems(lines);
+            _recent.SelectedIndex = Math.Clamp(at - (shifted ? 1 : 0), 0, lines.Count - 1);
+            return;
+        }
+        if (_recent.Items[0].Value != lines[0])
+            _recent.Items[0].Value = lines[0];
+        for (var i = _recent.Items.Count; i < lines.Count; i++)
+            _recent.Add(lines[i]);
     }
 
     private List<string> ThingLines() =>

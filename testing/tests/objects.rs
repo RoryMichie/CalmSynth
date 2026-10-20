@@ -253,3 +253,16 @@ fn every_patch_of_the_kit_loads_and_plays_a_hard_note_within_full_scale() {
     }
     assert!(found >= 9, "{found}");
 }
+
+#[test]
+fn the_kit_tells_of_a_ball_hitting_the_floor_after_its_key_is_let_go() {
+    let (patch, _) = patch_of(dropped());
+    let heard = render(&patch, CONFIG, &[seconds(1.5)], &[pressed(0, 60, 0.5), released(seconds(0.1), 60)]);
+    // Object 1 hitting the floor, 301, at about the speed it fell at, 5.4 m/s, after the key.
+    let hits: Vec<_> = heard.readings.iter().filter(|r| r.report.reads == "hit").collect();
+    let first = hits.first().expect("a hit told of");
+    assert_eq!(first.report.left, [1.0, 301.0]);
+    assert!((first.report.right[0] - 5.4).abs() < 0.2, "{:?}", first.report.right);
+    assert!(first.time > seconds(0.5) as u64);
+    assert!(heard.readings.iter().any(|r| r.report.reads == "room"));
+}

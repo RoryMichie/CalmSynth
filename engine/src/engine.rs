@@ -1360,6 +1360,7 @@ impl Engine {
                             voice: None,
                             at: 0,
                             latest_only: false,
+                            always: true,
                             reads: UNSOUND,
                             values: 0,
                             left: [0.0; 2],
@@ -1897,7 +1898,7 @@ fn gather(
                 return;
             }
         } else {
-            if boards.iter().all(|board| board.count == 0) {
+            if !report.always && boards.iter().all(|board| board.count == 0) {
                 return;
             }
             report.voice = None;

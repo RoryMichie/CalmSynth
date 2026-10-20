@@ -302,6 +302,23 @@ internal sealed partial class PatchView(
 
     private bool IsKit(PatchNode node) => ModuleOf(node) is { Kind: "object-based kit" };
 
+    /// <summary>What has happened in each object-based kit's room, by its
+    /// module, kept whether its room editor is open or not.</summary>
+    private readonly Dictionary<uint, KitLog> _kitLogs = [];
+
+    private KitLog LogOf(uint module) =>
+        _kitLogs.TryGetValue(module, out var log) ? log : _kitLogs[module] = new KitLog();
+
+    /// <summary>Takes a reading where it is an object-based kit's, and says
+    /// whether it was.</summary>
+    public bool TakeKitReading(Reading reading)
+    {
+        if (_patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "object-based kit" })
+            return false;
+        LogOf(reading.Module).Take(reading);
+        return true;
+    }
+
     private void EditRoom()
     {
         if (Cursor is not { } node || ModuleOf(node) is not { Kind: "object-based kit" } module)
@@ -311,7 +328,7 @@ internal sealed partial class PatchView(
             app,
             command => send(new Request(++_requests, command)),
             () => _patch?.Modules.FirstOrDefault(m => m.Id == id),
-            id, module);
+            id, module, LogOf(id));
         _room.Closed += () => _room = null;
     }
 

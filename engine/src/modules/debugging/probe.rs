@@ -213,6 +213,7 @@ impl ProbeVoice {
             voice: Some(self.number),
             at,
             latest_only: self.latest_only,
+            always: false,
             reads: self.reads.words(),
             values: if self.reads == ProbeReads::Range { 2 } else { 1 },
             left,

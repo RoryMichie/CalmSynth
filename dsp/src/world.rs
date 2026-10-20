@@ -152,6 +152,34 @@ fn pick<'a>(objects: &'a [Arc<Shaped>], index: usize) -> &'a Shaped {
     if index < OBJECTS { &objects[index.min(objects.len() - 1)] } else { &extras()[(index - OBJECTS).min(3)] }
 }
 
+/// Something that happened in the room, for the player to be told: a hit, or a body failing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Happening {
+    pub kind: HappeningKind,
+    /// Who: [`World::code`]s. For a hit, the two that met; for a failure, the body and how many
+    /// pieces came off it.
+    pub one: u32,
+    pub other: u32,
+    /// The speed of the blow, in metres a second.
+    pub speed: f32,
+    /// The key of a key's object among them, if any.
+    pub key: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HappeningKind {
+    Hit,
+    Dented,
+    Cracked,
+    Shattered,
+}
+
+/// How many happenings are kept until they are taken.
+const HAPPENINGS: usize = 64;
+
+/// The slowest hit that is told of, in metres a second: below it a body is rattling or resting.
+const TOLD_HIT: f64 = 0.3;
+
 /// What one of the kit's objects is, as its inputs and settings stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Template {
@@ -506,6 +534,8 @@ pub struct World {
     room: Room,
     gravity: f64,
     random: u64,
+    happenings: [Option<Happening>; HAPPENINGS],
+    told: usize,
 }
 
 /// What the world is made with.
@@ -554,6 +584,8 @@ impl World {
             room: Room::default(),
             gravity: 9.81,
             random: 0x2545_F491_4F6C_DD1D,
+            happenings: [None; HAPPENINGS],
+            told: 0,
         };
         world.set_room(Room::default());
         world
@@ -1170,6 +1202,10 @@ impl World {
         let overlap = -gap + one.surface_moved(&contact.phi_a) + two.surface_moved(&contact.phi_b);
         let fair = 3.0 * met_at / self.rate + 1e-6;
         contact.offset = (overlap - fair).max(0.0);
+        if met_at >= TOLD_HIT {
+            let key = [a, b].iter().find(|&&j| self.bodies[j].kind == Kind::Key).map(|&j| self.bodies[j].key);
+            self.happened(Happening { kind: HappeningKind::Hit, one: self.code(a), other: self.code(b), speed: met_at as f32, key });
+        }
         self.contacts[k] = contact;
         self.bodies[b].asleep = false;
     }
@@ -1347,6 +1383,7 @@ impl World {
             }
             Failure::Never => {}
         }
+        let kind_of_body = body.kind;
         let (object, key, kind, damage, place, material, thickness, level, spin, reach) = (
             body.object,
             body.key,
@@ -1366,6 +1403,17 @@ impl World {
             Kind::Key => self.damage[object * 128 + usize::from(key & 0x7F)] = damage,
             _ => {}
         }
+        let failed = match template.breaks.unwrap_or(self.bodies[k].material.failure) {
+            Failure::Dents => Some(HappeningKind::Dented),
+            Failure::Cracks => Some(HappeningKind::Cracked),
+            Failure::Shatters => Some(HappeningKind::Shattered),
+            Failure::Never => None,
+        };
+        if let Some(kind) = failed {
+            let key = (kind_of_body == Kind::Key).then_some(key);
+            let pieces = pieces.iter().flatten().count() as u32;
+            self.happened(Happening { kind, one: self.code(k), other: pieces, speed: speed as f32, key });
+        }
         let family = now.wrapping_mul(64).wrapping_add(k as u64) | 1;
         for (n, (hertz, speed)) in pieces.into_iter().flatten().enumerate() {
             let Some(slot) = self.free_slot(true) else { break };
@@ -1374,6 +1422,8 @@ impl World {
             let from = add(place, scale(away, reach + 0.012 + 0.004 * n as f64));
             self.make_piece(slot, hertz, speed, from, material, thickness * 0.7, level, spin, breaks_spinning);
             self.bodies[slot].family = family;
+            // A piece is known by what it broke from.
+            self.bodies[slot].object = object;
         }
     }
 
@@ -1560,6 +1610,48 @@ impl World {
     fn next_random(&mut self) -> u64 {
         draw(&mut self.random);
         self.random
+    }
+
+    /// What a body is called by, for telling of it: 1 to [`OBJECTS`] an object, 101 to 106 a piece
+    /// of one, 201 a ball striker and 202 a stick, 301 to 306 a surface of the room, the floor,
+    /// the ceiling, and the north, east, south, and west walls.
+    pub fn code(&self, k: usize) -> u32 {
+        let body = &self.bodies[k];
+        match (body.kind, body.shape) {
+            (Kind::Surface, _) => 301 + k as u32,
+            (_, PIECE) => 101 + body.object as u32,
+            (_, BALL) => 201,
+            (_, STICK) => 202,
+            (_, shape) => 1 + shape.min(OBJECTS - 1) as u32,
+        }
+    }
+
+    fn happened(&mut self, happening: Happening) {
+        let at = self.told % HAPPENINGS;
+        self.happenings[at] = Some(happening);
+        self.told += 1;
+    }
+
+    /// The happenings since they were last taken, oldest first, at most the last
+    /// [`HAPPENINGS`] of them.
+    pub fn take(&mut self, mut each: impl FnMut(Happening)) {
+        let first = self.told.saturating_sub(HAPPENINGS);
+        for n in first..self.told {
+            if let Some(happening) = self.happenings[n % HAPPENINGS].take() {
+                each(happening);
+            }
+        }
+    }
+
+    /// How many pieces are about the room, and how many free bodies are moving.
+    pub fn tally(&self) -> (u32, u32) {
+        let mut pieces = 0;
+        let mut moving = 0;
+        for body in self.bodies.iter().filter(|b| b.live && b.kind == Kind::Free) {
+            pieces += u32::from(body.shape == PIECE);
+            moving += u32::from(!body.asleep && body.held != Held::Away);
+        }
+        (pieces, moving)
     }
 
     /// Whether the next sample retunes, which is where the kit hands it its inputs.

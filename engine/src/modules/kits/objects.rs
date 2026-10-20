@@ -31,13 +31,13 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    Hand, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Striker, Template, World,
+    Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Striker, Template, World,
 };
 
 use crate::document::EditError;
 use crate::module::{
     Combines, EngineConfig, Gate, Input, Inputs, MOST_RUNNING_VOICES, Module, ModuleSpec, Numbering, Output, Outputs,
-    VoiceInputs, Voices, Voicing, lasting,
+    Report, VoiceInputs, Voices, Voicing, lasting,
 };
 use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue};
 
@@ -710,6 +710,11 @@ impl ModuleSpec for ObjectKit {
         true
     }
 
+    /// What happens in the room, for the controller's room editor to tell of (`Module::report`).
+    fn reports(&self) -> bool {
+        true
+    }
+
     fn latency(&self, _: &EngineConfig) -> usize {
         0
     }
@@ -738,6 +743,8 @@ impl ModuleSpec for ObjectKit {
             level: 1.0,
             ready: false,
             following: [(0, 0, 0.0, false); MOST_RUNNING_VOICES],
+            tallied: (u32::MAX, u32::MAX),
+            tally_due: 0,
         })
     }
 }
@@ -762,7 +769,14 @@ struct ObjectKitModule {
     /// Whether the inputs have been read once, so that a note at the very start finds the room.
     ready: bool,
     following: [(usize, u64, f64, bool); MOST_RUNNING_VOICES],
+    /// How many pieces were about and how many bodies moving when last told, and the samples until
+    /// they are looked at again.
+    tallied: (u32, u32),
+    tally_due: u32,
 }
+
+/// How often the room's tally is looked at, in samples.
+const TALLY_EVERY: u32 = 12_000;
 
 /// What a note is known by: its two random draws, which no two notes share.
 fn note_id(note: &crate::module::Note) -> u64 {
@@ -931,10 +945,52 @@ impl Module for ObjectKitModule {
             if self.world.due() {
                 self.read(&inputs, at);
             }
+            self.tally_due = self.tally_due.saturating_sub(1);
             let [l, r] = self.world.step();
             let gain = OUT_PER_PASCAL * self.level;
             left[at] = if l.is_finite() { l * gain } else { 0.0 };
             right[at] = if r.is_finite() { r * gain } else { 0.0 };
+        }
+    }
+
+    /// Each happening as a reading: what it is, "hit", "dented", "cracked", or "shattered", its
+    /// two [`World::code`]s on the left (for a failure, the body and how many pieces came off),
+    /// and on the right its speed and the key of a key's object, or -1; and, where it has
+    /// changed, "room", with how many pieces are about and how many bodies are moving.
+    fn report(&mut self, out: &mut dyn FnMut(Report)) {
+        self.world.take(|happening| {
+            out(Report {
+                voice: None,
+                at: 0,
+                latest_only: false,
+                always: true,
+                reads: match happening.kind {
+                    HappeningKind::Hit => "hit",
+                    HappeningKind::Dented => "dented",
+                    HappeningKind::Cracked => "cracked",
+                    HappeningKind::Shattered => "shattered",
+                },
+                values: 2,
+                left: [happening.one as f32, happening.other as f32],
+                right: [happening.speed, happening.key.map_or(-1.0, f32::from)],
+            })
+        });
+        if self.tally_due == 0 {
+            self.tally_due = TALLY_EVERY;
+            let tally = self.world.tally();
+            if tally != self.tallied {
+                self.tallied = tally;
+                out(Report {
+                    voice: None,
+                    at: 0,
+                    latest_only: false,
+                    always: true,
+                    reads: "room",
+                    values: 2,
+                    left: [tally.0 as f32, tally.1 as f32],
+                    right: [0.0, 0.0],
+                });
+            }
         }
     }
 

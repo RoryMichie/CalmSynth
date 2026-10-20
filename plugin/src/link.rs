@@ -725,6 +725,7 @@ mod tests {
                     voice: Some(1),
                     at: 0,
                     latest_only: true,
+                    always: false,
                     reads: "range",
                     values: 2,
                     left: [-1.0, 0.5],

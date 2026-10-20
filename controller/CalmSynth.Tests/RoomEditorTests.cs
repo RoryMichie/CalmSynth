@@ -158,4 +158,40 @@ public sealed class RoomEditorTests
         Assert.Equal([new SetRest(Kit, 13, 1), new SetRest(Kit, 13, 0)], link.Sent);
         Assert.Contains("Repaired objects.", Heard(ui));
     }
+
+    private static Reading Happened(string reads, float one, float other, float speed, float key) =>
+        new(Kit, null, 0, reads, [one, other], [speed, key]);
+
+    [Fact]
+    public void TheKitsHappeningsAreSaidInWords()
+    {
+        Assert.Equal("object 1 at C 4 hit the floor at 3.2 metres a second",
+            KitLog.Say(Happened("hit", 1, 301, 3.2f, 60)));
+        Assert.Equal("the stick hit object 2 at 12 metres a second", KitLog.Say(Happened("hit", 202, 2, 12.4f, -1)));
+        Assert.Equal("a piece of object 3 hit the west wall at 1.5 metres a second",
+            KitLog.Say(Happened("hit", 103, 306, 1.5f, -1)));
+        Assert.Equal("object 1 shattered at 15 metres a second, 4 pieces off", KitLog.Say(Happened("shattered", 1, 4, 15, -1)));
+        Assert.Equal("object 2 at A 4 cracked at 7.0 metres a second, a piece off", KitLog.Say(Happened("cracked", 2, 1, 7, 69)));
+        Assert.Equal("object 1 dented at 20 metres a second", KitLog.Say(Happened("dented", 1, 0, 20, -1)));
+    }
+
+    [Fact]
+    public void TheRecentListHasTheRoomsStateAndItsHappeningsOldestFirst()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Read(1, Happened("hit", 202, 1, 3.2f, -1)));
+        link.Heard.Enqueue(new LinkEvent.Read(1, Happened("shattered", 1, 3, 9, -1)));
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(Kit, null, 0, "room", [3, 2], [0, 0])));
+        ui.Wait(50);
+        // Kept, not said.
+        Assert.DoesNotContain("shattered", Heard(ui));
+        ui.Press("tab");
+        ui.Press("tab");
+        Assert.Contains("Recent list 3 pieces about, 2 moving", Heard(ui));
+        ui.Press("down");
+        Assert.Contains("1: the stick hit object 1 at 3.2 metres a second", Heard(ui));
+        ui.Press("down");
+        Assert.Contains("2: object 1 shattered at 9.0 metres a second, 3 pieces off", Heard(ui));
+    }
 }

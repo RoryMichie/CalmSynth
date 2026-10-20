@@ -311,6 +311,8 @@ public static class CalmSynthProgram
         {
             if (readings.Count == 0)
                 return;
+            // An object-based kit's are its room's happenings, kept for its room editor and not said.
+            readings.RemoveAll(r => r.Instance.View.TakeKitReading(r.Reading));
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Unsound))
             {
                 var module = instance.View.Patch?.Modules.FirstOrDefault(m => m.Id == reading.Module);
