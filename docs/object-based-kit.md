@@ -251,12 +251,22 @@ One module, its inputs in categories: the room, the listener, each object, each 
 Ctrl+Shift+O on the kit, controller/CalmSynth/RoomEditor.cs. A dialog, "Room of <kit>, <width> by <depth> metres, <height> high", of two lists:
 
 * **Plan,** one line, where the cursor is in metres from the south-west corner at the floor, and what is there: "2.5, 2.5, 0.8, object 1". W, A, X, and D move it north, west, south, and east, and R and F up and down (screen-reader guidelines, section 8.3), a tenth of a metre a press or a metre with Shift; Home takes it to the floor. S says it in full, from the corner and from the listener: "3.5 metres east, 2.6 north, 0.8 up; 1.89 metres away, 32 degrees right, 0.4 below". Enter picks up what is within 30 cm of the cursor, which the cursor then carries, setting its x, y, and z as it goes, and Enter puts it down. L moves the listener to the cursor, K the cursor to the listener, and O and Shift+O go to the next and last thing.
-* **Things,** each placed or keyed object, the listener, and each throwing launcher, with what it is and where from the listener; Enter takes the plan's cursor there.
-* **Recent,** what has happened in the room, as the kit tells it (Rory): first how many pieces are about and how many things are moving, then the latest sixty hits and breaks, oldest first and numbered, "12: a piece of object 3 hit the floor at 1.5 metres a second", "13: object 3 at C 5 shattered at 15 metres a second, 4 pieces off". A line added is not said; End goes to the latest. The controller keeps each kit's log whether its room is open or not.
+* **Things,** each placed or keyed object, the listener, and each throwing launcher, with what it is, how broken where it is (Rory), and where from the listener: "object 1, bar of oak, 3 keys broken, the worst A 4 at 90 percent, 1.5 metres away, ahead"; Enter takes the plan's cursor there.
+* **Recent,** what has happened in the room, as the kit tells it (Rory): first how many pieces are about and how many things are moving, and each object that is broken, "object 2 40 percent broken", then the latest sixty hits and breaks, oldest first and numbered, "12: a piece of object 3 hit the floor at 1.5 metres a second", "13: object 3 at C 5 shattered at 15 metres a second, 4 pieces off". A line added is not said; End goes to the latest. The controller keeps each kit's log whether its room is open or not.
 
-The kit tells the controller by its readings (`Module::report`), which it gives though no voice sounds, as a ball bounces long after its key is let go (`Report::always`): "hit" for two bodies meeting at 0.3 m/s or more, "dented", "cracked", or "shattered" for a body failing, each with codes for who (calmsynth_dsp's `World::code`: 1 to 6 an object, 101 to 106 a piece of one, 201 a ball striker, 202 a stick, 301 to 306 the floor, ceiling, and north, east, south, and west walls), the speed, and a key's object's key; and every quarter of a second where it has changed, "room", how many pieces are about and how many bodies are moving. The controller says them in words (controller/CalmSynth/RoomEditor.cs, `KitLog`) and does not announce them.
+The kit tells the controller by its readings (`Module::report`), which it gives though no voice sounds, as a ball bounces long after its key is let go (`Report::always`): "hit" for two bodies meeting at 0.3 m/s or more, "dented", "cracked", or "shattered" for a body failing, each with codes for who (calmsynth_dsp's `World::code`: 1 to 6 an object, 101 to 106 a piece of one, 201 a ball striker, 202 a stick, 301 to 306 the floor, ceiling, and north, east, south, and west walls), the speed, and a key's object's key; every quarter of a second where it has changed, "room", how many pieces are about and how many bodies are moving; and where an object's damage has changed, "damage", the object's number and how broken it is at its worst, and how many of its keys are broken and the worst of them (section 9.3). The controller says them in words (controller/CalmSynth/RoomEditor.cs, `KitLog`) and does not announce them.
 
 A move is a rest set, an edit as any other. Key help (F1) says the keys. Not built: pinging the cursor through the room, anchors other than the floor, aiming a launcher on the plan, and the keys made rebindable.
+
+### 9.3. Outputs
+
+Beside its sound, the kit gives out five signals for each object, for patches that play the kit beside oscillators and envelopes (Rory):
+
+* **Damage,** how broken it is at its worst, 0 whole to 1 all gone, held until repaired. A body's damage is 1 - (1 - the share of its modes gone) (1 - 1 / its deadness) (1 - its mean detuning / 2 semitones), any one alone breaking it as much; a keyed object's is its worst key's, and one launched only, the worst of its bodies about the room (`World::damage_of`). It is worked out again as anything fails, at a repair, and every quarter second.
+* **Hit,** 1 for a millisecond whenever it hits or is hit, its pieces aside, for a retrigger; **hit speed,** the speed of its last hit, held.
+* **Broke,** 1 for a millisecond as it dents, cracks, or shatters; **shards,** as pieces come off it.
+
+The world marks each sample what happened to each object (`World::events`), and the kit, working 64 samples at a time, writes the outputs that anything hears after each 64. The kit plays for all voices, so every voice hears a pulse: a key's hit retriggers every voice's envelope, not its own voice's alone (section 11).
 
 ## 10. The engine
 
@@ -283,7 +293,7 @@ Rendering on the workstation, 13 seconds of the same chords and runs, start-up t
 * **Binaural,** which needs the binaural pan's pinna echoes for above and behind (engine/src/modules/mixing/binaural_pan.rs, Open).
 * **Diffraction** through an opening, and second-order reflections.
 * **Wave turbulence** past coupling, and the flexatone's beaters on spring wires.
-* **Per-voice modulation** of an object (section 4.3).
+* **Per-voice modulation** of an object (section 4.3), and per-voice outputs, a key's hit retriggering its own voice alone (section 9.3).
 * **Culling** quiet modes, and a benchmark in render/benches.
 * **In the room editor:** the ping, anchors, aiming, rebinding.
 

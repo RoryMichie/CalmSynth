@@ -3584,7 +3584,14 @@ static ABOUT: &[About] = &[
             ("launcher # elevation", "For a strike, how far above the object the striker comes from, and for a throw, how far upward it is thrown, in degrees: 90 is straight down onto it, or straight up; 0 is level."),
             ("launcher # spread", "How far each note's direction and elevation stray at random, in degrees, so that no two throws land alike."),
         ],
-        outputs: &[("audio", "What the pair of microphones hears, left and right.")],
+        outputs: &[
+            ("audio", "What the pair of microphones hears, left and right."),
+            ("object # damage", "How broken the object is at its worst, from 0 whole to 1 all gone: its modes lost, deadened, and put out of tune, any one alone breaking it as much. For a key's object, its worst key; for one launched only, the worst of it about the room. Held until it is repaired."),
+            ("object # hit", "1 for a millisecond whenever the object hits or is hit, 0 otherwise: for an envelope's or an oscillator's retrigger. The kit plays for all voices, so every voice hears it."),
+            ("object # hit speed", "How fast the object's last hit was, in metres a second, held until the next: for how hard a retriggered envelope sounds."),
+            ("object # broke", "1 for a millisecond whenever the object dents, cracks, or shatters."),
+            ("object # shards", "1 for a millisecond whenever pieces come off the object."),
+        ],
         settings: &[
             ("floor", "What the floor is made of, which says how things bounce on it, how it thuds, and how much of the sound it takes. Open is no floor at all: what falls, falls forever."),
             ("ceiling", "What the ceiling is made of, or open for none, so that what is thrown high enough flies out."),

@@ -96,6 +96,12 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
+/// What [`World::events`] says happened to an object: it hit or was hit, it failed (dented,
+/// cracked, or shattered), and pieces came off it.
+pub const EVENT_HIT: u8 = 1;
+pub const EVENT_BROKE: u8 = 2;
+pub const EVENT_SHARDS: u8 = 4;
+
 /// The heaviest a free body may be, in kilograms, to begin with: a few bowling balls, more than a
 /// hand throws, and as much as a floor of the room's surfaces holds up as it should.
 pub const HEAVIEST: f64 = 40.0;
@@ -628,6 +634,10 @@ pub struct World {
     random: u64,
     happenings: [Option<Happening>; HAPPENINGS],
     told: usize,
+    /// What happened to each object this sample, by the `EVENT_` bits, and the speed of each
+    /// one's last hit.
+    events: [u8; OBJECTS],
+    hit_speeds: [f32; OBJECTS],
     /// The sound put into each object this sample.
     inputs: [f32; OBJECTS],
     /// How many contacts are live, so that a world with none passes over them.
@@ -684,6 +694,8 @@ impl World {
             random: 0x2545_F491_4F6C_DD1D,
             happenings: [None; HAPPENINGS],
             told: 0,
+            events: [0; OBJECTS],
+            hit_speeds: [0.0; OBJECTS],
             inputs: [0.0; OBJECTS],
             live_contacts: 0,
             heaviest: HEAVIEST,
@@ -865,6 +877,7 @@ impl World {
 
     /// The next sample, left and right, in pascals at the microphones.
     pub fn step(&mut self) -> [f32; 2] {
+        self.events = [0; OBJECTS];
         if self.now.is_multiple_of(u64::from(RETUNED_EVERY)) {
             self.retune();
         }
@@ -1899,6 +1912,23 @@ impl World {
     }
 
     fn happened(&mut self, happening: Happening) {
+        // An object's own body, struck or struck with, or failing; the pieces it broke into.
+        let object = |code: u32| (1..=OBJECTS as u32).contains(&code).then(|| code as usize - 1);
+        match happening.kind {
+            HappeningKind::Hit => {
+                for code in [happening.one, happening.other] {
+                    if let Some(k) = object(code) {
+                        self.events[k] |= EVENT_HIT;
+                        self.hit_speeds[k] = happening.speed;
+                    }
+                }
+            }
+            _ => {
+                if let Some(k) = object(happening.one) {
+                    self.events[k] |= EVENT_BROKE | if happening.other > 0 { EVENT_SHARDS } else { 0 };
+                }
+            }
+        }
         let at = self.told % HAPPENINGS;
         self.happenings[at] = Some(happening);
         self.told += 1;
@@ -1913,6 +1943,52 @@ impl World {
                 each(happening);
             }
         }
+    }
+
+    /// What happened to each object in the last sample, by the `EVENT_` bits.
+    pub fn events(&self) -> [u8; OBJECTS] {
+        self.events
+    }
+
+    /// The speed of object `k`'s last hit, in metres a second.
+    pub fn hit_speed(&self, k: usize) -> f32 {
+        self.hit_speeds[k]
+    }
+
+    /// How far object `k` is broken, 0 whole to 1 all gone, at its worst: its placed body's, a
+    /// key's, or a free body's of it about the room; with how many of its keys are damaged and
+    /// the worst of them. Each is 1 - (1 - the modes gone) (1 - 1 / its deadness)
+    /// (1 - its mean detuning / 2 semitones), any of them alone breaking it as much.
+    pub fn damage_of(&self, k: usize) -> (f32, u32, Option<u8>) {
+        let modes = self.templates[k].modes.clamp(1, MOST_MODES);
+        let extent = |damage: &Damage| {
+            let gone = (damage.broken & ((1u64 << modes) - 1) as u32).count_ones() as f32 / modes as f32;
+            let dead = 1.0 - 1.0 / damage.deadness.max(1.0);
+            let detuned = damage.detune[..modes].iter().map(|d| d.abs()).sum::<f32>() / modes as f32;
+            let extent = 1.0 - (1.0 - gone) * (1.0 - dead) * (1.0 - (detuned / 2.0).min(1.0));
+            if extent.is_finite() { extent.clamp(0.0, 1.0) } else { 0.0 }
+        };
+        let (mut worst, mut keys, mut worst_key) = (0.0f32, 0, None);
+        match self.templates[k].role {
+            Role::Placed => worst = extent(&self.damage[k * 128]),
+            Role::Keys => {
+                for key in 0..128u8 {
+                    let at = extent(&self.damage[k * 128 + usize::from(key)]);
+                    if at > 1e-3 {
+                        keys += 1;
+                        if at > worst {
+                            worst = at;
+                            worst_key = Some(key);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        for body in self.bodies.iter().filter(|b| b.live && b.kind == Kind::Free && b.shape == k && b.object == k) {
+            worst = worst.max(extent(&body.damage));
+        }
+        (worst, keys, worst_key)
     }
 
     /// How many pieces are about the room, and how many free bodies are moving.

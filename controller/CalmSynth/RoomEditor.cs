@@ -6,16 +6,53 @@ namespace Lightspeed.CalmSynth;
 
 /// <summary>What has happened lately in an object-based kit's room, as
 /// the kit reports it (docs/object-based-kit.md, section 9.2): how many
-/// pieces are about and how many things are moving, and the latest hits
-/// and breaks, oldest first, in words.</summary>
+/// pieces are about and how many things are moving, how broken each
+/// object is, and the latest hits and breaks, oldest first, in words.</summary>
 internal sealed class KitLog
 {
     /// <summary>How many happenings are kept.</summary>
     public const int Most = 60;
 
-    public string State { get; private set; } = "Nothing broken yet, nothing moving";
+    private const string Untouched = "Nothing broken yet, nothing moving";
+
+    /// <summary>The room as it stands: pieces about, things moving, and
+    /// each object that is broken.</summary>
+    public string State => _damage.Count == 0
+        ? _tally
+        : $"{_tally}; {string.Join("; ", _damage.OrderBy(d => d.Key).Select(d => $"object {d.Key} {d.Value}"))}";
+
     public List<string> Lines { get; } = [];
     private int _counted;
+    private string _tally = Untouched;
+
+    /// <summary>How broken each broken object is, in words, by its number.</summary>
+    private readonly Dictionary<int, string> _damage = [];
+
+    /// <summary>How broken the thing called `name` is, in words, or null
+    /// where it is whole.</summary>
+    public string? DamageOf(string name) =>
+        name.StartsWith("object ", StringComparison.Ordinal)
+        && int.TryParse(name.AsSpan(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
+        && _damage.TryGetValue(k, out var damage)
+            ? damage
+            : null;
+
+    /// <summary>A damage reading in words: how broken, at the worst, and
+    /// for a keyed object how many keys and which is worst; null for whole.</summary>
+    internal static string? Damage(float extent, int keys, int worst)
+    {
+        var percent = (int)Math.Round(extent * 100);
+        if (percent <= 0 && keys == 0)
+            return null;
+        var broken = $"{percent} percent broken";
+        return keys switch
+        {
+            0 => broken,
+            1 when worst >= 0 => $"broken at {KeyNames.Name(worst)}, {percent} percent",
+            _ when worst >= 0 => $"{keys} keys broken, the worst {KeyNames.Name(worst)} at {percent} percent",
+            _ => broken,
+        };
+    }
 
     /// <summary>Changed, by a reading taken.</summary>
     public event Action? Changed;
@@ -68,9 +105,19 @@ internal sealed class KitLog
         {
             var pieces = reading.Left.Count > 0 && reading.Left[0] is { } p ? (int)p : 0;
             var moving = reading.Left.Count > 1 && reading.Left[1] is { } m ? (int)m : 0;
-            State = $"{(pieces == 0 ? "No pieces" : Pieces(pieces))} about, {(moving == 0 ? "nothing" : moving.ToString(CultureInfo.InvariantCulture))} moving";
-            if (State.StartsWith("a piece", StringComparison.Ordinal))
-                State = "A piece" + State[7..];
+            _tally = $"{(pieces == 0 ? "No pieces" : Pieces(pieces))} about, {(moving == 0 ? "nothing" : moving.ToString(CultureInfo.InvariantCulture))} moving";
+            if (_tally.StartsWith("a piece", StringComparison.Ordinal))
+                _tally = "A piece" + _tally[7..];
+        }
+        else if (reading.Reads == "damage")
+        {
+            float Value(IReadOnlyList<float?> side, int i) => i < side.Count && side[i] is { } v ? v : 0;
+            var k = (int)Math.Round(Value(reading.Left, 0));
+            var said = Damage(Value(reading.Left, 1), (int)Math.Round(Value(reading.Right, 0)), (int)Math.Round(Value(reading.Right, 1)));
+            if (said is null)
+                _damage.Remove(k);
+            else
+                _damage[k] = said;
         }
         else if (Say(reading) is { } line)
         {
@@ -89,7 +136,8 @@ internal sealed class KitLog
     {
         Lines.Clear();
         _counted = 0;
-        State = "Nothing broken yet, nothing moving";
+        _tally = Untouched;
+        _damage.Clear();
         Changed?.Invoke();
     }
 }
@@ -361,6 +409,7 @@ internal sealed class RoomEditor
     {
         if (!IsOpen)
             return;
+        SetThings();
         var lines = RecentLines();
         // Lines that went off the top shift what is under the cursor: the list is set again
         // whole, and the cursor kept on the same happening where it still is.
@@ -380,7 +429,9 @@ internal sealed class RoomEditor
 
     private List<string> ThingLines() =>
         _room.Things.Select((thing, i) =>
-            $"{thing.Name}, {thing.What}, {_room.FromListener(_room.Places[i])}").ToList();
+            _log.DamageOf(thing.Name) is { } damage
+                ? $"{thing.Name}, {thing.What}, {damage}, {_room.FromListener(_room.Places[i])}"
+                : $"{thing.Name}, {thing.What}, {_room.FromListener(_room.Places[i])}").ToList();
 
     /// <summary>The patch arrived: the room is read again, and the dialog
     /// closes where its module has gone or is no longer a kit.</summary>
@@ -394,6 +445,12 @@ internal sealed class RoomEditor
             return;
         }
         _room = RoomReading.Of(module);
+        SetThings();
+    }
+
+    /// <summary>The Things list as the room and its damage stand.</summary>
+    private void SetThings()
+    {
         var lines = ThingLines();
         for (var i = 0; i < lines.Count; i++)
         {

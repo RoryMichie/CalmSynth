@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
+    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
 };
 
 use crate::document::EditError;
@@ -261,6 +261,12 @@ pub mod port {
     pub const FRICTION: usize = 40;
     pub const OBJECT: usize = 41;
 
+    /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
+    pub const PARTS: usize = 5;
+    pub const fn output_of(k: usize, part: usize) -> usize {
+        1 + k * PARTS + part
+    }
+
     /// Within a launcher's block.
     pub const SLOWEST: usize = 0;
     pub const FASTEST: usize = 1;
@@ -387,6 +393,26 @@ impl ObjectKit {
 
     fn object_name(k: usize, part: &str) -> &'static str {
         lasting(&format!("object {} {part}", k + 1))
+    }
+
+    /// The sound, then each object's damage, hit, hit speed, broke, and shards (`port::output_of`).
+    fn all_outputs() -> Vec<Output> {
+        let mut outputs = vec![Output::audio("audio")];
+        for k in 0..OBJECTS {
+            let category = Self::object_category(k);
+            let name = |part: &str| Self::object_name(k, part);
+            outputs.extend(
+                [
+                    Output::mono(name("damage"), 0.0, 1.0),
+                    Output::mono(name("hit"), 0.0, 1.0),
+                    Output::mono(name("hit speed"), 0.0, 10.0),
+                    Output::mono(name("broke"), 0.0, 1.0),
+                    Output::mono(name("shards"), 0.0, 1.0),
+                ]
+                .map(|output| output.sound().in_category(category)),
+            );
+        }
+        outputs
     }
 
     fn object_category(k: usize) -> &'static str {
@@ -758,7 +784,10 @@ impl ModuleSpec for ObjectKit {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        // The same for every kit, and asked for often, as at every setting a patch loads: made
+        // once.
+        static OUTPUTS: std::sync::OnceLock<Vec<Output>> = std::sync::OnceLock::new();
+        OUTPUTS.get_or_init(Self::all_outputs).clone()
     }
 
     fn voicing(&self) -> Voicing {
@@ -804,6 +833,10 @@ impl ModuleSpec for ObjectKit {
             following: [(0, 0, 0.0, false); MOST_RUNNING_VOICES],
             tallied: (u32::MAX, u32::MAX),
             tally_due: 0,
+            damage: [(0.0, 0, None); OBJECTS],
+            damage_told: [(0.0, 0, None); OBJECTS],
+            pulses: [[0; 3]; OBJECTS],
+            pulse: (PULSE * config.sample_rate).ceil() as u32,
         })
     }
 }
@@ -832,7 +865,21 @@ struct ObjectKitModule {
     /// they are looked at again.
     tallied: (u32, u32),
     tally_due: u32,
+    /// Each object's damage, worked out again whenever one fails or the tally is due, and as
+    /// last told.
+    damage: [(f32, u32, Option<u8>); OBJECTS],
+    damage_told: [(f32, u32, Option<u8>); OBJECTS],
+    /// The samples left of each object's hit, broke, and shards pulses, and how long one is.
+    pulses: [[u32; 3]; OBJECTS],
+    pulse: u32,
 }
+
+/// How long a hit, broke, or shards pulse is, in seconds: a millisecond, so that whatever
+/// retriggers from it hears it.
+const PULSE: f64 = 0.001;
+
+/// The samples worked at a time, each object's outputs kept for them before they are written.
+const CHUNK: usize = 64;
 
 /// How often the room's tally is looked at, in samples.
 const TALLY_EVERY: u32 = 12_000;
@@ -999,6 +1046,7 @@ impl Module for ObjectKitModule {
         }
         if std::mem::take(&mut self.mend) {
             self.world.repair();
+            self.damage = std::array::from_fn(|k| self.world.damage_of(k));
         }
         if self.pending > 0 {
             self.begin_notes(voices, &inputs);
@@ -1010,28 +1058,62 @@ impl Module for ObjectKitModule {
         let heard: [Option<[&[f32]; 2]>; OBJECTS] = std::array::from_fn(|k| {
             (self.settings[k].6 != Sound::Modes).then(|| inputs.stereo(port::of_object(k, port::AUDIO)))
         });
-        let mut out = outputs.voice(0);
-        let [left, right] = out.stereo(0);
-        for at in 0..span {
-            if self.repair.hear(repair[at]) {
-                self.world.repair();
+        let mut signals = [[[0.0f32; port::PARTS]; OBJECTS]; CHUNK];
+        for from in (0..span).step_by(CHUNK) {
+            let to = (from + CHUNK).min(span);
+            let mut chunk = outputs.within(from, to);
+            {
+                let mut out = chunk.voice(0);
+                let [left, right] = out.stereo(0);
+                for at in from..to {
+                    if self.repair.hear(repair[at]) {
+                        self.world.repair();
+                        self.damage = std::array::from_fn(|k| self.world.damage_of(k));
+                    }
+                    if self.world.due() {
+                        self.read(&inputs, at);
+                    }
+                    self.tally_due = self.tally_due.saturating_sub(1);
+                    self.world.set_inputs(std::array::from_fn(|k| heard[k].map_or(0.0, |[l, r]| 0.5 * (l[at] + r[at]))));
+                    let [l, r] = self.world.step();
+                    let gain = OUT_PER_PASCAL * self.level;
+                    left[at - from] = if l.is_finite() { l * gain } else { 0.0 };
+                    right[at - from] = if r.is_finite() { r * gain } else { 0.0 };
+                    let events = self.world.events();
+                    for (k, &event) in events.iter().enumerate() {
+                        for (n, bit) in [EVENT_HIT, EVENT_BROKE, EVENT_SHARDS].into_iter().enumerate() {
+                            self.pulses[k][n] = if event & bit != 0 { self.pulse } else { self.pulses[k][n].saturating_sub(1) };
+                        }
+                    }
+                    // Worked out again as it fails, and now and then for what was free and is gone.
+                    if events.iter().any(|&event| event & EVENT_BROKE != 0) || self.tally_due == 1 {
+                        self.damage = std::array::from_fn(|k| self.world.damage_of(k));
+                    }
+                    signals[at - from] = std::array::from_fn(|k| {
+                        let [hit, broke, shards] = self.pulses[k].map(|left| if left > 0 { 1.0 } else { 0.0 });
+                        [self.damage[k].0, hit, self.world.hit_speed(k), broke, shards]
+                    });
+                }
             }
-            if self.world.due() {
-                self.read(&inputs, at);
+            for k in 0..OBJECTS {
+                for part in 0..port::PARTS {
+                    let at = port::output_of(k, part);
+                    if chunk.heard(at) {
+                        for (x, signal) in chunk.mono(at, 0).iter_mut().zip(&signals) {
+                            *x = signal[k][part];
+                        }
+                    }
+                }
             }
-            self.tally_due = self.tally_due.saturating_sub(1);
-            self.world.set_inputs(std::array::from_fn(|k| heard[k].map_or(0.0, |[l, r]| 0.5 * (l[at] + r[at]))));
-            let [l, r] = self.world.step();
-            let gain = OUT_PER_PASCAL * self.level;
-            left[at] = if l.is_finite() { l * gain } else { 0.0 };
-            right[at] = if r.is_finite() { r * gain } else { 0.0 };
         }
     }
 
     /// Each happening as a reading: what it is, "hit", "dented", "cracked", or "shattered", its
     /// two [`World::code`]s on the left (for a failure, the body and how many pieces came off),
     /// and on the right its speed and the key of a key's object, or -1; and, where it has
-    /// changed, "room", with how many pieces are about and how many bodies are moving.
+    /// changed, "room", with how many pieces are about and how many bodies are moving, and
+    /// "damage", with an object's number and how far it is broken on the left, and on the right
+    /// how many of its keys are damaged and the worst of them, or -1.
     fn report(&mut self, out: &mut dyn FnMut(Report)) {
         self.world.take(|happening| {
             out(Report {
@@ -1050,6 +1132,23 @@ impl Module for ObjectKitModule {
                 right: [happening.speed, happening.key.map_or(-1.0, f32::from)],
             })
         });
+        for k in 0..OBJECTS {
+            let (extent, keys, worst) = self.damage[k];
+            let told = self.damage_told[k];
+            if (extent - told.0).abs() > 0.005 || keys != told.1 || worst != told.2 {
+                self.damage_told[k] = self.damage[k];
+                out(Report {
+                    voice: None,
+                    at: 0,
+                    latest_only: false,
+                    always: true,
+                    reads: "damage",
+                    values: 2,
+                    left: [(k + 1) as f32, extent],
+                    right: [keys as f32, worst.map_or(-1.0, f32::from)],
+                });
+            }
+        }
         if self.tally_due == 0 {
             self.tally_due = TALLY_EVERY;
             let tally = self.world.tally();

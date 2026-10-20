@@ -1152,8 +1152,7 @@ impl Document {
         self.rests.retain(|&(module, port), _| module != id || port < inputs);
         let follows = spec.modulations_follow_range();
         let keeps_ends = spec.keeps_modulation_ends(&*self.modules[&id].spec);
-        let before: Vec<(f32, f32)> =
-            (0..outputs).map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0))).collect();
+        let before = self.ranges_of(id);
         if (fixed_per_voice(&*spec) && self.for_all_voices(id))
             || (spec.plays_within_for_all_voices() && self.holds_fixed_per_voice(id))
         {
@@ -1173,9 +1172,14 @@ impl Document {
 
     /// The lowest and highest of each of a module's outputs as the patch stands, for
     /// [`Document::ranges_moved`] after an edit that may move them.
+    /// Its rests are found once for them all: found for each, a kit of many inputs and many
+    /// outputs made its inputs once an output at every setting, and took half a second to load.
     fn ranges_of(&self, id: ModuleId) -> Vec<(f32, f32)> {
-        let outputs = self.modules.get(&id).map_or(0, |placed| placed.spec.outputs().len());
-        (0..outputs).map(|port| self.output_range(id.port(port)).unwrap_or((0.0, 0.0))).collect()
+        let Some(placed) = self.modules.get(&id) else {
+            return Vec::new();
+        };
+        let rests = self.rests_of(id);
+        (0..placed.spec.outputs().len()).map(|port| placed.spec.output_range(port, &rests)).collect()
     }
 
     /// Gives every modulation from `id` whose output's range is no longer `before` the new

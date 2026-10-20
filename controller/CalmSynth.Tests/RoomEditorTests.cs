@@ -194,4 +194,31 @@ public sealed class RoomEditorTests
         ui.Press("down");
         Assert.Contains("2: object 1 shattered at 9.0 metres a second, 3 pieces off", Heard(ui));
     }
+
+    [Fact]
+    public void DamageIsSaidByHowBrokenAndForKeysWhichIsWorst()
+    {
+        Assert.Null(KitLog.Damage(0, 0, -1));
+        Assert.Equal("40 percent broken", KitLog.Damage(0.4f, 0, -1));
+        Assert.Equal("broken at C 4, 25 percent", KitLog.Damage(0.25f, 1, 60));
+        Assert.Equal("3 keys broken, the worst A 4 at 90 percent", KitLog.Damage(0.9f, 3, 69));
+    }
+
+    [Fact]
+    public void ABrokenObjectIsSaidSoInTheThingsAndTheRoomsStateUntilMended()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(Kit, null, 0, "damage", [1, 0.4f], [0, -1])));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("down");
+        Assert.Contains("object 1, bar of oak, 40 percent broken, 1.5 metres away", Heard(ui));
+        ui.Press("tab");
+        Assert.Contains("Recent list Nothing broken yet, nothing moving; object 1 40 percent broken", Heard(ui));
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(Kit, null, 0, "damage", [1, 0], [0, -1])));
+        ui.Wait(50);
+        ui.Press("shift+tab");
+        Assert.Contains("object 1, bar of oak, 1.5 metres away", Heard(ui));
+    }
 }

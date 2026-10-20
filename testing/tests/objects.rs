@@ -167,6 +167,43 @@ fn glass_struck_past_its_strength_shatters_and_the_repair_gate_mends_it() {
     assert!(after_soft(&pulsed) > 0.5 * after_soft(&whole), "{} {}", after_soft(&pulsed), after_soft(&whole));
 }
 
+#[test]
+fn the_kits_outputs_pulse_as_glass_is_struck_and_shatters_and_its_damage_holds_until_mended() {
+    // Each of object 1's outputs alone into the output.
+    let heard = |part: usize, events: &[Event]| {
+        let mut patch = Document::new();
+        let kit = patch.add(glass());
+        let output = patch.output();
+        patch.connect(kit.port(port::output_of(0, part)), output.port(0)).unwrap();
+        let repair = calmsynth_engine::End { module: kit, port: port::REPAIR };
+        let events: Vec<Event> = events
+            .iter()
+            .map(|event| match event.played {
+                Played::Rest { value, .. } => Event { at: event.at, played: Played::Rest { input: repair, value } },
+                _ => *event,
+            })
+            .collect();
+        render(&patch, CONFIG, &[seconds(1.5)], &events).left
+    };
+    let (damage, hit, broke) = (0, 1, 3);
+    let soft = [pressed(0, 60, 0.0), released(seconds(0.1), 60)];
+    let hard = [pressed(0, 60, 1.0), released(seconds(0.1), 60)];
+    // A soft blow is a hit for a millisecond, and leaves it whole.
+    let hits = heard(hit, &soft);
+    let high: Vec<usize> = (0..hits.len()).filter(|&at| hits[at] > 0.5).collect();
+    assert!(!high.is_empty() && high.len() <= 2 * seconds(0.001), "{}", high.len());
+    assert!(heard(damage, &soft).iter().all(|&x| x == 0.0));
+    assert!(heard(broke, &soft).iter().all(|&x| x == 0.0));
+    // A hard one breaks it, and its damage holds.
+    assert!(heard(broke, &hard).iter().any(|&x| x > 0.5));
+    let broken = heard(damage, &hard);
+    assert!(*broken.last().unwrap() > 0.5, "{}", broken.last().unwrap());
+    // Until it is mended (the module a placeholder, replaced by the kit).
+    let repair = calmsynth_engine::End { module: ModuleId::from_number(0), port: port::REPAIR };
+    let mended = heard(damage, &[hard[0], hard[1], Event { at: seconds(1.0), played: Played::Rest { input: repair, value: 1.0 } }]);
+    assert_eq!(*mended.last().unwrap(), 0.0);
+}
+
 /// A rubber ball 5 cm across, dropped from 1.5 m, in a room heard without its echoes.
 fn dropped() -> ObjectKit {
     ObjectKit::new()
