@@ -150,6 +150,8 @@ What follows, follows at three rates: a body's place and speed every sample; a m
 
 Six: the floor, the ceiling, and the north, east, south, and west walls, each a material or open; and the room's width, depth, and height, in metres, from 1 to 30. A surface is a reflector of sound (section 6.3) and a body that can be struck: a plate of its material's thickness the size of its face, 16 modes, its mass the face's, ringing ten times shorter than its material alone would, as the building that holds it takes its sound; a plasterboard wall's lowest modes are near 15 Hz and would boom for seconds after every ball. A brick wall's modes hardly move; a wooden floor's thud. An open surface is no surface: what falls through an open floor falls forever.
 
+Each surface can be tuned as an object is (Rory: the walls as tunable objects). Its tuned setting puts its lowest mode at A 440, or leaves it its plate's; its pitch input moves it, in semitones, so a macro plays the floor; its decay input, in seconds, sets how long its lowest mode rings, the rest falling as its material's do, in place of the building's damping, so a wall can ring freely; and its level, in dB, how loud it rings, not how it meets what hits it (`World::set_tuning`, `Tuning`). Tested: a tuned floor is at 440 Hz, and given 3 s holds 47 dB more of a felt ball's landing 0.6 s on. Each surface gives out a hit, 1 for a millisecond whenever something hits it, and the speed of its last hit, held (section 9.3).
+
 ## 6. The listener
 
 ### 6.1. Three dimensions, edited in two
@@ -265,6 +267,8 @@ Beside its sound, the kit gives out five signals for each object, for patches th
 * **Damage,** how broken it is at its worst, 0 whole to 1 all gone, held until repaired. A body's damage is 1 - (1 - the share of its modes gone) (1 - 1 / its deadness) (1 - its mean detuning / 2 semitones), any one alone breaking it as much; a keyed object's is its worst key's, and one launched only, the worst of its bodies about the room (`World::damage_of`). It is worked out again as anything fails, at a repair, and every quarter second.
 * **Hit,** 1 for a millisecond whenever it hits or is hit, its pieces aside, for a retrigger; **hit speed,** the speed of its last hit, held.
 * **Broke,** 1 for a millisecond as it dents, cracks, or shatters; **shards,** as pieces come off it.
+
+And each surface its hit and hit speed (section 5).
 
 The world marks each sample what happened to each object (`World::events`), and the kit, working 64 samples at a time, writes the outputs that anything hears after each 64. The kit plays for all voices, so every voice hears a pulse: a key's hit retriggers every voice's envelope, not its own voice's alone (section 11).
 

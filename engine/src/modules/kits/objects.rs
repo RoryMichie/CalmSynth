@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
+    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
 };
 
 use crate::document::EditError;
@@ -183,6 +183,8 @@ pub struct ObjectKit {
     pub objects: [ObjectSettings; OBJECTS],
     pub launchers: [LauncherSettings; LAUNCHERS],
     pub surfaces: [Option<Material>; SURFACES],
+    /// Whether each surface's lowest mode is on A 440, its pitch input moving it from there.
+    pub tuned: [bool; SURFACES],
     pub microphones: Technique,
     /// How many bodies may be in the room at once, the surfaces among them.
     pub most_objects: usize,
@@ -205,6 +207,7 @@ impl PartialEq for ObjectKit {
         self.objects.iter().zip(&other.objects).all(|(a, b)| a.same(b))
             && self.launchers == other.launchers
             && self.surfaces == other.surfaces
+            && self.tuned == other.tuned
             && self.microphones == other.microphones
             && self.most_objects == other.most_objects
             && self.rests.iter().map(|x| x.to_bits()).eq(other.rests.iter().map(|x| x.to_bits()))
@@ -229,7 +232,16 @@ pub mod port {
     pub const DOPPLER: usize = 13;
     pub const HEAVIEST: usize = 14;
     pub const REPAIR: usize = 15;
-    pub const ROOM: usize = 16;
+    /// Each surface's pitch, decay, and level, in the order of the surfaces.
+    pub const SURFACE_TUNINGS: usize = 16;
+    pub const SURFACE_PITCH: usize = 0;
+    pub const SURFACE_DECAY: usize = 1;
+    pub const SURFACE_LEVEL: usize = 2;
+    pub const SURFACE: usize = 3;
+    pub const fn of_surface(face: usize, field: usize) -> usize {
+        SURFACE_TUNINGS + face * SURFACE + field
+    }
+    pub const ROOM: usize = SURFACE_TUNINGS + super::SURFACES * SURFACE;
 
     /// Within an object's block.
     pub const X: usize = 0;
@@ -265,6 +277,11 @@ pub mod port {
     pub const PARTS: usize = 5;
     pub const fn output_of(k: usize, part: usize) -> usize {
         1 + k * PARTS + part
+    }
+
+    /// Then each surface's hit and hit speed.
+    pub const fn surface_output_of(face: usize, part: usize) -> usize {
+        1 + super::OBJECTS * PARTS + face * 2 + part
     }
 
     /// Within a launcher's block.
@@ -314,6 +331,7 @@ impl ObjectKit {
             objects,
             launchers,
             surfaces: room.surfaces,
+            tuned: [false; SURFACES],
             microphones: Technique::Spaced,
             most_objects: 32,
             rests: Self::defaults(),
@@ -412,6 +430,12 @@ impl ObjectKit {
                 .map(|output| output.sound().in_category(category)),
             );
         }
+        for name in SURFACE_NAMES {
+            outputs.extend(
+                [Output::mono(lasting(&format!("{name} hit")), 0.0, 1.0), Output::mono(lasting(&format!("{name} hit speed")), 0.0, 10.0)]
+                    .map(|output| output.sound().in_category("room")),
+            );
+        }
         outputs
     }
 
@@ -482,6 +506,7 @@ impl ModuleSpec for ObjectKit {
         for (face, name) in SURFACE_NAMES.iter().enumerate() {
             let chosen = self.surfaces[face].map_or(0, |m| material_index(m) + 1);
             settings.push(choice("room", name, chosen, SURFACE_CHOICES));
+            settings.push(Setting { category: "room", name: lasting(&format!("{name} tuned")), value: SettingValue::Switch(self.tuned[face]) });
         }
         let technique = match self.microphones {
             Technique::Spaced => 0,
@@ -602,6 +627,10 @@ impl ModuleSpec for ObjectKit {
             kit.surfaces[face] = (chosen > 0).then(|| material_of(chosen - 1));
             return Ok(Arc::new(kit));
         }
+        if let Some(face) = SURFACE_NAMES.iter().position(|&n| name.strip_suffix(" tuned") == Some(n)) {
+            kit.tuned[face] = change.switch()?;
+            return Ok(Arc::new(kit));
+        }
         match name {
             "microphones" => {
                 kit.microphones = [Technique::Spaced, Technique::Coincident, Technique::Ortf][change.choice(TECHNIQUES)?];
@@ -688,6 +717,16 @@ impl ModuleSpec for ObjectKit {
             number("heaviest", port::HEAVIEST, "kilograms", (0.01, 1000.0), 10.0, 1.0).in_category("room"),
             Input::gate("repair", 0.0, Combines::Adds),
         ];
+        for (face, name) in SURFACE_NAMES.iter().enumerate() {
+            let at = |field: usize| port::of_surface(face, field);
+            let on = self.surfaces[face].is_some();
+            let named = |part: &str| lasting(&format!("{name} {part}"));
+            inputs.extend([
+                number(named("pitch"), at(port::SURFACE_PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
+                number(named("decay"), at(port::SURFACE_DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
+                db(named("level"), at(port::SURFACE_LEVEL)).used(on),
+            ].map(|input| input.in_category("room")));
+        }
         for (k, object) in self.objects.iter().enumerate() {
             let category = Self::object_category(k);
             let name = |part: &str| Self::object_name(k, part);
@@ -822,6 +861,7 @@ impl ModuleSpec for ObjectKit {
             settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks, o.sound, o.even)),
             launchers: self.launchers,
             surfaces: self.surfaces,
+            tuned: self.tuned,
             technique: self.microphones,
             known: [0; MOST_RUNNING_VOICES],
             pending: 0,
@@ -836,6 +876,7 @@ impl ModuleSpec for ObjectKit {
             damage: [(0.0, 0, None); OBJECTS],
             damage_told: [(0.0, 0, None); OBJECTS],
             pulses: [[0; 3]; OBJECTS],
+            surface_pulses: [0; SURFACES],
             pulse: (PULSE * config.sample_rate).ceil() as u32,
         })
     }
@@ -846,6 +887,7 @@ struct ObjectKitModule {
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
+    tuned: [bool; SURFACES],
     technique: Technique,
     /// For each voice, the note it was last seen playing, by its random draws.
     known: [u64; MOST_RUNNING_VOICES],
@@ -869,8 +911,10 @@ struct ObjectKitModule {
     /// last told.
     damage: [(f32, u32, Option<u8>); OBJECTS],
     damage_told: [(f32, u32, Option<u8>); OBJECTS],
-    /// The samples left of each object's hit, broke, and shards pulses, and how long one is.
+    /// The samples left of each object's hit, broke, and shards pulses, and of each surface's
+    /// hit, and how long one is.
     pulses: [[u32; 3]; OBJECTS],
+    surface_pulses: [u32; SURFACES],
     pulse: u32,
 }
 
@@ -915,6 +959,18 @@ impl ObjectKitModule {
         self.world.set_gravity(wide(port::GRAVITY));
         self.world.set_motion(wide(port::FALLOFF) / 100.0, wide(port::DOPPLER));
         self.world.set_heaviest(wide(port::HEAVIEST));
+        for face in 0..SURFACES {
+            let at = |field: usize| port::of_surface(face, field);
+            self.world.set_tuning(
+                face,
+                Tuning {
+                    tuned: self.tuned[face],
+                    pitch: wide(at(port::SURFACE_PITCH)),
+                    decay: wide(at(port::SURFACE_DECAY)),
+                    level: decibels::gain(heard(at(port::SURFACE_LEVEL)).clamp(-120.0, 48.0)),
+                },
+            );
+        }
         for k in 0..OBJECTS {
             let (role, shape, material, modes, tuned, breaks, sound, even) = self.settings[k];
             let of = |field: usize| heard(port::of_object(k, field));
@@ -1059,6 +1115,7 @@ impl Module for ObjectKitModule {
             (self.settings[k].6 != Sound::Modes).then(|| inputs.stereo(port::of_object(k, port::AUDIO)))
         });
         let mut signals = [[[0.0f32; port::PARTS]; OBJECTS]; CHUNK];
+        let mut surface_signals = [[[0.0f32; 2]; SURFACES]; CHUNK];
         for from in (0..span).step_by(CHUNK) {
             let to = (from + CHUNK).min(span);
             let mut chunk = outputs.within(from, to);
@@ -1089,6 +1146,11 @@ impl Module for ObjectKitModule {
                     if events.iter().any(|&event| event & EVENT_BROKE != 0) || self.tally_due == 1 {
                         self.damage = std::array::from_fn(|k| self.world.damage_of(k));
                     }
+                    surface_signals[at - from] = std::array::from_fn(|face| {
+                        let (hit, speed) = self.world.surface_hit(face);
+                        self.surface_pulses[face] = if hit { self.pulse } else { self.surface_pulses[face].saturating_sub(1) };
+                        [if self.surface_pulses[face] > 0 { 1.0 } else { 0.0 }, speed]
+                    });
                     signals[at - from] = std::array::from_fn(|k| {
                         let [hit, broke, shards] = self.pulses[k].map(|left| if left > 0 { 1.0 } else { 0.0 });
                         [self.damage[k].0, hit, self.world.hit_speed(k), broke, shards]
@@ -1101,6 +1163,16 @@ impl Module for ObjectKitModule {
                     if chunk.heard(at) {
                         for (x, signal) in chunk.mono(at, 0).iter_mut().zip(&signals) {
                             *x = signal[k][part];
+                        }
+                    }
+                }
+            }
+            for face in 0..SURFACES {
+                for part in 0..2 {
+                    let at = port::surface_output_of(face, part);
+                    if chunk.heard(at) {
+                        for (x, signal) in chunk.mono(at, 0).iter_mut().zip(&surface_signals) {
+                            *x = signal[face][part];
                         }
                     }
                 }

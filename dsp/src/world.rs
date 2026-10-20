@@ -96,6 +96,23 @@ fn spin_rate(total: f64, left: f64) -> f64 {
 /// How often the modes are retuned and the air's paths found again, in samples.
 pub const RETUNED_EVERY: u32 = 16;
 
+/// How a surface of the room rings: its pitch in semitones, on its own or, tuned, on A 440;
+/// its lowest mode's decay in seconds, or 0 for its material's, damped by the building; and its
+/// level, a plain multiplier.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    pub tuned: bool,
+    pub pitch: f64,
+    pub decay: f64,
+    pub level: f32,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self { tuned: false, pitch: 0.0, decay: 0.0, level: 1.0 }
+    }
+}
+
 /// What [`World::events`] says happened to an object: it hit or was hit, it failed (dented,
 /// cracked, or shattered), and pieces came off it.
 pub const EVENT_HIT: u8 = 1;
@@ -638,12 +655,17 @@ pub struct World {
     /// one's last hit.
     events: [u8; OBJECTS],
     hit_speeds: [f32; OBJECTS],
+    /// Whether each surface was hit this sample, and the speed of its last hit.
+    surface_hits: [bool; SURFACES],
+    surface_speeds: [f32; SURFACES],
     /// The sound put into each object this sample.
     inputs: [f32; OBJECTS],
     /// How many contacts are live, so that a world with none passes over them.
     live_contacts: usize,
     /// The heaviest a free body may be made, in kilograms.
     heaviest: f64,
+    /// How each surface rings.
+    tunings: [Tuning; SURFACES],
 }
 
 /// What the world is made with.
@@ -696,9 +718,12 @@ impl World {
             told: 0,
             events: [0; OBJECTS],
             hit_speeds: [0.0; OBJECTS],
+            surface_hits: [false; SURFACES],
+            surface_speeds: [0.0; SURFACES],
             inputs: [0.0; OBJECTS],
             live_contacts: 0,
             heaviest: HEAVIEST,
+            tunings: [Tuning::default(); SURFACES],
         };
         world.set_room(Room::default());
         world
@@ -718,6 +743,24 @@ impl World {
 
     pub fn set_listener(&mut self, listener: Listener) {
         self.air.set_listener(listener);
+    }
+
+    /// How surface `face` rings, from the next retuning.
+    pub fn set_tuning(&mut self, face: usize, tuning: Tuning) {
+        let tuning = Tuning {
+            pitch: if tuning.pitch.is_finite() { tuning.pitch.clamp(-96.0, 96.0) } else { 0.0 },
+            decay: if tuning.decay.is_finite() { tuning.decay.clamp(0.0, 1000.0) } else { 0.0 },
+            level: if tuning.level.is_finite() { tuning.level.clamp(0.0, 1e3) } else { 1.0 },
+            ..tuning
+        };
+        if face >= SURFACES || self.tunings[face] == tuning {
+            return;
+        }
+        self.tunings[face] = tuning;
+        let body = &mut self.bodies[face];
+        if body.live && body.kind == Kind::Surface {
+            body.tuned_as(tuning);
+        }
     }
 
     /// The heaviest a free body may be made, in kilograms, from what is made next.
@@ -878,6 +921,7 @@ impl World {
     /// The next sample, left and right, in pascals at the microphones.
     pub fn step(&mut self) -> [f32; 2] {
         self.events = [0; OBJECTS];
+        self.surface_hits = [false; SURFACES];
         if self.now.is_multiple_of(u64::from(RETUNED_EVERY)) {
             self.retune();
         }
@@ -1116,7 +1160,6 @@ impl World {
         body.modes = SURFACE_MODES;
         body.size = side;
         body.thickness = props.thickness;
-        body.lowest = Shape::Plate.lowest(side, props.thickness, &props);
         body.follow = 1.0;
         body.mass = props.density * props.thickness * along * across;
         body.radius = 0.0;
@@ -1124,6 +1167,7 @@ impl World {
         body.volume = 0.0;
         body.place = room.centre_of(face);
         body.template = Template { level: 1.0, material, ..Template::default() };
+        body.tuned_as(self.tunings[face]);
         for m in 0..MOST_MODES {
             body.ratios[m] = extras()[SURFACE - OBJECTS].ratio(m);
         }
@@ -1921,6 +1965,11 @@ impl World {
                         self.events[k] |= EVENT_HIT;
                         self.hit_speeds[k] = happening.speed;
                     }
+                    if (301..301 + SURFACES as u32).contains(&code) {
+                        let face = code as usize - 301;
+                        self.surface_hits[face] = true;
+                        self.surface_speeds[face] = happening.speed;
+                    }
                 }
             }
             _ => {
@@ -1948,6 +1997,11 @@ impl World {
     /// What happened to each object in the last sample, by the `EVENT_` bits.
     pub fn events(&self) -> [u8; OBJECTS] {
         self.events
+    }
+
+    /// Whether surface `face` was hit in the last sample, and the speed of its last hit.
+    pub fn surface_hit(&self, face: usize) -> (bool, f32) {
+        (self.surface_hits[face], self.surface_speeds[face])
     }
 
     /// The speed of object `k`'s last hit, in metres a second.
@@ -2210,6 +2264,16 @@ impl Body {
         }
     }
 
+    /// A surface rung as `tuning` says: its lowest mode at A 440 or its own plate's, moved by
+    /// the pitch; its decay; and its level.
+    fn tuned_as(&mut self, tuning: Tuning) {
+        let own = if tuning.tuned { 440.0 } else { Shape::Plate.lowest(self.size, self.thickness, &self.material) };
+        self.lowest = own * crate::pitch::exp2(tuning.pitch / 12.0);
+        self.template.decay = tuning.decay;
+        self.template.level = tuning.level;
+        self.still = false;
+    }
+
     /// The mass a blow on it meets: its own, or none to be moved for what does not move.
     fn inertia(&self) -> f64 {
         match self.kind {
@@ -2394,7 +2458,7 @@ impl Body {
             };
             // What lies at rest on something is damped by what it lies on, and a surface of the
             // room by the building that holds it, or a wall would boom for seconds.
-            let resting = if self.kind == Kind::Surface {
+            let resting = if self.kind == Kind::Surface && t.decay <= 0.0 {
                 10.0
             } else if self.asleep && self.spin_left <= 0.0 {
                 8.0
@@ -2783,6 +2847,32 @@ mod tests {
         let big = Template { size: 0.3, ..ball };
         let (_, held) = first_bounce(big, 0.1);
         assert!((held - 0.1).abs() < 1e-6, "{held}");
+    }
+
+    #[test]
+    fn a_tuned_floor_rings_at_a_440_and_given_a_decay_rings_on_after_a_ball_lands() {
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Felt, size: 0.05, ..Template::default() };
+        let landed = |tuning: Tuning| {
+            let mut world = world_of(&[(0, ball)]);
+            world.set_tuning(0, tuning);
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [2.5, 2.0, 0.3], short_of: None },
+                direction: [0.0, 0.0, -1.0],
+                speed: 2.0,
+                ..strike(0, 2.0, Material::Felt)
+            });
+            // Felt, so that it lands once and lies there.
+            run(&mut world, (0.6 * RATE) as usize);
+            (world.bodies[0].lowest, world.bodies[0].measure())
+        };
+        let (own, _) = landed(Tuning::default());
+        // Oak at 440 Hz falls 60 dB in 0.6 s, and damped by the building in 0.06.
+        let (tuned, damped) = landed(Tuning { tuned: true, ..Tuning::default() });
+        let (_, ringing) = landed(Tuning { tuned: true, decay: 3.0, ..Tuning::default() });
+        assert!((tuned - 440.0).abs() < 1e-9, "{tuned}");
+        assert!((own - 440.0).abs() > 1.0, "{own}");
+        // How much the floor holds 0.6 s on: the damped one only what the felt lying on it gives.
+        assert!(ringing > 1e3 * damped, "{ringing} {damped}");
     }
 
     #[test]
