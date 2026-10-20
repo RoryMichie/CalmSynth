@@ -58,6 +58,9 @@ pub struct Properties {
     pub absorption: (f64, f64),
     /// As a surface of a room, how thick it is, in metres.
     pub thickness: f64,
+    /// Its coefficient of friction, sliding on itself: what share of a push it takes from the
+    /// speed along the surfaces.
+    pub friction: f64,
 }
 
 impl Material {
@@ -106,7 +109,8 @@ impl Material {
                  failure: Failure,
                  strength: f64,
                  absorption: (f64, f64),
-                 thickness: f64| Properties {
+                 thickness: f64,
+                 friction: f64| Properties {
             stiffness,
             density,
             poisson,
@@ -116,22 +120,23 @@ impl Material {
             strength,
             absorption,
             thickness,
+            friction,
         };
         use Failure::*;
         match self {
-            Material::Steel => p(200e9, 7850.0, 0.29, 0.0002, 0.9, Dents, 12.0, (0.02, 0.03), 0.003),
-            Material::Brass => p(100e9, 8500.0, 0.34, 0.0004, 0.85, Dents, 8.0, (0.02, 0.03), 0.003),
-            Material::Aluminium => p(70e9, 2700.0, 0.33, 0.0005, 0.85, Dents, 6.0, (0.02, 0.03), 0.003),
-            Material::Glass => p(70e9, 2500.0, 0.22, 0.001, 0.9, Shatters, 3.0, (0.25, 0.04), 0.006),
-            Material::Oak => p(11e9, 700.0, 0.35, 0.008, 0.55, Cracks, 6.0, (0.2, 0.08), 0.02),
-            Material::Bamboo => p(20e9, 700.0, 0.3, 0.006, 0.6, Cracks, 8.0, (0.15, 0.1), 0.01),
-            Material::Plastic => p(2.5e9, 1100.0, 0.37, 0.02, 0.7, Cracks, 10.0, (0.05, 0.05), 0.005),
-            Material::Rubber => p(20e6, 1100.0, 0.49, 0.1, 0.8, Never, 1e9, (0.04, 0.08), 0.01),
-            Material::Felt => p(5e6, 300.0, 0.3, 0.3, 0.3, Never, 1e9, (0.1, 0.6), 0.01),
-            Material::Brick => p(15e9, 1900.0, 0.2, 0.01, 0.5, Cracks, 5.0, (0.02, 0.05), 0.2),
-            Material::Concrete => p(30e9, 2400.0, 0.2, 0.01, 0.5, Cracks, 8.0, (0.01, 0.02), 0.15),
-            Material::Plaster => p(5e9, 1000.0, 0.25, 0.02, 0.5, Cracks, 3.0, (0.25, 0.05), 0.0125),
-            Material::Carpet => p(2e6, 300.0, 0.3, 0.5, 0.2, Never, 1e9, (0.05, 0.5), 0.01),
+            Material::Steel => p(200e9, 7850.0, 0.29, 0.0002, 0.9, Dents, 12.0, (0.02, 0.03), 0.003, 0.15),
+            Material::Brass => p(100e9, 8500.0, 0.34, 0.0004, 0.85, Dents, 8.0, (0.02, 0.03), 0.003, 0.2),
+            Material::Aluminium => p(70e9, 2700.0, 0.33, 0.0005, 0.85, Dents, 6.0, (0.02, 0.03), 0.003, 0.2),
+            Material::Glass => p(70e9, 2500.0, 0.22, 0.001, 0.9, Shatters, 3.0, (0.25, 0.04), 0.006, 0.1),
+            Material::Oak => p(11e9, 700.0, 0.35, 0.008, 0.55, Cracks, 6.0, (0.2, 0.08), 0.02, 0.35),
+            Material::Bamboo => p(20e9, 700.0, 0.3, 0.006, 0.6, Cracks, 8.0, (0.15, 0.1), 0.01, 0.3),
+            Material::Plastic => p(2.5e9, 1100.0, 0.37, 0.02, 0.7, Cracks, 10.0, (0.05, 0.05), 0.005, 0.25),
+            Material::Rubber => p(20e6, 1100.0, 0.49, 0.1, 0.8, Never, 1e9, (0.04, 0.08), 0.01, 0.8),
+            Material::Felt => p(5e6, 300.0, 0.3, 0.3, 0.3, Never, 1e9, (0.1, 0.6), 0.01, 0.6),
+            Material::Brick => p(15e9, 1900.0, 0.2, 0.01, 0.5, Cracks, 5.0, (0.02, 0.05), 0.2, 0.5),
+            Material::Concrete => p(30e9, 2400.0, 0.2, 0.01, 0.5, Cracks, 8.0, (0.01, 0.02), 0.15, 0.5),
+            Material::Plaster => p(5e9, 1000.0, 0.25, 0.02, 0.5, Cracks, 3.0, (0.25, 0.05), 0.0125, 0.4),
+            Material::Carpet => p(2e6, 300.0, 0.3, 0.5, 0.2, Never, 1e9, (0.05, 0.5), 0.01, 0.7),
         }
     }
 }
@@ -154,6 +159,11 @@ impl Properties {
         let one = (1.0 - self.poisson * self.poisson) / self.stiffness;
         let two = (1.0 - other.poisson * other.poisson) / other.stiffness;
         1.0 / (one + two)
+    }
+
+    /// The friction between the two, the geometric mean of their own, as handbooks take it.
+    pub fn rubs_with(&self, other: &Properties) -> f64 {
+        (self.friction * other.friction).sqrt()
     }
 
     /// The restitution of a blow between the two, the lesser of their own.

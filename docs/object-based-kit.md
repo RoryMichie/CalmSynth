@@ -71,13 +71,13 @@ calmsynth_dsp::world.
 
 ### 3.1. One law
 
-Two bodies meet when the spheres or boxes they collide as overlap: a ball or a shell as its own sphere, a bar or tine as a sphere 1.5 times its thickness, a rod as its own radius, a box as a box. The room's surfaces are planes, each the size of its face. The overlap is the rigid one plus how far each surface's modes have moved it toward the other, and the force is Hertz's law with Flores and others' damping (2011):
+Two bodies meet when the spheres or boxes they collide as overlap. What does not move, a placed or keyed object, lies in the room as a slab (`Shape::half_slab`): a plate flat, a bar, tine, rod, or formula's bar along the room's depth, so that bars spaced by key along its width lie side by side as a marimba's do, and a box as a box; a ball or a shell is its own sphere. What is free is a sphere, 1.5 times a bar's thickness, a rod's own radius, or a box as a box. Where a slab with places along it is met says which of its modes ring, as a strike point does: a ball landing on a bar's middle loses the modes still there. The room's surfaces are planes, each the size of its face. The overlap is the rigid one plus how far each surface's modes have moved it toward the other, and the force is Hertz's law with Flores and others' damping (2011):
 
     F = K * overlap^1.5 * max(0.2, 1 + lambda * closing speed)
     K = (4/3) * E* * sqrt(R*),   1 / E* = (1 - v1^2) / E1 + (1 - v2^2) / E2
     lambda = 8 (1 - e) / (5 e v0)
 
-e is the lesser restitution of the two, v0 the speed they met at, no less than 0.2 m/s. Flores's damping keeps a low restitution where Hunt and Crossley's own, 1.5 (1 - e) / v0, gives back far more than e of the speed: rubber dropped on oak keeps about 0.52 of its speed. The damping follows the bodies coming together, not their surfaces ringing, and never takes the push below a fifth (section 3.4). Friction takes from the speed along the surfaces, 0.3 of the push.
+e is the lesser restitution of the two, v0 the speed they met at, no less than 0.2 m/s; friction the geometric mean of the two materials' coefficients, steel on steel 0.15, rubber on concrete 0.63, as handbooks take a pair. Flores's damping keeps a low restitution where Hunt and Crossley's own, 1.5 (1 - e) / v0, gives back far more than e of the speed: rubber dropped on oak keeps about 0.52 of its speed. The damping follows the bodies coming together, not their surfaces ringing, and never takes the push below a fifth (section 3.4). Friction takes from the speed along the surfaces that share of the push.
 
 The force pushes the bodies apart and rings each body's modes: mode k, z = q - i q'/w, is given
 
@@ -103,7 +103,7 @@ A contact is a stiff spring on whatever moves where it touches: each body's rigi
 
 which is often far lighter than either body. It rings at w = sqrt(1.5 K sqrt(depth) / m), and is timed again every sample from its depth: a sample with a contact that would turn more than 0.4 radians in it, or that began short, is worked in 64 steps, its bodies' modes turned a 64th at a time. A contact ringing faster than 2 radians a sample, so shorter than about a sample and a half, is softened until it is not: shorter, it gives out only what is above half the rate, and comes out a single sample's spike, a digital tick, where it keeps its push softened. A contact begins where the surfaces meet, its modes' reach included: any overlap already there is pushed from, not against.
 
-### 3.4. Seven things that went wrong, and what holds them
+### 3.4. Eight things that went wrong, and what holds them
 
 Each was found as a body thrown off at hundreds of metres a second, and each has a test in dsp/src/world.rs.
 
@@ -113,11 +113,12 @@ Each was found as a body thrown off at hundreds of metres a second, and each has
 * **Gaining speed.** Whatever its arithmetic did, a contact parts its bodies no faster than they met.
 * **Sinking through the floor.** A thin rubber shell's lowest mode, linear, bends further than the shell is wide; driven into the floor at 9 m/s its centre sank past the floor's plane, where the floor, taking it for something below, pushed it on down for good (Rory: the tennis ball was never heard to bounce). A body now knows whether it has left the room, which it does only through an open face, and until it has the closed faces hold it in however deep it sinks; and what the modes add to an overlap is held to half the smaller body's radius.
 * **The wrong body lifted.** A pair of free bodies is held in the order they were found, and a hand lifted the first of the two, which for a ball struck from above was the ball: the racket flew on into the floor. The hand now acts on whichever of the two it holds.
+* **Half the speed lost off a wall.** In a sample worked in steps a contact changed its bodies' speeds a step at a time, but they were moved once, at the sample's end, by the speed they ended with: a ball turned about in a contact jumped, and a steel ball kept 0.56 of its speed off a steel wall at 6 m/s, though 0.91 at 1.8, where it was worked whole (Rory: the ball would not bounce merrily). Bodies in a contact now move a step at a time. And a contact is no longer softened as it deepens unless its steps cannot hold it, as a spring softened while pressed gives back less than it took.
 * **Contacts that never parted.** A stick lifted away stops where it is and rings on, and its light modes swung its surface further than the gap it had left, so the contact, which parts when the gap is wider than the surfaces reach, never did: it pushed a little sound in forever, at -57 dB, and was worked 64 times a sample, sixteen of them after a minute's hammering on the dented bells (Rory: the processor went up and stayed). A striker taken away now leaves every contact it is in, and no contact outlasts a rigid gap of a centimetre.
 
 ### 3.5. Coming to rest
 
-A free body that has touched something below it that does not fall, in the last 20 ms, and has gone under half a metre a second for 0.15 s, is put to sleep: it stops moving and rings on, eight times shorter than it would free, as what lies on something is damped by it. A ringing piece on a floor rattles where it lies until then. A body asleep is woken by anything that strikes it. A free body is taken away once asleep and silent, 40 m from the listener, or, for a striker that never arrives, after four seconds.
+A free body that has touched something below it that does not fall, in the last 20 ms, and has gone under half a metre a second for 0.15 s, that speed going down with gravity (a twentieth of it weightless, so that a ball drifting off a floor it touched is still flying), is put to sleep: it stops moving and rings on, eight times shorter than it would free, as what lies on something is damped by it. A ringing piece on a floor rattles where it lies until then. A body asleep is woken by anything that strikes it. A free body is taken away once asleep and silent, 40 m from the listener, or, for a striker that never arrives, after four seconds.
 
 ## 4. Playing
 
@@ -170,6 +171,8 @@ Each body's pressure, at a metre, goes into a delay line of its own, 100 m long,
 The tail is eight delays in a Householder feedback (Jot's), fed by every body, each falling as Sabine's formula has the room fall, 0.161 * volume / (sum of area * absorption), an open face absorbing all, below a kilohertz and above; and as loud beside the direct sound as the diffuse field is, 16 pi (1 - mean absorption) / (area * mean absorption) of it in energy at a metre. The reverb input scales it.
 
 ### 6.4. What a body gives out
+
+Or, by its object's sound setting, what is put into the object's audio input, an input of each object's own (Rory): carried, the input given out in place of its modes from wherever it is, 20 Pa at a metre for full scale, so that a thrown object carries a sound past the listener, Doppler and all; by its hits, the input as loud as its modes would ring, opening in a millisecond and closing in fifty, so that each blow opens it and it dies as they do; or through its modes, the input a force on its modes where it is struck, of 100 times its mass for full scale, its modes heard. A body made from an object hears that object's input, every one of a keyed object's keys alike; a piece, a striker, or a surface hears none. Of its modes:
 
 At a metre:
 

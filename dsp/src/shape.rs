@@ -164,6 +164,27 @@ impl Shape {
     pub fn half_box(self, size: f64) -> Option<[f64; 3]> {
         (self == Shape::Box).then(|| [size / 2.0, 0.3 * size, 0.375 * size])
     }
+
+    /// The slab a shape lies in the room as, where it does not move, half its width (east to
+    /// west), length (south to north), and thickness: a plate lying flat, and a bar, tine, rod,
+    /// or formula's bar lying along the room's depth, so that bars spaced by key along the width
+    /// lie side by side as a marimba's do. Nothing for a ball or a shell, which are spheres.
+    pub fn half_slab(self, size: f64, thickness: f64) -> Option<[f64; 3]> {
+        let (l, h) = (size.max(1e-4), thickness.max(1e-5));
+        match self {
+            Shape::Box => self.half_box(size),
+            Shape::Plate => Some([0.75 * l, l / 2.0, h / 2.0]),
+            Shape::Bar | Shape::Tine | Shape::Formula => Some([1.5 * h, l / 2.0, h / 2.0]),
+            Shape::Rod => Some([h / 2.0, l / 2.0, h / 2.0]),
+            Shape::Ball | Shape::Shell => None,
+        }
+    }
+
+    /// Whether the shape's modes have a place along its length, so where it is struck says
+    /// which ring.
+    pub fn has_places(self) -> bool {
+        matches!(self, Shape::Bar | Shape::Tine | Shape::Rod | Shape::Plate | Shape::Box)
+    }
 }
 
 /// The modes of a shape: each one's frequency over the lowest's, and its shape along the body.

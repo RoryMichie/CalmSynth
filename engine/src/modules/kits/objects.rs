@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Striker, Template, World,
+    Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, World,
 };
 
 use crate::document::EditError;
@@ -67,6 +67,9 @@ const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4"
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const HANDS: &[&str] = &["lifts", "presses", "lets fall"];
+const SOUNDS: &[&str] =
+    &["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
+const SOUND_KINDS: [Sound; 4] = [Sound::Modes, Sound::FromWhere, Sound::ByHits, Sound::Through];
 const STARTS: &[&str] = &["at its place", "short of what it hits"];
 const BREAKS: &[&str] = &["as its material", "dents", "cracks", "shatters", "never"];
 const FAILURES: [Option<Failure>; 5] =
@@ -91,6 +94,8 @@ pub struct ObjectSettings {
     pub tuned: bool,
     /// How it fails past its strength, or nothing for as its material does.
     pub breaks: Option<Failure>,
+    /// What it sounds by: its modes, or its audio input.
+    pub sound: Sound,
     /// For the formula shape, where each mode is; with none typed, the whole multiples.
     pub ratios: Option<ModeFormula>,
     /// How strongly each mode sounds; with none typed, 1.
@@ -109,6 +114,7 @@ impl ObjectSettings {
             modes,
             tuned,
             breaks: None,
+            sound: Sound::Modes,
             ratios: None,
             levels: None,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
@@ -130,6 +136,7 @@ impl ObjectSettings {
             && self.modes == other.modes
             && self.tuned == other.tuned
             && self.breaks == other.breaks
+            && self.sound == other.sound
             && text(&self.ratios) == text(&other.ratios)
             && text(&self.levels) == text(&other.levels)
     }
@@ -237,9 +244,10 @@ pub mod port {
     pub const SPIN: usize = 17;
     pub const KNOCK: usize = 18;
     pub const SHARDS: usize = 19;
-    pub const MODE_LEVELS: usize = 20;
-    pub const MODE_PITCHES: usize = 28;
-    pub const OBJECT: usize = 36;
+    pub const AUDIO: usize = 20;
+    pub const MODE_LEVELS: usize = 21;
+    pub const MODE_PITCHES: usize = 29;
+    pub const OBJECT: usize = 37;
 
     /// Within a launcher's block.
     pub const SLOWEST: usize = 0;
@@ -459,6 +467,8 @@ impl ModuleSpec for ObjectKit {
             settings.push(Setting { category, name: Self::object_name(k, "tuned"), value: SettingValue::Switch(object.tuned) });
             let breaks = FAILURES.iter().position(|&f| f == object.breaks).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "breaks"), breaks, BREAKS));
+            let sound = SOUND_KINDS.iter().position(|&kind| kind == object.sound).unwrap_or(0);
+            settings.push(choice(category, Self::object_name(k, "sound"), sound, SOUNDS));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -511,7 +521,9 @@ impl ModuleSpec for ObjectKit {
         let mut unused = Vec::new();
         for (k, object) in self.objects.iter().enumerate() {
             let parts: &[&str] = match (object.role, object.shape) {
-                (Role::Off, _) => &["shape", "material", "modes", "tuned", "breaks", "ratio formula", "level formula"],
+                (Role::Off, _) => {
+                    &["shape", "material", "modes", "tuned", "breaks", "sound", "ratio formula", "level formula"]
+                }
                 (_, Shape::Formula) => &[],
                 _ => &["ratio formula"],
             };
@@ -568,6 +580,7 @@ impl ModuleSpec for ObjectKit {
                 "modes" => ObjectSettings { modes: change.whole(1, MOST_MODES as i64)? as usize, ..object }.reshaped(),
                 "tuned" => ObjectSettings { tuned: change.switch()?, ..object },
                 "breaks" => ObjectSettings { breaks: FAILURES[change.choice(BREAKS)?], ..object },
+                "sound" => ObjectSettings { sound: SOUND_KINDS[change.choice(SOUNDS)?], ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -656,6 +669,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
                 db(name("knock"), at(port::KNOCK)).used(on),
                 number(name("shards"), at(port::SHARDS), "", (1.0, 8.0), 1.0, 1.0).used(on),
+                Input::audio(name("audio")).used(on && object.sound != Sound::Modes),
             ];
             for m in 0..OWN_MODES {
                 let modes = on && m < object.modes;
@@ -742,7 +756,7 @@ impl ModuleSpec for ObjectKit {
         let world = World::new(Making { rate: config.sample_rate, most_bodies: self.most_objects, objects });
         Box::new(ObjectKitModule {
             world,
-            settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks)),
+            settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks, o.sound)),
             launchers: self.launchers,
             surfaces: self.surfaces,
             technique: self.microphones,
@@ -762,7 +776,7 @@ impl ModuleSpec for ObjectKit {
 
 struct ObjectKitModule {
     world: World,
-    settings: [(Role, Shape, Material, usize, bool, Option<Failure>); OBJECTS],
+    settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound); OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     technique: Technique,
@@ -819,7 +833,7 @@ impl ObjectKitModule {
         );
         self.world.set_gravity(wide(port::GRAVITY));
         for k in 0..OBJECTS {
-            let (role, shape, material, modes, tuned, breaks) = self.settings[k];
+            let (role, shape, material, modes, tuned, breaks, sound) = self.settings[k];
             let of = |field: usize| heard(port::of_object(k, field));
             let template = Template {
                 role,
@@ -836,6 +850,7 @@ impl ObjectKitModule {
                 top_decay: f64::from(of(port::TOP_DECAY)),
                 strength: f64::from(of(port::STRENGTH)),
                 breaks,
+                sound,
                 shards: of(port::SHARDS),
                 glide: of(port::GLIDE),
                 wobble: of(port::WOBBLE),
@@ -949,6 +964,11 @@ impl Module for ObjectKitModule {
         }
         self.follow(voices);
         let repair = inputs.mono(port::REPAIR);
+        // Each object's sound put in, its two sides as one; nothing for one that sounds by its
+        // modes, which is not read.
+        let heard: [Option<[&[f32]; 2]>; OBJECTS] = std::array::from_fn(|k| {
+            (self.settings[k].6 != Sound::Modes).then(|| inputs.stereo(port::of_object(k, port::AUDIO)))
+        });
         let mut out = outputs.voice(0);
         let [left, right] = out.stereo(0);
         for at in 0..span {
@@ -959,6 +979,7 @@ impl Module for ObjectKitModule {
                 self.read(&inputs, at);
             }
             self.tally_due = self.tally_due.saturating_sub(1);
+            self.world.set_inputs(std::array::from_fn(|k| heard[k].map_or(0.0, |[l, r]| 0.5 * (l[at] + r[at]))));
             let [l, r] = self.world.step();
             let gain = OUT_PER_PASCAL * self.level;
             left[at] = if l.is_finite() { l * gain } else { 0.0 };

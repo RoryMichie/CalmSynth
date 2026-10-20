@@ -285,3 +285,48 @@ fn the_kit_tells_of_a_ball_hitting_the_floor_after_its_key_is_let_go() {
     assert!(first.time > seconds(0.5) as u64);
     assert!(heard.readings.iter().any(|r| r.report.reads == "room"));
 }
+
+/// The kit with object 1 a placed oak bar, which dies in a fraction of a second, sounding by `sound`, struck by launcher 1 only from
+/// key 0 to 59, and a sine on the note into object 1's audio.
+fn fed(sound: &str) -> Document {
+    use calmsynth_engine::modules::Oscillator;
+    use calmsynth_engine::settings::SettingChange;
+    let sounds = ["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
+    let kit = ObjectKit::new()
+        .with_object(0, Role::Placed, Shape::Bar, Material::Oak, 8, false)
+        .with_launcher(0, LauncherSettings { mode: LaunchMode::Strike, highest: 59, material: Material::Rubber, ..LauncherSettings::OFF });
+    let chosen = sounds.iter().position(|s| *s == sound).unwrap();
+    let kit = calmsynth_engine::ModuleSpec::with_setting(&kit, "object 1 sound", &SettingChange::Choice(chosen)).unwrap();
+    let mut patch = Document::new();
+    let kit = patch.add_named(kit, "objects".into());
+    let sine = patch.add(Oscillator::ratio(1.0));
+    let output = patch.output();
+    patch.connect(kit.port(0), output.port(0)).unwrap();
+    patch.connect(sine.port(0), kit.port(port::of_object(0, port::AUDIO))).unwrap();
+    patch
+}
+
+#[test]
+fn an_object_sounds_by_its_input_from_where_it_is_by_its_hits_or_through_its_modes() {
+    // The A at 440 Hz held from the start, feeding the sine; middle C below the launcher's
+    // keys is not, so a strike is C3.
+    let held = [pressed(0, 69, 0.8)];
+    let struck = [pressed(0, 69, 0.8), pressed(seconds(0.5), 48, 1.0)];
+    let at = |heard: &[f32], from: f64, to: f64| level(&heard[seconds(from)..seconds(to)], 440.0);
+    // Its modes: the input is not heard.
+    let modes = render(&fed("its modes"), CONFIG, &[seconds(0.4)], &held).left;
+    assert!(at(&modes, 0.1, 0.4) < 1e-6, "{}", at(&modes, 0.1, 0.4));
+    // From where it is: heard at once, from 1.5 m off, 4.4 ms later.
+    let carried = render(&fed("the input from where it is"), CONFIG, &[seconds(0.4)], &held).left;
+    assert!(at(&carried, 0.1, 0.4) > 0.01, "{}", at(&carried, 0.1, 0.4));
+    let first = carried.iter().position(|x| x.abs() > 1e-6).unwrap();
+    assert!((first as f64 / RATE - 1.5 / 343.0).abs() < 0.001, "{first}");
+    // By its hits: nothing until the bar is struck, then the input, dying with the bar.
+    let opened = render(&fed("the input by its hits"), CONFIG, &[seconds(1.5)], &struck).left;
+    assert!(at(&opened, 0.1, 0.45) < 1e-6, "{}", at(&opened, 0.1, 0.45));
+    assert!(at(&opened, 0.52, 0.7) > 1e-4, "{}", at(&opened, 0.52, 0.7));
+    assert!(at(&opened, 1.2, 1.5) < 0.5 * at(&opened, 0.52, 0.7));
+    // Through its modes: the bar driven at 440 Hz gives out 440 Hz with no strike at all.
+    let shaken = render(&fed("the input through its modes"), CONFIG, &[seconds(0.6)], &held).left;
+    assert!(at(&shaken, 0.3, 0.6) > 1e-4, "{}", at(&shaken, 0.3, 0.6));
+}

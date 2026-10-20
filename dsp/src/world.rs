@@ -32,7 +32,8 @@
 //! Hunt and Crossley's own, 1.5 (1 - e) / v0, gives back far more than e of the speed. A contact shorter than eight samples is worked [`SUBSTEPS`] times a sample, its
 //! bodies' modes turned a sixteenth at a time; one shorter than eight of those is softened until
 //! it is not, which keeps the push it gives and loses only what is above half the rate anyway.
-//! Friction takes from the speed along the surfaces, by 0.3 of the push.
+//! Friction takes from the speed along the surfaces, by a share of the push that is the two
+//! materials' coefficients' geometric mean: steel on steel 0.15, rubber on concrete 0.63.
 //!
 //! # What is heard of a body
 //!
@@ -124,8 +125,6 @@ const STILL: f64 = 0.5;
 /// A rigid gap past which two bodies have parted, in metres.
 const PARTED: f64 = 0.01;
 
-/// The share of the push friction takes along the surfaces.
-const FRICTION: f64 = 0.3;
 
 /// How many contacts may be held at once.
 const MOST_CONTACTS: usize = 64;
@@ -215,6 +214,8 @@ pub struct Template {
     pub breaks: Option<Failure>,
     /// How many pieces each mode it loses becomes, from 1 to 8.
     pub shards: f32,
+    /// What it sounds by.
+    pub sound: Sound,
     /// In semitones, at a movement as large as its thickness.
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
@@ -235,6 +236,27 @@ pub struct Template {
     /// For one for each key, how far apart the keys' are along the room's width, in metres.
     pub spacing: f64,
 }
+
+/// What an object sounds by: its modes, or the sound put into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// Its modes, rung by what strikes it.
+    Modes,
+    /// The sound put in, given out from where it is, in place of its modes.
+    FromWhere,
+    /// The sound put in, heard as loud as its modes ring: each blow opens it and it dies as they
+    /// do.
+    ByHits,
+    /// The sound put in, as a force on its modes where it is struck, which are heard.
+    Through,
+}
+
+/// The pressure, at a metre, of sound put in at full scale and given out from where it is.
+const IN_PASCALS: f32 = 20.0;
+
+/// What sound put in at full scale pushes on its modes with, as an acceleration of the body, in
+/// metres a second squared.
+const IN_PUSH: f64 = 100.0;
 
 /// Whether an object is in the room, once or for each key, or only made when launched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +285,7 @@ impl Default for Template {
             strength: 0.0,
             breaks: None,
             shards: 1.0,
+            sound: Sound::Modes,
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
@@ -480,6 +503,10 @@ struct Body {
     strike_fresh: bool,
     /// Its speed as the sample began, for the knock.
     was: [f64; 3],
+    /// How far each mode moves where it is struck, which sound put through it pushes at; and
+    /// how loud its modes ring, which sound put in by its hits follows.
+    drive: [f32; MOST_MODES],
+    envelope: f32,
     /// Whether it has left the room through an open face: until it has, the room's closed faces
     /// hold it in, however deep it sinks into one.
     outside: bool,
@@ -508,6 +535,8 @@ struct Contact {
     substeps: usize,
     /// The mass it meets, for timing it again as it deepens.
     mass: f64,
+    /// The share of the push friction takes from the speed along the surfaces.
+    friction: f64,
     /// The overlap there already was where it began, beyond what a sample of coming together
     /// makes, which it pushes from rather than against: the surfaces meet where they are.
     offset: f64,
@@ -529,6 +558,7 @@ impl Contact {
         phi_b: [0.0; MOST_MODES],
         substeps: 1,
         mass: 1.0,
+        friction: 0.3,
         offset: 0.0,
         peak: 0.0,
     };
@@ -552,6 +582,8 @@ pub struct World {
     random: u64,
     happenings: [Option<Happening>; HAPPENINGS],
     told: usize,
+    /// The sound put into each object this sample.
+    inputs: [f32; OBJECTS],
 }
 
 /// What the world is made with.
@@ -602,6 +634,7 @@ impl World {
             random: 0x2545_F491_4F6C_DD1D,
             happenings: [None; HAPPENINGS],
             told: 0,
+            inputs: [0.0; OBJECTS],
         };
         world.set_room(Room::default());
         world
@@ -803,7 +836,11 @@ impl World {
             let moved = self.moved(&contact);
             let deep = (-contact.gap + moved - contact.offset).max(1e-12);
             let ringing = |stiffness: f64| (1.5 * stiffness * deep.sqrt() / contact.mass).sqrt();
-            let most = FASTEST * self.rate;
+            // Softened as it goes only where even its steps could not hold it: a spring softened
+            // while it is pressed gives back less than it took, which took a tenth of a hard
+            // ball's speed for every softening, steel on steel keeping 0.56 of it and not 0.9.
+            // Its time is held to FASTEST where it begins.
+            let most = 0.4 * SUBSTEPS as f64 * self.rate;
             let mut w = ringing(contact.stiffness);
             if w > most {
                 self.contacts[k].stiffness *= (most / w).powi(2);
@@ -838,6 +875,15 @@ impl World {
                     } else {
                         body.turn_sub();
                     }
+                    // A body in a contact moves a step at a time with the speed the step gave it,
+                    // so that where it is next sample is where its contact took it: moved by its
+                    // speed at the sample's end, a body turned about in a contact jumped, and a
+                    // hard ball lost half its speed off a wall.
+                    if body.kind == Kind::Free && !body.asleep && body.held != Held::Away {
+                        for axis in 0..3 {
+                            body.place[axis] += body.speed[axis] * dt_sub;
+                        }
+                    }
                 }
             }
             // What the blows stopped or started of each free body, toward the listener.
@@ -856,19 +902,27 @@ impl World {
                 continue;
             }
             if body.kind == Kind::Free && !body.asleep && body.held != Held::Away {
-                for axis in 0..3 {
-                    body.place[axis] += body.speed[axis] * dt;
+                if !body.touching {
+                    for axis in 0..3 {
+                        body.place[axis] += body.speed[axis] * dt;
+                    }
                 }
                 // Out of the room only through an open face.
                 if !body.outside && self.room.beyond(body.place).any(|face| self.room.surfaces[face].is_none()) {
                     body.outside = true;
                 }
             }
+            let input = if body.shape < OBJECTS { self.inputs[body.shape] } else { 0.0 };
+            if body.template.sound == Sound::Through && input != 0.0 {
+                let push = (f64::from(input) * body.mass * IN_PUSH * dt) as f32;
+                let drive = body.drive;
+                body.struck_by(&drive, push);
+            }
             if !body.touching {
                 body.turn();
             }
             body.catch_due(now);
-            let pressure = body.pressure(self.rate);
+            let pressure = body.pressure(self.rate, input);
             self.air.give(index, pressure as f32);
         }
         self.spin_down(dt);
@@ -1188,8 +1242,18 @@ impl World {
     fn begin(&mut self, a: usize, b: usize, normal: [f64; 3], gap: f64) {
         let Some(k) = self.contacts.iter().position(|c| !c.live) else { return };
         let point_a = self.bodies[a].strike_point();
+        // Where a slab is met along its length, from its south end, which for a tine is the held
+        // end: a ball on a bar's middle loses the modes still there, as a strike would; anything
+        // else anywhere.
         let anywhere = (draw(&mut self.random) as f32 + 1.0) / 2.0;
-        let point_b = self.bodies[b].strike_fresh_take().unwrap_or(anywhere);
+        let along = match (self.bodies[b].half, self.bodies[b].form.has_places()) {
+            (Some(half), true) if half[1] > 1e-6 => {
+                let from_south = self.bodies[a].place[1] - (self.bodies[b].place[1] - half[1]);
+                ((from_south / (2.0 * half[1])).clamp(0.0, 1.0)) as f32
+            }
+            _ => anywhere,
+        };
+        let point_b = self.bodies[b].strike_fresh_take().unwrap_or(along);
         let (one, two) = (&self.bodies[a], &self.bodies[b]);
         let met_at = closing(one, two, normal).max(0.0);
         let combined = one.material.against(&two.material);
@@ -1259,6 +1323,7 @@ impl World {
             phi_b: [0.0; MOST_MODES],
             substeps,
             mass,
+            friction: one.material.rubs_with(&two.material),
             offset: 0.0,
             peak: 0.0,
         };
@@ -1327,7 +1392,7 @@ impl World {
             let rub = if slide > 1e-9 { scale(sliding, 1.0 / slide) } else { [0.0; 3] };
             if ia.is_finite() {
                 let body = &mut self.bodies[a];
-                let slow = (FRICTION * impulse / ia).min(slide);
+                let slow = (contact.friction * impulse / ia).min(slide);
                 for axis in 0..3 {
                     body.speed[axis] -= normal[axis] * impulse / ia + rub[axis] * slow;
                 }
@@ -1335,7 +1400,7 @@ impl World {
             }
             if ib.is_finite() {
                 let body = &mut self.bodies[b];
-                let slow = (FRICTION * impulse / ib).min(slide);
+                let slow = (contact.friction * impulse / ib).min(slide);
                 for axis in 0..3 {
                     body.speed[axis] += normal[axis] * impulse / ib + rub[axis] * slow;
                 }
@@ -1588,6 +1653,9 @@ impl World {
         let mut floor_blows = 0.0f32;
         let farthest = FARTHEST;
         let listener = self.air.listener_place();
+        // Slow enough to settle goes with gravity: weightless, a ball drifting off a floor it
+        // touched is still flying, and settles only once it has all but stopped.
+        let still = STILL * (self.gravity.abs() / 9.81).clamp(0.05, 1.0);
         for k in SURFACES..self.bodies.len() {
             let body = &mut self.bodies[k];
             if !body.live {
@@ -1606,7 +1674,7 @@ impl World {
                 body.resting = body.support > 0.0;
                 body.support -= dt;
                 let speed = length(body.speed);
-                if !body.asleep && body.held == Held::No && speed < STILL && body.resting {
+                if !body.asleep && body.held == Held::No && speed < still && body.resting {
                     body.settling += dt;
                     if body.settling > SETTLING {
                         body.asleep = true;
@@ -1618,7 +1686,7 @@ impl World {
                             body.spin_phase = 0.0;
                         }
                     }
-                } else if speed >= STILL {
+                } else if speed >= still {
                     body.settling = 0.0;
                 }
             }
@@ -1680,7 +1748,11 @@ impl World {
                 body.shape_up(pick(&self.shapes, body.shape), self.rate);
             }
             let level_table = self.levels.get(self.bodies[k].shape).and_then(|t| t.clone());
+            let shaped = pick(&self.shapes, self.bodies[k].shape);
             let body = &mut self.bodies[k];
+            for m in 0..MOST_MODES {
+                body.drive[m] = if m < body.modes { shaped.at(m, body.strike_at) } else { 0.0 };
+            }
             body.toward = unit(sub(listener, body.place), [0.0, 1.0, 0.0]);
             body.tune(self.rate, level_table.as_deref());
             body.loudness = body.measure();
@@ -1743,6 +1815,11 @@ impl World {
             moving += u32::from(!body.asleep && body.held != Held::Away);
         }
         (pieces, moving)
+    }
+
+    /// The sound put into each object for the next sample, at full scale 1.
+    pub fn set_inputs(&mut self, inputs: [f32; OBJECTS]) {
+        self.inputs = inputs.map(|x| if x.is_finite() { x.clamp(-16.0, 16.0) } else { 0.0 });
     }
 
     /// Whether the next sample retunes, which is where the kit hands it its inputs.
@@ -1881,6 +1958,8 @@ impl Body {
             strike_at: 0.5,
             strike_fresh: false,
             was: [0.0; 3],
+            drive: [0.0; MOST_MODES],
+            envelope: 0.0,
             outside: false,
             press: [0.0, 0.0, -1.0],
             family: 0,
@@ -1909,7 +1988,12 @@ impl Body {
         }
         self.mass = t.shape.mass(self.size, self.thickness, &props);
         self.radius = t.shape.radius(self.size, self.thickness);
-        self.half = t.shape.half_box(self.size);
+        // What does not move lies in the room as a slab; what is free is a sphere, or a box.
+        self.half = if matches!(self.kind, Kind::Placed | Kind::Key) {
+            t.shape.half_slab(self.size, self.thickness)
+        } else {
+            t.shape.half_box(self.size)
+        };
         self.area = t.shape.area(self.size, self.thickness);
         self.volume = t.shape.volume(self.size, self.thickness);
         for m in 0..MOST_MODES {
@@ -1995,7 +2079,23 @@ impl Body {
     }
 
     /// The pressure it gives out this sample, at a metre.
-    fn pressure(&mut self, rate: f64) -> f64 {
+    fn pressure(&mut self, rate: f64, input: f32) -> f64 {
+        if self.template.sound == Sound::FromWhere {
+            return f64::from(input * IN_PASCALS * self.template.level);
+        }
+        let own = self.own_pressure(rate);
+        if self.template.sound != Sound::ByHits {
+            return own;
+        }
+        // As loud as its modes ring, opening in a millisecond and closing in fifty.
+        let size = own.abs() as f32;
+        let speed = if size > self.envelope { 1.0 - (-1.0 / (0.001 * rate)).exp() } else { 1.0 - (-1.0 / (0.05 * rate)).exp() };
+        self.envelope += (size - self.envelope) * speed as f32;
+        f64::from(input * self.envelope)
+    }
+
+    /// The pressure its modes and its knock give out this sample, at a metre.
+    fn own_pressure(&mut self, rate: f64) -> f64 {
         let mut speed = 0.0f32;
         for m in 0..self.modes {
             speed -= self.radiate[m] * self.w[m] * self.im[m];
@@ -2577,7 +2677,9 @@ mod tests {
             run(&mut world, 3000);
         }
         run(&mut world, 48_000);
-        assert_eq!(world.contacts.iter().filter(|c| c.live).count(), 0);
+        // Pieces chipped off the sticks may still be sliding on the floor; nothing touches a bell.
+        let on_bells = world.contacts.iter().filter(|c| c.live && world.bodies[c.b].kind == Kind::Key).count();
+        assert_eq!(on_bells, 0);
     }
 
     #[test]
@@ -2656,11 +2758,72 @@ mod tests {
     }
 
     #[test]
+    fn a_pane_lies_as_a_slab_a_ball_dropped_anywhere_on_it_shatters_it() {
+        let pane = Template {
+            role: Role::Placed,
+            shape: Shape::Plate,
+            material: Material::Glass,
+            size: 1.0,
+            thickness: 0.006,
+            modes: 8,
+            strength: 0.5,
+            place: [2.5, 2.0, 0.6],
+            ..Template::default()
+        };
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.04, ..Template::default() };
+        // A metre wide by 0.75 either side of the middle east to west, half a metre north and south.
+        for (x, y, on) in [(2.5, 2.0, true), (2.8, 2.3, true), (3.1, 1.7, true), (3.4, 2.0, false), (2.5, 2.6, false)] {
+            let mut world = world_of(&[(0, ball), (1, pane)]);
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [x, y, 2.0], short_of: None },
+                direction: [0.0, 0.0, -1.0],
+                speed: 2.0,
+                ..strike(0, 0.0, Material::Steel)
+            });
+            let mut shattered = false;
+            for _ in 0..(1.5 * RATE) as usize {
+                world.step();
+                world.take(|h| shattered |= h.kind == HappeningKind::Shattered);
+            }
+            assert_eq!(shattered, on, "dropped at {x}, {y}");
+        }
+    }
+
+    #[test]
+    fn a_hard_ball_keeps_its_restitution_off_a_hard_wall_however_fast() {
+        // Worked in steps, a contact once moved its bodies by their speed at the sample's end,
+        // and a steel ball kept 0.56 of its speed off a steel wall at 6 m/s, though 0.91 at 1.8.
+        let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.06, modes: 3, ..Template::default() };
+        for speed in [2.0, 6.0, 20.0] {
+            let mut world = world_of(&[(0, ball)]);
+            world.set_room(Room { size: [4.0, 4.0, 3.0], surfaces: [Some(Material::Steel); 6] });
+            world.set_gravity(0.0);
+            world.launch(Launch {
+                what: Launched::Throw { object: 0, from: [2.0, 2.0, 1.5], short_of: None },
+                direction: [1.0, 0.0, 0.0],
+                speed,
+                ..strike(0, 0.0, Material::Steel)
+            });
+            // Off the east wall and back toward the west.
+            for _ in 0..(2.5 / speed * RATE) as usize {
+                world.step();
+            }
+            let after = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free).unwrap().speed[0];
+            assert!(after < -0.78 * speed && after > -0.95 * speed, "at {speed}: {after}");
+        }
+    }
+
+    #[test]
     fn a_world_takes_the_memory_it_says() {
         let size = World::memory(RATE, 24);
         assert!(size > 0);
     }
 }
+
+
+
+
+
 
 
 
