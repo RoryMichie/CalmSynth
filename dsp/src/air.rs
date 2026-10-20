@@ -230,6 +230,12 @@ struct Paths {
     high: [f32; TAPS],
     pole: [f32; TAPS],
     held: [f32; TAPS],
+    /// How many samples its body has given nothing: once more than its line is long, its line
+    /// is silence and its paths are not read.
+    quiet: usize,
+    /// The air's version and the place its paths were last found for: found again only where
+    /// either has changed, as a body at rest was found the same every retuning.
+    found: Option<(u64, [f64; 3])>,
 }
 
 /// The air.
@@ -257,6 +263,9 @@ pub struct Air {
     given: f32,
     /// What a gain moves of the way to its target each sample.
     glide: f32,
+    /// Counted up whenever the room, the listener, or the levels change, which every path
+    /// depends on.
+    version: u64,
 }
 
 impl Air {
@@ -298,6 +307,7 @@ impl Air {
             send: 0.0,
             given: 0.0,
             glide: (1.0 - (-1.0 / (0.01 * rate)).exp()) as f32,
+            version: 0,
         };
         air.set_listener(Listener::default());
         air.set_room(&Room::default());
@@ -310,15 +320,24 @@ impl Air {
 
     pub fn set_levels(&mut self, reflections: f32, tail: f32) {
         let g = |x: f32| if x.is_finite() { x.clamp(0.0, 16.0) } else { 1.0 };
-        self.reflections = g(reflections);
-        self.tail_level = g(tail);
+        let (reflections, tail) = (g(reflections), g(tail));
+        if (reflections, tail) != (self.reflections, self.tail_level) {
+            self.reflections = reflections;
+            self.tail_level = tail;
+            self.version += 1;
+        }
     }
 
     pub fn set_listener(&mut self, listener: Listener) {
         let place = listener.place.map(|x| if x.is_finite() { x.clamp(-100.0, 100.0) } else { 1.0 });
         let facing = if listener.facing.is_finite() { listener.facing } else { 0.0 };
         let spacing = if listener.spacing.is_finite() { listener.spacing.clamp(0.0, 10.0) } else { 0.5 };
-        self.listener = Listener { place, facing, spacing, ..listener };
+        let listener = Listener { place, facing, spacing, ..listener };
+        if listener == self.listener && self.version > 0 {
+            return;
+        }
+        self.listener = listener;
+        self.version += 1;
         let forward = [facing.sin(), facing.cos(), 0.0];
         let right = [facing.cos(), -facing.sin(), 0.0];
         let aimed = |degrees: f64| {
@@ -348,7 +367,12 @@ impl Air {
 
     /// Sets the room, and the tail as it falls.
     pub fn set_room(&mut self, room: &Room) {
-        self.room = room.sound();
+        let room = room.sound();
+        if room == self.room && self.version > 1 {
+            return;
+        }
+        self.room = room;
+        self.version += 1;
         let room = &self.room;
         let [w, d, h] = room.size;
         let volume = w * d * h;
@@ -385,6 +409,7 @@ impl Air {
         for paths in self.paths.iter_mut() {
             paths.held = [0.0; TAPS];
             paths.fresh = true;
+            paths.found = None;
         }
     }
 
@@ -393,7 +418,9 @@ impl Air {
         let pressure = if pressure.is_finite() { pressure.clamp(-1e5, 1e5) } else { 0.0 };
         let at = index * self.line_length + self.now % self.line_length;
         self.lines[at] = pressure;
-        if self.paths[index].live {
+        let paths = &mut self.paths[index];
+        paths.quiet = if pressure == 0.0 { paths.quiet.saturating_add(1) } else { 0 };
+        if paths.live {
             self.given += pressure;
         }
     }
@@ -408,6 +435,13 @@ impl Air {
                 paths.target = [0.0; TAPS];
                 paths.delay_step = [0.0; TAPS];
             }
+            paths.found = None;
+            return;
+        }
+        let found = Some((self.version, place));
+        if paths.live && !paths.fresh && !paths.dying && paths.found == found {
+            // Where it was found last time, and slid there since.
+            paths.delay_step = [0.0; TAPS];
             return;
         }
         let mut delays = [0.0f32; TAPS];
@@ -496,6 +530,7 @@ impl Air {
         }
         paths.live = true;
         paths.fresh = false;
+        paths.found = found;
     }
 
     /// Nothing more to find: the paths are found by [`Air::place`] and the tail by
@@ -521,6 +556,14 @@ impl Air {
                     paths.fresh = true;
                     continue;
                 }
+            }
+            if paths.quiet > length && !paths.dying {
+                // Nothing in its line but silence: nothing to read, its filters at rest, and its
+                // gains where they were going.
+                paths.held = [0.0; TAPS];
+                paths.gain = paths.target;
+                paths.delay = std::array::from_fn(|tap| paths.delay[tap] + paths.delay_step[tap]);
+                continue;
             }
             for tap in 0..TAPS {
                 let gain = paths.gain[tap];

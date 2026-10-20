@@ -250,7 +250,14 @@ Everything is worked a sample at a time; the modes are retuned and the air's pat
 
 Nothing allocates on the audio thread (principle 7). The bodies are a pool, "most objects" of them, 12 to 64, 32 to begin with, the surfaces among them; a launch with the pool full takes the quietest free or keyed body. Each body has its 100 m delay line, about 57 KB at 48 kHz, so the kit is about 2.5 MB. The object shapes are made in the spec and shared; a striker's, a piece's, and a surface's are made once for good.
 
-Rendering on the workstation, process start included: eight-note chords on the marimba about 13 percent of a core, a glass shelf shattering into many pieces about 28, and with four shards a mode and 64 objects about half of one. A pair of bodies is looked at for a new contact by its distance first, which is cheap and rarely near, and only then for whether it is met already, which goes through every contact: the other way round, a shattering of 64 bodies was more than a core. A body turns only its own modes; nothing is culled yet.
+Most of a room is still most of the time, and a still thing costs next to nothing:
+
+* **A still body** is one that has rung down to silence, rests, is touched by nothing, and is fed no sound: it is neither turned, heard, nor tuned until something strikes it, and keeps its last tuning for that blow. Its object changed, or the kit repaired, it is tuned again first, as what a blow puts into each mode is found at the retuning.
+* **A silent line** is not read: once a body has given nothing for longer than its delay line is long, its paths are passed over.
+* **The air's paths** are found again only where the body has moved or the room, the listener, or the levels have changed.
+* **The contacts** are not looked through where none is live.
+
+Rendering on the workstation, 13 seconds of the same chords and runs, start-up taken off: the marimba about 3.5 percent of a core, where it was 9.5 before the skipping; the dented bells 6.6, from 12.2; tennis 9.1, from 13.1; the glass shelf 7.2, from 12.6; merry bounces, its balls always moving, 13.5, from 16. A minute of one held marimba note is about 3.3, and the kit doing nothing about 1.5 more than a patch without it. A pair of bodies is looked at for a new contact by its distance first, which is cheap and rarely near, and only then for whether it is met already, which goes through every contact: the other way round, a shattering of 64 bodies was more than a core. A body turns only its own modes; no mode of a sounding body is culled yet.
 
 ## 11. Not built
 

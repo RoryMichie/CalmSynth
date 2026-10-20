@@ -507,6 +507,9 @@ struct Body {
     /// how loud its modes ring, which sound put in by its hits follows.
     drive: [f32; MOST_MODES],
     envelope: f32,
+    /// Silent, untouched, and not moving: neither turned, heard, nor tuned until something
+    /// strikes it, which is most of a room's bodies most of the time.
+    still: bool,
     /// Whether it has left the room through an open face: until it has, the room's closed faces
     /// hold it in, however deep it sinks into one.
     outside: bool,
@@ -584,6 +587,8 @@ pub struct World {
     told: usize,
     /// The sound put into each object this sample.
     inputs: [f32; OBJECTS],
+    /// How many contacts are live, so that a world with none passes over them.
+    live_contacts: usize,
 }
 
 /// What the world is made with.
@@ -635,6 +640,7 @@ impl World {
             happenings: [None; HAPPENINGS],
             told: 0,
             inputs: [0.0; OBJECTS],
+            live_contacts: 0,
         };
         world.set_room(Room::default());
         world
@@ -694,6 +700,7 @@ impl World {
         self.damage.fill(Damage::NONE);
         for body in self.bodies.iter_mut().filter(|b| b.live && matches!(b.kind, Kind::Placed | Kind::Key)) {
             body.damage = Damage::NONE;
+            body.still = false;
         }
     }
 
@@ -710,6 +717,7 @@ impl World {
             body.loudness = 0.0;
         }
         self.contacts.fill(Contact::NONE);
+        self.live_contacts = 0;
         self.air.forget();
     }
 
@@ -828,7 +836,7 @@ impl World {
         // than 0.4 radians in a sample or began short, and a contact is softened where even
         // that is not enough.
         let mut substeps = 0;
-        for k in 0..self.contacts.len() {
+        for k in 0..self.scanned() {
             if !self.contacts[k].live {
                 continue;
             }
@@ -912,6 +920,10 @@ impl World {
                     body.outside = true;
                 }
             }
+            if body.still && !body.touching && body.knock == 0.0 {
+                self.air.give(index, 0.0);
+                continue;
+            }
             let input = if body.shape < OBJECTS { self.inputs[body.shape] } else { 0.0 };
             if body.template.sound == Sound::Through && input != 0.0 {
                 let push = (f64::from(input) * body.mass * IN_PUSH * dt) as f32;
@@ -955,6 +967,7 @@ impl World {
     fn end_contacts_of(&mut self, body: usize) {
         for contact in self.contacts.iter_mut().filter(|c| c.live && (c.a == body || c.b == body)) {
             contact.live = false;
+            self.live_contacts -= 1;
         }
     }
 
@@ -1131,9 +1144,15 @@ impl World {
 
     /// Finds the contacts this sample: those that go on, with their gaps and normals found again,
     /// and those that begin.
+    /// How many of the contacts' slots to look through: none where none is live, as a quiet
+    /// world's samples went on looking through all of them twice.
+    fn scanned(&self) -> usize {
+        if self.live_contacts == 0 { 0 } else { self.contacts.len() }
+    }
+
     fn find_contacts(&mut self) {
         // Those held: their geometry again, and those that have parted ended.
-        for k in 0..self.contacts.len() {
+        for k in 0..self.scanned() {
             if !self.contacts[k].live {
                 continue;
             }
@@ -1142,6 +1161,7 @@ impl World {
             // surface's swing could keep a contact from ever parting, pushing forever.
             if self.bodies[a].held == Held::Away || self.bodies[b].held == Held::Away {
                 self.contacts[k].live = false;
+                self.live_contacts -= 1;
                 continue;
             }
             match self.geometry(a, b) {
@@ -1340,6 +1360,7 @@ impl World {
             self.happened(Happening { kind: HappeningKind::Hit, one: self.code(a), other: self.code(b), speed: met_at as f32, key });
         }
         self.contacts[k] = contact;
+        self.live_contacts += 1;
         self.bodies[b].asleep = false;
     }
 
@@ -1420,6 +1441,7 @@ impl World {
     fn part(&mut self, k: usize) {
         let contact = self.contacts[k];
         self.contacts[k].live = false;
+        self.live_contacts -= 1;
         let (a, b) = (contact.a, contact.b);
         // The hand does as it says with its striker, whichever of the two it is: a pair of free
         // bodies is held in the order they were found, a ball struck as often first as last.
@@ -1739,6 +1761,11 @@ impl World {
             if matches!(self.bodies[k].kind, Kind::Placed | Kind::Key) {
                 let template = self.templates[self.bodies[k].object];
                 let body = &mut self.bodies[k];
+                // Changed, it is tuned again before it is struck: what a blow puts into each
+                // mode is found at the retuning.
+                if body.template != template {
+                    body.still = false;
+                }
                 body.template = template;
                 let mut place = template.place;
                 if body.kind == Kind::Key {
@@ -1746,6 +1773,11 @@ impl World {
                 }
                 body.place = place;
                 body.shape_up(pick(&self.shapes, body.shape), self.rate);
+            }
+            if self.bodies[k].still {
+                let body = &self.bodies[k];
+                self.air.place(k, body.place, body.live, &self.room);
+                continue;
             }
             let level_table = self.levels.get(self.bodies[k].shape).and_then(|t| t.clone());
             let shaped = pick(&self.shapes, self.bodies[k].shape);
@@ -1759,6 +1791,16 @@ impl World {
             if body.loudness < SILENT * 1e-3 && !body.touching && body.spin_left <= 0.0 {
                 body.re = [0.0; MOST_MODES];
                 body.im = [0.0; MOST_MODES];
+                // Still from here, where nothing moves it or is put into it: its last tuning is
+                // kept for when it is struck, and what it gave out has died away.
+                let resting = body.kind != Kind::Free || body.asleep || body.held == Held::Away;
+                let fed = matches!(body.template.sound, Sound::FromWhere | Sound::Through);
+                if resting && !fed && body.knock == 0.0 && body.heard_speed.abs() < 1e-12 && body.heard_knock.abs() < 1e-12 {
+                    body.still = true;
+                    body.heard_speed = 0.0;
+                    body.heard_knock = 0.0;
+                    body.envelope = 0.0;
+                }
             }
             self.air.place(k, body.place, body.live, &self.room);
         }
@@ -1960,6 +2002,7 @@ impl Body {
             was: [0.0; 3],
             drive: [0.0; MOST_MODES],
             envelope: 0.0,
+            still: false,
             outside: false,
             press: [0.0, 0.0, -1.0],
             family: 0,
@@ -2045,6 +2088,7 @@ impl Body {
 
     /// An impulse of `impulse` newton seconds, given out where the modes move `phi`.
     fn struck_by(&mut self, phi: &[f32; MOST_MODES], impulse: f32) {
+        self.still = false;
         for m in 0..self.modes {
             self.im[m] += phi[m] * impulse * self.push[m];
         }
@@ -2819,15 +2863,3 @@ mod tests {
         assert!(size > 0);
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
