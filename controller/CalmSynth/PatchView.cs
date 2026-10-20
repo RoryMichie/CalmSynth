@@ -295,6 +295,26 @@ internal sealed partial class PatchView(
         _editor.Closed += () => _editor = null;
     }
 
+    // ── The room editor ──
+
+    /// <summary>The room editor of an object-based kit, while it is open.</summary>
+    private RoomEditor? _room;
+
+    private bool IsKit(PatchNode node) => ModuleOf(node) is { Kind: "object-based kit" };
+
+    private void EditRoom()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "object-based kit" } module)
+            return;
+        var id = module.Id;
+        _room = new RoomEditor(
+            app,
+            command => send(new Request(++_requests, command)),
+            () => _patch?.Modules.FirstOrDefault(m => m.Id == id),
+            id, module);
+        _room.Closed += () => _room = null;
+    }
+
     // ── What the plugin says ──
 
     public void Apply(Patch patch, bool unsaved = false, ulong revision = 0)
@@ -403,6 +423,7 @@ internal sealed partial class PatchView(
         }
         SupplyMissing(patch);
         _editor?.Patched();
+        _room?.Patched();
     }
 
     /// <summary>Macros the host or the controller moved: their lines change
@@ -2479,6 +2500,15 @@ internal sealed partial class PatchView(
             Binding = KeyCombo.CtrlShift(Key.Char('w')),
             Execute = EditWavetable,
             Enabled = () => Cursor is { } node && HasTable(node),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Edit room",
+            Category = "Patch",
+            // O for objects: Ctrl+Shift+R renders the patch.
+            Binding = KeyCombo.CtrlShift(Key.Char('o')),
+            Execute = EditRoom,
+            Enabled = () => Cursor is { } node && IsKit(node),
         });
         commands.Add(new Lightspeed.Core.Command
         {

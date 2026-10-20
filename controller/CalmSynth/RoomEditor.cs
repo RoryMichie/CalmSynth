@@ -1,0 +1,369 @@
+using System.Globalization;
+using Lightspeed.Core;
+using Srui;
+
+namespace Lightspeed.CalmSynth;
+
+/// <summary>Something in an object-based kit's room that has a place:
+/// the listener, a placed or keyed object, or a throwing launcher, by its
+/// name and the inputs of its three coordinates.</summary>
+internal sealed record RoomThing(string Name, string What, int X, int Y, int Z);
+
+/// <summary>The room of an object-based kit (docs/object-based-kit.md,
+/// section 9.2), read from the module as the patch has it: its size, the
+/// listener, and everything placed.</summary>
+internal sealed class RoomReading
+{
+    public double Width { get; init; } = 5;
+    public double Depth { get; init; } = 4;
+    public double Height { get; init; } = 3;
+    public double[] Listener { get; init; } = [2.5, 1, 1.2];
+    /// <summary>Degrees from north toward east.</summary>
+    public double Facing { get; init; }
+    public IReadOnlyList<RoomThing> Things { get; init; } = [];
+    public IReadOnlyList<double[]> Places { get; init; } = [];
+
+    /// <summary>The input of the module called `name`, by its place among
+    /// the module's inputs, or -1.</summary>
+    private static int Port(Module module, string name)
+    {
+        for (var i = 0; i < module.Inputs.Count; i++)
+            if (module.Inputs[i].Name == name)
+                return i;
+        return -1;
+    }
+
+    private static string Chosen(Module module, string name) =>
+        module.Settings.FirstOrDefault(s => s.Name == name)?.Value is ChoiceValue choice
+        && choice.Chosen < choice.Options.Count
+            ? choice.Options[(int)choice.Chosen]
+            : "";
+
+    public static RoomReading Of(Module module)
+    {
+        double Rest(string name) => Port(module, name) is var p and >= 0 ? module.Inputs[p].Rest : 0;
+        var things = new List<RoomThing>();
+        var places = new List<double[]>();
+        void Add(string name, string what, string prefix)
+        {
+            var (x, y, z) = (Port(module, $"{prefix}x"), Port(module, $"{prefix}y"), Port(module, $"{prefix}z"));
+            if (x < 0 || y < 0 || z < 0)
+                return;
+            things.Add(new RoomThing(name, what, x, y, z));
+            places.Add([module.Inputs[x].Rest, module.Inputs[y].Rest, module.Inputs[z].Rest]);
+        }
+        Add("listener", "the microphones", "listener ");
+        for (var k = 1; ; k++)
+        {
+            var role = Chosen(module, $"object {k}");
+            if (role == "")
+                break;
+            if (role is "placed" or "one for each key")
+            {
+                var what = $"{Chosen(module, $"object {k} shape")} of {Chosen(module, $"object {k} material")}";
+                Add($"object {k}", role == "placed" ? what : $"{what}, one for each key, middle C's here", $"object {k} ");
+            }
+        }
+        for (var j = 1; ; j++)
+        {
+            var mode = Chosen(module, $"launcher {j}");
+            if (mode == "")
+                break;
+            if (mode == "throw")
+                Add($"launcher {j}", "throws from here", $"launcher {j} ");
+        }
+        return new RoomReading
+        {
+            Width = Rest("width"),
+            Depth = Rest("depth"),
+            Height = Rest("height"),
+            Listener = [Rest("listener x"), Rest("listener y"), Rest("listener z")],
+            Facing = Rest("listener facing"),
+            Things = things,
+            Places = places,
+        };
+    }
+
+    internal static string Metres(double x) => x.ToString("0.0#", CultureInfo.InvariantCulture);
+
+    /// <summary>Where `at` is from the listener, as the listener hears it:
+    /// how far, which way from where it faces, and how far above or below,
+    /// "2 metres ahead, 30 degrees left, 0.4 below".</summary>
+    public string FromListener(double[] at)
+    {
+        var (dx, dy, dz) = (at[0] - Listener[0], at[1] - Listener[1], at[2] - Listener[2]);
+        var away = Math.Sqrt(dx * dx + dy * dy);
+        string level = Math.Abs(dz) < 0.05 ? "at its height" : dz > 0 ? $"{Metres(dz)} above" : $"{Metres(-dz)} below";
+        if (away < 0.05)
+            return $"at the listener, {level}";
+        var bearing = Math.Atan2(dx, dy) * 180 / Math.PI - Facing;
+        bearing = ((bearing % 360) + 540) % 360 - 180;
+        var round = (int)Math.Round(bearing);
+        var way = Math.Abs(round) switch
+        {
+            <= 5 => "ahead",
+            >= 175 => "behind",
+            _ when round < 0 => Math.Abs(round) > 90 ? $"{180 - Math.Abs(round)} degrees left of behind" : $"{-round} degrees left",
+            _ => round > 90 ? $"{180 - round} degrees right of behind" : $"{round} degrees right",
+        };
+        return $"{Metres(away)} metres away, {way}, {level}";
+    }
+
+    /// <summary>The thing within 30 cm of `at`, nearest first, or none.</summary>
+    public int? Near(double[] at)
+    {
+        int? best = null;
+        var nearest = 0.3;
+        for (var i = 0; i < Places.Count; i++)
+        {
+            var p = Places[i];
+            var d = Math.Sqrt(Math.Pow(p[0] - at[0], 2) + Math.Pow(p[1] - at[1], 2) + Math.Pow(p[2] - at[2], 2));
+            if (d <= nearest)
+                (best, nearest) = (i, d);
+        }
+        return best;
+    }
+}
+
+/// <summary>The plan of the room, a cursor on it: W, A, X, and D move it
+/// north, west, south, and east, R and F up and down, a tenth of a metre a
+/// press or a metre with Shift; S says where it is in full; Enter picks up
+/// what is under it and puts it down again; L puts the listener there; O
+/// goes to the next thing in the room. It is a list of one line, where the
+/// cursor is and what is there, so that the line is said as it changes.</summary>
+internal sealed class RoomPlan : ListBox
+{
+    private readonly RoomEditor _editor;
+
+    public RoomPlan(IWidgetContainer parent, RoomEditor editor)
+        : base(parent, "Plan", [editor.Here])
+    {
+        _editor = editor;
+        KeyHelp =
+            "The room seen from above. W, A, X, and D move the cursor north, west, south, and east, and R and F up and down: "
+            + "a tenth of a metre a press, or a metre with Shift. S says where it is, from the room's corner and from the listener. "
+            + "Enter picks up what is under the cursor, which then moves with it, and Enter again puts it down. "
+            + "L moves the listener to the cursor, K takes the cursor to the listener, and O and Shift+O go to the next and the last thing in the room. "
+            + "Home takes the cursor down to the floor.";
+    }
+
+    /// <summary>The line says where the cursor is now.</summary>
+    private void Say()
+    {
+        if (Items[0].Value != _editor.Here)
+            Items[0].Value = _editor.Here;
+    }
+
+    public override bool ReservesKey(KeyCombo combo)
+    {
+        if (!combo.Ctrl && !combo.Alt && combo.Key.IsChar(out var c) && "wasdxrflko".Contains(char.ToLowerInvariant(c)))
+            return true;
+        return base.ReservesKey(combo);
+    }
+
+    protected override bool OnInput(in InputEvent input)
+    {
+        if (input.Kind == InputKind.TypeChar && input.Ch < 0x10000)
+        {
+            var c = (char)input.Ch;
+            var far = char.IsUpper(c);
+            var step = far ? 1.0 : 0.1;
+            switch (char.ToLowerInvariant(c))
+            {
+                case 'w': _editor.Move(0, step, 0); return Moved();
+                case 'x': _editor.Move(0, -step, 0); return Moved();
+                case 'a': _editor.Move(-step, 0, 0); return Moved();
+                case 'd': _editor.Move(step, 0, 0); return Moved();
+                case 'r': _editor.Move(0, 0, step); return Moved();
+                case 'f': _editor.Move(0, 0, -step); return Moved();
+                case 's': Announce(_editor.Where()); return true;
+                case 'l': Announce(_editor.ListenHere()); return true;
+                case 'k': _editor.GoToListener(); return Moved();
+                case 'o': _editor.NextThing(far ? -1 : 1); return Moved();
+            }
+            return false;
+        }
+        if (input.Kind == InputKind.Activate)
+        {
+            Announce(_editor.PickOrPut());
+            Say();
+            return true;
+        }
+        if (input.Kind is InputKind.MoveToLineStart or InputKind.MoveToDocStart)
+        {
+            _editor.Floor();
+            return Moved();
+        }
+        return base.OnInput(input);
+    }
+
+    private bool Moved()
+    {
+        Say();
+        return true;
+    }
+}
+
+/// <summary>The room editor (docs/object-based-kit.md, section 9.2): a
+/// dialog of the room's plan, with a cursor, and a list of the things in
+/// it. What it moves it moves by the kit's inputs, so a move is an edit of
+/// the patch as any other is, undone as one.</summary>
+internal sealed class RoomEditor
+{
+    private readonly SruiApp _app;
+    private readonly Func<Command, bool> _send;
+    private readonly Func<Module?> _module;
+    private readonly uint _id;
+    private readonly Dialog _dialog;
+    private readonly RoomPlan _plan;
+    private readonly ListBox _things;
+    private RoomReading _room;
+    private readonly double[] _cursor;
+    /// <summary>What is being carried, by its place in the things.</summary>
+    private int? _carrying;
+    private int _next;
+
+    public bool IsOpen { get; private set; } = true;
+
+    public event Action? Closed;
+
+    public RoomEditor(SruiApp app, Func<Command, bool> send, Func<Module?> module, uint id, Module opened)
+    {
+        _app = app;
+        _send = send;
+        _module = module;
+        _id = id;
+        _room = RoomReading.Of(opened);
+        // The cursor begins on the first object, or in the middle of the room.
+        _cursor = _room.Places.Count > 1 ? (double[])_room.Places[1].Clone() : [_room.Width / 2, _room.Depth / 2, 0];
+        _dialog = app.OpenDialog();
+        _dialog.Closed += () =>
+        {
+            IsOpen = false;
+            Closed?.Invoke();
+        };
+        _ = new Label(_dialog, $"Room of {opened.Name}, {RoomReading.Metres(_room.Width)} by {RoomReading.Metres(_room.Depth)} metres, {RoomReading.Metres(_room.Height)} high");
+        _plan = new RoomPlan(_dialog, this);
+        _things = new ListBox(_dialog, "Things", ThingLines(), activateItems: true);
+        _things.Activated += () =>
+        {
+            if (_things.SelectedIndex is var i and >= 0 && i < _room.Places.Count)
+            {
+                Array.Copy(_room.Places[i], _cursor, 3);
+                _plan.Focus();
+            }
+        };
+        _plan.Focus();
+        _dialog.AnnounceOpened();
+    }
+
+    private List<string> ThingLines() =>
+        _room.Things.Select((thing, i) =>
+            $"{thing.Name}, {thing.What}, {_room.FromListener(_room.Places[i])}").ToList();
+
+    /// <summary>The patch arrived: the room is read again, and the dialog
+    /// closes where its module has gone or is no longer a kit.</summary>
+    public void Patched()
+    {
+        if (!IsOpen)
+            return;
+        if (_module() is not { } module || module.Kind != "object-based kit")
+        {
+            _dialog.Close(nested: true);
+            return;
+        }
+        _room = RoomReading.Of(module);
+        var lines = ThingLines();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i >= _things.Items.Count)
+                _things.Add(lines[i]);
+            else if (_things.Items[i].Value != lines[i])
+                _things.Items[i].Value = lines[i];
+        }
+        while (_things.Items.Count > lines.Count)
+            _things.RemoveAt(_things.Items.Count - 1);
+    }
+
+    /// <summary>What the plan's value says: where the cursor is, and what
+    /// is under it or carried.</summary>
+    public string Here
+    {
+        get
+        {
+            var at = $"{RoomReading.Metres(_cursor[0])}, {RoomReading.Metres(_cursor[1])}, {RoomReading.Metres(_cursor[2])}";
+            if (_carrying is { } carried && carried < _room.Things.Count)
+                return $"{at}, carrying {_room.Things[carried].Name}";
+            var outside = _cursor[0] < 0 || _cursor[1] < 0 || _cursor[2] < 0
+                || _cursor[0] > _room.Width || _cursor[1] > _room.Depth || _cursor[2] > _room.Height;
+            var near = _room.Near(_cursor) is { } i ? $", {_room.Things[i].Name}" : "";
+            return $"{at}{near}{(outside ? ", outside the room" : "")}";
+        }
+    }
+
+    public string Where()
+    {
+        var near = _room.Near(_cursor) is { } i ? $"{_room.Things[i].Name}, {_room.Things[i].What}. " : "";
+        return $"{near}{RoomReading.Metres(_cursor[0])} metres east, {RoomReading.Metres(_cursor[1])} north, "
+            + $"{RoomReading.Metres(_cursor[2])} up; {_room.FromListener(_cursor)}.";
+    }
+
+    public void Move(double east, double north, double up)
+    {
+        _cursor[0] = Math.Round(_cursor[0] + east, 2);
+        _cursor[1] = Math.Round(_cursor[1] + north, 2);
+        _cursor[2] = Math.Round(_cursor[2] + up, 2);
+        Carry();
+    }
+
+    public void Floor()
+    {
+        _cursor[2] = 0;
+        Carry();
+    }
+
+    /// <summary>What is carried goes where the cursor is.</summary>
+    private void Carry()
+    {
+        if (_carrying is not { } i || i >= _room.Things.Count)
+            return;
+        var thing = _room.Things[i];
+        _send(new SetRest(_id, (uint)thing.X, (float)_cursor[0]));
+        _send(new SetRest(_id, (uint)thing.Y, (float)_cursor[1]));
+        _send(new SetRest(_id, (uint)thing.Z, (float)_cursor[2]));
+    }
+
+    public string PickOrPut()
+    {
+        if (_carrying is { } carried)
+        {
+            _carrying = null;
+            return $"Put {_room.Things[carried].Name} down at {Here}.";
+        }
+        if (_room.Near(_cursor) is not { } i)
+            return "Nothing here to pick up.";
+        _carrying = i;
+        Array.Copy(_room.Places[i], _cursor, 3);
+        return $"Picked up {_room.Things[i].Name}.";
+    }
+
+    public string ListenHere()
+    {
+        if (_room.Things.FirstOrDefault(t => t.Name == "listener") is not { } listener)
+            return "This kit has no listener.";
+        _send(new SetRest(_id, (uint)listener.X, (float)_cursor[0]));
+        _send(new SetRest(_id, (uint)listener.Y, (float)_cursor[1]));
+        _send(new SetRest(_id, (uint)listener.Z, (float)_cursor[2]));
+        return "The listener is here.";
+    }
+
+    public void GoToListener() => Array.Copy(_room.Listener, _cursor, 3);
+
+    public void NextThing(int by)
+    {
+        if (_room.Places.Count == 0)
+            return;
+        _next = ((_next + by) % _room.Places.Count + _room.Places.Count) % _room.Places.Count;
+        Array.Copy(_room.Places[_next], _cursor, 3);
+    }
+}

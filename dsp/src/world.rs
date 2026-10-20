@@ -1739,16 +1739,16 @@ impl Body {
 
     /// One sample's turn of every mode.
     fn turn(&mut self) {
-        for m in 0..MOST_MODES {
+        for m in 0..self.modes.min(MOST_MODES) {
             let (re, im) = (self.re[m], self.im[m]);
             self.re[m] = self.c[m] * re - self.s[m] * im;
             self.im[m] = self.s[m] * re + self.c[m] * im;
         }
     }
 
-    /// A sixteenth of one.
+    /// A [`SUBSTEPS`]th of one.
     fn turn_sub(&mut self) {
-        for m in 0..MOST_MODES {
+        for m in 0..self.modes.min(MOST_MODES) {
             let (re, im) = (self.re[m], self.im[m]);
             self.re[m] = self.sub_c[m] * re - self.sub_s[m] * im;
             self.im[m] = self.sub_s[m] * re + self.sub_c[m] * im;

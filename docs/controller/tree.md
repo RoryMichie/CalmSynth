@@ -167,6 +167,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N, Next patch Ctrl+Right bracket, Previous patch Ctrl+Left bracket (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
 * Edit wavetable Ctrl+Shift+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
+* Edit room Ctrl+Shift+O, enabled only in an object-based kit: its plan and the things in it (docs/object-based-kit.md, section 9.2).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, a step, or a superfilter's filter or snapshot, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot." elsewhere. A superfilter's filter is copied after itself at 0 dB, its snapshot (shown by snapshot) a new one halfway along the morph to the next. Remove point, palette only. (L for split, S and P being taken.)
 * Change view, palette only: a module whose ports have an across, a superfilter, shown the other way round (section 4.1); "Sift has one view." on another.
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
