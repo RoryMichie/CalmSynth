@@ -548,6 +548,10 @@ struct Body {
     loud: f32,
     /// The most it has given out, in pascals at a metre.
     peak: f32,
+    /// For a striker, the body it was launched at.
+    aimed: Option<usize>,
+    /// The sample it was made at.
+    made: u64,
     /// Its acceleration toward the listener this sample and the last, from its blows.
     knock: f64,
     knocked: f64,
@@ -890,7 +894,7 @@ impl World {
             Launched::Strike { object, from, point, striker, material, size, mass, hand } => {
                 let object = object.min(OBJECTS - 1);
                 let Some(target) = self.target(object, launch.key, hertz, from) else { return };
-                let Some(slot) = self.free_slot(true) else { return };
+                let Some(slot) = self.free_slot_besides(true, Some(target)) else { return };
                 match striker {
                     Striker::Object(k) => self.make_object(slot, k.min(OBJECTS - 1), launch.key, Kind::Free, hertz),
                     Striker::Ball | Striker::Stick => self.make_striker(slot, striker, material, size, mass),
@@ -908,6 +912,7 @@ impl World {
                 body.held = Held::Toward(hand);
                 body.voice = Some((launch.voice, launch.note));
                 body.struck = hertz;
+                body.aimed = Some(target);
                 // Where the target is struck: remembered on the target for the contact to come.
                 let target = &mut self.bodies[target];
                 target.strike_point_set(point);
@@ -1065,6 +1070,13 @@ impl World {
     /// A slot for a new body: one not live; for something free, failing that, the quietest free
     /// body's.
     fn free_slot(&mut self, may_take: bool) -> Option<usize> {
+        self.free_slot_besides(may_take, None)
+    }
+
+    /// A free slot, or with `may_take` the quietest free or keyed body's, other than `besides`,
+    /// one made this sample, or a striker on its way: each is silent, and so the quietest, and a
+    /// strike's striker took its own target's place, and a chord's notes one another's.
+    fn free_slot_besides(&mut self, may_take: bool, besides: Option<usize>) -> Option<usize> {
         let first = SURFACES;
         if let Some(slot) = (first..self.bodies.len()).find(|&k| !self.bodies[k].live) {
             return Some(slot);
@@ -1073,7 +1085,13 @@ impl World {
             return None;
         }
         let slot = (first..self.bodies.len())
-            .filter(|&k| matches!(self.bodies[k].kind, Kind::Free | Kind::Key))
+            .filter(|&k| {
+                let body = &self.bodies[k];
+                Some(k) != besides
+                    && matches!(body.kind, Kind::Free | Kind::Key)
+                    && body.made != self.now
+                    && !matches!(body.held, Held::Toward(_))
+            })
             .min_by(|&a, &b| self.bodies[a].loudness.total_cmp(&self.bodies[b].loudness))?;
         self.end_contacts_of(slot);
         Some(slot)
@@ -1179,6 +1197,7 @@ impl World {
 
     /// Makes body `slot` of object `k`, at `key`, struck by a note at `hertz`.
     fn make_object(&mut self, slot: usize, k: usize, key: u8, kind: Kind, hertz: f64) {
+        let now = self.now;
         self.end_contacts_of(slot);
         let template = self.templates[k];
         let damage = match kind {
@@ -1189,6 +1208,7 @@ impl World {
         let seed = self.next_random();
         let body = &mut self.bodies[slot];
         *body = Body::empty();
+        body.made = now;
         body.live = true;
         body.kind = kind;
         body.shape = k;
@@ -1213,10 +1233,12 @@ impl World {
     }
 
     fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
+        let now = self.now;
         self.end_contacts_of(slot);
         let props = material.properties();
         let body = &mut self.bodies[slot];
         *body = Body::empty();
+        body.made = now;
         let (shape, form, size, thickness) = match striker {
             Striker::Stick => {
                 let size = if size > 0.0 { size } else { 0.35 };
@@ -1319,6 +1341,15 @@ impl World {
                 if family != 0
                     && self.bodies[b].family == family
                     && (self.bodies[a].age.min(self.bodies[b].age) as f64) < 0.1 * self.rate
+                {
+                    continue;
+                }
+                // A striker aimed at a key meets no other key of its object: bars laid closer than
+                // they are wide overlap, and a key's striker rang its neighbours (Rory).
+                if let Some(target) = self.bodies[a].aimed
+                    && b != target
+                    && self.bodies[b].kind == Kind::Key
+                    && self.bodies[b].object == self.bodies[target].object
                 {
                     continue;
                 }
@@ -1741,6 +1772,7 @@ impl World {
         spin: f32,
         spins: bool,
     ) {
+        let now = self.now;
         self.end_contacts_of(slot);
         let spin_for = if spin > 0.0 {
             f64::from(spin)
@@ -1751,6 +1783,7 @@ impl World {
         };
         let body = &mut self.bodies[slot];
         *body = Body::empty();
+        body.made = now;
         let thickness = thickness.max(5e-4);
         let size = Shape::Bar.size_for(hertz, thickness, &props).min(0.3);
         body.live = true;
@@ -2188,6 +2221,8 @@ impl Body {
             loudness: 0.0,
             loud: 1.0,
             peak: 0.0,
+            aimed: None,
+            made: 0,
             knock: 0.0,
             knocked: 0.0,
             toward: [0.0, 1.0, 0.0],
@@ -2873,6 +2908,84 @@ mod tests {
         assert!((own - 440.0).abs() > 1.0, "{own}");
         // How much the floor holds 0.6 s on: the damped one only what the felt lying on it gives.
         assert!(ringing > 1e3 * damped, "{ringing} {damped}");
+    }
+
+    /// Glass bars 2 cm thick, so 6 cm wide, one for each key 2 cm apart: each overlaps two
+    /// neighbours a side, as Rory's bells did.
+    fn bells() -> Template {
+        Template {
+            role: Role::Keys,
+            shape: Shape::Bar,
+            material: Material::Glass,
+            tuned: true,
+            thickness: 0.02,
+            spacing: 0.02,
+            place: [2.5, 2.5, 0.8],
+            ..Template::default()
+        }
+    }
+
+    /// A stick struck up at `key`'s bell at `speed`.
+    fn rung(key: u8) -> Launch {
+        Launch {
+            what: Launched::Strike {
+                object: 0,
+                from: [2.5, 1.5, 1.0],
+                point: 0.5,
+                striker: Striker::Stick,
+                material: Material::Rubber,
+                size: 0.2,
+                mass: 0.001,
+                hand: Hand::Lifts,
+            },
+            direction: [0.0, 0.0, -1.0],
+            key,
+            frequency: 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0),
+            ..strike(0, 2.0, Material::Rubber)
+        }
+    }
+
+    /// The keys the stick hit, in order.
+    fn sticks_hit(world: &mut World) -> Vec<u8> {
+        let mut keys = Vec::new();
+        world.take(|happening| {
+            if happening.kind == HappeningKind::Hit && (happening.one == 202 || happening.other == 202) {
+                keys.extend(happening.key);
+            }
+        });
+        keys
+    }
+
+    #[test]
+    fn a_keys_stick_rings_its_own_bar_alone_though_its_neighbours_overlap_it() {
+        let mut world = world_of(&[(0, bells())]);
+        for key in 60..68 {
+            world.launch(rung(key));
+        }
+        run(&mut world, (0.2 * RATE) as usize);
+        let mut hit = sticks_hit(&mut world);
+        hit.sort_unstable();
+        assert_eq!(hit, (60..68).collect::<Vec<u8>>());
+    }
+
+    #[test]
+    fn with_the_room_full_of_bars_every_note_of_a_chord_is_struck() {
+        // 24 bodies, 6 the surfaces: 30 keys played one by one fill it with bars, which stay.
+        let mut world = world_of(&[(0, bells())]);
+        for key in 30..60 {
+            world.launch(rung(key));
+            run(&mut world, (0.05 * RATE) as usize);
+        }
+        sticks_hit(&mut world);
+        // A chord at one sample: each note's bar and stick are silent as they are made, and were
+        // the quietest, the next note's to take.
+        for key in [72, 76, 79, 84, 88, 91] {
+            world.launch(rung(key));
+        }
+        run(&mut world, (0.2 * RATE) as usize);
+        let mut hit = sticks_hit(&mut world);
+        hit.sort_unstable();
+        assert_eq!(hit, vec![72, 76, 79, 84, 88, 91]);
     }
 
     #[test]
