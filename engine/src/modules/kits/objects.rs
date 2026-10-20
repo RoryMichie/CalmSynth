@@ -236,9 +236,10 @@ pub mod port {
     pub const COUPLING: usize = 16;
     pub const SPIN: usize = 17;
     pub const KNOCK: usize = 18;
-    pub const MODE_LEVELS: usize = 19;
-    pub const MODE_PITCHES: usize = 27;
-    pub const OBJECT: usize = 35;
+    pub const SHARDS: usize = 19;
+    pub const MODE_LEVELS: usize = 20;
+    pub const MODE_PITCHES: usize = 28;
+    pub const OBJECT: usize = 36;
 
     /// Within a launcher's block.
     pub const SLOWEST: usize = 0;
@@ -313,6 +314,7 @@ impl ObjectKit {
             rests[at(port::THICKNESS)] = 2.0;
             rests[at(port::KEY_SPACING)] = 3.0;
             rests[at(port::WOBBLE_RATE)] = 6.0;
+            rests[at(port::SHARDS)] = 1.0;
             for m in 0..OWN_MODES {
                 rests[at(port::MODE_LEVELS + m)] = 1.0;
             }
@@ -653,6 +655,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("coupling"), at(port::COUPLING), "Hz", (0.0, 50.0), 2.0, 0.5).used(on),
                 number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
                 db(name("knock"), at(port::KNOCK)).used(on),
+                number(name("shards"), at(port::SHARDS), "", (1.0, 8.0), 1.0, 1.0).used(on),
             ];
             for m in 0..OWN_MODES {
                 let modes = on && m < object.modes;
@@ -833,6 +836,7 @@ impl ObjectKitModule {
                 top_decay: f64::from(of(port::TOP_DECAY)),
                 strength: f64::from(of(port::STRENGTH)),
                 breaks,
+                shards: of(port::SHARDS),
                 glide: of(port::GLIDE),
                 wobble: of(port::WOBBLE),
                 wobble_rate: of(port::WOBBLE_RATE),

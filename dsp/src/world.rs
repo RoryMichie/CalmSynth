@@ -180,6 +180,9 @@ pub enum HappeningKind {
 /// How many happenings are kept until they are taken.
 const HAPPENINGS: usize = 64;
 
+/// The most pieces one blow breaks off.
+const MOST_PIECES: usize = 32;
+
 /// The slowest hit that is told of, in metres a second: below it a body is rattling or resting.
 const TOLD_HIT: f64 = 0.3;
 
@@ -210,6 +213,8 @@ pub struct Template {
     pub strength: f64,
     /// How it fails past its strength, or nothing for as its material does.
     pub breaks: Option<Failure>,
+    /// How many pieces each mode it loses becomes, from 1 to 8.
+    pub shards: f32,
     /// In semitones, at a movement as large as its thickness.
     pub glide: f32,
     /// In semitones, for a blow at 3 m/s.
@@ -257,6 +262,7 @@ impl Default for Template {
             top_decay: 0.0,
             strength: 0.0,
             breaks: None,
+            shards: 1.0,
             glide: 0.0,
             wobble: 0.0,
             wobble_rate: 6.0,
@@ -1115,10 +1121,15 @@ impl World {
                 {
                     continue;
                 }
+                // Near enough to meet first, which is cheap and rarely so; only then whether they
+                // are met already, which goes through every contact.
+                let Some((normal, gap)) = self.geometry(a, b) else { continue };
+                if gap >= 0.0 {
+                    continue;
+                }
                 if self.contacts.iter().any(|c| c.live && ((c.a == a && c.b == b) || (c.a == b && c.b == a))) {
                     continue;
                 }
-                let Some((normal, gap)) = self.geometry(a, b) else { continue };
                 // A contact begins from what a sample or two of coming together makes: an overlap
                 // deeper than that was there already, and is passed through rather than thrown
                 // apart.
@@ -1159,10 +1170,11 @@ impl World {
             return Some((normal, distance - two.radius));
         }
         let between = sub(two.place, one.place);
-        let distance = length(between);
-        if distance > one.radius + two.radius + 1.0 {
+        let near = one.radius + two.radius + 0.05;
+        if dot(between, between) > near * near {
             return None;
         }
+        let distance = length(between);
         let normal = if distance > 1e-12 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
         Some((normal, distance - one.radius - two.radius))
     }
@@ -1382,12 +1394,17 @@ impl World {
                 }
             }
         }
-        let mut pieces: [Option<(f64, [f64; 3])>; 8] = [None; 8];
+        let mut pieces: [Option<(f64, [f64; 3])>; MOST_PIECES] = [None; MOST_PIECES];
         let mut count = 0;
+        let shards = template.shards.round().clamp(1.0, 8.0) as usize;
         let mut lose = |body: &mut Body, m: usize, random: &mut u64| {
             if body.damage.broken & (1 << m) == 0 {
                 body.damage.broken |= 1 << m;
-                if count < pieces.len() {
+                // Each mode lost is so many shards, each a little apart in pitch and way.
+                for _ in 0..shards {
+                    if count >= pieces.len() {
+                        break;
+                    }
                     let hertz = body.mode_hertz(m) * (1.75 + 0.45 * draw(random));
                     let away = unit(
                         [
@@ -2344,6 +2361,31 @@ mod tests {
         // Repaired, it is whole again.
         world.repair();
         assert_eq!(world.broken(0), 0);
+    }
+
+    #[test]
+    fn four_shards_a_mode_shatter_glass_into_four_times_the_pieces() {
+        let pieces = |shards: f32| {
+            let glass = Template {
+                role: Role::Placed,
+                shape: Shape::Bar,
+                material: Material::Glass,
+                size: 0.25,
+                thickness: 0.006,
+                modes: 8,
+                shards,
+                ..Template::default()
+            };
+            let objects = std::array::from_fn(|k| (Arc::new(Shaped::new(Shape::Bar, if k == 0 { 8 } else { 1 }, None)), None));
+            let mut world = World::new(Making { rate: RATE, most_bodies: 64, objects });
+            world.set(0, glass);
+            // Past twice its strength: all eight modes go.
+            world.launch(strike(0, 9.0, Material::Steel));
+            run(&mut world, 480);
+            world.free_places().count() - 1
+        };
+        assert_eq!(pieces(1.0), 8);
+        assert_eq!(pieces(4.0), 32);
     }
 
     #[test]

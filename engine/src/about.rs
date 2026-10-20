@@ -3560,6 +3560,7 @@ static ABOUT: &[About] = &[
             ("object # coupling", "How fast pairs of modes trade their sound, in hertz: one fades as the other swells and back, as a cymbal's or a gong's do. 0 is none."),
             ("object # spin", "How long a thrown object spins on its edge once it comes to rest, in seconds, ticking faster and faster as it settles, as a coin or a lid spun on the floor does, then stopping dead. 0 is none."),
             ("object # knock", "How loud the object's knock is, in dB, beside its level: what its sudden stops give out as a whole, the sharp tick of a hard ball landing on a hard floor, apart from the ringing of its modes."),
+            ("object # shards", "How many pieces each mode it loses becomes, from 1 to 8, each a little apart in pitch and in the way it flies: 4 is a shattering four times as full. A blow breaks off at most 32, and each takes a place among the most objects, which may want raising."),
             ("object # mode # level", "How loud this mode of the object is heard, as a multiplier: 0 silences it. Connect an envelope or an LFO to shape one mode alone. It changes what is heard, not how the mode moves."),
             ("object # mode # pitch", "Moves this mode of the object alone, in semitones."),
             ("launcher # slowest", "How fast the launcher strikes or throws for the softest note, in metres a second. A hand on a marimba is about 1 to 5; there is no limit."),

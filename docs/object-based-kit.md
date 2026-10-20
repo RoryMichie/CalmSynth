@@ -26,7 +26,7 @@ The kit has six objects, each by its settings:
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch.
 * **Ratio formula** (the formula shape's) and **level formula,** of n, the mode's number from 1, as the resonator's are.
 
-And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
+And its inputs, each in natural units: x, y, z in metres; size and thickness in centimetres; pitch in semitones on every mode; level in dB, which changes what is heard and not how it moves; knock in dB beside the level, how loud its sudden stops are as a whole (section 6.4); shards, how many pieces each mode it loses becomes, 1 to 8 (section 8); decay and top decay in seconds, 0 for the material's own; spacing in centimetres; strength in metres a second, 0 for the material's own; glide, wobble, wobble rate, bend, rattle, coupling, and spin (section 8); and for each of the first eight modes a level, a plain multiplier resting at 1, and a pitch in semitones. Placed and keyed objects do not move: in a contact their mass is infinite. Furniture is a placed box (Rory: it needs nothing more).
 
 ### 2.2. What a material sets
 
@@ -191,7 +191,7 @@ Each body's strength is a speed of blow, its material's or the object's own, and
 * **Cracks** (wood, plastic, brick, concrete, plaster): the body's losses times 1 + 0.4 * past, and a chance of 0.35 * past that a mode breaks off.
 * **Shatters** (glass): 1.5 * past modes break off, and all of them past twice the strength or once half have gone.
 
-A mode broken off is silent from then on, and becomes a piece: a small free bar of the same material and 0.7 of the thickness, its lowest mode the lost mode's times 1.3 to 2.2, thrown off the blow at 0.35 of its speed plus a metre a second, up and away. A piece is far stronger for its size than what it broke from, and does not break again; a piece of glass or metal spins down (section 8.6). A placed object's or a key's dents and breaks are kept, by object and key, until the repair gate rises, or its rest is set past 0.5 from below, which mends at once though the rest slides there over 5 ms: the controller's Repair objects, Ctrl+Shift+M on the kit, sets it to 1 and straight back to 0, so a macro on the input works as before. A thrown body's are its own.
+A mode broken off is silent from then on, and becomes a piece, or as many as the object's shards, each apart in pitch and way, at most 32 from one blow, each taking a place among the most objects: a small free bar of the same material and 0.7 of the thickness, its lowest mode the lost mode's times 1.3 to 2.2, thrown off the blow at 0.35 of its speed plus a metre a second, up and away. A piece is far stronger for its size than what it broke from, and does not break again; a piece of glass or metal spins down (section 8.6). A placed object's or a key's dents and breaks are kept, by object and key, until the repair gate rises, or its rest is set past 0.5 from below, which mends at once though the rest slides there over 5 ms: the controller's Repair objects, Ctrl+Shift+M on the kit, sets it to 1 and straight back to 0, so a macro on the input works as before. A thrown body's are its own.
 
 ### 8.1. Glide
 
@@ -245,7 +245,7 @@ Everything is worked a sample at a time; the modes are retuned and the air's pat
 
 Nothing allocates on the audio thread (principle 7). The bodies are a pool, "most objects" of them, 12 to 64, 32 to begin with, the surfaces among them; a launch with the pool full takes the quietest free or keyed body. Each body has its 100 m delay line, about 57 KB at 48 kHz, so the kit is about 2.5 MB. The object shapes are made in the spec and shared; a striker's, a piece's, and a surface's are made once for good.
 
-Rendering on the workstation, process start included: eight-note chords on the marimba about 13 percent of a core, a glass shelf shattering into many pieces about 28. A body turns only its own modes; nothing is culled yet.
+Rendering on the workstation, process start included: eight-note chords on the marimba about 13 percent of a core, a glass shelf shattering into many pieces about 28, and with four shards a mode and 64 objects about half of one. A pair of bodies is looked at for a new contact by its distance first, which is cheap and rarely near, and only then for whether it is met already, which goes through every contact: the other way round, a shattering of 64 bodies was more than a core. A body turns only its own modes; nothing is culled yet.
 
 ## 11. Not built
 
