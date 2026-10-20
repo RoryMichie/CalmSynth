@@ -449,6 +449,9 @@ pub struct Launch {
     /// How the thrown body, or the striker, turns as it goes, in radians a second about each
     /// axis.
     pub spin: [f64; 3],
+    /// For a strike, how fast the hand lifts the striker away once it has struck, in metres a
+    /// second, as the air under a bowl knows it: two coconut halves pulled apart fast pop.
+    pub lifting: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -605,6 +608,10 @@ struct Body {
     turn_inertia: f64,
     /// For a bowl, the way its mouth faces, a unit vector, turned as it turns; and the air in it.
     axis: [f64; 3],
+    /// For a striker, how fast its hand lifts it away, in metres a second, and the mass of the
+    /// hand behind it while it is held, in kilograms.
+    lifting: f64,
+    hand: f64,
     cavity: Cavity,
     /// The sample it was made at.
     made: u64,
@@ -673,7 +680,8 @@ impl Cavity {
     const OPEN: Self = Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: false, begun: false, lifted: 0.0 };
 }
 
-/// How fast a hand lifts a striker away, in metres a second, as the air under a bowl knows it.
+/// How fast a hand lifts a striker away, in metres a second, as the air under a bowl knows it,
+/// where the launch does not say.
 const LIFTING: f64 = 1.0;
 
 /// Air's kinematic viscosity, in square metres a second, by which a closing slit's boundary layer
@@ -992,7 +1000,13 @@ impl World {
                 let Some(target) = self.target(object, launch.key, hertz, from) else { return };
                 let Some(slot) = self.free_slot_besides(true, Some(target)) else { return };
                 match striker {
-                    Striker::Object(k) => self.make_object(slot, k.min(OBJECTS - 1), launch.key, Kind::Free, hertz),
+                    Striker::Object(k) => {
+                        self.make_object(slot, k.min(OBJECTS - 1), launch.key, Kind::Free, hertz);
+                        // An object struck with is held by a hand, whose mass is behind it while
+                        // it is held: a coconut's half is a hand's few hundred grams, not its own
+                        // sixty.
+                        self.bodies[slot].hand = if mass.is_finite() { mass.clamp(0.0, 1000.0) } else { 0.0 };
+                    }
                     Striker::Ball | Striker::Stick => self.make_striker(slot, striker, material, size, mass),
                 }
                 let (centre, reach) = {
@@ -1009,6 +1023,7 @@ impl World {
                 body.place = add(centre, scale(direction, away));
                 body.speed = scale(direction, -speed);
                 body.held = Held::Toward(hand);
+                body.lifting = if launch.lifting.is_finite() && launch.lifting > 0.0 { launch.lifting.min(100.0) } else { LIFTING };
                 body.voice = Some((launch.voice, launch.note));
                 body.struck = hertz;
                 body.aimed = Some(target);
@@ -1137,7 +1152,8 @@ impl World {
         for k in SURFACES..self.bodies.len() {
             if self.bodies[k].live && self.bodies[k].form == Shape::Bowl && !self.bodies[k].still {
                 if self.bodies[k].held == Held::Away {
-                    self.bodies[k].cavity.lifted += LIFTING * dt;
+                    let lifting = self.bodies[k].lifting;
+                    self.bodies[k].cavity.lifted += lifting * dt;
                 }
                 let (gap, joined, fresh) = self.bowl_gap(k);
                 // No faster than a rim moves, whatever the geometry says: a step in it would push
@@ -2510,6 +2526,8 @@ impl Body {
             turning: [0.0; 3],
             axis: [0.0, 0.0, 1.0],
             cavity: Cavity::OPEN,
+            lifting: LIFTING,
+            hand: 0.0,
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -2603,8 +2621,9 @@ impl Body {
 
     /// The mass a blow on it meets: its own, or none to be moved for what does not move.
     fn inertia(&self) -> f64 {
-        match self.kind {
-            Kind::Free => self.mass,
+        match (self.kind, self.held) {
+            (Kind::Free, Held::Toward(_) | Held::Pressing) => self.mass + self.hand,
+            (Kind::Free, _) => self.mass,
             _ => f64::INFINITY,
         }
     }
@@ -3258,6 +3277,7 @@ mod tests {
             voice: 0,
             note: 1,
             spin: [0.0; 3],
+            lifting: 0.0,
         }
     }
 

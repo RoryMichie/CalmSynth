@@ -303,7 +303,8 @@ pub mod port {
     pub const SPREAD: usize = 11;
     pub const TOPSPIN: usize = 12;
     pub const SIDESPIN: usize = 13;
-    pub const LAUNCHER: usize = 14;
+    pub const LIFTING: usize = 14;
+    pub const LAUNCHER: usize = 15;
 
     /// Input `field` of object `k`, from 0.
     pub const fn of_object(k: usize, field: usize) -> usize {
@@ -386,6 +387,7 @@ impl ObjectKit {
             rests[at(port::FROM_Y)] = 1.5;
             rests[at(port::FROM_Z)] = 1.5;
             rests[at(port::ELEVATION)] = 90.0;
+            rests[at(port::LIFTING)] = 1.0;
         }
         rests
     }
@@ -822,7 +824,7 @@ impl ModuleSpec for ObjectKit {
                     .used(strike || throw && launcher.short_of),
                 number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
                 number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
-                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(own),
+                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strike),
                 metres(name("x"), at(port::FROM_X)).used(placed),
                 metres(name("y"), at(port::FROM_Y)).used(placed),
                 metres(name("z"), at(port::FROM_Z)).used(placed),
@@ -831,6 +833,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
                 number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
                 number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
+                number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strike),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
@@ -1105,6 +1108,7 @@ impl ObjectKitModule {
                     voice,
                     note: id,
                     spin,
+                    lifting: of(port::LIFTING),
                 });
             }
         }
