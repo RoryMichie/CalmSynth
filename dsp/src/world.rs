@@ -121,6 +121,9 @@ const SILENT: f32 = 1e-12;
 const SETTLING: f64 = 0.15;
 const STILL: f64 = 0.5;
 
+/// A rigid gap past which two bodies have parted, in metres.
+const PARTED: f64 = 0.01;
+
 /// The share of the push friction takes along the surfaces.
 const FRICTION: f64 = 0.3;
 
@@ -1030,7 +1033,15 @@ impl World {
                 continue;
             }
             let (a, b) = (self.contacts[k].a, self.contacts[k].b);
+            // A striker taken away meets nothing more: it moves no more and rings on, and its
+            // surface's swing could keep a contact from ever parting, pushing forever.
+            if self.bodies[a].held == Held::Away || self.bodies[b].held == Held::Away {
+                self.contacts[k].live = false;
+                continue;
+            }
             match self.geometry(a, b) {
+                // Apart by more than a centimetre is apart, whatever the modes say they reach.
+                Some((_, gap)) if gap > PARTED => self.part(k),
                 Some((normal, gap)) if self.bodies[a].live && self.bodies[b].live => {
                     let contact = &mut self.contacts[k];
                     contact.normal = normal;
@@ -2421,6 +2432,46 @@ mod tests {
         // The ball has gone west, at most as fast as the block met it, as they part no faster.
         let ball = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free && b.form == Shape::Shell).unwrap();
         assert!(ball.speed[0] < -3.0 && ball.place[0] < 2.4, "{:?} {:?}", ball.speed, ball.place);
+    }
+
+    #[test]
+    fn sticks_hammering_bells_leave_no_contact_behind_once_they_are_lifted() {
+        // A lifted stick rings on where it stopped, its surface swinging further than the gap
+        // it left: its contacts once never parted, pushing forever and worked 64 times a sample.
+        let bell = Template {
+            role: Role::Keys,
+            shape: Shape::Shell,
+            material: Material::Brass,
+            thickness: 0.003,
+            tuned: true,
+            strength: 5.0,
+            spacing: 0.02,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, bell)]);
+        for n in 0..24u64 {
+            let key = [60, 64, 67, 62][n as usize % 4];
+            world.launch(Launch {
+                what: Launched::Strike {
+                    object: 0,
+                    from: [2.5, 1.5, 1.0],
+                    point: 0.3,
+                    striker: Striker::Stick,
+                    material: Material::Oak,
+                    size: 0.3,
+                    mass: 0.0,
+                    hand: Hand::Lifts,
+                },
+                direction: [0.0, -0.87, 0.5],
+                speed: 25.0,
+                key,
+                note: n + 1,
+                ..strike(0, 25.0, Material::Oak)
+            });
+            run(&mut world, 3000);
+        }
+        run(&mut world, 48_000);
+        assert_eq!(world.contacts.iter().filter(|c| c.live).count(), 0);
     }
 
     #[test]
