@@ -315,6 +315,20 @@ internal sealed partial class PatchView(
         _room.Closed += () => _room = null;
     }
 
+    /// <summary>Mends every object of the kit under the cursor: its repair
+    /// input's rest set to 1 and straight back to 0, which the kit takes as
+    /// the gate rising, so that a macro on the input still works after.</summary>
+    private void RepairObjects()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "object-based kit" } module)
+            return;
+        var port = module.Inputs.ToList().FindIndex(input => input.Name == "repair");
+        if (port < 0)
+            return;
+        if (Send(new SetRest(module.Id, (uint)port, 1)) && Send(new SetRest(module.Id, (uint)port, 0)))
+            app.Announce($"Repaired {module.Name}.");
+    }
+
     // ── What the plugin says ──
 
     public void Apply(Patch patch, bool unsaved = false, ulong revision = 0)
@@ -2508,6 +2522,15 @@ internal sealed partial class PatchView(
             // O for objects: Ctrl+Shift+R renders the patch.
             Binding = KeyCombo.CtrlShift(Key.Char('o')),
             Execute = EditRoom,
+            Enabled = () => Cursor is { } node && IsKit(node),
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Repair objects",
+            Category = "Patch",
+            // M for mend: Ctrl+Shift+P is Lightspeed's palette.
+            Binding = KeyCombo.CtrlShift(Key.Char('m')),
+            Execute = RepairObjects,
             Enabled = () => Cursor is { } node && IsKit(node),
         });
         commands.Add(new Lightspeed.Core.Command

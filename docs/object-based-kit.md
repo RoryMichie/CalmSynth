@@ -189,7 +189,7 @@ Each body's strength is a speed of blow, its material's or the object's own. Pas
 * **Cracks** (wood, plastic, brick, concrete, plaster): the body's losses times 1 + 0.4 * past, and a chance of 0.35 * past that a mode breaks off.
 * **Shatters** (glass): 1.5 * past modes break off, and all of them past twice the strength or once half have gone.
 
-A mode broken off is silent from then on, and becomes a piece: a small free bar of the same material and 0.7 of the thickness, its lowest mode the lost mode's times 1.3 to 2.2, thrown off the blow at 0.35 of its speed plus a metre a second, up and away. A piece is far stronger for its size than what it broke from, and does not break again; a piece of glass or metal spins down (section 8.6). A placed object's or a key's dents and breaks are kept, by object and key, until the repair gate rises; a thrown body's are its own.
+A mode broken off is silent from then on, and becomes a piece: a small free bar of the same material and 0.7 of the thickness, its lowest mode the lost mode's times 1.3 to 2.2, thrown off the blow at 0.35 of its speed plus a metre a second, up and away. A piece is far stronger for its size than what it broke from, and does not break again; a piece of glass or metal spins down (section 8.6). A placed object's or a key's dents and breaks are kept, by object and key, until the repair gate rises, or its rest is set past 0.5 from below, which mends at once though the rest slides there over 5 ms: the controller's Repair objects, Ctrl+Shift+M on the kit, sets it to 1 and straight back to 0, so a macro on the input works as before. A thrown body's are its own.
 
 ### 8.1. Glide
 

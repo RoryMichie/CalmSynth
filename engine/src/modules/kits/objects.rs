@@ -710,6 +710,8 @@ impl ModuleSpec for ObjectKit {
             known: [0; MOST_RUNNING_VOICES],
             pending: 0,
             repair: Gate::default(),
+            repair_rest: 0.0,
+            mend: false,
             level: 1.0,
             ready: false,
             following: [(0, 0, 0.0, false); MOST_RUNNING_VOICES],
@@ -728,6 +730,11 @@ struct ObjectKitModule {
     /// How many notes have begun that have not been found yet.
     pending: u32,
     repair: Gate,
+    /// Where the repair input was last said to rest, and whether its rest has just been set past
+    /// 0.5 from below, which mends at once: a rest set while playing slides there over 5 ms, and
+    /// the controller's Repair objects sets it to 1 and straight back to 0.
+    repair_rest: f32,
+    mend: bool,
     level: f32,
     /// Whether the inputs have been read once, so that a note at the very start finds the room.
     ready: bool,
@@ -881,6 +888,9 @@ impl Module for ObjectKitModule {
             self.read(&inputs, 0);
             self.ready = true;
         }
+        if std::mem::take(&mut self.mend) {
+            self.world.repair();
+        }
         if self.pending > 0 {
             self.begin_notes(voices, &inputs);
         }
@@ -908,5 +918,14 @@ impl Module for ObjectKitModule {
 
     fn forget(&mut self) {
         self.world.forget();
+    }
+
+    fn rest_moved(&mut self, port: usize, value: f32) {
+        if port == port::REPAIR {
+            if value >= 0.5 && self.repair_rest < 0.5 {
+                self.mend = true;
+            }
+            self.repair_rest = value;
+        }
     }
 }

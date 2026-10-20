@@ -148,6 +148,22 @@ fn glass_struck_past_its_strength_shatters_and_the_repair_gate_mends_it() {
     )
     .left;
     assert!(after_soft(&mended) > 0.5 * after_soft(&whole), "{} {}", after_soft(&mended), after_soft(&whole));
+    // Its rest set to 1 and straight back to 0 at one sample, as the controller's Repair objects
+    // sets it, mends it as well, though the rest never slides past 0.5.
+    let pulsed = render(
+        &patch,
+        CONFIG,
+        &[seconds(1.5)],
+        &[
+            pressed(0, 60, 1.0),
+            released(seconds(0.1), 60),
+            Event { at: seconds(0.9), played: Played::Rest { input: repair, value: 1.0 } },
+            Event { at: seconds(0.9), played: Played::Rest { input: repair, value: 0.0 } },
+            pressed(soft_at, 60, 0.0),
+        ],
+    )
+    .left;
+    assert!(after_soft(&pulsed) > 0.5 * after_soft(&whole), "{} {}", after_soft(&pulsed), after_soft(&whole));
 }
 
 /// A rubber ball 5 cm across, dropped from 1.5 m, in a room heard without its echoes.

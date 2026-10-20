@@ -35,6 +35,7 @@ public sealed class RoomEditorTests
             Number("listener x", 2.5f), Number("listener y", 1), Number("listener z", 1.2f), Number("listener facing", 0),
             Number("object 1 x", 2.5f), Number("object 1 y", 2.5f), Number("object 1 z", 0.8f),
             Number("object 2 x", 1), Number("object 2 y", 1), Number("object 2 z", 1),
+            new Input("repair", false, false, 0, "", 1, true, Combines.Adds),
         ],
         [new Output("audio", true, true, -1, 1)],
         [
@@ -137,5 +138,24 @@ public sealed class RoomEditorTests
             [new SetRest(Kit, 3, 2.5f), new SetRest(Kit, 4, 2.5f), new SetRest(Kit, 5, 0.8f)],
             link.Sent);
         Assert.Contains("The listener is here.", Heard(ui));
+    }
+
+    [Fact]
+    public void ControlShiftMRepairsTheKitByPulsingItsRepairInput()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(0, Output(), Objects())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("down");
+        ui.Spoken();
+        link.Sent.Clear();
+        ui.Press("ctrl+shift+m");
+        // The repair input is the kit's 13th.
+        Assert.Equal([new SetRest(Kit, 13, 1), new SetRest(Kit, 13, 0)], link.Sent);
+        Assert.Contains("Repaired objects.", Heard(ui));
     }
 }
