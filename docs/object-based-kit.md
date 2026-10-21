@@ -58,13 +58,14 @@ Loss is the loss factor: a mode at f hertz falls 60 dB in 2.2 / (loss * f) secon
 calmsynth_dsp::shape. The lowest mode goes as the material's speed of sound, c = sqrt(E / density), and inversely as the size, to the first power for a solid ball and the second for whatever bends:
 
     solid ball, radius a:                f1 = 0.42 * shear speed / a          (Lamb's 0S2, ka = 2.64)
+    hollow ball, its wall solidity * a:  f1 = f_thin + (f_solid - f_thin at a wall of a) * solidity^2,  f_thin the shell's
     free bar, thickness h, length L:     f1 = 1.028 * c * h / L^2             (beta L = 4.730)
     tine, held at one end:               f1 = 0.1615 * c * h / L^2            (beta L = 1.875)
     rod, diameter d:                     f1 = 0.890 * c * d / L^2
     plate, L by 1.5 L:                   f1 = (pi / 2) * h * c / sqrt(12 (1 - v^2)) * (1 / L^2 + 1 / (1.5 L)^2)
     shell, radius a, wall h:             f1 = 0.1233 * c * h / a^2            (Rayleigh's ring, n = 2)
 
-A bar's, a tine's, a rod's, a plate's, and a box's upper modes and their shapes along the body are the modal bank's (calmsynth_dsp::modal); a ball's are Lamb's 0S_n by the Rayleigh wave's approximation, (n + 0.5) / 2.5 of the lowest; a shell's Rayleigh's ring, n (n^2 - 1) / sqrt(n^2 + 1) over the lowest's, a singing bowl's ratios, shaped around the rim as cos(n pi x). Tuning inverts the law and finds the size, the thickness kept. Every mode is normalized to move 1 where it moves most, and has a quarter of the body's mass.
+A ball's solidity (Rory), 0 a skin as thin as can be, 2 percent of its radius, to 1 solid through, makes its wall that share of its radius: its mass is a hollow ball's, 4/3 pi (a^3 - (a - wall)^3) times its density; its pitch goes from a thin shell's to Lamb's smoothly, as above, and its modes' ratios with it; and its modes push back on what meets it as a shell's do by 1 - solidity, not at all solid. A solid steel ball a centimetre across rings first at some 270 kHz, heard only by its knock; a twentieth solid, near 6.6 kHz. A hollow ball can hold an object inside it. A bar's, a tine's, a rod's, a plate's, and a box's upper modes and their shapes along the body are the modal bank's (calmsynth_dsp::modal); a ball's are Lamb's 0S_n by the Rayleigh wave's approximation, (n + 0.5) / 2.5 of the lowest; a shell's Rayleigh's ring, n (n^2 - 1) / sqrt(n^2 + 1) over the lowest's, a singing bowl's ratios, shaped around the rim as cos(n pi x). Tuning inverts the law and finds the size, the thickness kept. Every mode is normalized to move 1 where it moves most, and has a quarter of the body's mass.
 
 A straight bar is bright and high: oak 40 cm long and 2 cm thick is about 510 Hz, its modes at 1, 2.76, 5.40. A marimba's bars are cut away beneath to sound lower and put their modes at 1, 4, and 10, which patches/objects/objects marimba.calmsynth does by the formula shape, n^2 + (n - 1)(n - 2) / 2.
 

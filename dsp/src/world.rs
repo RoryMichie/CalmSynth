@@ -310,6 +310,8 @@ pub struct Template {
     /// its back does.
     pub mouth_elevation: f32,
     pub mouth_direction: f32,
+    /// For a ball, how solid: 0 a skin as thin as can be, 1 solid through.
+    pub solidity: f32,
     /// For an object inside another, which object it is inside, and how many of it there are.
     pub within: usize,
     pub count: f32,
@@ -400,6 +402,7 @@ impl Default for Template {
             mouth_direction: 0.0,
             within: 0,
             count: 5.0,
+            solidity: 1.0,
             rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
@@ -2042,10 +2045,10 @@ impl World {
                 let twist = cross(body.arm(toward), toward);
                 rigid += dot(twist, twist) / body.turn_inertia;
             }
-            if body.form == Shape::Ball || !body.mass.is_finite() || body.kind == Kind::Surface && body.mass > 1e3 {
+            if body.hollow() <= 0.0 || !body.mass.is_finite() || body.kind == Kind::Surface && body.mass > 1e3 {
                 return rigid;
             }
-            let modal = body.mass / 4.0;
+            let modal = body.mass / 4.0 / body.hollow();
             // A bowl met near its pole hardly moves there in its modes, and meets the contact by
             // little more than its rigid mass.
             let shapes: f64 = (0..body.modes).map(|m| f64::from(shaped.at(m, point) * body.rung_toward(toward, m)).powi(2)).sum();
@@ -2876,6 +2879,7 @@ impl Template {
             rim_gap: f(self.rim_gap, 0.0, 0.0, 0.5),
             within: self.within.min(OBJECTS - 1),
             count: g(self.count, 5.0, 1.0, MOST_INSIDE as f32),
+            solidity: g(self.solidity, 1.0, 0.0, 1.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2990,7 +2994,9 @@ impl Body {
         self.material = props;
         self.form = t.shape;
         self.modes = shaped.count().min(t.modes.max(1));
-        self.thickness = t.thickness;
+        // A ball's wall is its solidity's share of its radius, so that it is as hollow at any size.
+        let fill = f64::from(t.solidity).clamp(crate::shape::THINNEST_SKIN, 1.0);
+        let wall = |size: f64| if t.shape == Shape::Ball { fill * size / 2.0 } else { t.thickness };
         let tuned_to = match self.kind {
             Kind::Placed => 440.0,
             _ => self.struck,
@@ -2998,10 +3004,15 @@ impl Body {
         let pitch = crate::pitch::exp2(t.pitch / 12.0);
         if t.tuned {
             self.lowest = tuned_to * pitch;
-            self.size = t.shape.size_for(self.lowest / shaped.ratio(0).max(1e-9), t.thickness, &props);
+            self.size = if t.shape == Shape::Ball {
+                // Its lowest mode goes as one over its size, its wall going with it.
+                t.shape.lowest(1.0, wall(1.0), &props) / (self.lowest / shaped.ratio(0).max(1e-9))
+            } else {
+                t.shape.size_for(self.lowest / shaped.ratio(0).max(1e-9), t.thickness, &props)
+            };
         } else {
             self.size = t.size;
-            self.lowest = t.shape.lowest(t.size, t.thickness, &props) * pitch;
+            self.lowest = t.shape.lowest(t.size, wall(t.size), &props) * pitch;
         }
         // A free body is held to fit its room and to `heaviest`, HEAVIEST to begin with: a steel ball tuned to middle C is
         // ten metres across and 4000 tonnes, pressed on by every wall at once, and even one held
@@ -3009,7 +3020,7 @@ impl Body {
         // it was tuned to, and one sized by hand rings as the size it is held to.
         self.held_to = None;
         if self.kind == Kind::Free {
-            let mass = |size: f64| t.shape.mass(size, t.thickness, &props);
+            let mass = |size: f64| t.shape.mass(size, wall(size), &props);
             let mut held = self.size;
             if held > largest {
                 held = largest;
@@ -3029,10 +3040,11 @@ impl Body {
             if held < self.size {
                 self.size = held;
                 if !t.tuned {
-                    self.lowest = t.shape.lowest(held, t.thickness, &props) * pitch;
+                    self.lowest = t.shape.lowest(held, wall(held), &props) * pitch;
                 }
             }
         }
+        self.thickness = wall(self.size);
         self.mass = t.shape.mass(self.size, self.thickness, &props);
         self.radius = t.shape.radius(self.size, self.thickness);
         self.turn_inertia = turn_inertia(t.shape, self.mass, self.size);
@@ -3044,9 +3056,22 @@ impl Body {
         };
         self.area = t.shape.area(self.size, self.thickness);
         self.volume = t.shape.volume(self.size, self.thickness);
+        // A hollow ball's modes go from a shell's, thin, to a solid ball's, filled in, as its pitch does.
+        let solid = if t.shape == Shape::Ball { fill * fill } else { 1.0 };
+        let ring = |n: f64| n * (n * n - 1.0) / (n * n + 1.0).sqrt();
         for m in 0..MOST_MODES {
-            self.ratios[m] = shaped.ratio(m);
+            let shell = ring((m + 2) as f64) / ring(2.0);
+            self.ratios[m] = if t.shape == Shape::Ball { shell + (shaped.ratio(m) - shell) * solid } else { shaped.ratio(m) };
         }
+    }
+
+    /// For a ball, how far its modes push back on what meets it: not at all solid, its squash
+    /// Hertz's law's already, and as a shell's as its wall thins.
+    fn hollow(&self) -> f64 {
+        if self.form != Shape::Ball {
+            return 1.0;
+        }
+        1.0 - (self.thickness / (self.size / 2.0).max(1e-9)).clamp(0.0, 1.0)
     }
 
     /// A surface rung as `tuning` says: its lowest mode at A 440 or its own plate's, moved by
@@ -3255,14 +3280,15 @@ impl Body {
     /// What its surface has moved, where the contact's shapes are `phi`. A solid ball's modes are
     /// rung and heard, but do not push back: its squash is Hertz's law's already.
     fn surface_moved(&self, phi: &[f32; MOST_MODES]) -> f64 {
-        if self.form == Shape::Ball {
+        let hollow = self.hollow();
+        if hollow <= 0.0 {
             return 0.0;
         }
         let mut sum = 0.0f32;
         for m in 0..self.modes {
             sum += phi[m] * self.re[m];
         }
-        f64::from(sum)
+        f64::from(sum) * hollow
     }
 
     /// An impulse of `impulse` newton seconds, given out where the modes move `phi`.
@@ -4881,6 +4907,32 @@ mod tests {
             }
         }
         panic!("they never met");
+    }
+
+    #[test]
+    fn a_ball_hollowed_rings_lower_weighs_less_and_gives_and_solid_is_as_it_was() {
+        // Rory: a ball's solidity, 0 a skin as thin as can be, 1 solid through.
+        let ball = |solidity: f32| Template { role: Role::Placed, shape: Shape::Ball, material: Material::Steel, size: 0.01, solidity, ..Template::default() };
+        let made = |solidity: f32| {
+            let world = world_of(&[(0, ball(solidity))]);
+            let b = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap().clone();
+            (b.lowest, b.mass, b.hollow(), b.thickness)
+        };
+        let props = Material::Steel.properties();
+        let (solid, solid_mass, solid_gives, _) = made(1.0);
+        assert!((solid - 0.42 * props.shear_speed() / 0.005).abs() < 1e-6 * solid, "solid as it was: {solid}");
+        assert!((solid_mass - Shape::Ball.mass(0.01, 0.01, &props)).abs() < 1e-12 && solid_gives == 0.0);
+        let mut last = solid;
+        for solidity in [0.5f32, 0.2, 0.05, 0.0] {
+            let (lowest, mass, gives, wall) = made(solidity);
+            assert!(lowest < last && mass < solid_mass && gives > 0.0, "at {solidity}: {lowest} Hz, {mass} kg");
+            last = lowest;
+            if solidity == 0.05 {
+                // A thin shell's ring, 0.1233 c h / a^2, about 6 kHz: within hearing, where solid it was 270 kHz.
+                let thin = 0.1233 * props.speed() * wall / (0.005 * 0.005);
+                assert!((lowest / thin - 1.0).abs() < 0.1 && lowest < 20000.0, "{lowest} against {thin}");
+            }
+        }
     }
 
     #[test]

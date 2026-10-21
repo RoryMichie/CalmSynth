@@ -27,6 +27,9 @@
 use crate::material::Properties;
 use crate::modal::{Body, Modes};
 
+/// A hollow ball's thinnest wall, as a share of its radius.
+pub const THINNEST_SKIN: f64 = 0.02;
+
 /// The most modes a body of the kit has.
 pub const MOST_MODES: usize = 32;
 
@@ -88,7 +91,15 @@ impl Shape {
         let h = thickness.max(1e-5);
         let c = material.speed();
         match self {
-            Shape::Ball => 0.42 * material.shear_speed() / (size / 2.0),
+            Shape::Ball => {
+                // A ball's wall is its thickness, as thick as its radius when it is solid: thin,
+                // it rings as a shell; filled in, as a solid ball, Lamb's, the two met smoothly.
+                let a = size / 2.0;
+                let fill = (h / a).clamp(THINNEST_SKIN, 1.0);
+                let thin = |fill: f64| 0.1233 * c * fill * a / (a * a);
+                let solid = 0.42 * material.shear_speed() / a;
+                thin(fill) + (solid - thin(1.0)) * fill * fill
+            }
             Shape::Shell | Shape::Bowl => 0.1233 * c * h / (size * size / 4.0),
             Shape::Bar | Shape::Formula => 1.028 * c * h / (size * size),
             Shape::Tine => 0.1615 * c * h / (size * size),
@@ -105,14 +116,34 @@ impl Shape {
     pub fn size_for(self, hertz: f64, thickness: f64, material: &Properties) -> f64 {
         let at_one = self.lowest(1.0, thickness, material);
         let hertz = hertz.max(1.0);
-        (at_one / hertz).powf(1.0 / f64::from(self.power())).clamp(1e-4, 100.0)
+        let power = 1.0 / f64::from(self.power());
+        let mut size = (at_one / hertz).powf(power).clamp(1e-4, 100.0);
+        // A hollow ball's lowest mode goes not quite as one over its size, its wall a share of it
+        // that changes as it does: found again until it is there.
+        for _ in 0..60 {
+            let at = self.lowest(size, thickness, material);
+            if !(at.is_finite() && at > 0.0) || (at / hertz - 1.0).abs() < 1e-10 {
+                break;
+            }
+            // How it goes with the size just here, in logarithms, Newton's step by it.
+            let nearby = self.lowest(size * 1.001, thickness, material);
+            let slope = (nearby / at).ln() / 1.001f64.ln();
+            let step = if slope.is_finite() && slope < -0.1 { (hertz / at).ln() / slope } else { -(hertz / at).ln() * power };
+            size = (size * step.clamp(-2.0, 2.0).exp()).clamp(1e-4, 100.0);
+        }
+        size
     }
 
     /// The mass, in kilograms, of the shape `size` long and `thickness` thick in `material`.
     pub fn mass(self, size: f64, thickness: f64, material: &Properties) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         let volume = match self {
-            Shape::Ball => std::f64::consts::PI / 6.0 * l * l * l,
+            Shape::Ball => {
+                // Hollow, all but what is within its wall.
+                let a = l / 2.0;
+                let inner = (a - h.min(a)).max(0.0);
+                4.0 / 3.0 * std::f64::consts::PI * (a * a * a - inner * inner * inner)
+            }
             Shape::Shell => std::f64::consts::PI * l * l * h,
             Shape::Bowl => std::f64::consts::FRAC_PI_2 * l * l * h,
             Shape::Bar | Shape::Tine | Shape::Formula => l * 3.0 * h * h,
@@ -189,7 +220,7 @@ impl Shape {
         match self {
             Shape::Plate | Shape::Shell | Shape::Bowl | Shape::Box => h,
             Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => l,
-            Shape::Ball => l / 2.0,
+            Shape::Ball => h.min(l / 2.0),
         }
     }
 
