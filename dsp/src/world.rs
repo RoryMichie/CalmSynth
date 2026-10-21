@@ -2583,6 +2583,21 @@ impl World {
                 }
                 body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
             }
+            // What is inside something is as its object is now too, where it is and as it moves:
+            // made once and kept, its size and material and all did not follow (Rory).
+            if self.bodies[k].within.is_some() && self.bodies[k].kind == Kind::Free {
+                let object = self.bodies[k].object;
+                let template = self.templates[object];
+                let body = &mut self.bodies[k];
+                if body.template != template {
+                    body.template = template;
+                    body.still = false;
+                    body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
+                    if body.held_to.is_some() {
+                        self.held[object] = body.held_to.map(|(why, size)| (why, size, template.within));
+                    }
+                }
+            }
             if self.bodies[k].still {
                 let body = &self.bodies[k];
                 self.air.place(k, body.place, body.live, &self.room);
@@ -4686,6 +4701,40 @@ mod tests {
         assert!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).all(|b| (b.radius - 0.002).abs() < 1e-9));
         assert_eq!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).count(), 5);
         run(&mut world, 48000);
+    }
+
+    #[test]
+    fn beads_follow_their_object_as_it_is_changed() {
+        // Made once and kept, as what is thrown is, beads did not follow a change to their size
+        // or material (Rory).
+        let egg = Template {
+            role: Role::Placed,
+            shape: Shape::Shell,
+            material: Material::Plastic,
+            size: 0.05,
+            thickness: 0.0015,
+            place: [2.5, 2.5, 1.0],
+            ..Template::default()
+        };
+        let bead = Template {
+            role: Role::Inside,
+            shape: Shape::Ball,
+            material: Material::Plastic,
+            size: 0.004,
+            within: 0,
+            count: 5.0,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, egg), (1, bead)]);
+        world.set(1, bead);
+        run(&mut world, 4800);
+        let steel = Template { material: Material::Steel, size: 0.006, ..bead };
+        world.set(1, steel);
+        run(&mut world, 32);
+        let beads: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
+        assert_eq!(beads.len(), 5);
+        let mass = Shape::Ball.mass(0.006, 0.006, &Material::Steel.properties());
+        assert!(beads.iter().all(|b| (b.radius - 0.003).abs() < 1e-9 && (b.mass / mass - 1.0).abs() < 1e-9), "{:?}", beads.iter().map(|b| (b.radius, b.mass)).collect::<Vec<_>>());
     }
 
     #[test]
