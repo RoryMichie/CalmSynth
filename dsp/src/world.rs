@@ -101,6 +101,11 @@ pub const RETUNED_EVERY: u32 = 16;
 /// that where it meets is drawn in toward its middle: 3 degrees.
 const LEVEL_RIM: f64 = 0.05;
 
+/// How long a contact lasts, in seconds, and how slowly its bodies come together or apart, in
+/// metres a second, for it to be settled and worked once a sample.
+const SETTLED: f64 = 0.02;
+const SETTLED_SPEED: f64 = 0.02;
+
 /// How squarely a bowl's mouth must face something for the air in it to be closed in by it: the
 /// cosine of 45 degrees.
 const FACING: f64 = 0.7;
@@ -298,6 +303,9 @@ pub struct Template {
     /// its back does.
     pub mouth_elevation: f32,
     pub mouth_direction: f32,
+    /// For a bowl, how far its rim stays open on average however it is pressed, in metres: a rough
+    /// rim, a coconut's, never mates with what it meets, and the air leaks out under it.
+    pub rim_gap: f64,
     /// How much it stiffens as it moves far, a cubic spring where it is struck: at a movement
     /// as large as its reach ([`Shape::glide_reach`]), so many times its lowest mode's own
     /// spring. 0 for none.
@@ -378,6 +386,7 @@ impl Default for Template {
             wobble_quickening: 0.0,
             mouth_elevation: 90.0,
             mouth_direction: 0.0,
+            rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
             rattle: 0.0,
@@ -713,6 +722,8 @@ struct Contact {
     offset: f64,
     /// The hardest push it gave, in newtons.
     peak: f64,
+    /// The sample it began at.
+    begun: u64,
 }
 
 impl Contact {
@@ -732,6 +743,7 @@ impl Contact {
         friction: 0.3,
         offset: 0.0,
         peak: 0.0,
+        begun: 0,
     };
 }
 
@@ -1096,7 +1108,22 @@ impl World {
                 self.contacts[k].stiffness *= (most / w).powi(2);
                 w = most;
             }
-            let needed = if w > 0.4 * self.rate || contact.substeps > 1 { SUBSTEPS } else { 1 };
+            // A contact settled, its bodies resting or pressed together and no longer coming
+            // together or apart, rings only far above anything heard: softened until a sample
+            // holds it, it is worked once, where a coconut's halves pressed rim on rim were worked
+            // 64 times a sample for as long as the key was held (Rory: the instance fell 13 ms
+            // behind).
+            let settled = (self.now - contact.begun) as f64 > SETTLED * self.rate
+                && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
+            if settled {
+                let held = 0.4 * self.rate;
+                if w > held {
+                    self.contacts[k].stiffness *= (held / w).powi(2);
+                    w = held;
+                }
+                self.contacts[k].substeps = 1;
+            }
+            let needed = if w > 0.4 * self.rate || self.contacts[k].substeps > 1 { SUBSTEPS } else { 1 };
             substeps = substeps.max(needed);
         }
         for body in self.bodies.iter_mut() {
@@ -1501,7 +1528,9 @@ impl World {
             let along = dot(between, body.axis) + other.cavity.lifted;
             let across = length(sub(between, scale(body.axis, along)));
             // Lined up, rim to rim, and fading out as one goes into the other.
-            let lined_up = (1.0 - across / (0.5 * a)).clamp(0.0, 1.0) * ((along + 0.2 * a) / (0.2 * a)).clamp(0.0, 1.0);
+            // Wholly within half its radius of true and fading out by a whole one, as rims overlap
+            // all round until one is off the other; and pressed a little into it is still on it.
+            let lined_up = (2.0 - 2.0 * across / a).clamp(0.0, 1.0) * ((along + 0.25 * a) / (0.2 * a)).clamp(0.0, 1.0);
             let by = a + (along.clamp(0.0, a) - a) * closed(-dot(body.axis, other.axis)) * lined_up;
             if by < gap {
                 gap = by;
@@ -1640,6 +1669,22 @@ impl World {
         if dot(between, between) > near * near {
             return None;
         }
+        // Two bowls mouth to mouth meet rim on rim: the other's rim is a plane, and this one's
+        // meets it where it reaches furthest toward it, off its centre where they are not true,
+        // so that pressed together they rock shut. Taken centre to centre, the push went through
+        // the middle of a half that came down along its own axis, and it stayed tilted for good.
+        if one.form == Shape::Bowl && two.form == Shape::Bowl && dot(one.axis, two.axis) < -FACING {
+            let (their_rim, theirs) = two.rim();
+            let (own_rim, own) = one.rim();
+            let face = add(two.place, their_rim);
+            let off = sub(add(one.place, own_rim), face);
+            let across = length(sub(off, scale(two.axis, dot(off, two.axis))));
+            if across < theirs.max(own) {
+                let normal = scale(two.axis, -1.0);
+                let nearest = add(one.place, one.arm(normal));
+                return Some((normal, dot(sub(nearest, face), two.axis)));
+            }
+        }
         let distance = length(between);
         let normal = if distance > 1e-12 { scale(between, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
         Some((normal, distance - one.extent(normal) - two.extent(scale(normal, -1.0))))
@@ -1743,6 +1788,7 @@ impl World {
             friction: one.material.rubs_with(&two.material),
             offset: 0.0,
             peak: 0.0,
+            begun: self.now,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
         for m in 0..MOST_MODES {
@@ -2451,6 +2497,7 @@ impl Template {
             drive: g(self.drive, 0.0, 0.0, 1e4),
             mouth_elevation: g(self.mouth_elevation, 90.0, -90.0, 90.0),
             mouth_direction: g(self.mouth_direction, 0.0, -360.0, 360.0),
+            rim_gap: f(self.rim_gap, 0.0, 0.0, 0.5),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2668,12 +2715,15 @@ impl Body {
         let gap = if self.cavity.gap.is_finite() { self.cavity.gap.clamp(0.0, a) } else { a };
         let volume = 2.0 / 3.0 * std::f64::consts::PI * a * a * a * if self.cavity.joined { 2.0 } else { 1.0 };
         let mouth = std::f64::consts::PI * a * a;
-        let opening = (2.0 * std::f64::consts::PI * a * gap.max(1e-6)).min(mouth);
+        // The air leaks out through the slit and through the rim's roughness both: pressed shut,
+        // a rough rim still lets it out, so it closes, and its air sounds no lower than so open.
+        let leak = gap + self.template.rim_gap;
+        let opening = (2.0 * std::f64::consts::PI * a * leak.max(1e-6)).min(mouth);
         let neck = self.thickness + 1.7 * (opening / std::f64::consts::PI).sqrt();
         let w = (343.0 * (opening / (volume * neck)).sqrt()).min(0.5 / dt);
         let radiating = 1.0 / (std::f64::consts::TAU * (volume * (neck / opening).powi(3)).sqrt());
         let layer = (2.0 * AIR_VISCOSITY / w.max(1.0)).sqrt();
-        let damp = w * (radiating + 2.0 * layer / gap.max(1e-7));
+        let damp = w * (radiating + 2.0 * layer / leak.max(1e-7));
         let swept = -mouth * gap;
         if !self.cavity.begun {
             self.cavity = Cavity { out: swept, flow: 0.0, begun: true, ..self.cavity };
@@ -4024,6 +4074,40 @@ mod tests {
         }
         let (least, most) = (peaks.iter().copied().fold(f32::MAX, f32::min), peaks.iter().copied().fold(0.0, f32::max));
         assert!(most / least < 1.05, "{peaks:?}");
+    }
+
+    #[test]
+    fn coconut_halves_pressed_together_off_true_rock_shut_and_are_worked_once_a_sample() {
+        // Met centre to centre, a half coming down along its own axis was pushed through its
+        // middle and stayed tilted on one side of its rim for good, its air never shut in; and the
+        // stiff contact of rim on rim was worked 64 times a sample while the key was held.
+        let coconut = |role: Role, elevation: f32, size: f64| Template {
+            role,
+            shape: Shape::Bowl,
+            material: Material::Oak,
+            size,
+            thickness: 0.006,
+            modes: 16,
+            mouth_elevation: elevation,
+            place: [2.5, 2.5, 0.9],
+            ..Template::default()
+        };
+        let mut world = on_oak(&[(0, coconut(Role::Placed, 90.0, 0.11)), (1, coconut(Role::Launched, -90.0, 0.115))]);
+        world.launch(Launch {
+            what: Launched::Strike { object: 0, from: [2.5, 2.5, 1.5], point: 0.5, striker: Striker::Object(1), material: Material::Oak, size: 0.0, mass: 0.3, hand: Hand::Presses },
+            direction: unit([0.05, 0.03, 1.0], [0.0, 0.0, 1.0]),
+            speed: 1.5,
+            distance: 0.04,
+            ..strike(0, 0.0, Material::Steel)
+        });
+        run(&mut world, 24000);
+        let before = world.worked;
+        run(&mut world, 24000);
+        let half = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free && b.form == Shape::Bowl).unwrap();
+        assert!(half.axis[2] < -0.9999, "it rocks shut: {:?}", half.axis);
+        assert!(half.cavity.gap < 0.001, "its air shut in: {}", half.cavity.gap);
+        let steps = (world.worked - before) as f64 / 24000.0;
+        assert!(steps < 1.5, "{steps} steps a sample");
     }
 
     #[test]

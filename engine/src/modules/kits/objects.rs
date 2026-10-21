@@ -275,7 +275,8 @@ pub mod port {
     pub const DRIVE: usize = 42;
     pub const MOUTH_ELEVATION: usize = 43;
     pub const MOUTH_DIRECTION: usize = 44;
-    pub const OBJECT: usize = 45;
+    pub const RIM_GAP: usize = 45;
+    pub const OBJECT: usize = 46;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -805,6 +806,7 @@ impl ModuleSpec for ObjectKit {
             let bowl = on && object.shape == Shape::Bowl;
             block.push(number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(bowl));
             block.push(number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(bowl));
+            block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1022,6 +1024,7 @@ impl ObjectKitModule {
                 drive: of(port::DRIVE),
                 mouth_elevation: of(port::MOUTH_ELEVATION),
                 mouth_direction: of(port::MOUTH_DIRECTION),
+                rim_gap: f64::from(of(port::RIM_GAP)) / 1000.0,
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),
