@@ -70,6 +70,11 @@ pub struct Properties {
     /// and how far along it its bumps go on, both in metres; what rolls or slides on it follows
     /// them, and is heard to (docs/object-based-kit.md, section 3.12).
     pub roughness: (f64, f64),
+    /// How much harder it pushes as it is pressed further than Hertz's law has a solid: its
+    /// push goes as overlap^1.5 (overlap / its depth)^h, felt's h near 1, as a piano hammer's
+    /// felt is measured, so a hard blow on a soft mallet is brighter as well as louder; and the
+    /// depth it is as Hertz has it, in metres, an ordinary blow's.
+    pub hardening: (f64, f64),
 }
 
 impl Material {
@@ -125,6 +130,7 @@ impl Material {
                  thickness: f64,
                  friction: f64| Properties {
             roughness: Material::roughness(self),
+            hardening: Material::hardening(self),
             stiffness,
             density,
             poisson,
@@ -161,6 +167,15 @@ impl Material {
     /// Its surface's roughness, rms height and correlation length in metres, as handbooks give
     /// for its usual finish: polished steel and glass under a micrometre, planed oak some 10 with
     /// its grain half a millimetre, concrete some 80 a millimetre long.
+    fn hardening(self) -> (f64, f64) {
+        match self {
+            Material::Felt => (1.0, 0.5e-3),
+            Material::Carpet | Material::Foam | Material::AcousticPanel => (0.8, 2e-3),
+            Material::Rubber => (0.3, 0.3e-3),
+            _ => (0.0, 1.0),
+        }
+    }
+
     fn roughness(self) -> (f64, f64) {
         match self {
             Material::Steel | Material::Brass => (0.8e-6, 50e-6),

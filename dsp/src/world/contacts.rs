@@ -382,6 +382,11 @@ impl World {
             restitution,
             radius: curvature.max(1e-5),
             hertz: unsoftened,
+            hardening: if one.material.hardening.0 >= two.material.hardening.0 {
+                one.material.hardening
+            } else {
+                two.material.hardening
+            },
             rough: [0.0; 2],
             riding: [0.0; 2],
             fine: false,
@@ -482,7 +487,10 @@ impl World {
             // came, which a resting or buzzing contact does: a surface then sinks into what it
             // touches unresisted, and meets the whole of Hertz's force at once when it turns.
             let rate = rigid;
-            force = contact.stiffness * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.2);
+            // Harder as a soft body is pressed further (Properties::hardening).
+            let (hardening, depth) = contact.hardening;
+            let harder = if hardening > 0.0 { (overlap / depth).powf(hardening).min(1e4) } else { 1.0 };
+            force = contact.stiffness * harder * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.2);
             // A gentle or settled contact, softened to be worked once a sample, rings at a few
             // kilohertz where a real one rings far above hearing and dies at once: it is damped
             // critically, c = 2 sqrt(k m), k its stiffness at its depth, so that what rests on it
@@ -500,8 +508,8 @@ impl World {
             if settled || gentle {
                 let e = if settled { 0.0 } else { contact.restitution.clamp(1e-3, 1.0) };
                 let zeta = if e <= 1e-3 { 1.0 } else { -e.ln() / (std::f64::consts::PI.powi(2) + e.ln().powi(2)).sqrt() };
-                let k = 1.5 * contact.stiffness * overlap.sqrt();
-                let spring = contact.stiffness * overlap * overlap.sqrt();
+                let k = 1.5 * contact.stiffness * harder * overlap.sqrt();
+                let spring = contact.stiffness * harder * overlap * overlap.sqrt();
                 force = (spring + 2.0 * zeta * (k * contact.mass).sqrt() * rate).max(0.2 * spring);
             }
             if !force.is_finite() {

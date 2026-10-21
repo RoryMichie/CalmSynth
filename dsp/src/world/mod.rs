@@ -977,6 +977,8 @@ struct Contact {
     radius: f64,
     /// Hertz's K for the two as they truly are, unsoftened.
     hertz: f64,
+    /// The softer's hardening, h and its depth (Properties::hardening).
+    hardening: (f64, f64),
     /// The surfaces' roughness as what rolls or slides on them follows it (contacts.rs,
     /// `rough`): the profile's two stages; and how far the bodies are from where they would
     /// rest on it, and how fast that goes, through the contact's spring.
@@ -1009,6 +1011,7 @@ impl Contact {
         restitution: 0.0,
         radius: 0.01,
         hertz: 1.0,
+        hardening: (0.0, 1.0),
         rough: [0.0; 2],
         riding: [0.0; 2],
         fine: false,

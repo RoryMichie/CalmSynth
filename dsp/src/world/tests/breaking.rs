@@ -177,3 +177,37 @@ fn a_gentle_tap_rings_as_bright_as_its_blow_is_short() {
     let (plastic, steel) = (upper(Material::Plastic), upper(Material::Steel));
     assert!(steel > 1.5 * plastic, "the upper half of its modes holds {steel} of a steel tap, {plastic} of a plastic one");
 }
+
+#[test]
+fn a_felt_mallet_struck_harder_meets_for_shorter_than_hertz_alone_would_have() {
+    // A hard blow on a soft mallet is brighter as well as louder: felt pressed further pushes
+    // harder than Hertz's law has a solid push, as a piano hammer's does, so its blow shortens
+    // with speed more than a solid's, which goes as v^-0.2.
+    let met_for = |speed: f64| {
+        let bar = Template {
+            role: Role::Placed,
+            shape: Shape::Bar,
+            material: Material::Aluminium,
+            size: 0.4,
+            thickness: 0.01,
+            modes: 4,
+            place: [2.5, 2.0, 0.8],
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, bar)]);
+        let mut blow = strike(0, speed, Material::Felt);
+        if let Launched::Strike { from, .. } = &mut blow.what {
+            *from = [2.5, 2.0, 1.0];
+        }
+        world.launch(blow);
+        let mut met = 0;
+        for _ in 0..4800 {
+            world.step();
+            met += usize::from(world.contacts.iter().any(|c| c.live));
+        }
+        met as f64
+    };
+    let (soft, hard) = (met_for(0.5), met_for(4.0));
+    // Hertz alone: 8^0.2, 1.52 times shorter.
+    assert!(soft / hard > 2.0, "met for {soft} samples at 0.5 m/s, {hard} at 4");
+}
