@@ -101,10 +101,17 @@ pub const RETUNED_EVERY: u32 = 16;
 /// that where it meets is drawn in toward its middle: 3 degrees.
 const LEVEL_RIM: f64 = 0.05;
 
+/// How long a pressing hand takes to let go, in seconds.
+const EASING: f64 = 0.02;
+
 /// How long a contact lasts, in seconds, and how slowly its bodies come together or apart, in
 /// metres a second, for it to be settled and worked once a sample.
 const SETTLED: f64 = 0.02;
 const SETTLED_SPEED: f64 = 0.02;
+
+/// How slowly two surfaces meet, in metres a second, for their contact to be gentle and worked
+/// once a sample.
+const GENTLE: f64 = 0.5;
 
 /// How squarely a bowl's mouth must face something for the air in it to be closed in by it: the
 /// cosine of 45 degrees.
@@ -513,6 +520,8 @@ enum Held {
     Toward(Hand),
     /// Pressed on, until its key is let go.
     Pressing,
+    /// Its key let go, the hand easing off over so many samples more before it lifts it away.
+    Easing(u32),
     /// Taken away: it collides with nothing and moves no more, and rings on.
     Away,
 }
@@ -678,16 +687,30 @@ struct Cavity {
     out: f64,
     flow: f64,
     gap: f64,
-    joined: bool,
+    /// How much of another bowl's air is its own, from 0, apart, to 1, rim on rim.
+    joined: f64,
     begun: bool,
     /// How far a lifted striker's rim has drawn away: it moves no more, but its hand takes it
     /// away, and what its mouth was on lets the air back in as fast as a hand lifts.
     lifted: f64,
+    /// How much air is squeezed in beyond what has gone out, in cubic metres, and how fast.
+    squeezed: f64,
+    squeezing: f64,
+    /// How long, in seconds, a lifted striker's hand has been lifting it.
+    lifting_for: f64,
+    /// Samples yet to go quiet as it begins, while how fast it is squeezed is found.
+    starting: u8,
+    #[cfg(test)]
+    heard: f64,
 }
 
 impl Cavity {
-    const OPEN: Self = Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: false, begun: false, lifted: 0.0 };
+    const OPEN: Self =
+        Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: 0.0, begun: false, lifted: 0.0, squeezed: 0.0, squeezing: 0.0, lifting_for: 0.0, starting: 0, #[cfg(test)] heard: 0.0 };
 }
+
+/// How long a hand takes to come up to its lifting speed, in seconds.
+const LIFTING_UP: f64 = 0.03;
 
 /// How fast a hand lifts a striker away, in metres a second, as the air under a bowl knows it,
 /// where the launch does not say.
@@ -957,6 +980,9 @@ impl World {
     /// key is let go. `notes` gives each sounding voice, its note's number, its pitch in hertz,
     /// and whether its key is held.
     pub fn follow(&mut self, notes: &[(usize, u64, f64, bool)]) {
+        // A hand lets go over EASING, not at once: what it pressed on is bent by its pressing, and
+        // let go in a sample springs back and knocks (Rory: lifting makes almost no sound).
+        let easing = (EASING * self.rate).round().max(1.0) as u32;
         for body in self.bodies.iter_mut().filter(|b| b.live) {
             let Some((voice, note)) = body.voice else { continue };
             match notes.iter().find(|(v, ..)| *v == voice) {
@@ -965,14 +991,14 @@ impl World {
                         body.follow = hertz / body.struck;
                     }
                     if !gate && body.held == Held::Pressing {
-                        body.held = Held::Away;
+                        body.held = Held::Easing(easing);
                     }
                 }
                 // The voice is playing another note, or none: the body keeps where it was.
                 _ => {
                     body.voice = None;
                     if body.held == Held::Pressing {
-                        body.held = Held::Away;
+                        body.held = Held::Easing(easing);
                     }
                 }
             }
@@ -1080,6 +1106,14 @@ impl World {
                         *s += t * 50.0 * dt;
                     }
                 }
+                Held::Easing(left) => {
+                    // Less and less, and then it lifts it away.
+                    let share = f64::from(left) / (EASING * self.rate).max(1.0);
+                    for (s, t) in body.speed.iter_mut().zip(body.press) {
+                        *s += t * 50.0 * share * dt;
+                    }
+                    body.held = if left > 1 { Held::Easing(left - 1) } else { Held::Away };
+                }
                 _ => {}
             }
             body.was = body.speed;
@@ -1113,8 +1147,13 @@ impl World {
             // holds it, it is worked once, where a coconut's halves pressed rim on rim were worked
             // 64 times a sample for as long as the key was held (Rory: the instance fell 13 ms
             // behind).
-            let settled = (self.now - contact.begun) as f64 > SETTLED * self.rate
-                && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
+            // So is a gentle one, its surfaces met slower than GENTLE: a rim rattling and rolling
+            // on what it lies on began a contact every few samples, each worked 64 times a sample
+            // (Rory: a coconut's half let fall made the processor spike), and softened to last
+            // 0.16 ms it loses only what so soft a touch hardly gives.
+            let settled = contact.met_at < GENTLE
+                || (self.now - contact.begun) as f64 > SETTLED * self.rate
+                    && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
             if settled {
                 let held = 0.4 * self.rate;
                 if w > held {
@@ -1175,12 +1214,22 @@ impl World {
                 body.knock += dot(sub(body.speed, body.was), body.toward) / dt;
             }
         }
-        // Where each bowl's mouth faces something, how far its rim is from it.
+        // Where each bowl's mouth faces something, how far its rim is from it. One still is not
+        // worked, its air with it, and its air begins again as it stands when it is woken: carried
+        // on from where it was, a half gone still while its fellow was lifted away jumped.
         for k in SURFACES..self.bodies.len() {
+            if self.bodies[k].still {
+                self.bodies[k].cavity.begun = false;
+            }
             if self.bodies[k].live && self.bodies[k].form == Shape::Bowl && !self.bodies[k].still {
                 if self.bodies[k].held == Held::Away {
+                    // A hand comes up to its speed over LIFTING_UP, as hands do: at once, the air
+                    // was yanked, and heard by how it is squeezed it knocked.
                     let lifting = self.bodies[k].lifting;
-                    self.bodies[k].cavity.lifted += lifting * dt;
+                    let cavity = &mut self.bodies[k].cavity;
+                    cavity.lifting_for += dt;
+                    let up = (cavity.lifting_for / LIFTING_UP).min(1.0);
+                    cavity.lifted += lifting * up * up * (3.0 - 2.0 * up) * dt;
                 }
                 let (gap, joined, fresh) = self.bowl_gap(k);
                 // No faster than a rim moves, whatever the geometry says: a step in it would push
@@ -1243,7 +1292,12 @@ impl World {
             body.catch_due(now);
             let mut pressure = body.pressure(self.rate, input);
             if body.form == Shape::Bowl {
-                pressure += body.cavity_sound(dt);
+                let air = body.cavity_sound(dt);
+                #[cfg(test)]
+                {
+                    body.cavity.heard = air;
+                }
+                pressure += air;
             }
             body.peak = body.peak.max(pressure.abs() as f32);
             self.air.give(index, pressure as f32);
@@ -1480,7 +1534,7 @@ impl World {
     /// how far the rim's centre is from it: a closed surface, or another bowl's mouth facing it,
     /// as two halves of a coconut are clapped; its radius, as good as open, where it faces
     /// nothing nearer. And whether it is another bowl's.
-    fn bowl_gap(&self, k: usize) -> (f64, bool, bool) {
+    fn bowl_gap(&self, k: usize) -> (f64, f64, bool) {
         let body = &self.bodies[k];
         let (rim, a) = body.rim();
         let centre = add(body.place, rim);
@@ -1490,12 +1544,15 @@ impl World {
             let x = ((facing - FACING) / (1.0 - FACING) * 2.0).clamp(0.0, 1.0);
             x * x * (3.0 - 2.0 * x)
         };
-        let (mut gap, mut joined, mut fresh) = (a, false, body.made == self.now);
+        // Every distance smooth to the last: one stopped at the radius in a sample, a rim opening at
+        // 3 m/s stopped dead there, and the air, heard by how fast its squeezing changes, knocked.
+        let far = 4.0 * a;
+        let (mut gap, mut joined, mut fresh) = (far, 0.0f64, body.made == self.now);
         for face in 0..SURFACES {
             if let Some((inward, by)) = self.room.plane(face, centre)
                 && by > -a
             {
-                let by = a + (by.clamp(0.0, a) - a) * closed(-dot(body.axis, inward));
+                let by = far + (by.clamp(0.0, far) - far) * closed(-dot(body.axis, inward));
                 gap = gap.min(by);
             }
         }
@@ -1513,7 +1570,7 @@ impl World {
                     let by = (centre[axis] - other.place[axis]) * side - half[axis];
                     let over = (0..3).filter(|&o| o != axis).all(|o| (centre[o] - other.place[o]).abs() < half[o] + 0.5 * a);
                     if over && by > -0.2 * a {
-                        let by = a + (by.clamp(0.0, a) - a) * closed(-dot(body.axis, outward));
+                        let by = far + (by.clamp(0.0, far) - far) * closed(-dot(body.axis, outward));
                         gap = gap.min(by);
                     }
                 }
@@ -1525,20 +1582,25 @@ impl World {
             }
             let (their_rim, _) = other.rim();
             let between = sub(add(other.place, their_rim), centre);
-            let along = dot(between, body.axis) + other.cavity.lifted;
+            // Square to the axis as they stand, and along it as far apart as the hand has taken
+            // the other: taken across from the lifted distance, a half drawn away seemed to slide
+            // off the other, and its air kinked as it did.
+            let along = dot(between, body.axis);
             let across = length(sub(between, scale(body.axis, along)));
-            // Lined up, rim to rim, and fading out as one goes into the other.
+            let along = along + other.cavity.lifted;
             // Wholly within half its radius of true and fading out by a whole one, as rims overlap
             // all round until one is off the other; and pressed a little into it is still on it.
             let lined_up = (2.0 - 2.0 * across / a).clamp(0.0, 1.0) * ((along + 0.25 * a) / (0.2 * a)).clamp(0.0, 1.0);
-            let by = a + (along.clamp(0.0, a) - a) * closed(-dot(body.axis, other.axis)) * lined_up;
+            let by = far + (along.clamp(0.0, far) - far) * closed(-dot(body.axis, other.axis)) * lined_up;
             if by < gap {
                 gap = by;
-                joined = lined_up > 0.5;
                 fresh |= other.made == self.now;
             }
+            // Their air is one as they close, and two as they part, by degrees: switched, the
+            // volume halved in a sample as two halves drew apart, and their air jumped.
+            joined = joined.max((1.0 - by / a).max(0.0).powi(2));
         }
-        ((gap + body.cavity.lifted).min(a), joined, fresh)
+        (a * ((gap + body.cavity.lifted) / a).tanh(), joined, fresh)
     }
 
     /// The most a free body may be across: half the room's least measure.
@@ -1755,7 +1817,7 @@ impl World {
         let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
-        let substeps = if w <= most { 1 } else { SUBSTEPS };
+        let substeps = if w <= most || met_at < GENTLE { 1 } else { SUBSTEPS };
         let most = FASTEST * self.rate;
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
@@ -2669,7 +2731,7 @@ impl Body {
     /// The mass a blow on it meets: its own, or none to be moved for what does not move.
     fn inertia(&self) -> f64 {
         match (self.kind, self.held) {
-            (Kind::Free, Held::Toward(_) | Held::Pressing) => self.mass + self.hand,
+            (Kind::Free, Held::Toward(_) | Held::Pressing | Held::Easing(_)) => self.mass + self.hand,
             (Kind::Free, _) => self.mass,
             _ => f64::INFINITY,
         }
@@ -2713,7 +2775,7 @@ impl Body {
     fn cavity_sound(&mut self, dt: f64) -> f64 {
         let a = (self.size / 2.0).max(1e-3);
         let gap = if self.cavity.gap.is_finite() { self.cavity.gap.clamp(0.0, a) } else { a };
-        let volume = 2.0 / 3.0 * std::f64::consts::PI * a * a * a * if self.cavity.joined { 2.0 } else { 1.0 };
+        let volume = 2.0 / 3.0 * std::f64::consts::PI * a * a * a * (1.0 + self.cavity.joined.clamp(0.0, 1.0));
         let mouth = std::f64::consts::PI * a * a;
         // The air leaks out through the slit and through the rim's roughness both: pressed shut,
         // a rough rim still lets it out, so it closes, and its air sounds no lower than so open.
@@ -2726,7 +2788,7 @@ impl Body {
         let damp = w * (radiating + 2.0 * layer / leak.max(1e-7));
         let swept = -mouth * gap;
         if !self.cavity.begun {
-            self.cavity = Cavity { out: swept, flow: 0.0, begun: true, ..self.cavity };
+            self.cavity = Cavity { out: swept, flow: 0.0, begun: true, squeezed: 0.0, squeezing: 0.0, starting: 2, ..self.cavity };
         }
         let was = self.cavity.flow;
         // Damped as it is worked, so that a slit closing to nothing slows the flow to a crawl and
@@ -2746,7 +2808,23 @@ impl Body {
                 self.speed = sub(self.speed, scale(self.axis, push.clamp(-10.0, 10.0)));
             }
         }
-        let pressure = AIR_DENSITY / (4.0 * std::f64::consts::PI) * (flow - was) / dt;
+        // What the air outside hears is the air within squeezed or stretched: the bowl's coming
+        // down sweeps air out at its rim as the flow out through the slit takes it in, the two
+        // all but one where it is slow, so that halves drawn apart are near silent, a whoosh,
+        // and only what the slit cannot keep up with, ringing, is heard. Heard by the flow alone,
+        // a coconut's halves pulled apart knocked louder than they met (Rory).
+        let squeezed = swept - self.cavity.out;
+        let rate = (squeezed - self.cavity.squeezed) / dt;
+        let pressure = AIR_DENSITY / (4.0 * std::f64::consts::PI) * (rate - self.cavity.squeezing) / dt;
+        self.cavity.squeezed = squeezed;
+        self.cavity.squeezing = rate;
+        let _ = was;
+        // Beginning, its first two samples find how fast it is squeezed, which a bowl struck
+        // already moving is, and give nothing: taken for still, the first gave 61 Pa.
+        if self.cavity.starting > 0 {
+            self.cavity.starting -= 1;
+            return 0.0;
+        }
         pressure * f64::from(self.template.level * self.loud)
     }
 
@@ -4108,6 +4186,63 @@ mod tests {
         assert!(half.cavity.gap < 0.001, "its air shut in: {}", half.cavity.gap);
         let steps = (world.worked - before) as f64 / 24000.0;
         assert!(steps < 1.5, "{steps} steps a sample");
+    }
+
+    fn coconut_halves(hand: Hand, lifting: f64) -> World {
+        let coconut = |role: Role, elevation: f32, size: f64| Template {
+            role,
+            shape: Shape::Bowl,
+            material: Material::Oak,
+            size,
+            thickness: 0.006,
+            modes: 16,
+            decay: 0.4,
+            mouth_elevation: elevation,
+            rim_gap: 0.02,
+            place: [2.5, 2.5, 0.9],
+            ..Template::default()
+        };
+        let mut world = on_oak(&[(0, coconut(Role::Placed, 90.0, 0.11)), (1, coconut(Role::Launched, -90.0, 0.115))]);
+        world.set_air_levels(0.0, 0.0);
+        world.launch(Launch {
+            what: Launched::Strike { object: 0, from: [2.5, 2.5, 1.5], point: 0.5, striker: Striker::Object(1), material: Material::Oak, size: 0.0, mass: 0.3, hand },
+            direction: unit([0.05, 0.03, 1.0], [0.0, 0.0, 1.0]),
+            speed: 1.5,
+            distance: 0.04,
+            lifting,
+            ..strike(0, 0.0, Material::Steel)
+        });
+        world
+    }
+
+    #[test]
+    fn coconut_halves_pressed_and_drawn_apart_slowly_or_fast_are_all_but_silent() {
+        // Rory: lifting makes almost no sound. The hand let go at once and the halves sprang back;
+        // the air was heard by its flow through the slit alone, where outside its coming in and
+        // the halves' drawing apart all but cancel; the hand came up to speed in a sample, the
+        // gap stopped dead at the radius, and a half drawn away seemed to slide off the other:
+        // each knocked, as loud as the clop at 3 m/s.
+        for lifting in [0.5, 3.0] {
+            let mut world = coconut_halves(Hand::Presses, lifting);
+            let clop = run(&mut world, 48000).iter().take(4800).fold(0.0f32, |m, [l, _]| m.max(l.abs()));
+            world.follow(&[(0, 1, 261.63, false)]);
+            let lift = run(&mut world, 9600).iter().fold(0.0f32, |m, [l, _]| m.max(l.abs()));
+            assert!(lift < clop / 30.0, "lifting at {lifting} m/s: {lift} Pa, the clop {clop}");
+        }
+    }
+
+    #[test]
+    fn a_coconut_half_let_fall_rattling_on_the_other_is_worked_once_a_sample_mostly() {
+        // A rim rattling and rolling on what it lay on began a contact every few samples, each
+        // worked 64 times a sample (Rory: the processor spiked).
+        let mut world = coconut_halves(Hand::LetsFall, 1.0);
+        let mut worst = 0.0f64;
+        for _ in 0..300 {
+            let before = world.worked;
+            run(&mut world, 480);
+            worst = worst.max((world.worked - before) as f64 / 480.0);
+        }
+        assert!(worst < 16.0, "{worst} steps a sample at worst over 10 ms");
     }
 
     #[test]
