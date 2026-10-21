@@ -30,6 +30,7 @@ impl Template {
             within: self.within.min(OBJECTS - 1),
             count: g(self.count, 5.0, 1.0, MOST_INSIDE as f32),
             solidity: g(self.solidity, 1.0, 0.0, 1.0),
+            roundness: g(self.roundness, 1.0, 0.0, 1.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),

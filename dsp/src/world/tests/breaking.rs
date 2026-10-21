@@ -147,3 +147,33 @@ fn the_same_world_gives_the_same_samples() {
     };
     assert_eq!(make(), make());
 }
+
+#[test]
+fn a_gentle_tap_rings_as_bright_as_its_blow_is_short() {
+    // Softened to be worked once a sample, every gentle tap lasted some 160 microseconds and
+    // rang nothing above a few kilohertz, a steel bead's as a plastic one's (Rory: changing the
+    // beads' material does almost nothing). Rung as its true blow, steel's is brighter.
+    let upper = |material: Material| {
+        let plate = Template {
+            role: Role::Placed,
+            shape: Shape::Plate,
+            material: Material::Aluminium,
+            size: 0.05,
+            thickness: 0.002,
+            modes: 16,
+            place: [2.5, 2.0, 0.5],
+            ..Template::default()
+        };
+        let bead = Template { role: Role::Launched, shape: Shape::Ball, material, size: 0.006, ..Template::default() };
+        let mut world = on_oak(&[(0, plate), (1, bead)]);
+        world.set_gravity(0.0);
+        world.launch(dropped(1, [2.5, 2.0, 0.505], 0.3, [0.0; 3]));
+        run(&mut world, 480);
+        let plate = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+        let energy = |m: usize| f64::from(plate.re[m].powi(2) + plate.im[m].powi(2)) * f64::from(plate.w[m]).powi(2);
+        let all: f64 = (0..plate.modes).map(energy).sum();
+        (8..plate.modes).map(energy).sum::<f64>() / all.max(1e-30)
+    };
+    let (plastic, steel) = (upper(Material::Plastic), upper(Material::Steel));
+    assert!(steel > 1.5 * plastic, "the upper half of its modes holds {steel} of a steel tap, {plastic} of a plastic one");
+}

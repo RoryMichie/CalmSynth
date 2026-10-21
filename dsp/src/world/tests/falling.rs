@@ -218,3 +218,27 @@ fn a_tuned_floor_rings_at_a_440_and_given_a_decay_rings_on_after_a_ball_lands() 
     // How much the floor holds 0.6 s on: the damped one only what the felt lying on it gives.
     assert!(ringing > 1e3 * damped, "{ringing} {damped}");
 }
+
+fn bounced(speed: f64) -> f64 {
+    let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.02, ..Template::default() };
+    let mut world = on_oak(&[(0, ball)]);
+    world.set_gravity(0.0);
+    world.launch(dropped(0, [2.5, 2.0, 0.02], speed, [0.0; 3]));
+    let mut up = 0.0f64;
+    for _ in 0..4800 {
+        world.step();
+        if let Some(ball) = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free) {
+            up = up.max(ball.speed[2]);
+        }
+    }
+    up / speed
+}
+
+#[test]
+fn a_slow_blow_gives_back_less_than_a_fast_one() {
+    // At every speed alike, a bead in an egg bounced smaller and smaller for a second, a zip:
+    // below LIVELY a blow gives back less and less, as rough real surfaces do.
+    let (slow, fast) = (bounced(0.1), bounced(3.0));
+    assert!(fast > 0.45 && fast < 0.6, "steel on oak at 3 m/s keeps {fast}");
+    assert!(slow < 0.5 * fast, "at 0.1 m/s it keeps {slow}, at 3 {fast}");
+}

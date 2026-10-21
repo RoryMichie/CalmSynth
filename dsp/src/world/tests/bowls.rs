@@ -216,8 +216,11 @@ fn a_coconut_half_let_fall_rattling_on_the_other_is_worked_once_a_sample_mostly(
 fn the_air_between_coconut_halves_pressed_together_never_clicks() {
     // The rims' places tremble at their contact's kilohertz, and the air, heard by its
     // squeezing's second change, made every tremble a click, its sharpest step 500 times what
-    // it gave out on the whole (Rory: lots of tiny little clicks).
+    // it gave out on the whole (Rory: lots of tiny little clicks). Heard from 100 ms on, once
+    // they are pressed together: before, the halves clop, part, and clop again, each a step of
+    // its own, and the first some 3.4 times the rms.
     let mut world = coconut_halves(Hand::Presses, 3.0);
+    run(&mut world, 4800);
     let mut air = Vec::new();
     for _ in 0..24000 {
         world.step();

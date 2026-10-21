@@ -22,6 +22,24 @@ internal static class Readings
     /// what became of it.</summary>
     public static string SayUnsound(Module module) => $"{module.Name} not a number, made anew";
 
+    /// <summary>What a reading reads where the final output went over full
+    /// scale, before the engine's limiter caught it; its value is the
+    /// loudest peak in dB over full scale (engine/src/safety.rs).</summary>
+    public const string Over = "over full scale";
+
+    /// <summary>What is said of the output going over full scale: the
+    /// instance, by its patch's name, and by how much at its loudest, to a
+    /// tenth of a dB under 10 and to a whole one above (Rory, 21 October
+    /// 2026: a message when the final output goes over 0 dB).</summary>
+    public static string SayOver(string instance, Reading reading)
+    {
+        var over = reading.Left.Count > 0 ? reading.Left[0] ?? 0f : 0f;
+        var amount = over < 10f
+            ? over.ToString("0.0", CultureInfo.InvariantCulture)
+            : Math.Round(over).ToString(CultureInfo.InvariantCulture);
+        return $"{instance}: {amount} dB over full scale, limited";
+    }
+
     /// <summary>The setting a probe's reading is named by.</summary>
     public static string? Reads(Module module) =>
         module.Kind == "probe"

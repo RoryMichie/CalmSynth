@@ -285,7 +285,8 @@ pub mod port {
     pub const RIM_GAP: usize = 45;
     pub const COUNT: usize = 46;
     pub const SOLIDITY: usize = 47;
-    pub const OBJECT: usize = 48;
+    pub const ROUNDNESS: usize = 48;
+    pub const OBJECT: usize = 49;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -380,6 +381,7 @@ impl ObjectKit {
             rests[at(port::MOUTH_ELEVATION)] = 90.0;
             rests[at(port::COUNT)] = 5.0;
             rests[at(port::SOLIDITY)] = 1.0;
+            rests[at(port::ROUNDNESS)] = 1.0;
             rests[at(port::SIZE)] = 40.0;
             rests[at(port::THICKNESS)] = 2.0;
             rests[at(port::KEY_SPACING)] = 3.0;
@@ -831,6 +833,7 @@ impl ModuleSpec for ObjectKit {
             block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
             block.push(number(name("count"), at(port::COUNT), "", (1.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside));
             block.push(number(name("solidity"), at(port::SOLIDITY), "", (0.0, 1.0), 0.5, 0.05).used(on && object.shape == Shape::Ball));
+            block.push(number(name("roundness"), at(port::ROUNDNESS), "", (0.0, 1.0), 0.5, 0.05).used(on));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1060,6 +1063,7 @@ impl ObjectKitModule {
                 holds_on: self.holds_on[k],
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
+                roundness: of(port::ROUNDNESS),
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),

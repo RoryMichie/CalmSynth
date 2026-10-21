@@ -21,6 +21,7 @@ pub mod modules;
 mod plan;
 pub mod polyphony;
 pub mod rolling;
+pub mod safety;
 pub mod samples;
 pub mod settings;
 pub mod silence;

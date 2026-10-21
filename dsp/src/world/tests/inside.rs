@@ -6,7 +6,15 @@ use super::*;
 fn marbles_shaken_in_a_box_roll_to_rest_when_it_is_still() {
     // Put back at their first touch of the wall and their way out turned back in, marbles
     // bounced off it as hard as they came and never rolled, running round a still box for
-    // as long as it was heard (Rory: it might be gravity).
+    // as long as it was heard (Rory: it might be gravity). Round, they roll round it for
+    // seconds, as marbles in a bowl do, where the false restarts of their contacts with the
+    // wall had stopped them in one and a half; grains, of no roundness, within one.
+    for (roundness, seconds) in [(1.0, 10), (0.0, 1)] {
+        marbles_shaken(roundness, seconds);
+    }
+}
+
+fn marbles_shaken(roundness: f32, seconds: usize) {
     let boxy = Template {
         role: Role::Placed,
         shape: Shape::Shell,
@@ -26,6 +34,7 @@ fn marbles_shaken_in_a_box_roll_to_rest_when_it_is_still() {
         modes: 4,
         within: 0,
         count: 4.0,
+        roundness,
         ..Template::default()
     };
     let mut world = world_of(&[(0, boxy), (1, marble)]);
@@ -44,10 +53,10 @@ fn marbles_shaken_in_a_box_roll_to_rest_when_it_is_still() {
             world.step();
         }
     }
-    run(&mut world, 4 * 48000);
+    run(&mut world, seconds * 48000);
     let marbles: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
     assert_eq!(marbles.len(), 4);
-    assert!(marbles.iter().all(|b| b.asleep), "{:?}", marbles.iter().map(|b| length(b.speed)).collect::<Vec<_>>());
+    assert!(marbles.iter().all(|b| b.asleep), "roundness {roundness}: {:?}", marbles.iter().map(|b| length(b.speed)).collect::<Vec<_>>());
 }
 
 #[test]
@@ -460,7 +469,9 @@ fn an_egg_shattered_whole_lets_its_beads_fall_and_is_gone_until_mended() {
     }
     world.launch(blow);
     let mut loudest = 0.0f32;
-    for _ in 0..(1.5 * RATE) as usize {
+    // Two seconds: steel beads off glass pieces bounce well, and one may still be hopping on
+    // them at one and a half.
+    for _ in 0..(2.0 * RATE) as usize {
         let [l, r] = world.step();
         loudest = loudest.max(l.abs()).max(r.abs());
         world.set(1, bead);
@@ -494,4 +505,93 @@ fn an_egg_shattered_whole_lets_its_beads_fall_and_is_gone_until_mended() {
     let shell = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
     assert!(!shell.gone && shell.damage.broken.count_ones() >= 8);
     assert_eq!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).count(), 5);
+}
+
+#[test]
+fn an_egg_dropped_is_kept_while_its_beads_still_move() {
+    // Asleep on the floor and gone quiet, its shell damped by a hand, an egg was taken away
+    // with its steel beads still running round inside it (Rory: I dropped it and heard no beads).
+    let egg = Template {
+        role: Role::Launched,
+        shape: Shape::Shell,
+        material: Material::Plastic,
+        size: 0.05,
+        thickness: 0.0015,
+        modes: 8,
+        decay: 0.04,
+        top_decay: 0.02,
+        breaks: Some(crate::material::Failure::Never),
+        ..Template::default()
+    };
+    let bead = Template {
+        role: Role::Inside,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.004,
+        modes: 3,
+        within: 0,
+        count: 5.0,
+        breaks: Some(crate::material::Failure::Never),
+        ..Template::default()
+    };
+    let mut world = on_oak(&[(0, egg), (1, bead)]);
+    world.launch(Launch {
+        what: Launched::Throw { object: 0, from: [2.5, 1.5, 1.5], short_of: None },
+        direction: [0.0, 0.0, 1.0],
+        speed: 2.1,
+        ..strike(0, 0.0, Material::Steel)
+    });
+    for _ in 0..(3.0 * RATE) as usize {
+        world.step();
+        let moving = world.bodies.iter().any(|b| b.live && b.within.is_some() && !b.asleep);
+        let egg = world.bodies.iter().any(|b| b.live && b.form == Shape::Shell);
+        assert!(egg || !moving, "the egg was taken away with its beads moving");
+        if !egg {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_bead_let_fall_in_a_still_egg_clicks_and_rolls_and_does_not_zip() {
+    // A bead rolling round the curve of its egg hopped off the wall and met it again every few
+    // milliseconds, each a blow and a knock, some 500 of them in a second and a half (Rory:
+    // the beads zip; real ones stop after a click and maybe one tiny bounce).
+    let egg = Template {
+        role: Role::Placed,
+        shape: Shape::Shell,
+        material: Material::Plastic,
+        size: 0.05,
+        thickness: 0.0015,
+        modes: 8,
+        decay: 0.04,
+        place: [2.5, 2.0, 1.2],
+        ..Template::default()
+    };
+    let bead = Template {
+        role: Role::Inside,
+        shape: Shape::Ball,
+        material: Material::Plastic,
+        size: 0.004,
+        modes: 3,
+        within: 0,
+        count: 1.0,
+        ..Template::default()
+    };
+    let mut world = world_of(&[(0, egg), (1, bead)]);
+    world.set(1, bead);
+    let j = world.bodies.iter().position(|b| b.live && b.within.is_some()).unwrap();
+    // Thrown down and across inside it, as a hard shake would.
+    world.bodies[j].speed = [1.5, 0.0, -1.5];
+    let mut begun = 0;
+    let mut seen = [false; MOST_CONTACTS];
+    for _ in 0..(3.0 * RATE) as usize {
+        world.step();
+        for (k, c) in world.contacts.iter().enumerate() {
+            begun += usize::from(c.live && !seen[k]);
+            seen[k] = c.live;
+        }
+    }
+    assert!(world.bodies[j].asleep, "settled");
+    assert!(begun < 40, "{begun} contacts begun");
 }

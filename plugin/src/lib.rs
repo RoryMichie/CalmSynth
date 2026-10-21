@@ -451,6 +451,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         shared.params.reconcile(&document);
         let mut planner = Planner::with_tasks(config, tasks);
         let mut engine = Engine::new();
+        // What the host plays is heard: never louder than full scale (docs/engine/safety.md).
+        engine.set_safety(true);
         engine.set_time_seed(time_seed());
         engine.install(planner.plan(&document));
         let latency = engine.latency() as u32;

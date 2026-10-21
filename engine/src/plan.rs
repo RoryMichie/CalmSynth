@@ -462,6 +462,8 @@ pub struct Plan {
     gated: Vec<usize>,
     /// The first input buffer of the output module: its left channel, and its right is next.
     heard: usize,
+    /// The output module, which the engine's safety tells of (crate::safety).
+    output: ModuleId,
     /// The groups of voices, the patch's own first (docs/ideas.md, section 2.6).
     voice_groups: Vec<VoiceGroup>,
     /// The groups that play the notes their cables bring, and the first phase of what runs
@@ -595,6 +597,11 @@ impl Plan {
 
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
+    }
+
+    /// The output module.
+    pub fn output(&self) -> ModuleId {
+        self.output
     }
 
     /// How many samples late the patch's output is: the longest path to the output, counting
@@ -4143,6 +4150,7 @@ impl Planner {
         Box::new(Handover {
             plan: Plan {
                 heard: output.inputs.start,
+                output: output.module,
                 voice_groups,
                 cabled,
                 split_phase,

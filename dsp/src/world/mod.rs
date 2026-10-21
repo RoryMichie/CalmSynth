@@ -329,6 +329,10 @@ pub struct Template {
     pub mouth_direction: f32,
     /// For a ball, how solid: 0 a skin as thin as can be, 1 solid through.
     pub solidity: f32,
+    /// How round it is, 1 a sphere that rolls to 0 a grain that will not: it is slowed rolling
+    /// by its friction times 1 - roundness, beside a sphere's own rolling resistance, so that a
+    /// grain tumbles and slides to a stop where a marble rolls on for seconds.
+    pub roundness: f32,
     /// Shattered whole, whether it goes on holding what is inside it, a shell no one can hear
     /// with its beads still rattling in it (Rory: it was so much fun), or lets it fall.
     pub holds_on: bool,
@@ -423,6 +427,7 @@ impl Default for Template {
             within: 0,
             count: 5.0,
             solidity: 1.0,
+            roundness: 1.0,
             holds_on: false,
             rim_gap: 0.0,
             drive: 0.0,

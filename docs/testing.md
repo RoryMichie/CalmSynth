@@ -68,6 +68,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * rendering.rs: a patch rendered to a file as an instance renders it.
 * rests.rs: rests set while playing.
 * unsound.rs: a module whose state is not a number is found, told of once a second, and built anew with the rings at its ports (docs/engine/state.md, section 7).
+* safety.rs: the engine's safety turned on, a patch too loud held to full scale and told of by its own peak; off, as the tests leave it, the patch's own sound (docs/engine/safety.md).
 * sampler.rs: the sampler.
 * saving.rs: any patch saved and loaded is the same file and the same sound.
 * scheduler.rs: any patch the same in blocks of any size and as the reference, each rendered as planned (render::render_as_planned), with no module built anew where a block ends: building anew is by the block, so a patch that runs away sounds otherwise in other blocks, and the reference builds nothing anew (unsound.rs holds the building anew); a patch with a cycle.

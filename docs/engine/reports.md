@@ -19,7 +19,7 @@ The engine asks every reporting module after every span, a per-voice one shard b
 
 Nothing is allocated on the audio side: the readings' room is made with the engine.
 
-A module found to give out what is not finite tells the player the same way, by a reading that reads "not a number" with no numbers, once a second at most, and is built anew (docs/engine/state.md, section 7).
+A module found to give out what is not finite tells the player the same way, by a reading that reads "not a number" with no numbers, once a second at most, and is built anew (docs/engine/state.md, section 7). And where the final output goes over full scale, the output module tells how far by a reading that reads "over full scale", once a second at most, the limiter having caught it (docs/engine/safety.md).
 
 Where readings go:
 

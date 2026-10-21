@@ -535,7 +535,11 @@ impl World {
             // Rolling, a soft body gives way ahead of where it touches and is slowed: a share of
             // the push, 0.02 (1 - restitution), against its turning across the normal; and
             // turning about the normal, as a top on the floor, is rubbed down by its friction.
+            // A body less than round is slowed so as well by its friction, by how far it is from
+            // round: a grain does not roll, and tumbles and slides to a stop (Rory: beads in a
+            // shaker roll a little, but never on and on as marbles do).
             let roll = (0.02 * (1.0 - one.material.restitution.min(two.material.restitution))).max(0.002);
+            let roll_of = |body: &Body| roll + contact.friction * f64::from(1.0 - body.template.roundness);
             for (k, inertia, turns, arm, sign) in [(a, ia, turns_a, arm_a, -1.0), (b, ib, turns_b, arm_b, 1.0)] {
                 if !inertia.is_finite() {
                     continue;
@@ -554,7 +558,7 @@ impl World {
                         let size = length(w);
                         if size > 1e-12 { scale(w, 1.0 - (by / size).min(1.0)) } else { w }
                     };
-                    let across = slowed(across, roll * impulse * reach / body.turn_inertia);
+                    let across = slowed(across, roll_of(body) * impulse * reach / body.turn_inertia);
                     let about = slowed(about, contact.friction * impulse * 0.1 * reach / body.turn_inertia);
                     body.turning = add(add(across, about), body.turned_by(twist));
                 }

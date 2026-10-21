@@ -97,6 +97,8 @@ pub fn render(
     let end = events.last().map_or(0, |e| e.at) + 1;
 
     let mut engine = Engine::new();
+    // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md).
+    engine.set_safety(true);
     engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
     let mut planner = Planner::new(EngineConfig { sample_rate: f64::from(rate) });
     engine.install(planner.plan(document));

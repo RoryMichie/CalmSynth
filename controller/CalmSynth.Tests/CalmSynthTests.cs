@@ -3325,6 +3325,14 @@ public sealed class ReadingTests
     }
 
     [Fact]
+    public void TheOutputOverFullScaleIsSaidByHowMuchAndByItsPatch()
+    {
+        Reading Over(float db) => new(1, null, 0, Readings.Over, [db], [db]);
+        Assert.Equal("Objects egg shaker: 22 dB over full scale, limited", Readings.SayOver("Objects egg shaker", Over(21.6f)));
+        Assert.Equal("Pad: 0.4 dB over full scale, limited", Readings.SayOver("Pad", Over(0.43f)));
+    }
+
+    [Fact]
     public void AReadingIsSaidInItsOwnTerms()
     {
         Assert.Equal("-6.0 dB", Readings.Decibels(0.5f));

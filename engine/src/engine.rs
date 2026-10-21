@@ -8,6 +8,7 @@ use crate::module::{
 };
 use crate::modules::stack::{MOST_SOURCES, MOST_STACKED};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
+use crate::safety::{OVER, Safety};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, OldNotes, PolyGlide,
     Polyphony, SmartGlide, fade_samples,
@@ -136,6 +137,10 @@ pub struct Engine {
     /// Modules found unsound and not yet taken ([`Engine::take_unsound`]), in room made when
     /// the engine was; more than it has room for are lost, and found again a second on.
     unsound: Vec<ModuleId>,
+    /// The limiter on the final output, and what of its going over full scale is to be told;
+    /// and whether it is on, which the host turns on where the sound is heard.
+    safety: Safety,
+    safe: bool,
 }
 
 /// How many modules found unsound the engine keeps until they are taken.
@@ -1036,6 +1041,8 @@ impl Engine {
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
             unsound: Vec::with_capacity(MOST_UNSOUND),
+            safety: Safety::default(),
+            safe: false,
         }
     }
 
@@ -1192,6 +1199,16 @@ impl Engine {
     /// How many voices are sounding, in every group.
     pub fn sounding(&self) -> usize {
         self.boards[..self.groups].iter().map(|board| board.count).sum()
+    }
+
+    /// Turns the engine's safety on or off (docs/engine/safety.md): the limiter on the final
+    /// output, its silencing of what is not a number, and its telling of the output going over
+    /// full scale. Off until turned on: where the sound is heard, the plugin and the command
+    /// line's render turn it on; an engine within a module (the instrument kit's), the
+    /// wavetable editor's, and the tests, which take the output for a measuring point and send
+    /// it pitches, gates, and note numbers far over 1, leave it off.
+    pub fn set_safety(&mut self, on: bool) {
+        self.safe = on;
     }
 
     /// Fills one block of the host's, of any length, left and right. `events` is what was played
@@ -1375,6 +1392,30 @@ impl Engine {
             let heard = running.heard(span);
             left[done..done + span].copy_from_slice(heard[0]);
             right[done..done + span].copy_from_slice(heard[1]);
+            let rate = running.plan().sample_rate();
+            let over = if !self.safe {
+                None
+            } else {
+                self.safety.limit(&mut left[done..done + span], &mut right[done..done + span], rate, self.now)
+            };
+            if let Some(over) = over
+                && self.readings.len() < self.readings.capacity()
+            {
+                self.readings.push(Reading {
+                    module: running.plan().output(),
+                    time: self.now,
+                    report: Report {
+                        voice: None,
+                        at: 0,
+                        latest_only: false,
+                        always: true,
+                        reads: OVER,
+                        values: 1,
+                        left: [over, 0.0],
+                        right: [over, 0.0],
+                    },
+                });
+            }
             done += span;
             self.now += span as u64;
             self.into_chunk = (self.into_chunk + span) % CHUNK;
