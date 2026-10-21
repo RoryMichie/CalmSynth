@@ -39,9 +39,10 @@ fn every_part_of_a_described_kind_is_described() {
         let made: Vec<_> = std::iter::once((kind.make)())
             .chain(shortcuts().iter().filter(|s| s.of == kind.key).map(|s| s.make()))
             .collect();
-        // Every choice of every setting and every switch turned over, and every one of those: a
-        // remap point's treads are offered only once a remap is the warp and a staircase its
-        // curve, and an MSEG's transition point once its release section is on.
+        // Every choice of every setting and every switch turned over, and every one of those of a
+        // choice that offers something the kind as made does not: a remap point's treads are
+        // offered only once a remap is the warp and a staircase its curve, and an MSEG's
+        // transition point once its release section is on.
         let choices = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| -> Vec<std::sync::Arc<dyn calmsynth_engine::ModuleSpec>> {
             spec.settings()
                 .into_iter()
@@ -55,22 +56,29 @@ fn every_part_of_a_described_kind_is_described() {
                 })
                 .collect()
         };
-        // Each name once, gathered as each is made: listed whole and looked up each time, the
-        // object-based kit's hundred thousand variants made some 10^8 names, and the test four
-        // minutes (Rory: something wrong with the test suite).
-        let mut parts = std::collections::HashSet::new();
-        let mut gather = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| {
-            parts.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));
-            parts.extend(spec.outputs().iter().map(|output| (Part::Output, output.name)));
-            parts.extend(spec.settings().iter().map(|setting| (Part::Setting, setting.name)));
+        // Each name once. Every pair of choices made, and every name of each looked up, the
+        // object-based kit's hundred thousand variants took the test four minutes, nearly all of
+        // them choices that offer nothing new (Rory: something wrong with the test suite).
+        let names = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| {
+            let mut names = std::collections::HashSet::new();
+            names.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));
+            names.extend(spec.outputs().iter().map(|output| (Part::Output, output.name)));
+            names.extend(spec.settings().iter().map(|setting| (Part::Setting, setting.name)));
+            names
         };
-        let chosen: Vec<_> = made.iter().flat_map(choices).collect();
-        for spec in made.iter().chain(&chosen) {
-            gather(spec);
+        let mut parts = std::collections::HashSet::new();
+        for spec in &made {
+            parts.extend(names(spec));
         }
-        for spec in &chosen {
-            for twice in choices(spec) {
-                gather(&twice);
+        let first = parts.clone();
+        for spec in made.iter().flat_map(choices) {
+            let own = names(&spec);
+            if own.is_subset(&first) {
+                continue;
+            }
+            parts.extend(own);
+            for twice in choices(&spec) {
+                parts.extend(names(&twice));
             }
         }
         for (which, name) in &parts {
