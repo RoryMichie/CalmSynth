@@ -193,7 +193,7 @@ What rolls or slides is heard by the roughness of what it goes over (`World::rou
 * **The bodies ride it** through the contact's own spring, Hertz's at the depth their push presses them to, unsoftened, damped a little, as van den Doel's contact filter has it: slower than the spring rings, a few hundred hertz for a ball of steel, they follow the bumps, and faster, the bumps only press them. What the spring pushes beyond their resting push rings both bodies' modes and moves neither; and it never pulls, so where the profile falls away faster than they can follow, it lets go, as a ball rolled fast over bumps leaves the floor.
 * **Sliding** is rougher by the share of its speed that slips, three times at a full slide, as scraping is noisier than rolling.
 
-Pushed by the bodies' reduced mass times the profile's change of speed, with no spring between, a steel ball rolled on glass was asked to follow at a hundred and sixty times gravity. The room's surfaces have 16 modes, all low, and carry no rumble of a kilohertz, so a ball rolling slowly across the floor is all but silent, and rolling on an object of higher modes, a plate or a bowl, heard. Tested in dsp/src/world/tests/rolling.rs: a 4 cm steel ball rolled on oak at 2 m/s is heard a hundred times over lying still, and ten times over rolling at half a metre a second.
+Pushed by the bodies' reduced mass times the profile's change of speed, with no spring between, a steel ball rolled on glass was asked to follow at a hundred and sixty times gravity. The room's surfaces have 16 modes, all low, and carry no rumble of a kilohertz, so what rolls on an object of higher modes, a plate or a bowl, is heard better than on the floor. Tested in dsp/src/world/tests/rolling.rs: a 4 cm steel ball set rolling on oak at half a metre a second is heard a hundred times over lying still, and at 2 m/s more than twice over that.
 
 ## 4. Playing
 
@@ -432,6 +432,29 @@ Most of a room is still most of the time, and a still thing costs next to nothin
 * **The contacts** are not looked through where none is live.
 
 Rendering on the workstation, 13 seconds of the same chords and runs, start-up taken off: the marimba about 3.5 percent of a core, where it was 9.5 before the skipping; the dented bells 6.6, from 12.2; tennis 9.1, from 13.1; the glass shelf 7.2, from 12.6; merry bounces, its balls always moving, 13.5, from 16. A minute of one held marimba note is about 3.3, and the kit doing nothing about 1.5 more than a patch without it. A pair of bodies is looked at for a new contact by its distance first, which is cheap and rarely near, and only then for whether it is met already, which goes through every contact: the other way round, a shattering of 64 bodies was more than a core. A body turns only its own modes; no mode of a sounding body is culled yet.
+
+Measured again on 22 October 2026, the workstation otherwise idle, each patch rendering some 13 seconds of chords and runs by the command line, the best of three, start-up taken off, as a share of a core. The kit as it was before the night's work and as it is after, playing the patches as they were:
+
+| Patch | Before | After |
+|---|---|---|
+| marimba | 5.3 | 5.5 |
+| claves | 5.7 | 5.9 |
+| bouncing balls | 8.2 | 8.8 |
+| egg shaker | 8.5 | 13.5 |
+| kalimba | 9.4 | 9.7 |
+| glass shelf | 10.8 | 12.8 |
+| bouncing balls at once | 12.4 | 13.3 |
+| flexatone | 13.4 | 16.6 |
+| coconuts | 13.5 | 13.9 |
+| dented bells | 16.8 | 20.6 |
+| spinning lid | 21.7 | 30.1 |
+| tennis | 25.2 | 33.8 |
+| hammered balls | 26.5 | 33.2 |
+| merry bounces | 31.5 | 33.9 |
+| dropped bowl | 58.9 | 62.1 |
+| rattle ball | 61.7 | 73.6 |
+
+Most cost a few percent more; those whose round things roll, tennis, the spinning lid, the egg shaker's beads, a third or so more, as they roll on where they were put to sleep at half a metre a second (section 3.5), and so are worked. The roughness of what rolls cost nothing that showed, once its draw was uniform and not a normal's. The patches of the night: the rice shaker 5.9, the shot shaker on and on 4.3, the singing bowl 4.3, the marimba tremolo 7.2, the knocked can 6.6, the egg shaker on and on 13.9 and held loosely 13.7: grains cost alike whether 10 or 5000.
 
 ## 11. Not built
 

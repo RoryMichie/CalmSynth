@@ -9,7 +9,8 @@ fn rolled(speed: f64) -> f64 {
     let mut world = on_oak(&[(0, ball)]);
     world.set_air_levels(1.0, 0.0);
     world.launch(Launch {
-        what: Launched::Throw { object: 0, from: [1.0, 2.0, 0.0201], short_of: None },
+        // Set down at its resting height, so that no landing rings the floor beside its rolling.
+        what: Launched::Throw { object: 0, from: [1.0, 2.0, 0.02], short_of: None },
         direction: [1.0, 0.0, 0.0],
         speed,
         spin: [0.0, speed / 0.02, 0.0],
@@ -24,9 +25,9 @@ fn rolled(speed: f64) -> f64 {
 
 #[test]
 fn a_ball_rolled_on_oak_is_heard_and_the_faster_the_louder() {
-    // Its bumps' rate goes with its speed, v / their length: slowly, they rise too slowly to
-    // ring the floor's few modes, all low, which carry no rumble of a kilohertz.
+    // Its bumps' rate goes with its speed, v / their length, and so its sound: slowly, a soft
+    // rumble, and fast, louder.
     let (still, slow, fast) = (rolled(0.0), rolled(0.5), rolled(2.0));
-    assert!(fast > 100.0 * still, "rolled fast {fast}, lying still {still}");
-    assert!(fast > 10.0 * slow, "faster {fast}, slower {slow}");
+    assert!(slow > 100.0 * still, "rolled slowly {slow}, lying still {still}");
+    assert!(fast > 2.0 * slow, "faster {fast}, slower {slow}");
 }

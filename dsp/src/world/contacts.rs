@@ -664,17 +664,17 @@ impl World {
         let slip = (slipping / going).min(1.0);
         let height = (ra.0 * ra.0 + rb.0 * rb.0).sqrt() * (1.0 + 2.0 * slip);
         // Where they would rest, pressed by the push they have: Hertz's depth and patch.
-        let depth = (force / contact.hertz.max(1e-9)).powf(2.0 / 3.0);
+        let pressed = force / contact.hertz.max(1e-9);
+        let depth = (pressed * pressed).cbrt();
         let patch = (contact.radius * depth).sqrt();
         let grain = 0.5 * (ra.1 + rb.1);
         let smoothed = grain.max(patch);
         let height = height * (grain / smoothed).sqrt();
         let kept = (-going * dt / smoothed).exp();
-        let n = {
-            let u = (draw(&mut self.random) * 0.5 + 0.5).max(1e-12);
-            let v = draw(&mut self.random) * 0.5 + 0.5;
-            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
-        };
+        // Its innovation uniform, of unit variance: the profile wants its spread, not a normal's
+        // shape, and a normal's draw, a logarithm, a root, and a cosine every sample of every
+        // rolling contact, cost tennis a third more than before it rolled.
+        let n = draw(&mut self.random) * 3f64.sqrt();
         // The contact's spring at that depth, and how fast it rings with them on it, damped a
         // little, as the surfaces' own loss does.
         let spring = 1.5 * contact.hertz * depth.sqrt();
