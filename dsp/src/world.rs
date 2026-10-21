@@ -700,14 +700,19 @@ struct Cavity {
     lifting_for: f64,
     /// Samples yet to go quiet as it begins, while how fast it is squeezed is found.
     starting: u8,
+    /// The gap as the air follows it.
+    smooth: [f64; 2],
     #[cfg(test)]
     heard: f64,
 }
 
 impl Cavity {
     const OPEN: Self =
-        Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: 0.0, begun: false, lifted: 0.0, squeezed: 0.0, squeezing: 0.0, lifting_for: 0.0, starting: 0, #[cfg(test)] heard: 0.0 };
+        Self { out: 0.0, flow: 0.0, gap: f64::INFINITY, joined: 0.0, begun: false, lifted: 0.0, squeezed: 0.0, squeezing: 0.0, lifting_for: 0.0, starting: 0, smooth: [0.0; 2], #[cfg(test)] heard: 0.0 };
 }
+
+/// How fast the air in a bowl follows its gap, in hertz.
+const GAP_HEARD: f64 = 500.0;
 
 /// How long a hand takes to come up to its lifting speed, in seconds.
 const LIFTING_UP: f64 = 0.03;
@@ -2775,6 +2780,17 @@ impl Body {
     fn cavity_sound(&mut self, dt: f64) -> f64 {
         let a = (self.size / 2.0).max(1e-3);
         let gap = if self.cavity.gap.is_finite() { self.cavity.gap.clamp(0.0, a) } else { a };
+        // The gap as the air follows it, through two one-poles at GAP_HEARD: the rims' places
+        // tremble at their contact's kilohertz, which their modes and knock give out already,
+        // and heard by the air's squeezing, its second change, each tremble was a click, as
+        // shells a few millimetres thick (Rory).
+        let pole = (-std::f64::consts::TAU * GAP_HEARD * dt).exp();
+        if !self.cavity.begun {
+            self.cavity.smooth = [gap; 2];
+        }
+        self.cavity.smooth[0] = gap + pole * (self.cavity.smooth[0] - gap);
+        self.cavity.smooth[1] = self.cavity.smooth[0] + pole * (self.cavity.smooth[1] - self.cavity.smooth[0]);
+        let gap = self.cavity.smooth[1];
         let volume = 2.0 / 3.0 * std::f64::consts::PI * a * a * a * (1.0 + self.cavity.joined.clamp(0.0, 1.0));
         let mouth = std::f64::consts::PI * a * a;
         // The air leaks out through the slit and through the rim's roughness both: pressed shut,
@@ -4243,6 +4259,22 @@ mod tests {
             worst = worst.max((world.worked - before) as f64 / 480.0);
         }
         assert!(worst < 16.0, "{worst} steps a sample at worst over 10 ms");
+    }
+
+    #[test]
+    fn the_air_between_coconut_halves_pressed_together_never_clicks() {
+        // The rims' places tremble at their contact's kilohertz, and the air, heard by its
+        // squeezing's second change, made every tremble a click, its sharpest step 500 times what
+        // it gave out on the whole (Rory: lots of tiny little clicks).
+        let mut world = coconut_halves(Hand::Presses, 3.0);
+        let mut air = Vec::new();
+        for _ in 0..24000 {
+            world.step();
+            air.push(world.bodies.iter().filter(|b| b.live && b.form == Shape::Bowl).map(|b| b.cavity.heard).sum::<f64>());
+        }
+        let rms = (air.iter().map(|v| v * v).sum::<f64>() / air.len() as f64).sqrt();
+        let sharpest = (1..air.len() - 1).map(|j| (air[j + 1] - 2.0 * air[j] + air[j - 1]).abs()).fold(0.0, f64::max);
+        assert!(sharpest < 3.0 * rms, "sharpest {sharpest}, rms {rms}");
     }
 
     #[test]
