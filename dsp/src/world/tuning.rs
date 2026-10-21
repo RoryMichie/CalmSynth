@@ -95,6 +95,11 @@ impl World {
                     body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
                 }
             }
+            // Its grains as their object now is, though it is still: found only for what moves, an
+            // egg at rest before its grains were set never had them.
+            if k >= SURFACES {
+                self.find_grains(k, self.rate);
+            }
             if self.bodies[k].still {
                 let body = &self.bodies[k];
                 self.air.place(k, body.place, body.live, &self.room);
@@ -118,6 +123,7 @@ impl World {
                 let fed = matches!(body.template.sound, Sound::FromWhere | Sound::Through);
                 if resting
                     && !fed
+                    && body.grains.quiet()
                     && body.knock == 0.0
                     && body.heard_speed.abs() < 1e-12
                     && body.heard_knock.abs() < 1e-12
@@ -222,7 +228,7 @@ impl Body {
             } else {
                 1.0
             };
-            decay / f64::from(deadness.max(1.0)) / resting
+            decay / f64::from(deadness.max(1.0)) / resting / self.grains.damping(self.mass)
         };
         let modal_mass = (self.mass / 4.0).max(1e-9);
         // ka = 1 where the wavelength is 2 pi times the size it gives out across.

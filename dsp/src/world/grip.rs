@@ -331,7 +331,7 @@ impl World {
             body.unheard[axis] += toward[axis] * change;
         }
         body.knock += change * dot(toward, body.toward) / dt;
-        body.struck_by_blow(&phi, (mass * change) as f32, tau, 0.0);
+        body.struck_by_blow(&phi, (mass * change) as f32, tau, UNRUNG);
         if speed >= TOLD_HIT {
             self.happened(Happening { kind: HappeningKind::Hit, one: self.code(k), other: 0, speed: speed as f32, key: None });
         }

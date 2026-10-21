@@ -28,7 +28,8 @@ impl Template {
             mouth_direction: g(self.mouth_direction, 0.0, -360.0, 360.0),
             rim_gap: f(self.rim_gap, 0.0, 0.0, 0.5),
             within: self.within.min(OBJECTS - 1),
-            count: g(self.count, 5.0, 1.0, MOST_INSIDE as f32),
+            count: g(self.count, 5.0, 0.0, MOST_INSIDE as f32),
+            grains: g(self.grains, 0.0, 0.0, MOST_GRAINS),
             solidity: g(self.solidity, 1.0, 0.0, 1.0),
             roundness: g(self.roundness, 1.0, 0.0, 1.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
@@ -104,6 +105,7 @@ impl Body {
             peak: 0.0,
             aimed: None,
             loose: false,
+            grains: Grains::NONE,
             gripped: false,
             made: 0,
             turning: [0.0; 3],
@@ -466,7 +468,10 @@ impl Body {
 
     /// Struck by what a blow of `impulse` lasting `tau` seconds holds beyond one lasting
     /// `softened`, all at once: each mode by the difference of a half sine's spectrum at its
-    /// frequency, 1 / sqrt(1 + (w tau / pi)^4), between the two.
+    /// frequency, 1 / sqrt(1 + (w tau / pi)^4), between the two. Where nothing else rings it,
+    /// `softened` is [`UNRUNG`], a blow so long it holds nothing: given as 0, a blow of no
+    /// length, which holds all, it took the whole away, and grains and a hand's knocks rang
+    /// nothing.
     pub(super) fn struck_by_blow(&mut self, phi: &[f32; MOST_MODES], impulse: f32, tau: f64, softened: f64) {
         if impulse == 0.0 || !impulse.is_finite() {
             return;

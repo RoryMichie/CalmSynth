@@ -264,6 +264,13 @@ impl World {
                 }
             }
         }
+        // The grains in what holds them, each a cloud stirred by how it moves (grains.rs).
+        for c in SURFACES..self.bodies.len() {
+            if self.bodies[c].live && self.bodies[c].grains.count > 0.0 {
+                let click = self.work_grains(c, dt);
+                self.bodies[c].grains.click = click;
+            }
+        }
         let now = self.now;
         for (index, body) in self.bodies.iter_mut().enumerate() {
             if !body.live {
@@ -312,9 +319,13 @@ impl World {
                 }
                 pressure += air;
             }
-            // Silent or invisible, it rings and pushes as it would, and gives out nothing.
+            // Silent or invisible, it rings and pushes as it would, and gives out nothing; its
+            // grains are heard as their own object says.
             if body.template.presence != Presence::Heard {
                 pressure = 0.0;
+            }
+            if body.grains.count > 0.0 {
+                pressure += body.grains.click;
             }
             body.peak = body.peak.max(pressure.abs() as f32);
             self.air.give(index, pressure as f32);

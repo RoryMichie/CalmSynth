@@ -131,6 +131,10 @@ const GENTLE: f64 = 0.5;
 /// and smaller for a second, a zip (Rory: real beads stop after one click and maybe one tiny bounce).
 const LIVELY: f64 = 0.3;
 
+/// A blow's length that holds nothing a mode could ring at, for `Body::struck_by_blow` where no
+/// softened push rings the modes beside it: a thousand seconds.
+const UNRUNG: f64 = 1e3;
+
 /// How squarely a bowl's mouth must face something for the air in it to be closed in by it: the
 /// cosine of 45 degrees.
 const FACING: f64 = 0.7;
@@ -343,6 +347,9 @@ pub struct Template {
     /// For an object inside another, which object it is inside, and how many of it there are.
     pub within: usize,
     pub count: f32,
+    /// For an object inside another, how many grains of it there are besides, worked as a cloud
+    /// (grains.rs): rice, seeds, sand, shot.
+    pub grains: f32,
     /// For a bowl, how far its rim stays open on average however it is pressed, in metres: a rough
     /// rim, a coconut's, never mates with what it meets, and the air leaks out under it.
     pub rim_gap: f64,
@@ -460,6 +467,7 @@ impl Default for Template {
             mouth_direction: 0.0,
             within: 0,
             count: 5.0,
+            grains: 0.0,
             solidity: 1.0,
             roundness: 1.0,
             holds_on: false,
@@ -740,6 +748,8 @@ struct Body {
     aimed: Option<usize>,
     /// A loose object's body: free, its home its object's place, its damage its object's.
     loose: bool,
+    /// The grains it holds, as a cloud (grains.rs).
+    grains: Grains,
     /// Held by a hand that moves it (`World::grips`): a placed body goes where the hand is, and
     /// not where its object's place says.
     gripped: bool,
@@ -1089,6 +1099,7 @@ fn finite3(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
 }
 
 mod body;
+mod grains;
 mod grip;
 mod loose;
 mod breaking;
@@ -1100,6 +1111,8 @@ mod setup;
 mod step;
 mod tuning;
 
+pub use grains::MOST_GRAINS;
+use grains::Grains;
 pub use grip::MOST_GRIPS;
 use grip::Gripping;
 

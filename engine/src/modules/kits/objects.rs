@@ -307,7 +307,8 @@ pub mod port {
     pub const COUNT: usize = 46;
     pub const SOLIDITY: usize = 47;
     pub const ROUNDNESS: usize = 48;
-    pub const OBJECT: usize = 49;
+    pub const GRAINS: usize = 49;
+    pub const OBJECT: usize = 50;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -878,9 +879,10 @@ impl ModuleSpec for ObjectKit {
             block.push(number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(bowl));
             block.push(number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(bowl));
             block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
-            block.push(number(name("count"), at(port::COUNT), "", (1.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside));
+            block.push(number(name("count"), at(port::COUNT), "", (0.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside));
             block.push(number(name("solidity"), at(port::SOLIDITY), "", (0.0, 1.0), 0.5, 0.05).used(on && object.shape == Shape::Ball));
             block.push(number(name("roundness"), at(port::ROUNDNESS), "", (0.0, 1.0), 0.5, 0.05).used(on));
+            block.push(number(name("grains"), at(port::GRAINS), "", (0.0, 5000.0), 100.0, 10.0).used(object.role == Role::Inside));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1123,6 +1125,7 @@ impl ObjectKitModule {
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
                 roundness: of(port::ROUNDNESS),
+                grains: of(port::GRAINS),
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),
