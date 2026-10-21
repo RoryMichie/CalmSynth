@@ -2,7 +2,7 @@
 
 Objects in a room (Rory and Claude, 20 October 2026): struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard by a pair of microphones standing in it. It grew out of wanting a kalimba struck harder than a hand can, and takes in the shoebox room's early reflections that docs/ideas.md, section 1.1, once proposed. The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory).
 
-Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and twenty-four patches in patches/objects. Section 11 says what is not built.
+Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and twenty-five patches in patches/objects. Section 11 says what is not built.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -210,6 +210,7 @@ A thrown object is free from the start. A striker is held on its way, and after 
 * **Lets fall:** lets it go, to bounce on what it struck and roll off.
 * **Holds:** takes hold of what it strikes, and makes no striker (section 4.4).
 * **Rolls:** strikes again and again while the key is held (section 4.5).
+* **Rubs:** presses a stick on it and draws it along while the key is held, setting it singing (section 4.6).
 
 ### 4.3. One module for all voices
 
@@ -236,6 +237,14 @@ Tested in dsp/src/world/tests/hands.rs: a placed egg goes out its 3 cm and is ex
 ### 4.5. Hands that roll
 
 dsp/src/world/rolls.rs. A launcher that strikes with a hand that rolls strikes again and again while its key is held, at its hand rate, an input in hertz shared with a holding hand's on and on, so that tempo sync follows the host: a marimba's tremolo, a snare's roll, castanets. Each stroke is a strike whose hand lifts. As two sticks do, its strokes fall by turns 0.04 either side of the strike point, and as hands do, a little apart in time, 4 percent of a stroke, and in force, 8 percent of the speed, so a roll is not a machine's. Its key let go, it strikes no more. Tested in dsp/src/world/tests/hands.rs: an oak bar rolled at 12 strokes a second is struck 11 to 13 times in the second its key is held, none after, never twice alike apart. patches/objects/objects marimba tremolo.calmsynth rolls the marimba at 14.
+
+### 4.6. Hands that rub
+
+dsp/src/world/rub.rs. A launcher that strikes with a hand that rubs presses a stick of the striker material on its target with its pressure, in newtons, and draws it along at the speed the velocity gives, for as long as the key is held: round the rim of a bowl or a shell, its point of contact going round, or in place on anything else, as a bow (Rory: another hand mode, for singing bowls). Its friction is Karnopp's, as a bowed string's is worked: each sample the stick sticks, the surface where it presses going with it, while the push that takes is within static friction, 1.4 times the two materials' coefficient times the pressing force; past that it slips, its friction falling with the slip's speed to 0.4 of static over some 0.25 m/s, as wood on metal loses its grip (Stribeck). The surface there is its modes', each by its shape along the way the stick goes: round a rim, a ring mode of n waves moves along it a 1/n share of how far it moves out, a quarter of a wave round, sin(n theta) / n; elsewhere, its shape where it is struck.
+
+Friction falling with the slip feeds the ring as negative damping, and at first a ring grows slowly, then the rim comes to move as fast as the stick, and sticking and slipping take it each cycle: a bowl comes up over a second or two and sings on. Drawn slowly and pressed firmly, it comes up; drawn fast, its friction hardly falls where the stick goes, and too lightly, what little it feeds is less than the bowl loses, and it never comes up, as a real bowl rubbed so does not. Falling over 5 cm/s, the friction where a stick goes at 0.3 m/s fed a brass bowl's ring at 0.15 a second where brass loses it at 0.4, and a bowl rubbed only died away. The kit's ring modes are one of each n, not the pair of a true ring, so the stick going round passes their nodes and the song swells and fades as it goes, as a bowl's does by another way. Not built: the stick's pressing damping what it presses on; the pull of the friction on a free body's motion.
+
+Tested in dsp/src/world/tests/hands.rs: a brass bowl 16 cm across rubbed by an oak stick at 10 N and 0.1 m/s sings, more in its third second than its first, and let go, rings on at its lowest mode's pitch. patches/objects/objects singing bowl.calmsynth rubs a brass bowl below C 5 and strikes it with a felt mallet above.
 
 ## 5. The room's surfaces
 

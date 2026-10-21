@@ -66,7 +66,7 @@ impl Gripping {
         body: 0,
         made: 0,
         voice: (0, 0),
-        grip: Grip { motion: Motion::ThereAndBack, stroke: 0.0, rate: 0.0, play: 0.0, velocity: 0.0 },
+        grip: Grip { motion: Motion::ThereAndBack, stroke: 0.0, rate: 0.0, play: 0.0, velocity: 0.0, pressure: 0.0 },
         axis: [0.0, 0.0, 1.0],
         anchor: [0.0; 3],
         speed: 1.0,

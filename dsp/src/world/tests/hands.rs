@@ -44,7 +44,7 @@ fn shaken(motion: Motion, speed: f64, stroke: f64, rate: f64, play: f64, materia
     }
     launch.direction = [1.0, 0.0, 0.0];
     launch.note = note;
-    launch.grip = Grip { motion, stroke, rate, play, velocity: 1.0 };
+    launch.grip = Grip { motion, stroke, rate, play, velocity: 1.0, pressure: 3.0 };
     launch
 }
 
@@ -293,4 +293,47 @@ fn a_rolling_hand_strikes_at_its_rate_while_held_and_stops_when_let_go() {
     let gaps: Vec<usize> = strokes.windows(2).map(|w| w[1] - w[0]).collect();
     assert!(gaps.iter().all(|&g| (3600..=4400).contains(&g)), "{gaps:?}");
     assert!(gaps.iter().any(|&g| g != gaps[0]), "a machine's: {gaps:?}");
+}
+
+#[test]
+fn a_bowl_rubbed_round_its_rim_sings_and_grows_and_falls_quiet_when_let_go() {
+    // Rory: another hand mode, for singing bowls. A brass bowl 16 cm across, its rim rubbed by
+    // an oak stick pressing 10 N, drawn round slowly at 0.1 m/s, as a bowl is played: its
+    // friction, sticking and slipping, sets it ringing at its own pitch, coming up over seconds.
+    // Drawn faster, 0.3 m/s, its friction hardly falls with the slip there, and it never comes up,
+    // as a bowl rubbed too fast does not.
+    let bowl = Template {
+        role: Role::Placed,
+        shape: Shape::Bowl,
+        material: Material::Brass,
+        size: 0.16,
+        thickness: 0.004,
+        modes: 6,
+        place: [2.5, 2.0, 0.8],
+        ..Template::default()
+    };
+    let mut world = world_of(&[(0, bowl)]);
+    run(&mut world, 4800);
+    let mut rub = strike(0, 0.1, Material::Oak);
+    if let Launched::Strike { hand, .. } = &mut rub.what {
+        *hand = Hand::Rubs;
+    }
+    rub.grip.pressure = 10.0;
+    world.launch(rub);
+    let mut held = Vec::new();
+    for _ in 0..3 * 48000 {
+        world.follow(&[(0, 1, 261.63, true)]);
+        held.push(world.step());
+    }
+    let (first, last) = (energy(&held[..48000]), energy(&held[96000..]));
+    assert!(first > 1e-6, "it sings: {first}");
+    assert!(last > first, "and grows as it is rubbed: {first} then {last}");
+    world.follow(&[]);
+    // Let go, it rings on and dies as a struck brass bowl does: long.
+    let after = run(&mut world, 48000);
+    assert!(energy(&after) > 0.1 * energy(&held[96000..]), "rings on");
+    // Its pitch is its own: the lowest mode's, as its zero crossings count it.
+    let lowest = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap().mode_hertz(0);
+    let crossings = after.windows(2).filter(|w| (w[0][0] < 0.0) != (w[1][0] < 0.0)).count() as f64 / 2.0;
+    assert!((crossings / lowest - 1.0).abs() < 0.2, "{crossings} crossings a second, its lowest mode {lowest} Hz");
 }

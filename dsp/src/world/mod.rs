@@ -540,6 +540,10 @@ pub enum Hand {
     /// Strikes again and again while the key is held, at the launch's rate, each stroke lifted:
     /// a tremolo, a roll.
     Rolls,
+    /// Presses a stick on it and draws it along, round a rim or in place, at the launch's
+    /// speed, while the key is held: its friction, sticking and slipping, sets it singing, as a
+    /// singing bowl's stick does. No striker is made; its material is the stick's.
+    Rubs,
 }
 
 /// How a holding hand moves what it holds (section 4.4 of docs/object-based-kit.md).
@@ -566,11 +570,13 @@ pub struct Grip {
     pub play: f64,
     /// The note's velocity, 0 to 1.
     pub velocity: f64,
+    /// For a hand that rubs, how hard it presses, in newtons.
+    pub pressure: f64,
 }
 
 impl Default for Grip {
     fn default() -> Self {
-        Self { motion: Motion::ThereAndBack, stroke: 0.03, rate: 8.0, play: 0.0, velocity: 1.0 }
+        Self { motion: Motion::ThereAndBack, stroke: 0.03, rate: 8.0, play: 0.0, velocity: 1.0, pressure: 3.0 }
     }
 }
 
@@ -1043,6 +1049,8 @@ pub struct World {
     /// The hands holding what they struck (grip.rs), and those rolling on it (rolls.rs).
     grips: [Gripping; MOST_GRIPS],
     rolls: [Rolling; MOST_ROLLS],
+    /// The hands rubbing what they struck (rub.rs).
+    rubs: [Rubbing; MOST_RUBS],
 }
 
 /// What the world is made with.
@@ -1135,6 +1143,7 @@ mod grains;
 mod grip;
 mod loose;
 mod rolls;
+mod rub;
 mod breaking;
 mod contacts;
 mod inside;
@@ -1148,6 +1157,8 @@ pub use grains::MOST_GRAINS;
 use grains::Grains;
 pub use grip::MOST_GRIPS;
 pub use rolls::MOST_ROLLS;
+pub use rub::MOST_RUBS;
+use rub::Rubbing;
 use rolls::Rolling;
 use grip::Gripping;
 

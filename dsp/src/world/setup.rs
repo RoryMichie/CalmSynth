@@ -55,6 +55,7 @@ impl World {
             tunings: [Tuning::default(); SURFACES],
             grips: [Gripping::NONE; MOST_GRIPS],
             rolls: [Rolling::NONE; MOST_ROLLS],
+            rubs: [Rubbing::NONE; MOST_RUBS],
         };
         world.set_room(Room::default());
         world
@@ -197,6 +198,7 @@ impl World {
         }
         self.follow_grips(notes);
         self.follow_rolls(notes);
+        self.follow_rubs(notes);
     }
 
     /// Launches what a note launches.
@@ -238,6 +240,10 @@ impl World {
                 let Some(target) = self.target(object, launch.key, hertz, from) else { return };
                 if hand == Hand::Holds {
                     self.take_hold(target, &launch, direction, material, point);
+                    return;
+                }
+                if hand == Hand::Rubs {
+                    self.begin_rub(target, &launch, material, point);
                     return;
                 }
                 let Some(slot) = self.free_slot_besides(true, Some(target)) else { return };

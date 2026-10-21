@@ -75,8 +75,8 @@ const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
-const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds", "rolls"];
-const HAND_KINDS: [Hand; 5] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds, Hand::Rolls];
+const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds", "rolls", "rubs"];
+const HAND_KINDS: [Hand; 6] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds, Hand::Rolls, Hand::Rubs];
 const SOUNDS: &[&str] =
     &["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
 const SOUND_KINDS: [Sound; 4] = [Sound::Modes, Sound::FromWhere, Sound::ByHits, Sound::Through];
@@ -342,7 +342,9 @@ pub mod port {
     pub const STROKE: usize = 15;
     pub const SHAKE_RATE: usize = 16;
     pub const PLAY: usize = 17;
-    pub const LAUNCHER: usize = 18;
+    /// A rubbing hand's pressing force, in newtons.
+    pub const PRESSURE: usize = 18;
+    pub const LAUNCHER: usize = 19;
 
     /// Input `field` of object `k`, from 0.
     pub const fn of_object(k: usize, field: usize) -> usize {
@@ -431,6 +433,7 @@ impl ObjectKit {
             rests[at(port::LIFTING)] = 1.0;
             rests[at(port::STROKE)] = 3.0;
             rests[at(port::SHAKE_RATE)] = 8.0;
+            rests[at(port::PRESSURE)] = 10.0;
         }
         rests
     }
@@ -669,13 +672,14 @@ impl ModuleSpec for ObjectKit {
             }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
-            let holds = launcher.mode == LaunchMode::Strike && launcher.hand == Hand::Holds;
+            let holds = launcher.mode == LaunchMode::Strike && matches!(launcher.hand, Hand::Holds | Hand::Rubs);
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
                 (LaunchMode::Off, _) => {
                     &["lowest key", "highest key", "object", "striker", "striker material", "hand", "throw starts", "motion"]
                 }
                 (LaunchMode::Throw, _) => &["striker", "striker material", "hand", "motion"],
                 // A holding hand makes no striker: its material is the hand's.
+                _ if holds && launcher.hand == Hand::Rubs => &["striker", "throw starts", "motion"],
                 _ if holds => &["striker", "throw starts"],
                 (LaunchMode::Strike, Striker::Object(_)) => &["striker material", "throw starts", "motion"],
                 _ => &["throw starts", "motion"],
@@ -894,9 +898,10 @@ impl ModuleSpec for ObjectKit {
             let throw = launcher.mode == LaunchMode::Throw;
             // A launched-only object struck is made at the launcher's place, to be struck away.
             let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
+            let rubs = strike && launcher.hand == Hand::Rubs;
             let holds = strike && launcher.hand == Hand::Holds;
-            let own = strike && !holds && !matches!(launcher.striker, Striker::Object(_));
-            let strikes = strike && !holds;
+            let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
+            let strikes = strike && !holds && !rubs;
             let block = [
                 number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
                 number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
@@ -911,13 +916,14 @@ impl ModuleSpec for ObjectKit {
                 number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
                 number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
                 number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
-                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds),
-                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds),
+                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds && !rubs),
+                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds && !rubs),
                 number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strikes),
                 number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
                 number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
                     .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
                 number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds),
+                number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25).used(rubs),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
@@ -1219,6 +1225,7 @@ impl ObjectKitModule {
                         rate: of(port::SHAKE_RATE),
                         play: of(port::PLAY) / 1000.0,
                         velocity,
+                        pressure: of(port::PRESSURE),
                     },
                     striker_silent: launcher.striker_silent,
                 });

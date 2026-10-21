@@ -39,7 +39,7 @@ fn shaken(world: &mut World, seconds: f64) -> Vec<[f32; 2]> {
         *hand = Hand::Holds;
     }
     launch.direction = [1.0, 0.0, 0.0];
-    launch.grip = Grip { motion: Motion::OnAndOn, stroke: 0.1, rate: 8.0, play: 0.0, velocity: 1.0 };
+    launch.grip = Grip { motion: Motion::OnAndOn, stroke: 0.1, rate: 8.0, play: 0.0, velocity: 1.0, pressure: 3.0 };
     world.launch(launch);
     let mut heard = Vec::new();
     for _ in 0..(seconds * RATE) as usize {

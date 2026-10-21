@@ -697,7 +697,7 @@ impl World {
                     Hand::Lifts | Hand::Rolls => Held::Away,
                     Hand::Presses => Held::Pressing,
                     // A holding hand makes no striker (World::take_hold).
-                    Hand::LetsFall | Hand::Holds => Held::No,
+                    Hand::LetsFall | Hand::Holds | Hand::Rubs => Held::No,
                 };
                 if body.held == Held::Pressing {
                     body.press = toward;

@@ -40,7 +40,7 @@ impl Rolling {
             note: 0,
             spin: [0.0; 3],
             lifting: 0.0,
-            grip: Grip { motion: Motion::ThereAndBack, stroke: 0.0, rate: 0.0, play: 0.0, velocity: 0.0 },
+            grip: Grip { motion: Motion::ThereAndBack, stroke: 0.0, rate: 0.0, play: 0.0, velocity: 0.0, pressure: 0.0 },
             striker_silent: false,
         },
         next: 0.0,
