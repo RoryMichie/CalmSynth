@@ -208,20 +208,23 @@ fn the_kits_outputs_pulse_as_glass_is_struck_and_shatters_and_its_damage_holds_u
 
 #[test]
 fn sidespin_curves_a_light_ball_right_and_its_opposite_left() {
-    // A ping-pong ball, 4 cm and 2 g, thrown north at 10 m/s, weightless, in a room 10 m wide and
-    // 20 deep: spun 50 turns a second it curves round some 5.7 m and meets a side wall first.
+    // A ping-pong ball, 4 cm and 2 g, thrown north at 10 m/s, weightless, in a room 4 m wide and
+    // 9 deep: spun 50 turns a second it curves round some 5.7 m and meets a side wall first. The
+    // air slows it, so that in 3 s it goes some 11 m, and its curve tightens as it slows: 20 deep,
+    // it never met the north wall, and 10 wide, spun, it wound round within the room and met
+    // none.
     let first_wall = |sidespin: f32| {
         let kit = ObjectKit::new()
             .with_object(0, Role::Launched, Shape::Shell, Material::Plastic, 3, false)
             .resting(port::of_object(0, port::SIZE), 4.0)
             .resting(port::of_object(0, port::THICKNESS), 0.04)
-            .resting(port::WIDTH, 10.0)
-            .resting(port::DEPTH, 20.0)
+            .resting(port::WIDTH, 4.0)
+            .resting(port::DEPTH, 9.0)
             .resting(port::HEIGHT, 10.0)
             .resting(port::GRAVITY, 0.0)
             .resting(port::of_launcher(0, port::SLOWEST), 10.0)
             .resting(port::of_launcher(0, port::FASTEST), 10.0)
-            .resting(port::of_launcher(0, port::FROM_X), 5.0)
+            .resting(port::of_launcher(0, port::FROM_X), 2.0)
             .resting(port::of_launcher(0, port::FROM_Y), 1.0)
             .resting(port::of_launcher(0, port::FROM_Z), 5.0)
             .resting(port::of_launcher(0, port::ELEVATION), 0.0)
