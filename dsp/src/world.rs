@@ -109,6 +109,10 @@ const EASING: f64 = 0.02;
 const SETTLED: f64 = 0.02;
 const SETTLED_SPEED: f64 = 0.02;
 
+/// How fast a contact's bodies must meet, in metres a second, for it to wake one asleep to settle
+/// again from the start.
+const BUMP: f64 = 0.05;
+
 /// How slowly two surfaces meet, in metres a second, for their contact to be gentle and worked
 /// once a sample.
 const GENTLE: f64 = 0.5;
@@ -2125,7 +2129,7 @@ impl World {
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
-        if self.bodies[b].asleep {
+        if self.bodies[b].asleep && met_at > BUMP {
             self.bodies[b].settling = 0.0;
         }
         self.bodies[b].asleep = false;
@@ -2231,10 +2235,11 @@ impl World {
                     let about = slowed(about, contact.friction * impulse * 0.1 * reach / body.turn_inertia);
                     body.turning = add(add(across, about), body.turned_by(twist));
                 }
-                // Woken by a blow, it settles again from the start: still counted settled, it fell
+                // Woken by a bump, it settles again from the start: still counted settled, it fell
                 // back asleep, its speed stopped dead, at once, and so at every bump of a bead
-                // running round its egg, each stop a knock, a burst of them (Rory).
-                if body.asleep {
+                // running round its egg, each stop a knock, a burst of them (Rory). What only lies
+                // on it, met at no speed, does not: a pile would never settle.
+                if body.asleep && contact.met_at > BUMP {
                     body.settling = 0.0;
                 }
                 body.asleep = false;
@@ -4710,7 +4715,8 @@ mod tests {
             let out = beads.iter().map(|b| length(sub(b.place, egg.place)) + b.radius - (egg.radius - egg.thickness)).fold(f64::MIN, f64::max);
             (beads.len(), out, beads.iter().filter(|b| b.asleep).count())
         };
-        run(&mut world, 48000);
+        // Poured in, bumping one another awake, they settle within a few seconds.
+        run(&mut world, 3 * 48000);
         let (count, out, asleep) = inside(&world);
         assert_eq!((count, asleep), (5, 5), "five beads, settled");
         assert!(out < 1e-4, "{out}");
@@ -4806,7 +4812,7 @@ mod tests {
         };
         let mut world = world_of(&[(0, egg), (1, bead)]);
         world.set(1, bead);
-        run(&mut world, 48000);
+        run(&mut world, 3 * 48000);
         let lying = |w: &World| w.bodies.iter().filter(|b| b.live && b.within.is_some()).map(|b| (b.made, b.place, b.radius, b.mass)).collect::<Vec<_>>();
         let before = lying(&world);
         // Of steel, they are steel where they lie.
