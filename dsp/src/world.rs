@@ -2125,6 +2125,9 @@ impl World {
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
+        if self.bodies[b].asleep {
+            self.bodies[b].settling = 0.0;
+        }
         self.bodies[b].asleep = false;
     }
 
@@ -2227,6 +2230,12 @@ impl World {
                     let across = slowed(across, roll * impulse * reach / body.turn_inertia);
                     let about = slowed(about, contact.friction * impulse * 0.1 * reach / body.turn_inertia);
                     body.turning = add(add(across, about), body.turned_by(twist));
+                }
+                // Woken by a blow, it settles again from the start: still counted settled, it fell
+                // back asleep, its speed stopped dead, at once, and so at every bump of a bead
+                // running round its egg, each stop a knock, a burst of them (Rory).
+                if body.asleep {
+                    body.settling = 0.0;
                 }
                 body.asleep = false;
             }
@@ -4933,6 +4942,39 @@ mod tests {
                 assert!((lowest / thin - 1.0).abs() < 0.1 && lowest < 20000.0, "{lowest} against {thin}");
             }
         }
+    }
+
+    #[test]
+    fn a_body_asleep_woken_by_a_blow_settles_again_from_the_start() {
+        // Still counted settled, a woken body fell back asleep at once, its speed stopped dead,
+        // at every bump of a bead running round its egg: a burst of knocks (Rory).
+        let egg = Template { role: Role::Placed, shape: Shape::Shell, material: Material::Plastic, size: 0.1, thickness: 0.002, place: [2.5, 2.0, 1.0], ..Template::default() };
+        let bead = Template { role: Role::Inside, shape: Shape::Ball, material: Material::Steel, size: 0.01, within: 0, count: 2.0, ..Template::default() };
+        let mut world = world_of(&[(0, egg), (1, bead)]);
+        world.set(1, bead);
+        run(&mut world, 5 * 48000);
+        let beads: Vec<usize> = (0..world.bodies.len()).filter(|&j| world.bodies[j].live && world.bodies[j].within.is_some()).collect();
+        assert!(beads.iter().all(|&j| world.bodies[j].asleep), "both settled");
+        let (mover, lying) = (beads[0], beads[1]);
+        let way = unit(sub(world.bodies[lying].place, world.bodies[mover].place), [1.0, 0.0, 0.0]);
+        world.bodies[mover].asleep = false;
+        world.bodies[mover].settling = 0.0;
+        world.bodies[mover].speed = scale(way, 0.3);
+        let mut woken = None;
+        for i in 0..24000 {
+            world.step();
+            let body = &world.bodies[lying];
+            if woken.is_none() && !body.asleep {
+                woken = Some(i);
+            }
+            if let Some(at) = woken
+                && body.asleep
+            {
+                assert!(i - at > (0.9 * SETTLING * RATE) as usize, "asleep again {} samples after it was woken", i - at);
+                return;
+            }
+        }
+        assert!(woken.is_some(), "it was never woken");
     }
 
     #[test]
