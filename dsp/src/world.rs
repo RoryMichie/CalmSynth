@@ -109,14 +109,14 @@ const EASING: f64 = 0.02;
 const SETTLED: f64 = 0.02;
 const SETTLED_SPEED: f64 = 0.02;
 
+/// How long, in seconds, the overlap a body's contact with the wall of what it is inside began
+/// with takes to fade to a third.
+const UNSINKING: f64 = 0.005;
+
 /// How far into the wall of what it is inside a body may go, as a share of its radius, before it
 /// is put back.
 const THROUGH: f64 = 0.1;
 
-/// How many steps a sample a gentle contact is worked in, and for how long, in seconds, before it
-/// is worked once: a marble's clack is over in some 35 microseconds.
-const GENTLE_STEPS: usize = 8;
-const CLACK: f64 = 0.002;
 
 /// How fast a contact's bodies must meet, in metres a second, for it to wake one asleep to settle
 /// again from the start.
@@ -610,6 +610,11 @@ struct Body {
     s: [f32; MOST_MODES],
     sub_c: [f32; MOST_MODES],
     sub_s: [f32; MOST_MODES],
+    /// How many of its modes are worked, up to the last that rings: above the rate, or broken,
+    /// one is held still, and a steel marble's are all far above hearing.
+    ringing: usize,
+    /// Whether it is in a contact worked in SUBSTEPS this sample, and so worked in them itself.
+    fine: bool,
     w: [f32; MOST_MODES],
     /// What a newton second at a place moving 1 does to Im z.
     push: [f32; MOST_MODES],
@@ -675,6 +680,13 @@ struct Body {
     /// Its acceleration toward the listener this sample and the last, from its blows.
     knock: f64,
     knocked: f64,
+    /// What its foretold contacts' pushes did to its speed this sample, which its knock leaves
+    /// out: a gentle contact is softened to be worked once, lasting some 160 microseconds where a
+    /// steel marble's lasts 35, and heard as it went, its jerk and so its knock were a twentieth
+    /// (Rory: marbles are louder than that, I can hear them in my hand). Its whole change of speed
+    /// is known as it begins, (1 + e) times the speed it met at shared by the masses, and a blow
+    /// shorter than a sample is heard as one sample's: it is knocked then, all at once.
+    unheard: [f64; 3],
     /// Toward the listener, a unit vector, for the knock.
     toward: [f64; 3],
     /// Whether it is in a contact this sample, so its modes are turned there, and whether one of
@@ -810,6 +822,11 @@ struct Contact {
     begun: u64,
     /// Whether it pushed at its last step.
     pushing: bool,
+    /// Whether it was softened from a blow shorter than a sample, its knock foretold where it
+    /// began (Body::unheard).
+    foretold: bool,
+    /// Whether it is worked in SUBSTEPS this sample.
+    fine: bool,
 }
 
 impl Contact {
@@ -831,6 +848,8 @@ impl Contact {
         peak: 0.0,
         begun: 0,
         pushing: false,
+        foretold: false,
+        fine: false,
     };
 }
 
@@ -1115,16 +1134,23 @@ impl World {
                 let outer = &self.bodies[c];
                 (outer.place, (outer.radius - outer.thickness - radius).max(0.0), outer.speed)
             };
-            // Somewhere within, evenly through its volume, and clear of what is in there already
-            // where one of 16 tries is: made in one another they would be thrown apart.
+            // Somewhere within, evenly through its volume and clear of its wall, and clear of what
+            // is in there already where one of 16 tries is, or else where it is clearest: made in
+            // one another they would be thrown apart.
             let mut place = centre;
+            let mut clearest = f64::MIN;
             for _ in 0..16 {
                 let way = unit([draw(&mut random), draw(&mut random), draw(&mut random)], [0.0, 0.0, -1.0]);
-                place = add(centre, scale(way, room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt()));
-                let clear = self.bodies.iter().enumerate().all(|(j, other)| {
-                    j == slot || !other.live || other.within != Some(c) || length(sub(other.place, place)) >= other.radius + radius
-                });
-                if clear {
+                let tried = add(centre, scale(way, room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt()));
+                let clearance = self.bodies.iter().enumerate()
+                    .filter(|&(j, other)| j != slot && other.live && other.within == Some(c))
+                    .map(|(_, other)| length(sub(other.place, tried)) - other.radius - radius)
+                    .fold(f64::MAX, f64::min);
+                if clearance > clearest {
+                    clearest = clearance;
+                    place = tried;
+                }
+                if clearance >= 0.0 {
                     break;
                 }
             }
@@ -1278,6 +1304,7 @@ impl World {
         let dt = 1.0 / self.rate;
         for body in self.bodies.iter_mut() {
             body.knock = 0.0;
+            body.unheard = [0.0; 3];
         }
         // What is inside something that moves is woken by it, and goes with it.
         for k in SURFACES..self.bodies.len() {
@@ -1336,9 +1363,19 @@ impl World {
         // than 0.4 radians in a sample or began short, and a contact is softened where even
         // that is not enough.
         let mut substeps = 0;
+        let unsinking = (-1.0 / (UNSINKING * self.rate)).exp();
         for k in 0..self.scanned() {
             if !self.contacts[k].live {
                 continue;
+            }
+            // Against the wall of what it is inside, the overlap it began with fades, and it is
+            // pushed out to where the wall is over a few milliseconds: kept, a marble sunk half a
+            // millimetre into its box's wall as it was shaken was pushed by nothing there, and so
+            // rubbed by nothing, and ran round inside the wall at 0.6 m/s long after the rest had
+            // settled, until it struck them and they all clicked (Rory).
+            let (a, b) = (self.contacts[k].a, self.contacts[k].b);
+            if self.bodies[a].within == Some(b) || self.bodies[b].within == Some(a) {
+                self.contacts[k].offset *= unsinking;
             }
             let contact = self.contacts[k];
             let moved = self.moved(&contact);
@@ -1348,8 +1385,7 @@ impl World {
             // while it is pressed gives back less than it took, which took a tenth of a hard
             // ball's speed for every softening, steel on steel keeping 0.56 of it and not 0.9.
             // Its time is held to FASTEST where it begins.
-            let steps = if contact.substeps == GENTLE_STEPS { GENTLE_STEPS } else { SUBSTEPS };
-            let most = 0.4 * steps as f64 * self.rate;
+            let most = 0.4 * SUBSTEPS as f64 * self.rate;
             let mut w = ringing(contact.stiffness);
             if w > most {
                 self.contacts[k].stiffness *= (most / w).powi(2);
@@ -1360,15 +1396,12 @@ impl World {
             // holds it, it is worked once, where a coconut's halves pressed rim on rim were worked
             // 64 times a sample for as long as the key was held (Rory: the instance fell 13 ms
             // behind).
-            // So is a gentle one, its surfaces met slower than GENTLE, once its clack is past: a
-            // rim rattling and rolling on what it lies on began a contact every few samples, each
-            // worked 64 times a sample (Rory: a coconut's half let fall made the processor spike).
-            // Worked GENTLE_STEPS times for longer, a thin lid sliding on concrete on one contact
-            // for seconds swung its modes as far as they may go, and sank through the floor.
-            let age = (self.now - contact.begun) as f64;
-            let settled = contact.met_at < GENTLE && age > CLACK * self.rate
-                || age > SETTLED * self.rate
-                && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
+            // So is a gentle one, its surfaces met slower than GENTLE: a rim rattling and rolling
+            // on what it lies on began a contact every few samples, each worked 64 times a sample
+            // (Rory: a coconut's half let fall made the processor spike).
+            let settled = contact.met_at < GENTLE
+                || (self.now - contact.begun) as f64 > SETTLED * self.rate
+                    && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
             if settled {
                 let held = 0.4 * self.rate;
                 if w > held {
@@ -1377,7 +1410,8 @@ impl World {
                 }
                 self.contacts[k].substeps = 1;
             }
-            let needed = if w > 0.4 * self.rate || self.contacts[k].substeps > 1 { steps } else { 1 };
+            let needed = if w > 0.4 * self.rate || self.contacts[k].substeps > 1 { SUBSTEPS } else { 1 };
+            self.contacts[k].fine = needed > 1;
             substeps = substeps.max(needed);
         }
         for body in self.bodies.iter_mut() {
@@ -1397,26 +1431,43 @@ impl World {
             {
                 self.worked += substeps as u64;
             }
+            // Each contact is worked in as many steps as it needs, and each body in as many as its
+            // finest contact: all worked in the finest, every body touching anything was turned
+            // 64 times a sample for one hard blow anywhere, and 16 marbles shaken in a box fell
+            // behind (Rory). A contact or body worked once is worked at the first step.
+            for body in self.bodies.iter_mut() {
+                body.fine = false;
+            }
+            for k in 0..self.contacts.len() {
+                let contact = self.contacts[k];
+                if contact.live && contact.fine {
+                    self.bodies[contact.a].fine = true;
+                    self.bodies[contact.b].fine = true;
+                }
+            }
             let dt_sub = dt / substeps as f64;
-            for _ in 0..substeps {
+            for step in 0..substeps {
                 for k in 0..self.contacts.len() {
-                    if self.contacts[k].live {
-                        self.push(k, dt_sub);
+                    let fine = self.contacts[k].fine;
+                    if self.contacts[k].live && (fine || step == 0) {
+                        self.push(k, if fine { dt_sub } else { dt });
                     }
                 }
-                for body in self.bodies.iter_mut().filter(|b| b.live && b.touching) {
-                    if substeps == 1 {
-                        body.turn();
-                    } else {
+                for body in self.bodies.iter_mut().filter(|b| b.live && b.touching && (b.fine || step == 0)) {
+                    let dt_body = if body.fine {
                         body.turn_sub();
-                    }
+                        dt_sub
+                    } else {
+                        body.turn();
+                        dt
+                    };
                     // A body in a contact moves a step at a time with the speed the step gave it,
                     // so that where it is next sample is where its contact took it: moved by its
                     // speed at the sample's end, a body turned about in a contact jumped, and a
                     // hard ball lost half its speed off a wall.
                     if body.kind == Kind::Free && !body.asleep && body.held != Held::Away {
                         for axis in 0..3 {
-                            body.place[axis] += body.speed[axis] * dt_sub;
+                            body.place[axis] += body.speed[axis] * dt_body;
                         }
                     }
                 }
@@ -1426,7 +1477,7 @@ impl World {
                 for axis in 0..3 {
                     body.speed[axis] = if body.speed[axis].is_finite() { body.speed[axis].clamp(-1000.0, 1000.0) } else { 0.0 };
                 }
-                body.knock += dot(sub(body.speed, body.was), body.toward) / dt;
+                body.knock += dot(sub(sub(body.speed, body.was), body.unheard), body.toward) / dt;
             }
         }
         // Where each bowl's mouth faces something, how far its rim is from it. One still is not
@@ -2096,13 +2147,14 @@ impl World {
         let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
-        // A gentle one is worked GENTLE_STEPS times a sample, not 64, at its own stiffness: a
-        // marble's clack lasts some 35 microseconds, and softened to be worked once, a
-        // sample-and-a-half's worth and more, its jerk and so its knock were a twentieth (Rory:
-        // marbles are louder than that, I can hear them in my hand).
+        // A gentle one is worked once a sample, and so softened by the depth its blow will reach
+        // until a sample holds it: softened by the depth it begins at, nothing, two steel marbles
+        // meeting at 0.36 m/s stopped dead in a sample, and their knock cracked (Rory).
         let gentle = met_at < GENTLE;
-        let substeps = if w <= most { 1 } else if gentle { GENTLE_STEPS } else { SUBSTEPS };
-        let most = FASTEST * self.rate;
+        let substeps = if w <= most || gentle { 1 } else { SUBSTEPS };
+        // Softened, it is heard as it would be unsoftened: see Body::unheard.
+        let foretold = gentle && w > most;
+        let most = if gentle { most } else { FASTEST * self.rate };
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
             // faster to come down, and the loop makes sure of the other.
@@ -2136,6 +2188,8 @@ impl World {
             peak: 0.0,
             begun: self.now,
             pushing: false,
+            foretold,
+            fine: false,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
         for m in 0..MOST_MODES {
@@ -2148,6 +2202,16 @@ impl World {
         if met_at >= TOLD_HIT {
             let key = [a, b].iter().find(|&&j| self.bodies[j].kind == Kind::Key).map(|&j| self.bodies[j].key);
             self.happened(Happening { kind: HappeningKind::Hit, one: self.code(a), other: self.code(b), speed: met_at as f32, key });
+        }
+        if foretold {
+            let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
+            let blow = (1.0 + restitution) * met_at / (1.0 / ia + 1.0 / ib);
+            for (j, inertia, sign) in [(a, ia, -1.0), (b, ib, 1.0)] {
+                let body = &mut self.bodies[j];
+                if inertia.is_finite() && body.kind == Kind::Free {
+                    body.knock += sign * blow / inertia * dot(normal, body.toward) / (1.0 / self.rate);
+                }
+            }
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
@@ -2289,6 +2353,11 @@ impl World {
                     let body = &mut self.bodies[k];
                     for axis in 0..3 {
                         body.speed[axis] += sign * normal[axis] * impulse / inertia;
+                    }
+                    if contact.foretold {
+                        for axis in 0..3 {
+                            body.unheard[axis] += sign * normal[axis] * impulse / inertia;
+                        }
                     }
                     // A bowl is pushed where it touches, off its centre: the push turns it, which
                     // rocks it on its dome and tips it onto its rim.
@@ -3001,6 +3070,8 @@ impl Body {
             s: [0.0; MOST_MODES],
             sub_c: [0.0; MOST_MODES],
             sub_s: [0.0; MOST_MODES],
+            ringing: MOST_MODES,
+            fine: false,
             w: [0.0; MOST_MODES],
             push: [0.0; MOST_MODES],
             radiate: [0.0; MOST_MODES],
@@ -3038,6 +3109,7 @@ impl Body {
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
+            unheard: [0.0; 3],
             toward: [0.0, 1.0, 0.0],
             touching: false,
             resting: false,
@@ -3358,7 +3430,7 @@ impl Body {
             return 0.0;
         }
         let mut sum = 0.0f32;
-        for m in 0..self.modes {
+        for m in 0..self.ringing {
             sum += phi[m] * self.re[m];
         }
         f64::from(sum) * hollow
@@ -3367,7 +3439,7 @@ impl Body {
     /// An impulse of `impulse` newton seconds, given out where the modes move `phi`.
     fn struck_by(&mut self, phi: &[f32; MOST_MODES], impulse: f32) {
         self.still = false;
-        for m in 0..self.modes {
+        for m in 0..self.ringing {
             self.im[m] += phi[m] * impulse * self.push[m];
         }
     }
@@ -3400,7 +3472,7 @@ impl Body {
 
     /// One sample's turn of every mode.
     fn turn(&mut self) {
-        for m in 0..self.modes.min(MOST_MODES) {
+        for m in 0..self.ringing {
             let (re, im) = (self.re[m], self.im[m]);
             self.re[m] = self.c[m] * re - self.s[m] * im;
             self.im[m] = self.s[m] * re + self.c[m] * im;
@@ -3409,7 +3481,7 @@ impl Body {
 
     /// A [`SUBSTEPS`]th of one.
     fn turn_sub(&mut self) {
-        for m in 0..self.modes.min(MOST_MODES) {
+        for m in 0..self.ringing {
             let (re, im) = (self.re[m], self.im[m]);
             self.re[m] = self.sub_c[m] * re - self.sub_s[m] * im;
             self.im[m] = self.sub_s[m] * re + self.sub_c[m] * im;
@@ -3667,6 +3739,7 @@ impl Body {
             let blown = 1.0 / (1.0 + (w * tau / std::f64::consts::PI).powi(4)).sqrt();
             peak += f64::from(shaped * self.struck_shape[m].abs()) * w * f64::from(self.push[m]) * heard_by * blown;
         }
+        self.ringing = (0..self.modes.min(MOST_MODES)).rposition(|m| self.c[m] != 0.0 || self.s[m] != 0.0).map_or(0, |m| m + 1);
         // The drive's spring: so many times the lowest mode's own at a movement of its reach,
         // stiffening no further than DRIVE_MOST reaches squared, nor past where a sample could
         // follow it, (most / reach) * push * sum of phi^2 / modal mass < 0.2 / dt^2.
@@ -4984,11 +5057,34 @@ mod tests {
     }
 
     #[test]
+    fn marbles_knock_as_loud_met_just_under_gentle_as_just_over() {
+        // Softened and heard as it went, a gentle blow's knock was a twentieth of a hard one's
+        // (Rory: marbles are louder than that, I can hear them in my hand): foretold, it goes
+        // smoothly across GENTLE, louder as they meet faster.
+        let marble = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.01, ..Template::default() };
+        let loudest = |speed: f64| {
+            let mut world = world_of(&[(0, marble), (1, marble)]);
+            world.set_gravity(0.0);
+            world.set_air_levels(0.0, 0.0);
+            for (object, from, way) in [(0, [2.48, 2.0, 1.5], [1.0, 0.0, 0.0]), (1, [2.52, 2.0, 1.5], [-1.0, 0.0, 0.0])] {
+                world.launch(Launch {
+                    what: Launched::Throw { object, from, short_of: None },
+                    direction: way,
+                    speed: speed / 2.0,
+                    ..strike(0, 0.0, Material::Steel)
+                });
+            }
+            run(&mut world, 9600).iter().fold(0.0f32, |m, [l, r]| m.max(l.abs()).max(r.abs()))
+        };
+        let (under, over) = (loudest(0.9 * GENTLE), loudest(1.1 * GENTLE));
+        assert!(under > 0.5 * over && under < over, "{under} Pa under, {over} over");
+    }
+
+    #[test]
     fn a_gentle_contact_is_softened_by_the_depth_its_blow_will_reach() {
-        // A gentle contact is worked in few steps, stiff enough to clack as marbles do and soft
-        // enough for its steps: worked once at its whole stiffness, steel marbles met at 0.36 m/s
-        // and stopped dead in a sample, a crack; softened to be worked once, they barely clacked
-        // at all (Rory).
+        // A gentle contact is worked once a sample, and must be soft enough to be: softened by
+        // the depth it began at, nothing, steel marbles settling in a box met at 0.36 m/s with
+        // their whole stiffness and stopped dead in a sample, their knock a crack (Rory).
         let marble = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.01, ..Template::default() };
         let mut world = world_of(&[(0, marble), (1, marble)]);
         world.set_gravity(0.0);
@@ -5006,9 +5102,8 @@ mod tests {
                 let (k, m, v) = (contact.stiffness, contact.mass, contact.met_at.max(0.05));
                 let deepest = (5.0 * m * v * v / (4.0 * k)).powf(0.4);
                 let w = (1.5 * k * deepest.sqrt() / m).sqrt();
-                // Worked in GENTLE_STEPS, and as short as a marble's clack, a sample or two.
-                assert!(contact.met_at < GENTLE && contact.substeps == GENTLE_STEPS, "{:?}", contact.substeps);
-                assert!(w <= 0.4 * GENTLE_STEPS as f64 * RATE * 1.001 && w >= 1.0 * RATE, "{w} radians a second, {} a sample", w / RATE);
+                assert!(contact.met_at < GENTLE && w <= 0.4 * RATE * 1.001, "{w} radians a second, {} a sample", w / RATE);
+                assert!(contact.foretold);
                 return;
             }
         }
@@ -5107,7 +5202,7 @@ mod tests {
         assert!(shell.gone, "shattered whole");
         // Let out, they fall to the floor, and lie there or are taken away once still.
         let beads: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.object == 1 && b.shape == 1).collect();
-        assert!(beads.iter().all(|b| b.within.is_none() && b.place[2] < 0.05), "on the floor: {:?}", beads.iter().map(|b| b.place).collect::<Vec<_>>());
+        assert!(beads.iter().all(|b| b.within.is_none() && b.place[2] < 0.05), "on the floor: {:?}", beads.iter().map(|b| (b.place, b.speed, b.asleep, b.touching)).collect::<Vec<_>>());
         assert!(loudest < 1000.0, "{loudest} Pa");
         // Mended, it is an egg again, with beads of its own inside.
         world.repair();
