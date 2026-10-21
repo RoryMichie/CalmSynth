@@ -36,6 +36,7 @@ fn strike(object: usize, speed: f64, striker: Material) -> Launch {
         note: 1,
         spin: [0.0; 3],
         lifting: 0.0,
+        grip: Grip::default(),
     }
 }
 
@@ -83,6 +84,7 @@ mod bowls;
 mod breaking;
 mod falling;
 mod glide;
+mod hands;
 mod inside;
 mod regressions;
 mod turning;

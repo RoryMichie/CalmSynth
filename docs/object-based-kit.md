@@ -2,7 +2,7 @@
 
 Objects in a room (Rory and Claude, 20 October 2026): struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard by a pair of microphones standing in it. It grew out of wanting a kalimba struck harder than a hand can, and takes in the shoebox room's early reflections that docs/ideas.md, section 1.1, once proposed. The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory).
 
-Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and seventeen patches in patches/objects. Section 11 says what is not built.
+Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and twenty-one patches in patches/objects. Section 11 says what is not built.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -18,7 +18,7 @@ The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (20
 
 The kit has six objects, each by its settings:
 
-* **Role:** off; placed, once, at its place; one for each key, made in the room the first time its key is struck, each spacing apart along the width; launched only, made when a launcher throws it or strikes with it; or inside an object, so many of it, its count, 1 to 16, inside another object's placed body, its in setting saying which (section 3.8).
+* **Role:** off; placed, once, at its place; loose, once at its place but free, hanging there until struck and going home as its returns setting says (section 3.9); one for each key, made in the room the first time its key is struck, each spacing apart along the width; launched only, made when a launcher throws it or strikes with it; or inside an object, so many of it, its count, 1 to 16, inside another object's placed body, its in setting saying which (section 3.8).
 * **Shape:** ball, shell (a closed hollow ball), bowl (half a shell, open at its rim, which faces a way: section 3.7), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
 * **Material:** one of fifteen (section 2.2).
 * **Modes:** 1 to 32.
@@ -151,6 +151,16 @@ Rory: an egg shaker, beads bouncing about inside a hollow ball. An object inside
 
 A placed or keyed object moved by its inputs moves there over the retuning at the speed that takes, so that what it meets feels it move, no faster than a hand, 4 m/s, and within a micrometre is there: a modulation that steps, as a new note's envelope beginning from nothing, threw the egg 3 cm in a third of a millisecond and its beads at each other at 8 m/s, and rounding's last micrometre woke the beads every retuning. Moved half a metre or more at once, it is put there. patches/objects/objects egg shaker.calmsynth shakes a plastic egg 5 cm across, held in a hand that damps it to 0.04 s, with five 4 mm plastic beads, by an envelope on its x: 3 cm east as a key goes down, back as it comes up. Tested in dsp/src/world/tests/inside.rs: five beads settle, stay in through six strokes, rattle, the egg no faster than a hand, and settle again within a few seconds, one rolling to and fro in the bottom of the egg as a marble in a bowl.
 
+### 3.9. Loose
+
+dsp/src/world/loose.rs. A loose object is one free body of it at its place, its damage its object's as a placed one's is, kept until repaired (Rory: struck objects that bounce or roll away rather than staying where they are). Made, it hangs there asleep, as on a shelf no one can see, and a bump wakes it; nothing inside it does, as its beads' settling would let it fall. Struck, it flies, bounces, and rolls as anything thrown does, and goes home, asleep, its beads moved with it, as its returns setting says:
+
+* **Once at rest:** once it has come to rest and gone quiet.
+* **At the next note:** as any launcher's next note is played, so each note finds it where it was put and sounds as the last.
+* **Stays:** where it ends up.
+
+Whichever, one that leaves the room goes home at once, and one shattered whole is gone until repaired, waiting at home. Asleep at home, it follows its object's place as its inputs move it. A loose body is free, and held as a free one is to half the room's least measure and to the heaviest; its pitch, tuned, is A 440 as a placed one's is, and it does not follow a note's pitch. Tested in dsp/src/world/tests/hands.rs: a rubber ball hangs where it is put, struck by a 300 g block flies off more than 30 cm, and is home asleep ten seconds on where it returns once at rest, or lies on the floor until the next note brings it home, or stays there. patches/objects/objects knocked can.calmsynth knocks a thin aluminium can off its shelf with every note, home again at the next.
+
 ## 4. Playing
 
 ### 4.1. Every note is a launch
@@ -166,16 +176,29 @@ A thrown object is free from the start. A striker is held on its way, and after 
 * **Lifts:** takes it away once it has struck, as soon as it pushes no more against what is fixed, or against what is free once they come apart too, as a block drives a ball through the chatter of its blow. It moves no more and meets nothing, and rings on. Waiting for them to part, a ringing tine swinging back into the thumb kept it there, buzzing; a hard stick on a ringing bar so lifted chatters no more within its blow.
 * **Presses:** leans on it at five times gravity until the key is let go, a dead stroke, and lets go over 20 ms: let go at once, what it pressed on sprang back from its bending and knocked (Rory: lifting makes almost no sound).
 * **Lets fall:** lets it go, to bounce on what it struck and roll off.
+* **Holds:** takes hold of what it strikes, and makes no striker (section 4.4).
 
-#A pressing hand lets go over 20 ms: let go at once, what it pressed on sprang back from its bending and knocked.
-
-## 4.3. One module for all voices
+### 4.3. One module for all voices
 
 Every object is the world's, none a voice's (Rory): the kit is one module for all voices, which reads the patch's sounding voices and their notes where each span begins, which is where notes begin. A note is known by its two random draws, which no two notes share; one the kit has not seen, after the engine has said a note began, is a new note. What a note launched follows that note's pitch while its voice plays it, a glide or a bend heard in it, and holds where it was after; a pressing hand lifts when the key is let go. A key's object struck again while it rings is struck where it is, still moving.
 
 The design had the kit as two halves, a voice half handing each voice's modulations to the whole half. A module's whole half hears its voice half only summed over the voices, and a slot for each voice of each modulated input would be thousands of channels, so the voices are read as notes instead. A per-voice modulator into the kit is heard as the newest voice's value (docs/principles.md, principle 6): an envelope on a mode's level shapes every object alike, as the newest note's envelope stands. What follows each note on its own is the note's: its pitch, velocity, key, and gate.
 
 What follows, follows at three rates: a body's place and speed every sample; a mode's level every retuning, each 16 samples, as a multiplier on what is heard; a mode's pitch every retuning, so that a glide or a vibrato is whole and FM is stepped (Rory).
+
+### 4.4. Hands that hold
+
+dsp/src/world/grip.rs. A launcher that strikes with a hand that holds takes hold of its target as a key goes down, with no striker, and moves it along the launcher's direction and elevation (Rory: an egg shaker shaken, as a hand does, not struck; shaking needs a hand that pulls as well as pushes, as a blow only pushes). Its motion, a setting:
+
+* **There and back:** a stroke out as the key goes down, eased as a wrist moves, half a cosine, lasting the stroke over the speed the velocity gives between the slowest and the fastest; and back as the key comes up, from wherever it is. Pressed again on its way back, it goes out again from there. So a shaker is played stroke by stroke, as the egg shaker's envelope on its x once played it.
+* **On and on:** back and forth for as long as the key is held, a cosine of so many strokes a second, each way one, the shake rate, an input in hertz, so that with tempo sync on 8 at 120 beats a minute are sixteenths; the stroke is the velocity's share of the whole. Let go, it finishes the way it was going and the stroke back, and is home.
+
+Its inputs: stroke, in centimetres; shake rate; and grip play, in millimetres. What it holds:
+
+* **Placed or keyed:** put where the hand is, sample by sample, its speed the hand's, so that what is inside it feels its wall move; its place input is not followed while it is held. Done, it is at its place.
+* **Free,** loose or launched only, made at the launcher's place: pulled after the hand by a spring of 30 Hz damped critically every way, sagging a third of a millimetre under its own weight. With play, it is held so only across the stroke, and along it slides freely half the play each way and is stopped at either end, resting there against the palm, or knocking against the fingers where it arrives faster than 5 cm/s: turned back as a blow of the hand's material, the striker material, gives back, its modes rung by the blow as long as Hertz's law has it, heard by its knock, and told as a hit. Its play first a ball about the hand, it sagged into the bottom of it and rolled up its side at each turn, as in a bowl, and knocked a few times in a second. A loose one done is put back to sleep, hanging where it hung; one launched only is let go, to fall.
+
+Tested in dsp/src/world/tests/hands.rs: a placed egg goes out its 3 cm and is exactly home after, its beads in it; on and on at 8 strokes a second turns 7 or 8 times in a second and is home within two strokes of the key let go; a loose egg held firmly never knocks and goes no further than its stroke, and held with a centimetre's play in an oak hand, shaken 6 cm 12 times a second, knocks at every turn and once more as it bounces, some 24 times. patches/objects/objects egg shaker.calmsynth holds its egg there and back; objects egg shaker held loosely.calmsynth, its egg loose, in an oak hand with a centimetre's play, a shaker and castanets at once; objects egg shaker on and on.calmsynth shakes it 10 cm in sixteenths: a hand's cosine of 3 cm at 8 strokes a second turns at about 1 g, and hardly lifts the beads from the wall.
 
 ## 5. The room's surfaces
 

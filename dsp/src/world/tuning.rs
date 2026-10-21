@@ -31,25 +31,44 @@ impl World {
                 // made, or moved half a metre at once, it is put there.
                 let way = sub(place, body.place);
                 // Within a micrometre it is there: stepped toward by what rounding leaves, it never
-                // stopped, and woke what was inside it every retuning.
-                if body.made == self.now
-                    || length(way) > 0.5
-                    || length(way) < 1e-6
-                    || !way.iter().all(|x| x.is_finite())
-                {
-                    body.place = place;
-                    body.stepping = [0.0; 3];
-                    body.speed = [0.0; 3];
-                } else {
-                    // No faster than a hand moves it: a modulation that steps, as a new note's
-                    // envelope begins again from nothing, threw an egg shaker 3 cm in a third of a
-                    // millisecond and its beads at each other at 8 m/s.
-                    let most = HAND_FASTEST / self.rate * f64::from(RETUNED_EVERY);
-                    let way = if length(way) > most { scale(way, most / length(way)) } else { way };
-                    body.stepping = scale(way, 1.0 / f64::from(RETUNED_EVERY));
-                    body.speed = scale(body.stepping, self.rate);
+                // stopped, and woke what was inside it every retuning. Held by a hand, it is
+                // where the hand has it (grip.rs).
+                if !body.gripped {
+                    if body.made == self.now
+                        || length(way) > 0.5
+                        || length(way) < 1e-6
+                        || !way.iter().all(|x| x.is_finite())
+                    {
+                        body.place = place;
+                        body.stepping = [0.0; 3];
+                        body.speed = [0.0; 3];
+                    } else {
+                        // No faster than a hand moves it: a modulation that steps, as a new note's
+                        // envelope begins again from nothing, threw an egg shaker 3 cm in a third of a
+                        // millisecond and its beads at each other at 8 m/s.
+                        let most = HAND_FASTEST / self.rate * f64::from(RETUNED_EVERY);
+                        let way = if length(way) > most { scale(way, most / length(way)) } else { way };
+                        body.stepping = scale(way, 1.0 / f64::from(RETUNED_EVERY));
+                        body.speed = scale(body.stepping, self.rate);
+                    }
                 }
                 body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
+            }
+            // A loose body is as its object is now, as a placed one is; where it is is its own, but
+            // asleep at home it follows its object's place, its beads with it.
+            if self.bodies[k].loose {
+                let template = self.templates[self.bodies[k].object];
+                let was = self.bodies[k].template.place;
+                let home = !self.bodies[k].gripped && length(sub(self.bodies[k].place, was)) < 1e-6;
+                let body = &mut self.bodies[k];
+                if body.template != template {
+                    body.still = false;
+                    body.template = template;
+                    body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
+                }
+                if home && body.asleep && length(sub(template.place, was)) > 1e-9 {
+                    self.send_home(k);
+                }
             }
             // What is inside something is as its object is now too, where it is and as it moves:
             // made once and kept, its size and material and all did not follow (Rory). But what

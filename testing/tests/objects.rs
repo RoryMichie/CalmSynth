@@ -5,7 +5,7 @@
 
 use calmsynth_dsp::material::Material;
 use calmsynth_dsp::shape::Shape;
-use calmsynth_dsp::world::{Hand, Role, Striker};
+use calmsynth_dsp::world::{Hand, Motion, Role, Striker};
 use calmsynth_engine::modules::objects::port;
 use calmsynth_engine::modules::{LaunchMode, LauncherSettings, ObjectKit};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
@@ -112,6 +112,7 @@ fn glass() -> ObjectKit {
                 striker: Striker::Ball,
                 material: Material::Steel,
                 hand: Hand::Lifts,
+                motion: Motion::ThereAndBack,
                 short_of: false,
             },
         )

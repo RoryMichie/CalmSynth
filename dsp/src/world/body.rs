@@ -103,6 +103,8 @@ impl Body {
             loud: 1.0,
             peak: 0.0,
             aimed: None,
+            loose: false,
+            gripped: false,
             made: 0,
             turning: [0.0; 3],
             axis: [0.0, 0.0, 1.0],

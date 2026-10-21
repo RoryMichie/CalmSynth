@@ -29,6 +29,7 @@ impl World {
             }
             let container = &self.bodies[outer];
             let moving = container.stepping != [0.0; 3]
+                || container.gripped && length(container.speed) > 1e-6
                 || container.kind == Kind::Free && !container.asleep && length(container.speed) > 0.01;
             if self.bodies[k].asleep && moving {
                 let body = &mut self.bodies[k];
@@ -68,6 +69,8 @@ impl World {
             }
             body.was = body.speed;
         }
+        // What hands hold goes where they take it (grip.rs).
+        self.work_grips(dt);
         self.find_contacts();
         // Each contact is timed again as it stands, as one that has gone deep is stiffer than
         // it began: a sample is worked once, or SUBSTEPS times where any contact would turn more

@@ -98,7 +98,7 @@ impl World {
         };
         let (mut worst, mut keys, mut worst_key) = (0.0f32, 0, None);
         match self.templates[k].role {
-            Role::Placed => worst = extent(&self.damage[k * 128]),
+            Role::Placed | Role::Loose => worst = extent(&self.damage[k * 128]),
             Role::Keys => {
                 for key in 0..128u8 {
                     let at = extent(&self.damage[k * 128 + usize::from(key)]);

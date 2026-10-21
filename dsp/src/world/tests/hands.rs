@@ -1,0 +1,198 @@
+//! Loose objects, and hands that hold what they strike.
+
+use super::*;
+
+fn egg(role: Role) -> Template {
+    Template {
+        role,
+        shape: Shape::Shell,
+        material: Material::Plastic,
+        size: 0.05,
+        thickness: 0.0015,
+        modes: 8,
+        decay: 0.04,
+        top_decay: 0.02,
+        place: [2.5, 2.0, 1.2],
+        breaks: Some(crate::material::Failure::Never),
+        ..Template::default()
+    }
+}
+
+fn beads() -> Template {
+    Template {
+        role: Role::Inside,
+        shape: Shape::Ball,
+        material: Material::Plastic,
+        size: 0.004,
+        modes: 3,
+        within: 0,
+        count: 5.0,
+        roundness: 0.25,
+        ..Template::default()
+    }
+}
+
+/// A hand holding object 0 by note `note` of voice 0, shaking it east.
+fn held(motion: Motion, speed: f64, play: f64, material: Material, note: u64) -> Launch {
+    shaken(motion, speed, 0.03, 8.0, play, material, note)
+}
+
+fn shaken(motion: Motion, speed: f64, stroke: f64, rate: f64, play: f64, material: Material, note: u64) -> Launch {
+    let mut launch = strike(0, speed, material);
+    if let Launched::Strike { hand, .. } = &mut launch.what {
+        *hand = Hand::Holds;
+    }
+    launch.direction = [1.0, 0.0, 0.0];
+    launch.note = note;
+    launch.grip = Grip { motion, stroke, rate, play, velocity: 1.0 };
+    launch
+}
+
+fn the_egg(world: &World) -> &Body {
+    world.bodies.iter().find(|b| b.live && b.form == Shape::Shell).unwrap()
+}
+
+#[test]
+fn a_hand_takes_a_placed_egg_there_and_back_and_its_beads_with_it() {
+    // Rory: press sends it thither and releasing sends it back.
+    let mut world = world_of(&[(0, egg(Role::Placed)), (1, beads())]);
+    world.set(1, beads());
+    run(&mut world, 48000);
+    world.launch(held(Motion::ThereAndBack, 1.0, 0.0, Material::Felt, 1));
+    world.follow(&[(0, 1, 261.63, true)]);
+    let mut furthest = 0.0f64;
+    for _ in 0..4800 {
+        world.step();
+        furthest = furthest.max(the_egg(&world).place[0] - 2.5);
+        world.follow(&[(0, 1, 261.63, true)]);
+    }
+    // Out its stroke in 30 ms, and there while the key is held.
+    assert!((furthest - 0.03).abs() < 1e-9, "{furthest}");
+    assert!((the_egg(&world).place[0] - 2.53).abs() < 1e-9);
+    world.follow(&[]);
+    run(&mut world, 4800);
+    let egg = the_egg(&world);
+    assert_eq!(egg.place, [2.5, 2.0, 1.2], "home");
+    assert!(!egg.gripped);
+    // Its beads came with it, and stayed in.
+    for bead in world.bodies.iter().filter(|b| b.live && b.within.is_some()) {
+        assert!(length(sub(bead.place, egg.place)) < egg.radius, "a bead out");
+    }
+}
+
+#[test]
+fn on_and_on_a_hand_shakes_at_its_rate_and_finishes_home() {
+    let mut world = world_of(&[(0, egg(Role::Placed)), (1, beads())]);
+    world.set(1, beads());
+    run(&mut world, 48000);
+    world.launch(held(Motion::OnAndOn, 1.0, 0.0, Material::Felt, 1));
+    let mut turns = 0;
+    let mut last = 0.0f64;
+    for _ in 0..48000 {
+        world.follow(&[(0, 1, 261.63, true)]);
+        world.step();
+        let speed = the_egg(&world).speed[0];
+        if speed * last < 0.0 {
+            turns += 1;
+        }
+        if speed != 0.0 {
+            last = speed;
+        }
+    }
+    // 8 strokes a second, each way one, turning out and back: 7 turns between 8 strokes, and
+    // as many out as back.
+    assert!((7..=8).contains(&turns), "{turns} turns in a second");
+    world.follow(&[]);
+    let mut done = None;
+    for i in 0..48000 {
+        world.step();
+        if done.is_none() && !the_egg(&world).gripped {
+            done = Some(i);
+        }
+    }
+    let done = done.expect("let go");
+    assert!(done <= 2 * 6000 + 10, "home within two strokes, after {done} samples");
+    assert_eq!(the_egg(&world).place, [2.5, 2.0, 1.2]);
+}
+
+#[test]
+fn a_loose_object_hangs_until_struck_and_comes_home_as_it_says() {
+    // Rory: the ability for struck objects to bounce or roll away rather than just staying
+    // where they are.
+    for returns in [Returns::AtRest, Returns::NextNote, Returns::Stays] {
+        let ball = Template {
+            role: Role::Loose,
+            shape: Shape::Ball,
+            material: Material::Rubber,
+            size: 0.06,
+            modes: 4,
+            place: [2.5, 2.0, 1.0],
+            returns,
+            ..Template::default()
+        };
+        let mut world = on_oak(&[(0, ball)]);
+        run(&mut world, 24000);
+        let home = [2.5, 2.0, 1.0];
+        let ball = |w: &World| w.bodies.iter().find(|b| b.live && b.loose).unwrap().clone();
+        assert_eq!(ball(&world).place, home, "hangs where it is put");
+        assert!(ball(&world).asleep);
+        // Struck from above and to the side, it flies down and away.
+        // Struck by a 300 g block: a 3 cm oak ball of its own 10 g gives a 120 g rubber ball
+        // under half a metre a second.
+        let mut blow = strike(0, 4.0, Material::Oak);
+        if let Launched::Strike { mass, .. } = &mut blow.what {
+            *mass = 0.3;
+        }
+        blow.direction = unit([0.6, 0.0, 0.8], [0.0, 0.0, 1.0]);
+        world.launch(blow);
+        run(&mut world, 9600);
+        assert!(length(sub(ball(&world).place, home)) > 0.3, "flew off");
+        run(&mut world, 10 * 48000);
+        let rested = ball(&world);
+        match returns {
+            Returns::AtRest => assert!(rested.place == home && rested.asleep, "home once at rest: {:?}", rested.place),
+            _ => assert!(rested.place[2] < 0.1, "lies on the floor: {:?}", rested.place),
+        }
+        // The next note brings it home where it says so.
+        let mut tap = strike(0, 0.5, Material::Felt);
+        tap.direction = [0.0, 0.0, 1.0];
+        world.launch(tap);
+        let after = ball(&world);
+        match returns {
+            Returns::Stays => assert!(after.place[2] < 0.1),
+            _ => assert_eq!(after.place, home),
+        }
+    }
+}
+
+#[test]
+fn an_egg_held_loosely_knocks_against_the_hand_and_held_firmly_does_not() {
+    // A free egg in a hand: with play, it knocks against it at each turn, a blow of the hand's
+    // material, which is told as a hit; held firmly, it only follows.
+    let knocks = |play: f64, material: Material| {
+        let mut world = world_of(&[(0, egg(Role::Loose))]);
+        run(&mut world, 4800);
+        // Shaken hard, 6 cm 12 times a second, the hand at over a metre a second.
+        world.launch(shaken(Motion::OnAndOn, 1.0, 0.06, 12.0, play, material, 1));
+        let mut hits = 0;
+        let mut furthest = 0.0f64;
+        for _ in 0..48000 {
+            world.follow(&[(0, 1, 261.63, true)]);
+            world.step();
+            furthest = furthest.max(length(sub(the_egg(&world).place, [2.5, 2.0, 1.2])));
+            world.take(|h| hits += usize::from(h.kind == HappeningKind::Hit && h.one == 1));
+        }
+        (hits, furthest)
+    };
+    let (firm, firm_reach) = knocks(0.0, Material::Felt);
+    // A centimetre's play, across which the egg arrives at the hand's turn fast enough to be told
+    // as a hit, over 0.3 m/s.
+    let (loose, loose_reach) = knocks(0.01, Material::Oak);
+    assert_eq!(firm, 0);
+    // Each stroke's turn a knock, and a smaller one as it bounces off: some 24 in a second.
+    assert!(loose >= 20, "{loose} knocks in a second of 12 strokes");
+    // It goes where the hand takes it, within a few millimetres as the spring follows, and no
+    // further than half its play beyond.
+    assert!(firm_reach < 0.063 && firm_reach > 0.057, "{firm_reach}");
+    assert!(loose_reach < 0.063 + 0.005, "{loose_reach}");
+}

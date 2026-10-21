@@ -104,6 +104,7 @@ impl World {
         self.random = random;
         match kind {
             Kind::Placed => self.damage[object * 128] = damage,
+            Kind::Free if self.bodies[k].loose => self.damage[object * 128] = damage,
             Kind::Key => self.damage[object * 128 + usize::from(key & 0x7F)] = damage,
             _ => {}
         }
@@ -137,7 +138,7 @@ impl World {
         if whole && failed == Some(HappeningKind::Shattered) && !self.bodies[k].template.holds_on {
             self.bodies[k].gone = true;
             self.end_contacts_of(k);
-            if self.bodies[k].kind == Kind::Free {
+            if self.bodies[k].kind == Kind::Free && !self.bodies[k].loose {
                 self.bodies[k].live = false;
             }
             for body in self.bodies.iter_mut().filter(|b| b.live && b.within == Some(k)) {
@@ -145,6 +146,11 @@ impl World {
                 body.asleep = false;
                 body.settling = 0.0;
                 body.still = false;
+            }
+            // A loose one, gone as a placed one is until repaired, waits at home, as it would
+            // otherwise fall for good through what it meets no more.
+            if self.bodies[k].loose {
+                self.send_home(k);
             }
         }
     }
@@ -231,6 +237,12 @@ impl World {
             let holding = self.bodies[k].live
                 && self.bodies[k].asleep
                 && self.bodies.iter().any(|b| b.live && b.within == Some(k) && !b.asleep);
+            // A loose body goes home once it has come to rest and gone quiet, where its object
+            // says so, or at once if it has left the room: it is its object's, and is never taken
+            // away.
+            let loose = self.bodies[k].live && self.bodies[k].loose;
+            let away = loose && !self.bodies[k].gripped && !self.at_home(k);
+            let returns = if loose { self.templates[self.bodies[k].object].returns } else { Returns::Stays };
             let body = &mut self.bodies[k];
             if !body.live {
                 continue;
@@ -245,7 +257,12 @@ impl World {
                     && body.loudness < SILENT
                     && body.within.is_none()
                     && !holding;
-                if far || lost || (done && body.age as f64 > 0.05 * rate) {
+                if body.loose {
+                    if away && (far || done && returns == Returns::AtRest) {
+                        self.send_home(k);
+                        continue;
+                    }
+                } else if far || lost || (done && body.age as f64 > 0.05 * rate) {
                     body.live = false;
                     continue;
                 }
@@ -258,7 +275,7 @@ impl World {
                 // put to sleep there would lie leaning for good: it settles only lying level,
                 // mouth up or down.
                 let level = body.form != Shape::Bowl || body.axis[2].abs() > LEVEL_BOWL;
-                if !body.asleep && body.held == Held::No && speed < still && body.resting && level {
+                if !body.asleep && !body.gripped && body.held == Held::No && speed < still && body.resting && level {
                     body.settling += dt;
                     if body.settling > SETTLING {
                         body.asleep = true;

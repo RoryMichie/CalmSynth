@@ -53,6 +53,7 @@ impl World {
             live_contacts: 0,
             heaviest: HEAVIEST,
             tunings: [Tuning::default(); SURFACES],
+            grips: [Gripping::NONE; MOST_GRIPS],
         };
         world.set_room(Room::default());
         world
@@ -133,6 +134,7 @@ impl World {
                 body.live = false;
             }
         }
+        self.set_loose(k);
         self.fill_inside(k);
         // What placed and keyed bodies are follows the template from here, at the next retuning.
     }
@@ -140,7 +142,7 @@ impl World {
     /// Forgets every dent and break, and puts every placed and keyed body back as it was made.
     pub fn repair(&mut self) {
         self.damage.fill(Damage::NONE);
-        for body in self.bodies.iter_mut().filter(|b| b.live && matches!(b.kind, Kind::Placed | Kind::Key)) {
+        for body in self.bodies.iter_mut().filter(|b| b.live && (b.loose || matches!(b.kind, Kind::Placed | Kind::Key))) {
             body.damage = Damage::NONE;
             body.still = false;
             body.gone = false;
@@ -192,6 +194,7 @@ impl World {
                 }
             }
         }
+        self.follow_grips(notes);
     }
 
     /// Launches what a note launches.
@@ -199,6 +202,7 @@ impl World {
         let direction = unit(launch.direction, [0.0, 0.0, 1.0]);
         let speed = if launch.speed.is_finite() { launch.speed.clamp(0.0, 1000.0) } else { 0.0 };
         let hertz = if launch.frequency.is_finite() && launch.frequency > 0.0 { launch.frequency } else { 440.0 };
+        self.home_for_a_note();
         match launch.what {
             Launched::Throw { object, from, short_of } => {
                 let object = object.min(OBJECTS - 1);
@@ -226,6 +230,10 @@ impl World {
             Launched::Strike { object, from, point, striker, material, size, mass, hand } => {
                 let object = object.min(OBJECTS - 1);
                 let Some(target) = self.target(object, launch.key, hertz, from) else { return };
+                if hand == Hand::Holds {
+                    self.take_hold(target, &launch, direction, material, point);
+                    return;
+                }
                 let Some(slot) = self.free_slot_besides(true, Some(target)) else { return };
                 match striker {
                     Striker::Object(k) => {
@@ -266,7 +274,7 @@ impl World {
                 // Where the target is struck: remembered on the target for the contact to come.
                 let target = &mut self.bodies[target];
                 target.strike_point_set(point);
-                if matches!(target.kind, Kind::Key | Kind::Free) {
+                if matches!(target.kind, Kind::Key | Kind::Free) && !target.loose {
                     target.voice = Some((launch.voice, launch.note));
                 }
             }

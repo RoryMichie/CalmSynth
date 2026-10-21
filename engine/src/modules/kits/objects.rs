@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
+    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, Grip, HEAVIEST, Hand, Motion, Returns, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
 };
 
 use crate::document::EditError;
@@ -51,7 +51,12 @@ pub type ModeFormula = (Arc<str>, Arc<[f32]>);
 /// mallet on a bar a metre and a half off is near -20 dB.
 const OUT_PER_PASCAL: f32 = 0.05;
 
-const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only", "inside an object"];
+const ROLES: &[&str] = &["off", "placed", "loose", "one for each key", "launched only", "inside an object"];
+const ROLE_KINDS: [Role; 6] = [Role::Off, Role::Placed, Role::Loose, Role::Keys, Role::Launched, Role::Inside];
+const RETURNS: &[&str] = &["once at rest", "at the next note", "stays"];
+const RETURN_KINDS: [Returns; 3] = [Returns::AtRest, Returns::NextNote, Returns::Stays];
+const MOTIONS: &[&str] = &["there and back", "on and on"];
+const MOTION_KINDS: [Motion; 2] = [Motion::ThereAndBack, Motion::OnAndOn];
 const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
     "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
@@ -67,7 +72,8 @@ const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
-const HANDS: &[&str] = &["lifts", "presses", "lets fall"];
+const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds"];
+const HAND_KINDS: [Hand; 4] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds];
 const SOUNDS: &[&str] =
     &["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
 const SOUND_KINDS: [Sound; 4] = [Sound::Modes, Sound::FromWhere, Sound::ByHits, Sound::Through];
@@ -108,6 +114,8 @@ pub struct ObjectSettings {
     pub within: usize,
     /// Shattered whole, whether it goes on holding what is inside it.
     pub holds_on: bool,
+    /// For a loose object, where it goes once struck away.
+    pub returns: Returns,
     /// The modes, made whenever a setting that says what they are is set.
     shaped: Arc<Shaped>,
 }
@@ -128,6 +136,7 @@ impl ObjectSettings {
             levels: None,
             within: 0,
             holds_on: false,
+            returns: Returns::AtRest,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
         }
     }
@@ -165,6 +174,8 @@ pub struct LauncherSettings {
     pub striker: Striker,
     pub material: Material,
     pub hand: Hand,
+    /// For a holding hand, how it moves what it holds.
+    pub motion: Motion,
     /// For a throw, whether it begins just short of the first thing it would hit, by the
     /// distance, so that it hits it at once, rather than at its place.
     pub short_of: bool,
@@ -180,6 +191,7 @@ impl LauncherSettings {
         striker: Striker::Ball,
         material: Material::Rubber,
         hand: Hand::Lifts,
+        motion: Motion::ThereAndBack,
         short_of: false,
     };
 }
@@ -315,7 +327,12 @@ pub mod port {
     pub const TOPSPIN: usize = 12;
     pub const SIDESPIN: usize = 13;
     pub const LIFTING: usize = 14;
-    pub const LAUNCHER: usize = 15;
+    /// A holding hand's stroke in centimetres, its rate on and on in strokes a second, and its
+    /// grip's play in millimetres.
+    pub const STROKE: usize = 15;
+    pub const SHAKE_RATE: usize = 16;
+    pub const PLAY: usize = 17;
+    pub const LAUNCHER: usize = 18;
 
     /// Input `field` of object `k`, from 0.
     pub const fn of_object(k: usize, field: usize) -> usize {
@@ -402,6 +419,8 @@ impl ObjectKit {
             rests[at(port::FROM_Z)] = 1.5;
             rests[at(port::ELEVATION)] = 90.0;
             rests[at(port::LIFTING)] = 1.0;
+            rests[at(port::STROKE)] = 3.0;
+            rests[at(port::SHAKE_RATE)] = 8.0;
         }
         rests
     }
@@ -496,13 +515,7 @@ fn material_index(material: Material) -> usize {
 }
 
 fn role_index(role: Role) -> usize {
-    match role {
-        Role::Off => 0,
-        Role::Placed => 1,
-        Role::Keys => 2,
-        Role::Launched => 3,
-        Role::Inside => 4,
-    }
+    ROLE_KINDS.iter().position(|&r| r == role).unwrap_or(0)
 }
 
 fn striker_index(striker: Striker) -> usize {
@@ -565,6 +578,8 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::object_name(k, "loudness"), usize::from(object.even), LOUDNESSES));
             settings.push(choice(category, Self::object_name(k, "in"), object.within, OBJECT_CHOICES));
             settings.push(choice(category, Self::object_name(k, "when shattered"), usize::from(object.holds_on), WHEN_SHATTERED));
+            let returns = RETURN_KINDS.iter().position(|&r| r == object.returns).unwrap_or(0);
+            settings.push(choice(category, Self::object_name(k, "returns"), returns, RETURNS));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -602,12 +617,10 @@ impl ModuleSpec for ObjectKit {
                 material_index(launcher.material),
                 MATERIALS,
             ));
-            let hand = match launcher.hand {
-                Hand::Lifts => 0,
-                Hand::Presses => 1,
-                Hand::LetsFall => 2,
-            };
+            let hand = HAND_KINDS.iter().position(|&h| h == launcher.hand).unwrap_or(0);
             settings.push(choice(category, Self::launcher_name(j, "hand"), hand, HANDS));
+            let motion = MOTION_KINDS.iter().position(|&m| m == launcher.motion).unwrap_or(0);
+            settings.push(choice(category, Self::launcher_name(j, "motion"), motion, MOTIONS));
             settings.push(choice(category, Self::launcher_name(j, "throw starts"), usize::from(launcher.short_of), STARTS));
         }
         settings
@@ -630,15 +643,21 @@ impl ModuleSpec for ObjectKit {
             if object.role == Role::Off {
                 unused.push(Self::object_name(k, "when shattered"));
             }
+            if object.role != Role::Loose {
+                unused.push(Self::object_name(k, "returns"));
+            }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
+            let holds = launcher.mode == LaunchMode::Strike && launcher.hand == Hand::Holds;
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
                 (LaunchMode::Off, _) => {
-                    &["lowest key", "highest key", "object", "striker", "striker material", "hand", "throw starts"]
+                    &["lowest key", "highest key", "object", "striker", "striker material", "hand", "throw starts", "motion"]
                 }
-                (LaunchMode::Throw, _) => &["striker", "striker material", "hand"],
-                (LaunchMode::Strike, Striker::Object(_)) => &["striker material", "throw starts"],
-                _ => &["throw starts"],
+                (LaunchMode::Throw, _) => &["striker", "striker material", "hand", "motion"],
+                // A holding hand makes no striker: its material is the hand's.
+                _ if holds => &["striker", "throw starts"],
+                (LaunchMode::Strike, Striker::Object(_)) => &["striker material", "throw starts", "motion"],
+                _ => &["throw starts", "motion"],
             };
             unused.extend(parts.iter().map(|part| Self::launcher_name(j, part)));
         }
@@ -678,7 +697,7 @@ impl ModuleSpec for ObjectKit {
             let object = kit.objects[k].clone();
             kit.objects[k] = match part {
                 "" => ObjectSettings {
-                    role: [Role::Off, Role::Placed, Role::Keys, Role::Launched, Role::Inside][change.choice(ROLES)?],
+                    role: ROLE_KINDS[change.choice(ROLES)?],
                     ..object
                 },
                 "shape" => ObjectSettings { shape: Shape::ALL[change.choice(SHAPES)?], ..object }.reshaped(),
@@ -690,6 +709,7 @@ impl ModuleSpec for ObjectKit {
                 "loudness" => ObjectSettings { even: change.choice(LOUDNESSES)? == 1, ..object },
                 "in" => ObjectSettings { within: change.choice(OBJECT_CHOICES)?, ..object },
                 "when shattered" => ObjectSettings { holds_on: change.choice(WHEN_SHATTERED)? == 1, ..object },
+                "returns" => ObjectSettings { returns: RETURN_KINDS[change.choice(RETURNS)?], ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -713,7 +733,8 @@ impl ModuleSpec for ObjectKit {
                     }
                 }
                 "striker material" => launcher.material = material_of(change.choice(MATERIALS)?),
-                "hand" => launcher.hand = [Hand::Lifts, Hand::Presses, Hand::LetsFall][change.choice(HANDS)?],
+                "hand" => launcher.hand = HAND_KINDS[change.choice(HANDS)?],
+                "motion" => launcher.motion = MOTION_KINDS[change.choice(MOTIONS)?],
                 "throw starts" => launcher.short_of = change.choice(STARTS)? == 1,
                 _ => return Err(EditError::NoSuchSetting),
             }
@@ -766,7 +787,7 @@ impl ModuleSpec for ObjectKit {
             let name = |part: &str| Self::object_name(k, part);
             let at = |field: usize| port::of_object(k, field);
             let on = object.role != Role::Off;
-            let in_room = matches!(object.role, Role::Placed | Role::Keys);
+            let in_room = matches!(object.role, Role::Placed | Role::Loose | Role::Keys);
             let keys = object.role == Role::Keys;
             let sized = !object.tuned;
             let thin = object.shape != Shape::Ball;
@@ -845,24 +866,30 @@ impl ModuleSpec for ObjectKit {
             let throw = launcher.mode == LaunchMode::Throw;
             // A launched-only object struck is made at the launcher's place, to be struck away.
             let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
-            let own = strike && !matches!(launcher.striker, Striker::Object(_));
+            let holds = strike && launcher.hand == Hand::Holds;
+            let own = strike && !holds && !matches!(launcher.striker, Striker::Object(_));
+            let strikes = strike && !holds;
             let block = [
                 number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
                 number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
                 number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05)
-                    .used(strike || throw && launcher.short_of),
+                    .used(strikes || throw && launcher.short_of),
                 number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
                 number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
-                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strike),
+                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strikes),
                 metres(name("x"), at(port::FROM_X)).used(placed),
                 metres(name("y"), at(port::FROM_Y)).used(placed),
                 metres(name("z"), at(port::FROM_Z)).used(placed),
                 number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
                 number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
                 number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
-                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
-                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on),
-                number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strike),
+                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds),
+                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds),
+                number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strikes),
+                number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
+                number(name("shake rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
+                    .used(holds && launcher.motion == Motion::OnAndOn),
+                number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
@@ -909,6 +936,7 @@ impl ModuleSpec for ObjectKit {
             settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks, o.sound, o.even)),
             within: self.objects.each_ref().map(|o| o.within),
             holds_on: self.objects.each_ref().map(|o| o.holds_on),
+            returns: self.objects.each_ref().map(|o| o.returns),
             launchers: self.launchers,
             surfaces: self.surfaces,
             tuned: self.tuned,
@@ -940,6 +968,7 @@ struct ObjectKitModule {
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
     within: [usize; OBJECTS],
     holds_on: [bool; OBJECTS],
+    returns: [Returns; OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     tuned: [bool; SURFACES],
@@ -1061,6 +1090,7 @@ impl ObjectKitModule {
                 rim_gap: f64::from(of(port::RIM_GAP)) / 1000.0,
                 within: self.within[k],
                 holds_on: self.holds_on[k],
+                returns: self.returns[k],
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
                 roundness: of(port::ROUNDNESS),
@@ -1151,6 +1181,13 @@ impl ObjectKitModule {
                     note: id,
                     spin,
                     lifting: of(port::LIFTING),
+                    grip: Grip {
+                        motion: launcher.motion,
+                        stroke: of(port::STROKE) / 100.0,
+                        rate: of(port::SHAKE_RATE),
+                        play: of(port::PLAY) / 1000.0,
+                        velocity,
+                    },
                 });
             }
         }

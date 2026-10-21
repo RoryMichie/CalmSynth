@@ -3,7 +3,7 @@
   "name": "Objects egg shaker",
   "author": "Rory and Claude",
   "author_tag": "CC",
-  "description": "An egg shaker: a plastic egg 5 cm across, held in a hand that damps it, with five plastic beads 4 mm across inside, in a studio. A key shakes it 3 cm east and letting it go brings it back, in 20 to 80 ms by velocity, the beads rattling against its walls and one another.\nObject 2's count is how many beads, its size and material what they are; object 1's x is moved by the envelope shake, whose attack and release are each stroke's time.",
+  "description": "An egg shaker: a plastic egg 5 cm across, held in a hand that damps it, with five plastic beads 4 mm across inside, in a studio. A key shakes it 3 cm east and letting it go brings it back, at 0.4 to 1.5 m/s by velocity, the beads rattling against its walls and one another.\nLauncher 1's hand holds the egg and moves it there and back; its stroke is how far, its slowest and fastest how fast. Object 2's count is how many beads, its size and material what they are, and its roundness how they roll: 1 marbles, 0 grains.",
   "modules": [
     {
       "kind": "output",
@@ -72,18 +72,20 @@
         "east wall tuned": false,
         "floor": "oak",
         "floor tuned": false,
-        "launcher 1": "off",
-        "launcher 1 hand": "lifts",
+        "launcher 1": "strike",
+        "launcher 1 hand": "holds",
         "launcher 1 highest key": 127,
         "launcher 1 lowest key": 0,
+        "launcher 1 motion": "there and back",
         "launcher 1 object": "object 1",
         "launcher 1 striker": "ball",
-        "launcher 1 striker material": "rubber",
+        "launcher 1 striker material": "felt",
         "launcher 1 throw starts": "at its place",
         "launcher 2": "off",
         "launcher 2 hand": "lifts",
         "launcher 2 highest key": 127,
         "launcher 2 lowest key": 0,
+        "launcher 2 motion": "there and back",
         "launcher 2 object": "object 1",
         "launcher 2 striker": "ball",
         "launcher 2 striker material": "rubber",
@@ -92,6 +94,7 @@
         "launcher 3 hand": "lifts",
         "launcher 3 highest key": 127,
         "launcher 3 lowest key": 0,
+        "launcher 3 motion": "there and back",
         "launcher 3 object": "object 1",
         "launcher 3 striker": "ball",
         "launcher 3 striker material": "rubber",
@@ -100,6 +103,7 @@
         "launcher 4 hand": "lifts",
         "launcher 4 highest key": 127,
         "launcher 4 lowest key": 0,
+        "launcher 4 motion": "there and back",
         "launcher 4 object": "object 1",
         "launcher 4 striker": "ball",
         "launcher 4 striker material": "rubber",
@@ -116,9 +120,11 @@
         "object 1 material": "plastic",
         "object 1 modes": 8,
         "object 1 ratio formula": "n",
+        "object 1 returns": "once at rest",
         "object 1 shape": "shell",
         "object 1 sound": "its modes",
         "object 1 tuned": false,
+        "object 1 when shattered": "lets go",
         "object 2": "inside an object",
         "object 2 breaks": "never",
         "object 2 in": "object 1",
@@ -127,9 +133,11 @@
         "object 2 material": "plastic",
         "object 2 modes": 3,
         "object 2 ratio formula": "n",
+        "object 2 returns": "once at rest",
         "object 2 shape": "ball",
         "object 2 sound": "its modes",
         "object 2 tuned": false,
+        "object 2 when shattered": "lets go",
         "object 3": "off",
         "object 3 breaks": "as its material",
         "object 3 in": "object 1",
@@ -138,9 +146,11 @@
         "object 3 material": "steel",
         "object 3 modes": 4,
         "object 3 ratio formula": "n",
+        "object 3 returns": "once at rest",
         "object 3 shape": "ball",
         "object 3 sound": "its modes",
         "object 3 tuned": false,
+        "object 3 when shattered": "lets go",
         "object 4": "off",
         "object 4 breaks": "as its material",
         "object 4 in": "object 1",
@@ -149,9 +159,11 @@
         "object 4 material": "steel",
         "object 4 modes": 4,
         "object 4 ratio formula": "n",
+        "object 4 returns": "once at rest",
         "object 4 shape": "ball",
         "object 4 sound": "its modes",
         "object 4 tuned": false,
+        "object 4 when shattered": "lets go",
         "object 5": "off",
         "object 5 breaks": "as its material",
         "object 5 in": "object 1",
@@ -160,9 +172,11 @@
         "object 5 material": "steel",
         "object 5 modes": 4,
         "object 5 ratio formula": "n",
+        "object 5 returns": "once at rest",
         "object 5 shape": "ball",
         "object 5 sound": "its modes",
         "object 5 tuned": false,
+        "object 5 when shattered": "lets go",
         "object 6": "off",
         "object 6 breaks": "as its material",
         "object 6 in": "object 1",
@@ -171,9 +185,11 @@
         "object 6 material": "steel",
         "object 6 modes": 4,
         "object 6 ratio formula": "n",
+        "object 6 returns": "once at rest",
         "object 6 shape": "ball",
         "object 6 sound": "its modes",
         "object 6 tuned": false,
+        "object 6 when shattered": "lets go",
         "south wall": "acoustic panel",
         "south wall tuned": false,
         "west wall": "acoustic panel",
@@ -195,17 +211,20 @@
         "gravity": 9.8100004196167,
         "heaviest": 40.0,
         "height": 3.0,
-        "launcher 1 direction": 0.0,
+        "launcher 1 direction": 90.0,
         "launcher 1 distance": 0.0,
-        "launcher 1 elevation": 60.0,
-        "launcher 1 fastest": 3.0,
+        "launcher 1 elevation": 0.0,
+        "launcher 1 fastest": 1.5,
+        "launcher 1 grip play": 0.0,
         "launcher 1 lifting": 1.0,
+        "launcher 1 shake rate": 8.0,
         "launcher 1 sidespin": 0.0,
-        "launcher 1 slowest": 0.5,
+        "launcher 1 slowest": 0.375,
         "launcher 1 spread": 0.0,
         "launcher 1 strike point": 0.949999988079071,
         "launcher 1 striker mass": 8.0,
         "launcher 1 striker size": 1.2000000476837158,
+        "launcher 1 stroke": 3.0,
         "launcher 1 topspin": 0.0,
         "launcher 1 x": 2.5,
         "launcher 1 y": 1.5,
@@ -214,13 +233,16 @@
         "launcher 2 distance": 0.0,
         "launcher 2 elevation": 90.0,
         "launcher 2 fastest": 4.0,
+        "launcher 2 grip play": 0.0,
         "launcher 2 lifting": 1.0,
+        "launcher 2 shake rate": 8.0,
         "launcher 2 sidespin": 0.0,
         "launcher 2 slowest": 0.5,
         "launcher 2 spread": 0.0,
         "launcher 2 strike point": 0.30000001192092896,
         "launcher 2 striker mass": 0.0,
         "launcher 2 striker size": 3.0,
+        "launcher 2 stroke": 3.0,
         "launcher 2 topspin": 0.0,
         "launcher 2 x": 2.5,
         "launcher 2 y": 1.5,
@@ -229,13 +251,16 @@
         "launcher 3 distance": 0.0,
         "launcher 3 elevation": 90.0,
         "launcher 3 fastest": 4.0,
+        "launcher 3 grip play": 0.0,
         "launcher 3 lifting": 1.0,
+        "launcher 3 shake rate": 8.0,
         "launcher 3 sidespin": 0.0,
         "launcher 3 slowest": 0.5,
         "launcher 3 spread": 0.0,
         "launcher 3 strike point": 0.30000001192092896,
         "launcher 3 striker mass": 0.0,
         "launcher 3 striker size": 3.0,
+        "launcher 3 stroke": 3.0,
         "launcher 3 topspin": 0.0,
         "launcher 3 x": 2.5,
         "launcher 3 y": 1.5,
@@ -244,13 +269,16 @@
         "launcher 4 distance": 0.0,
         "launcher 4 elevation": 90.0,
         "launcher 4 fastest": 4.0,
+        "launcher 4 grip play": 0.0,
         "launcher 4 lifting": 1.0,
+        "launcher 4 shake rate": 8.0,
         "launcher 4 sidespin": 0.0,
         "launcher 4 slowest": 0.5,
         "launcher 4 spread": 0.0,
         "launcher 4 strike point": 0.30000001192092896,
         "launcher 4 striker mass": 0.0,
         "launcher 4 striker size": 3.0,
+        "launcher 4 stroke": 3.0,
         "launcher 4 topspin": 0.0,
         "launcher 4 x": 2.5,
         "launcher 4 y": 1.5,
@@ -296,8 +324,10 @@
         "object 1 pitch": 0.0,
         "object 1 rattle": 0.0,
         "object 1 rim gap": 0.0,
+        "object 1 roundness": 1.0,
         "object 1 shards": 1.0,
         "object 1 size": 5.0,
+        "object 1 solidity": 1.0,
         "object 1 spacing": 1.5,
         "object 1 spin": 0.0,
         "object 1 stiffness": 1.0,
@@ -342,8 +372,10 @@
         "object 2 pitch": 0.0,
         "object 2 rattle": 0.0,
         "object 2 rim gap": 0.0,
+        "object 2 roundness": 0.25,
         "object 2 shards": 1.0,
         "object 2 size": 0.4000000059604645,
+        "object 2 solidity": 1.0,
         "object 2 spacing": 3.0,
         "object 2 spin": 0.0,
         "object 2 stiffness": 1.0,
@@ -388,8 +420,10 @@
         "object 3 pitch": 0.0,
         "object 3 rattle": 0.0,
         "object 3 rim gap": 0.0,
+        "object 3 roundness": 1.0,
         "object 3 shards": 1.0,
         "object 3 size": 40.0,
+        "object 3 solidity": 1.0,
         "object 3 spacing": 3.0,
         "object 3 spin": 0.0,
         "object 3 stiffness": 1.0,
@@ -434,8 +468,10 @@
         "object 4 pitch": 0.0,
         "object 4 rattle": 0.0,
         "object 4 rim gap": 0.0,
+        "object 4 roundness": 1.0,
         "object 4 shards": 1.0,
         "object 4 size": 40.0,
+        "object 4 solidity": 1.0,
         "object 4 spacing": 3.0,
         "object 4 spin": 0.0,
         "object 4 stiffness": 1.0,
@@ -480,8 +516,10 @@
         "object 5 pitch": 0.0,
         "object 5 rattle": 0.0,
         "object 5 rim gap": 0.0,
+        "object 5 roundness": 1.0,
         "object 5 shards": 1.0,
         "object 5 size": 40.0,
+        "object 5 solidity": 1.0,
         "object 5 spacing": 3.0,
         "object 5 spin": 0.0,
         "object 5 stiffness": 1.0,
@@ -526,8 +564,10 @@
         "object 6 pitch": 0.0,
         "object 6 rattle": 0.0,
         "object 6 rim gap": 0.0,
+        "object 6 roundness": 1.0,
         "object 6 shards": 1.0,
         "object 6 size": 40.0,
+        "object 6 solidity": 1.0,
         "object 6 spacing": 3.0,
         "object 6 spin": 0.0,
         "object 6 stiffness": 1.0,
@@ -560,68 +600,6 @@
       "rests": {
         "amplitude": 1.0,
         "dB": 10.0
-      }
-    },
-    {
-      "kind": "envelope",
-      "name": "shake",
-      "voicing": "per_voice",
-      "settings": {
-        "decay shape": "timed",
-        "mode": "gated",
-        "release shape": "timed",
-        "retrigger": "every note",
-        "retrigger on glide": false
-      },
-      "rests": {
-        "attack": 0.03999999910593033,
-        "attack halfway": 0.5,
-        "decay": 0.0,
-        "decay halfway": 0.5,
-        "gate": 1.0,
-        "hold": 0.0,
-        "release": 0.03999999910593033,
-        "release halfway": 0.5,
-        "sustain": 1.0
-      }
-    },
-    {
-      "kind": "modulation",
-      "name": "mod1",
-      "voicing": "follow",
-      "settings": {
-        "highest": 1.0,
-        "lowest": 0.0
-      },
-      "rests": {
-        "maximum": 0.029999999329447746,
-        "minimum": 0.0
-      }
-    },
-    {
-      "kind": "modulation",
-      "name": "mod2",
-      "voicing": "follow",
-      "settings": {
-        "highest": 1.0,
-        "lowest": 0.0
-      },
-      "rests": {
-        "maximum": 0.019999999552965164,
-        "minimum": 0.07999999821186066
-      }
-    },
-    {
-      "kind": "modulation",
-      "name": "mod3",
-      "voicing": "follow",
-      "settings": {
-        "highest": 1.0,
-        "lowest": 0.0
-      },
-      "rests": {
-        "maximum": 0.019999999552965164,
-        "minimum": 0.07999999821186066
       }
     }
   ],
@@ -658,78 +636,6 @@
       "to": [
         "voice sum",
         "audio"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "shake",
-        "level"
-      ],
-      "to": [
-        "mod1",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod1",
-        "modulation"
-      ],
-      "to": [
-        "objects",
-        "object 1 x"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "note",
-        "velocity"
-      ],
-      "to": [
-        "mod2",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod2",
-        "modulation"
-      ],
-      "to": [
-        "shake",
-        "attack"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "note",
-        "velocity"
-      ],
-      "to": [
-        "mod3",
-        "signal"
-      ],
-      "delayed": false,
-      "combines": "adds"
-    },
-    {
-      "from": [
-        "mod3",
-        "modulation"
-      ],
-      "to": [
-        "shake",
-        "release"
       ],
       "delayed": false,
       "combines": "adds"

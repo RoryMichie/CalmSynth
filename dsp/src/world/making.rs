@@ -76,6 +76,7 @@ impl World {
                 Some(slot)
             }
             Role::Placed => self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == k),
+            Role::Loose => self.bodies.iter().position(|b| b.live && b.loose && b.object == k),
             Role::Keys => {
                 if let Some(found) =
                     self.bodies.iter().position(|b| b.live && b.kind == Kind::Key && b.object == k && b.key == key)

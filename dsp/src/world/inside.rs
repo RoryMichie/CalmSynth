@@ -15,7 +15,7 @@ impl World {
             .then(|| {
                 self.bodies
                     .iter()
-                    .position(|b| b.live && !b.gone && b.kind == Kind::Placed && b.object == template.within)
+                    .position(|b| b.live && !b.gone && (b.kind == Kind::Placed || b.loose) && b.object == template.within)
             })
             .flatten();
         let wanted = if container.is_some() { template.count.round() as usize } else { 0 };
@@ -28,7 +28,7 @@ impl World {
                 continue;
             }
             // Those in a free body are its own, unless this object is no longer inside anything.
-            if self.bodies[within].kind == Kind::Free && self.bodies[within].live && inside {
+            if self.bodies[within].kind == Kind::Free && !self.bodies[within].loose && self.bodies[within].live && inside {
                 continue;
             }
             have += 1;
@@ -56,7 +56,11 @@ impl World {
         if template.role != Role::Inside || !self.bodies[c].live {
             return;
         }
-        let count = if self.bodies[c].kind == Kind::Placed { template.count.round() as usize } else { count.max(1) };
+        let count = if self.bodies[c].kind == Kind::Placed || self.bodies[c].loose {
+            template.count.round() as usize
+        } else {
+            count.max(1)
+        };
         let fits = self.fits(c, count);
         self.make_inside(k, c, count, fits);
     }

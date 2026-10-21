@@ -336,6 +336,8 @@ pub struct Template {
     /// Shattered whole, whether it goes on holding what is inside it, a shell no one can hear
     /// with its beads still rattling in it (Rory: it was so much fun), or lets it fall.
     pub holds_on: bool,
+    /// For a loose object, where it goes once struck away.
+    pub returns: Returns,
     /// For an object inside another, which object it is inside, and how many of it there are.
     pub within: usize,
     pub count: f32,
@@ -392,6 +394,21 @@ pub enum Role {
     Launched,
     /// So many free bodies of it inside another object's placed body: beads in an egg shaker.
     Inside,
+    /// One at its place, free: it hangs there, as on a shelf no one can see, until something
+    /// strikes it, then flies, bounces, and rolls, and goes home as its returns setting says.
+    Loose,
+}
+
+/// Where a loose object goes once struck away.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Returns {
+    /// It stays where it ends up, but for leaving the room, which sends it home.
+    Stays,
+    /// Home once it comes to rest.
+    #[default]
+    AtRest,
+    /// Home at the next note any launcher plays.
+    NextNote,
 }
 
 impl Default for Template {
@@ -429,6 +446,7 @@ impl Default for Template {
             solidity: 1.0,
             roundness: 1.0,
             holds_on: false,
+            returns: Returns::AtRest,
             rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
@@ -479,6 +497,42 @@ pub enum Hand {
     Presses,
     /// Lets it go, to fall and bounce.
     LetsFall,
+    /// Takes hold of what it strikes, and moves it as its grip says while the key is held: an
+    /// egg shaker shaken. No striker is made; its material is the hand's, where what it holds
+    /// knocks against it.
+    Holds,
+}
+
+/// How a holding hand moves what it holds (section 4.4 of docs/object-based-kit.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Motion {
+    /// A stroke out as the key goes down, and back as it comes up, at the launch's speed.
+    #[default]
+    ThereAndBack,
+    /// Back and forth for as long as the key is held, the stroke the velocity's share of its
+    /// whole; let go, it finishes the way it was going and comes home.
+    OnAndOn,
+}
+
+/// What a holding hand does, along the launch's direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grip {
+    pub motion: Motion,
+    /// The whole stroke, in metres.
+    pub stroke: f64,
+    /// For on and on, strokes a second, each way one.
+    pub rate: f64,
+    /// How far what it holds may move in the hand along the stroke, half each way, before it
+    /// knocks against it, in metres.
+    pub play: f64,
+    /// The note's velocity, 0 to 1.
+    pub velocity: f64,
+}
+
+impl Default for Grip {
+    fn default() -> Self {
+        Self { motion: Motion::ThereAndBack, stroke: 0.03, rate: 8.0, play: 0.0, velocity: 1.0 }
+    }
 }
 
 /// A launch, as a note gives it.
@@ -504,6 +558,8 @@ pub struct Launch {
     /// For a strike, how fast the hand lifts the striker away once it has struck, in metres a
     /// second, as the air under a bowl knows it: two coconut halves pulled apart fast pop.
     pub lifting: f64,
+    /// For a strike by a holding hand, how it moves what it holds.
+    pub grip: Grip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -661,6 +717,11 @@ struct Body {
     peak: f32,
     /// For a striker, the body it was launched at.
     aimed: Option<usize>,
+    /// A loose object's body: free, its home its object's place, its damage its object's.
+    loose: bool,
+    /// Held by a hand that moves it (`World::grips`): a placed body goes where the hand is, and
+    /// not where its object's place says.
+    gripped: bool,
     /// How it turns, in radians a second about each axis, and what resists its turning, its
     /// moment of inertia, the same about every axis.
     turning: [f64; 3],
@@ -917,6 +978,8 @@ pub struct World {
     heaviest: f64,
     /// How each surface rings.
     tunings: [Tuning; SURFACES],
+    /// The hands holding what they struck (grip.rs).
+    grips: [Gripping; MOST_GRIPS],
 }
 
 /// What the world is made with.
@@ -1005,6 +1068,8 @@ fn finite3(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
 }
 
 mod body;
+mod grip;
+mod loose;
 mod breaking;
 mod contacts;
 mod inside;
@@ -1013,6 +1078,9 @@ mod queries;
 mod setup;
 mod step;
 mod tuning;
+
+pub use grip::MOST_GRIPS;
+use grip::Gripping;
 
 #[cfg(test)]
 mod tests;

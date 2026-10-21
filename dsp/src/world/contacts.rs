@@ -424,8 +424,10 @@ impl World {
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
-        // Only a bump wakes what sleeps; what comes to rest on it leaves it be.
-        if self.bodies[b].asleep && met_at > BUMP {
+        // Only a bump wakes what sleeps; what comes to rest on it leaves it be; and nothing
+        // inside it does, as a loose egg hanging where it was put would fall at its beads'
+        // settling.
+        if self.bodies[b].asleep && met_at > BUMP && self.bodies[a].within != Some(b) {
             self.bodies[b].settling = 0.0;
             self.bodies[b].asleep = false;
         }
@@ -505,7 +507,8 @@ impl World {
         // the contact catching and letting go of it a pulse at some 215 Hz (Rory: the last of
         // the beads settling buzzed as a pulse wave).
         let resting = contact.met_at <= BUMP;
-        let held = |body: &Body| if body.asleep && resting { f64::INFINITY } else { body.inertia() };
+        let inside = self.bodies[a].within == Some(b) || self.bodies[b].within == Some(a);
+        let held = |body: &Body| if body.asleep && (resting || inside) { f64::INFINITY } else { body.inertia() };
         let (ia, ib) = (held(&self.bodies[a]), held(&self.bodies[b]));
         if impulse > 0.0 {
             // Along the normal, and friction along the surfaces where they touch, each surface
@@ -615,7 +618,8 @@ impl World {
                 body.held = match hand {
                     Hand::Lifts => Held::Away,
                     Hand::Presses => Held::Pressing,
-                    Hand::LetsFall => Held::No,
+                    // A holding hand makes no striker (World::take_hold).
+                    Hand::LetsFall | Hand::Holds => Held::No,
                 };
                 if body.held == Held::Pressing {
                     body.press = toward;
