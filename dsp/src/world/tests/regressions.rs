@@ -291,3 +291,52 @@ fn a_world_takes_the_memory_it_says() {
     let size = World::memory(RATE, 24);
     assert!(size > 0);
 }
+
+#[test]
+fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
+    // A thin steel shell landing hard puts nearly all it had into ringing, and lying on the
+    // floor hops on it for half a second, each hop as fast as the last, as a pot lid dropped
+    // dances: a contact only pushes, so a surface ringing against the floor kicks the body up.
+    // What it has, moving and ringing, never grows between its contacts, and is less at every
+    // landing (seen while the loose kit was made, 21 October 2026).
+    let shell = Template {
+        role: Role::Launched,
+        shape: Shape::Shell,
+        material: Material::Steel,
+        thickness: 0.001,
+        modes: 6,
+        tuned: true,
+        ..Template::default()
+    };
+    let mut world = on_oak(&[(0, shell)]);
+    world.launch(Launch { frequency: 440.0, ..dropped(0, [2.5, 2.0, 0.5], 5.0, [0.0; 3]) });
+    let energy = |world: &World| {
+        let b = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free)?;
+        let modal = b.mass / 4.0 / b.hollow();
+        let ringing: f64 = (0..b.modes)
+            .map(|m| 0.5 * modal * f64::from(b.w[m]).powi(2) * f64::from(b.re[m].powi(2) + b.im[m].powi(2)))
+            .sum();
+        Some(0.5 * b.mass * dot(b.speed, b.speed) + b.mass * 9.81 * (b.place[2] - b.radius) + ringing)
+    };
+    let (mut last, mut landings, mut hops) = (None::<f64>, Vec::new(), 0);
+    for _ in 0..2 * 48000 {
+        world.step();
+        let mut landed = false;
+        world.take(|h| landed |= h.kind == HappeningKind::Hit);
+        let Some(now) = energy(&world) else { break };
+        if landed {
+            landings.push(now);
+            hops += 1;
+        }
+        if world.contacts.iter().any(|c| c.live) {
+            last = None;
+            continue;
+        }
+        if let Some(was) = last {
+            assert!(now <= was * (1.0 + 1e-9), "{now} J after {was} J between contacts");
+        }
+        last = Some(now);
+    }
+    assert!(hops >= 4, "{hops} hops");
+    assert!(landings.windows(2).all(|w| w[1] < w[0]), "{landings:?}");
+}
