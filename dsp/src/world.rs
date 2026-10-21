@@ -310,6 +310,9 @@ pub struct Template {
     /// its back does.
     pub mouth_elevation: f32,
     pub mouth_direction: f32,
+    /// For an object inside another, which object it is inside, and how many of it there are.
+    pub within: usize,
+    pub count: f32,
     /// For a bowl, how far its rim stays open on average however it is pressed, in metres: a rough
     /// rim, a coconut's, never mates with what it meets, and the air leaks out under it.
     pub rim_gap: f64,
@@ -361,6 +364,8 @@ pub enum Role {
     Placed,
     Keys,
     Launched,
+    /// So many free bodies of it inside another object's placed body: beads in an egg shaker.
+    Inside,
 }
 
 impl Default for Template {
@@ -393,6 +398,8 @@ impl Default for Template {
             wobble_quickening: 0.0,
             mouth_elevation: 90.0,
             mouth_direction: 0.0,
+            within: 0,
+            count: 5.0,
             rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
@@ -630,6 +637,10 @@ struct Body {
     /// hand behind it while it is held, in kilograms.
     lifting: f64,
     hand: f64,
+    /// For a body inside another, the body it is in.
+    within: Option<usize>,
+    /// For a placed or keyed body, how far it moves each sample toward where its inputs put it.
+    stepping: [f64; 3],
     cavity: Cavity,
     /// The sample it was made at.
     made: u64,
@@ -713,6 +724,12 @@ impl Cavity {
 
 /// How fast the air in a bowl follows its gap, in hertz.
 const GAP_HEARD: f64 = 500.0;
+
+/// The fastest a placed or keyed body moves where its inputs move it, in metres a second.
+const HAND_FASTEST: f64 = 4.0;
+
+/// The most bodies one object may have inside another.
+pub const MOST_INSIDE: usize = 16;
 
 /// How long a hand takes to come up to its lifting speed, in seconds.
 const LIFTING_UP: f64 = 0.03;
@@ -954,7 +971,46 @@ impl World {
                 body.live = false;
             }
         }
+        self.fill_inside(k);
         // What placed and keyed bodies are follows the template from here, at the next retuning.
+    }
+
+    /// Object `k`'s bodies inside the placed body of the object it is inside, as many as its count:
+    /// made where they fit, scattered, at rest, and taken away where there are too many or the
+    /// object they are in is gone.
+    fn fill_inside(&mut self, k: usize) {
+        let template = self.templates[k];
+        let container = (template.role == Role::Inside)
+            .then(|| self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == template.within))
+            .flatten()
+            .filter(|_| template.within != k);
+        let wanted = if container.is_some() { template.count.round() as usize } else { 0 };
+        let mut have = 0;
+        for body in self.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Free && b.object == k && b.within.is_some()) {
+            have += 1;
+            if have > wanted || body.within != container {
+                body.live = false;
+                have -= 1;
+            }
+        }
+        let Some(container) = container else { return };
+        while have < wanted {
+            let Some(slot) = self.free_slot(false) else { return };
+            self.make_object(slot, k, 0, Kind::Free, 440.0);
+            let mut random = self.next_random();
+            let (centre, room) = {
+                let outer = &self.bodies[container];
+                (outer.place, (outer.radius - outer.thickness - self.bodies[slot].radius).max(0.0))
+            };
+            // Somewhere within, evenly through its volume.
+            let way = unit([draw(&mut random), draw(&mut random), draw(&mut random)], [0.0, 0.0, -1.0]);
+            let out = room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt();
+            let body = &mut self.bodies[slot];
+            body.place = add(centre, scale(way, out));
+            body.speed = [0.0; 3];
+            body.within = Some(container);
+            have += 1;
+        }
     }
 
     /// Forgets every dent and break, and puts every placed and keyed body back as it was made.
@@ -1094,6 +1150,19 @@ impl World {
         let dt = 1.0 / self.rate;
         for body in self.bodies.iter_mut() {
             body.knock = 0.0;
+        }
+        // What is inside something that moves is woken by it.
+        for k in SURFACES..self.bodies.len() {
+            if let Some(outer) = self.bodies[k].within
+                && self.bodies[k].live
+                && self.bodies[k].asleep
+                && self.bodies[outer].stepping != [0.0; 3]
+            {
+                let body = &mut self.bodies[k];
+                body.asleep = false;
+                body.settling = 0.0;
+                body.still = false;
+            }
         }
         // Gravity, the hands, and the air on what spins: Magnus's force, rho pi r^3 / 2 (w x v),
         // curving a spinning ball's flight, a ping-pong ball's far, a steel ball's hardly.
@@ -1259,6 +1328,36 @@ impl World {
         }
         // Free bodies move; every body not touching rings on.
         let mut out = [0.0f32; 2];
+        for body in self.bodies.iter_mut().filter(|b| b.live && matches!(b.kind, Kind::Placed | Kind::Key)) {
+            if body.stepping != [0.0; 3] {
+                body.place = add(body.place, body.stepping);
+            }
+        }
+        // Nothing gets out of what it is inside: a bead shaken through the wall in a sample is put
+        // back, its way out turned back in.
+        for k in SURFACES..self.bodies.len() {
+            let Some(outer) = self.bodies[k].within else { continue };
+            if !self.bodies[k].live || !self.bodies[outer].live {
+                continue;
+            }
+            let (centre, room, moving) = {
+                let o = &self.bodies[outer];
+                ((o.place), (o.radius - o.thickness).max(1e-4), o.speed)
+            };
+            let body = &mut self.bodies[k];
+            let out = sub(body.place, centre);
+            let distance = length(out);
+            let most = (room - body.radius).max(0.0);
+            if distance > most && distance > 1e-12 {
+                let way = scale(out, 1.0 / distance);
+                body.place = add(centre, scale(way, most));
+                let relative = sub(body.speed, moving);
+                let outward = dot(relative, way);
+                if outward > 0.0 {
+                    body.speed = sub(body.speed, scale(way, 2.0 * outward));
+                }
+            }
+        }
         let now = self.now;
         for (index, body) in self.bodies.iter_mut().enumerate() {
             if !body.live {
@@ -1672,6 +1771,11 @@ impl World {
                 if b == a || !self.bodies[b].live || self.bodies[b].held == Held::Away {
                     continue;
                 }
+                // What is inside something meets only it and what else is inside it.
+                let (inside_a, inside_b) = (self.bodies[a].within, self.bodies[b].within);
+                if (inside_a.is_some() || inside_b.is_some()) && inside_a != Some(b) && inside_b != Some(a) && inside_a != inside_b {
+                    continue;
+                }
                 // A pair of free bodies is found once, from the lower; pieces of one blow do not meet
                 // for their first tenth of a second.
                 if self.bodies[b].kind == Kind::Free && !self.bodies[b].asleep && b < a {
@@ -1719,6 +1823,17 @@ impl World {
     /// where they are too far apart to be worth looking at.
     fn geometry(&self, a: usize, b: usize) -> Option<([f64; 3], f64)> {
         let (one, two) = (&self.bodies[a], &self.bodies[b]);
+        // A body inside another meets its inner wall: the way out from the middle through it, and
+        // what is left of the room inside.
+        for (inner, outer, sign) in [(one, two, 1.0), (two, one, -1.0)] {
+            if inner.within == Some(if sign > 0.0 { b } else { a }) {
+                let out = sub(inner.place, outer.place);
+                let distance = length(out);
+                let way = if distance > 1e-12 { scale(out, 1.0 / distance) } else { [0.0, 0.0, -1.0] };
+                let room = (outer.radius - outer.thickness).max(1e-4);
+                return Some((scale(way, sign), room - inner.radius - distance));
+            }
+        }
         if two.kind == Kind::Surface {
             let met = self.room.against(b, one.place, one.radius, !one.outside);
             if one.form == Shape::Bowl {
@@ -2268,7 +2383,8 @@ impl World {
                 let far = length(sub(body.place, listener)) > farthest || !body.place.iter().all(|x| x.is_finite());
                 let lost = body.held == Held::Toward(Hand::Lifts) && body.age as f64 > 2.0 * rate;
                 let lost = lost || matches!(body.held, Held::Toward(_)) && body.age as f64 > 4.0 * rate;
-                let done = (body.asleep || body.held == Held::Away) && body.spin_left <= 0.0 && body.loudness < SILENT;
+                // What is inside something stays, asleep, until it is shaken.
+                let done = (body.asleep || body.held == Held::Away) && body.spin_left <= 0.0 && body.loudness < SILENT && body.within.is_none();
                 if far || lost || (done && body.age as f64 > 0.05 * rate) {
                     body.live = false;
                     continue;
@@ -2360,7 +2476,25 @@ impl World {
                 if body.kind == Kind::Key {
                     place[0] += (f64::from(body.key) - 60.0) * template.spacing;
                 }
-                body.place = place;
+                // Moved by its inputs, it goes there over the next retuning at the speed that takes,
+                // so that what it meets feels it move, as an egg shaker's beads feel its shell;
+                // made, or moved half a metre at once, it is put there.
+                let way = sub(place, body.place);
+                // Within a micrometre it is there: stepped toward by what rounding leaves, it never
+                // stopped, and woke what was inside it every retuning.
+                if body.made == self.now || length(way) > 0.5 || length(way) < 1e-6 || !way.iter().all(|x| x.is_finite()) {
+                    body.place = place;
+                    body.stepping = [0.0; 3];
+                    body.speed = [0.0; 3];
+                } else {
+                    // No faster than a hand moves it: a modulation that steps, as a new note's
+                    // envelope begins again from nothing, threw an egg shaker 3 cm in a third of a
+                    // millisecond and its beads at each other at 8 m/s.
+                    let most = HAND_FASTEST / self.rate * f64::from(RETUNED_EVERY);
+                    let way = if length(way) > most { scale(way, most / length(way)) } else { way };
+                    body.stepping = scale(way, 1.0 / f64::from(RETUNED_EVERY));
+                    body.speed = scale(body.stepping, self.rate);
+                }
                 body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
             }
             if self.bodies[k].still {
@@ -2590,6 +2724,8 @@ impl Template {
             mouth_elevation: g(self.mouth_elevation, 90.0, -90.0, 90.0),
             mouth_direction: g(self.mouth_direction, 0.0, -360.0, 360.0),
             rim_gap: f(self.rim_gap, 0.0, 0.0, 0.5),
+            within: self.within.min(OBJECTS - 1),
+            count: g(self.count, 5.0, 1.0, MOST_INSIDE as f32),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
             coupling: g(self.coupling, 0.0, 0.0, 100.0),
@@ -2667,6 +2803,8 @@ impl Body {
             cavity: Cavity::OPEN,
             lifting: LIFTING,
             hand: 0.0,
+            within: None,
+            stepping: [0.0; 3],
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -4341,6 +4479,72 @@ mod tests {
         // Clipped, the plucks again were 2 to 4.4 Pa a sample squared; held smoothly to the
         // larger's half radius, and the thumb taken away once it has pushed, they are as a first.
         assert!(sharpest.iter().all(|&s| s < 1.0), "{sharpest:?}");
+    }
+
+    #[test]
+    fn beads_in_a_shaken_egg_stay_in_it_rattle_and_settle() {
+        // Rory: an egg shaker, beads bouncing about inside a hollow ball.
+        let egg = Template {
+            role: Role::Placed,
+            shape: Shape::Shell,
+            material: Material::Plastic,
+            size: 0.05,
+            thickness: 0.0015,
+            modes: 8,
+            place: [2.5, 2.5, 1.0],
+            ..Template::default()
+        };
+        let bead = Template {
+            role: Role::Inside,
+            shape: Shape::Ball,
+            material: Material::Plastic,
+            size: 0.004,
+            modes: 3,
+            within: 0,
+            count: 5.0,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, egg), (1, bead)]);
+        world.set(1, bead);
+        let inside = |w: &World| {
+            let egg = w.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+            let beads: Vec<&Body> = w.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
+            let out = beads.iter().map(|b| length(sub(b.place, egg.place)) + b.radius - (egg.radius - egg.thickness)).fold(f64::MIN, f64::max);
+            (beads.len(), out, beads.iter().filter(|b| b.asleep).count())
+        };
+        run(&mut world, 48000);
+        let (count, out, asleep) = inside(&world);
+        assert_eq!((count, asleep), (5, 5), "five beads, settled");
+        assert!(out < 1e-4, "{out}");
+        // Shaken 3 cm east and back in 50 ms strokes, by its place, at a hand's speed at most.
+        let mut hits = 0;
+        let mut fastest = 0.0f64;
+        for stroke in 0..6 {
+            for i in 0..2400 {
+                let t = i as f64 / 2400.0;
+                let swing = if stroke % 2 == 0 { 0.5 - 0.5 * (std::f64::consts::PI * t).cos() } else { 0.5 + 0.5 * (std::f64::consts::PI * t).cos() };
+                if i % 16 == 0 {
+                    world.set(0, Template { place: [2.5 + 0.03 * swing, 2.5, 1.0], ..egg });
+                    world.set(1, bead);
+                }
+                world.step();
+                let egg = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+                fastest = fastest.max(length(egg.speed));
+                let (_, out, _) = inside(&world);
+                assert!(out < 1e-4, "a bead out by {out} m");
+            }
+            world.take(|h| hits += usize::from(h.kind == HappeningKind::Hit));
+        }
+        assert!(hits > 20, "{hits} hits");
+        // Leapt, it moves no faster than a hand.
+        world.set(0, Template { place: [2.4, 2.5, 1.0], ..egg });
+        run(&mut world, 16);
+        let egg_now = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+        assert!(length(egg_now.speed) <= HAND_FASTEST + 1e-9 && fastest < HAND_FASTEST, "{fastest} {:?}", egg_now.speed);
+        // A bead rolling to and fro in the bottom of the egg, as a marble in a bowl, takes the
+        // longest, a few seconds.
+        run(&mut world, 240000);
+        assert_eq!(inside(&world).2, 5, "settled again");
     }
 
     #[test]

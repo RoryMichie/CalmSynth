@@ -51,7 +51,7 @@ pub type ModeFormula = (Arc<str>, Arc<[f32]>);
 /// mallet on a bar a metre and a half off is near -20 dB.
 const OUT_PER_PASCAL: f32 = 0.05;
 
-const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only"];
+const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only", "inside an object"];
 const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
     "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
@@ -103,6 +103,8 @@ pub struct ObjectSettings {
     pub ratios: Option<ModeFormula>,
     /// How strongly each mode sounds; with none typed, 1.
     pub levels: Option<ModeFormula>,
+    /// For an object inside another, which: its placed body holds this one's bodies.
+    pub within: usize,
     /// The modes, made whenever a setting that says what they are is set.
     shaped: Arc<Shaped>,
 }
@@ -121,6 +123,7 @@ impl ObjectSettings {
             even: false,
             ratios: None,
             levels: None,
+            within: 0,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
         }
     }
@@ -276,7 +279,8 @@ pub mod port {
     pub const MOUTH_ELEVATION: usize = 43;
     pub const MOUTH_DIRECTION: usize = 44;
     pub const RIM_GAP: usize = 45;
-    pub const OBJECT: usize = 46;
+    pub const COUNT: usize = 46;
+    pub const OBJECT: usize = 47;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -369,6 +373,7 @@ impl ObjectKit {
                 rests[at(field)] = 1.0;
             }
             rests[at(port::MOUTH_ELEVATION)] = 90.0;
+            rests[at(port::COUNT)] = 5.0;
             rests[at(port::SIZE)] = 40.0;
             rests[at(port::THICKNESS)] = 2.0;
             rests[at(port::KEY_SPACING)] = 3.0;
@@ -488,6 +493,7 @@ fn role_index(role: Role) -> usize {
         Role::Placed => 1,
         Role::Keys => 2,
         Role::Launched => 3,
+        Role::Inside => 4,
     }
 }
 
@@ -549,6 +555,7 @@ impl ModuleSpec for ObjectKit {
             let sound = SOUND_KINDS.iter().position(|&kind| kind == object.sound).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "sound"), sound, SOUNDS));
             settings.push(choice(category, Self::object_name(k, "loudness"), usize::from(object.even), LOUDNESSES));
+            settings.push(choice(category, Self::object_name(k, "in"), object.within, OBJECT_CHOICES));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -608,6 +615,9 @@ impl ModuleSpec for ObjectKit {
                 _ => &["ratio formula"],
             };
             unused.extend(parts.iter().map(|part| Self::object_name(k, part)));
+            if object.role != Role::Inside {
+                unused.push(Self::object_name(k, "in"));
+            }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
@@ -656,7 +666,7 @@ impl ModuleSpec for ObjectKit {
             let object = kit.objects[k].clone();
             kit.objects[k] = match part {
                 "" => ObjectSettings {
-                    role: [Role::Off, Role::Placed, Role::Keys, Role::Launched][change.choice(ROLES)?],
+                    role: [Role::Off, Role::Placed, Role::Keys, Role::Launched, Role::Inside][change.choice(ROLES)?],
                     ..object
                 },
                 "shape" => ObjectSettings { shape: Shape::ALL[change.choice(SHAPES)?], ..object }.reshaped(),
@@ -666,6 +676,7 @@ impl ModuleSpec for ObjectKit {
                 "breaks" => ObjectSettings { breaks: FAILURES[change.choice(BREAKS)?], ..object },
                 "sound" => ObjectSettings { sound: SOUND_KINDS[change.choice(SOUNDS)?], ..object },
                 "loudness" => ObjectSettings { even: change.choice(LOUDNESSES)? == 1, ..object },
+                "in" => ObjectSettings { within: change.choice(OBJECT_CHOICES)?, ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -750,7 +761,7 @@ impl ModuleSpec for ObjectKit {
                 metres(name("x"), at(port::X)).used(in_room),
                 metres(name("y"), at(port::Y)).used(in_room),
                 metres(name("z"), at(port::Z)).used(in_room),
-                number(name("size"), at(port::SIZE), "centimetres", (0.5, 200.0), 10.0, 1.0).used(on && sized),
+                number(name("size"), at(port::SIZE), "centimetres", (0.1, 200.0), 10.0, 1.0).used(on && sized),
                 number(name("thickness"), at(port::THICKNESS), "centimetres", (0.01, 20.0), 0.5, 0.1).used(on && thin),
                 number(name("pitch"), at(port::PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
                 db(name("level"), at(port::OBJECT_LEVEL)).used(on),
@@ -807,6 +818,7 @@ impl ModuleSpec for ObjectKit {
             block.push(number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(bowl));
             block.push(number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(bowl));
             block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
+            block.push(number(name("count"), at(port::COUNT), "", (1.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -880,6 +892,7 @@ impl ModuleSpec for ObjectKit {
         Box::new(ObjectKitModule {
             world,
             settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks, o.sound, o.even)),
+            within: self.objects.each_ref().map(|o| o.within),
             launchers: self.launchers,
             surfaces: self.surfaces,
             tuned: self.tuned,
@@ -906,6 +919,7 @@ impl ModuleSpec for ObjectKit {
 struct ObjectKitModule {
     world: World,
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
+    within: [usize; OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     tuned: [bool; SURFACES],
@@ -1025,6 +1039,8 @@ impl ObjectKitModule {
                 mouth_elevation: of(port::MOUTH_ELEVATION),
                 mouth_direction: of(port::MOUTH_DIRECTION),
                 rim_gap: f64::from(of(port::RIM_GAP)) / 1000.0,
+                within: self.within[k],
+                count: of(port::COUNT),
                 bend: of(port::BEND),
                 rattle: of(port::RATTLE),
                 coupling: of(port::COUPLING),
