@@ -189,9 +189,15 @@ impl World {
                 // A contact begins from what a sample or two of coming together makes: an overlap
                 // deeper than that was there already, and is passed through rather than thrown
                 // apart.
+                // But not against the wall of what it is inside, which it cannot pass through: its
+                // overlap fades there (UNSINKING). Its contact ended a little into a soft shell's
+                // wall, a bead met the wall again only where the put-back held it, which neither
+                // rubs nor holds it up, and five beads in a still rattle ran round in its wall for
+                // good, never resting (Rory: objects moving long after they are heard).
                 let coming = closing(&self.bodies[a], &self.bodies[b], normal);
                 let both_free = self.bodies[b].kind == Kind::Free;
-                let fresh = !both_free || -gap <= 3.0 * coming.max(0.0) / self.rate + 1e-4;
+                let walled = inside_a == Some(b) || inside_b == Some(a);
+                let fresh = !both_free || walled || -gap <= 3.0 * coming.max(0.0) / self.rate + 1e-4;
                 if gap < 0.0 && coming > -1e-3 && fresh {
                     self.begin(a, b, normal, gap);
                 }

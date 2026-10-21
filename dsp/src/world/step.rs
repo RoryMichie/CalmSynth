@@ -158,9 +158,15 @@ impl World {
             for contact in self.contacts.iter().filter(|c| c.live) {
                 self.bodies[contact.a].touching = true;
                 self.bodies[contact.b].touching = true;
-                let below = &self.bodies[contact.b];
-                if contact.normal[2] < -0.5 && (below.kind != Kind::Free || below.asleep) {
+                // Either may lie on the other: a bead's contact with its rattle's wall, begun by the
+                // rattle as it rolled, has the rattle first, and the bead lying on the wall once
+                // the rattle slept was never held up by it, and never slept.
+                let holds = |body: &Body| body.kind != Kind::Free || body.asleep;
+                if contact.normal[2] < -0.5 && holds(&self.bodies[contact.b]) {
                     self.bodies[contact.a].support = 0.02;
+                }
+                if contact.normal[2] > 0.5 && holds(&self.bodies[contact.a]) {
+                    self.bodies[contact.b].support = 0.02;
                 }
             }
             #[cfg(test)]

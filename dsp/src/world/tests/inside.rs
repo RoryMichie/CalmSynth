@@ -600,3 +600,43 @@ fn a_bead_let_fall_in_a_still_egg_clicks_and_rolls_and_does_not_zip() {
     assert!(world.bodies[j].asleep, "settled");
     assert!(begun < 40, "{begun} contacts begun");
 }
+
+#[test]
+fn a_thrown_rattle_s_beads_come_to_rest_in_it() {
+    // A 7 cm plastic rattle with five hollow steel beads, thrown. Its beads' contacts with its
+    // soft wall ended a little in it, and were never begun again, and those begun by the rattle
+    // as it rolled never held the beads up once it slept: the beads ran round in its wall for
+    // good, or lay still in it never sleeping (Rory: objects moving long after they are heard).
+    let rattle = Template {
+        role: Role::Launched,
+        shape: Shape::Shell,
+        material: Material::Plastic,
+        size: 0.07,
+        thickness: 0.001,
+        modes: 6,
+        ..Template::default()
+    };
+    let bead = Template {
+        role: Role::Inside,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.008,
+        modes: 3,
+        within: 0,
+        count: 5.0,
+        solidity: 0.1,
+        ..Template::default()
+    };
+    for (speed, turn) in [(1.5f64, 0.0f64), (1.5, 0.5), (3.0, -0.5), (5.0, 0.0)] {
+        let mut world = on_oak(&[(0, rattle), (1, bead)]);
+        world.set(1, bead);
+        let up = 40f64.to_radians();
+        world.launch(Launch {
+            direction: [turn.sin() * up.cos(), turn.cos() * up.cos(), up.sin()],
+            ..dropped(0, [2.5, 1.5, 1.2], speed, [0.0; 3])
+        });
+        run(&mut world, 30 * 48000);
+        let awake = world.bodies.iter().filter(|b| b.live && b.within.is_some() && !b.asleep).count();
+        assert_eq!(awake, 0, "thrown at {speed} m/s, turned {turn}");
+    }
+}
