@@ -752,6 +752,8 @@ struct Contact {
     peak: f64,
     /// The sample it began at.
     begun: u64,
+    /// Whether it pushed at its last step.
+    pushing: bool,
 }
 
 impl Contact {
@@ -772,6 +774,7 @@ impl Contact {
         offset: 0.0,
         peak: 0.0,
         begun: 0,
+        pushing: false,
     };
 }
 
@@ -1633,6 +1636,17 @@ impl World {
                 self.live_contacts -= 1;
                 continue;
             }
+            // A striker on its way to be lifted that has pushed and pushes no more has struck: its
+            // hand lifts it, as a thumb goes past a tine it has plucked. Against what is free, a blow
+            // that chatters goes on while they come together, as a block drives a ball. Waiting for the bodies to part,
+            // a ringing tine swinging back into the thumb kept it there, buzzing.
+            let held = |j: usize| self.bodies[j].held == Held::Toward(Hand::Lifts);
+            let fixed = |j: usize| matches!(self.bodies[j].kind, Kind::Placed | Kind::Key);
+            let leaving = fixed(a) || fixed(b) || closing(&self.bodies[a], &self.bodies[b], self.contacts[k].normal) <= 0.0;
+            if (held(a) || held(b)) && self.contacts[k].peak > 0.0 && !self.contacts[k].pushing && leaving {
+                self.part(k);
+                continue;
+            }
             match self.geometry(a, b) {
                 // Apart by more than a centimetre is apart, whatever the modes say they reach.
                 Some((_, gap)) if gap > PARTED => self.part(k),
@@ -1856,6 +1870,7 @@ impl World {
             offset: 0.0,
             peak: 0.0,
             begun: self.now,
+            pushing: false,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
         for m in 0..MOST_MODES {
@@ -1875,19 +1890,28 @@ impl World {
     }
 
     /// How far the two surfaces of `contact` have moved toward each other by their modes, held
-    /// to half the smaller body's radius: a thin soft shell's lowest mode, linear, would bend it
-    /// further than it is wide, and let it sink through what it meets.
+    /// to half a radius: against a surface, the body's own, as a thin soft shell's lowest
+    /// mode, linear, would bend it further than it is wide and let it sink through the floor;
+    /// between two bodies, the larger's, as a kalimba's tine, a millimetre thick, swings its tip
+    /// further than that toward the thumb that plucks it again, and smoothly, as a ringing body
+    /// swings through it fast. Held to the smaller's and clipped, a ringing tine's surface flipped from one end of a millimetre to the other as it
+    /// swung, and every pluck of a ringing tine clicked (Rory).
     fn moved(&self, contact: &Contact) -> f64 {
         let (one, two) = (&self.bodies[contact.a], &self.bodies[contact.b]);
         let moved = one.surface_moved(&contact.phi_a) + two.surface_moved(&contact.phi_b);
         let smaller = match (one.kind == Kind::Surface, two.kind == Kind::Surface) {
             (true, _) => two.radius,
             (_, true) => one.radius,
-            _ => one.radius.min(two.radius),
+            _ => one.radius.max(two.radius),
         };
         let most = 0.5 * smaller.max(1e-4);
-        moved.clamp(-most, most)
+        if one.kind == Kind::Surface || two.kind == Kind::Surface {
+            moved.clamp(-most, most)
+        } else {
+            most * (moved / most).tanh()
+        }
     }
+
 
     /// Works contact `k` over a step of `dt` seconds.
     fn push(&mut self, k: usize, dt: f64) {
@@ -1986,6 +2010,7 @@ impl World {
         }
         let contact = &mut self.contacts[k];
         contact.peak = contact.peak.max(force);
+        contact.pushing = force > 0.0;
         // The gap closes by how fast they come together.
         contact.gap -= closing(&self.bodies[a], &self.bodies[b], normal) * dt;
     }
@@ -4280,6 +4305,42 @@ mod tests {
         let rms = (air.iter().map(|v| v * v).sum::<f64>() / air.len() as f64).sqrt();
         let sharpest = (1..air.len() - 1).map(|j| (air[j + 1] - 2.0 * air[j] + air[j - 1]).abs()).fold(0.0, f64::max);
         assert!(sharpest < 3.0 * rms, "sharpest {sharpest}, rms {rms}");
+    }
+
+    #[test]
+    fn a_ringing_tine_plucked_again_is_no_sharper_than_a_first_pluck() {
+        // A tine's tip swings further than its thickness, and its surface's reach held to half
+        // the thinner body's radius and clipped flipped from one end of a millimetre to the other
+        // as it swung: a ringing tine plucked again clicked (Rory).
+        let tine = Template {
+            role: Role::Keys,
+            shape: Shape::Tine,
+            material: Material::Steel,
+            thickness: 0.0012,
+            modes: 4,
+            tuned: true,
+            place: [2.5, 1.8, 1.0],
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, tine)]);
+        let mut sharpest = Vec::new();
+        for _ in 0..4 {
+            let mut launch = strike(0, 1.4, Material::Rubber);
+            if let Launched::Strike { point, size, mass, .. } = &mut launch.what {
+                *point = 0.95;
+                *size = 0.018;
+                *mass = 0.008;
+            }
+            launch.key = 67;
+            launch.frequency = 392.0;
+            world.launch(launch);
+            let heard = run(&mut world, 19200);
+            let left: Vec<f32> = heard.iter().map(|[l, _]| *l).collect();
+            sharpest.push((1..2000).map(|j| (left[j + 1] - 2.0 * left[j] + left[j - 1]).abs()).fold(0.0f32, f32::max));
+        }
+        // Clipped, the plucks again were 2 to 4.4 Pa a sample squared; held smoothly to the
+        // larger's half radius, and the thumb taken away once it has pushed, they are as a first.
+        assert!(sharpest.iter().all(|&s| s < 1.0), "{sharpest:?}");
     }
 
     #[test]
