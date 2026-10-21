@@ -109,6 +109,15 @@ const EASING: f64 = 0.02;
 const SETTLED: f64 = 0.02;
 const SETTLED_SPEED: f64 = 0.02;
 
+/// How far into the wall of what it is inside a body may go, as a share of its radius, before it
+/// is put back.
+const THROUGH: f64 = 0.1;
+
+/// How many steps a sample a gentle contact is worked in, and for how long, in seconds, before it
+/// is worked once: a marble's clack is over in some 35 microseconds.
+const GENTLE_STEPS: usize = 8;
+const CLACK: f64 = 0.002;
+
 /// How fast a contact's bodies must meet, in metres a second, for it to wake one asleep to settle
 /// again from the start.
 const BUMP: f64 = 0.05;
@@ -1339,7 +1348,8 @@ impl World {
             // while it is pressed gives back less than it took, which took a tenth of a hard
             // ball's speed for every softening, steel on steel keeping 0.56 of it and not 0.9.
             // Its time is held to FASTEST where it begins.
-            let most = 0.4 * SUBSTEPS as f64 * self.rate;
+            let steps = if contact.substeps == GENTLE_STEPS { GENTLE_STEPS } else { SUBSTEPS };
+            let most = 0.4 * steps as f64 * self.rate;
             let mut w = ringing(contact.stiffness);
             if w > most {
                 self.contacts[k].stiffness *= (most / w).powi(2);
@@ -1350,13 +1360,15 @@ impl World {
             // holds it, it is worked once, where a coconut's halves pressed rim on rim were worked
             // 64 times a sample for as long as the key was held (Rory: the instance fell 13 ms
             // behind).
-            // So is a gentle one, its surfaces met slower than GENTLE: a rim rattling and rolling
-            // on what it lies on began a contact every few samples, each worked 64 times a sample
-            // (Rory: a coconut's half let fall made the processor spike), and softened to last
-            // 0.16 ms it loses only what so soft a touch hardly gives.
-            let settled = contact.met_at < GENTLE
-                || (self.now - contact.begun) as f64 > SETTLED * self.rate
-                    && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
+            // So is a gentle one, its surfaces met slower than GENTLE, once its clack is past: a
+            // rim rattling and rolling on what it lies on began a contact every few samples, each
+            // worked 64 times a sample (Rory: a coconut's half let fall made the processor spike).
+            // Worked GENTLE_STEPS times for longer, a thin lid sliding on concrete on one contact
+            // for seconds swung its modes as far as they may go, and sank through the floor.
+            let age = (self.now - contact.begun) as f64;
+            let settled = contact.met_at < GENTLE && age > CLACK * self.rate
+                || age > SETTLED * self.rate
+                && closing(&self.bodies[contact.a], &self.bodies[contact.b], contact.normal).abs() < SETTLED_SPEED;
             if settled {
                 let held = 0.4 * self.rate;
                 if w > held {
@@ -1365,7 +1377,7 @@ impl World {
                 }
                 self.contacts[k].substeps = 1;
             }
-            let needed = if w > 0.4 * self.rate || self.contacts[k].substeps > 1 { SUBSTEPS } else { 1 };
+            let needed = if w > 0.4 * self.rate || self.contacts[k].substeps > 1 { steps } else { 1 };
             substeps = substeps.max(needed);
         }
         for body in self.bodies.iter_mut() {
@@ -1460,7 +1472,9 @@ impl World {
             }
         }
         // Nothing gets out of what it is inside: a bead shaken through the wall in a sample is put
-        // back, its way out turned back in.
+        // back, and its way out stopped. Only one through it, deeper than any contact presses: put
+        // back at the first touch and its way out turned back in, every bead bounced off the wall
+        // as hard as it came, never rolled, and a marble in a still box ran round it for good.
         for k in SURFACES..self.bodies.len() {
             let Some(outer) = self.bodies[k].within else { continue };
             if !self.bodies[k].live || !self.bodies[outer].live {
@@ -1473,14 +1487,14 @@ impl World {
             let body = &mut self.bodies[k];
             let out = sub(body.place, centre);
             let distance = length(out);
-            let most = (room - body.radius).max(0.0);
+            let most = (room - body.radius).max(0.0) + THROUGH * body.radius;
             if distance > most && distance > 1e-12 {
                 let way = scale(out, 1.0 / distance);
                 body.place = add(centre, scale(way, most));
                 let relative = sub(body.speed, moving);
                 let outward = dot(relative, way);
                 if outward > 0.0 {
-                    body.speed = sub(body.speed, scale(way, 2.0 * outward));
+                    body.speed = sub(body.speed, scale(way, outward));
                 }
             }
         }
@@ -2082,12 +2096,13 @@ impl World {
         let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
+        // A gentle one is worked GENTLE_STEPS times a sample, not 64, at its own stiffness: a
+        // marble's clack lasts some 35 microseconds, and softened to be worked once, a
+        // sample-and-a-half's worth and more, its jerk and so its knock were a twentieth (Rory:
+        // marbles are louder than that, I can hear them in my hand).
         let gentle = met_at < GENTLE;
-        let substeps = if w <= most || gentle { 1 } else { SUBSTEPS };
-        // A gentle one is worked once a sample, and so softened by the depth its blow will reach
-        // until a sample holds it: softened by the depth it begins at, nothing, two steel marbles
-        // meeting at 0.36 m/s stopped dead in a sample, and their knock cracked (Rory).
-        let most = if gentle { most } else { FASTEST * self.rate };
+        let substeps = if w <= most { 1 } else if gentle { GENTLE_STEPS } else { SUBSTEPS };
+        let most = FASTEST * self.rate;
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
             // faster to come down, and the loop makes sure of the other.
@@ -2136,10 +2151,11 @@ impl World {
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
+        // Only a bump wakes what sleeps; what comes to rest on it leaves it be.
         if self.bodies[b].asleep && met_at > BUMP {
             self.bodies[b].settling = 0.0;
+            self.bodies[b].asleep = false;
         }
-        self.bodies[b].asleep = false;
     }
 
     /// How far the two surfaces of `contact` have moved toward each other by their modes, held
@@ -2184,13 +2200,30 @@ impl World {
             // touches unresisted, and meets the whole of Hertz's force at once when it turns.
             let rate = rigid;
             force = contact.stiffness * overlap * overlap.sqrt() * (1.0 + contact.lambda * rate).max(0.2);
+            // A gentle or settled contact, softened to be worked once a sample, rings at a few
+            // kilohertz where a real one rings far above hearing and dies at once: it is damped
+            // critically, c = 2 sqrt(k m), k its stiffness at its depth, so that what rests on it
+            // does not bounce on it. Undamped, steel marbles lying on one another chattered at
+            // some 2 kHz in bursts, a pulse wave as they settled (Rory).
+            let settled = (self.now - contact.begun) as f64 > SETTLED * self.rate && contact.substeps == 1;
+            if settled {
+                let k = 1.5 * contact.stiffness * overlap.sqrt();
+                force = (force + 2.0 * (k * contact.mass).sqrt() * rate).max(0.0);
+            }
             if !force.is_finite() {
                 force = 0.0;
             }
             force = force.min(1e9);
         }
         let impulse = force * dt;
-        let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
+        // What sleeps is held still by what only rests on it, met at no speed, as a pile settles
+        // from the bottom up; only a bump wakes it. Pushed awake by it, a marble lying under
+        // another fell back asleep at the sample's end, its speed stopped, and so every sample,
+        // the contact catching and letting go of it a pulse at some 215 Hz (Rory: the last of
+        // the beads settling buzzed as a pulse wave).
+        let resting = contact.met_at <= BUMP;
+        let held = |body: &Body| if body.asleep && resting { f64::INFINITY } else { body.inertia() };
+        let (ia, ib) = (held(&self.bodies[a]), held(&self.bodies[b]));
         if impulse > 0.0 {
             // Along the normal, and friction along the surfaces where they touch, each surface
             // moving there by its body's speed and its turning: w x r, r from its centre to the
@@ -4711,6 +4744,35 @@ mod tests {
     }
 
     #[test]
+    fn marbles_shaken_in_a_box_roll_to_rest_when_it_is_still() {
+        // Put back at their first touch of the wall and their way out turned back in, marbles
+        // bounced off it as hard as they came and never rolled, running round a still box for
+        // as long as it was heard (Rory: it might be gravity).
+        let boxy = Template { role: Role::Placed, shape: Shape::Shell, material: Material::Plastic, size: 0.1, thickness: 0.0015, modes: 8, decay: 0.04, place: [2.2, 2.0, 1.2], ..Template::default() };
+        let marble = Template { role: Role::Inside, shape: Shape::Ball, material: Material::Steel, size: 0.01, modes: 4, within: 0, count: 4.0, ..Template::default() };
+        let mut world = world_of(&[(0, boxy), (1, marble)]);
+        world.set(1, marble);
+        run(&mut world, 24000);
+        // Shaken 6 cm east and back in 40 ms strokes.
+        for stroke in 0..8 {
+            for i in 0..1920 {
+                let t = i as f64 / 1920.0;
+                let swing = 0.5 - 0.5 * (std::f64::consts::PI * t).cos();
+                let swing = if stroke % 2 == 0 { swing } else { 1.0 - swing };
+                if i % 16 == 0 {
+                    world.set(0, Template { place: [2.2 + 0.06 * swing, 2.0, 1.2], ..boxy });
+                    world.set(1, marble);
+                }
+                world.step();
+            }
+        }
+        run(&mut world, 4 * 48000);
+        let marbles: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
+        assert_eq!(marbles.len(), 4);
+        assert!(marbles.iter().all(|b| b.asleep), "{:?}", marbles.iter().map(|b| length(b.speed)).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn beads_in_a_shaken_egg_stay_in_it_rattle_and_settle() {
         // Rory: an egg shaker, beads bouncing about inside a hollow ball.
         let egg = Template {
@@ -4923,9 +4985,10 @@ mod tests {
 
     #[test]
     fn a_gentle_contact_is_softened_by_the_depth_its_blow_will_reach() {
-        // A gentle contact is worked once a sample, and must be soft enough to be: softened by
-        // the depth it began at, nothing, steel marbles settling in a box met at 0.36 m/s with
-        // their whole stiffness and stopped dead in a sample, their knock a crack (Rory).
+        // A gentle contact is worked in few steps, stiff enough to clack as marbles do and soft
+        // enough for its steps: worked once at its whole stiffness, steel marbles met at 0.36 m/s
+        // and stopped dead in a sample, a crack; softened to be worked once, they barely clacked
+        // at all (Rory).
         let marble = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.01, ..Template::default() };
         let mut world = world_of(&[(0, marble), (1, marble)]);
         world.set_gravity(0.0);
@@ -4943,7 +5006,9 @@ mod tests {
                 let (k, m, v) = (contact.stiffness, contact.mass, contact.met_at.max(0.05));
                 let deepest = (5.0 * m * v * v / (4.0 * k)).powf(0.4);
                 let w = (1.5 * k * deepest.sqrt() / m).sqrt();
-                assert!(contact.met_at < GENTLE && w <= 0.4 * RATE * 1.001, "{w} radians a second, {} a sample", w / RATE);
+                // Worked in GENTLE_STEPS, and as short as a marble's clack, a sample or two.
+                assert!(contact.met_at < GENTLE && contact.substeps == GENTLE_STEPS, "{:?}", contact.substeps);
+                assert!(w <= 0.4 * GENTLE_STEPS as f64 * RATE * 1.001 && w >= 1.0 * RATE, "{w} radians a second, {} a sample", w / RATE);
                 return;
             }
         }
