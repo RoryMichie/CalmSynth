@@ -92,7 +92,24 @@ internal sealed class KitLog
                 ? $"{Who(one, key)} cracked at {Speed(speed)} metres a second, {Pieces(other)} off"
                 : $"{Who(one, key)} cracked at {Speed(speed)} metres a second",
             "shattered" => $"{Who(one, key)} shattered at {Speed(speed)} metres a second, {Pieces(other)} off",
+            "held" => Held(one, other, speed, key),
             _ => null,
+        };
+    }
+
+    /// <summary>An object made smaller than it says, in words: its number,
+    /// why (1 to fit inside another, 2 to the room, 3 to the heaviest), how
+    /// big it was made, in metres, and the object it fits inside.</summary>
+    private static string Held(int k, int why, float metres, int within)
+    {
+        var size = (metres * 100).ToString(metres < 0.1f ? "0.##" : "0.#", CultureInfo.InvariantCulture);
+        var held = $"object {k} held to {size} centimetres across";
+        return why switch
+        {
+            1 => $"{held}, so that they fit inside object {within}",
+            2 => $"{held}, half the room's least measure",
+            3 => $"{held}, so that it weighs no more than the kit's heaviest",
+            _ => held,
         };
     }
 

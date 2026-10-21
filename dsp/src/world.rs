@@ -639,6 +639,10 @@ struct Body {
     hand: f64,
     /// For a body inside another, the body it is in.
     within: Option<usize>,
+    /// The most it may be across, where it must fit inside another; and why it was made smaller
+    /// than its object says, if it was (`Held`), and how big.
+    most_size: f64,
+    held_to: Option<(Smaller, f64)>,
     /// For a placed or keyed body, how far it moves each sample toward where its inputs put it.
     stepping: [f64; 3],
     cavity: Cavity,
@@ -724,6 +728,17 @@ impl Cavity {
 
 /// How fast the air in a bowl follows its gap, in hertz.
 const GAP_HEARD: f64 = 500.0;
+
+/// Why a body was made smaller than its object says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Smaller {
+    /// To fit, as many of it as there are, inside what it is in.
+    ToFit,
+    /// To half the room's least measure.
+    ToRoom,
+    /// To weigh no more than the kit's heaviest.
+    ToHeaviest,
+}
 
 /// The fastest a placed or keyed body moves where its inputs move it, in metres a second.
 const HAND_FASTEST: f64 = 4.0;
@@ -817,6 +832,9 @@ pub struct World {
     /// one's last hit.
     events: [u8; OBJECTS],
     hit_speeds: [f32; OBJECTS],
+    /// For each object, why and to what size its latest body was made smaller than it says, and
+    /// for one made to fit, the object it fits in.
+    held: [Option<(Smaller, f64, usize)>; OBJECTS],
     /// Whether each surface was hit this sample, and the speed of its last hit.
     surface_hits: [bool; SURFACES],
     surface_speeds: [f32; SURFACES],
@@ -883,6 +901,7 @@ impl World {
             told: 0,
             events: [0; OBJECTS],
             hit_speeds: [0.0; OBJECTS],
+            held: [None; OBJECTS],
             #[cfg(test)]
             worked: 0,
             surface_hits: [false; SURFACES],
@@ -977,39 +996,90 @@ impl World {
 
     /// Object `k`'s bodies inside the placed body of the object it is inside, as many as its count:
     /// made where they fit, scattered, at rest, and taken away where there are too many or the
-    /// object they are in is gone.
+    /// object they are in is gone. Those inside a free body, thrown or struck with, are made with
+    /// it ([`World::fill_free`]) and go with it.
     fn fill_inside(&mut self, k: usize) {
         let template = self.templates[k];
-        let container = (template.role == Role::Inside)
+        let inside = template.role == Role::Inside && template.within != k;
+        let container = inside
             .then(|| self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == template.within))
-            .flatten()
-            .filter(|_| template.within != k);
+            .flatten();
         let wanted = if container.is_some() { template.count.round() as usize } else { 0 };
+        let fits = container.map_or(f64::INFINITY, |c| self.fits(c, wanted));
         let mut have = 0;
-        for body in self.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Free && b.object == k && b.within.is_some()) {
+        for j in 0..self.bodies.len() {
+            let body = &self.bodies[j];
+            let Some(within) = body.within else { continue };
+            if !body.live || body.object != k {
+                continue;
+            }
+            // Those in a free body are its own, unless this object is no longer inside anything.
+            if self.bodies[within].kind == Kind::Free && self.bodies[within].live && inside {
+                continue;
+            }
             have += 1;
-            if have > wanted || body.within != container {
-                body.live = false;
+            // Too big for what it is in now, or made small to fit what has since grown: made anew.
+            let made_small = matches!(body.held_to, Some((Smaller::ToFit, _)));
+            let resize = body.radius > fits * 1.01 || made_small && body.radius < fits * 0.99;
+            if have > wanted || body.within != container || resize {
+                self.bodies[j].live = false;
                 have -= 1;
             }
         }
-        let Some(container) = container else { return };
-        while have < wanted {
+        if let Some(container) = container {
+            self.make_inside(k, container, wanted.saturating_sub(have), fits);
+        }
+    }
+
+    /// The bodies of every object inside the object free body `c` is made of, made with it.
+    fn fill_free(&mut self, c: usize) {
+        let object = self.bodies[c].object;
+        for k in 0..OBJECTS {
+            let template = self.templates[k];
+            if template.role == Role::Inside && template.within == object && k != object {
+                let wanted = template.count.round() as usize;
+                let fits = self.fits(c, wanted);
+                self.make_inside(k, c, wanted, fits);
+            }
+        }
+    }
+
+    /// How big, in radius, `count` bodies may be to fit inside body `c`: no more than half what
+    /// is within, n r^3 <= R^3 / 2, as spheres poured in fill at most 0.64 of it. Any bigger are
+    /// held so, and the player told (Rory: beads that cannot fit, and cannot break, overloaded
+    /// the processor).
+    fn fits(&self, c: usize, count: usize) -> f64 {
+        let room = (self.bodies[c].radius - self.bodies[c].thickness).max(1e-4);
+        (room * (0.5 / count.max(1) as f64).cbrt()).min(0.9 * room)
+    }
+
+    /// Makes `count` bodies of object `k` inside body `c`, each no bigger in radius than `fits`,
+    /// scattered evenly through it and moving with it.
+    fn make_inside(&mut self, k: usize, c: usize, count: usize, fits: f64) {
+        let within = self.bodies[c].object;
+        for _ in 0..count {
             let Some(slot) = self.free_slot(false) else { return };
             self.make_object(slot, k, 0, Kind::Free, 440.0);
+            if self.bodies[slot].radius > fits {
+                let largest = self.largest();
+                let heaviest = self.heaviest;
+                let body = &mut self.bodies[slot];
+                body.most_size = body.size * fits / body.radius;
+                body.shape_up(&self.shapes[k], largest, heaviest);
+                self.held[k] = body.held_to.map(|(why, size)| (why, size, within));
+            }
             let mut random = self.next_random();
-            let (centre, room) = {
-                let outer = &self.bodies[container];
-                (outer.place, (outer.radius - outer.thickness - self.bodies[slot].radius).max(0.0))
+            let (centre, room, moving) = {
+                let outer = &self.bodies[c];
+                (outer.place, (outer.radius - outer.thickness - self.bodies[slot].radius).max(0.0), outer.speed)
             };
             // Somewhere within, evenly through its volume.
             let way = unit([draw(&mut random), draw(&mut random), draw(&mut random)], [0.0, 0.0, -1.0]);
             let out = room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt();
             let body = &mut self.bodies[slot];
             body.place = add(centre, scale(way, out));
-            body.speed = [0.0; 3];
-            body.within = Some(container);
-            have += 1;
+            body.speed = moving;
+            body.within = Some(c);
         }
     }
 
@@ -1096,6 +1166,7 @@ impl World {
                 body.speed = scale(direction, speed);
                 body.turning = launch.spin.map(|w| if w.is_finite() { w.clamp(-2000.0, 2000.0) } else { 0.0 });
                 body.voice = Some((launch.voice, launch.note));
+                self.fill_free(slot);
             }
             Launched::Strike { object, from, point, striker, material, size, mass, hand } => {
                 let object = object.min(OBJECTS - 1);
@@ -1130,6 +1201,9 @@ impl World {
                 body.struck = hertz;
                 body.aimed = Some(target);
                 body.turning = launch.spin.map(|w| if w.is_finite() { w.clamp(-2000.0, 2000.0) } else { 0.0 });
+                if matches!(striker, Striker::Object(_)) {
+                    self.fill_free(slot);
+                }
                 // Where the target is struck: remembered on the target for the contact to come.
                 let target = &mut self.bodies[target];
                 target.strike_point_set(point);
@@ -1151,13 +1225,20 @@ impl World {
         for body in self.bodies.iter_mut() {
             body.knock = 0.0;
         }
-        // What is inside something that moves is woken by it.
+        // What is inside something that moves is woken by it, and goes with it.
         for k in SURFACES..self.bodies.len() {
-            if let Some(outer) = self.bodies[k].within
-                && self.bodies[k].live
-                && self.bodies[k].asleep
-                && self.bodies[outer].stepping != [0.0; 3]
-            {
+            let Some(outer) = self.bodies[k].within else { continue };
+            if !self.bodies[k].live {
+                continue;
+            }
+            // Its slot taken by another since, the body it was in is gone.
+            if !self.bodies[outer].live || self.bodies[outer].made > self.bodies[k].made {
+                self.bodies[k].live = false;
+                continue;
+            }
+            let container = &self.bodies[outer];
+            let moving = container.stepping != [0.0; 3] || container.kind == Kind::Free && !container.asleep && length(container.speed) > 0.01;
+            if self.bodies[k].asleep && moving {
                 let body = &mut self.bodies[k];
                 body.asleep = false;
                 body.settling = 0.0;
@@ -1488,6 +1569,7 @@ impl World {
                 let slot = self.free_slot(true)?;
                 self.make_object(slot, k, key, Kind::Free, hertz);
                 self.bodies[slot].place = finite3(from, [2.5, 1.5, 1.0]);
+                self.fill_free(slot);
                 Some(slot)
             }
             Role::Placed => self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == k),
@@ -1582,6 +1664,10 @@ impl World {
         }
         let largest = 0.5 * self.room.size.iter().copied().fold(f64::INFINITY, f64::min);
         body.shape_up(&self.shapes[k], largest, self.heaviest);
+        if kind == Kind::Free {
+            self.held[k] = body.held_to.map(|(why, size)| (why, size, 0));
+        }
+        let body = &mut self.bodies[slot];
         let (up, round) = (f64::from(template.mouth_elevation).to_radians(), f64::from(template.mouth_direction).to_radians());
         body.axis = unit([up.cos() * round.sin(), up.cos() * round.cos(), up.sin()], [0.0, 0.0, 1.0]);
     }
@@ -2604,6 +2690,12 @@ impl World {
     }
 
     /// The speed of object `k`'s last hit, in metres a second.
+    /// Why, and to what size in metres, object `k`'s latest body was made smaller than it says,
+    /// and for one made to fit, the object it fits in.
+    pub fn held(&self, k: usize) -> Option<(Smaller, f64, usize)> {
+        self.held[k.min(OBJECTS - 1)]
+    }
+
     pub fn hit_speed(&self, k: usize) -> f32 {
         self.hit_speeds[k]
     }
@@ -2805,6 +2897,8 @@ impl Body {
             hand: 0.0,
             within: None,
             stepping: [0.0; 3],
+            most_size: f64::INFINITY,
+            held_to: None,
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -2854,14 +2948,24 @@ impl Body {
         // ten metres across and 4000 tonnes, pressed on by every wall at once, and even one held
         // to the room bent the floor a metre down and lay humming in it. Held, it keeps the pitch
         // it was tuned to, and one sized by hand rings as the size it is held to.
+        self.held_to = None;
         if self.kind == Kind::Free {
             let mass = |size: f64| t.shape.mass(size, t.thickness, &props);
-            let mut held = self.size.min(largest);
+            let mut held = self.size;
+            if held > largest {
+                held = largest;
+                self.held_to = Some((Smaller::ToRoom, held));
+            }
             if mass(held) > heaviest {
                 // The mass goes as a power of the size: the cube for a ball, the square for a
                 // shell or a plate, the size itself for a bar.
                 let power = (mass(2.0 * held) / mass(held)).log2().max(1.0);
                 held *= (heaviest / mass(held)).powf(1.0 / power);
+                self.held_to = Some((Smaller::ToHeaviest, held));
+            }
+            if held > self.most_size {
+                held = self.most_size;
+                self.held_to = Some((Smaller::ToFit, held));
             }
             if held < self.size {
                 self.size = held;
@@ -4545,6 +4649,98 @@ mod tests {
         // longest, a few seconds.
         run(&mut world, 240000);
         assert_eq!(inside(&world).2, 5, "settled again");
+    }
+
+    #[test]
+    fn beads_too_big_to_fit_are_held_so_they_do_and_said_to_be() {
+        // Rory: beads too big for their egg, and that cannot break, overloaded the processor.
+        let egg = Template {
+            role: Role::Placed,
+            shape: Shape::Shell,
+            material: Material::Plastic,
+            size: 0.05,
+            thickness: 0.0015,
+            place: [2.5, 2.5, 1.0],
+            ..Template::default()
+        };
+        let bead = Template {
+            role: Role::Inside,
+            shape: Shape::Ball,
+            material: Material::Plastic,
+            size: 0.02,
+            within: 0,
+            count: 16.0,
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, egg), (1, bead)]);
+        world.set(1, bead);
+        let room = 0.025 - 0.0015;
+        let most = room * (0.5f64 / 16.0).cbrt();
+        let beads: Vec<f64> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).map(|b| b.radius).collect();
+        assert_eq!(beads.len(), 16);
+        assert!(beads.iter().all(|&r| r <= most * 1.001), "{beads:?}, at most {most}");
+        let Some((Smaller::ToFit, size, 0)) = world.held(1) else { panic!("{:?}", world.held(1)) };
+        assert!((size / 2.0 - most).abs() < 1e-6, "held to {size} m across");
+        // Room enough again, they are made again as they say, and nothing is held.
+        world.set(1, Template { size: 0.004, count: 5.0, ..bead });
+        assert!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).all(|b| (b.radius - 0.002).abs() < 1e-9));
+        assert_eq!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).count(), 5);
+        run(&mut world, 48000);
+    }
+
+    #[test]
+    fn a_rattle_ball_thrown_about_the_room_keeps_its_beads_and_takes_them_with_it() {
+        // Rory: a rattling ball that bounces around a room, beads inside a launched object.
+        let ball = Template {
+            role: Role::Launched,
+            shape: Shape::Shell,
+            material: Material::Plastic,
+            size: 0.07,
+            thickness: 0.002,
+            modes: 6,
+            ..Template::default()
+        };
+        let bead = Template {
+            role: Role::Inside,
+            shape: Shape::Ball,
+            material: Material::Steel,
+            size: 0.005,
+            modes: 3,
+            within: 0,
+            count: 5.0,
+            ..Template::default()
+        };
+        let mut world = on_oak(&[(0, ball), (1, bead)]);
+        world.launch(Launch {
+            what: Launched::Throw { object: 0, from: [1.0, 2.0, 1.2], short_of: None },
+            direction: unit([1.0, 0.3, 0.4], [1.0, 0.0, 0.0]),
+            speed: 4.0,
+            ..strike(0, 0.0, Material::Steel)
+        });
+        let beads = |w: &World| w.bodies.iter().filter(|b| b.live && b.within.is_some()).count();
+        assert_eq!(beads(&world), 5);
+        let mut rattles = 0;
+        let mut travelled = 0.0f64;
+        for _ in 0..(3.0 * RATE) as usize {
+            world.step();
+            let Some(ball) = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free && b.form == Shape::Shell) else { break };
+            travelled = travelled.max(length(sub(ball.place, [1.0, 2.0, 1.2])));
+            for bead in world.bodies.iter().filter(|b| b.live && b.within.is_some()) {
+                // Pressed into the wall no further than a contact squashes, a millimetre at most.
+                let out = length(sub(bead.place, ball.place)) + bead.radius - (ball.radius - ball.thickness);
+                assert!(out < 1e-3, "a bead out by {out} m");
+            }
+            // Object 2, a bead, hitting anything.
+            world.take(|h| rattles += usize::from(h.kind == HappeningKind::Hit && (h.one == 2 || h.other == 2)));
+        }
+        assert!(travelled > 1.0, "it flew {travelled} m");
+        assert!(rattles > 5, "{rattles} rattles");
+        // Taken away, it takes its beads.
+        for body in world.bodies.iter_mut().filter(|b| b.live && b.kind == Kind::Free && b.form == Shape::Shell) {
+            body.live = false;
+        }
+        world.step();
+        assert_eq!(beads(&world), 0);
     }
 
     #[test]

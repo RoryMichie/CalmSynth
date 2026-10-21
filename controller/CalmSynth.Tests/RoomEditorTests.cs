@@ -176,6 +176,17 @@ public sealed class RoomEditorTests
     }
 
     [Fact]
+    public void AnObjectMadeSmallerThanItSaysIsSaidWhyAndHowBig()
+    {
+        Assert.Equal("object 2 held to 0.62 centimetres across, so that they fit inside object 1",
+            KitLog.Say(Happened("held", 2, 1, 0.0062f, 1)));
+        Assert.Equal("object 1 held to 150 centimetres across, half the room's least measure",
+            KitLog.Say(Happened("held", 1, 2, 1.5f, 1)));
+        Assert.Equal("object 3 held to 21.3 centimetres across, so that it weighs no more than the kit's heaviest",
+            KitLog.Say(Happened("held", 3, 3, 0.213f, 1)));
+    }
+
+    [Fact]
     public void TheRecentListHasTheRoomsStateAndItsHappeningsOldestFirst()
     {
         var (ui, link) = Open();

@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
+    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, HEAVIEST, Hand, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
 };
 
 use crate::document::EditError;
@@ -909,6 +909,7 @@ impl ModuleSpec for ObjectKit {
             tally_due: 0,
             damage: [(0.0, 0, None); OBJECTS],
             damage_told: [(0.0, 0, None); OBJECTS],
+            held_told: [None; OBJECTS],
             pulses: [[0; 3]; OBJECTS],
             surface_pulses: [0; SURFACES],
             pulse: (PULSE * config.sample_rate).ceil() as u32,
@@ -917,6 +918,8 @@ impl ModuleSpec for ObjectKit {
 }
 
 struct ObjectKitModule {
+    /// What the player was last told of each object made smaller than it says.
+    held_told: [Option<(Smaller, f64, usize)>; OBJECTS],
     world: World,
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
     within: [usize; OBJECTS],
@@ -1272,6 +1275,36 @@ impl Module for ObjectKitModule {
                     values: 2,
                     left: [(k + 1) as f32, extent],
                     right: [keys as f32, worst.map_or(-1.0, f32::from)],
+                });
+            }
+        }
+        // An object made smaller than it says, to fit, to the room, or to the heaviest: said once,
+        // and again as it changes, so that the player knows what the kit did with what they set.
+        for k in 0..OBJECTS {
+            let held = self.world.held(k);
+            let changed = match (held, self.held_told[k]) {
+                (Some((why, size, within)), Some((was, told, told_within))) => {
+                    why != was || within != told_within || (size / told - 1.0).abs() > 0.01
+                }
+                (Some(_), None) => true,
+                _ => false,
+            };
+            self.held_told[k] = held;
+            if let (true, Some((why, size, within))) = (changed, held) {
+                let reason = match why {
+                    Smaller::ToFit => 1.0,
+                    Smaller::ToRoom => 2.0,
+                    Smaller::ToHeaviest => 3.0,
+                };
+                out(Report {
+                    voice: None,
+                    at: 0,
+                    latest_only: false,
+                    always: true,
+                    reads: "held",
+                    values: 2,
+                    left: [(k + 1) as f32, reason],
+                    right: [size as f32, (within + 1) as f32],
                 });
             }
         }
