@@ -34,6 +34,7 @@ use calmsynth_dsp::world::{
     EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, Grip, HEAVIEST, Hand, Motion, Presence, Returns, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
 };
 
+use super::presets::{PRESET_NAMES, PRESETS};
 use crate::document::EditError;
 use crate::module::{
     Combines, EngineConfig, Gate, Input, Inputs, MOST_RUNNING_VOICES, Module, ModuleSpec, Numbering, Output, Outputs,
@@ -122,6 +123,8 @@ pub struct ObjectSettings {
     pub returns: Returns,
     /// Whether it is heard, and what it meets.
     pub presence: Presence,
+    /// The preset it was last set to (presets.rs), 0 for none.
+    pub preset: usize,
     /// The modes, made whenever a setting that says what they are is set.
     shaped: Arc<Shaped>,
 }
@@ -144,6 +147,7 @@ impl ObjectSettings {
             holds_on: false,
             returns: Returns::AtRest,
             presence: Presence::Heard,
+            preset: 0,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
         }
     }
@@ -509,6 +513,25 @@ impl ObjectKit {
 
     /// Which object a setting name is of, and the part of it named, as "object 2 shape" is the
     /// second's shape.
+    /// The inputs a preset sets, each to what: its size, thickness, solidity, roundness, and
+    /// density, its stiffness back to its material's, and for what fills another object, its
+    /// count and grains.
+    fn preset_rests(p: &super::presets::Preset) -> Vec<(usize, f32)> {
+        let mut rests = vec![
+            (port::SIZE, p.size),
+            (port::THICKNESS, p.thickness),
+            (port::SOLIDITY, p.solidity),
+            (port::ROUNDNESS, p.roundness),
+            (port::DENSITY, p.density),
+            (port::STIFFNESS, 1.0),
+        ];
+        if let Some((count, grains)) = p.inside {
+            rests.push((port::COUNT, count));
+            rests.push((port::GRAINS, grains));
+        }
+        rests
+    }
+
     fn numbered<'a>(name: &'a str, what: &str, most: usize) -> Option<(usize, &'a str)> {
         let rest = name.strip_prefix(what)?.strip_prefix(' ')?;
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
@@ -596,6 +619,7 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::object_name(k, "returns"), returns, RETURNS));
             let presence = PRESENCE_KINDS.iter().position(|&p| p == object.presence).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "presence"), presence, PRESENCES));
+            settings.push(choice(category, Self::object_name(k, "preset"), object.preset, &PRESET_NAMES));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -670,6 +694,7 @@ impl ModuleSpec for ObjectKit {
             }
             if object.role == Role::Off {
                 unused.push(Self::object_name(k, "presence"));
+                unused.push(Self::object_name(k, "preset"));
             }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -692,6 +717,17 @@ impl ModuleSpec for ObjectKit {
             }
         }
         unused
+    }
+
+    /// A preset chosen sets its inputs' rests, which the patch forgets for the kit's.
+    fn forgets_rests(&self, name: &str, change: &SettingChange) -> Vec<usize> {
+        let Some((k, "preset")) = Self::numbered(name, "object", OBJECTS) else { return Vec::new() };
+        match change.choice(&PRESET_NAMES) {
+            Ok(chosen) if chosen > 0 => {
+                Self::preset_rests(&PRESETS[chosen]).into_iter().map(|(field, _)| port::of_object(k, field)).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
@@ -741,6 +777,27 @@ impl ModuleSpec for ObjectKit {
                 "when shattered" => ObjectSettings { holds_on: change.choice(WHEN_SHATTERED)? == 1, ..object },
                 "returns" => ObjectSettings { returns: RETURN_KINDS[change.choice(RETURNS)?], ..object },
                 "presence" => ObjectSettings { presence: PRESENCE_KINDS[change.choice(PRESENCES)?], ..object },
+                "preset" => {
+                    let chosen = change.choice(&PRESET_NAMES)?;
+                    if chosen == 0 {
+                        ObjectSettings { preset: 0, ..object }
+                    } else {
+                        let p = PRESETS[chosen];
+                        let at = |field: usize| port::of_object(k, field);
+                        for (field, value) in Self::preset_rests(&p) {
+                            kit.rests[at(field)] = value;
+                        }
+                        ObjectSettings {
+                            preset: chosen,
+                            shape: p.shape,
+                            material: p.material,
+                            modes: p.modes,
+                            tuned: p.tuned,
+                            ..object
+                        }
+                        .reshaped()
+                    }
+                }
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),

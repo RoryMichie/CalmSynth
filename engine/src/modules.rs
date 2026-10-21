@@ -37,7 +37,7 @@ pub use flows::{
 pub use granular::GrainRests;
 pub use kits::{
     Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings, ObjectKit,
-    Operator, Part, dx7, objects,
+    Operator, Part, dx7, objects, presets,
 };
 pub use logic::{
     Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,

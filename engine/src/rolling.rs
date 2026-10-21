@@ -53,7 +53,9 @@ pub fn module_rolls(spec: &dyn ModuleSpec) -> bool {
 /// reshape a module or multiply its cost (bands, operators, points), and other numbers are its
 /// plumbing (a delay's longest time), so neither is rolled.
 pub fn setting_rolls(setting: &Setting) -> bool {
-    if NEVER.contains(&setting.name) {
+    // Nor a preset, the object-based kit's "object # preset", which sets at once what the
+    // settings and inputs a roll rolls one by one, and is no choice of its own.
+    if NEVER.contains(&setting.name) || setting.name.ends_with("preset") {
         return false;
     }
     match &setting.value {

@@ -10,6 +10,7 @@ mod classic_fm;
 pub mod dx7;
 mod instrument;
 pub mod objects;
+pub mod presets;
 
 pub use classic_fm::{Destination, FmKit, Operator, Wave as FmWave};
 pub use instrument::{Exciter, Instrument, InstrumentKit, KitBody, Part};

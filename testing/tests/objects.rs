@@ -411,3 +411,32 @@ fn an_object_sounds_by_its_input_from_where_it_is_by_its_hits_or_through_its_mod
     let shaken = render(&fed("the input through its modes"), CONFIG, &[seconds(0.6)], &held).left;
     assert!(at(&shaken, 0.3, 0.6) > 1e-4, "{}", at(&shaken, 0.3, 0.6));
 }
+
+#[test]
+fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
+    // Rory: presets, with the empty casings of a nine-millimetre bullet and a twelve-gauge
+    // shotgun shell among them.
+    use calmsynth_engine::modules::presets::{PRESET_NAMES, PRESETS};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::ModuleSpec;
+    let casing = PRESET_NAMES.iter().position(|&name| name == "9 mm casing").unwrap();
+    let change = SettingChange::Choice(casing);
+    let kit = ObjectKit::new();
+    let set = kit.with_setting("object 2 preset", &change).unwrap();
+    let rest = |port: usize| set.inputs()[port].rest;
+    let at = |field: usize| port::of_object(1, field);
+    let p = PRESETS[casing];
+    assert_eq!((rest(at(port::SIZE)), rest(at(port::THICKNESS)), rest(at(port::DENSITY))), (p.size, p.thickness, p.density));
+    let settings = set.settings();
+    let said = |name: &str| settings.iter().find(|s| s.name == name).map(|s| format!("{:?}", s.value)).unwrap();
+    assert!(said("object 2 material").contains("Choice") && said("object 2 preset").contains(&casing.to_string()));
+    // The patch forgets its own rests of what the preset sets, for the kit's to be heard; and
+    // nothing of the other objects.
+    let forgotten = kit.forgets_rests("object 2 preset", &change);
+    assert!(forgotten.contains(&at(port::SIZE)) && forgotten.contains(&at(port::ROUNDNESS)));
+    assert!(forgotten.iter().all(|&input| (port::of_object(1, 0)..port::of_object(2, 0)).contains(&input)));
+    // Every preset is a thing the kit can make: its shape and material named, its numbers sane.
+    for p in PRESETS {
+        assert!(p.size > 0.0 && p.thickness > 0.0 && (0.0..=1.0).contains(&p.roundness), "{}", p.name);
+    }
+}
