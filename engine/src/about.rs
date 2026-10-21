@@ -3631,7 +3631,7 @@ static ABOUT: &[About] = &[
             ("west wall hit speed", "How fast the last thing to hit the west wall was going, in metres a second, held until the next."),
         ],
         settings: &[
-            ("floor", "What the floor is made of, which says how things bounce on it, how it thuds, and how much of the sound it takes. Open is no floor at all: what falls, falls forever."),
+            ("floor", "What the floor is made of, which says how things bounce on it, how it thuds, and how much of the sound it takes. Open is no floor at all: what falls, falls forever. A new kit is a studio: an oak floor under walls and a ceiling of acoustic panels, which take nearly all the sound that meets them; foam takes the highs and lets the low mids ring a while."),
             ("floor tuned", "On, the floor's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
             ("ceiling", "What the ceiling is made of, or open for none, so that what is thrown high enough flies out."),
             ("ceiling tuned", "On, the ceiling's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),

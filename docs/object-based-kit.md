@@ -20,7 +20,7 @@ The kit has six objects, each by its settings:
 
 * **Role:** off; placed, once, at its place; one for each key, made in the room the first time its key is struck, each spacing apart along the width; or launched only, made when a launcher throws it or strikes with it.
 * **Shape:** ball, shell (a closed hollow ball), bowl (half a shell, open at its rim, which faces a way: section 3.7), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
-* **Material:** one of thirteen (section 2.2).
+* **Material:** one of fifteen (section 2.2).
 * **Modes:** 1 to 32.
 * **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch. A free body is held to half the room's least measure and to the kit's heaviest input, 40 kg to begin with (section 3.4), keeping a tuned pitch; one sized by hand rings as the size it is held to.
@@ -48,8 +48,10 @@ calmsynth_dsp::material:
 | Concrete | 30 | 2400 | 0.01 | 0.5 | cracks | 8 |
 | Plaster | 5 | 1000 | 0.02 | 0.5 | cracks | 3 |
 | Carpet | 0.002 | 300 | 0.5 | 0.2 | never | |
+| Foam | 0.0002 | 30 | 0.4 | 0.2 | never | |
+| Acoustic panel | 0.0001 | 100 | 0.6 | 0.1 | never | |
 
-Loss is the loss factor: a mode at f hertz falls 60 dB in 2.2 / (loss * f) seconds, so steel's 1 kHz mode rings 11 seconds and oak's a quarter of one. Each also has a Poisson's ratio, for Hertz's law; and, as a surface of the room, its absorption below about 500 Hz and above 2 kHz and its thickness. The numbers are handbook values, rounded: what a sound designer hears of a material.
+Loss is the loss factor: a mode at f hertz falls 60 dB in 2.2 / (loss * f) seconds, so steel's 1 kHz mode rings 11 seconds and oak's a quarter of one. Each also has a Poisson's ratio, for Hertz's law; and, as a surface of the room, its absorption below about 500 Hz and above 2 kHz and its thickness. The numbers are handbook values, rounded: what a sound designer hears of a material. Two are for treating a room (Rory): foam, 5 cm of it, takes 0.3 of what meets it below 500 Hz and 0.9 above 2 kHz, so a room of it still keeps its low mids a while, as felt does; an acoustic panel, 10 cm of mineral wool behind fabric, takes 0.8 and 0.95, and a room of them is dead through the low mids too. Both are soft enough that what is thrown into them sinks in and stops.
 
 ### 2.3. Modes from shape and material
 
@@ -168,7 +170,7 @@ What follows, follows at three rates: a body's place and speed every sample; a m
 
 ## 5. The room's surfaces
 
-Six: the floor, the ceiling, and the north, east, south, and west walls, each a material or open; and the room's width, depth, and height, in metres, from 1 to 30. A surface is a reflector of sound (section 6.3) and a body that can be struck: a plate of its material's thickness the size of its face, 16 modes, its mass the face's, ringing ten times shorter than its material alone would, as the building that holds it takes its sound; a plasterboard wall's lowest modes are near 15 Hz and would boom for seconds after every ball. A brick wall's modes hardly move; a wooden floor's thud. An open surface is no surface: what falls through an open floor falls forever.
+Six: the floor, the ceiling, and the north, east, south, and west walls, each a material or open, a studio's to begin with, an oak floor under walls and a ceiling of acoustic panels (Rory: a material for a studio, the kit's own); and the room's width, depth, and height, in metres, from 1 to 30. A surface is a reflector of sound (section 6.3) and a body that can be struck: a plate of its material's thickness the size of its face, 16 modes, its mass the face's, ringing ten times shorter than its material alone would, as the building that holds it takes its sound; a plasterboard wall's lowest modes are near 15 Hz and would boom for seconds after every ball. A brick wall's modes hardly move; a wooden floor's thud. An open surface is no surface: what falls through an open floor falls forever.
 
 Each surface can be tuned as an object is (Rory: the walls as tunable objects). Its tuned setting puts its lowest mode at A 440, or leaves it its plate's; its pitch input moves it, in semitones, so a macro plays the floor; its decay input, in seconds, sets how long its lowest mode rings, the rest falling as its material's do, in place of the building's damping, so a wall can ring freely; and its level, in dB, how loud it rings, not how it meets what hits it (`World::set_tuning`, `Tuning`). Tested: a tuned floor is at 440 Hz, and given 3 s holds 47 dB more of a felt ball's landing 0.6 s on. Each surface gives out a hit, 1 for a millisecond whenever something hits it, and the speed of its last hit, held (section 9.3).
 

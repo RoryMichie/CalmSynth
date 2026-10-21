@@ -24,6 +24,11 @@ pub enum Material {
     Concrete,
     Plaster,
     Carpet,
+    /// Acoustic foam, 5 cm: soaks up the highs and lets the low mids by.
+    Foam,
+    /// An acoustic panel, 10 cm of mineral wool behind fabric: soaks up nearly everything, as a
+    /// studio's walls do.
+    AcousticPanel,
 }
 
 /// How a material gives way past its strength.
@@ -65,7 +70,7 @@ pub struct Properties {
 
 impl Material {
     /// Every material, in the order the kit's choices list them.
-    pub const ALL: [Material; 13] = [
+    pub const ALL: [Material; 15] = [
         Material::Steel,
         Material::Brass,
         Material::Aluminium,
@@ -79,6 +84,8 @@ impl Material {
         Material::Concrete,
         Material::Plaster,
         Material::Carpet,
+        Material::Foam,
+        Material::AcousticPanel,
     ];
 
     /// The material's name, as the kit's choices say it.
@@ -97,6 +104,8 @@ impl Material {
             Material::Concrete => "concrete",
             Material::Plaster => "plaster",
             Material::Carpet => "carpet",
+            Material::Foam => "foam",
+            Material::AcousticPanel => "acoustic panel",
         }
     }
 
@@ -137,6 +146,8 @@ impl Material {
             Material::Concrete => p(30e9, 2400.0, 0.2, 0.01, 0.5, Cracks, 8.0, (0.01, 0.02), 0.15, 0.5),
             Material::Plaster => p(5e9, 1000.0, 0.25, 0.02, 0.5, Cracks, 3.0, (0.25, 0.05), 0.0125, 0.4),
             Material::Carpet => p(2e6, 300.0, 0.3, 0.5, 0.2, Never, 1e9, (0.05, 0.5), 0.01, 0.7),
+            Material::Foam => p(2e5, 30.0, 0.3, 0.4, 0.2, Never, 1e9, (0.3, 0.9), 0.05, 0.8),
+            Material::AcousticPanel => p(1e5, 100.0, 0.2, 0.6, 0.1, Never, 1e9, (0.8, 0.95), 0.1, 0.7),
         }
     }
 }

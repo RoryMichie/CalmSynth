@@ -80,13 +80,14 @@ impl Default for Room {
     fn default() -> Self {
         Self {
             size: [5.0, 4.0, 3.0],
+            // A studio: an oak floor, and walls and a ceiling of acoustic panels (Rory).
             surfaces: [
                 Some(Material::Oak),
-                Some(Material::Plaster),
-                Some(Material::Plaster),
-                Some(Material::Plaster),
-                Some(Material::Plaster),
-                Some(Material::Plaster),
+                Some(Material::AcousticPanel),
+                Some(Material::AcousticPanel),
+                Some(Material::AcousticPanel),
+                Some(Material::AcousticPanel),
+                Some(Material::AcousticPanel),
             ],
         }
     }

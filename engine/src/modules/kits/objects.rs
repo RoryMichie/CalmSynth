@@ -55,11 +55,11 @@ const ROLES: &[&str] = &["off", "placed", "one for each key", "launched only"];
 const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
     "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
-    "carpet",
+    "carpet", "foam", "acoustic panel",
 ];
 const SURFACE_CHOICES: &[&str] = &[
     "open", "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete",
-    "plaster", "carpet",
+    "plaster", "carpet", "foam", "acoustic panel",
 ];
 const TECHNIQUES: &[&str] = &["spaced", "coincident", "ORTF"];
 const LAUNCHES: &[&str] = &["off", "strike", "throw"];

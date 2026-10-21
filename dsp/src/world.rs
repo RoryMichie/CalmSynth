@@ -3477,6 +3477,11 @@ mod tests {
         // Tuned to middle C, a steel ball would be ten metres across.
         let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, tuned: true, ..Template::default() };
         let mut world = world_of(&[(0, ball)]);
+        // The room it was written for, of plaster: in the kit's own, of panels, the ball sinks
+        // into the north wall and lies leaning on it.
+        let mut room = Room::default();
+        room.surfaces[1..].fill(Some(Material::Plaster));
+        world.set_room(room);
         let down = 60f64.to_radians();
         world.launch(Launch {
             what: Launched::Throw { object: 0, from: [2.5, 1.5, 1.2], short_of: Some(0.0) },
