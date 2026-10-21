@@ -265,8 +265,10 @@ pub mod port {
     pub const DOPPLER: usize = 13;
     pub const HEAVIEST: usize = 14;
     pub const REPAIR: usize = 15;
+    /// How much each note differs from the last of its key: 0 alike, 1 as a hand varies.
+    pub const VARIATION: usize = 16;
     /// Each surface's pitch, decay, and level, in the order of the surfaces.
-    pub const SURFACE_TUNINGS: usize = 16;
+    pub const SURFACE_TUNINGS: usize = 17;
     pub const SURFACE_PITCH: usize = 0;
     pub const SURFACE_DECAY: usize = 1;
     pub const SURFACE_LEVEL: usize = 2;
@@ -404,6 +406,7 @@ impl ObjectKit {
         rests[port::FALLOFF] = 100.0;
         rests[port::DOPPLER] = 1.0;
         rests[port::HEAVIEST] = HEAVIEST as f32;
+        rests[port::VARIATION] = 0.25;
         for k in 0..OBJECTS {
             let at = |field| port::of_object(k, field);
             rests[at(port::X)] = 2.5;
@@ -860,6 +863,7 @@ impl ModuleSpec for ObjectKit {
             number("doppler", port::DOPPLER, "times", (0.0, 10.0), 2.0, 0.5).in_category("listener"),
             number("heaviest", port::HEAVIEST, "kilograms", (0.01, 1000.0), 10.0, 1.0).in_category("room"),
             Input::gate("repair", 0.0, Combines::Adds),
+            number("variation", port::VARIATION, "", (0.0, 1.0), 0.25, 0.05),
         ];
         for (face, name) in SURFACE_NAMES.iter().enumerate() {
             let at = |field: usize| port::of_surface(face, field);
@@ -1236,6 +1240,15 @@ impl ObjectKitModule {
                 } else {
                     slowest + (fastest - slowest) * velocity
                 };
+                // As a hand varies, by the variation, up to a tenth of its speed and a tenth of
+                // the way along where it strikes; at none, every note of a key as the last, its
+                // world's chances drawn again from the key.
+                let variation = heard(port::VARIATION).clamp(0.0, 1.0);
+                if variation <= 1e-3 {
+                    self.world.reseed(note.key);
+                }
+                let speed = speed * (1.0 + 0.1 * variation * f64::from(note.random));
+                let point = (of(port::POINT) + 0.1 * variation * f64::from(note.random_2)).clamp(0.0, 1.0);
                 let spread = of(port::SPREAD) * 0.5;
                 let azimuth = (of(port::DIRECTION) + spread * f64::from(note.random)).to_radians();
                 let elevation = (of(port::ELEVATION) + spread * f64::from(note.random_2)).to_radians();
@@ -1249,7 +1262,7 @@ impl ObjectKitModule {
                     _ => Launched::Strike {
                         object: launcher.object,
                         from: [of(port::FROM_X), of(port::FROM_Y), of(port::FROM_Z)],
-                        point: of(port::POINT) as f32,
+                        point: point as f32,
                         striker: launcher.striker,
                         material: launcher.material,
                         size: of(port::STRIKER_SIZE) / 100.0,

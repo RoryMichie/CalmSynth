@@ -440,3 +440,20 @@ fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
         assert!(p.size > 0.0 && p.thickness > 0.0 && (0.0..=1.0).contains(&p.roundness), "{}", p.name);
     }
 }
+
+#[test]
+fn at_no_variation_a_key_played_again_sounds_as_it_did_and_at_full_it_differs() {
+    // The same key twice, two seconds apart, its oak bar silent between.
+    let twice = |variation: f32| {
+        let (patch, _) = patch_of(ObjectKit::new().resting(port::VARIATION, variation));
+        let played = [pressed(0, 60, 0.8), released(seconds(0.2), 60), pressed(seconds(2.0), 60, 0.8), released(seconds(2.2), 60)];
+        let heard = render(&patch, CONFIG, &[seconds(3.0)], &played).left;
+        let (first, second) = (&heard[..seconds(0.5)], &heard[seconds(2.0)..seconds(2.5)]);
+        let loudest = first.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let apart = first.iter().zip(second).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+        apart / loudest
+    };
+    let (alike, varied) = (twice(0.0), twice(1.0));
+    assert!(alike < 1e-4, "at no variation, {alike} of the loudest apart");
+    assert!(varied > 1e-2, "at full, {varied} apart");
+}

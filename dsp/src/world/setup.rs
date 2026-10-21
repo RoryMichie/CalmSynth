@@ -325,4 +325,11 @@ impl World {
             }
         }
     }
+
+    /// Draws the world's chances afresh from `key`, so that what happens next, where a contact
+    /// falls, how beads scatter, is as it was the last time the same key was so drawn: the kit's
+    /// variation at none.
+    pub fn reseed(&mut self, key: u8) {
+        self.random = 0x2545_F491_4F6C_DD1D ^ (u64::from(key) + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
 }
