@@ -106,7 +106,17 @@ impl World {
             let contact = self.contacts[k];
             let moved = self.moved(&contact);
             let deep = (-contact.gap + moved - contact.offset).max(1e-12);
-            let ringing = |stiffness: f64| (1.5 * stiffness * deep.sqrt() / contact.mass).sqrt();
+            // A soft body pressed further is stiffer (Properties::hardening): its spring there is
+            // the push's rise with depth, (1.5 + h) / 1.5 of Hertz's times (deep / depth)^h. Timed
+            // by Hertz's alone, a hard blow on a soft mallet rang faster than its steps, and a
+            // tine plucked so gained what it was not given.
+            let (hardening, depth) = contact.hardening;
+            let harder = if hardening > 0.0 {
+                (deep / depth).powf(hardening).min(1e4) * (1.5 + hardening) / 1.5
+            } else {
+                1.0
+            };
+            let ringing = |stiffness: f64| (1.5 * stiffness * harder * deep.sqrt() / contact.mass).sqrt();
             // Softened as it goes only where even its steps could not hold it: a spring softened
             // while it is pressed gives back less than it took, which took a tenth of a hard
             // ball's speed for every softening, steel on steel keeping 0.56 of it and not 0.9.

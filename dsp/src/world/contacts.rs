@@ -330,7 +330,19 @@ impl World {
             let rest = (weight / stiffness).powf(2.0 / 3.0);
             blow.max(rest).max(1e-12)
         };
-        let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
+        // Stiffer at its deepest where the softer hardens (Properties::hardening), and timed so
+        // from the start: timed by Hertz's alone, it was found too fast as it pressed in and
+        // softened then, giving back less than it took, and a rubber ball dropped kept half its
+        // speed at each bounce where rubber keeps four fifths.
+        let (hardening, depth) =
+            if one.material.hardening.0 >= two.material.hardening.0 { one.material.hardening } else { two.material.hardening };
+        let harder = |deep: f64| {
+            if hardening > 0.0 { (deep / depth).powf(hardening).min(1e4) * (1.5 + hardening) / 1.5 } else { 1.0 }
+        };
+        let ringing = |stiffness: f64| {
+            let deep = deepest(stiffness);
+            (1.5 * stiffness * harder(deep) * deep.sqrt() / mass).sqrt()
+        };
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
         let unsoftened = stiffness;
@@ -382,11 +394,7 @@ impl World {
             restitution,
             radius: curvature.max(1e-5),
             hertz: unsoftened,
-            hardening: if one.material.hardening.0 >= two.material.hardening.0 {
-                one.material.hardening
-            } else {
-                two.material.hardening
-            },
+            hardening: (hardening, depth),
             rough: [0.0; 2],
             riding: [0.0; 2],
             fine: false,

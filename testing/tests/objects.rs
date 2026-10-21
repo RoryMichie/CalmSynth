@@ -261,8 +261,10 @@ fn dropped() -> ObjectKit {
 }
 
 /// Where the sound comes in bursts: the starts of the 5 ms frames of its first difference, which
-/// leaves out the floor's low thud, far louder than the four frames before and loud beside the
-/// loudest, a burst every 30 ms at most.
+/// leaves out the floor's low thud, far louder than the four frames before and no less than a
+/// ten-thousandth of the loudest, a burst every 30 ms at most. A rubber ball hardens as it is
+/// pressed, so its first landing is far brighter than its fourth: a thousandth of the loudest,
+/// and the fourth was not heard.
 fn onsets(heard: &[f32]) -> Vec<f64> {
     let frame = seconds(0.005);
     let changes: Vec<f32> = heard.windows(2).map(|pair| pair[1] - pair[0]).collect();
@@ -271,7 +273,7 @@ fn onsets(heard: &[f32]) -> Vec<f64> {
     let mut found: Vec<f64> = Vec::new();
     for k in 4..levels.len() {
         let before = levels[k - 4..k].iter().sum::<f64>() / 4.0;
-        if levels[k] > 8.0 * before && levels[k] > 1e-3 * loudest {
+        if levels[k] > 8.0 * before && levels[k] > 1e-4 * loudest {
             let at = k as f64 * 0.005;
             if found.last().is_none_or(|&last| at - last > 0.03) {
                 found.push(at);

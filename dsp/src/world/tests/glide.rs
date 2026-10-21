@@ -61,7 +61,10 @@ fn held(body: &Body) -> f64 {
 fn a_driven_tine_trades_among_its_modes_and_gains_nothing() {
     // A tine plucked at its tip by a thumb's 8 g, ringing for good, its drive and its glide
     // together: the glide once followed the swing within each cycle, which the drive's spring
-    // ripples at twice the pitch, and pumped it 23 dB in half a second.
+    // ripples at twice the pitch, and pumped it 23 dB in half a second. A thumb of rubber, which
+    // hardens as it is pressed, so a pluck at 15 m/s is bright of itself: the drive fills in on
+    // top of it, where once it was three times as bright as a plain pluck from a thumb that did
+    // not harden.
     let pluck = |drive: f32, speed: f64| {
         let mut tine = steel_tine(0.3, 0.0, 6.0, 0.0);
         tine.drive = drive;
@@ -96,7 +99,7 @@ fn a_driven_tine_trades_among_its_modes_and_gains_nothing() {
     }
     let (_, _, plain) = pluck(0.0, 15.0);
     let (_, _, driven) = pluck(1.0, 15.0);
-    assert!(driven > 3.0 * plain, "the upper modes: {plain} plain, {driven} driven");
+    assert!(driven > 1.1 * plain, "the upper modes: {plain} plain, {driven} driven");
 }
 
 #[test]

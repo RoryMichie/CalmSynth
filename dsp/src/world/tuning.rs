@@ -250,12 +250,24 @@ impl Body {
         // key, and so rings a high key's modes less.
         let corner = 343.0 / half;
         let free = self.kind == Kind::Free;
+        let striker = if free { props } else { Material::Rubber.properties() };
         let (mu, curve, met) = if free {
             (self.mass, self.radius.max(1e-4), props.against(&props))
         } else {
-            (EVEN_STRIKER, 0.015, props.against(&Material::Rubber.properties()))
+            (EVEN_STRIKER, 0.015, props.against(&striker))
         };
         let tau = 2.87 * (mu * mu / (curve * met * met * EVEN_SPEED)).powf(0.2);
+        // Shorter where the softer hardens (Properties::hardening): pressed to its depth, it is
+        // stiffer by (depth / its own)^h, and Hertz's time goes as the stiffness^(-2/5).
+        let (hardening, own) =
+            if props.hardening.0 >= striker.hardening.0 { props.hardening } else { striker.hardening };
+        let tau = if hardening > 0.0 {
+            let k = 4.0 / 3.0 * met * curve.sqrt();
+            let depth = (5.0 * mu * EVEN_SPEED * EVEN_SPEED / (4.0 * k)).powf(0.4);
+            tau * (depth / own).powf(-0.4 * hardening).clamp(0.1, 10.0)
+        } else {
+            tau
+        };
         let mut peak = 0.0f64;
         for m in 0..MOST_MODES {
             if m >= self.modes {
