@@ -7,18 +7,40 @@
 //!
 //! ```text
 //! solid ball, radius a:                f1 = 0.42 * shear speed / a       (Lamb's 0S2, ka = 2.64)
+//! shell, radius a, wall h:             f1 = W2 * cp / (2 pi a)           (a closed sphere, n = 2)
+//! tube, radius a, wall h:              f1 = 0.1233 * c * h / (a^2 sqrt(1 - v^2))
 //! free bar, thickness h, length L:     f1 = 1.028 * c * h / L^2          (beta L = 4.730)
 //! tine, held at one end:               f1 = 0.1615 * c * h / L^2         (beta L = 1.875)
 //! rod, diameter d:                     f1 = 0.890 * c * d / L^2          (radius of gyration d / 4)
 //! plate, L by 1.5 L, resting on edges: f1 = (pi / 2) * h * c / sqrt(12 (1 - v^2)) * (1 / L^2 + 1 / (1.5 L)^2)
-//! shell or bowl, radius a, wall h:     f1 = 0.1233 * c * h / a^2         (Rayleigh's ring, n = 2)
+//! bowl, radius a, wall h:              f1 = 0.1233 * c * h / a^2         (Rayleigh's ring, n = 2)
 //! ```
 //!
-//! where c = sqrt(E / density). A ball's upper modes are Lamb's 0S_n by the Rayleigh wave's
-//! approximation, (n + 0.5) / 2.5 of the lowest, near enough to be heard as a ball and not exact;
-//! a shell's are Rayleigh's ring, n (n^2 - 1) / sqrt(n^2 + 1) over the lowest's, the ratios a
-//! singing bowl or a bell's rim has. Tuning to a key turns the law the other way and finds the
-//! size, the thickness kept.
+//! where c = sqrt(E / density) and cp = c / sqrt(1 - v^2), v the material's Poisson ratio. A
+//! ball's upper modes are Lamb's 0S_n by the Rayleigh wave's approximation, (n + 0.5) / 2.5 of
+//! the lowest, near enough to be heard as a ball and not exact; a bowl's and a tube's are
+//! Rayleigh's ring, n (n^2 - 1) / sqrt(n^2 + 1) over the lowest's, the ratios a singing bowl or a
+//! bell's rim has. Tuning to a key turns the law the other way and finds the size, the thickness
+//! kept.
+//!
+//! What is open, a ring, a tube, a bowl, a bell, bends into an oval without stretching, and
+//! rings low, as its wall's bending, which goes as h / a^2. A closed sphere cannot: no closed
+//! surface bends without stretching somewhere, and a sphere's lowest modes stretch its whole
+//! skin, ringing as its membrane does, near the speed of sound over its size, whatever its wall
+//! (Rory: an egg shaker too low, and a shotgun shell an octave down). Its mode n's frequency,
+//! as cp / (2 pi a) times W, is the membrane's lower branch (Baker, 1961),
+//!
+//! ```text
+//! W_m^2 = ((1 + 3v + L) - sqrt((1 + 3v + L)^2 - 4 (1 - v^2) (L - 2))) / 2,   L = n (n + 1)
+//! ```
+//!
+//! which is 0 at n = 1, the sphere moving as a whole, and near 0.67 at n = 2 for plastic, the
+//! modes above crowding up toward sqrt(1 - v^2); to which its bending adds, as a plate-stiff
+//! ring's, W_b = (h / a) n (n^2 - 1) / sqrt(12 (n^2 + 1)), the two stiffnesses together,
+//! W^2 = W_m^2 + W_b^2, which spreads the crowded modes as the wall thickens. A tube is a ring
+//! along its length, its wall stiffer by 1 / sqrt(1 - v^2) for being held straight by the rest of
+//! it, so a 12-gauge shell's plastic hull, 2 cm across and 0.62 mm thick, rings at E flat 6, as
+//! Rory remembers one dropped.
 //!
 //! Every shape's modes are normalized to move 1 where they move most, and each has a quarter of
 //! the body's mass, which is so for a free bar's, a tine's, and a plate's, and is taken for the
@@ -30,6 +52,28 @@ use crate::modal::{Body, Modes};
 /// A hollow ball's thinnest wall, as a share of its radius.
 pub const THINNEST_SKIN: f64 = 0.02;
 
+/// A tube's length over its width.
+pub const TUBE_LENGTH: f64 = 2.0;
+
+const TAU: f64 = std::f64::consts::TAU;
+
+/// A ring's mode n, n (n^2 - 1) / sqrt(n^2 + 1), over its bending's c h / a^2 sqrt(12).
+pub fn ring(n: f64) -> f64 {
+    n * (n * n - 1.0) / (n * n + 1.0).sqrt()
+}
+
+/// A closed sphere's mode `n`, from 2, its wall `thin` of its radius, in a material of Poisson
+/// ratio `v`: as a share of its plate speed over its radius, its membrane's lower branch with its
+/// bending added (see the top of this file).
+pub fn sphere_mode(n: usize, thin: f64, v: f64) -> f64 {
+    let n = n.max(2) as f64;
+    let l = n * (n + 1.0);
+    let b = 1.0 + 3.0 * v + l;
+    let membrane = 0.5 * (b - (b * b - 4.0 * (1.0 - v * v) * (l - 2.0)).max(0.0).sqrt());
+    let bending = thin.max(0.0) * ring(n) / 12f64.sqrt();
+    (membrane.max(0.0) + bending * bending).sqrt()
+}
+
 /// The most modes a body of the kit has.
 pub const MOST_MODES: usize = 32;
 
@@ -39,6 +83,9 @@ pub enum Shape {
     Ball,
     /// A closed hollow ball.
     Shell,
+    /// An open tube, twice as long as it is across, which rings as a ring: a can, a jar, a
+    /// casing, a shotgun shell's hull, its end as solid as its object's end says.
+    Tube,
     /// Half a shell, open at its rim: a bowl, a bell, a coconut's half, which knows which way its
     /// mouth faces and meets things by its rim or its dome.
     Bowl,
@@ -53,9 +100,10 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Shape; 9] = [
+    pub const ALL: [Shape; 10] = [
         Shape::Ball,
         Shape::Shell,
+        Shape::Tube,
         Shape::Bowl,
         Shape::Bar,
         Shape::Tine,
@@ -69,6 +117,7 @@ impl Shape {
         match self {
             Shape::Ball => "ball",
             Shape::Shell => "shell",
+            Shape::Tube => "tube",
             Shape::Bowl => "bowl",
             Shape::Bar => "bar",
             Shape::Tine => "tine",
@@ -96,11 +145,16 @@ impl Shape {
                 // it rings as a shell; filled in, as a solid ball, Lamb's, the two met smoothly.
                 let a = size / 2.0;
                 let fill = (h / a).clamp(THINNEST_SKIN, 1.0);
-                let thin = |fill: f64| 0.1233 * c * fill * a / (a * a);
+                let thin = |fill: f64| sphere_mode(2, fill, material.poisson) * material.plate_speed() / (TAU * a);
                 let solid = 0.42 * material.shear_speed() / a;
                 thin(fill) + (solid - thin(1.0)) * fill * fill
             }
-            Shape::Shell | Shape::Bowl => 0.1233 * c * h / (size * size / 4.0),
+            Shape::Shell => {
+                let a = size / 2.0;
+                sphere_mode(2, h / a, material.poisson) * material.plate_speed() / (TAU * a)
+            }
+            Shape::Tube => 0.1233 * c * h / (size * size / 4.0) / (1.0 - material.poisson.powi(2)).sqrt(),
+            Shape::Bowl => 0.1233 * c * h / (size * size / 4.0),
             Shape::Bar | Shape::Formula => 1.028 * c * h / (size * size),
             Shape::Tine => 0.1615 * c * h / (size * size),
             Shape::Rod => 0.890 * c * h / (size * size),
@@ -145,6 +199,7 @@ impl Shape {
                 4.0 / 3.0 * std::f64::consts::PI * (a * a * a - inner * inner * inner)
             }
             Shape::Shell => std::f64::consts::PI * l * l * h,
+            Shape::Tube => std::f64::consts::PI * l * TUBE_LENGTH * l * h,
             Shape::Bowl => std::f64::consts::FRAC_PI_2 * l * l * h,
             Shape::Bar | Shape::Tine | Shape::Formula => l * 3.0 * h * h,
             Shape::Rod => l * std::f64::consts::FRAC_PI_4 * h * h,
@@ -159,6 +214,7 @@ impl Shape {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
             Shape::Ball | Shape::Shell => std::f64::consts::PI * l * l,
+            Shape::Tube => std::f64::consts::PI * l * TUBE_LENGTH * l,
             Shape::Bowl => std::f64::consts::FRAC_PI_2 * l * l,
             Shape::Bar | Shape::Tine | Shape::Formula => 2.0 * l * 3.0 * h,
             Shape::Rod => std::f64::consts::PI * h * l,
@@ -173,6 +229,7 @@ impl Shape {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
             Shape::Ball | Shape::Shell => std::f64::consts::PI / 6.0 * l * l * l,
+            Shape::Tube => std::f64::consts::FRAC_PI_4 * l * l * TUBE_LENGTH * l,
             Shape::Bowl => std::f64::consts::PI / 12.0 * l * l * l,
             Shape::Bar | Shape::Tine | Shape::Formula => l * 3.0 * h * h,
             Shape::Rod => l * std::f64::consts::FRAC_PI_4 * h * h,
@@ -188,7 +245,7 @@ impl Shape {
     pub fn radius(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
-            Shape::Ball | Shape::Shell => l / 2.0,
+            Shape::Ball | Shape::Shell | Shape::Tube => l / 2.0,
             Shape::Bowl => 1.25f64.sqrt() * l / 2.0,
             Shape::Bar | Shape::Tine | Shape::Formula => 1.5 * h,
             Shape::Rod => h / 2.0,
@@ -204,7 +261,7 @@ impl Shape {
     pub fn compact(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
-            Shape::Ball | Shape::Shell | Shape::Bowl | Shape::Plate | Shape::Box => l / 2.0,
+            Shape::Ball | Shape::Shell | Shape::Tube | Shape::Bowl | Shape::Plate | Shape::Box => l / 2.0,
             Shape::Bar | Shape::Tine | Shape::Formula => 1.5 * h,
             Shape::Rod => h / 2.0,
         }
@@ -218,7 +275,7 @@ impl Shape {
     pub fn glide_reach(self, size: f64, thickness: f64) -> f64 {
         let (l, h) = (size.max(1e-4), thickness.max(1e-5));
         match self {
-            Shape::Plate | Shape::Shell | Shape::Bowl | Shape::Box => h,
+            Shape::Plate | Shape::Shell | Shape::Tube | Shape::Bowl | Shape::Box => h,
             Shape::Bar | Shape::Tine | Shape::Rod | Shape::Formula => l,
             Shape::Ball => h.min(l / 2.0),
         }
@@ -241,7 +298,7 @@ impl Shape {
             Shape::Plate => Some([0.75 * l, l / 2.0, h / 2.0]),
             Shape::Bar | Shape::Tine | Shape::Formula => Some([1.5 * h, l / 2.0, h / 2.0]),
             Shape::Rod => Some([h / 2.0, l / 2.0, h / 2.0]),
-            Shape::Ball | Shape::Shell | Shape::Bowl => None,
+            Shape::Ball | Shape::Shell | Shape::Tube | Shape::Bowl => None,
         }
     }
 
@@ -280,10 +337,9 @@ impl Shaped {
             *ratio = match (shape, &modes) {
                 (_, Some(modes)) => modes.ratio(k, 0.0),
                 (Shape::Ball, _) => (n + 0.5) / 2.5,
-                (Shape::Shell | Shape::Bowl, _) => {
-                    let ring = |n: f64| n * (n * n - 1.0) / (n * n + 1.0).sqrt();
-                    ring(n) / ring(2.0)
-                }
+                // A shell's as its wall is thin, found again for its own wall by Body::shape_up.
+                (Shape::Shell, _) => sphere_mode(k + 2, 0.0, 0.33) / sphere_mode(2, 0.0, 0.33),
+                (Shape::Tube | Shape::Bowl, _) => ring(n) / ring(2.0),
                 _ => {
                     let typed = formula.and_then(|table| table.get(k)).copied().unwrap_or((k + 1) as f32);
                     if typed.is_finite() && typed > 0.0 { f64::from(typed) } else { (k + 1) as f64 }
@@ -313,7 +369,7 @@ impl Shaped {
         let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 };
         match (&self.modes, self.shape) {
             (Some(modes), _) => modes.shape(k, x),
-            (None, Shape::Shell | Shape::Bowl) => libm::cosf((k + 2) as f32 * std::f32::consts::PI * x),
+            (None, Shape::Shell | Shape::Tube | Shape::Bowl) => libm::cosf((k + 2) as f32 * std::f32::consts::PI * x),
             _ => 1.0,
         }
     }
@@ -345,14 +401,39 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_s_modes_are_the_free_bar_s_and_a_shell_s_a_bowl_s() {
+    fn a_bar_s_modes_are_the_free_bar_s_and_a_tube_s_a_bowl_s() {
         let bar = Shaped::new(Shape::Bar, 4, None);
         assert!((bar.ratio(1) - 2.756).abs() < 0.01 && (bar.ratio(2) - 5.404).abs() < 0.01);
-        let shell = Shaped::new(Shape::Shell, 3, None);
-        assert!((shell.ratio(1) - 2.83).abs() < 0.01 && (shell.ratio(2) - 5.42).abs() < 0.02);
+        let tube = Shaped::new(Shape::Tube, 3, None);
+        assert!((tube.ratio(1) - 2.83).abs() < 0.01 && (tube.ratio(2) - 5.42).abs() < 0.02);
         let ball = Shaped::new(Shape::Ball, 3, None);
         assert!((ball.ratio(1) - 1.4).abs() < 1e-9);
         let formula = Shaped::new(Shape::Formula, 3, Some(&[1.0, 3.5, f32::NAN]));
         assert_eq!((formula.ratio(1), formula.ratio(2)), (3.5, 3.0));
+    }
+
+    #[test]
+    fn a_shotgun_shell_s_hull_rings_where_rory_remembers_it() {
+        // Plastic, 2 cm across, its wall 0.62 mm: E flat 6, 1245 Hz, within D 6 to F sharp 6.
+        let f = Shape::Tube.lowest(0.02, 0.00062, &Material::Plastic.properties());
+        assert!((f / 1244.5).log2().abs() * 12.0 < 0.5, "{f}");
+    }
+
+    #[test]
+    fn a_closed_sphere_rings_by_its_skin_and_not_as_a_ring() {
+        // Mode 1 is the sphere moving whole; mode 2 of a thin one near 0.67 of its plate speed
+        // over its radius for v = 0.37, and those above crowd toward sqrt(1 - v^2).
+        assert!(sphere_mode(1, 0.0, 0.37) < 1e-9 || sphere_mode(1, 0.0, 0.37) == sphere_mode(2, 0.0, 0.37));
+        let two = sphere_mode(2, 0.0, 0.37);
+        assert!((two - 0.6716).abs() < 0.001, "{two}");
+        let crowd = sphere_mode(12, 0.0, 0.37);
+        assert!(crowd < (1.0 - 0.37f64 * 0.37).sqrt() && crowd > 0.85, "{crowd}");
+        // A plastic egg shaker 5 cm across with a 1.5 mm wall rings near 7 kHz, not the 450 Hz
+        // of a ring its size; and as a tube it would.
+        let plastic = Material::Plastic.properties();
+        let egg = Shape::Shell.lowest(0.05, 0.0015, &plastic);
+        assert!((6000.0..8000.0).contains(&egg), "{egg}");
+        let ring = Shape::Bowl.lowest(0.05, 0.0015, &plastic);
+        assert!((400.0..500.0).contains(&ring), "{ring}");
     }
 }

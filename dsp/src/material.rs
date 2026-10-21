@@ -202,6 +202,12 @@ impl Properties {
         (self.stiffness / self.density).sqrt()
     }
 
+    /// The speed of a plate's stretching, sqrt(E / (density (1 - v^2))), which a closed shell's
+    /// skin rings by.
+    pub fn plate_speed(&self) -> f64 {
+        self.speed() / (1.0 - self.poisson * self.poisson).max(1e-6).sqrt()
+    }
+
     /// The speed of shear waves, which a solid ball's lowest modes go with.
     pub fn shear_speed(&self) -> f64 {
         (self.stiffness / (2.0 * self.density * (1.0 + self.poisson))).sqrt()

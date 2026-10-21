@@ -31,6 +31,7 @@ impl Template {
             count: g(self.count, 5.0, 0.0, MOST_INSIDE as f32),
             grains: g(self.grains, 0.0, 0.0, MOST_GRAINS),
             solidity: g(self.solidity, 1.0, 0.0, 1.0),
+            end: g(self.end, 0.0, 0.0, 0.9),
             roundness: g(self.roundness, 1.0, 0.0, 1.0),
             bend: g(self.bend, 0.0, -48.0, 48.0),
             rattle: g(self.rattle, 0.0, 0.0, 1.0),
@@ -205,7 +206,8 @@ impl Body {
             }
         }
         self.thickness = wall(self.size);
-        self.mass = t.shape.mass(self.size, self.thickness, &props);
+        let end = if t.shape == Shape::Tube { f64::from(t.end).clamp(0.0, 0.9) } else { 0.0 };
+        self.mass = t.shape.mass(self.size, self.thickness, &props) / (1.0 - end);
         self.radius = t.shape.radius(self.size, self.thickness);
         self.turn_inertia = turn_inertia(t.shape, self.mass, self.size);
         // What does not move lies in the room as a slab; what is free is a sphere, or a box.
@@ -216,19 +218,28 @@ impl Body {
         };
         self.area = t.shape.area(self.size, self.thickness);
         self.volume = t.shape.volume(self.size, self.thickness);
-        // A hollow ball's modes go from a shell's, thin, to a solid ball's, filled in, as its pitch does.
+        // A closed shell's modes as its wall is thick; a hollow ball's go from those, thin, to a
+        // solid ball's, filled in, as its pitch does.
         let solid = if t.shape == Shape::Ball { fill * fill } else { 1.0 };
-        let ring = |n: f64| n * (n * n - 1.0) / (n * n + 1.0).sqrt();
+        let thin = if t.shape == Shape::Ball { fill } else { self.thickness / (self.size / 2.0).max(1e-9) };
+        let v = props.poisson;
         for m in 0..MOST_MODES {
-            let shell = ring((m + 2) as f64) / ring(2.0);
-            self.ratios[m] =
-                if t.shape == Shape::Ball { shell + (shaped.ratio(m) - shell) * solid } else { shaped.ratio(m) };
+            let shell = crate::shape::sphere_mode(m + 2, thin, v) / crate::shape::sphere_mode(2, thin, v);
+            self.ratios[m] = match t.shape {
+                Shape::Ball => shell + (shaped.ratio(m) - shell) * solid,
+                Shape::Shell => shell,
+                _ => shaped.ratio(m),
+            };
         }
     }
 
     /// For a ball, how far its modes push back on what meets it: not at all solid, its squash
     /// Hertz's law's already, and as a shell's as its wall thins.
+    /// A tube's, by the share of its blows its solid end takes.
     pub(super) fn hollow(&self) -> f64 {
+        if self.form == Shape::Tube {
+            return 1.0 - f64::from(self.template.end).clamp(0.0, 0.9);
+        }
         if self.form != Shape::Ball {
             return 1.0;
         }

@@ -382,9 +382,12 @@ fn a_ball_hollowed_rings_lower_weighs_less_and_gives_and_solid_is_as_it_was() {
         assert!(lowest < last && mass < solid_mass && gives > 0.0, "at {solidity}: {lowest} Hz, {mass} kg");
         last = lowest;
         if solidity == 0.05 {
-            // A thin shell's ring, 0.1233 c h / a^2, about 6 kHz: within hearing, where solid it was 270 kHz.
-            let thin = 0.1233 * props.speed() * wall / (0.005 * 0.005);
-            assert!((lowest / thin - 1.0).abs() < 0.1 && lowest < 20000.0, "{lowest} against {thin}");
+            // A closed shell's skin, near 0.67 of its plate speed over its circumference: some
+            // 110 kHz for steel so small, where solid it was 270 kHz. As a ring it was 6 kHz,
+            // which no closed ball can be (shape.rs).
+            let thin = crate::shape::sphere_mode(2, wall / 0.005, props.poisson) * props.plate_speed()
+                / (std::f64::consts::TAU * 0.005);
+            assert!((lowest / thin - 1.0).abs() < 0.1, "{lowest} against {thin}");
         }
     }
 }

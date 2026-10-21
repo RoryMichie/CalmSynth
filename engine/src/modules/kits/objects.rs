@@ -61,7 +61,7 @@ const PRESENCES: &[&str] = &["heard", "silent", "invisible"];
 const PRESENCE_KINDS: [Presence; 3] = [Presence::Heard, Presence::Silent, Presence::Invisible];
 const STRIKER_SOUNDS: &[&str] = &["heard", "silent"];
 const MOTION_KINDS: [Motion; 2] = [Motion::ThereAndBack, Motion::OnAndOn];
-const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
+const SHAPES: &[&str] = &["ball", "shell", "tube", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
     "steel", "brass", "aluminium", "glass", "oak", "bamboo", "plastic", "rubber", "felt", "brick", "concrete", "plaster",
     "carpet", "foam", "acoustic panel",
@@ -315,7 +315,8 @@ pub mod port {
     pub const SOLIDITY: usize = 47;
     pub const ROUNDNESS: usize = 48;
     pub const GRAINS: usize = 49;
-    pub const OBJECT: usize = 50;
+    pub const END: usize = 50;
+    pub const OBJECT: usize = 51;
 
     /// The outputs: the sound, then each object's damage, hit, hit speed, broke, and shards.
     pub const PARTS: usize = 5;
@@ -516,7 +517,7 @@ impl ObjectKit {
 
     /// Which object a setting name is of, and the part of it named, as "object 2 shape" is the
     /// second's shape.
-    /// The inputs a preset sets, each to what: its size, thickness, solidity, roundness, and
+    /// The inputs a preset sets, each to what: its size, thickness, solidity, roundness, end, and
     /// density, its stiffness back to its material's, and for what fills another object, its
     /// count and grains.
     fn preset_rests(p: &super::presets::Preset) -> Vec<(usize, f32)> {
@@ -525,6 +526,7 @@ impl ObjectKit {
             (port::THICKNESS, p.thickness),
             (port::SOLIDITY, p.solidity),
             (port::ROUNDNESS, p.roundness),
+            (port::END, p.end),
             (port::DENSITY, p.density),
             (port::STIFFNESS, 1.0),
         ];
@@ -949,6 +951,7 @@ impl ModuleSpec for ObjectKit {
             block.push(number(name("solidity"), at(port::SOLIDITY), "", (0.0, 1.0), 0.5, 0.05).used(on && object.shape == Shape::Ball));
             block.push(number(name("roundness"), at(port::ROUNDNESS), "", (0.0, 1.0), 0.5, 0.05).used(on));
             block.push(number(name("grains"), at(port::GRAINS), "", (0.0, 5000.0), 100.0, 10.0).used(object.role == Role::Inside));
+            block.push(number(name("end"), at(port::END), "", (0.0, 0.9), 0.5, 0.05).used(on && object.shape == Shape::Tube));
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -1193,6 +1196,7 @@ impl ObjectKitModule {
                 presence: self.presence[k],
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
+                end: of(port::END),
                 roundness: of(port::ROUNDNESS),
                 grains: of(port::GRAINS),
                 bend: of(port::BEND),

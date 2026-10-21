@@ -299,9 +299,10 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
     // dances: a contact only pushes, so a surface ringing against the floor kicks the body up.
     // What it has, moving and ringing, never grows between its contacts, and is less at every
     // landing (seen while the loose kit was made, 21 October 2026).
+    // A tube, as a pot lid's rim rings: a closed steel ball at 440 Hz is 2.6 m across.
     let shell = Template {
         role: Role::Launched,
-        shape: Shape::Shell,
+        shape: Shape::Tube,
         material: Material::Steel,
         thickness: 0.001,
         modes: 6,
@@ -337,6 +338,7 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
         }
         last = Some(now);
     }
-    assert!(hops >= 4, "{hops} hops");
+    // Three as a tube, heavier for its length than the sphere it was, which hopped four times.
+    assert!(hops >= 3, "{hops} hops");
     assert!(landings.windows(2).all(|w| w[1] < w[0]), "{landings:?}");
 }

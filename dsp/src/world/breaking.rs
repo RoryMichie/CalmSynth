@@ -280,7 +280,7 @@ impl World {
                 let level = body.form != Shape::Bowl || body.axis[2].abs() > LEVEL_BOWL;
                 // A round body rolling as it goes rolls on, slowed by its rolling, until it is
                 // slower still.
-                let round = matches!(body.form, Shape::Ball | Shape::Shell) && body.template.roundness > 0.5;
+                let round = matches!(body.form, Shape::Ball | Shape::Shell | Shape::Tube) && body.template.roundness > 0.5;
                 let rolling = round
                     && length(body.speed) > STILL_ROLLING
                     && length(body.turning) * body.radius > 0.8 * length(body.speed);

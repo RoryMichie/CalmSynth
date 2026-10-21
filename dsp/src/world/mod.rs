@@ -346,6 +346,11 @@ pub struct Template {
     pub mouth_direction: f32,
     /// For a ball, how solid: 0 a skin as thin as can be, 1 solid through.
     pub solidity: f32,
+    /// For a tube, the share of its mass in its solid end, from 0 to 0.9: a casing's base, a
+    /// shotgun shell's brass head. It is heavier for it, its wall ringing as before, and a blow
+    /// meets the end as often, which does not give: so it bounces, where a thin open tube dents
+    /// and rings and hardly leaves the floor.
+    pub end: f32,
     /// How round it is, 1 a sphere that rolls to 0 a grain that will not: it is slowed rolling
     /// by its friction times 1 - roundness, beside a sphere's own rolling resistance, so that a
     /// grain tumbles and slides to a stop where a marble rolls on for seconds.
@@ -482,6 +487,7 @@ impl Default for Template {
             count: 5.0,
             grains: 0.0,
             solidity: 1.0,
+            end: 0.0,
             roundness: 1.0,
             holds_on: false,
             returns: Returns::AtRest,
@@ -1115,12 +1121,14 @@ pub(crate) fn length(a: [f64; 3]) -> f64 {
 
 /// The moment of inertia of `shape` of `mass` kilograms and `size` metres, about its centre, the
 /// same taken about every axis: a solid ball's 2/5 m r^2, a shell's 2/3, a bar's or a rod's
-/// m L^2 / 12 across it, a plate's of its two sides, and a box's of a cube.
+/// m L^2 / 12 across it, a plate's of its two sides, and a box's of a cube; a tube's across it,
+/// m (a^2 / 2 + L^2 / 12), what tumbles it end over end.
 fn turn_inertia(shape: Shape, mass: f64, size: f64) -> f64 {
     let (m, l) = (mass.max(1e-9), size.max(1e-4));
     let share = match shape {
         Shape::Ball => 0.4 * 0.25,
         Shape::Shell => 2.0 / 3.0 * 0.25,
+        Shape::Tube => 0.125 + crate::shape::TUBE_LENGTH.powi(2) / 12.0,
         // A hemispherical shell about a diameter through its centre of mass, 2/3 m a^2 less
         // m (a / 2)^2: what rocks it and tips it over.
         Shape::Bowl => 5.0 / 12.0 * 0.25,

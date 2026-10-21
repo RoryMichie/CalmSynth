@@ -74,7 +74,7 @@ impl World {
         };
         let body = &mut self.bodies[target];
         body.still = false;
-        let round = matches!(body.form, Shape::Shell | Shape::Bowl);
+        let round = matches!(body.form, Shape::Shell | Shape::Tube | Shape::Bowl);
         let sticking = material.properties().rubs_with(&body.material) * 1.4;
         let finite = |x: f64, low: f64, high: f64| if x.is_finite() { x.clamp(low, high) } else { low };
         self.rubs[slot] = Rubbing {

@@ -55,16 +55,24 @@ fn every_part_of_a_described_kind_is_described() {
                 })
                 .collect()
         };
-        let chosen: Vec<_> = made.iter().flat_map(choices).collect();
-        let twice: Vec<_> = chosen.iter().flat_map(choices).collect();
-        let made = made.into_iter().chain(chosen).chain(twice);
-        let mut parts = Vec::new();
-        for spec in made {
+        // Each name once, gathered as each is made: listed whole and looked up each time, the
+        // object-based kit's hundred thousand variants made some 10^8 names, and the test four
+        // minutes (Rory: something wrong with the test suite).
+        let mut parts = std::collections::HashSet::new();
+        let mut gather = |spec: &std::sync::Arc<dyn calmsynth_engine::ModuleSpec>| {
             parts.extend(spec.inputs().iter().map(|input| (Part::Input, input.name)));
             parts.extend(spec.outputs().iter().map(|output| (Part::Output, output.name)));
             parts.extend(spec.settings().iter().map(|setting| (Part::Setting, setting.name)));
+        };
+        let chosen: Vec<_> = made.iter().flat_map(choices).collect();
+        for spec in made.iter().chain(&chosen) {
+            gather(spec);
         }
-        parts.dedup();
+        for spec in &chosen {
+            for twice in choices(spec) {
+                gather(&twice);
+            }
+        }
         for (which, name) in &parts {
             if about::part(kind.name, *which, name).is_none() {
                 missing.push(format!("{} {which:?} {name}", kind.name));
