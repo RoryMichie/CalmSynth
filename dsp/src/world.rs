@@ -643,6 +643,8 @@ struct Body {
     /// than its object says, if it was (`Held`), and how big.
     most_size: f64,
     held_to: Option<(Smaller, f64)>,
+    /// For a body inside another, the room within that other when it was made, in metres.
+    made_in: f64,
     /// For a placed or keyed body, how far it moves each sample toward where its inputs put it.
     stepping: [f64; 3],
     cavity: Cavity,
@@ -1031,6 +1033,22 @@ impl World {
         }
     }
 
+    /// Object `k`'s bodies inside body `c`, made anew as the object now is.
+    fn remake_inside(&mut self, k: usize, c: usize) {
+        let mut count = 0;
+        for body in self.bodies.iter_mut().filter(|b| b.live && b.object == k && b.within == Some(c)) {
+            body.live = false;
+            count += 1;
+        }
+        let template = self.templates[k];
+        if template.role != Role::Inside || !self.bodies[c].live {
+            return;
+        }
+        let count = if self.bodies[c].kind == Kind::Placed { template.count.round() as usize } else { count.max(1) };
+        let fits = self.fits(c, count);
+        self.make_inside(k, c, count, fits);
+    }
+
     /// The bodies of every object inside the object free body `c` is made of, made with it.
     fn fill_free(&mut self, c: usize) {
         let object = self.bodies[c].object;
@@ -1057,6 +1075,7 @@ impl World {
     /// scattered evenly through it and moving with it.
     fn make_inside(&mut self, k: usize, c: usize, count: usize, fits: f64) {
         let within = self.bodies[c].object;
+        let inner = self.bodies[c].radius - self.bodies[c].thickness;
         for _ in 0..count {
             let Some(slot) = self.free_slot(false) else { return };
             self.make_object(slot, k, 0, Kind::Free, 440.0);
@@ -1069,17 +1088,29 @@ impl World {
                 self.held[k] = body.held_to.map(|(why, size)| (why, size, within));
             }
             let mut random = self.next_random();
+            let radius = self.bodies[slot].radius;
             let (centre, room, moving) = {
                 let outer = &self.bodies[c];
-                (outer.place, (outer.radius - outer.thickness - self.bodies[slot].radius).max(0.0), outer.speed)
+                (outer.place, (outer.radius - outer.thickness - radius).max(0.0), outer.speed)
             };
-            // Somewhere within, evenly through its volume.
-            let way = unit([draw(&mut random), draw(&mut random), draw(&mut random)], [0.0, 0.0, -1.0]);
-            let out = room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt();
+            // Somewhere within, evenly through its volume, and clear of what is in there already
+            // where one of 16 tries is: made in one another they would be thrown apart.
+            let mut place = centre;
+            for _ in 0..16 {
+                let way = unit([draw(&mut random), draw(&mut random), draw(&mut random)], [0.0, 0.0, -1.0]);
+                place = add(centre, scale(way, room * 0.9 * ((draw(&mut random) + 1.0) / 2.0).cbrt()));
+                let clear = self.bodies.iter().enumerate().all(|(j, other)| {
+                    j == slot || !other.live || other.within != Some(c) || length(sub(other.place, place)) >= other.radius + radius
+                });
+                if clear {
+                    break;
+                }
+            }
             let body = &mut self.bodies[slot];
-            body.place = add(centre, scale(way, out));
+            body.place = place;
             body.speed = moving;
             body.within = Some(c);
+            body.made_in = inner;
         }
     }
 
@@ -2584,18 +2615,26 @@ impl World {
                 body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
             }
             // What is inside something is as its object is now too, where it is and as it moves:
-            // made once and kept, its size and material and all did not follow (Rory).
-            if self.bodies[k].within.is_some() && self.bodies[k].kind == Kind::Free {
+            // made once and kept, its size and material and all did not follow (Rory). But what
+            // changes its size, or the room within what it is in, makes them all anew, scattered
+            // and at rest: grown where they lay they would lie in one another and in the wall,
+            // and be thrown apart at once (Rory). Their modes' pitches move them without.
+            if let Some(c) = self.bodies[k].within
+                && self.bodies[k].kind == Kind::Free
+                && self.bodies[k].live
+            {
                 let object = self.bodies[k].object;
                 let template = self.templates[object];
-                let body = &mut self.bodies[k];
-                if body.template != template {
+                let was = self.bodies[k].template;
+                let inner = self.bodies[c].radius - self.bodies[c].thickness;
+                let shaped = |t: &Template| (t.shape, t.size, t.thickness, t.tuned, if t.tuned { t.pitch } else { 0.0 }, t.modes);
+                if shaped(&was) != shaped(&template) || (inner - self.bodies[k].made_in).abs() > 1e-6 {
+                    self.remake_inside(object, c);
+                } else if was != template {
+                    let body = &mut self.bodies[k];
                     body.template = template;
                     body.still = false;
                     body.shape_up(pick(&self.shapes, body.shape), largest, heaviest);
-                    if body.held_to.is_some() {
-                        self.held[object] = body.held_to.map(|(why, size)| (why, size, template.within));
-                    }
                 }
             }
             if self.bodies[k].still {
@@ -2914,6 +2953,7 @@ impl Body {
             stepping: [0.0; 3],
             most_size: f64::INFINITY,
             held_to: None,
+            made_in: 0.0,
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -4660,9 +4700,9 @@ mod tests {
         run(&mut world, 16);
         let egg_now = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
         assert!(length(egg_now.speed) <= HAND_FASTEST + 1e-9 && fastest < HAND_FASTEST, "{fastest} {:?}", egg_now.speed);
-        // A bead rolling to and fro in the bottom of the egg, as a marble in a bowl, takes the
-        // longest, a few seconds.
-        run(&mut world, 240000);
+        // Jolted so, beads run round inside the egg as a roulette ball does, pressed to its wall,
+        // losing little, for some seconds.
+        run(&mut world, 15 * 48000);
         assert_eq!(inside(&world).2, 5, "settled again");
     }
 
@@ -4704,9 +4744,9 @@ mod tests {
     }
 
     #[test]
-    fn beads_follow_their_object_as_it_is_changed() {
+    fn beads_follow_their_object_where_they_lie_and_are_made_anew_as_it_is_resized() {
         // Made once and kept, as what is thrown is, beads did not follow a change to their size
-        // or material (Rory).
+        // or material (Rory); grown where they lay, they would lie in one another.
         let egg = Template {
             role: Role::Placed,
             shape: Shape::Shell,
@@ -4727,14 +4767,32 @@ mod tests {
         };
         let mut world = world_of(&[(0, egg), (1, bead)]);
         world.set(1, bead);
-        run(&mut world, 4800);
-        let steel = Template { material: Material::Steel, size: 0.006, ..bead };
+        run(&mut world, 48000);
+        let lying = |w: &World| w.bodies.iter().filter(|b| b.live && b.within.is_some()).map(|b| (b.made, b.place, b.radius, b.mass)).collect::<Vec<_>>();
+        let before = lying(&world);
+        // Of steel, they are steel where they lie.
+        let steel = Template { material: Material::Steel, ..bead };
         world.set(1, steel);
         run(&mut world, 32);
-        let beads: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
-        assert_eq!(beads.len(), 5);
-        let mass = Shape::Ball.mass(0.006, 0.006, &Material::Steel.properties());
-        assert!(beads.iter().all(|b| (b.radius - 0.003).abs() < 1e-9 && (b.mass / mass - 1.0).abs() < 1e-9), "{:?}", beads.iter().map(|b| (b.radius, b.mass)).collect::<Vec<_>>());
+        let after = lying(&world);
+        assert_eq!(after.len(), 5);
+        let heavier = Shape::Ball.mass(0.004, 0.004, &Material::Steel.properties());
+        for ((made, place, _, _), (made_now, place_now, _, mass)) in before.iter().zip(&after) {
+            assert_eq!(made, made_now, "the same beads");
+            assert!(length(sub(*place, *place_now)) < 1e-6 && (mass / heavier - 1.0).abs() < 1e-9);
+        }
+        // Bigger, they are made anew, as many, as big as they now say.
+        world.set(1, Template { size: 0.006, ..steel });
+        run(&mut world, 32);
+        let resized = lying(&world);
+        assert_eq!(resized.len(), 5);
+        assert!(resized.iter().all(|(made, _, radius, _)| *made > before[0].0 && (radius - 0.003).abs() < 1e-9), "{resized:?}");
+        // And so as the egg is.
+        world.set(0, Template { size: 0.06, ..egg });
+        run(&mut world, 32);
+        let egg_grown = lying(&world);
+        assert_eq!(egg_grown.len(), 5);
+        assert!(egg_grown.iter().all(|(made, ..)| *made > resized[0].0));
     }
 
     #[test]
