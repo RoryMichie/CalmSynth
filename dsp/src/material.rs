@@ -66,6 +66,10 @@ pub struct Properties {
     /// Its coefficient of friction, sliding on itself: what share of a push it takes from the
     /// speed along the surfaces.
     pub friction: f64,
+    /// How rough its surface is, as it is usually finished: the root mean square of its height,
+    /// and how far along it its bumps go on, both in metres; what rolls or slides on it follows
+    /// them, and is heard to (docs/object-based-kit.md, section 3.12).
+    pub roughness: (f64, f64),
 }
 
 impl Material {
@@ -120,6 +124,7 @@ impl Material {
                  absorption: (f64, f64),
                  thickness: f64,
                  friction: f64| Properties {
+            roughness: Material::roughness(self),
             stiffness,
             density,
             poisson,
@@ -148,6 +153,29 @@ impl Material {
             Material::Carpet => p(2e6, 300.0, 0.3, 0.5, 0.2, Never, 1e9, (0.05, 0.5), 0.01, 0.7),
             Material::Foam => p(2e5, 30.0, 0.3, 0.4, 0.2, Never, 1e9, (0.3, 0.9), 0.05, 0.8),
             Material::AcousticPanel => p(1e5, 100.0, 0.2, 0.6, 0.1, Never, 1e9, (0.8, 0.95), 0.1, 0.7),
+        }
+    }
+}
+
+impl Material {
+    /// Its surface's roughness, rms height and correlation length in metres, as handbooks give
+    /// for its usual finish: polished steel and glass under a micrometre, planed oak some 10 with
+    /// its grain half a millimetre, concrete some 80 a millimetre long.
+    fn roughness(self) -> (f64, f64) {
+        match self {
+            Material::Steel | Material::Brass => (0.8e-6, 50e-6),
+            Material::Aluminium => (1.0e-6, 50e-6),
+            Material::Glass => (0.02e-6, 20e-6),
+            Material::Oak => (10e-6, 500e-6),
+            Material::Bamboo => (6e-6, 300e-6),
+            Material::Plastic => (0.5e-6, 50e-6),
+            Material::Rubber => (2e-6, 100e-6),
+            Material::Felt => (50e-6, 1e-3),
+            Material::Brick => (100e-6, 1e-3),
+            Material::Concrete => (80e-6, 1e-3),
+            Material::Plaster => (20e-6, 500e-6),
+            Material::Carpet => (500e-6, 3e-3),
+            Material::Foam | Material::AcousticPanel => (300e-6, 2e-3),
         }
     }
 }

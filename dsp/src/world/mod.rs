@@ -217,6 +217,16 @@ const SILENT: f32 = 1e-12;
 const SETTLING: f64 = 0.15;
 const STILL: f64 = 0.5;
 
+/// How slowly a round body rolling as it goes may roll and not be put to sleep, in metres a
+/// second: by STILL alone, a ball rolled across the floor at half a metre a second stopped dead
+/// in a sixth of one.
+const STILL_ROLLING: f64 = 0.05;
+
+/// How a body's lately heard loudness falls each sample, a time of 2000 samples; and below
+/// what, in pascals at a metre, some 150 dB under full scale, it is quiet.
+const HEARD_FALLING: f32 = 0.9995;
+const HEARD_QUIET: f32 = 1e-7;
+
 /// A rigid gap past which two bodies have parted, in metres.
 const PARTED: f64 = 0.01;
 
@@ -753,6 +763,11 @@ struct Body {
     loose: bool,
     /// The grains it holds, as a cloud (grains.rs).
     grains: Grains,
+    /// How loud it has lately been heard, in pascals at a metre: its loudest, falling with a
+    /// time of some 40 ms. Pressed still by its own weight, a rubber ball's modes are bent and
+    /// give out nothing, but measured by how far they are moved, it was never quiet, and was
+    /// never taken away or sent home.
+    recent: f32,
     /// Held by a hand that moves it (`World::grips`): a placed body goes where the hand is, and
     /// not where its object's place says.
     gripped: bool,
@@ -944,6 +959,15 @@ struct Contact {
     foretold: bool,
     /// The share of the speed it met at that it gives back, as slowly as it met (LIVELY).
     restitution: f64,
+    /// The radius it is met at, R* in Hertz's law, which its patch grows with as it presses.
+    radius: f64,
+    /// Hertz's K for the two as they truly are, unsoftened.
+    hertz: f64,
+    /// The surfaces' roughness as what rolls or slides on them follows it (contacts.rs,
+    /// `rough`): the profile's two stages; and how far the bodies are from where they would
+    /// rest on it, and how fast that goes, through the contact's spring.
+    rough: [f64; 2],
+    riding: [f64; 2],
     /// Whether it is worked in SUBSTEPS this sample.
     fine: bool,
 }
@@ -969,6 +993,10 @@ impl Contact {
         pushing: false,
         foretold: false,
         restitution: 0.0,
+        radius: 0.01,
+        hertz: 1.0,
+        rough: [0.0; 2],
+        riding: [0.0; 2],
         fine: false,
     };
 }

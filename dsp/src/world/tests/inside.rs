@@ -8,8 +8,10 @@ fn marbles_shaken_in_a_box_roll_to_rest_when_it_is_still() {
     // bounced off it as hard as they came and never rolled, running round a still box for
     // as long as it was heard (Rory: it might be gravity). Round, they roll round it for
     // seconds, as marbles in a bowl do, where the false restarts of their contacts with the
-    // wall had stopped them in one and a half; grains, of no roundness, within one.
-    for (roundness, seconds) in [(1.0, 10), (0.0, 1)] {
+    // wall had stopped them in one and a half; rolling as they go, they are not put to sleep at
+    // half a metre a second, and roll on for tens of seconds; grains, of no roundness, rest
+    // within one.
+    for (roundness, seconds) in [(1.0, 30), (0.0, 1)] {
         marbles_shaken(roundness, seconds);
     }
 }
@@ -576,6 +578,9 @@ fn a_bead_let_fall_in_a_still_egg_clicks_and_rolls_and_does_not_zip() {
         modes: 3,
         within: 0,
         count: 1.0,
+        // A grain's, as a shaker's beads are: round, it rocks in the bottom of the egg as a
+        // marble in a bowl, for longer than this looks.
+        roundness: 0.25,
         ..Template::default()
     };
     let mut world = world_of(&[(0, egg), (1, bead)]);

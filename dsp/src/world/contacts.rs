@@ -380,6 +380,10 @@ impl World {
             pushing: false,
             foretold,
             restitution,
+            radius: curvature.max(1e-5),
+            hertz: unsoftened,
+            rough: [0.0; 2],
+            riding: [0.0; 2],
             fine: false,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
@@ -600,12 +604,80 @@ impl World {
             }
             self.bodies[a].struck_by(&contact.phi_a, impulse as f32);
             self.bodies[b].struck_by(&contact.phi_b, impulse as f32);
+            self.rough(k, ia, ib, force, dt);
         }
         let contact = &mut self.contacts[k];
         contact.peak = contact.peak.max(force);
         contact.pushing = force > 0.0;
         // The gap closes by how fast they come together.
         contact.gap -= closing(&self.bodies[a], &self.bodies[b], normal) * dt;
+    }
+
+    /// What rolls or slides in contact `k` goes over the roughness of the surfaces, and is heard
+    /// to (docs/object-based-kit.md, section 3.12). Their height profile is a random one in the
+    /// distance gone, of the two materials' rms heights together and their mean correlation
+    /// length, smoothed over the contact's own patch, sqrt(R* overlap), as a ball feels nothing
+    /// smaller than where it touches, and smoothed twice, so that it has a slope. The bodies
+    /// ride it through the contact's own spring, Hertz's at the depth they rest at, unsoftened,
+    /// as van den Doel's contact filter has it: slower than the spring rings they follow it, and
+    /// faster it only presses them, the spring's push following the bumps' height. What the
+    /// spring pushes beyond their resting push rings both bodies' modes and moves neither, and it
+    /// never pulls: where the profile falls away faster than they can follow, it lets go, as a
+    /// ball rolled fast over bumps leaves the floor. Pushed instead by their reduced mass times
+    /// the profile's change of speed, with no spring between, a steel ball rolled on glass was
+    /// asked to follow at a hundred and sixty times gravity. Sliding, by the share of its speed
+    /// that slips, it is rougher, three times at a full slide, as scraping is noisier than
+    /// rolling. `ia` and `ib` are the bodies' masses as the contact holds them, and `force` its
+    /// push this step of `dt`.
+    fn rough(&mut self, k: usize, ia: f64, ib: f64, force: f64, dt: f64) {
+        let contact = self.contacts[k];
+        let (one, two) = (&self.bodies[contact.a], &self.bodies[contact.b]);
+        let along = sub(one.speed, two.speed);
+        let across = sub(along, scale(contact.normal, dot(along, contact.normal)));
+        let going = length(across);
+        let reduced = 1.0 / (1.0 / ia + 1.0 / ib);
+        if going < 1e-3 || !reduced.is_finite() || reduced <= 0.0 || force <= 0.0 {
+            self.contacts[k].riding = [0.0; 2];
+            return;
+        }
+        let (ra, rb) = (one.material.roughness, two.material.roughness);
+        // How much of its going slips, at the surfaces where they touch.
+        let arm = |body: &Body, toward: [f64; 3]| if body.turn_inertia > 0.0 { cross(body.turning, body.arm(toward)) } else { [0.0; 3] };
+        let surface = sub(add(one.speed, arm(one, contact.normal)), add(two.speed, arm(two, scale(contact.normal, -1.0))));
+        let slipping = length(sub(surface, scale(contact.normal, dot(surface, contact.normal))));
+        let slip = (slipping / going).min(1.0);
+        let height = (ra.0 * ra.0 + rb.0 * rb.0).sqrt() * (1.0 + 2.0 * slip);
+        // Where they would rest, pressed by the push they have: Hertz's depth and patch.
+        let depth = (force / contact.hertz.max(1e-9)).powf(2.0 / 3.0);
+        let patch = (contact.radius * depth).sqrt();
+        let grain = 0.5 * (ra.1 + rb.1);
+        let smoothed = grain.max(patch);
+        let height = height * (grain / smoothed).sqrt();
+        let kept = (-going * dt / smoothed).exp();
+        let n = {
+            let u = (draw(&mut self.random) * 0.5 + 0.5).max(1e-12);
+            let v = draw(&mut self.random) * 0.5 + 0.5;
+            (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+        };
+        // The contact's spring at that depth, and how fast it rings with them on it, damped a
+        // little, as the surfaces' own loss does.
+        let spring = 1.5 * contact.hertz * depth.sqrt();
+        let w = (spring / reduced).sqrt();
+        let contact = &mut self.contacts[k];
+        contact.rough[0] = kept * contact.rough[0] + height * (1.0 - kept * kept).sqrt() * n;
+        contact.rough[1] = kept * contact.rough[1] + (1.0 - kept) * contact.rough[0];
+        let profile = contact.rough[1];
+        let [riding, rate] = contact.riding;
+        let pressed = (spring * (profile - riding) - 0.2 * w * reduced * rate).max(-force);
+        let rate = rate + pressed / reduced * dt;
+        contact.riding = [riding + rate * dt, rate];
+        let impulse = pressed * dt;
+        if impulse.is_finite() && impulse != 0.0 {
+            let (a, b) = (contact.a, contact.b);
+            let (phi_a, phi_b) = (contact.phi_a, contact.phi_b);
+            self.bodies[a].struck_by(&phi_a, impulse as f32);
+            self.bodies[b].struck_by(&phi_b, impulse as f32);
+        }
     }
 
     /// Contact `k` parts: what the blow did is done to both, and a held striker's hand does as it

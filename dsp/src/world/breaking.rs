@@ -252,9 +252,12 @@ impl World {
                 let lost = body.held == Held::Toward(Hand::Lifts) && body.age as f64 > 2.0 * rate;
                 let lost = lost || matches!(body.held, Held::Toward(_)) && body.age as f64 > 4.0 * rate;
                 // What is inside something stays, asleep, until it is shaken.
+                // Quiet as it was last measured, or still, which is quiet, and is measured no more:
+                // a loose ball asleep against the wall with its last measure over SILENT never
+                // went home.
                 let done = (body.asleep || body.held == Held::Away)
                     && body.spin_left <= 0.0
-                    && body.loudness < SILENT
+                    && (body.loudness < SILENT || body.still || body.recent < HEARD_QUIET)
                     && body.within.is_none()
                     && !holding;
                 if body.loose {
@@ -275,7 +278,13 @@ impl World {
                 // put to sleep there would lie leaning for good: it settles only lying level,
                 // mouth up or down.
                 let level = body.form != Shape::Bowl || body.axis[2].abs() > LEVEL_BOWL;
-                if !body.asleep && !body.gripped && body.held == Held::No && speed < still && body.resting && level {
+                // A round body rolling as it goes rolls on, slowed by its rolling, until it is
+                // slower still.
+                let round = matches!(body.form, Shape::Ball | Shape::Shell) && body.template.roundness > 0.5;
+                let rolling = round
+                    && length(body.speed) > STILL_ROLLING
+                    && length(body.turning) * body.radius > 0.8 * length(body.speed);
+                if !body.asleep && !body.gripped && !rolling && body.held == Held::No && speed < still && body.resting && level {
                     body.settling += dt;
                     if body.settling > SETTLING {
                         body.asleep = true;

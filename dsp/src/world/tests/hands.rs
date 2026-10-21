@@ -147,7 +147,8 @@ fn a_loose_object_hangs_until_struck_and_comes_home_as_it_says() {
         world.launch(blow);
         run(&mut world, 9600);
         assert!(length(sub(ball(&world).place, home)) > 0.3, "flew off");
-        run(&mut world, 10 * 48000);
+        // A rubber ball rolls on for some ten seconds, slowed by its rolling.
+        run(&mut world, 30 * 48000);
         let rested = ball(&world);
         match returns {
             Returns::AtRest => assert!(rested.place == home && rested.asleep, "home once at rest: {:?}", rested.place),

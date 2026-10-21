@@ -320,6 +320,7 @@ impl World {
                 }
                 pressure += air;
             }
+            body.recent = (body.recent * HEARD_FALLING).max(pressure.abs() as f32);
             // Silent or invisible, it rings and pushes as it would, and gives out nothing; its
             // grains are heard as their own object says.
             if body.template.presence != Presence::Heard {
