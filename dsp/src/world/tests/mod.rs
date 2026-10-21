@@ -37,6 +37,7 @@ fn strike(object: usize, speed: f64, striker: Material) -> Launch {
         spin: [0.0; 3],
         lifting: 0.0,
         grip: Grip::default(),
+        striker_silent: false,
     }
 }
 

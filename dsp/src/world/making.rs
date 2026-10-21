@@ -46,7 +46,11 @@ impl World {
     pub(super) fn ahead(&self, from: [f64; 3], direction: [f64; 3], radius: f64, besides: usize) -> Option<f64> {
         let mut nearest = if self.room.holds(from) { self.room.ahead(from, direction, radius) } else { None };
         for (k, body) in self.bodies.iter().enumerate() {
-            if k == besides || !body.live || !matches!(body.kind, Kind::Placed | Kind::Key) {
+            if k == besides
+                || !body.live
+                || !matches!(body.kind, Kind::Placed | Kind::Key)
+                || body.template.presence == Presence::Invisible
+            {
                 continue;
             }
             // A sphere of the two radii about the body, met along the ray.
@@ -177,7 +181,7 @@ impl World {
         body.axis = unit([up.cos() * round.sin(), up.cos() * round.cos(), up.sin()], [0.0, 0.0, 1.0]);
     }
 
-    pub(super) fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64) {
+    pub(super) fn make_striker(&mut self, slot: usize, striker: Striker, material: Material, size: f64, mass: f64, silent: bool) {
         let now = self.now;
         self.end_contacts_of(slot);
         let props = material.properties();
@@ -200,7 +204,8 @@ impl World {
         body.object = OBJECTS;
         body.form = form;
         body.material = props;
-        body.template = Template { shape: form, material, size, thickness, level: 1.0, ..Template::default() };
+        let presence = if silent { Presence::Silent } else { Presence::Heard };
+        body.template = Template { shape: form, material, size, thickness, level: 1.0, presence, ..Template::default() };
         body.modes = if form == Shape::Rod { 6 } else { 3 };
         body.size = size;
         body.thickness = thickness;

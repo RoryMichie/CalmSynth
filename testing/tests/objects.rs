@@ -113,6 +113,7 @@ fn glass() -> ObjectKit {
                 material: Material::Steel,
                 hand: Hand::Lifts,
                 motion: Motion::ThereAndBack,
+                striker_silent: false,
                 short_of: false,
             },
         )

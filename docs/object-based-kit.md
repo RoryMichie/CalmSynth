@@ -21,6 +21,7 @@ The kit has six objects, each by its settings:
 * **Role:** off; placed, once, at its place; loose, once at its place but free, hanging there until struck and going home as its returns setting says (section 3.9); one for each key, made in the room the first time its key is struck, each spacing apart along the width; launched only, made when a launcher throws it or strikes with it; or inside an object, so many of it, its count, 1 to 16, inside another object's placed body, its in setting saying which (section 3.8).
 * **Shape:** ball, shell (a closed hollow ball), bowl (half a shell, open at its rim, which faces a way: section 3.7), bar, tine, rod, plate, box (a piece of furniture whose panels ring), or formula.
 * **Material:** one of fifteen (section 2.2).
+* **Presence:** heard; silent, meeting everything and giving out nothing; or invisible, giving out nothing and meeting only what is inside it (section 3.10).
 * **Modes:** 1 to 32.
 * **Breaks:** as its material does, or dents, cracks, shatters, or never, whatever it is made of (section 8).
 * **Tuned:** its lowest mode at the key that strikes or throws it, or at A 440 for a placed one, its size found from the pitch; or its size its own, setting its pitch. A free body is held to half the room's least measure and to the kit's heaviest input, 40 kg to begin with (section 3.4), keeping a tuned pitch; one sized by hand rings as the size it is held to.
@@ -160,6 +161,16 @@ dsp/src/world/loose.rs. A loose object is one free body of it at its place, its 
 * **Stays:** where it ends up.
 
 Whichever, one that leaves the room goes home at once, and one shattered whole is gone until repaired, waiting at home. Asleep at home, it follows its object's place as its inputs move it. A loose body is free, and held as a free one is to half the room's least measure and to the heaviest; its pitch, tuned, is A 440 as a placed one's is, and it does not follow a note's pitch. Tested in dsp/src/world/tests/hands.rs: a rubber ball hangs where it is put, struck by a 300 g block flies off more than 30 cm, and is home asleep ten seconds on where it returns once at rest, or lies on the floor until the next note brings it home, or stays there. patches/objects/objects knocked can.calmsynth knocks a thin aluminium can off its shelf with every note, home again at the next.
+
+### 3.10. Heard, silent, invisible
+
+Each object's presence (Rory: an invisible object was only to be had by shattering a shaker that held on, and would be useful in general):
+
+* **Heard:** as anything is.
+* **Silent:** it rings, pushes, and is pushed as it would, and gives out nothing, its bowl's air with it; its hits and breaks are told at its outputs as ever. A wall, a shelf, a ramp; a striker object no one hears.
+* **Invisible:** silent, and meets only what is inside it: a cupped hand holding beads near the microphones, a box keeping a rattle from rolling away, moved by a hand as anything is. Nothing else meets it, and a throw short of what it hits passes it over.
+
+A launcher's striker sound, heard or silent, does the same for a ball or a stick of its own: only what it strikes is heard. Tested in dsp/src/world/tests/hands.rs: a rubber ball dropped on an oak box holding three marbles lands on it heard, or silent with its hit told and nothing given out, or falls through an invisible one to the floor; the marbles stay in each.
 
 ## 4. Playing
 

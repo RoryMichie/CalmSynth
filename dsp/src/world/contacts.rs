@@ -142,13 +142,18 @@ impl World {
                 if b == a || !self.bodies[b].live || self.bodies[b].held == Held::Away || self.bodies[b].gone {
                     continue;
                 }
-                // What is inside something meets only it and what else is inside it.
+                // What is inside something meets only it and what else is inside it; what is
+                // invisible meets only what is inside it.
                 let (inside_a, inside_b) = (self.bodies[a].within, self.bodies[b].within);
                 if (inside_a.is_some() || inside_b.is_some())
                     && inside_a != Some(b)
                     && inside_b != Some(a)
                     && inside_a != inside_b
                 {
+                    continue;
+                }
+                let invisible = |j: usize| self.bodies[j].template.presence == Presence::Invisible;
+                if (invisible(a) && inside_b != Some(a)) || (invisible(b) && inside_a != Some(b)) {
                     continue;
                 }
                 // A pair of free bodies is found once, from the lower; pieces of one blow do not meet

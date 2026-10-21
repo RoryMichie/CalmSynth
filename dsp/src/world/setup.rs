@@ -243,7 +243,9 @@ impl World {
                         // sixty.
                         self.bodies[slot].hand = if mass.is_finite() { mass.clamp(0.0, 1000.0) } else { 0.0 };
                     }
-                    Striker::Ball | Striker::Stick => self.make_striker(slot, striker, material, size, mass),
+                    Striker::Ball | Striker::Stick => {
+                        self.make_striker(slot, striker, material, size, mass, launch.striker_silent)
+                    }
                 }
                 let (centre, reach) = {
                     let t = &self.bodies[target];

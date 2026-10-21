@@ -196,3 +196,60 @@ fn an_egg_held_loosely_knocks_against_the_hand_and_held_firmly_does_not() {
     assert!(firm_reach < 0.063 && firm_reach > 0.057, "{firm_reach}");
     assert!(loose_reach < 0.063 + 0.005, "{loose_reach}");
 }
+
+#[test]
+fn a_silent_object_meets_everything_unheard_and_an_invisible_one_only_what_is_inside_it() {
+    // Rory: an invisible object is only possible right now if you shatter a shaker, but they
+    // could be useful in general.
+    let box_of = |presence: Presence| Template {
+        role: Role::Placed,
+        shape: Shape::Shell,
+        material: Material::Oak,
+        size: 0.3,
+        thickness: 0.01,
+        modes: 8,
+        place: [2.5, 2.0, 1.0],
+        presence,
+        ..Template::default()
+    };
+    let marble = Template {
+        role: Role::Inside,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.02,
+        modes: 3,
+        within: 0,
+        count: 3.0,
+        ..Template::default()
+    };
+    let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Rubber, size: 0.06, modes: 4, ..Template::default() };
+    for presence in [Presence::Heard, Presence::Silent, Presence::Invisible] {
+        let mut world = on_oak(&[(0, box_of(presence)), (1, marble), (2, ball)]);
+        world.set(1, marble);
+        run(&mut world, 24000);
+        // A ball thrown down onto the box from above.
+        world.launch(Launch { what: Launched::Throw { object: 2, from: [2.5, 2.0, 1.6], short_of: None }, ..dropped(2, [2.5, 2.0, 1.6], 3.0, [0.0; 3]) });
+        let mut box_hit = false;
+        let mut lowest = f64::INFINITY;
+        for _ in 0..24000 {
+            world.step();
+            world.take(|h| box_hit |= h.kind == HappeningKind::Hit && (h.one == 1 || h.other == 1) && (h.one == 3 || h.other == 3));
+            if let Some(b) = world.bodies.iter().find(|b| b.live && b.object == 2 && b.kind == Kind::Free) {
+                lowest = lowest.min(b.place[2]);
+            }
+        }
+        let shell = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+        // What is inside stays inside, whatever it is.
+        for m in world.bodies.iter().filter(|b| b.live && b.within.is_some()) {
+            assert!(length(sub(m.place, shell.place)) < shell.radius, "{presence:?}: a marble out");
+        }
+        match presence {
+            // Met and heard: the ball lands on it, which rings.
+            Presence::Heard => assert!(box_hit && lowest > 1.1 && shell.peak > 0.0, "{presence:?}"),
+            // Met, its hit told, and unheard.
+            Presence::Silent => assert!(box_hit && lowest > 1.1 && shell.peak == 0.0, "{presence:?}"),
+            // Passed through, to the floor.
+            Presence::Invisible => assert!(!box_hit && lowest < 0.1 && shell.peak == 0.0, "{presence:?}: lowest {lowest}"),
+        }
+    }
+}

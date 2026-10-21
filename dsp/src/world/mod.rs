@@ -338,6 +338,8 @@ pub struct Template {
     pub holds_on: bool,
     /// For a loose object, where it goes once struck away.
     pub returns: Returns,
+    /// Whether it is heard, and what it meets.
+    pub presence: Presence,
     /// For an object inside another, which object it is inside, and how many of it there are.
     pub within: usize,
     pub count: f32,
@@ -399,6 +401,21 @@ pub enum Role {
     Loose,
 }
 
+/// Whether an object is heard, and what it meets (Rory: an invisible object, useful in general,
+/// and not only a shaker shattered holding on).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Presence {
+    /// Heard, and meets everything.
+    #[default]
+    Heard,
+    /// Meets everything and gives out nothing: a wall, a shelf, or a striker no one hears. Its
+    /// hits are still told.
+    Silent,
+    /// Gives out nothing and meets only what is inside it: a cupped hand holding beads, a box
+    /// keeping a rattle by the microphones.
+    Invisible,
+}
+
 /// Where a loose object goes once struck away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Returns {
@@ -447,6 +464,7 @@ impl Default for Template {
             roundness: 1.0,
             holds_on: false,
             returns: Returns::AtRest,
+            presence: Presence::Heard,
             rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
@@ -560,6 +578,9 @@ pub struct Launch {
     pub lifting: f64,
     /// For a strike by a holding hand, how it moves what it holds.
     pub grip: Grip,
+    /// For a strike, whether its striker, a ball or a stick, gives out nothing: only what it
+    /// strikes is heard.
+    pub striker_silent: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

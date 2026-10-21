@@ -31,7 +31,7 @@ use calmsynth_dsp::decibels;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
-    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, Grip, HEAVIEST, Hand, Motion, Returns, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
+    EVENT_BROKE, EVENT_HIT, EVENT_SHARDS, Grip, HEAVIEST, Hand, Motion, Presence, Returns, Smaller, HappeningKind, Launch, Launched, Making, OBJECTS, OWN_MODES, Role, SURFACES, Sound, Striker, Template, Tuning, World,
 };
 
 use crate::document::EditError;
@@ -56,6 +56,9 @@ const ROLE_KINDS: [Role; 6] = [Role::Off, Role::Placed, Role::Loose, Role::Keys,
 const RETURNS: &[&str] = &["once at rest", "at the next note", "stays"];
 const RETURN_KINDS: [Returns; 3] = [Returns::AtRest, Returns::NextNote, Returns::Stays];
 const MOTIONS: &[&str] = &["there and back", "on and on"];
+const PRESENCES: &[&str] = &["heard", "silent", "invisible"];
+const PRESENCE_KINDS: [Presence; 3] = [Presence::Heard, Presence::Silent, Presence::Invisible];
+const STRIKER_SOUNDS: &[&str] = &["heard", "silent"];
 const MOTION_KINDS: [Motion; 2] = [Motion::ThereAndBack, Motion::OnAndOn];
 const SHAPES: &[&str] = &["ball", "shell", "bowl", "bar", "tine", "rod", "plate", "box", "formula"];
 const MATERIALS: &[&str] = &[
@@ -116,6 +119,8 @@ pub struct ObjectSettings {
     pub holds_on: bool,
     /// For a loose object, where it goes once struck away.
     pub returns: Returns,
+    /// Whether it is heard, and what it meets.
+    pub presence: Presence,
     /// The modes, made whenever a setting that says what they are is set.
     shaped: Arc<Shaped>,
 }
@@ -137,6 +142,7 @@ impl ObjectSettings {
             within: 0,
             holds_on: false,
             returns: Returns::AtRest,
+            presence: Presence::Heard,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
         }
     }
@@ -176,6 +182,8 @@ pub struct LauncherSettings {
     pub hand: Hand,
     /// For a holding hand, how it moves what it holds.
     pub motion: Motion,
+    /// Whether its own striker, a ball or a stick, gives out nothing.
+    pub striker_silent: bool,
     /// For a throw, whether it begins just short of the first thing it would hit, by the
     /// distance, so that it hits it at once, rather than at its place.
     pub short_of: bool,
@@ -192,6 +200,7 @@ impl LauncherSettings {
         material: Material::Rubber,
         hand: Hand::Lifts,
         motion: Motion::ThereAndBack,
+        striker_silent: false,
         short_of: false,
     };
 }
@@ -580,6 +589,8 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::object_name(k, "when shattered"), usize::from(object.holds_on), WHEN_SHATTERED));
             let returns = RETURN_KINDS.iter().position(|&r| r == object.returns).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "returns"), returns, RETURNS));
+            let presence = PRESENCE_KINDS.iter().position(|&p| p == object.presence).unwrap_or(0);
+            settings.push(choice(category, Self::object_name(k, "presence"), presence, PRESENCES));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -621,6 +632,12 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::launcher_name(j, "hand"), hand, HANDS));
             let motion = MOTION_KINDS.iter().position(|&m| m == launcher.motion).unwrap_or(0);
             settings.push(choice(category, Self::launcher_name(j, "motion"), motion, MOTIONS));
+            settings.push(choice(
+                category,
+                Self::launcher_name(j, "striker sound"),
+                usize::from(launcher.striker_silent),
+                STRIKER_SOUNDS,
+            ));
             settings.push(choice(category, Self::launcher_name(j, "throw starts"), usize::from(launcher.short_of), STARTS));
         }
         settings
@@ -646,6 +663,9 @@ impl ModuleSpec for ObjectKit {
             if object.role != Role::Loose {
                 unused.push(Self::object_name(k, "returns"));
             }
+            if object.role == Role::Off {
+                unused.push(Self::object_name(k, "presence"));
+            }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
             let holds = launcher.mode == LaunchMode::Strike && launcher.hand == Hand::Holds;
@@ -660,6 +680,10 @@ impl ModuleSpec for ObjectKit {
                 _ => &["throw starts", "motion"],
             };
             unused.extend(parts.iter().map(|part| Self::launcher_name(j, part)));
+            // Only a ball or a stick of its own is the launcher's to silence.
+            if launcher.mode != LaunchMode::Strike || holds || matches!(launcher.striker, Striker::Object(_)) {
+                unused.push(Self::launcher_name(j, "striker sound"));
+            }
         }
         unused
     }
@@ -710,6 +734,7 @@ impl ModuleSpec for ObjectKit {
                 "in" => ObjectSettings { within: change.choice(OBJECT_CHOICES)?, ..object },
                 "when shattered" => ObjectSettings { holds_on: change.choice(WHEN_SHATTERED)? == 1, ..object },
                 "returns" => ObjectSettings { returns: RETURN_KINDS[change.choice(RETURNS)?], ..object },
+                "presence" => ObjectSettings { presence: PRESENCE_KINDS[change.choice(PRESENCES)?], ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -735,6 +760,7 @@ impl ModuleSpec for ObjectKit {
                 "striker material" => launcher.material = material_of(change.choice(MATERIALS)?),
                 "hand" => launcher.hand = HAND_KINDS[change.choice(HANDS)?],
                 "motion" => launcher.motion = MOTION_KINDS[change.choice(MOTIONS)?],
+                "striker sound" => launcher.striker_silent = change.choice(STRIKER_SOUNDS)? == 1,
                 "throw starts" => launcher.short_of = change.choice(STARTS)? == 1,
                 _ => return Err(EditError::NoSuchSetting),
             }
@@ -937,6 +963,7 @@ impl ModuleSpec for ObjectKit {
             within: self.objects.each_ref().map(|o| o.within),
             holds_on: self.objects.each_ref().map(|o| o.holds_on),
             returns: self.objects.each_ref().map(|o| o.returns),
+            presence: self.objects.each_ref().map(|o| o.presence),
             launchers: self.launchers,
             surfaces: self.surfaces,
             tuned: self.tuned,
@@ -969,6 +996,7 @@ struct ObjectKitModule {
     within: [usize; OBJECTS],
     holds_on: [bool; OBJECTS],
     returns: [Returns; OBJECTS],
+    presence: [Presence; OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     tuned: [bool; SURFACES],
@@ -1091,6 +1119,7 @@ impl ObjectKitModule {
                 within: self.within[k],
                 holds_on: self.holds_on[k],
                 returns: self.returns[k],
+                presence: self.presence[k],
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
                 roundness: of(port::ROUNDNESS),
@@ -1188,6 +1217,7 @@ impl ObjectKitModule {
                         play: of(port::PLAY) / 1000.0,
                         velocity,
                     },
+                    striker_silent: launcher.striker_silent,
                 });
             }
         }

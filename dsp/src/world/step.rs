@@ -312,6 +312,10 @@ impl World {
                 }
                 pressure += air;
             }
+            // Silent or invisible, it rings and pushes as it would, and gives out nothing.
+            if body.template.presence != Presence::Heard {
+                pressure = 0.0;
+            }
             body.peak = body.peak.max(pressure.abs() as f32);
             self.air.give(index, pressure as f32);
         }
