@@ -316,6 +316,9 @@ pub struct Template {
     pub mouth_direction: f32,
     /// For a ball, how solid: 0 a skin as thin as can be, 1 solid through.
     pub solidity: f32,
+    /// Shattered whole, whether it goes on holding what is inside it, a shell no one can hear
+    /// with its beads still rattling in it (Rory: it was so much fun), or lets it fall.
+    pub holds_on: bool,
     /// For an object inside another, which object it is inside, and how many of it there are.
     pub within: usize,
     pub count: f32,
@@ -407,6 +410,7 @@ impl Default for Template {
             within: 0,
             count: 5.0,
             solidity: 1.0,
+            holds_on: false,
             rim_gap: 0.0,
             drive: 0.0,
             bend: 0.0,
@@ -652,6 +656,8 @@ struct Body {
     held_to: Option<(Smaller, f64)>,
     /// For a body inside another, the room within that other when it was made, in metres.
     made_in: f64,
+    /// Shattered whole: nothing meets it, until it is repaired.
+    gone: bool,
     /// For a placed or keyed body, how far it moves each sample toward where its inputs put it.
     stepping: [f64; 3],
     cavity: Cavity,
@@ -1011,7 +1017,7 @@ impl World {
         let template = self.templates[k];
         let inside = template.role == Role::Inside && template.within != k;
         let container = inside
-            .then(|| self.bodies.iter().position(|b| b.live && b.kind == Kind::Placed && b.object == template.within))
+            .then(|| self.bodies.iter().position(|b| b.live && !b.gone && b.kind == Kind::Placed && b.object == template.within))
             .flatten();
         let wanted = if container.is_some() { template.count.round() as usize } else { 0 };
         let fits = container.map_or(f64::INFINITY, |c| self.fits(c, wanted));
@@ -1127,6 +1133,7 @@ impl World {
         for body in self.bodies.iter_mut().filter(|b| b.live && matches!(b.kind, Kind::Placed | Kind::Key)) {
             body.damage = Damage::NONE;
             body.still = false;
+            body.gone = false;
         }
     }
 
@@ -1888,11 +1895,11 @@ impl World {
         // New ones: every moving body against every other and the surfaces.
         for a in SURFACES..self.bodies.len() {
             let body = &self.bodies[a];
-            if !body.live || body.kind != Kind::Free || body.asleep || body.held == Held::Away {
+            if !body.live || body.kind != Kind::Free || body.asleep || body.held == Held::Away || body.gone {
                 continue;
             }
             for b in 0..self.bodies.len() {
-                if b == a || !self.bodies[b].live || self.bodies[b].held == Held::Away {
+                if b == a || !self.bodies[b].live || self.bodies[b].held == Held::Away || self.bodies[b].gone {
                     continue;
                 }
                 // What is inside something meets only it and what else is inside it.
@@ -2435,6 +2442,24 @@ impl World {
             // A piece is known by what it broke from.
             self.bodies[slot].object = object;
         }
+        // Shattered whole, it is gone, and lets out what was inside it to fall where it will: an
+        // egg shaker shattered went on holding its beads, shaken as an egg no one could hear,
+        // and what was in it met it no more as an egg but as a sphere they lay inside (Rory).
+        let modes = self.bodies[k].modes.min(32);
+        let whole = self.bodies[k].damage.broken.count_ones() as usize >= modes;
+        if whole && failed == Some(HappeningKind::Shattered) && !self.bodies[k].template.holds_on {
+            self.bodies[k].gone = true;
+            self.end_contacts_of(k);
+            if self.bodies[k].kind == Kind::Free {
+                self.bodies[k].live = false;
+            }
+            for body in self.bodies.iter_mut().filter(|b| b.live && b.within == Some(k)) {
+                body.within = None;
+                body.asleep = false;
+                body.settling = 0.0;
+                body.still = false;
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2976,6 +3001,7 @@ impl Body {
             most_size: f64::INFINITY,
             held_to: None,
             made_in: 0.0,
+            gone: false,
             turn_inertia: 0.0,
             knock: 0.0,
             knocked: 0.0,
@@ -4981,6 +5007,62 @@ mod tests {
             }
         }
         assert!(woken.is_some(), "it was never woken");
+    }
+
+    #[test]
+    fn an_egg_shattered_whole_lets_its_beads_fall_and_is_gone_until_mended() {
+        // Rory: a shaker shattered went on holding its beads in an egg no one could hear.
+        let egg = Template {
+            role: Role::Placed,
+            shape: Shape::Shell,
+            material: Material::Glass,
+            size: 0.06,
+            thickness: 0.0015,
+            modes: 8,
+            breaks: Some(crate::material::Failure::Shatters),
+            place: [2.5, 2.0, 0.5],
+            ..Template::default()
+        };
+        let bead = Template { role: Role::Inside, shape: Shape::Ball, material: Material::Steel, size: 0.006, within: 0, count: 5.0, ..Template::default() };
+        let mut world = on_oak(&[(0, egg), (1, bead)]);
+        world.set(1, bead);
+        run(&mut world, 4800);
+        let mut blow = strike(0, 30.0, Material::Steel);
+        if let Launched::Strike { from, .. } = &mut blow.what {
+            *from = [2.5, 2.0, 0.5];
+        }
+        world.launch(blow);
+        let mut loudest = 0.0f32;
+        for _ in 0..(1.5 * RATE) as usize {
+            let [l, r] = world.step();
+            loudest = loudest.max(l.abs()).max(r.abs());
+            world.set(1, bead);
+        }
+        let shell = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+        assert!(shell.gone, "shattered whole");
+        // Let out, they fall to the floor, and lie there or are taken away once still.
+        let beads: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.object == 1 && b.shape == 1).collect();
+        assert!(beads.iter().all(|b| b.within.is_none() && b.place[2] < 0.05), "on the floor: {:?}", beads.iter().map(|b| b.place).collect::<Vec<_>>());
+        assert!(loudest < 1000.0, "{loudest} Pa");
+        // Mended, it is an egg again, with beads of its own inside.
+        world.repair();
+        world.set(1, bead);
+        assert!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).count() == 5);
+
+        // Holding on, it goes on holding them, unheard.
+        let holding = Template { holds_on: true, ..egg };
+        let mut world = on_oak(&[(0, holding), (1, bead)]);
+        world.set(1, bead);
+        run(&mut world, 4800);
+        let mut blow = strike(0, 30.0, Material::Steel);
+        if let Launched::Strike { from, .. } = &mut blow.what {
+            *from = [2.5, 2.0, 0.5];
+        }
+        world.launch(blow);
+        run(&mut world, 24000);
+        let shell = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+        assert!(!shell.gone && shell.damage.broken.count_ones() >= 8);
+        assert_eq!(world.bodies.iter().filter(|b| b.live && b.within.is_some()).count(), 5);
     }
 
     #[test]

@@ -63,6 +63,7 @@ const SURFACE_CHOICES: &[&str] = &[
 ];
 const TECHNIQUES: &[&str] = &["spaced", "coincident", "ORTF"];
 const LAUNCHES: &[&str] = &["off", "strike", "throw"];
+const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
@@ -105,6 +106,8 @@ pub struct ObjectSettings {
     pub levels: Option<ModeFormula>,
     /// For an object inside another, which: its placed body holds this one's bodies.
     pub within: usize,
+    /// Shattered whole, whether it goes on holding what is inside it.
+    pub holds_on: bool,
     /// The modes, made whenever a setting that says what they are is set.
     shaped: Arc<Shaped>,
 }
@@ -124,6 +127,7 @@ impl ObjectSettings {
             ratios: None,
             levels: None,
             within: 0,
+            holds_on: false,
             shaped: Arc::new(Shaped::new(shape, modes, None)),
         }
     }
@@ -558,6 +562,7 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::object_name(k, "sound"), sound, SOUNDS));
             settings.push(choice(category, Self::object_name(k, "loudness"), usize::from(object.even), LOUDNESSES));
             settings.push(choice(category, Self::object_name(k, "in"), object.within, OBJECT_CHOICES));
+            settings.push(choice(category, Self::object_name(k, "when shattered"), usize::from(object.holds_on), WHEN_SHATTERED));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),
@@ -620,6 +625,9 @@ impl ModuleSpec for ObjectKit {
             if object.role != Role::Inside {
                 unused.push(Self::object_name(k, "in"));
             }
+            if object.role == Role::Off {
+                unused.push(Self::object_name(k, "when shattered"));
+            }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
@@ -679,6 +687,7 @@ impl ModuleSpec for ObjectKit {
                 "sound" => ObjectSettings { sound: SOUND_KINDS[change.choice(SOUNDS)?], ..object },
                 "loudness" => ObjectSettings { even: change.choice(LOUDNESSES)? == 1, ..object },
                 "in" => ObjectSettings { within: change.choice(OBJECT_CHOICES)?, ..object },
+                "when shattered" => ObjectSettings { holds_on: change.choice(WHEN_SHATTERED)? == 1, ..object },
                 "ratio formula" => ObjectSettings { ratios: formula(FormulaAbout::ModeRatio)?, ..object }.reshaped(),
                 "level formula" => ObjectSettings { levels: formula(FormulaAbout::ModeLevel)?, ..object },
                 _ => return Err(EditError::NoSuchSetting),
@@ -896,6 +905,7 @@ impl ModuleSpec for ObjectKit {
             world,
             settings: self.objects.each_ref().map(|o| (o.role, o.shape, o.material, o.modes, o.tuned, o.breaks, o.sound, o.even)),
             within: self.objects.each_ref().map(|o| o.within),
+            holds_on: self.objects.each_ref().map(|o| o.holds_on),
             launchers: self.launchers,
             surfaces: self.surfaces,
             tuned: self.tuned,
@@ -926,6 +936,7 @@ struct ObjectKitModule {
     world: World,
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
     within: [usize; OBJECTS],
+    holds_on: [bool; OBJECTS],
     launchers: [LauncherSettings; LAUNCHERS],
     surfaces: [Option<Material>; SURFACES],
     tuned: [bool; SURFACES],
@@ -1046,6 +1057,7 @@ impl ObjectKitModule {
                 mouth_direction: of(port::MOUTH_DIRECTION),
                 rim_gap: f64::from(of(port::RIM_GAP)) / 1000.0,
                 within: self.within[k],
+                holds_on: self.holds_on[k],
                 count: of(port::COUNT),
                 solidity: of(port::SOLIDITY),
                 bend: of(port::BEND),
