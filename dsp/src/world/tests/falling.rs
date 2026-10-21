@@ -71,7 +71,8 @@ fn a_tuned_steel_ball_thrown_low_is_held_to_the_heaviest_keeps_its_pitch_and_fal
     // held only to the room it lay humming in it.
     let heard = run(&mut world, (12.0 * RATE) as usize);
     assert!(energy(&heard[(11.0 * RATE) as usize..]) < 1e-8 * energy(&heard[..RATE as usize]));
-    assert_eq!(world.live_contacts, 0);
+    // Lying asleep, ringing out at middle C as steel does for some seconds, or taken away.
+    assert!(world.bodies.iter().filter(|b| b.live && b.kind == Kind::Free).all(|b| b.asleep));
     assert!(world.bodies.iter().filter(|b| b.live && b.kind == Kind::Free).all(|b| b.place[2] > 0.0));
 }
 
@@ -241,4 +242,31 @@ fn a_slow_blow_gives_back_less_than_a_fast_one() {
     let (slow, fast) = (bounced(0.1), bounced(3.0));
     assert!(fast > 0.45 && fast < 0.6, "steel on oak at 3 m/s keeps {fast}");
     assert!(slow < 0.5 * fast, "at 0.1 m/s it keeps {slow}, at 3 {fast}");
+}
+
+#[test]
+fn a_ping_pong_ball_falls_no_faster_than_the_air_lets_it_and_a_steel_ball_nearly_as_freely() {
+    // Without the air's drag, everything fell as in a vacuum, and a light ball thrown hard landed
+    // as hard as a heavy one.
+    let fastest = |template: Template| {
+        let mut world = world_of(&[(0, template)]);
+        let mut room = Room::default();
+        room.size = [5.0, 4.0, 30.0];
+        world.set_room(room);
+        world.launch(dropped(0, [2.5, 2.0, 29.0], 0.0, [0.0; 3]));
+        let mut most = 0.0f64;
+        for _ in 0..(2.0 * RATE) as usize {
+            world.step();
+            if let Some(b) = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free) {
+                most = most.max(length(b.speed));
+            }
+        }
+        most
+    };
+    let ping = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Plastic, size: 0.04, solidity: 0.02, modes: 2, ..Template::default() };
+    let steel = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.04, modes: 2, ..Template::default() };
+    // Two seconds in a vacuum is 19.6 m/s.
+    let (ping, steel) = (fastest(ping), fastest(steel));
+    assert!(ping < 10.0, "a ping-pong ball at {ping} m/s");
+    assert!(steel > 19.0, "a steel ball at {steel} m/s");
 }

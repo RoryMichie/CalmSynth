@@ -49,6 +49,16 @@ impl World {
                     body.speed[axis] += (lift * curve[axis] * dt).clamp(-1.0, 1.0);
                 }
             }
+            // And the air's drag, 1/2 rho Cd A v^2 against its way, a sphere's Cd of 0.47 on what it
+            // shows the air, so a ping-pong ball falls no faster than some 8.6 m/s and a steel
+            // ball as it would in a vacuum, nearly; and nothing light lands as hard as it would
+            // without. Not on what is inside something, whose air goes with it.
+            if body.held == Held::No && body.within.is_none() {
+                let going = length(body.speed);
+                let shown = std::f64::consts::PI * body.radius * body.radius;
+                let slowed = 0.5 * AIR_DENSITY * DRAG * shown * going / body.mass.max(1e-9) * dt;
+                body.speed = scale(body.speed, 1.0 / (1.0 + slowed));
+            }
             match body.held {
                 Held::No => body.speed[2] -= self.gravity * dt,
                 Held::Pressing => {

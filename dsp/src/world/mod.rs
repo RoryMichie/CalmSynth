@@ -198,6 +198,9 @@ const SURFACE_MODES: usize = 16;
 
 const AIR_DENSITY: f64 = 1.2;
 
+/// A sphere's drag coefficient in air, as handbooks give it for the speeds things are thrown at.
+const DRAG: f64 = 0.47;
+
 /// An even object's reference blow: at this speed, in metres a second, by its own mass where it
 /// is free, or by the kit's own striker, a 3 cm rubber ball of EVEN_STRIKER kilograms, it peaks at EVEN_PEAK pascals at a metre,
 /// -12 dBFS before the kit's and the object's levels.
