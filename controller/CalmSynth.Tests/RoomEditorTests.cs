@@ -232,4 +232,30 @@ public sealed class RoomEditorTests
         ui.Press("shift+tab");
         Assert.Contains("object 1, bar of oak, 1.5 metres away", Heard(ui));
     }
+
+    [Fact]
+    public void APatchLoadedAfreshForgetsWhatWasBroken()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(Kit, null, 0, "damage", [1, 0.48f], [0, -1])));
+        ui.Wait(50);
+        ui.Press("escape");
+        ui.Drain();
+        link.Sent.Clear();
+        ui.Press("ctrl+n");
+        ui.Wait(50);
+        Assert.Equal(new Initialize(), Assert.Single(link.Sent));
+        // The kit loaded afresh is whole, so it has no damage to tell of.
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(1, Output(), Objects())));
+        ui.Wait(50);
+        ui.Drain();
+        ui.Press("down");
+        ui.Spoken();
+        ui.Press("ctrl+shift+o");
+        ui.Press("tab");
+        ui.Press("down");
+        Assert.Contains("object 1, bar of oak, 1.5 metres away", Heard(ui));
+    }
 }

@@ -376,6 +376,10 @@ internal sealed partial class PatchView(
             // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
             _picks.Clear();
             _fitSeeded.Clear();
+            // Nor is what happened in its kits' rooms: a kit loaded afresh is whole, and says
+            // nothing of damage until something breaks.
+            foreach (var log in _kitLogs.Values)
+                log.Clear();
         }
         SeedFitPicks(patch);
         if (InFlow is { } inFlow)
