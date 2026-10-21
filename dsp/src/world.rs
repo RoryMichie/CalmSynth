@@ -2068,8 +2068,12 @@ impl World {
         let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
-        let substeps = if w <= most || met_at < GENTLE { 1 } else { SUBSTEPS };
-        let most = FASTEST * self.rate;
+        let gentle = met_at < GENTLE;
+        let substeps = if w <= most || gentle { 1 } else { SUBSTEPS };
+        // A gentle one is worked once a sample, and so softened by the depth its blow will reach
+        // until a sample holds it: softened by the depth it begins at, nothing, two steel marbles
+        // meeting at 0.36 m/s stopped dead in a sample, and their knock cracked (Rory).
+        let most = if gentle { most } else { FASTEST * self.rate };
         if w > most {
             // w goes as K^0.4 at the blow's depth and K^(1/6) at rest's; the blow's law is the
             // faster to come down, and the loop makes sure of the other.
@@ -4848,6 +4852,35 @@ mod tests {
         }
         world.step();
         assert_eq!(beads(&world), 0);
+    }
+
+    #[test]
+    fn a_gentle_contact_is_softened_by_the_depth_its_blow_will_reach() {
+        // A gentle contact is worked once a sample, and must be soft enough to be: softened by
+        // the depth it began at, nothing, steel marbles settling in a box met at 0.36 m/s with
+        // their whole stiffness and stopped dead in a sample, their knock a crack (Rory).
+        let marble = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.01, ..Template::default() };
+        let mut world = world_of(&[(0, marble), (1, marble)]);
+        world.set_gravity(0.0);
+        for (object, from, way) in [(0, [2.4, 2.0, 1.5], [1.0, 0.0, 0.0]), (1, [2.6, 2.0, 1.5], [-1.0, 0.0, 0.0])] {
+            world.launch(Launch {
+                what: Launched::Throw { object, from, short_of: None },
+                direction: way,
+                speed: 0.18,
+                ..strike(0, 0.0, Material::Steel)
+            });
+        }
+        for _ in 0..48000 {
+            world.step();
+            if let Some(contact) = world.contacts.iter().find(|c| c.live) {
+                let (k, m, v) = (contact.stiffness, contact.mass, contact.met_at.max(0.05));
+                let deepest = (5.0 * m * v * v / (4.0 * k)).powf(0.4);
+                let w = (1.5 * k * deepest.sqrt() / m).sqrt();
+                assert!(contact.met_at < GENTLE && w <= 0.4 * RATE * 1.001, "{w} radians a second, {} a sample", w / RATE);
+                return;
+            }
+        }
+        panic!("they never met");
     }
 
     #[test]
