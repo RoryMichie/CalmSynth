@@ -461,6 +461,22 @@ impl Body {
         }
     }
 
+    /// Struck by what a blow of `impulse` lasting `tau` seconds holds beyond one lasting
+    /// `softened`, all at once: each mode by the difference of a half sine's spectrum at its
+    /// frequency, 1 / sqrt(1 + (w tau / pi)^4), between the two.
+    pub(super) fn struck_by_blow(&mut self, phi: &[f32; MOST_MODES], impulse: f32, tau: f64, softened: f64) {
+        if impulse == 0.0 || !impulse.is_finite() {
+            return;
+        }
+        let held = |w: f64, tau: f64| 1.0 / (1.0 + (w * tau / std::f64::consts::PI).powi(4)).sqrt();
+        self.still = false;
+        for m in 0..self.ringing {
+            let w = f64::from(self.w[m]);
+            let more = (held(w, tau) - held(w, softened)).max(0.0);
+            self.im[m] += phi[m] * impulse * self.push[m] * more as f32;
+        }
+    }
+
     /// One sample's push of its drive: a hardening spring where it is struck,
     ///     x = sum over modes of phi_k q_k,  u = (x / reach)^2
     ///     F = -push * (x / reach) * u / (1 + u / most)

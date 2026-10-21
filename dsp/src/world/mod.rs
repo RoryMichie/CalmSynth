@@ -125,6 +125,12 @@ const BUMP: f64 = 0.05;
 /// once a sample.
 const GENTLE: f64 = 0.5;
 
+/// The speed of a blow, in metres a second, at which it keeps half its restitution: slower, a
+/// blow gives back less and less, v^2 / (v^2 + LIVELY^2) of it, as real surfaces, rough and a
+/// little sticky, do. At every speed alike, a bead in an egg bounced on the egg's floor smaller
+/// and smaller for a second, a zip (Rory: real beads stop after one click and maybe one tiny bounce).
+const LIVELY: f64 = 0.3;
+
 /// How squarely a bowl's mouth must face something for the air in it to be closed in by it: the
 /// cosine of 45 degrees.
 const FACING: f64 = 0.7;
@@ -836,6 +842,8 @@ struct Contact {
     /// Whether it was softened from a blow shorter than a sample, its knock foretold where it
     /// began (Body::unheard).
     foretold: bool,
+    /// The share of the speed it met at that it gives back, as slowly as it met (LIVELY).
+    restitution: f64,
     /// Whether it is worked in SUBSTEPS this sample.
     fine: bool,
 }
@@ -860,6 +868,7 @@ impl Contact {
         begun: 0,
         pushing: false,
         foretold: false,
+        restitution: 0.0,
         fine: false,
     };
 }

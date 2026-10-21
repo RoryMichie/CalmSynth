@@ -328,6 +328,7 @@ impl World {
         let ringing = |stiffness: f64| (1.5 * stiffness * deepest(stiffness).sqrt() / mass).sqrt();
         let most = 0.4 * self.rate;
         let w = ringing(stiffness);
+        let unsoftened = stiffness;
         // A gentle one is worked once a sample, and so softened by the depth its blow will reach
         // until a sample holds it: softened by the depth it begins at, nothing, two steel marbles
         // meeting at 0.36 m/s stopped dead in a sample, and their knock cracked (Rory).
@@ -352,6 +353,8 @@ impl World {
         let bounce = |t: &Template| if t.bounce.is_finite() { t.bounce.clamp(0.0, 100.0) } else { 1.0 };
         let restitution =
             (one.material.bounce_with(&two.material) * bounce(&one.template) * bounce(&two.template)).min(1.0);
+        // Less as it meets more slowly: see LIVELY.
+        let restitution = restitution * met_at * met_at / (met_at * met_at + LIVELY * LIVELY);
         let mut contact = Contact {
             live: true,
             a,
@@ -371,6 +374,7 @@ impl World {
             begun: self.now,
             pushing: false,
             foretold,
+            restitution,
             fine: false,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
@@ -393,13 +397,30 @@ impl World {
         }
         if foretold {
             let (ia, ib) = (self.bodies[a].inertia(), self.bodies[b].inertia());
-            let blow = (1.0 + restitution) * met_at / (1.0 / ia + 1.0 / ib);
+            let reduced = 1.0 / (1.0 / ia + 1.0 / ib);
+            let blow = (1.0 + restitution) * met_at * reduced;
             for (j, inertia, sign) in [(a, ia, -1.0), (b, ib, 1.0)] {
                 let body = &mut self.bodies[j];
                 if inertia.is_finite() && body.kind == Kind::Free {
                     body.knock += sign * blow / inertia * dot(normal, body.toward) / (1.0 / self.rate);
                 }
             }
+            // And its modes are rung by what its blow would truly hold beside what its softened
+            // pushes will: each mode by J (H(true) - H(softened)), H a half sine's spectrum at its
+            // frequency, the blow as long as Hertz has it at its own stiffness, 2.94 * deepest / v,
+            // the softened as half its period. Softened, every bead's tap on its egg lasted some
+            // 160 microseconds, a steel bead's as a plastic one's, and rang nothing above a few
+            // kilohertz (Rory: changing the beads' material does almost nothing). Its pushes still
+            // ring the modes, as their modes push back on it: rung all at once and its pushes then
+            // left out, a thin lid's modes pushed it up off the floor with nothing to take it from
+            // them, and it rose faster than it fell.
+            let v = met_at.max(1e-3);
+            let deepest = (5.0 * reduced * v * v / (4.0 * unsoftened)).powf(0.4);
+            let tau = 2.94 * deepest / v;
+            let softened = std::f64::consts::PI / ringing(stiffness);
+            let (phi_a, phi_b) = (contact.phi_a, contact.phi_b);
+            self.bodies[a].struck_by_blow(&phi_a, blow as f32, tau, softened);
+            self.bodies[b].struck_by_blow(&phi_b, blow as f32, tau, softened);
         }
         self.contacts[k] = contact;
         self.live_contacts += 1;
@@ -456,10 +477,21 @@ impl World {
             // critically, c = 2 sqrt(k m), k its stiffness at its depth, so that what rests on it
             // does not bounce on it. Undamped, steel marbles lying on one another chattered at
             // some 2 kHz in bursts, a pulse wave as they settled (Rory).
+            // A gentle one is damped from its start, by as much as gives back its restitution,
+            // zeta = -ln e / sqrt(pi^2 + ln^2 e), critically as that goes to nothing: damped by
+            // Flores's law, whose speed it met at is held to no less than 0.2 m/s and whose push
+            // is never less than a fifth, a gentle blow gave back nearly all it met, and a bead
+            // rolling round inside its egg hopped off the wall and met it again every few
+            // milliseconds, each a new blow and a new knock, and was never settled (Rory: the
+            // beads zip).
             let settled = (self.now - contact.begun) as f64 > SETTLED * self.rate && contact.substeps == 1;
-            if settled {
+            let gentle = contact.met_at < GENTLE && contact.substeps == 1;
+            if settled || gentle {
+                let e = if settled { 0.0 } else { contact.restitution.clamp(1e-3, 1.0) };
+                let zeta = if e <= 1e-3 { 1.0 } else { -e.ln() / (std::f64::consts::PI.powi(2) + e.ln().powi(2)).sqrt() };
                 let k = 1.5 * contact.stiffness * overlap.sqrt();
-                force = (force + 2.0 * (k * contact.mass).sqrt() * rate).max(0.0);
+                let spring = contact.stiffness * overlap * overlap.sqrt();
+                force = (spring + 2.0 * zeta * (k * contact.mass).sqrt() * rate).max(0.2 * spring);
             }
             if !force.is_finite() {
                 force = 0.0;

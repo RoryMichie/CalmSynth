@@ -225,6 +225,12 @@ impl World {
         // touched is still flying, and settles only once it has all but stopped.
         let still = STILL * (self.gravity.abs() / 9.81).clamp(0.05, 1.0);
         for k in SURFACES..self.bodies.len() {
+            // What still has something moving inside it is not done with: an egg dropped asleep
+            // on the floor and gone quiet, its shell damped by a hand, was taken away with its
+            // beads still running round inside it (Rory: I dropped it and heard no beads).
+            let holding = self.bodies[k].live
+                && self.bodies[k].asleep
+                && self.bodies.iter().any(|b| b.live && b.within == Some(k) && !b.asleep);
             let body = &mut self.bodies[k];
             if !body.live {
                 continue;
@@ -237,7 +243,8 @@ impl World {
                 let done = (body.asleep || body.held == Held::Away)
                     && body.spin_left <= 0.0
                     && body.loudness < SILENT
-                    && body.within.is_none();
+                    && body.within.is_none()
+                    && !holding;
                 if far || lost || (done && body.age as f64 > 0.05 * rate) {
                     body.live = false;
                     continue;
