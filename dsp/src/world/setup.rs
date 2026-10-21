@@ -56,6 +56,7 @@ impl World {
             grips: [Gripping::NONE; MOST_GRIPS],
             rolls: [Rolling::NONE; MOST_ROLLS],
             rubs: [Rubbing::NONE; MOST_RUBS],
+            damps: [None; MOST_RUBS],
         };
         world.set_room(Room::default());
         world
@@ -199,6 +200,15 @@ impl World {
         self.follow_grips(notes);
         self.follow_rolls(notes);
         self.follow_rubs(notes);
+        // A damping hand lifts as its key is let go.
+        for damp in self.damps.iter_mut() {
+            if let Some((_, _, (voice, note))) = *damp
+                && !notes.iter().any(|&(v, n, _, gate)| v == voice && n == note && gate)
+            {
+                *damp = None;
+            }
+        }
+        self.hush();
     }
 
     /// Launches what a note launches.
@@ -246,6 +256,14 @@ impl World {
                     self.begin_rub(target, &launch, material, point);
                     return;
                 }
+                if hand == Hand::Damps {
+                    let made = self.bodies[target].made;
+                    if let Some(slot) = self.damps.iter().position(Option::is_none) {
+                        self.damps[slot] = Some((target, made, (launch.voice, launch.note)));
+                    }
+                    self.hush();
+                    return;
+                }
                 let Some(slot) = self.free_slot_besides(true, Some(target)) else { return };
                 match striker {
                     Striker::Object(k) => {
@@ -291,6 +309,19 @@ impl World {
                 if matches!(target.kind, Kind::Key | Kind::Free) && !target.loose {
                     target.voice = Some((launch.voice, launch.note));
                 }
+            }
+        }
+    }
+
+    /// Marks each body a damping hand rests on, and wakes it to be tuned so.
+    fn hush(&mut self) {
+        for body in self.bodies.iter_mut() {
+            body.hushed = false;
+        }
+        for &(k, made, _) in self.damps.iter().flatten() {
+            if self.bodies[k].live && self.bodies[k].made == made {
+                self.bodies[k].hushed = true;
+                self.bodies[k].still = false;
             }
         }
     }

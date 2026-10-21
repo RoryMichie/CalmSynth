@@ -228,7 +228,8 @@ impl Body {
             } else {
                 1.0
             };
-            decay / f64::from(deadness.max(1.0)) / resting / self.grains.damping(self.mass)
+            let hushed = if self.hushed { 20.0 } else { 1.0 };
+            decay / f64::from(deadness.max(1.0)) / resting / self.grains.damping(self.mass) / hushed
         };
         let modal_mass = (self.mass / 4.0).max(1e-9);
         // ka = 1 where the wavelength is 2 pi times the size it gives out across.

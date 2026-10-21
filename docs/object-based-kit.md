@@ -211,6 +211,7 @@ A thrown object is free from the start. A striker is held on its way, and after 
 * **Holds:** takes hold of what it strikes, and makes no striker (section 4.4).
 * **Rolls:** strikes again and again while the key is held (section 4.5).
 * **Rubs:** presses a stick on it and draws it along while the key is held, setting it singing (section 4.6).
+* **Damps:** rests on it while the key is held, making no sound and making no striker, and its modes die twenty times as fast, as a hand on a cymbal or a palm on a bar does; lifted, it rings on as it would. Tested in dsp/src/world/tests/hands.rs: an aluminium bar struck and then rested on is a hundred times quieter half a second on than one left ringing.
 
 ### 4.3. One module for all voices
 

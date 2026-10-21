@@ -547,6 +547,9 @@ pub enum Hand {
     /// speed, while the key is held: its friction, sticking and slipping, sets it singing, as a
     /// singing bowl's stick does. No striker is made; its material is the stick's.
     Rubs,
+    /// Rests on it while the key is held, making no sound, and its ringing dies twenty times
+    /// as fast: a hand on a cymbal, a palm on a bar.
+    Damps,
 }
 
 /// How a holding hand moves what it holds (section 4.4 of docs/object-based-kit.md).
@@ -772,6 +775,8 @@ struct Body {
     loose: bool,
     /// The grains it holds, as a cloud (grains.rs).
     grains: Grains,
+    /// Whether a hand rests on it, damping it.
+    hushed: bool,
     /// How loud it has lately been heard, in pascals at a metre: its loudest, falling with a
     /// time of some 40 ms. Pressed still by its own weight, a rubber ball's modes are bent and
     /// give out nothing, but measured by how far they are moved, it was never quiet, and was
@@ -1052,8 +1057,10 @@ pub struct World {
     /// The hands holding what they struck (grip.rs), and those rolling on it (rolls.rs).
     grips: [Gripping; MOST_GRIPS],
     rolls: [Rolling; MOST_ROLLS],
-    /// The hands rubbing what they struck (rub.rs).
+    /// The hands rubbing what they struck (rub.rs), and those resting on it to damp it: which
+    /// body, held by which voice and note.
     rubs: [Rubbing; MOST_RUBS],
+    damps: [Option<(usize, u64, (usize, u64))>; MOST_RUBS],
 }
 
 /// What the world is made with.

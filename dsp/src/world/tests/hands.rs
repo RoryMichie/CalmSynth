@@ -337,3 +337,42 @@ fn a_bowl_rubbed_round_its_rim_sings_and_grows_and_falls_quiet_when_let_go() {
     let crossings = after.windows(2).filter(|w| (w[0][0] < 0.0) != (w[1][0] < 0.0)).count() as f64 / 2.0;
     assert!((crossings / lowest - 1.0).abs() < 0.2, "{crossings} crossings a second, its lowest mode {lowest} Hz");
 }
+
+#[test]
+fn a_hand_resting_on_a_ringing_bar_damps_it_and_lifted_lets_it_ring() {
+    let bar = Template {
+        role: Role::Placed,
+        shape: Shape::Bar,
+        material: Material::Aluminium,
+        size: 0.4,
+        thickness: 0.01,
+        modes: 4,
+        place: [2.5, 2.0, 0.8],
+        ..Template::default()
+    };
+    let rung = |damped: bool| {
+        let mut world = world_of(&[(0, bar)]);
+        let mut blow = strike(0, 2.0, Material::Rubber);
+        if let Launched::Strike { from, .. } = &mut blow.what {
+            *from = [2.5, 2.0, 1.0];
+        }
+        world.launch(blow);
+        run(&mut world, 4800);
+        if damped {
+            let mut hand = strike(0, 0.0, Material::Felt);
+            if let Launched::Strike { hand: h, .. } = &mut hand.what {
+                *h = Hand::Damps;
+            }
+            hand.note = 2;
+            world.launch(hand);
+        }
+        let mut heard = Vec::new();
+        for _ in 0..24000 {
+            world.follow(&[(0, 2, 261.63, damped)]);
+            heard.push(world.step());
+        }
+        energy(&heard[12000..])
+    };
+    let (free, damped) = (rung(false), rung(true));
+    assert!(damped < free / 100.0, "damped {damped}, ringing {free}");
+}

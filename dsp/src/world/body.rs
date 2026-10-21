@@ -107,6 +107,7 @@ impl Body {
             loose: false,
             grains: Grains::NONE,
             recent: 0.0,
+            hushed: false,
             gripped: false,
             made: 0,
             turning: [0.0; 3],

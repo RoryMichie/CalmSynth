@@ -75,8 +75,9 @@ const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
-const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds", "rolls", "rubs"];
-const HAND_KINDS: [Hand; 6] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds, Hand::Rolls, Hand::Rubs];
+const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds", "rolls", "rubs", "damps"];
+const HAND_KINDS: [Hand; 7] =
+    [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds, Hand::Rolls, Hand::Rubs, Hand::Damps];
 const SOUNDS: &[&str] =
     &["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
 const SOUND_KINDS: [Sound; 4] = [Sound::Modes, Sound::FromWhere, Sound::ByHits, Sound::Through];
@@ -672,14 +673,14 @@ impl ModuleSpec for ObjectKit {
             }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
-            let holds = launcher.mode == LaunchMode::Strike && matches!(launcher.hand, Hand::Holds | Hand::Rubs);
+            let holds = launcher.mode == LaunchMode::Strike && matches!(launcher.hand, Hand::Holds | Hand::Rubs | Hand::Damps);
             let parts: &[&str] = match (launcher.mode, launcher.striker) {
                 (LaunchMode::Off, _) => {
                     &["lowest key", "highest key", "object", "striker", "striker material", "hand", "throw starts", "motion"]
                 }
                 (LaunchMode::Throw, _) => &["striker", "striker material", "hand", "motion"],
                 // A holding hand makes no striker: its material is the hand's.
-                _ if holds && launcher.hand == Hand::Rubs => &["striker", "throw starts", "motion"],
+                _ if holds && matches!(launcher.hand, Hand::Rubs | Hand::Damps) => &["striker", "throw starts", "motion"],
                 _ if holds => &["striker", "throw starts"],
                 (LaunchMode::Strike, Striker::Object(_)) => &["striker material", "throw starts", "motion"],
                 _ => &["throw starts", "motion"],
@@ -898,7 +899,7 @@ impl ModuleSpec for ObjectKit {
             let throw = launcher.mode == LaunchMode::Throw;
             // A launched-only object struck is made at the launcher's place, to be struck away.
             let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
-            let rubs = strike && launcher.hand == Hand::Rubs;
+            let rubs = strike && matches!(launcher.hand, Hand::Rubs | Hand::Damps);
             let holds = strike && launcher.hand == Hand::Holds;
             let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
             let strikes = strike && !holds && !rubs;
@@ -923,7 +924,8 @@ impl ModuleSpec for ObjectKit {
                 number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
                     .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
                 number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds),
-                number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25).used(rubs),
+                number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25)
+                    .used(strike && launcher.hand == Hand::Rubs),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));
         }
