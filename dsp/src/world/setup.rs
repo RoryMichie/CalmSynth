@@ -54,6 +54,7 @@ impl World {
             heaviest: HEAVIEST,
             tunings: [Tuning::default(); SURFACES],
             grips: [Gripping::NONE; MOST_GRIPS],
+            rolls: [Rolling::NONE; MOST_ROLLS],
         };
         world.set_room(Room::default());
         world
@@ -195,6 +196,7 @@ impl World {
             }
         }
         self.follow_grips(notes);
+        self.follow_rolls(notes);
     }
 
     /// Launches what a note launches.
@@ -202,6 +204,10 @@ impl World {
         let direction = unit(launch.direction, [0.0, 0.0, 1.0]);
         let speed = if launch.speed.is_finite() { launch.speed.clamp(0.0, 1000.0) } else { 0.0 };
         let hertz = if launch.frequency.is_finite() && launch.frequency > 0.0 { launch.frequency } else { 440.0 };
+        if let Launched::Strike { hand: Hand::Rolls, .. } = launch.what {
+            self.begin_roll(launch);
+            return;
+        }
         self.home_for_a_note();
         match launch.what {
             Launched::Throw { object, from, short_of } => {

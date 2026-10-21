@@ -527,6 +527,9 @@ pub enum Hand {
     /// egg shaker shaken. No striker is made; its material is the hand's, where what it holds
     /// knocks against it.
     Holds,
+    /// Strikes again and again while the key is held, at the launch's rate, each stroke lifted:
+    /// a tremolo, a roll.
+    Rolls,
 }
 
 /// How a holding hand moves what it holds (section 4.4 of docs/object-based-kit.md).
@@ -546,7 +549,7 @@ pub struct Grip {
     pub motion: Motion,
     /// The whole stroke, in metres.
     pub stroke: f64,
-    /// For on and on, strokes a second, each way one.
+    /// For on and on, strokes a second, each way one; for a hand that rolls, strokes a second.
     pub rate: f64,
     /// How far what it holds may move in the hand along the stroke, half each way, before it
     /// knocks against it, in metres.
@@ -1009,8 +1012,9 @@ pub struct World {
     heaviest: f64,
     /// How each surface rings.
     tunings: [Tuning; SURFACES],
-    /// The hands holding what they struck (grip.rs).
+    /// The hands holding what they struck (grip.rs), and those rolling on it (rolls.rs).
     grips: [Gripping; MOST_GRIPS],
+    rolls: [Rolling; MOST_ROLLS],
 }
 
 /// What the world is made with.
@@ -1102,6 +1106,7 @@ mod body;
 mod grains;
 mod grip;
 mod loose;
+mod rolls;
 mod breaking;
 mod contacts;
 mod inside;
@@ -1114,6 +1119,8 @@ mod tuning;
 pub use grains::MOST_GRAINS;
 use grains::Grains;
 pub use grip::MOST_GRIPS;
+pub use rolls::MOST_ROLLS;
+use rolls::Rolling;
 use grip::Gripping;
 
 #[cfg(test)]

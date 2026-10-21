@@ -69,7 +69,8 @@ impl World {
             }
             body.was = body.speed;
         }
-        // What hands hold goes where they take it (grip.rs).
+        // What hands hold goes where they take it (grip.rs), and rolling hands strike again.
+        self.work_rolls();
         self.work_grips(dt);
         self.find_contacts();
         // Each contact is timed again as it stands, as one that has gone deep is stiffer than

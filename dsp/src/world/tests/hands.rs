@@ -253,3 +253,43 @@ fn a_silent_object_meets_everything_unheard_and_an_invisible_one_only_what_is_in
         }
     }
 }
+
+#[test]
+fn a_rolling_hand_strikes_at_its_rate_while_held_and_stops_when_let_go() {
+    // A marimba's tremolo, a snare's roll: struck again and again while the key is held.
+    let bar = Template {
+        role: Role::Placed,
+        shape: Shape::Bar,
+        material: Material::Oak,
+        size: 0.4,
+        thickness: 0.02,
+        modes: 4,
+        place: [2.5, 2.0, 0.8],
+        ..Template::default()
+    };
+    let mut world = world_of(&[(0, bar)]);
+    let mut roll = strike(0, 2.0, Material::Rubber);
+    if let Launched::Strike { hand, from, .. } = &mut roll.what {
+        *hand = Hand::Rolls;
+        *from = [2.5, 2.0, 1.0];
+    }
+    roll.grip.rate = 12.0;
+    world.launch(roll);
+    let mut strokes = Vec::new();
+    for n in 0..72000 {
+        world.follow(&[(0, 1, 261.63, n < 48000)]);
+        world.step();
+        world.take(|h| {
+            if h.kind == HappeningKind::Hit && (h.one == 1 || h.other == 1) {
+                strokes.push(n);
+            }
+        });
+    }
+    // 12 in the second the key is held, and none after.
+    assert!((11..=13).contains(&strokes.len()), "{} strokes: {strokes:?}", strokes.len());
+    assert!(strokes.iter().all(|&n| n < 48000 + 4800));
+    // A little apart in time, as hands are, and near their rate.
+    let gaps: Vec<usize> = strokes.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.iter().all(|&g| (3600..=4400).contains(&g)), "{gaps:?}");
+    assert!(gaps.iter().any(|&g| g != gaps[0]), "a machine's: {gaps:?}");
+}

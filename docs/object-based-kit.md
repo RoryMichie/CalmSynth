@@ -2,7 +2,7 @@
 
 Objects in a room (Rory and Claude, 20 October 2026): struck, thrown, bouncing off the floor, the walls, and one another, breaking, and leaving the room through whatever is open, each sounding by its own modes and heard by a pair of microphones standing in it. It grew out of wanting a kalimba struck harder than a hand can, and takes in the shoebox room's early reflections that docs/ideas.md, section 1.1, once proposed. The kit is named for its objects rather than its room, so that typing r in the module list does not offer it among the reverbs (Rory).
 
-Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and twenty-three patches in patches/objects. Section 11 says what is not built.
+Built: the engine (engine/src/modules/kits/objects.rs over calmsynth_dsp's material.rs, shape.rs, world (dsp/src/world/, a file for each part), and air.rs), the room editor in the controller (controller/CalmSynth/RoomEditor.cs), and twenty-four patches in patches/objects. Section 11 says what is not built.
 
 The idea is not new to research: van den Doel, Kry, and Pai's FoleyAutomatic (2001), O'Brien, Shen, and Gatchalian's sounds from rigid-body simulation (2002), Raghuvanshi and Lin's large scenes (2006), Zheng and James's fracture sounds (2010). It is new as an instrument.
 
@@ -199,6 +199,7 @@ A thrown object is free from the start. A striker is held on its way, and after 
 * **Presses:** leans on it at five times gravity until the key is let go, a dead stroke, and lets go over 20 ms: let go at once, what it pressed on sprang back from its bending and knocked (Rory: lifting makes almost no sound).
 * **Lets fall:** lets it go, to bounce on what it struck and roll off.
 * **Holds:** takes hold of what it strikes, and makes no striker (section 4.4).
+* **Rolls:** strikes again and again while the key is held (section 4.5).
 
 ### 4.3. One module for all voices
 
@@ -213,14 +214,18 @@ What follows, follows at three rates: a body's place and speed every sample; a m
 dsp/src/world/grip.rs. A launcher that strikes with a hand that holds takes hold of its target as a key goes down, with no striker, and moves it along the launcher's direction and elevation (Rory: an egg shaker shaken, as a hand does, not struck; shaking needs a hand that pulls as well as pushes, as a blow only pushes). Its motion, a setting:
 
 * **There and back:** a stroke out as the key goes down, eased as a wrist moves, half a cosine, lasting the stroke over the speed the velocity gives between the slowest and the fastest; and back as the key comes up, from wherever it is. Pressed again on its way back, it goes out again from there. So a shaker is played stroke by stroke, as the egg shaker's envelope on its x once played it.
-* **On and on:** back and forth for as long as the key is held, a cosine of so many strokes a second, each way one, the shake rate, an input in hertz, so that with tempo sync on 8 at 120 beats a minute are sixteenths; the stroke is the velocity's share of the whole. Let go, it finishes the way it was going and the stroke back, and is home.
+* **On and on:** back and forth for as long as the key is held, a cosine of so many strokes a second, each way one, the hand rate, an input in hertz, so that with tempo sync on 8 at 120 beats a minute are sixteenths; the stroke is the velocity's share of the whole. Let go, it finishes the way it was going and the stroke back, and is home.
 
-Its inputs: stroke, in centimetres; shake rate; and grip play, in millimetres. What it holds:
+Its inputs: stroke, in centimetres; hand rate; and grip play, in millimetres. What it holds:
 
 * **Placed or keyed:** put where the hand is, sample by sample, its speed the hand's, so that what is inside it feels its wall move; its place input is not followed while it is held. Done, it is at its place.
 * **Free,** loose or launched only, made at the launcher's place: pulled after the hand by a spring of 30 Hz damped critically every way, sagging a third of a millimetre under its own weight. With play, it is held so only across the stroke, and along it slides freely half the play each way and is stopped at either end, resting there against the palm, or knocking against the fingers where it arrives faster than 5 cm/s: turned back as a blow of the hand's material, the striker material, gives back, its modes rung by the blow as long as Hertz's law has it, heard by its knock, and told as a hit. Its play first a ball about the hand, it sagged into the bottom of it and rolled up its side at each turn, as in a bowl, and knocked a few times in a second. A loose one done is put back to sleep, hanging where it hung; one launched only is let go, to fall.
 
 Tested in dsp/src/world/tests/hands.rs: a placed egg goes out its 3 cm and is exactly home after, its beads in it; on and on at 8 strokes a second turns 7 or 8 times in a second and is home within two strokes of the key let go; a loose egg held firmly never knocks and goes no further than its stroke, and held with a centimetre's play in an oak hand, shaken 6 cm 12 times a second, knocks at every turn and once more as it bounces, some 24 times. patches/objects/objects egg shaker.calmsynth holds its egg there and back; objects egg shaker held loosely.calmsynth, its egg loose, in an oak hand with a centimetre's play, a shaker and castanets at once; objects egg shaker on and on.calmsynth shakes it 10 cm in sixteenths: a hand's cosine of 3 cm at 8 strokes a second turns at about 1 g, and hardly lifts the beads from the wall.
+
+### 4.5. Hands that roll
+
+dsp/src/world/rolls.rs. A launcher that strikes with a hand that rolls strikes again and again while its key is held, at its hand rate, an input in hertz shared with a holding hand's on and on, so that tempo sync follows the host: a marimba's tremolo, a snare's roll, castanets. Each stroke is a strike whose hand lifts. As two sticks do, its strokes fall by turns 0.04 either side of the strike point, and as hands do, a little apart in time, 4 percent of a stroke, and in force, 8 percent of the speed, so a roll is not a machine's. Its key let go, it strikes no more. Tested in dsp/src/world/tests/hands.rs: an oak bar rolled at 12 strokes a second is struck 11 to 13 times in the second its key is held, none after, never twice alike apart. patches/objects/objects marimba tremolo.calmsynth rolls the marimba at 14.
 
 ## 5. The room's surfaces
 

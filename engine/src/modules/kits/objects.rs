@@ -75,8 +75,8 @@ const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
 const STRIKERS: &[&str] =
     &["ball", "stick", "object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
-const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds"];
-const HAND_KINDS: [Hand; 4] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds];
+const HANDS: &[&str] = &["lifts", "presses", "lets fall", "holds", "rolls"];
+const HAND_KINDS: [Hand; 5] = [Hand::Lifts, Hand::Presses, Hand::LetsFall, Hand::Holds, Hand::Rolls];
 const SOUNDS: &[&str] =
     &["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
 const SOUND_KINDS: [Sound; 4] = [Sound::Modes, Sound::FromWhere, Sound::ByHits, Sound::Through];
@@ -915,8 +915,8 @@ impl ModuleSpec for ObjectKit {
                 number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0).used(on && !holds),
                 number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strikes),
                 number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
-                number(name("shake rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
-                    .used(holds && launcher.motion == Motion::OnAndOn),
+                number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
+                    .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
                 number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds),
             ];
             inputs.extend(block.into_iter().map(|input| input.in_category(category)));

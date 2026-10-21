@@ -621,7 +621,8 @@ impl World {
             if let Held::Toward(hand) = self.bodies[held].held {
                 let body = &mut self.bodies[held];
                 body.held = match hand {
-                    Hand::Lifts => Held::Away,
+                    // A rolling hand's every stroke is a strike that lifts (World::begin_roll).
+                    Hand::Lifts | Hand::Rolls => Held::Away,
                     Hand::Presses => Held::Pressing,
                     // A holding hand makes no striker (World::take_hold).
                     Hand::LetsFall | Hand::Holds => Held::No,
