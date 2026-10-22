@@ -26,7 +26,9 @@ pub struct Options {
     #[arg(long, default_value_t = 16)]
     pub harmonics: usize,
     /// Writes a spectrogram of the sound to this PNG file, low frequencies at the bottom, time
-    /// from left to right.
+    /// from left to right. Compare writes four, named after it: the pair, the target on the
+    /// left and the patch on the right on one scale; the patch's; the target's; and where they
+    /// differ.
     #[arg(long)]
     pub png: Option<std::path::PathBuf>,
     /// Draws the spectrogram on a linear frequency axis, from 0 to half the rate, where

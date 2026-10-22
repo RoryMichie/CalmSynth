@@ -3,7 +3,8 @@
 //! or linear from 0 to half the rate with `--linear`, where a harmonic series, FM sidebands,
 //! and aliasing products are evenly spaced. A sound with a side, its channels differing, has
 //! the side drawn under the mid on the same scale, below a white line, so a width, a stereo
-//! delay, or a chorus shows; a mono sound is the mid alone.
+//! delay, or a chorus shows; a mono sound is the mid alone. A pair is two sounds so drawn
+//! beside each other on one scale, the target on the left, as `compare` draws them.
 //!
 //! Each row is drawn from the smallest transform of 256 to 8192 points whose bins are no wider
 //! than the resolution allows: on `--resolution balanced`, the default, an eighth of the row's
@@ -30,7 +31,10 @@ use crate::analysis::Sound;
 const HEIGHT: usize = 480;
 const LEAST_WIDTH: usize = 960;
 const MOST_WIDTH: usize = 1600;
-/// The white line between the mid and the side, in pixels.
+/// Each half of a pair, in columns: the two and the line between within the 1568 pixels a
+/// picture is read at before it is shrunk.
+const PAIR_HALF: usize = 780;
+/// The white line between the mid and the side, or the halves of a pair, in pixels.
 const PARTING: usize = 3;
 /// The transform sizes a row may be drawn from, as powers of two.
 const BITS: [u32; 6] = [8, 9, 10, 11, 12, 13];
@@ -191,9 +195,14 @@ pub fn grid(sound: &Sound, columns: Option<usize>, view: View) -> Grid {
     grid_of(&mid, sound.rate, count, view)
 }
 
-/// The side, half the channels' difference, where it is not 60 dB or more under the mid.
+/// The side, half the channels' difference.
+fn side(sound: &Sound) -> Vec<f32> {
+    sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l - r)).collect()
+}
+
+/// The side, where it is not 60 dB or more under the mid.
 fn side_of(sound: &Sound) -> Option<Vec<f32>> {
-    let side: Vec<f32> = sound.left.iter().zip(&sound.right).map(|(l, r)| 0.5 * (l - r)).collect();
+    let side = side(sound);
     let peak = |s: &[f32]| s.iter().copied().filter(|x| x.is_finite()).fold(0.0f32, |a, x| a.max(x.abs()));
     let (mid, edge) = (peak(&sound.mid()), peak(&side));
     (edge > 0.0 && edge >= mid * SIDE_UNHEARD).then_some(side)
@@ -385,6 +394,44 @@ pub fn spectrogram(sound: &Sound, path: &Path, view: View) -> Result<(), String>
     write(path, &draw_spectrogram(sound, view))
 }
 
+/// Two panels of one height beside each other, a white line between.
+fn beside(width: usize, left: &[u8], right: &[u8]) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity((2 * width + PARTING) * HEIGHT * 3);
+    for y in 0..HEIGHT {
+        pixels.extend_from_slice(&left[y * width * 3..][..width * 3]);
+        pixels.extend(std::iter::repeat_n(255u8, PARTING * 3));
+        pixels.extend_from_slice(&right[y * width * 3..][..width * 3]);
+    }
+    pixels
+}
+
+/// Two sounds beside each other on one colour scale, the first on the left: each one's mid,
+/// and under it its side where either sound has one, the same rows across, so a partial, a
+/// sweep, or a width that differs shows as a difference between the halves. The shorter is
+/// drawn with silence after it, so a column is the same moment in each.
+fn draw_pair(first: &Sound, second: &Sound, view: View) -> Picture {
+    let length = first.left.len().max(second.left.len()).max(1);
+    let count = PAIR_HALF.min(length);
+    let grids = |signal: fn(&Sound) -> Vec<f32>| {
+        [first, second].map(|sound| {
+            let mut signal = signal(sound);
+            signal.resize(length, 0.0);
+            grid_of(&signal, sound.rate, count, view)
+        })
+    };
+    let mut rows = vec![grids(Sound::mid)];
+    if side_of(first).is_some() || side_of(second).is_some() {
+        rows.push(grids(side));
+    }
+    let loudest = rows.iter().flatten().map(Grid::loudest).fold(f64::NEG_INFINITY, f64::max);
+    let shade = |grid: &Grid| panel(grid, |x, row| heat((grid.columns[x][row] - loudest + 100.0) / 100.0));
+    stack(2 * count + PARTING, rows.iter().map(|[a, b]| beside(count, &shade(a), &shade(b))).collect())
+}
+
+pub fn pair(first: &Sound, second: &Sound, path: &Path, view: View) -> Result<(), String> {
+    write(path, &draw_pair(first, second, view))
+}
+
 /// Where one sound is louder than another, cell by cell, over the same columns: red where the
 /// first is louder, blue where the second is, full at 24 dB; cells where both are more than
 /// 80 dB below the loudest are grey. The sides are compared under the mids where either sound
@@ -538,6 +585,38 @@ mod tests {
         // The difference compares the sides where either has one.
         assert_eq!(draw_difference(&mono, &wide, balanced).height, 2 * HEIGHT + PARTING);
         assert_eq!(draw_difference(&mono, &mono, balanced).height, HEIGHT);
+    }
+
+    #[test]
+    fn a_pair_is_two_halves_on_one_scale_with_both_sides_where_either_has_one() {
+        let balanced = view(Axis::Log, Resolution::Balanced);
+        let mono = two_tones(440.0, 3000.0, 0.5);
+        let picture = draw_pair(&mono, &mono, balanced);
+        assert_eq!((picture.width, picture.height), (2 * PAIR_HALF + PARTING, HEIGHT));
+        // The same sound draws the same half on either side.
+        let half = PAIR_HALF * 3;
+        for y in 0..HEIGHT {
+            let row = &picture.pixels[y * picture.width * 3..][..picture.width * 3];
+            assert_eq!(row[..half], row[half + PARTING * 3..], "row {y}");
+        }
+        // One scale: a sound 20 dB quieter is darker beside it, where alone it would be drawn
+        // as bright.
+        let quiet = Sound {
+            rate: RATE,
+            left: mono.left.iter().map(|x| 0.1 * x).collect(),
+            right: mono.right.iter().map(|x| 0.1 * x).collect(),
+        };
+        let picture = draw_pair(&mono, &quiet, balanced);
+        let y = HEIGHT - 1 - row_of(Axis::Log, 440.0);
+        let brightness = |x: usize| -> u32 {
+            picture.pixels[(y * picture.width + x) * 3..][..3].iter().map(|&c| u32::from(c)).sum()
+        };
+        assert!(brightness(300) > brightness(PAIR_HALF + PARTING + 300));
+        // Either sound's side draws both sides, the narrower one's dark.
+        let mut wide = mono.clone();
+        wide.right.iter_mut().for_each(|x| *x *= 0.5);
+        assert_eq!(draw_pair(&mono, &wide, balanced).height, 2 * HEIGHT + PARTING);
+        assert_eq!(draw_pair(&wide, &mono, balanced).height, 2 * HEIGHT + PARTING);
     }
 
     #[test]
