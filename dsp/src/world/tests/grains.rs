@@ -108,3 +108,26 @@ fn grains_ring_their_shaker_and_click_beside_it() {
     // The shell rung by them is the most of what a shaker sounds.
     assert!(shell > 3.0 * clicks, "shell {shell}, clicks {clicks}");
 }
+
+#[test]
+fn grains_in_a_jar_that_breaks_strike_its_pieces_by_their_own_modes() {
+    // A piece of a broken jar rings as a bar, whose shapes are drawn for its own few modes; a
+    // grain's blow once asked them for every mode there could be, and panicked.
+    let jar = Template {
+        role: Role::Placed,
+        shape: Shape::Tube,
+        material: Material::Glass,
+        size: 0.08,
+        thickness: 0.003,
+        modes: 8,
+        place: [2.5, 2.0, 0.8],
+        ..Template::default()
+    };
+    let mut world = world_of(&[(0, jar), (1, rice(Material::Oak))]);
+    world.set(1, rice(Material::Oak));
+    run(&mut world, 4800);
+    world.launch(strike(0, 40.0, Material::Steel));
+    let heard = run(&mut world, 96_000);
+    assert!(world.broken(0) > 0);
+    assert!(heard.iter().all(|[l, r]| l.is_finite() && r.is_finite()));
+}

@@ -292,10 +292,12 @@ impl World {
             blows[1] = blow(g, hit, arrived);
         }
         let points = [g.draw(), g.draw()];
+        let modes = self.bodies[c].modes;
         for (n, (impulse, tau)) in blows.into_iter().enumerate() {
             if impulse > 0.0 {
                 let at = (points[n] as f32 + 1.0) / 2.0;
-                let phi: [f32; MOST_MODES] = std::array::from_fn(|m| shaped.at(m, at));
+                // Only its own modes: a bar's or a membrane's shapes are drawn for no more.
+                let phi: [f32; MOST_MODES] = std::array::from_fn(|m| if m < modes { shaped.at(m, at) } else { 0.0 });
                 self.bodies[c].struck_by_blow(&phi, impulse as f32, tau, UNRUNG);
             }
         }
