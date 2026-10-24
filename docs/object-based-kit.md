@@ -334,7 +334,7 @@ The air the bowl sweeps out coming down and the air drawn through the slit all b
 
 ## 7. Outside
 
-* **Through a closed surface:** by the mass law, the loss rising 6 dB an octave from 224 / (density * thickness) hertz, a one-pole. A heavy wall lets the bass through: the party next door. A body outside has no reflections.
+* **Through a closed surface:** by the mass law, the loss rising 6 dB an octave from 224 / (density * thickness) hertz, a one-pole. A heavy wall lets the bass through: the party next door. A body outside has no reflections, and fills the room's tail by what comes in through the face between, S / (4 pi r^2 + 2 S) of its power, S the face's area and r how far it is from it: half against the face and its share of the sphere far off, through the same one-pole. Fed all it gave from wherever it was, a bar 1 m and 4 m outside a wall of panels were heard alike, by the tail alone (Andrew Gillespie); now 6 dB apart.
 * **Through an open surface:** straight, as if nothing were there; diffraction at the opening's edges is not built.
 * **What leaves** goes into a void (Rory): nothing out there to land on.
 

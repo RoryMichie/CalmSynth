@@ -16,7 +16,9 @@
 //!
 //! A body outside the room is heard through whatever face of the room is between: an open one
 //! as nothing, a closed one by the mass law, the loss rising 6 dB an octave from 224 / (density
-//! * thickness) hertz, which a one-pole is. It has no reflections.
+//! * thickness) hertz, which a one-pole is. It has no reflections, and fills the room's tail
+//! only by what comes in through that face: S / (4 pi r^2 + 2 S) of its power, S the face's
+//! area and r how far it is from it, through the same one-pole.
 //!
 //! Two things bend the air from what it is. The distance falloff, 1 as in air, scales all a
 //! body gives by its distance from the listener to the power 1 - falloff, so that at 0 every body
@@ -267,6 +269,13 @@ struct Paths {
     settled: bool,
     /// What its distance makes of all it gives, by the distance falloff.
     near: f32,
+    /// How much of what it gives reaches the room's tail, gliding to its target as the gains
+    /// do, through a one-pole as the direct path's: all of it inside, and from outside what
+    /// comes in through the face between.
+    feed: f32,
+    feed_target: f32,
+    feed_pole: f32,
+    feed_held: f32,
     /// The air's version and the place its paths were last found for: found again only where
     /// either has changed, as a body at rest was found the same every retuning.
     found: Option<(u64, [f64; 3])>,
@@ -492,7 +501,14 @@ impl Air {
         let paths = &mut self.paths[index];
         paths.quiet = if pressure == 0.0 { paths.quiet.saturating_add(1) } else { 0 };
         if paths.live {
-            self.given += pressure * paths.near;
+            paths.feed += (paths.feed_target - paths.feed) * self.glide;
+            let fed = if paths.feed_pole > 0.0 {
+                paths.feed_held = (1.0 - paths.feed_pole) * pressure + paths.feed_pole * paths.feed_held;
+                paths.feed_held
+            } else {
+                pressure
+            };
+            self.given += fed * paths.feed * paths.near;
         }
     }
 
@@ -578,6 +594,36 @@ impl Air {
                 poles[tap] = pole;
             }
         }
+        // What it gives the tail. Inside, all of it. Outside, what crosses the face it is furthest
+        // beyond: the face takes S / (4 pi r^2 + 2 S) of its power, r how far it is from the
+        // face, half where it is against it and S / (4 pi r^2), its share of the sphere, far
+        // off; and a closed face lets that through as it does the direct sound. Fed whole from
+        // wherever it was, a bar 4 m outside a closed wall was heard as loud as one 1 m outside,
+        // by the tail alone (Andrew Gillespie).
+        let (feed, feed_pole) = if inside {
+            (1.0, 0.0)
+        } else {
+            let face = (0..SURFACES)
+                .min_by(|&a, &b| room.inside_by(a, place).total_cmp(&room.inside_by(b, place)))
+                .unwrap_or(0);
+            let (axis, far, _) = Room::face(face);
+            let nearest: [f64; 3] = std::array::from_fn(|other| {
+                if other == axis {
+                    if far { room.size[axis] } else { 0.0 }
+                } else {
+                    place[other].clamp(0.0, room.size[other])
+                }
+            });
+            let area: f64 = (0..3).filter(|&other| other != axis).map(|other| room.size[other]).product();
+            let r = length(sub(place, nearest));
+            let share = area / (4.0 * std::f64::consts::PI * r * r + 2.0 * area);
+            let pole = room.surfaces[face].map_or(0.0, |material| {
+                let p = material.properties();
+                let corner = 224.0 / (p.density * p.thickness).max(1e-3);
+                (-std::f64::consts::TAU * corner / self.rate).exp() as f32
+            });
+            (share.sqrt() as f32, pole)
+        };
         let fresh = paths.fresh || !paths.live || paths.dying;
         let every = RETUNED_EVERY as f32;
         // Near and far alike by the falloff, the most a hundred metres makes of it.
@@ -602,6 +648,12 @@ impl Air {
         }
         let paths = &mut self.paths[index];
         paths.dying = false;
+        if fresh {
+            paths.feed = feed;
+            paths.feed_held = 0.0;
+        }
+        paths.feed_target = feed;
+        paths.feed_pole = feed_pole;
         for tap in 0..TAPS {
             if fresh {
                 paths.delay[tap] = delays[tap];
@@ -762,6 +814,35 @@ mod tests {
         let open = heard_through(None);
         let brick = heard_through(Some(Material::Brick));
         assert!(brick < open * 1e-3, "{brick} {open}");
+    }
+
+    #[test]
+    fn a_sound_outside_fills_the_room_by_what_comes_in_through_the_wall() {
+        // Andrew Gillespie: a bar 1 m and 4 m outside a closed wall sounded the same, as the tail
+        // was fed all of each. Its share of the wall's power falls as it goes further.
+        let rate = 48_000.0;
+        let tail_of = |place: [f64; 3]| {
+            let room = Room { surfaces: [Some(Material::Plaster); SURFACES], ..Room::default() };
+            let mut air = Air::new(rate, 1);
+            air.set_room(&room);
+            air.set_levels(0.0, 1.0);
+            air.place(0, place, true, &room);
+            let mut energy = 0.0;
+            for n in 0..24_000 {
+                air.give(0, if n < 48 { 1.0 } else { 0.0 });
+                let [l, r] = air.hear();
+                // After the direct sound has gone by.
+                if n > 4800 {
+                    energy += l * l + r * r;
+                }
+            }
+            energy
+        };
+        let size = Room::default().size;
+        let inside = tail_of([2.5, 2.0, 1.2]);
+        let near = tail_of([2.5, size[1] + 1.0, 1.2]);
+        let far = tail_of([2.5, size[1] + 4.0, 1.2]);
+        assert!(near < inside && far < near * 0.4 && far > 0.0, "{inside} {near} {far}");
     }
 
     #[test]
