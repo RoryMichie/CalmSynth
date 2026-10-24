@@ -319,14 +319,17 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
             .sum();
         Some(0.5 * b.mass * dot(b.speed, b.speed) + b.mass * 9.81 * (b.place[2] - b.radius) + ringing)
     };
-    let (mut last, mut landings, mut hops) = (None::<f64>, Vec::new(), 0);
+    // A landing's is what it had in the air the sample before, as in the sample it lands some
+    // of it is already in the contact's squeeze, which is not counted here, and the deeper it
+    // lands the more.
+    let (mut last, mut aloft, mut landings, mut hops) = (None::<f64>, 0.0, Vec::new(), 0);
     for _ in 0..2 * 48000 {
         world.step();
         let mut landed = false;
         world.take(|h| landed |= h.kind == HappeningKind::Hit);
         let Some(now) = energy(&world) else { break };
         if landed {
-            landings.push(now);
+            landings.push(aloft);
             hops += 1;
         }
         if world.contacts.iter().any(|c| c.live) {
@@ -337,8 +340,11 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
             assert!(now <= was * (1.0 + 1e-9), "{now} J after {was} J between contacts");
         }
         last = Some(now);
+        aloft = now;
     }
-    // Three as a tube, heavier for its length than the sphere it was, which hopped four times.
-    assert!(hops >= 3, "{hops} hops");
+    // Three as a tube, heavier for its length than the sphere it was, which hopped four times;
+    // two since every mode of a ring meets the floor, where the odd ones met it at a node.
+    assert!(hops >= 2, "{hops} hops");
     assert!(landings.windows(2).all(|w| w[1] < w[0]), "{landings:?}");
 }
+

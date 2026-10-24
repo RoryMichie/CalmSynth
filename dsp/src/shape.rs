@@ -363,14 +363,16 @@ impl Shaped {
     }
 
     /// How far mode `k` moves at the place `x`, from 0 to 1 along the body, as a share of the
-    /// most it moves anywhere. A ball's modes move alike everywhere; a shell's around its rim
-    /// as cos(n pi x), n = k + 2.
+    /// most it moves anywhere. A ball's modes move alike everywhere, and so do a shell's, a
+    /// tube's, and a bowl's: each of their modes is a pair, cos n theta and sin n theta around
+    /// the rim (a shell's, 2n + 1 of them), which a blow anywhere meets at the most of one, the
+    /// two squared together 1 wherever it lands. Taken as cos(n pi x) alone, every odd mode of
+    /// a tube struck at the middle of its range was still (Andrew Gillespie).
     pub fn at(&self, k: usize, x: f32) -> f32 {
         let x = if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.0 };
-        match (&self.modes, self.shape) {
-            (Some(modes), _) => modes.shape(k, x),
-            (None, Shape::Shell | Shape::Tube | Shape::Bowl) => libm::cosf((k + 2) as f32 * std::f32::consts::PI * x),
-            _ => 1.0,
+        match &self.modes {
+            Some(modes) => modes.shape(k, x),
+            None => 1.0,
         }
     }
 }
@@ -410,6 +412,17 @@ mod tests {
         assert!((ball.ratio(1) - 1.4).abs() < 1e-9);
         let formula = Shaped::new(Shape::Formula, 3, Some(&[1.0, 3.5, f32::NAN]));
         assert_eq!((formula.ratio(1), formula.ratio(2)), (3.5, 3.0));
+    }
+
+    #[test]
+    fn a_ring_s_every_mode_is_met_wherever_it_is_struck() {
+        // Each a pair, cos n theta and sin n theta: no blow lands on a node of both.
+        for shape in [Shape::Tube, Shape::Bowl, Shape::Shell] {
+            let shaped = Shaped::new(shape, 6, None);
+            for x in [0.0, 0.25, 0.5, 0.9] {
+                assert!((0..6).all(|k| shaped.at(k, x) == 1.0), "{shape:?} at {x}");
+            }
+        }
     }
 
     #[test]

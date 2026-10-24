@@ -967,6 +967,9 @@ impl ModuleSpec for ObjectKit {
             let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
             let rubs = strike && matches!(launcher.hand, Hand::Rubs | Hand::Damps);
             let holds = strike && launcher.hand == Hand::Holds;
+            // Only a bar, a tine, a rod, a plate, or a box has modes still in places; a ball's,
+            // a shell's, a tube's, and a bowl's are met wherever they are struck.
+            let placed_along = self.objects[launcher.object.min(OBJECTS - 1)].shape.has_places();
             // Only a free body slides in the hand; a placed one goes with it wherever it is held.
             let free = matches!(self.objects[launcher.object.min(OBJECTS - 1)].role, Role::Loose | Role::Launched);
             let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
@@ -976,7 +979,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
                 number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05)
                     .used(strikes || throw && launcher.short_of),
-                number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike),
+                number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike && placed_along),
                 number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
                 number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strikes),
                 metres(name("x"), at(port::FROM_X)).used(placed),
