@@ -369,7 +369,7 @@ Modes in pairs, the first and second, the third and fourth, trade what they hold
 
 ### 8.4. Wobble
 
-Every blow sets the body's pitch wobbling by wobble * speed / 3 semitones, at the wobble rate, settling as its lowest mode does: a thunder sheet's, a flexed saw's, and at superhuman speeds a cartoon's. With wobble quickening, it goes at
+Every blow sets the body's pitch wobbling by wobble * speed / 3 semitones, at the wobble rate, settling as its lowest mode does: a thunder sheet's, a flexed saw's, and at superhuman speeds a cartoon's. With wobble quickening, it goes at The wobble is a swing, A sin theta, and a blow kicks its speed: it adds wobble * speed / 3 to the phasor A e^(i theta), in step with the swing or out of it, so that from rest it begins at nothing and rises. Added to its depth alone, every blow built it higher whenever it came, and a rolling hand on a thin steel plate with a wobble of 2 swung its modes many semitones and into noise, 21 dB louder than with none (Andrew Gillespie); kicked, a roll swings it no further than a blow or two do.
 
     rate = wobble rate / (1 + depth / quickening)
 

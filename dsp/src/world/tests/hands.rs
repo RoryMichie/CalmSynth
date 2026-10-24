@@ -296,6 +296,42 @@ fn a_rolling_hand_strikes_at_its_rate_while_held_and_stops_when_let_go() {
 }
 
 #[test]
+fn a_rolled_plate_wobbles_no_louder_for_being_struck_again_and_again() {
+    // Andrew Gillespie: a thin steel plate rolled with a wobble of 2 came out 21 dB louder than
+    // with none, as noise. Each blow added its kick to the wobble's depth whenever it came; a
+    // swing kicked out of step with itself swings less.
+    let rolled = |wobble: f32| {
+        let plate = Template {
+            role: Role::Placed,
+            shape: Shape::Plate,
+            material: Material::Steel,
+            size: 0.4,
+            thickness: 0.001,
+            modes: 8,
+            wobble,
+            place: [2.5, 2.0, 0.8],
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, plate)]);
+        let mut roll = strike(0, 2.0, Material::Felt);
+        if let Launched::Strike { hand, from, .. } = &mut roll.what {
+            *hand = Hand::Rolls;
+            *from = [2.5, 2.0, 1.0];
+        }
+        roll.grip.rate = 8.0;
+        world.launch(roll);
+        let mut heard = Vec::new();
+        for n in 0..96000 {
+            world.follow(&[(0, 1, 261.63, n < 72000)]);
+            heard.push(world.step());
+        }
+        energy(&heard)
+    };
+    let (still, wobbling) = (rolled(0.0), rolled(2.0));
+    assert!(wobbling < 2.0 * still && wobbling > 0.5 * still, "{wobbling} against {still}");
+}
+
+#[test]
 fn a_bowl_rubbed_round_its_rim_sings_and_grows_and_falls_quiet_when_let_go() {
     // Rory: another hand mode, for singing bowls. A brass bowl 16 cm across, its rim rubbed by
     // an oak stick pressing 10 N, drawn round slowly at 0.1 m/s, as a bowl is played: its

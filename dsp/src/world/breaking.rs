@@ -14,7 +14,17 @@ impl World {
         let rate = self.rate;
         let body = &mut self.bodies[k];
         let template = body.template;
-        body.wobble += template.wobble * (speed / 3.0) as f32;
+        // The wobble swings, A sin theta: a blow kicks its swing's speed, adding K to the phasor
+        // A e^(i theta), in step or out of it. Added to A alone, every blow built it higher
+        // whenever it came, and a rolling hand striking eight times a second took a thin plate's
+        // modes many semitones about and into noise, 21 dB louder (Andrew Gillespie).
+        let kick = template.wobble * (speed / 3.0) as f32;
+        if kick != 0.0 && kick.is_finite() {
+            let theta = std::f32::consts::TAU * body.wobble_phase;
+            let (re, im) = (body.wobble * libm::cosf(theta) + kick, body.wobble * libm::sinf(theta));
+            body.wobble = libm::hypotf(re, im);
+            body.wobble_phase = (libm::atan2f(im, re) / std::f32::consts::TAU).rem_euclid(1.0);
+        }
         let strength = if template.strength > 0.0 { template.strength } else { body.material.strength };
         let past = speed / strength.max(0.01) - 1.0;
         if past <= 0.0 {
