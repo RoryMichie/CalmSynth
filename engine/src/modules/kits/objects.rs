@@ -604,6 +604,9 @@ impl ModuleSpec for ObjectKit {
                 formula.as_ref().map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
             };
             settings.push(choice(category, category, role_index(object.role), ROLES));
+            // Before all it sets, so that a patch loading, which sets them in this order, keeps
+            // what was changed after it was chosen.
+            settings.push(choice(category, Self::object_name(k, "preset"), object.preset, &PRESET_NAMES));
             let shape = Shape::ALL.iter().position(|&s| s == object.shape).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "shape"), shape, SHAPES));
             settings.push(choice(category, Self::object_name(k, "material"), material_index(object.material), MATERIALS));
@@ -624,7 +627,6 @@ impl ModuleSpec for ObjectKit {
             settings.push(choice(category, Self::object_name(k, "returns"), returns, RETURNS));
             let presence = PRESENCE_KINDS.iter().position(|&p| p == object.presence).unwrap_or(0);
             settings.push(choice(category, Self::object_name(k, "presence"), presence, PRESENCES));
-            settings.push(choice(category, Self::object_name(k, "preset"), object.preset, &PRESET_NAMES));
             settings.push(Setting {
                 category,
                 name: Self::object_name(k, "ratio formula"),

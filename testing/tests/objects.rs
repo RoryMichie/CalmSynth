@@ -442,6 +442,34 @@ fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
 }
 
 #[test]
+fn what_is_changed_after_a_preset_is_kept_when_the_patch_is_saved_and_loaded() {
+    // Andrew Gillespie: the preset was set again as the patch loaded, after what it sets, and a
+    // casing made steel was brass again in the file.
+    use calmsynth_engine::modules::presets::PRESET_NAMES;
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::ModuleSpec;
+    let casing = PRESET_NAMES.iter().position(|&name| name == "9 mm casing").unwrap();
+    let kit = ObjectKit::new();
+    let mut spec = kit.with_setting("object 1 preset", &SettingChange::Choice(casing)).unwrap();
+    // A ball, and steel: each the first of its choices.
+    for name in ["object 1 shape", "object 1 material"] {
+        spec = spec.with_setting(name, &SettingChange::Choice(0)).unwrap();
+    }
+    spec = spec.with_setting("object 1 modes", &SettingChange::Whole(5)).unwrap();
+    let said = |spec: &dyn ModuleSpec| -> Vec<String> {
+        spec.settings().iter().filter(|s| s.name.starts_with("object 1 ")).map(|s| format!("{} {:?}", s.name, s.value)).collect()
+    };
+    let before = said(spec.as_ref());
+    let mut patch = Document::new();
+    let id = patch.add_named(spec, "objects1".into());
+    let output = patch.output();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+    assert_eq!(said(loaded.spec(id).unwrap().as_ref()), before);
+}
+
+#[test]
 fn at_no_variation_a_key_played_again_sounds_as_it_did_and_at_full_it_differs() {
     // The same key twice, two seconds apart, its oak bar silent between.
     let twice = |variation: f32| {
