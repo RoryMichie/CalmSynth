@@ -256,9 +256,12 @@ fn a_pane_lies_as_a_slab_a_ball_dropped_anywhere_on_it_shatters_it() {
 }
 
 #[test]
-fn a_hard_ball_keeps_its_restitution_off_a_hard_wall_however_fast() {
+fn a_hard_ball_keeps_its_restitution_off_a_hard_wall_and_loses_a_little_as_it_yields() {
     // Worked in steps, a contact once moved its bodies by their speed at the sample's end,
     // and a steel ball kept 0.56 of its speed off a steel wall at 6 m/s, though 0.91 at 1.8.
+    // Past some 2.6 m/s steel yields (Thornton), and keeps less as it goes faster, as
+    // Goldsmith measured hardened steel balls on steel: some 0.9 at 1 m/s, 0.7 at 10, 0.6 at 30.
+    let mut kept = Vec::new();
     let ball = Template {
         role: Role::Launched,
         shape: Shape::Ball,
@@ -282,8 +285,10 @@ fn a_hard_ball_keeps_its_restitution_off_a_hard_wall_however_fast() {
             world.step();
         }
         let after = world.bodies.iter().find(|b| b.live && b.kind == Kind::Free).unwrap().speed[0];
-        assert!(after < -0.78 * speed && after > -0.95 * speed, "at {speed}: {after}");
+        kept.push(-after / speed);
     }
+    assert!(kept[0] > 0.78 && kept[0] < 0.95, "{kept:?}");
+    assert!(kept.windows(2).all(|w| w[1] < w[0]) && kept[2] > 0.5, "{kept:?}");
 }
 
 #[test]
@@ -385,4 +390,48 @@ fn coupled_modes_trade_their_sound_at_the_coupling_s_rate() {
     // Its dips, and the swells after them.
     let dips = coupled.windows(3).filter(|w| w[1] < w[0] && w[1] <= w[2] && w[1] < 0.3 * most).count();
     assert!((2..=3).contains(&dips), "{dips} dips: {coupled:?}");
+}
+
+#[test]
+fn steel_pressed_past_its_limit_pushes_less_than_hertz_and_gives_back_less_than_it_took() {
+    // Thornton (1997): a 6 cm steel ball on steel, pressed to ten times where it yields and back.
+    let p = 5e9;
+    let r: f64 = 0.015;
+    let stiff = 1.1e11;
+    let hertz = 4.0 / 3.0 * stiff * r.sqrt();
+    let start = r * (std::f64::consts::PI * p / (2.0 * stiff)).powi(2);
+    let mut contact = Contact { yields: p, radius: r, hertz, ..Contact::NONE };
+    let at = |contact: &mut Contact, d: f64| {
+        let spring = hertz * d * d.sqrt();
+        let (push, deepest, most) = World::yielded(contact, spring);
+        contact.deepest = deepest;
+        contact.deepest_push = most;
+        (spring, push)
+    };
+    let steps = 1000;
+    let (mut taken, mut given) = (0.0, 0.0);
+    let mut last = 0.0;
+    for n in 1..=steps {
+        let d = 10.0 * start * n as f64 / steps as f64;
+        let (spring, push) = at(&mut contact, d);
+        if d <= start {
+            assert!((push / spring - 1.0).abs() < 1e-9, "elastic below the limit");
+        }
+        taken += push * (d - last);
+        last = d;
+    }
+    let (spring, push) = at(&mut contact, 10.0 * start);
+    assert!(push < 0.6 * spring, "{push} {spring}");
+    let mut dent = None;
+    for n in (0..steps).rev() {
+        let d = 10.0 * start * n as f64 / steps as f64;
+        let (_, push) = at(&mut contact, d);
+        given += push * (last - d);
+        last = d;
+        if push == 0.0 && dent.is_none() {
+            dent = Some(d);
+        }
+    }
+    assert!(dent.is_some_and(|d| d > start), "{dent:?}");
+    assert!(given < 0.8 * taken && given > 0.1 * taken, "{given} of {taken}");
 }

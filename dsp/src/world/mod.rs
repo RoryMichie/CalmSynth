@@ -994,6 +994,11 @@ struct Contact {
     riding: [f64; 2],
     /// Whether it is worked in SUBSTEPS this sample.
     fine: bool,
+    /// Thornton's limiting pressure, the lesser of the two's, infinite where neither yields; and
+    /// the deepest it has truly pressed in and its push there, for giving back what it took.
+    yields: f64,
+    deepest: f64,
+    deepest_push: f64,
 }
 
 impl Contact {
@@ -1023,6 +1028,9 @@ impl Contact {
         rough: [0.0; 2],
         riding: [0.0; 2],
         fine: false,
+        yields: f64::INFINITY,
+        deepest: 0.0,
+        deepest_push: 0.0,
     };
 }
 

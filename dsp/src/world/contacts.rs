@@ -409,6 +409,9 @@ impl World {
             rough: [0.0; 2],
             riding: [0.0; 2],
             fine: false,
+            yields: one.material.yields.min(two.material.yields),
+            deepest: 0.0,
+            deepest_push: 0.0,
         };
         let (shape_a, shape_b) = (pick(&self.shapes, one.shape), pick(&self.shapes, two.shape));
         for m in 0..MOST_MODES {
@@ -490,6 +493,49 @@ impl World {
     }
 
     /// Works contact `k` over a step of `dt` seconds.
+    /// What a contact pushes with where its surfaces yield, given what Hertz's law has it push
+    /// with, `spring`; and its deepest and its push there, to be kept. Thornton's (1997): the
+    /// true overlap d found from Hertz's push at the true stiffness, softened or not; up to
+    /// d_y = R (pi p / (2 E*))^2 as Hertz has it, and past it, pressing further, a pressure
+    /// held to p over the patch, so that the push grows as the overlap,
+    ///
+    /// ```text
+    /// F = F_y + pi p R (d - d_y)
+    /// ```
+    ///
+    /// and coming back, elastically, as a patch flattened to a larger radius, from the deepest
+    /// d_m and its push F_m to nothing at the dent's depth d_p:
+    ///
+    /// ```text
+    /// R_p = 4 E* / (3 F_m) ((2 F_m + F_y) / (2 pi p))^1.5,   F = 4/3 E* sqrt(R_p) (d - d_p)^1.5
+    /// ```
+    ///
+    /// So a hard blow on steel meets longer and pushes less than Hertz alone has it, its click
+    /// duller, and gives back less of its speed, as (v_y / v)^(1/4) far past it.
+    pub(super) fn yielded(contact: &Contact, spring: f64) -> (f64, f64, f64) {
+        let (p, r, k) = (contact.yields, contact.radius.max(1e-6), contact.hertz.max(1e-9));
+        let (deepest, most) = (contact.deepest, contact.deepest_push);
+        if !(spring > 0.0 && spring.is_finite() && p.is_finite()) {
+            return (spring, deepest, most);
+        }
+        let d = (spring / k).powf(2.0 / 3.0);
+        let stiff = 0.75 * k / r.sqrt();
+        let start = r * (std::f64::consts::PI * p / (2.0 * stiff)).powi(2);
+        let at_start = k * start * start.sqrt();
+        if d <= start && deepest <= start {
+            return (spring, deepest.max(d), most.max(spring));
+        }
+        if d >= deepest {
+            let push = at_start + std::f64::consts::PI * p * r * (d - start);
+            return (push.min(spring), d, push.min(spring));
+        }
+        let flattened = 4.0 * stiff / (3.0 * most) * ((2.0 * most + at_start) / (2.0 * std::f64::consts::PI * p)).powf(1.5);
+        let back = 4.0 / 3.0 * stiff * flattened.sqrt();
+        let dent = deepest - (most / back).powf(2.0 / 3.0);
+        let push = back * (d - dent).max(0.0).powf(1.5);
+        (if push.is_finite() { push.min(spring) } else { 0.0 }, deepest, most)
+    }
+
     pub(super) fn push(&mut self, k: usize, dt: f64) {
         let contact = self.contacts[k];
         let (a, b) = (contact.a, contact.b);
@@ -530,6 +576,15 @@ impl World {
                 let k = 1.5 * contact.stiffness * harder * overlap.sqrt();
                 let spring = contact.stiffness * harder * overlap * overlap.sqrt();
                 force = (spring + 2.0 * zeta * (k * contact.mass).sqrt() * rate).max(0.2 * spring);
+            }
+            if contact.yields.is_finite() {
+                let spring = contact.stiffness * harder * overlap * overlap.sqrt();
+                let (yielded, deepest, push) = Self::yielded(&contact, spring);
+                if spring > 0.0 && yielded < spring {
+                    force *= yielded / spring;
+                }
+                self.contacts[k].deepest = deepest;
+                self.contacts[k].deepest_push = push;
             }
             if !force.is_finite() {
                 force = 0.0;

@@ -75,6 +75,13 @@ pub struct Properties {
     /// felt is measured, so a hard blow on a soft mallet is brighter as well as louder; and the
     /// depth it is as Hertz has it, in metres, an ordinary blow's.
     pub hardening: (f64, f64),
+    /// The most pressure its surface bears, in pascals, before it gives way plastically under a
+    /// blow, Thornton's limiting pressure, near its hardness: past it a contact's push grows
+    /// only as the overlap, not as its 1.5th power, and what is pressed in is not all given
+    /// back. Infinite for what does not: what breaks first, glass; and wood, stone, and the
+    /// soft, whose static crushing would make every tap plastic, as quick small contacts
+    /// on them are not.
+    pub yields: f64,
 }
 
 impl Material {
@@ -131,6 +138,7 @@ impl Material {
                  friction: f64| Properties {
             roughness: Material::roughness(self),
             hardening: Material::hardening(self),
+            yields: Material::yields(self),
             stiffness,
             density,
             poisson,
@@ -173,6 +181,18 @@ impl Material {
             Material::Carpet | Material::Foam | Material::AcousticPanel => (0.8, 2e-3),
             Material::Rubber => (0.3, 0.3e-3),
             _ => (0.0, 1.0),
+        }
+    }
+
+    /// Thornton's limiting pressure (see [`Properties::yields`]): a hard steel's, as a hammer's,
+    /// a bell's, or a bearing's, 5 GPa, which a steel ball meets on steel from some 2.6 m/s;
+    /// brass 1.5 GPa and aluminium 1, from some half a metre a second, as they are soft.
+    fn yields(self) -> f64 {
+        match self {
+            Material::Steel => 5e9,
+            Material::Brass => 1.5e9,
+            Material::Aluminium => 1e9,
+            _ => f64::INFINITY,
         }
     }
 
