@@ -967,6 +967,8 @@ impl ModuleSpec for ObjectKit {
             let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
             let rubs = strike && matches!(launcher.hand, Hand::Rubs | Hand::Damps);
             let holds = strike && launcher.hand == Hand::Holds;
+            // Only a free body slides in the hand; a placed one goes with it wherever it is held.
+            let free = matches!(self.objects[launcher.object.min(OBJECTS - 1)].role, Role::Loose | Role::Launched);
             let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
             let strikes = strike && !holds && !rubs;
             let block = [
@@ -989,7 +991,7 @@ impl ModuleSpec for ObjectKit {
                 number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
                 number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
                     .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
-                number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds),
+                number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds && free),
                 number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25)
                     .used(strike && launcher.hand == Hand::Rubs),
             ];
