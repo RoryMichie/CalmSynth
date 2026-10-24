@@ -365,7 +365,7 @@ Past its strength, each mode has a chance of rattle * min(1, past) of being caug
 
 ### 8.3. Coupling
 
-Modes in pairs, the first and second, the third and fourth, trade what they hold at coupling hertz, one fading as the other swells. The cascade into wave turbulence is not built.
+Modes in pairs, the first and second, the third and fourth, trade what they hold at coupling hertz, one fading as the other swells. It is the pair's energy that is traded, each mode keeping its own phase: their amplitudes, w |z|, are E cos theta and E sin theta, and theta goes from 0 to a quarter turn and back, half a turn in all each 1 / coupling seconds. Until 25 October 2026 the pair's complex states were turned into each other, as a linear coupling does; between modes hundreds of hertz apart, each retuning's trade met the other at a phase spun on by their difference, the trades cancelled, and a plate coupled at 10 Hz rang as one at none (Andrew Gillespie). What a cymbal or a gong trades is through its nonlinearity, which the energy's swing stands for. The cascade into wave turbulence is not built.
 
 ### 8.4. Wobble
 

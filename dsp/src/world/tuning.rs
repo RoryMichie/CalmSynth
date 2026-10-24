@@ -370,17 +370,47 @@ impl Body {
         } else {
             1.0
         };
-        // Modes coupled in pairs trade what they hold, a little each retuning.
+        // Modes coupled in pairs trade what they hold, a little each retuning: the pair's
+        // energy, its amplitudes w |z| as E cos theta and E sin theta, each mode keeping its own
+        // phase, theta going at the coupling's rate from one end, 0 or a quarter turn, to the
+        // other and back, so that one fades as the other swells. Turned as complex states, each
+        // turning at its own frequency, each retuning's trade met the other at a phase spun on
+        // by their difference, hundreds of hertz, and the trades all but cancelled: a plate
+        // coupled at 10 Hz rang as one at none (Andrew Gillespie).
         if t.coupling > 0.0 {
-            let angle = std::f32::consts::TAU * t.coupling * RETUNED_EVERY as f32 / rate as f32;
-            let (cos, sin) = (libm::cosf(angle), libm::sinf(angle));
+            // A whole trade, there and back, at the coupling's rate: theta goes half a turn.
+            let step = std::f32::consts::PI * t.coupling * RETUNED_EVERY as f32 / rate as f32;
+            let quarter = std::f32::consts::FRAC_PI_2;
             let mut m = 0;
             while m + 1 < self.modes {
-                let (a, b) = ((self.re[m], self.im[m]), (self.re[m + 1], self.im[m + 1]));
-                self.re[m] = cos * a.0 + sin * b.0;
-                self.im[m] = cos * a.1 + sin * b.1;
-                self.re[m + 1] = cos * b.0 - sin * a.0;
-                self.im[m + 1] = cos * b.1 - sin * a.1;
+                let (a, b) = (m, m + 1);
+                let size = |k: usize| libm::hypotf(self.re[k], self.im[k]);
+                let (size_a, size_b) = (size(a), size(b));
+                let (wa, wb) = (self.w[a].abs(), self.w[b].abs());
+                if wa > 0.0 && wb > 0.0 && (size_a > 0.0 || size_b > 0.0) {
+                    let (ea, eb) = (wa * size_a, wb * size_b);
+                    let whole = libm::hypotf(ea, eb);
+                    let mut theta = libm::atan2f(eb, ea) + if self.trading[a] { step } else { -step };
+                    if theta > quarter {
+                        theta = 2.0 * quarter - theta;
+                        self.trading[a] = false;
+                    } else if theta < 0.0 {
+                        theta = -theta;
+                        self.trading[a] = true;
+                    }
+                    // A mode silent till now takes its partner's phase.
+                    let along = |k: usize, size: f32, other: usize, other_size: f32| {
+                        if size > 0.0 {
+                            (self.re[k] / size, self.im[k] / size)
+                        } else {
+                            (self.re[other] / other_size, self.im[other] / other_size)
+                        }
+                    };
+                    let (ua, ub) = (along(a, size_a, b, size_b), along(b, size_b, a, size_a));
+                    let (ra, rb) = (whole * libm::cosf(theta) / wa, whole * libm::sinf(theta) / wb);
+                    (self.re[a], self.im[a]) = (ua.0 * ra, ua.1 * ra);
+                    (self.re[b], self.im[b]) = (ub.0 * rb, ub.1 * rb);
+                }
                 m += 2;
             }
         }

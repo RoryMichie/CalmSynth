@@ -761,6 +761,8 @@ struct Body {
     caught: u32,
     wobble: f32,
     wobble_phase: f32,
+    /// For each pair of coupled modes, whether its energy is going from the first to the second.
+    trading: [bool; MOST_MODES],
     /// Euler's disk: how long it spins down in all, and how long is left, in seconds, and how
     /// many times it has ticked.
     ticks: u32,

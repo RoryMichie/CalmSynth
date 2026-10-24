@@ -96,6 +96,7 @@ impl Body {
             caught: 0,
             wobble: 0.0,
             wobble_phase: 0.0,
+            trading: [true; MOST_MODES],
             ticks: 0,
             spin_total: 0.0,
             spin_left: 0.0,

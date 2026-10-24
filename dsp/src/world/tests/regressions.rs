@@ -348,3 +348,41 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
     assert!(landings.windows(2).all(|w| w[1] < w[0]), "{landings:?}");
 }
 
+
+
+#[test]
+fn coupled_modes_trade_their_sound_at_the_coupling_s_rate() {
+    // Andrew Gillespie: a plate coupled at 0 to 10 Hz rang the same. Each pair's energy goes
+    // from one to the other and back, a whole trade at the coupling's rate: at 2 Hz, the lowest
+    // fades and swells twice in a second, where uncoupled it only falls.
+    let lowest = |coupling: f32| {
+        let plate = Template {
+            role: Role::Placed,
+            shape: Shape::Plate,
+            material: Material::Steel,
+            modes: 8,
+            coupling,
+            tuned: true,
+            place: [2.5, 2.0, 0.8],
+            ..Template::default()
+        };
+        let mut world = world_of(&[(0, plate)]);
+        world.launch(strike(0, 1.0, Material::Felt));
+        let mut amplitudes = Vec::new();
+        for n in 0..48000 {
+            world.step();
+            if n % 480 == 0 && n >= 2400 {
+                let b = world.bodies.iter().find(|b| b.live && b.kind == Kind::Placed).unwrap();
+                amplitudes.push(f64::from(b.re[0].hypot(b.im[0])));
+            }
+        }
+        amplitudes
+    };
+    let still = lowest(0.0);
+    assert!(still.windows(2).all(|w| w[1] <= w[0] * 1.001), "{still:?}");
+    let coupled = lowest(2.0);
+    let most = coupled.iter().copied().fold(0.0, f64::max);
+    // Its dips, and the swells after them.
+    let dips = coupled.windows(3).filter(|w| w[1] < w[0] && w[1] <= w[2] && w[1] < 0.3 * most).count();
+    assert!((2..=3).contains(&dips), "{dips} dips: {coupled:?}");
+}
