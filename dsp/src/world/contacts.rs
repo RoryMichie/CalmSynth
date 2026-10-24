@@ -66,8 +66,13 @@ impl World {
             let across = length(sub(between, scale(body.axis, along)));
             let along = along + other.cavity.lifted;
             // Wholly within half its radius of true and fading out by a whole one, as rims overlap
-            // all round until one is off the other; and pressed a little into it is still on it.
-            let lined_up = (2.0 - 2.0 * across / a).clamp(0.0, 1.0) * ((along + 0.25 * a) / (0.2 * a)).clamp(0.0, 1.0);
+            // all round until one is off the other; and pressed into it, as far as rims are pressed,
+            // still on it, fading only once its rim is half a radius past, within the other as
+            // one bowl sits in another. Faded from a twentieth of a radius past, a coconut's half
+            // pressed by a heavy hand pressed its rim 3 mm into the other's, and the air between
+            // flew open at 15 m/s and slammed shut, a whump 12 dB over the clop (Andrew
+            // Gillespie: the hand's mass a switch).
+            let lined_up = (2.0 - 2.0 * across / a).clamp(0.0, 1.0) * ((along + 0.7 * a) / (0.2 * a)).clamp(0.0, 1.0);
             let by = far + (along.clamp(0.0, far) - far) * closed(-dot(body.axis, other.axis)) * lined_up;
             if by < gap {
                 gap = by;

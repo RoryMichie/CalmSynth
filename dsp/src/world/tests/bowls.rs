@@ -147,6 +147,11 @@ fn coconut_halves_pressed_together_off_true_rock_shut_and_are_worked_once_a_samp
 }
 
 fn coconut_halves(hand: Hand, lifting: f64) -> World {
+    coconut_halves_by(hand, lifting, 0.3, 1.5)
+}
+
+/// The halves, the hand behind the striking half so heavy, in kilograms, and so fast.
+fn coconut_halves_by(hand: Hand, lifting: f64, mass: f64, speed: f64) -> World {
     let coconut = |role: Role, elevation: f32, size: f64| Template {
         role,
         shape: Shape::Bowl,
@@ -170,11 +175,11 @@ fn coconut_halves(hand: Hand, lifting: f64) -> World {
             striker: Striker::Object(1),
             material: Material::Oak,
             size: 0.0,
-            mass: 0.3,
+            mass,
             hand,
         },
         direction: unit([0.05, 0.03, 1.0], [0.0, 0.0, 1.0]),
-        speed: 1.5,
+        speed,
         distance: 0.04,
         lifting,
         ..strike(0, 0.0, Material::Steel)
@@ -210,6 +215,26 @@ fn a_coconut_half_let_fall_rattling_on_the_other_is_worked_once_a_sample_mostly(
         worst = worst.max((world.worked - before) as f64 / 480.0);
     }
     assert!(worst < 16.0, "{worst} steps a sample at worst over 10 ms");
+}
+
+#[test]
+fn a_heavier_hand_clops_the_coconut_halves_alike_and_no_louder_by_a_switch() {
+    // Andrew Gillespie: the hand's mass a switch, light ones a tock and some 20 dB louder past
+    // it, erratic between. Pressed 3 mm rim into rim, as a heavy hand presses oak, the other
+    // half was taken to be sliding off, and the air between flew open and slammed shut.
+    let clop = |mass: f64| {
+        let mut world = coconut_halves_by(Hand::Presses, 1.0, mass, 2.2);
+        let mut most = 0.0f64;
+        for _ in 0..9600 {
+            world.step();
+            let air: f64 = world.bodies.iter().filter(|b| b.live && b.form == Shape::Bowl).map(|b| b.cavity.heard).sum();
+            most = most.max(air.abs());
+        }
+        most
+    };
+    let clops: Vec<f64> = [0.3, 0.6, 0.9, 1.2, 1.6, 2.4].into_iter().map(clop).collect();
+    let (least, most) = clops.iter().fold((f64::INFINITY, 0.0f64), |(l, m), &c| (l.min(c), m.max(c)));
+    assert!(least > 0.0 && most < 3.0 * least, "{clops:?}");
 }
 
 #[test]
