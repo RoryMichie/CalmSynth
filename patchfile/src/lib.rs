@@ -697,6 +697,11 @@ pub fn load_finding(
                             Value::from(calmsynth_engine::modules::WavetableOscillator::OLD_REBUILD_MILLISECONDS),
                         ));
                     }
+                    // An object-based kit saved before it had postprocessing gave out what the
+                    // room gave, where a new one limits and softens it.
+                    if module.kind == "object-based kit" && !module.settings.contains_key("postprocessing") {
+                        settings.push(("postprocessing".into(), Value::from("none")));
+                    }
                     settings.sort_by_key(|(name, _)| listed.iter().position(|&l| l == name).unwrap_or(usize::MAX));
                     settings
                 } else {

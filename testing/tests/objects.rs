@@ -355,6 +355,28 @@ fn every_patch_of_the_kit_loads_and_plays_a_hard_note_within_full_scale() {
 }
 
 #[test]
+fn postprocessed_the_hardest_blow_is_held_under_full_scale_and_the_kit_is_a_millisecond_late() {
+    // Rory: extreme settings auditorily extreme without actually being loud. Glass struck at
+    // 40 m/s with steel peaks far over full scale as the room gives it.
+    use calmsynth_engine::modules::objects::Postprocessing;
+    use calmsynth_engine::ModuleSpec;
+    let struck = |postprocessing: Postprocessing| {
+        let kit = glass()
+            .with_postprocessing(postprocessing)
+            .resting(port::of_launcher(0, port::SLOWEST), 40.0)
+            .resting(port::of_launcher(0, port::FASTEST), 40.0);
+        let late = kit.latency(&CONFIG);
+        let (patch, _) = patch_of(kit);
+        let heard = render(&patch, CONFIG, &[seconds(1.0)], &[pressed(0, 60, 1.0), released(seconds(0.1), 60)]);
+        (heard.left.iter().chain(&heard.right).fold(0.0f32, |m, x| m.max(x.abs())), late)
+    };
+    let (raw, none) = struck(Postprocessing::None);
+    let (held, late) = struck(Postprocessing::LimitedSoftened);
+    assert_eq!((none, late), (0, 48));
+    assert!(raw > 1.0 && held <= 0.892, "{raw} {held}");
+}
+
+#[test]
 fn the_kit_tells_of_a_ball_hitting_the_floor_after_its_key_is_let_go() {
     let (patch, _) = patch_of(dropped());
     let heard = render(&patch, CONFIG, &[seconds(1.5)], &[pressed(0, 60, 0.5), released(seconds(0.1), 60)]);
@@ -390,7 +412,9 @@ fn fed(sound: &str) -> Document {
     use calmsynth_engine::modules::Oscillator;
     use calmsynth_engine::settings::SettingChange;
     let sounds = ["its modes", "the input from where it is", "the input by its hits", "the input through its modes"];
+    // As the room gives it: limited, it is a millisecond late.
     let kit = ObjectKit::new()
+        .with_postprocessing(calmsynth_engine::modules::objects::Postprocessing::None)
         .with_object(0, Role::Placed, Shape::Bar, Material::Oak, 8, false)
         .with_launcher(0, LauncherSettings { mode: LaunchMode::Strike, highest: 59, material: Material::Rubber, ..LauncherSettings::OFF });
     let chosen = sounds.iter().position(|s| *s == sound).unwrap();

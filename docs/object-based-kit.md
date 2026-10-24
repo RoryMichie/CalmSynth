@@ -319,6 +319,17 @@ An even object is as loud whatever its size, material, and pitch (Rory: notes as
 
 the last factor a half sine's spectrum falling past its length, Hertz's time of the blow: a free body's against its own material, tuned, as much longer as its periods are, so that it sets only how loud; and the striker's against a struck object's, as long at every key, so that a high key's modes ring less. A free body's knock adds its own, its speed's step through the same one-pole. Tested (`an_even_object_peaks_alike_at_every_key_and_one_as_it_is_does_not`): a tuned oak bar struck from C 2 to C 6 is within 3.3 dB, as it is 14 apart; a tuned rubber ball thrown from C 4 to C 7 within 0.7, 17 apart. What it lands on or is struck by is not made even: a heavy ball still rings the floor, and the floor is the room's.
 
+### 6.5b. Postprocessing
+
+calmsynth_dsp::limiter. What the microphones hear, after the kit's level, may be done to as a recording engineer does to a hard hit (Rory: extreme settings auditorily extreme without actually being loud): none; its peaks limited at -1 dB of full scale; or that and its highs softened from 16 kHz, a two-pole Butterworth, as a microphone's capsule rolls off. Loudness is heard over some 100 ms and a click shorter than a millisecond adds next to nothing to it, so a peak taken down is hardly heard to go. The limiter looks a millisecond ahead, which is the kit's latency, both channels by one gain:
+
+    r[n]    = min(1, ceiling / peak[n])
+    held[n] = least of r[n - L] .. r[n]
+    g[n]    = mean of held[n - L + 1] .. held[n], coming back with a time of 50 ms
+    out[n]  = x[n - L] g[n]
+
+Every held value the mean takes covers the sample going out, so the gain is down to what it needs as it goes, a ramp over the lookahead with no step, and nothing is over. It holds to full scale, not to the sound's own level: a hit's level is in the ring after it, tens of milliseconds, too far to look ahead and still be played; taken from the sound before, every hit out of silence was held down. So the level sets how far under the ceiling ordinary hits sit. A new kit limits and softens; a patch saved before there was a choice does neither, and plays as it did. A steel ball cracking a glass jar at 40 m/s, 25 dB over full scale as the room gives it, is held to -1 dB.
+
 ### 6.6. The air in a bowl
 
 A bowl's mouth closed in by what it faces, a surface, a slab's face, or another bowl's mouth, is a Helmholtz resonator whose neck is the slit between its rim and that (`Body::cavity_sound`). Averaged round the rim, the slit is as wide as the rim's centre is from what it faces, so its area is 2 pi a times that, no more than the mouth's, and

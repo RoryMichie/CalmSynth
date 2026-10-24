@@ -28,6 +28,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::air::{Listener, Room, Technique};
 use calmsynth_dsp::decibels;
+use calmsynth_dsp::limiter::Limiter;
 use calmsynth_dsp::material::{Failure, Material};
 use calmsynth_dsp::shape::{MOST_MODES, Shape, Shaped};
 use calmsynth_dsp::world::{
@@ -71,6 +72,22 @@ const SURFACE_CHOICES: &[&str] = &[
     "plaster", "carpet", "foam", "acoustic panel",
 ];
 const TECHNIQUES: &[&str] = &["spaced", "coincident", "ORTF"];
+
+/// What is done to what the microphones hear, as a recording engineer does (calmsynth_dsp::limiter).
+const POSTPROCESSING: &[&str] = &["none", "peaks limited at -1 dB", "peaks limited at -1 dB, highs softened from 16 kHz"];
+
+/// What is done to what the microphones hear: nothing, its peaks held to -1 dB of full scale by
+/// a limiter that looks a millisecond ahead, or that and the highs softened above 16 kHz as a
+/// microphone's are. A new kit softens and limits (Rory); one saved before there was a choice
+/// does neither, as it was made to sound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Postprocessing {
+    None,
+    Limited,
+    LimitedSoftened,
+}
+
+const POSTPROCESSING_KINDS: [Postprocessing; 3] = [Postprocessing::None, Postprocessing::Limited, Postprocessing::LimitedSoftened];
 const LAUNCHES: &[&str] = &["off", "strike", "throw"];
 const WHEN_SHATTERED: &[&str] = &["lets go", "holds on"];
 const OBJECT_CHOICES: &[&str] = &["object 1", "object 2", "object 3", "object 4", "object 5", "object 6"];
@@ -219,6 +236,7 @@ pub struct ObjectKit {
     /// Whether each surface's lowest mode is on A 440, its pitch input moving it from there.
     pub tuned: [bool; SURFACES],
     pub microphones: Technique,
+    pub postprocessing: Postprocessing,
     /// How many bodies may be in the room at once, the surfaces among them.
     pub most_objects: usize,
     /// Where each input rests, in the order of the inputs.
@@ -242,6 +260,7 @@ impl PartialEq for ObjectKit {
             && self.surfaces == other.surfaces
             && self.tuned == other.tuned
             && self.microphones == other.microphones
+            && self.postprocessing == other.postprocessing
             && self.most_objects == other.most_objects
             && self.rests.iter().map(|x| x.to_bits()).eq(other.rests.iter().map(|x| x.to_bits()))
     }
@@ -388,6 +407,7 @@ impl ObjectKit {
             surfaces: room.surfaces,
             tuned: [false; SURFACES],
             microphones: Technique::Spaced,
+            postprocessing: Postprocessing::LimitedSoftened,
             most_objects: 32,
             rests: Self::defaults(),
         }
@@ -462,6 +482,12 @@ impl ObjectKit {
             self.objects[k] =
                 ObjectSettings { role, shape, material, modes: modes.clamp(1, MOST_MODES), tuned, ..old }.reshaped();
         }
+        self
+    }
+
+    /// The same kit, postprocessed so.
+    pub fn with_postprocessing(mut self, postprocessing: Postprocessing) -> Self {
+        self.postprocessing = postprocessing;
         self
     }
 
@@ -593,6 +619,8 @@ impl ModuleSpec for ObjectKit {
             Technique::Ortf => 2,
         };
         settings.push(choice("room", "microphones", technique, TECHNIQUES));
+        let postprocessing = POSTPROCESSING_KINDS.iter().position(|&p| p == self.postprocessing).unwrap_or(0);
+        settings.push(choice("room", "postprocessing", postprocessing, POSTPROCESSING));
         settings.push(Setting {
             category: "room",
             name: "most objects",
@@ -758,6 +786,10 @@ impl ModuleSpec for ObjectKit {
         match name {
             "microphones" => {
                 kit.microphones = [Technique::Spaced, Technique::Coincident, Technique::Ortf][change.choice(TECHNIQUES)?];
+                return Ok(Arc::new(kit));
+            }
+            "postprocessing" => {
+                kit.postprocessing = POSTPROCESSING_KINDS[change.choice(POSTPROCESSING)?];
                 return Ok(Arc::new(kit));
             }
             "most objects" => {
@@ -1024,12 +1056,15 @@ impl ModuleSpec for ObjectKit {
         true
     }
 
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
+    fn latency(&self, config: &EngineConfig) -> usize {
+        match self.postprocessing {
+            Postprocessing::None => 0,
+            _ => Limiter::latency(config.sample_rate),
+        }
     }
 
     fn memory(&self, config: &EngineConfig, _voices: usize) -> usize {
-        size_of::<ObjectKitModule>() + World::memory(config.sample_rate, self.most_objects)
+        size_of::<ObjectKitModule>() + World::memory(config.sample_rate, self.most_objects) + Limiter::memory(config.sample_rate)
     }
 
     fn build(&self, config: &EngineConfig, _numbering: Numbering) -> Box<dyn Module> {
@@ -1049,6 +1084,11 @@ impl ModuleSpec for ObjectKit {
             surfaces: self.surfaces,
             tuned: self.tuned,
             technique: self.microphones,
+            limiter: match self.postprocessing {
+                Postprocessing::None => None,
+                Postprocessing::Limited => Some(Limiter::new(config.sample_rate, false)),
+                Postprocessing::LimitedSoftened => Some(Limiter::new(config.sample_rate, true)),
+            },
             known: [0; MOST_RUNNING_VOICES],
             pending: 0,
             repair: Gate::default(),
@@ -1085,6 +1125,8 @@ struct ObjectKitModule {
     surfaces: [Option<Material>; SURFACES],
     tuned: [bool; SURFACES],
     technique: Technique,
+    /// What postprocesses what the microphones hear, if anything.
+    limiter: Option<Limiter>,
     /// For each voice, the note it was last seen playing, by its random draws.
     known: [u64; MOST_RUNNING_VOICES],
     /// How many notes have begun that have not been found yet.
@@ -1374,8 +1416,13 @@ impl Module for ObjectKitModule {
                     self.world.set_inputs(std::array::from_fn(|k| heard[k].map_or(0.0, |[l, r]| 0.5 * (l[at] + r[at]))));
                     let [l, r] = self.world.step();
                     let gain = OUT_PER_PASCAL * self.level;
-                    left[at - from] = if l.is_finite() { l * gain } else { 0.0 };
-                    right[at - from] = if r.is_finite() { r * gain } else { 0.0 };
+                    let heard = [if l.is_finite() { l * gain } else { 0.0 }, if r.is_finite() { r * gain } else { 0.0 }];
+                    let [l, r] = match &mut self.limiter {
+                        Some(limiter) => limiter.run(heard),
+                        None => heard,
+                    };
+                    left[at - from] = l;
+                    right[at - from] = r;
                     let events = self.world.events();
                     for (k, &event) in events.iter().enumerate() {
                         for (n, bit) in [EVENT_HIT, EVENT_BROKE, EVENT_SHARDS].into_iter().enumerate() {

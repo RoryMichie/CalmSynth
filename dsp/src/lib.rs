@@ -40,6 +40,7 @@ pub mod hilbert;
 pub mod hyper;
 pub mod imager;
 pub mod ladder;
+pub mod limiter;
 pub mod line;
 pub mod mallet;
 pub mod material;
