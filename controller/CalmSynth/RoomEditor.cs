@@ -93,6 +93,7 @@ internal sealed class KitLog
                 : $"{Who(one, key)} cracked at {Speed(speed)} metres a second",
             "shattered" => $"{Who(one, key)} shattered at {Speed(speed)} metres a second, {Pieces(other)} off",
             "held" => Held(one, other, speed, key),
+            "aims" => $"launcher {one} {(speed >= 1.5f ? "throws" : "strikes")} object {other}, which is off",
             _ => null,
         };
     }

@@ -1059,6 +1059,7 @@ impl ModuleSpec for ObjectKit {
             damage: [(0.0, 0, None); OBJECTS],
             damage_told: [(0.0, 0, None); OBJECTS],
             held_told: [None; OBJECTS],
+            aims_told: [None; LAUNCHERS],
             pulses: [[0; 3]; OBJECTS],
             surface_pulses: [0; SURFACES],
             pulse: (PULSE * config.sample_rate).ceil() as u32,
@@ -1069,6 +1070,8 @@ impl ModuleSpec for ObjectKit {
 struct ObjectKitModule {
     /// What the player was last told of each object made smaller than it says.
     held_told: [Option<(Smaller, f64, usize)>; OBJECTS],
+    /// The object each launcher was last told to aim at while it is off.
+    aims_told: [Option<usize>; LAUNCHERS],
     world: World,
     settings: [(Role, Shape, Material, usize, bool, Option<Failure>, Sound, bool); OBJECTS],
     within: [usize; OBJECTS],
@@ -1484,6 +1487,26 @@ impl Module for ObjectKitModule {
                     right: [size as f32, (within + 1) as f32],
                 });
             }
+        }
+        // A launcher aimed at an object that is off strikes or throws nothing, and is not
+        // changed to aim elsewhere: said once, and again as what it aims at changes.
+        for (j, launcher) in self.launchers.iter().enumerate() {
+            let object = launcher.object.min(OBJECTS - 1);
+            let off = launcher.mode != LaunchMode::Off && self.settings[object].0 == Role::Off;
+            let aims = off.then_some(object);
+            if aims.is_some() && aims != self.aims_told[j] {
+                out(Report {
+                    voice: None,
+                    at: 0,
+                    latest_only: false,
+                    always: true,
+                    reads: "aims",
+                    values: 2,
+                    left: [(j + 1) as f32, (object + 1) as f32],
+                    right: [if launcher.mode == LaunchMode::Throw { 2.0 } else { 1.0 }, 0.0],
+                });
+            }
+            self.aims_told[j] = aims;
         }
         if self.tally_due == 0 {
             self.tally_due = TALLY_EVERY;

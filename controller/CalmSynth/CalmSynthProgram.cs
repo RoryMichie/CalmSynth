@@ -311,10 +311,10 @@ public static class CalmSynthProgram
         {
             if (readings.Count == 0)
                 return;
-            // An object made smaller than it says is said, as the kit had to change what was set;
-            // the rest of an object-based kit's are its room's happenings, kept for its room
-            // editor and not said.
-            foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == "held"))
+            // An object made smaller than it says is said, as the kit had to change what was set,
+            // and a launcher aimed at an object that is off, as it does nothing; the rest of an
+            // object-based kit's are its room's happenings, kept for its room editor and not said.
+            foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads is "held" or "aims"))
             {
                 var module = instance.View.Patch?.Modules.FirstOrDefault(m => m.Id == reading.Module);
                 if (module is not null && KitLog.Say(reading) is { } said)

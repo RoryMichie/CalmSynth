@@ -187,6 +187,13 @@ public sealed class RoomEditorTests
     }
 
     [Fact]
+    public void ALauncherAimedAtAnObjectThatIsOffIsSaid()
+    {
+        Assert.Equal("launcher 1 throws object 2, which is off", KitLog.Say(Happened("aims", 1, 2, 2, 0)));
+        Assert.Equal("launcher 3 strikes object 1, which is off", KitLog.Say(Happened("aims", 3, 1, 1, 0)));
+    }
+
+    [Fact]
     public void TheRecentListHasTheRoomsStateAndItsHappeningsOldestFirst()
     {
         var (ui, link) = Open();

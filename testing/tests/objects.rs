@@ -367,6 +367,23 @@ fn the_kit_tells_of_a_ball_hitting_the_floor_after_its_key_is_let_go() {
     assert!(heard.readings.iter().any(|r| r.report.reads == "room"));
 }
 
+#[test]
+fn the_kit_tells_of_a_launcher_aimed_at_an_object_that_is_off_and_leaves_it_aimed_there() {
+    // Andrew Gillespie: a launcher switched to throw kept the object it struck, which was off,
+    // and threw nothing. Rory: not aimed elsewhere, but told, as an object held smaller is.
+    let kit = dropped().with_object(0, Role::Off, Shape::Ball, Material::Rubber, 3, false);
+    let (patch, _) = patch_of(kit);
+    let heard = render(&patch, CONFIG, &[seconds(0.5)], &[pressed(0, 60, 0.5), released(seconds(0.1), 60)]);
+    let aims: Vec<_> = heard.readings.iter().filter(|r| r.report.reads == "aims").collect();
+    assert_eq!(aims.len(), 1);
+    assert_eq!((aims[0].report.left, aims[0].report.right[0]), ([1.0, 1.0], 2.0));
+    assert!(!heard.readings.iter().any(|r| r.report.reads == "hit"));
+    // Aimed at one that is on, nothing is told.
+    let (patch, _) = patch_of(dropped());
+    let heard = render(&patch, CONFIG, &[seconds(0.5)], &[pressed(0, 60, 0.5)]);
+    assert!(!heard.readings.iter().any(|r| r.report.reads == "aims"));
+}
+
 /// The kit with object 1 a placed oak bar, which dies in a fraction of a second, sounding by `sound`, struck by launcher 1 only from
 /// key 0 to 59, and a sine on the note into object 1's audio.
 fn fed(sound: &str) -> Document {
