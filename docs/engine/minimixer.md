@@ -6,7 +6,7 @@ Every module that makes or works on sound has a small mixer of its own, its mini
 
 A kind has a minimixer where its category in the player's list is oscillators, kits, filters, distortion, effects, or mixing (engine/src/kinds.rs), but for the MSEG, a modulator first, and the kinds whose sound is more than their first port: the band splitter, the mid side split and join, and the dry wet. Modulators, logic, notes, flows, debugging, and the core have none.
 
-Its shape (`Shape::of`) is from the module's own ports: its first input for sound, where it has one, and its first output for sound. With an input it has an input amplitude and dB, and a pan where the input is stereo; with both, a dry amplitude and dB, a wet amplitude and dB, and auto gain; with an output, an output amplitude and dB, and a pan where the output is stereo. An oscillator has the output's three; a gain all eleven.
+Its shape (`Shape::of`) is from the module's own ports: its first input for sound, where it has one, and its first output for sound. An oscillator or a kit makes sound rather than working on it, and its inputs for sound are ways back into it or modulations (the wavetable oscillator's copy FM, a mallet's or a bow's string, a breath's back, the object-based kit's objects), so it has no input's part, nor a dry or wet, but for the sample and hold, which holds the sound it is given (Rory: dry and wet appeared on a wavetable oscillator's). With an input it has an input amplitude and dB, and a pan where the input is stereo; with both, a dry amplitude and dB, a wet amplitude and dB, and auto gain; with an output, an output amplitude and dB, and a pan where the output is stereo. An oscillator has the output's three; a gain all eleven.
 
 ## 2. Its inputs
 

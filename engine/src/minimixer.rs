@@ -116,10 +116,12 @@ impl Shape {
     /// The minimixer of a module of kind `name` with these inputs and outputs of its own, where
     /// the kind has one.
     pub fn of(name: &str, own_inputs: &[Input], own_outputs: &[Output]) -> Option<Self> {
-        if !mixed_kind(name) {
-            return None;
-        }
-        let input = own_inputs.iter().position(|input| input.audio).map(|at| (at, own_inputs[at].signal));
+        let takes_sound = mixed(name)?;
+        let input = own_inputs
+            .iter()
+            .position(|input| input.audio)
+            .filter(|_| takes_sound)
+            .map(|at| (at, own_inputs[at].signal));
         let output = own_outputs.iter().position(|output| output.audio).map(|at| (at, own_outputs[at].signal));
         let stereo = |port: Option<(usize, Signal)>| port.is_some_and(|(_, signal)| signal == Signal::Stereo);
         let mut roles = Vec::new();
@@ -250,16 +252,29 @@ impl Shape {
     }
 }
 
-/// Whether modules of kind `name` have a minimixer.
-pub fn mixed_kind(name: &str) -> bool {
+/// Kinds that make sound rather than work on it, whose inputs for sound are a way back into
+/// them or a modulation (the wavetable oscillator's copy FM, a mallet's or a bow's string, a
+/// breath's back, the object-based kit's objects), so their minimixer is its output's alone:
+/// the oscillators and the kits, but for the sample and hold, which holds the sound it is given.
+const MAKERS: &[&str] = &["oscillators", "kits"];
+const MAKER_THAT_TAKES_SOUND: &str = "sample and hold";
+
+/// Whether modules of kind `name` have a minimixer, and whether it has an input's part.
+fn mixed(name: &str) -> Option<bool> {
     static MIXED_KINDS: OnceLock<HashMap<&'static str, bool>> = OnceLock::new();
     let kinds = MIXED_KINDS.get_or_init(|| {
         crate::kinds::kinds()
             .iter()
-            .map(|kind| (kind.name, MIXED.contains(&kind.category) && !UNMIXED.contains(&kind.name)))
+            .filter(|kind| MIXED.contains(&kind.category) && !UNMIXED.contains(&kind.name))
+            .map(|kind| (kind.name, !MAKERS.contains(&kind.category) || kind.name == MAKER_THAT_TAKES_SOUND))
             .collect()
     });
-    kinds.get(name).copied().unwrap_or(false)
+    kinds.get(name).copied()
+}
+
+/// Whether modules of kind `name` have a minimixer.
+pub fn mixed_kind(name: &str) -> bool {
+    mixed(name).is_some()
 }
 
 /// The side's share of a balance at `pan`, as the pan module has it (modules/mixing/pan.rs): the

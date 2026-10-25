@@ -263,3 +263,20 @@ fn a_bypass_passes_the_minimixer_by_with_its_module() {
     saw.connect(oscillator.port(0), output.port(0)).unwrap();
     assert_same_bits(&render(&patch, CONFIG, &[2000], &[]).both(), &render(&saw, CONFIG, &[2000], &[]).both());
 }
+
+#[test]
+fn what_makes_sound_has_the_outputs_part_alone_though_it_takes_sound_in() {
+    // The wavetable oscillator's copy FM is an input for sound, and a way of modulating it, not a
+    // sound it works on; the sample and hold's is.
+    use calmsynth_engine::kinds::kinds;
+    let made = |key: &str| (kinds().iter().find(|kind| kind.key == key).unwrap().make)();
+    let wavetable = made("wavetable");
+    assert!(wavetable.own_inputs().iter().any(|input| input.audio));
+    let shape = wavetable.minimixer().unwrap();
+    assert_eq!(shape.input, None);
+    assert_eq!(shape.roles, [Role::OutputAmplitude, Role::OutputDb, Role::OutputPan]);
+    for key in ["mallet", "breath", "bow"] {
+        assert_eq!(made(key).minimixer().unwrap().input, None, "{key}");
+    }
+    assert!(made("sample and hold").minimixer().unwrap().dry());
+}
