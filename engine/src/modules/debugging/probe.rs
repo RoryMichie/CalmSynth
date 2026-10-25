@@ -302,7 +302,7 @@ impl ModuleSpec for Probe {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             // Taken as it is, so that a modulator connected to it is heard in its own units.
             Input { straight: true, ..Input::audio("audio") },

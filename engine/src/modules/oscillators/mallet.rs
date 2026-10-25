@@ -201,7 +201,7 @@ impl ModuleSpec for Mallet {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let felt = self.blow == BlowShape::Felt;
         vec![
             Input::parameter("amplitude", self.amplitude, Combines::Multiplies),

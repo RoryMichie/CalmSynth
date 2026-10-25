@@ -355,7 +355,7 @@ impl ModuleSpec for PolySequencer {
         Ok((Arc::new(Self { notes: Arc::from(notes), ..self.clone() }), kept))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         Vec::new()
     }
 

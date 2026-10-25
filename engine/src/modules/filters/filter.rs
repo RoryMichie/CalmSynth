@@ -108,7 +108,7 @@ impl ModuleSpec for Filter {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("cutoff", self.cutoff, Combines::Adds)

@@ -246,7 +246,7 @@ impl ModuleSpec for Splitter {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![Input::audio("audio")];
         inputs.extend(self.tops.iter().enumerate().map(|(k, &top)| {
             Input::stereo_parameter(lasting(&format!("band {} up to", k + 1)), top, Combines::Adds)

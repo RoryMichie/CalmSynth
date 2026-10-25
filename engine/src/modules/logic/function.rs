@@ -294,7 +294,7 @@ impl ModuleSpec for Function {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let by_input = self.memory != FunctionMemory::Off && self.reset == FunctionReset::Input;
         vec![Input::straight("x", 0.0), Input::straight("reset", 0.0).used(by_input)]
     }

@@ -115,7 +115,7 @@ impl ModuleSpec for FlipFlop {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input { signal: Signal::Stereo, ..Input::gate("trigger", 0.0, Combines::Adds) }]
     }
 

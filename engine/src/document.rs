@@ -275,6 +275,10 @@ struct Placed {
     /// The pins the player has set against Randomize where they differ from
     /// [`rolling::pinned_by_default`](crate::rolling::pinned_by_default), saved with the patch.
     pins: BTreeMap<PinPart, bool>,
+    /// Whether its minimixer is played whatever its inputs, once one has been set while playing
+    /// (engine/src/minimixer.rs): kept for the session, never saved, and heard the same to the
+    /// bit as a minimixer not played while its inputs are at rest.
+    mixing: bool,
 }
 
 /// What a pin keeps where it is through Randomize (docs/engine/randomize.md, section 2): a whole
@@ -828,6 +832,7 @@ impl Document {
             synced: false,
             flow: None,
             pins: BTreeMap::new(),
+            mixing: false,
         };
         self.modules.insert(id, placed);
         id
@@ -1142,14 +1147,19 @@ impl Document {
         if !self.modules.contains_key(&id) {
             return Err(EditError::NoSuchModule);
         }
-        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+        // The minimixer's inputs come after the module's own, so they go where the new spec has
+        // them, by what they do; the module's own are kept port for port.
+        let moves = Self::minimixer_moves(&*self.modules[&id].spec, &*spec);
+        let (inputs, outputs) = (spec.own_inputs().len(), spec.outputs().len());
+        let mixer = |port: usize| moves.iter().any(|&(from, _)| from == port);
         if self.connections.values().any(|connection| {
-            (connection.to.module == id && connection.to.port >= inputs)
+            (connection.to.module == id && connection.to.port >= inputs && !mixer(connection.to.port))
                 || (connection.from.module == id && connection.from.port >= outputs)
         }) {
             return Err(EditError::DifferentPorts);
         }
-        self.rests.retain(|&(module, port), _| module != id || port < inputs);
+        self.rests.retain(|&(module, port), _| module != id || port < inputs || mixer(port));
+        self.move_minimixer(id, &moves);
         let follows = spec.modulations_follow_range();
         let keeps_ends = spec.keeps_modulation_ends(&*self.modules[&id].spec);
         let before = self.ranges_of(id);
@@ -1268,18 +1278,30 @@ impl Document {
         if !self.modules.contains_key(&id) {
             return Err(EditError::NoSuchModule);
         }
-        let (inputs, outputs) = (spec.inputs().len(), spec.outputs().len());
+        // The minimixer's inputs go where the new spec has them, by what they do, with their
+        // rests; `moved` is of the module's own.
+        let moves = Self::minimixer_moves(&*self.modules[&id].spec, &*spec);
+        let mixer = |port: usize| moves.iter().any(|&(from, _)| from == port);
+        let (inputs, outputs) = (spec.own_inputs().len(), spec.outputs().len());
         let fits = self.connections.values().all(|connection| {
             (connection.from.module != id || connection.from.port < outputs)
                 && (connection.to.module != id
+                    || mixer(connection.to.port)
                     || moved.get(connection.to.port).is_some_and(|new| new.is_none_or(|port| port < inputs)))
         });
         if !fits {
             return Err(EditError::DifferentPorts);
         }
+        let mixer_rests: Vec<(usize, f32)> =
+            moves.iter().filter_map(|&(from, to)| Some((to?, *self.rests.get(&(id, from))?))).collect();
         let mut cut = Vec::new();
-        self.connections.retain(|_, connection| {
+        let mut mixed = Vec::new();
+        self.connections.retain(|&connection_id, connection| {
             if connection.to.module != id {
+                return true;
+            }
+            if mixer(connection.to.port) {
+                mixed.push(connection_id);
                 return true;
             }
             match moved[connection.to.port] {
@@ -1294,6 +1316,19 @@ impl Document {
             }
         });
         self.rests.retain(|&(module, _), _| module != id);
+        for (to, rest) in mixer_rests {
+            self.rests.insert((id, to), rest);
+        }
+        for connection_id in mixed {
+            let connection = self.connections.get_mut(&connection_id).expect("kept above");
+            match moves.iter().find(|&&(from, _)| from == connection.to.port).and_then(|&(_, to)| to) {
+                Some(to) => connection.to.port = to,
+                None => {
+                    cut.push(connection.from.module);
+                    self.connections.remove(&connection_id);
+                }
+            }
+        }
         let placed = self.modules.get_mut(&id).expect("looked for above");
         placed.spec = spec;
         placed.generation += 1;
@@ -1374,6 +1409,80 @@ impl Document {
     /// spec's otherwise.
     pub fn rest_set(&self, input: End) -> Option<f32> {
         self.rests.get(&(input.module, input.port)).copied()
+    }
+
+    /// A module's minimixer where it is played (engine/src/minimixer.rs): where an input of it
+    /// rests other than where it starts, or has something connected, or one has been set while
+    /// playing ([`Document::play_minimixer`]). One not played costs nothing.
+    pub fn minimixer_in_use(&self, module: ModuleId) -> Option<crate::minimixer::Shape> {
+        let placed = self.modules.get(&module)?;
+        let shape = placed.spec.minimixer()?;
+        let moved = shape.inputs().enumerate().any(|(at, input)| {
+            let port = shape.first + at;
+            self.rests.get(&(module, port)).is_some_and(|&rest| rest.to_bits() != input.rest.to_bits())
+        });
+        let connected = || {
+            self.connections
+                .values()
+                .any(|connection| connection.to.module == module && shape.role(connection.to.port).is_some())
+        };
+        (placed.mixing || moved || connected()).then_some(shape)
+    }
+
+    /// Has a module's minimixer played from now on, so that one of its inputs set while playing
+    /// is heard moving there from where it was, with no new plan. Says whether it was not
+    /// played before, and so wants a new plan before the rest is set.
+    pub fn play_minimixer(&mut self, module: ModuleId) -> bool {
+        let was = self.minimixer_in_use(module).is_some();
+        match self.modules.get_mut(&module) {
+            Some(placed) if placed.spec.minimixer().is_some() => {
+                placed.mixing = true;
+                !was
+            }
+            _ => false,
+        }
+    }
+
+    /// Where each of the minimixer's inputs of a module whose spec was `before` is in `after`,
+    /// by what it does: the module's own inputs may be more or fewer, and its minimixer's come
+    /// after them.
+    fn minimixer_moves(before: &dyn ModuleSpec, after: &dyn ModuleSpec) -> Vec<(usize, Option<usize>)> {
+        let (Some(was), now) = (before.minimixer(), after.minimixer()) else {
+            return Vec::new();
+        };
+        was.roles
+            .iter()
+            .enumerate()
+            .map(|(at, &role)| (was.first + at, now.as_ref().and_then(|now| now.port(role))))
+            .collect()
+    }
+
+    /// Moves the rests and connections of a module's minimixer to where its new spec has them.
+    fn move_minimixer(&mut self, id: ModuleId, moves: &[(usize, Option<usize>)]) {
+        let rests: Vec<(usize, Option<usize>, f32)> = moves
+            .iter()
+            .filter_map(|&(from, to)| self.rests.remove(&(id, from)).map(|rest| (from, to, rest)))
+            .collect();
+        for (_, to, rest) in rests {
+            if let Some(to) = to {
+                self.rests.insert((id, to), rest);
+            }
+        }
+        let mut gone = Vec::new();
+        for (&connection_id, connection) in &mut self.connections {
+            if connection.to.module != id {
+                continue;
+            }
+            if let Some(&(_, to)) = moves.iter().find(|&&(from, _)| from == connection.to.port) {
+                match to {
+                    Some(to) => connection.to.port = to,
+                    None => gone.push(connection_id),
+                }
+            }
+        }
+        for connection in gone {
+            self.connections.remove(&connection);
+        }
     }
 
     /// Sets what an input hears with nothing connected to it, in its own units. It changes no

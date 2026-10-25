@@ -50,7 +50,7 @@ impl ModuleSpec for Flanger {
         "flanger"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
         inputs.push(Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0));
         inputs.push(Input::parameter("mix", self.mix, Combines::Adds));

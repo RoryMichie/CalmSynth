@@ -69,7 +69,7 @@ impl ModuleSpec for Lorenz {
         "Lorenz"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         // What is connected multiplies the speed, so a modulation scales how fast it wanders.
         vec![Input::parameter("speed", self.speed, Combines::Multiplies).range(0.0, 10.0)]
     }

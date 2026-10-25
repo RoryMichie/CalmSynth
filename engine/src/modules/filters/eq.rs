@@ -71,7 +71,7 @@ impl ModuleSpec for EqBand {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             // Held from 0 to 0.499 of the rate.

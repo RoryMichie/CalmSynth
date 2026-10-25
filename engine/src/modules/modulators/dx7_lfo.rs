@@ -60,7 +60,7 @@ impl crate::module::ModuleSpec for Dx7Lfo {
         "LFO"
     }
 
-    fn inputs(&self) -> Vec<crate::module::Input> {
+    fn own_inputs(&self) -> Vec<crate::module::Input> {
         use crate::module::{Combines, Input};
         let number = |name: &'static str, rest: f32, highest: f32| {
             let reach = (highest / 10.0).max(1.0);

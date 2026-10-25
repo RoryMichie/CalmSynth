@@ -155,7 +155,7 @@ impl ModuleSpec for BufferGlitch {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::pitch("pitch", self.pitch, 1.0),

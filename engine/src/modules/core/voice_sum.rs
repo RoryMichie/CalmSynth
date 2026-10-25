@@ -59,7 +59,7 @@ impl ModuleSpec for SummedVoices {
         true
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         Gain { amplitude: self.amplitude }.ports()
     }
 

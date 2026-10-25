@@ -96,7 +96,7 @@ impl ModuleSpec for RingModulator {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("frequency", self.frequency, Combines::Adds)

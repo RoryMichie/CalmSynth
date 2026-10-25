@@ -441,7 +441,7 @@ impl ModuleSpec for Supertap {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![
             Input::audio("audio"),
             Input::parameter("dry", self.dry, Combines::Adds)

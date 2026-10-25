@@ -166,7 +166,7 @@ impl ModuleSpec for Arpeggiator {
         if self.mode == ArpMode::Off { vec!["keys sound until played"] } else { Vec::new() }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         // Off, the keys in range play as they are held, and nothing but the range is heard.
         let playing = self.mode != ArpMode::Off;
         vec![

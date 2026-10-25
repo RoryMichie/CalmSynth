@@ -72,7 +72,7 @@ impl ModuleSpec for SpreadPhaserEffect {
     /// log2(1 + 8 pi' k^3) octaves, pi' Serum's 3.1419528, how far the stages sweep up at the
     /// triangle's top, nearly, where they are well below half the rate; the feedback 0.99 k; and
     /// the stereo, in cycles, Serum's knob as it is.
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),

@@ -42,7 +42,7 @@ impl ModuleSpec for DryWet {
         "dry wet"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("dry"),
             Input::audio("wet"),

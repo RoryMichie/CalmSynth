@@ -1254,13 +1254,13 @@ impl ModuleSpec for InstrumentKit {
     /// The preset setting starts the kit afresh, every setting and every rest where the preset
     /// has it; it asks no confirmation, as there is undo.
     fn forgets_rests(&self, name: &str, _: &SettingChange) -> Vec<usize> {
-        if name == "preset" { (0..self.inputs().len()).collect() } else { Vec::new() }
+        if name == "preset" { (0..self.own_inputs().len()).collect() } else { Vec::new() }
     }
 
     /// The inputs, every one adding; "used" says when the tree shows one as in use, which is when
     /// the exciter, part, or body it belongs to is there. The tree shows a pair as one line saying
     /// what it comes to at C4, with its two ends inside it (docs/controller/tree.md).
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let r = &self.rests;
         let (felt, strikes) = (self.exciter == Exciter::FeltHammer, self.exciter.strikes());
         let (bow, reed, jet) =

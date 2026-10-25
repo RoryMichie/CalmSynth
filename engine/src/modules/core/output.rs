@@ -41,7 +41,7 @@ impl ModuleSpec for Output {
         true
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::audio("audio")]
     }
 

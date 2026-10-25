@@ -51,7 +51,7 @@ impl ModuleSpec for PitchShifter {
         "pitch shifter"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("shift", self.shift, Combines::Adds)

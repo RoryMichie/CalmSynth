@@ -64,7 +64,7 @@ impl ModuleSpec for QuadChorusEffect {
     /// Serum's knobs k, each from 0 to 1, in these units: the rate is 20 k^4 Hz, each delay
     /// 20 k^2 + 0.1 ms, the depth 125 k^2 ms, the feedback 0.95 k, and the filter 50 * 300^k Hz
     /// (its display says 400^k).
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let ms = |name: &'static str, rest: f32, most: f32| {
             Input::parameter(name, rest, Combines::Adds).unit("milliseconds").range(0.0, most).nudged_by(0.5)
         };

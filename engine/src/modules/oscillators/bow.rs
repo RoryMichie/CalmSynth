@@ -75,7 +75,7 @@ impl ModuleSpec for Bow {
         "bow"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::parameter("velocity", self.velocity, Combines::Adds).range(0.0, 1.0).depth(0.0, 0.1).nudged_by(0.05),
             Input::parameter("force", self.force, Combines::Adds).depth(0.0, 0.2).nudged_by(0.05),

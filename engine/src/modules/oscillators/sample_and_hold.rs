@@ -192,7 +192,7 @@ impl ModuleSpec for SampleAndHold {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),

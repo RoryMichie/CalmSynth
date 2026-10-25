@@ -16,7 +16,7 @@ JSON, pretty-printed, in the words the controller speaks. `SavedPatch`:
   * `name`;
   * `voicing`, "per_voice", "global", or "follow";
   * `settings` by name: a number, a whole number, the words of the option chosen (so a list of options can grow without a saved patch changing its meaning), true or false, a key as a number, a formula's text, words (a control's label, category, or description) as a string, a table as `{name, table}` (its name and its index in `tables`), a sample as `{name, sample}` (the index in `samples` left out where the module has no sample yet);
-  * `rests` by input name, in the input's own units: every parameter's, and an input for sound's only where it does not rest at silence;
+  * `rests` by input name, in the input's own units: every parameter's, an input for sound's only where it does not rest at silence, and a minimixer's only where it is moved (docs/engine/minimixer.md);
   * `muted`, `soloed`, and `bypassed`, written only where true;
   * `pinned`, whether it is pinned whole against Randomize, written only where true; and `pins`, each input or setting by name the player has pinned (true) or unpinned (false) unlike its default (docs/engine/randomize.md, section 2), written only where there are any, a pin on a part the module no longer has let go as it loads. Being left out where there are none, they needed no new format;
   * `tempo_sync`, whether it follows the host's tempo (docs/engine/tempo.md), written only where true, so a patch from before it reads as it did; a module whose kind has no time refuses it.

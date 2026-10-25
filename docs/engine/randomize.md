@@ -20,7 +20,7 @@ A flow's control is pinned by its own setting, "pinned", kept through Update flo
 
 ## 3. Inputs: where a rest is drawn from
 
-An input rolls where it is a parameter the module listens to as it is set (`Input::rolls`): not sound, not one taken straight (a gate, a comparison's input, whose rest is a signal rather than a setting), and not unused. Its range (`Input::random_range`) is what the input declares (`Input::random`), and otherwise its automation range, narrowed where the whole of that is mostly not worth hearing:
+An input rolls where it is a parameter the module listens to as it is set (`Input::rolls`): not sound, not one taken straight (a gate, a comparison's input, whose rest is a signal rather than a setting), not a minimixer's (docs/engine/minimixer.md), the player's mix rather than the sound's design, and not unused. Its range (`Input::random_range`) is what the input declares (`Input::random`), and otherwise its automation range, narrowed where the whole of that is mostly not worth hearing:
 
     hertz, seconds, milliseconds, highest above 0:
         from max(lowest, highest / 1000) to highest, evenly in the logarithms

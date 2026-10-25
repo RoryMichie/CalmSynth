@@ -285,7 +285,7 @@ impl ModuleSpec for GranularOscillator {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let cloud = !self.synchronous;
         let mut inputs = vec![
             Input::pitch("pitch", self.pitch, self.tracking),

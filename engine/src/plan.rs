@@ -56,13 +56,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use calmsynth_dsp::delay::DelayRing;
 
 use crate::document::{ConnectionId, Copies, Document, End, ModuleId, Side};
 use crate::module::{
     Buffer, CHUNK, Combines, EngineConfig, Half, HalfPorts, Inputs, LANES, Layout, MACROS, MIDI_CONTROLS, MOST_LANES,
-    Map, Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, half_ports, rest_glide_samples,
+    Map, Module, Note, Numbering, Outputs, Pace, Report, Rest, Voices, body_ports, half_ports, rest_glide_samples,
 };
 use crate::modules::Modulation;
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings, fade_gain};
@@ -3171,6 +3172,8 @@ enum RingKey {
     /// connection, and the sum's own that it follows.
     Past(ConnectionId, ConnectionId),
     Link(ModuleId),
+    /// A hidden connection of a module's minimixer: into the module, the dry, or out of it.
+    Mixer(ModuleId, u8),
 }
 
 /// Where a connection's rings are in the last plan built, and what they hold.
@@ -3305,32 +3308,57 @@ impl Planner {
         // the whole fed by the voice through a hidden connection, the link, summed over the
         // voices as any connection from a per-voice module to a global one is. From here on the
         // plan is of bodies: every slot is a body.
+        // A module whose minimixer is in use (engine/src/minimixer.rs) has two bodies more, the
+        // minimixer's input before it and the rest after, each per voice where the half of the
+        // module it joins is, built from a spec of the minimixer's own.
         struct Body {
             module: usize,
             half: Half,
             per_voice: bool,
             group: usize,
             ports: HalfPorts,
+            mixer: Option<Arc<dyn crate::ModuleSpec>>,
         }
+        let mixers: Vec<Option<crate::minimixer::Shape>> =
+            ids.iter().map(|&id| document.minimixer_in_use(id)).collect();
         let mut bodies: Vec<Body> = Vec::new();
-        let mut body_of: Vec<[Option<usize>; 2]> = vec![[None, None]; ids.len()];
+        let mut body_of: Vec<[Option<usize>; 4]> = vec![[None; 4]; ids.len()];
         for (module, spec) in specs.iter().enumerate() {
-            let halves: &[(Half, bool)] = if spec.link_channels() > 0 {
-                &[(Half::Voice, true), (Half::Whole, false)]
-            } else {
-                &[(Half::Voice, per_voice[module])]
-            };
-            for &(half, voiced) in halves {
+            let two = spec.link_channels() > 0;
+            let halves: &[(Half, bool)] =
+                if two { &[(Half::Voice, true), (Half::Whole, false)] } else { &[(Half::Voice, per_voice[module])] };
+            let mixer = mixers[module].as_ref();
+            // The half of the module an input or output of its own is in, and so whether it is per voice.
+            let voiced_at = |half: Half| if two { half == Half::Voice } else { per_voice[module] };
+            let mut add = |half: Half, voiced: bool, mixer_spec: Option<Arc<dyn crate::ModuleSpec>>| {
                 body_of[module][half as usize] = Some(bodies.len());
                 bodies.push(Body {
                     module,
                     half,
                     per_voice: voiced,
                     group: module_group[module],
-                    ports: half_ports(*spec, half),
+                    ports: body_ports(*spec, half, mixer),
+                    mixer: mixer_spec,
                 });
+            };
+            if let Some(mixer) = mixer.filter(|mixer| mixer.before()) {
+                let (port, _) = mixer.input.expect("before only with an input for sound");
+                let half = spec.inputs()[port].half;
+                add(Half::MixerIn, voiced_at(half), Some(mixer.spec(Half::MixerIn)));
+            }
+            for &(half, voiced) in halves {
+                add(half, voiced, None);
+            }
+            if let Some(mixer) = mixer.filter(|mixer| mixer.after()) {
+                let (port, _) = mixer.output.expect("after only with an output for sound");
+                let half = spec.outputs()[port].half;
+                add(Half::MixerOut, voiced_at(half), Some(mixer.spec(Half::MixerOut)));
             }
         }
+        // The spec a body is played by: the minimixer's for its bodies, the module's otherwise.
+        let body_spec = |body: usize| -> &dyn crate::ModuleSpec {
+            bodies[body].mixer.as_deref().unwrap_or(specs[bodies[body].module])
+        };
         // Where each of a module's ports is: its body, and the port's place in it.
         let mut input_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
         let mut output_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
@@ -3374,7 +3402,7 @@ impl Planner {
             })
             .collect();
         for (module, halves) in body_of.iter().enumerate() {
-            if let [Some(voice), Some(whole)] = *halves {
+            if let [Some(voice), Some(whole), ..] = *halves {
                 joined.push(Joined {
                     from: (voice, bodies[voice].ports.outputs.len() - 1),
                     to: (whole, bodies[whole].ports.inputs.len() - 1),
@@ -3383,6 +3411,39 @@ impl Planner {
                     side: Side::Both,
                     key: RingKey::Link(ids[module]),
                 });
+            }
+        }
+        // The minimixers' hidden connections: from the body before into the module's first input
+        // for sound, and its dry into the body after, which the module's first output for sound
+        // goes into; where the module's own port is in its body, as it would be laid out with no
+        // minimixer.
+        for (module, mixer) in mixers.iter().enumerate() {
+            let Some(mixer) = mixer else { continue };
+            let spec = specs[module];
+            let own_place = |half: Half, port: usize, input: bool| {
+                let body = body_of[module][half as usize].expect("the module's own half");
+                let laid = half_ports(spec, half);
+                let index = if input { &laid.input_index } else { &laid.output_index };
+                (body, index.iter().position(|&index| index == Some(port)).expect("the module's own port"))
+            };
+            let hidden = |from, to, which| Joined {
+                from,
+                to,
+                delayed: false,
+                combines: Combines::Adds,
+                side: Side::Both,
+                key: RingKey::Mixer(ids[module], which),
+            };
+            let before = body_of[module][Half::MixerIn as usize];
+            let after = body_of[module][Half::MixerOut as usize];
+            if let (Some(before), Some((port, _))) = (before, mixer.input) {
+                joined.push(hidden((before, 0), own_place(spec.inputs()[port].half, port, true), 0));
+            }
+            if let (Some(before), Some(after)) = (before, after) {
+                joined.push(hidden((before, 1), (after, 1), 1));
+            }
+            if let (Some(after), Some((port, _))) = (after, mixer.output) {
+                joined.push(hidden(own_place(spec.outputs()[port].half, port, false), (after, 0), 2));
             }
         }
         // Voices are numbered within their group, and split and built for as many as the engine
@@ -3569,6 +3630,7 @@ impl Planner {
             let late = match placed.half {
                 Half::Voice => specs[placed.module].latency(&self.config),
                 Half::Whole => specs[placed.module].whole_latency(&self.config),
+                Half::MixerIn | Half::MixerOut => 0,
             };
             departure[body] = arrival[body] + late;
         }
@@ -3592,7 +3654,10 @@ impl Planner {
         for (slot, &body) in order.iter().enumerate() {
             let placed = &bodies[body];
             let module = placed.module;
-            let built = spec_to_build(document, ids[module], specs[module]);
+            let built = match &placed.mixer {
+                Some(mixer) => SpecToBuild::Own(&**mixer),
+                None => spec_to_build(document, ids[module], specs[module]),
+            };
             let spec: &dyn crate::ModuleSpec = &*built;
             let voiced = placed.per_voice;
             let group = &voice_groups[placed.group];
@@ -3740,10 +3805,10 @@ impl Planner {
             let tap = taps[slot_of[from]][from_port];
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
-            let summed = source.per_voice && specs[bodies[from].module].sums_voices();
-            let modulation = specs[bodies[from].module].is_modulation();
+            let summed = source.per_voice && body_spec(from).sums_voices();
+            let modulation = body_spec(from).is_modulation();
             // From its own voices into a module that hears them as one, as from another group's.
-            let apart = source.group != destination.group || specs[bodies[to].module].hears_its_voices_as_one();
+            let apart = source.group != destination.group || body_spec(to).hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.
             let by_note =
                 voice_groups[destination.group].notes.is_none() && Some(source.group) == plays_from[destination.group];

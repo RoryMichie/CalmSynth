@@ -164,7 +164,7 @@ impl ModuleSpec for Nimbus {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let unit = |name, rest| Input::parameter(name, rest, Combines::Adds);
         let bipolar = |name, rest| Input::parameter(name, rest, Combines::Adds).range(-1.0, 1.0).depth(-1.0, 1.0);
         vec![

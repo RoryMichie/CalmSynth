@@ -91,7 +91,7 @@ impl ModuleSpec for Vocoder {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let seconds =
             |name, rest| Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(0.005);
         vec![

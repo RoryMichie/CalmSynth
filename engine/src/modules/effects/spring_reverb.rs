@@ -92,7 +92,7 @@ impl ModuleSpec for SpringReverb {
         "spring reverb"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("size", self.size, Combines::Adds),

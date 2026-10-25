@@ -162,7 +162,7 @@ impl ModuleSpec for Breath {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let jet = self.kind == BreathKind::Jet;
         vec![
             Input::parameter("pressure", self.pressure, Combines::Adds).range(0.0, 2.0).depth(0.0, 0.3).nudged_by(0.05),

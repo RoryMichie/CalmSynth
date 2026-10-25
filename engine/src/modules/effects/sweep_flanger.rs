@@ -65,7 +65,7 @@ impl ModuleSpec for SweepFlangerEffect {
     /// Serum's knobs k, each from 0 to 1, in these units: the rate is 20 k^4 Hz and the depth
     /// 7 k ms, which the delay reaches half of at the sweep's top; the feedback, of which 0.99 goes
     /// back in, and the stereo, in cycles, are Serum's knobs as they are.
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 20.0),

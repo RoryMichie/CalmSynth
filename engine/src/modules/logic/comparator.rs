@@ -63,7 +63,7 @@ impl ModuleSpec for Comparator {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::straight("a", 0.0), Input::straight("b", 0.0)]
     }
 

@@ -69,7 +69,7 @@ impl ModuleSpec for Counter {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::gate("trigger", 0.0, Combines::Adds), Input::gate("reset", 0.0, Combines::Adds)]
     }
 

@@ -37,6 +37,11 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     if which == Part::Setting && part == crate::TEMPO_SYNC {
         return Some(TEMPO_SYNC_ABOUT);
     }
+    if which == Part::Input
+        && let Some(about) = minimixer(part)
+    {
+        return Some(about);
+    }
     let about = of(name)?;
     let parts = match which {
         Part::Input => about.inputs,
@@ -58,6 +63,39 @@ pub fn matches(pattern: &str, name: &str) -> bool {
             digits > 0 && matches(after, &rest[digits..])
         }
     }
+}
+
+/// The minimixer's inputs (engine/src/minimixer.rs), which every module that makes or works on
+/// sound has, described once for all of them.
+fn minimixer(part: &str) -> Option<&'static str> {
+    Some(match part.strip_prefix("minimixer ")? {
+        "input amplitude" => {
+            "How much of the sound goes into the module, as a plain multiplier: 1 is as it comes, 0 is nothing. Part of the minimixer, which every module that makes or works on sound has, so you need no gain before it. Into a distortion or a saturating filter, this is how hard it is driven."
+        }
+        "input dB" => {
+            "How loud the sound going into the module is, in dB, on top of the input amplitude. 0 leaves it as it comes. Into a distortion or a saturating filter, this is the drive; with auto gain on, the module comes out as loud as the sound before it, however hard it is driven."
+        }
+        "input pan" => {
+            "Moves the sound going into the module to the left or the right, by turning the other side down, as the pan module does. 0 leaves both sides as they are. Useful for placing a sound inside a stereo reverb or delay."
+        }
+        "dry amplitude" => {
+            "How much of the sound coming in is heard past the module, mixed with what the module makes, as a plain multiplier. It starts at 0, no dry. The dry is the sound before the input's gain, so driving the module harder does not make the dry louder, and it is delayed to line up with a module that is late, so the two never comb."
+        }
+        "dry dB" => "How loud the dry is, in dB, on top of the dry amplitude. The dry amplitude must be above 0 for any dry to be heard.",
+        "wet amplitude" => "How much of what the module makes is heard, as a plain multiplier: 1 is all of it, 0 is none, leaving the dry alone.",
+        "wet dB" => "How loud what the module makes is, in dB, on top of the wet amplitude.",
+        "auto gain" => {
+            "Whether what the module makes is kept as loud as the sound coming into it, before the input's gain, so that drive, resonance, or a different shape change the tone but not the level. Off by default. It listens as a loudness meter does, over the last 50 milliseconds, and turns the sound up or down by at most 24 dB. It takes the edge off the dynamics a distortion adds, so turn it off when you want those."
+        }
+        "output amplitude" => {
+            "How much of the module's sound, dry and wet together, goes on to whatever it is connected to, as a plain multiplier: 1 is as it is, 0 is silence. An envelope connected here shapes the module's sound, as it would through a gain after it."
+        }
+        "output dB" => "How loud the module's sound is, in dB, on top of the output amplitude. 0 leaves it as it is.",
+        "output pan" => {
+            "Moves the module's sound to the left or the right, by turning the other side down, as the pan module does. 0 leaves both sides as they are."
+        }
+        _ => return None,
+    })
 }
 
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";

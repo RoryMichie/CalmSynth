@@ -40,7 +40,7 @@ impl ModuleSpec for Follower {
         "level follower"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             // Measured, not passed through.
             Input::audio("audio"),

@@ -197,7 +197,7 @@ impl ModuleSpec for SpectralCompressor {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let decibels =
             |name, rest| Input::parameter(name, rest, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0);
         let ratio =

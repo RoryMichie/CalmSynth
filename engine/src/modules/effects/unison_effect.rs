@@ -108,7 +108,7 @@ impl ModuleSpec for UnisonEffect {
 
     /// Serum's knobs, each from 0 to 1, in these units: the rate is the rate knob squared, the
     /// depth 0.4 + 40 times the detune knob, and the dimension 15 + 100 times the size knob.
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("rate", self.rate, Combines::Multiplies).unit("Hz").range(0.0, 2.0).used(self.copies > 0),

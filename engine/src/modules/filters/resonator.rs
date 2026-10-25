@@ -325,7 +325,7 @@ impl ModuleSpec for Resonator {
         }))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let seconds = |name: &'static str, rest: f32, depth: f32, nudge: f32| {
             Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, depth).nudged_by(nudge)
         };

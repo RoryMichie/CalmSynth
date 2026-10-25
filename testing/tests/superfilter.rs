@@ -155,7 +155,7 @@ fn a_filter_removed_takes_its_ports_with_it() {
     patch.set_rest(filter.port(spec.input(1, 0, Superfilter::FREQUENCY)), 555.0).unwrap();
     gestures::reshape(&mut patch, filter, Reshape::Remove(0)).unwrap();
     let left = patch.module(filter).unwrap();
-    assert_eq!(left.inputs().len(), 3 + 3 * 3);
+    assert_eq!(left.own_inputs().len(), 3 + 3 * 3);
     assert_eq!(patch.rest(filter.port(Superfilter::flat(1, 3).input(0, 0, Superfilter::FREQUENCY))), Some(555.0));
 }
 
@@ -183,7 +183,7 @@ fn fewer_snapshots_by_the_setting_carry_what_is_set() {
     patch.set_rest(filter.port(spec.input(1, 1, Superfilter::GAIN)), 7.0).unwrap();
     assert!(gestures::change_setting_moving(&mut patch, filter, "snapshots", &SettingChange::Whole(2)).unwrap());
     let grid = Superfilter::flat(2, 2);
-    assert_eq!(patch.module(filter).unwrap().inputs().len(), 3 + 2 * 2 * 3);
+    assert_eq!(patch.module(filter).unwrap().own_inputs().len(), 3 + 2 * 2 * 3);
     assert_eq!(patch.rest(filter.port(grid.input(1, 1, Superfilter::GAIN))), Some(7.0));
     assert_eq!(patch.rest(filter.port(grid.input(1, 0, Superfilter::FREQUENCY))), Some(400.0));
     // More again: the new third is a copy of the second.

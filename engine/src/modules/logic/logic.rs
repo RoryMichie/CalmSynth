@@ -77,7 +77,7 @@ impl ModuleSpec for Logic {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::gate("a", 0.0, Combines::Adds),
             Input::gate("b", 0.0, Combines::Adds).used(self.operator != LogicOperator::A),

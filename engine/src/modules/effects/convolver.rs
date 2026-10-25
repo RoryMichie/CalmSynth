@@ -176,7 +176,7 @@ impl ModuleSpec for Convolver {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("gain", self.gain, Combines::Adds).unit("dB").depth(-6.0, 6.0).nudged_by(1.0),

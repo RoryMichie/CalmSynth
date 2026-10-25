@@ -125,7 +125,7 @@ impl ModuleSpec for Modulation {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("signal"),
             Input::parameter("minimum", self.minimum, Combines::Adds),

@@ -159,7 +159,7 @@ impl ModuleSpec for Map {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![Input::straight("in", 0.0)];
         for (k, &(entry_in, entry_out)) in self.entries.iter().enumerate() {
             let category = Self::category(k);

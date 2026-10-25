@@ -258,7 +258,7 @@ impl ModuleSpec for StepSequencer {
         Ok((Arc::new(Self { steps: Arc::from(steps), ..self.clone() }), kept))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::parameter("step length", 0.25, Combines::Adds).unit("beats").range(1.0 / 64.0, 16.0),
             Input::parameter("gate length", 0.5, Combines::Adds).range(0.0, 1.0),

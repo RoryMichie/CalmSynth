@@ -260,7 +260,7 @@ impl ModuleSpec for Envelope {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let time = |name, rest: f64| {
             Input::parameter(name, rest as f32, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(0.01)
         };

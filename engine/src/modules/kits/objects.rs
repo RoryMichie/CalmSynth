@@ -871,7 +871,7 @@ impl ModuleSpec for ObjectKit {
         Err(EditError::NoSuchSetting)
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let r = &self.rests;
         let number = |name: &'static str, port: usize, unit: &'static str, range: (f32, f32), depth: f32, nudge: f32| {
             Input::parameter(name, r[port], Combines::Adds)

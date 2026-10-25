@@ -111,7 +111,7 @@ impl ModuleSpec for Imager {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("width", self.width, Combines::Adds).range(0.0, 2.0),

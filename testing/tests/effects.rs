@@ -920,7 +920,7 @@ fn a_multiband_compressors_bands_come_and_go_at_the_end_of_its_ports() {
     use calmsynth_engine::settings::SettingChange;
     let three = Multiband::three();
     let five = three.with_setting("bands", &SettingChange::Whole(5)).unwrap();
-    let (before, after) = (three.inputs(), five.inputs());
+    let (before, after) = (three.own_inputs(), five.own_inputs());
     assert!(before.iter().zip(&after).all(|(a, b)| a.name == b.name && a.rest == b.rest));
     assert_eq!(after.len(), Multiband::band(5));
     for band in 1..5 {
@@ -932,5 +932,5 @@ fn a_multiband_compressors_bands_come_and_go_at_the_end_of_its_ports() {
     let froms: Vec<f32> = (1..5).map(|band| after[Multiband::band(band)].rest).collect();
     assert_eq!(froms, [88.0, 2500.0, 10_000.0, 20_000.0]);
     let two = five.with_setting("bands", &SettingChange::Whole(2)).unwrap();
-    assert_eq!(two.inputs().len(), Multiband::band(2));
+    assert_eq!(two.own_inputs().len(), Multiband::band(2));
 }

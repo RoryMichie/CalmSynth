@@ -666,7 +666,7 @@ impl ModuleSpec for Mseg {
         Ok((Arc::new(reshaped), moved))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![
             Input::parameter("speed", self.speed, Combines::Multiplies).unit("times").range(0.0, 4.0),
             self.retrigger.input(),

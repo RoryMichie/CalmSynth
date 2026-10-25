@@ -190,7 +190,7 @@ impl ModuleSpec for StringResonator {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let place = |name: &'static str, rest: f32| {
             Input::parameter(name, rest, Combines::Adds).depth(0.0, 0.1).nudged_by(0.01)
         };

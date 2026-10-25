@@ -100,7 +100,7 @@ impl ModuleSpec for BinauralPan {
         "binaural pan"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("angle", self.angle, Combines::Adds)

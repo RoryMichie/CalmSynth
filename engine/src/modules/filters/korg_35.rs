@@ -82,7 +82,7 @@ impl ModuleSpec for Korg35 {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = analog_inputs(self.cutoff, self.resonance);
         inputs.push(
             Input::parameter("saturation", self.saturation, Combines::Adds)

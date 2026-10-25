@@ -101,7 +101,7 @@ impl ModuleSpec for PlateReverb {
     /// 0.122 s at 0 and 125 s at full; the low cut 90 + 270 k Hz and the high cut 3,330 - 1,000 k^2
     /// Hz, each gain -24 k^2 dB; the rate 2 k Hz (its Spin Rate) and the depth 0.002 k seconds
     /// (its Spin Depth).
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let seconds = |name, rest: f32, most: f32| {
             Input::parameter(name, rest, Combines::Adds).unit("seconds").range(0.0, most.into())
         };

@@ -40,7 +40,7 @@ impl ModuleSpec for MidSideSplit {
         "mid side split"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::audio("audio")]
     }
 
@@ -94,7 +94,7 @@ impl ModuleSpec for MidSideJoin {
         "mid side join"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         // A sound of two channels connected to either is heard as the average of its sides.
         vec![Input::mono_audio("mid"), Input::mono_audio("side")]
     }

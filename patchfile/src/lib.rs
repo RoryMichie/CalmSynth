@@ -453,9 +453,13 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
             }
             let mut rests = Map::new();
             for (port, input) in spec.inputs().iter().enumerate() {
-                // Sound rests at silence, and is saved only where it does not.
+                // Sound rests at silence, and is saved only where it does not; a minimixer's input
+                // only where it is moved, as every module has eleven (engine/src/minimixer.rs).
                 let rest = document.rest(id.port(port)).unwrap_or(input.rest);
-                if !input.audio || rest.to_bits() != 0 {
+                let unmoved = rest.to_bits() == input.rest.to_bits();
+                if (!input.audio || rest.to_bits() != 0)
+                    && !(input.category == calmsynth_engine::minimixer::CATEGORY && unmoved)
+                {
                     rests.insert(input.name.to_string(), Value::from(rest));
                 }
             }

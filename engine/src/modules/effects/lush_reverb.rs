@@ -92,7 +92,7 @@ impl ModuleSpec for Reverb2 {
         "lush reverb"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             seconds("pre-delay", self.pre_delay, 0.005).depth(0.0, 0.05),

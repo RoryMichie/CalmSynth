@@ -90,7 +90,7 @@ impl ModuleSpec for HallReverb {
     /// pre-delay 0.25 k^2 seconds (its Decay knob), the damping 0.95 k^2 (its Spin Rate), the
     /// width its Spin Depth as it is; the import turns Serum's cut knobs into the hertz whose pole
     /// at 44.1 kHz is Serum's 1 + 1.6 x^2 - 3.6 x of x = k^2.
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("size", self.size, Combines::Adds).range(0.0, 1.0),

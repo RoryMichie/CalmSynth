@@ -91,7 +91,7 @@ impl ModuleSpec for Flow {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         Vec::new()
     }
 

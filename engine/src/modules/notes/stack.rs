@@ -145,7 +145,7 @@ impl ModuleSpec for Stack {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = Vec::with_capacity(4 * self.semitones.len());
         for k in 0..self.semitones.len() {
             let category = Self::category(k);

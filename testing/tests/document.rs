@@ -4,7 +4,7 @@
 use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Oscillator, Retrigger, SummedVoices,
 };
-use calmsynth_engine::{Combines, Document, EditError, Modulated, Voicing};
+use calmsynth_engine::{Combines, Document, EditError, Modulated, ModuleSpec, Voicing};
 use calmsynth_testing::patches;
 use proptest::prelude::*;
 
@@ -105,7 +105,8 @@ fn a_module_has_the_ports_its_kind_has() {
     let gain = patch.add(GAIN);
     let envelope = patch.add(envelope());
     patch.connect(oscillator.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
-    assert_eq!(patch.connect(oscillator.port(0), gain.port(3)), Err(EditError::NoSuchPort));
+    // A gain has three inputs of its own, then its minimixer's.
+    assert_eq!(patch.connect(oscillator.port(0), gain.port(GAIN.inputs().len())), Err(EditError::NoSuchPort));
     assert_eq!(patch.connect(oscillator.port(1), gain.port(0)), Err(EditError::NoSuchPort));
     // An envelope has nine inputs: its gate, attack, decay, sustain, and release, the halfway
     // levels of the attack, decay, and release, and its hold.

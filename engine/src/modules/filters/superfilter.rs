@@ -357,7 +357,7 @@ impl ModuleSpec for Superfilter {
         Ok((Arc::new(chain), moved))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![
             Input::audio("audio"),
             Input::stereo_parameter("morph", self.morph, Combines::Adds).range(0.0, 1.0).nudged_by(0.05),

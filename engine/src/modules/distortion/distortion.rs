@@ -146,7 +146,7 @@ impl ModuleSpec for Distortion {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::decibels("drive", self.drive).range(-24.0, 36.0),

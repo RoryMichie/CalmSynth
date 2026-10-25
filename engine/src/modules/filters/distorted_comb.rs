@@ -95,7 +95,7 @@ impl ModuleSpec for DistortedCombFilter {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             // The stage's cutoff and Q, as the Chamberlin filter's. Serum's Q is its 12 dB types'

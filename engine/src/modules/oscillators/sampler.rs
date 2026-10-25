@@ -351,7 +351,7 @@ impl ModuleSpec for Sampler {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
             Input::parameter("start point", self.start, Combines::Adds)

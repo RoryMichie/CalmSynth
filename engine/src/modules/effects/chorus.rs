@@ -85,7 +85,7 @@ impl ModuleSpec for Chorus {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = swing_inputs(self.rate, self.delay, self.depth);
         inputs.push(Input::parameter("mix", self.mix, Combines::Adds));
         inputs.push(Input::parameter("rate spread", self.rate_spread, Combines::Adds));

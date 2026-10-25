@@ -497,7 +497,7 @@ impl ModuleSpec for Control {
         self.tables.0.iter().enumerate().map(|(k, (_, table))| (Self::table_setting(k), Arc::clone(table))).collect()
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         match self.kind {
             ControlType::Number => {
                 let (lowest, highest) = (self.lowest as f32, self.highest as f32);

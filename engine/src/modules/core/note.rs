@@ -250,7 +250,7 @@ impl ModuleSpec for NoteSignals {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         // Cables: what is connected arrives as it is, never by way of a modulation.
         let notes_in =
             |name| Input { straight: true, ..Input::parameter(name, 0.0, Combines::Adds) }.in_category("notes in");

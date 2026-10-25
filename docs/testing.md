@@ -57,6 +57,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * kit.rs: the instrument kit's halves against the reference (with and without a board, the pedal, a rest moved, off the preset's rests, and a per-voice module after the voice output); its parts, exciters, spacing, and board the same in any blocks; its outputs summed as they should be; ignored surveys of its level and of it beside the parts.
 * latency.rs: the null test, the latency reported, a late module on a cycle.
 * logic.rs: gates, the alternator, the flip-flop, sample and hold.
+* minimixer.rs: the minimixer, at rest the module to the bit, moved as the reference plays it, its dry in line with a late module, auto gain, a rest set before it was played, its ports carried through a setting, and a bypass (docs/engine/minimixer.md, section 6).
 * modulators.rs: envelope modes, modulators giving out sound, comparing, arithmetic, logic, counting, chance, chaos, the function, the map, the constant.
 * midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.

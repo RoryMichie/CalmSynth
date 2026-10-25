@@ -39,7 +39,7 @@ impl ModuleSpec for Pan {
         "pan"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::audio("audio"), Input::stereo_parameter("pan", self.pan, Combines::Adds).range(-1.0, 1.0)]
     }
 

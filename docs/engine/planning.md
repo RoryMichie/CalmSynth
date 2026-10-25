@@ -6,7 +6,7 @@ The planner (engine/src/plan.rs, `Planner`) turns a document into a plan on the 
 
 A plan is the schedule and nothing else, and does not change once built. It holds:
 
-* **Slots,** one for each body (a module, or one half of a module of two halves, docs/engine/graph.md, section 5), in run order, each per voice or global, with where its ports' buffers are.
+* **Slots,** one for each body (a module, or one half of a module of two halves, docs/engine/graph.md, section 5, or one of the two bodies of a minimixer in use, docs/engine/minimixer.md, section 4), in run order, each per voice or global, with where its ports' buffers are.
 * **Groups:** runs of slots scheduled together, each either a span at a time or, for a cycle, a sample at a time.
 * **Phases:** runs of groups, each run on the audio thread or by every shard side by side (section 7).
 * **Ports, sources, and feeds:** each input's rest and map and the connections arriving at it, the adding ones first in the order made and then the multiplying ones; and for each module, the delayed connections it writes into.

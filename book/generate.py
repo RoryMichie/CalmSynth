@@ -178,12 +178,22 @@ def module_section(group):
     else:
         lines += [f"Inserted as {first['key']}.", ""]
     lines += [first["about"], ""]
+    # The minimixer's inputs are the same on every module that has one, and are described once,
+    # in the chapter's introduction; each module says only which of them it has.
+    mixer = [p for p in merged_parts(group, "inputs") if p.get("category") == "minimixer"]
+    if mixer:
+        names = [p["name"].removeprefix("minimixer ") for p in mixer]
+        if len(names) == 11:
+            lines += ["It has the whole minimixer (section 12.1).", ""]
+        else:
+            listed = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+            lines += [f"It has these parts of the minimixer (section 12.1): {listed}.", ""]
     for which, heading, line in (
         ("inputs", "Inputs", input_line),
         ("outputs", "Outputs", output_line),
         ("settings", "Settings", setting_line),
     ):
-        parts = merged_parts(group, which)
+        parts = [p for p in merged_parts(group, which) if p.get("category") != "minimixer"]
         if parts:
             lines += [f"### {title[0].upper() + title[1:]}: {heading.lower()}", ""]
             lines += [line(part) for part in parts]

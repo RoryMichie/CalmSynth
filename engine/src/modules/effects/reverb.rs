@@ -78,7 +78,7 @@ impl ModuleSpec for Reverb {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let seconds = |name, rest, nudge| {
             Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 1.0).nudged_by(nudge)
         };

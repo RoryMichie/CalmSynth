@@ -44,7 +44,7 @@ impl ModuleSpec for ProbabilityGate {
         "chance"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::gate("trigger", 0.0, Combines::Adds),
             Input::parameter("probability", self.probability, Combines::Adds),

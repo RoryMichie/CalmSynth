@@ -51,7 +51,7 @@ impl ModuleSpec for Formant {
         "formant"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             // 0 (a), 1 (e), 2 (i), 3 (o), 4 (u), and between.

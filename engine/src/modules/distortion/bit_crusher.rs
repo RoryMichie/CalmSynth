@@ -38,7 +38,7 @@ impl ModuleSpec for Crusher {
         "crush"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::parameter("bits", self.bits, Combines::Adds).range(1.0, 16.0).depth(-2.0, 2.0).nudged_by(1.0),

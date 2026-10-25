@@ -176,7 +176,7 @@ impl ModuleSpec for FilterTable {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("position", self.position, Combines::Adds).range(0.0, 1.0).nudged_by(0.05),

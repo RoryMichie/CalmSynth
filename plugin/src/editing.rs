@@ -572,6 +572,7 @@ impl Editing {
             // A knob turned: the document takes it, and the audio thread moves to it from where
             // it is, with no new plan and no note cut.
             let input = ModuleId::from_number(id).port(port as usize);
+            self.ready_minimixer(input);
             match self.document.set_rest(input, value) {
                 Ok(()) => {
                     self.revision += 1;
@@ -687,10 +688,12 @@ impl Editing {
     /// it; a setting as an edit, with a new plan, or a file loaded.
     pub fn hear_host(&mut self, slot: usize, x: f32, engine_has_it: bool) -> Heard {
         if let Some((input, value)) = self.params.rest_target(slot, x) {
+            // The engine had no minimixer to set where it was not yet played; it is now.
+            let readied = self.ready_minimixer(input);
             if self.document.set_rest(input, value).is_err() {
                 return Heard::Nothing;
             }
-            if !engine_has_it && self.to_audio.slots() > 0 {
+            if (!engine_has_it || readied) && self.to_audio.slots() > 0 {
                 self.send(ToAudio::Rest { input, value, slot: None });
             }
             self.moved.push(protocol::RestMoved { module: input.module.number(), port: input.port as u32, value });
@@ -759,6 +762,24 @@ impl Editing {
         let handover = self.planner.plan(&self.document);
         self.latency = handover.plan().latency();
         self.send(ToAudio::Plan(handover));
+    }
+
+    /// Before a rest is set on an input of a minimixer not yet played (engine/src/minimixer.rs):
+    /// has it played from now on, by a new plan built with its rests where they were, so that the
+    /// rest set after it is heard moving there from where it was, as any knob turned is. Says
+    /// whether it sent a plan. Only where there is room for the plan and the rest after it.
+    fn ready_minimixer(&mut self, input: calmsynth_engine::End) -> bool {
+        let mixer = self.document.module(input.module).and_then(|spec| spec.minimixer());
+        if mixer.is_none_or(|mixer| mixer.role(input.port).is_none()) || self.to_audio.slots() < 2 {
+            return false;
+        }
+        if !self.document.play_minimixer(input.module) {
+            return false;
+        }
+        let handover = self.planner.plan(&self.document);
+        self.latency = handover.plan().latency();
+        self.send(ToAudio::Plan(handover));
+        true
     }
 
     fn send(&mut self, item: ToAudio) {
@@ -1442,6 +1463,24 @@ mod tests {
         let refused = ask(&mut editing, protocol::Command::SetRest { module: va, port: 99, value: 1.0 });
         assert!(refused.error.is_some());
         assert!(plans.pop().is_err(), "a refusal sends nothing");
+    }
+
+    #[test]
+    fn a_rest_set_on_a_minimixer_not_yet_played_sends_a_plan_first_and_the_rest_after() {
+        let (mut editing, mut plans) = editing();
+        let va = module_called(&editing.patch(), "VA1").id;
+        let module = ModuleId::from_number(va);
+        let shape = editing.document.module(module).unwrap().minimixer().unwrap();
+        let port = shape.port(calmsynth_engine::minimixer::Role::OutputDb).unwrap();
+        let reply = ask(&mut editing, protocol::Command::SetRest { module: va, port: port as u32, value: -6.0 });
+        assert_eq!(reply.error, None);
+        assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))), "the plan with the minimixer played");
+        assert!(matches!(plans.pop(), Ok(ToAudio::Rest { value, .. }) if value == -6.0));
+        assert!(plans.pop().is_err());
+        // Played now, the next is a rest alone.
+        ask(&mut editing, protocol::Command::SetRest { module: va, port: port as u32, value: -3.0 });
+        assert!(matches!(plans.pop(), Ok(ToAudio::Rest { value, .. }) if value == -3.0));
+        assert!(plans.pop().is_err());
     }
 
     #[test]

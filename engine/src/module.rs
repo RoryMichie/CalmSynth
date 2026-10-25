@@ -393,9 +393,9 @@ impl Input {
 
     /// Whether Randomize rolls the rest: a parameter the module listens to, and not one taken
     /// straight, as a gate or a comparison's input is, whose rest is a signal rather than a
-    /// setting.
+    /// setting; nor a minimixer's, which is the player's mix and not the sound's design.
     pub fn rolls(&self) -> bool {
-        !self.audio && !self.straight && self.used
+        !self.audio && !self.straight && self.used && self.category != crate::minimixer::CATEGORY
     }
 
     /// The same input, its rest drawn by Randomize from `lowest` to `highest`.
@@ -707,11 +707,25 @@ impl Output {
 /// it summed over the voices by a hidden connection, the link. A module of one half, which every
 /// module is unless [`ModuleSpec::link_channels`] says otherwise, has every port in its voice
 /// half, and its voicing is the patch's to say.
+///
+/// A module whose minimixer is in use (engine/src/minimixer.rs) is played as two bodies more,
+/// laid out by [`Shape::ports`](crate::minimixer::Shape::ports): the minimixer's input before
+/// it, on its first input for sound, and the rest after it, on its first output for sound. Its
+/// inputs are in those halves, and a module's own are never.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Half {
     #[default]
     Voice,
     Whole,
+    MixerIn,
+    MixerOut,
+}
+
+impl Half {
+    /// Whether it is one of the minimixer's bodies, rather than the module's own.
+    pub const fn mixer(self) -> bool {
+        matches!(self, Self::MixerIn | Self::MixerOut)
+    }
 }
 
 /// The ports of one half of a module, as a body of the module is laid out: those of the module's
@@ -720,6 +734,7 @@ pub enum Half {
 /// With each port, the module's own index for it, or nothing for the link. The planner and the
 /// reference scheduler both lay a body out by this, and a module of two halves numbers its ports
 /// in each body by it.
+#[derive(Clone, Debug)]
 pub struct HalfPorts {
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
@@ -727,21 +742,35 @@ pub struct HalfPorts {
     pub output_index: Vec<Option<usize>>,
 }
 
-/// The ports of `half` of `spec`, [`HalfPorts`].
+/// The ports of `half` of `spec`, [`HalfPorts`], as a module with no minimixer in use has them.
 pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
+    body_ports(spec, half, None)
+}
+
+/// The ports of the body `half` of `spec`, where `mixer` is the minimixer in use: the
+/// minimixer's own bodies by [`Shape::ports`](crate::minimixer::Shape::ports), and the module's
+/// own as [`half_ports`] has them, but for the first input and output for sound, which the
+/// minimixer's bodies take in their place and join to by hidden connections, and so have no
+/// index of the module's.
+pub fn body_ports(spec: &dyn ModuleSpec, half: Half, mixer: Option<&crate::minimixer::Shape>) -> HalfPorts {
+    if half.mixer() {
+        return mixer.expect("a minimixer's body only where it is in use").ports(half);
+    }
     let link = spec.link_channels();
     let mut ports =
         HalfPorts { inputs: Vec::new(), outputs: Vec::new(), input_index: Vec::new(), output_index: Vec::new() };
+    let taken_in = mixer.filter(|mixer| mixer.before()).and_then(|mixer| mixer.input).map(|(port, _)| port);
+    let taken_out = mixer.filter(|mixer| mixer.after()).and_then(|mixer| mixer.output).map(|(port, _)| port);
     for (index, input) in spec.inputs().into_iter().enumerate() {
-        if link == 0 || input.half == half {
+        if !input.half.mixer() && (link == 0 || input.half == half) {
             ports.inputs.push(input);
-            ports.input_index.push(Some(index));
+            ports.input_index.push((Some(index) != taken_in).then_some(index));
         }
     }
     for (index, output) in spec.outputs().into_iter().enumerate() {
         if link == 0 || output.half == half {
             ports.outputs.push(output);
-            ports.output_index.push(Some(index));
+            ports.output_index.push((Some(index) != taken_out).then_some(index));
         }
     }
     if link > 0 {
@@ -759,6 +788,7 @@ pub fn half_ports(spec: &dyn ModuleSpec, half: Half) -> HalfPorts {
                 ports.inputs.push(Input { signal, ..Input::audio("link") });
                 ports.input_index.push(None);
             }
+            Half::MixerIn | Half::MixerOut => unreachable!("laid out by the minimixer"),
         }
     }
     ports
@@ -2025,7 +2055,25 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
-    fn inputs(&self) -> Vec<Input>;
+    /// The module's own inputs, which every kind says.
+    fn own_inputs(&self) -> Vec<Input>;
+
+    /// Every input: the module's own, then its minimixer's where its kind has one
+    /// (engine/src/minimixer.rs). Not to be said otherwise by a kind.
+    fn inputs(&self) -> Vec<Input> {
+        let mut inputs = self.own_inputs();
+        if crate::minimixer::mixed_kind(self.name())
+            && let Some(shape) = crate::minimixer::Shape::of(self.name(), &inputs, &self.outputs())
+        {
+            inputs.extend(shape.inputs());
+        }
+        inputs
+    }
+
+    /// The module's minimixer, where its kind has one, whether or not it is in use.
+    fn minimixer(&self) -> Option<crate::minimixer::Shape> {
+        crate::minimixer::Shape::of(self.name(), &self.own_inputs(), &self.outputs())
+    }
 
     /// The spec as it is with the patch's rests, one for each input in order, where what it
     /// builds depends on them: the instrument kit evens its keys by measuring itself, and

@@ -81,7 +81,7 @@ impl ModuleSpec for Phaser {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let hertz = |name, rest| Input::parameter(name, rest, Combines::Multiplies).unit("Hz");
         vec![
             Input::audio("audio"),

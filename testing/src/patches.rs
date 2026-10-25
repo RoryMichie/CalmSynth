@@ -162,6 +162,13 @@ pub enum Edit {
         port: usize,
         value: f32,
     },
+    /// One of a module's minimixer's inputs set (engine/src/minimixer.rs), so that the minimixer
+    /// is played: its pans, dry, auto gain, and gains among them.
+    SetMinimixer {
+        module: usize,
+        role: usize,
+        value: f32,
+    },
     Rename {
         module: usize,
         name: u8,
@@ -615,6 +622,14 @@ impl Edit {
                 let ports = document.module(module).map_or(0, |spec| spec.inputs().len());
                 let _ = document.set_rest(module.port(port % ports.max(1)), value);
             }
+            Self::SetMinimixer { module: position, role, value } => {
+                let module = module(position);
+                let Some(shape) = document.module(module).and_then(|spec| spec.minimixer()) else {
+                    return;
+                };
+                let port = shape.first + role % shape.roles.len();
+                let _ = document.set_rest(module.port(port), value);
+            }
             Self::Rename { module: position, name } => {
                 let _ = document.rename(module(position), &format!("name {name}"));
             }
@@ -987,6 +1002,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (any::<u32>(), prop::option::of(any::<usize>())).prop_map(|(shape, cable)| Edit::AddArpeggiator { shape, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
+        2 => (any::<usize>(), any::<usize>(), -1.0f32..1.5)
+            .prop_map(|(module, role, value)| Edit::SetMinimixer { module, role, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),
         3 => any::<(usize, usize, u32)>().prop_map(|(module, setting, pick)| Edit::ChangeSetting {
             module,

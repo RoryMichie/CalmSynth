@@ -38,7 +38,7 @@ An `Input` (engine/src/module.rs) says:
 * `step`: a nudge of its own; otherwise a nudge is half the depth's span where it adds and 0.1 where it multiplies.
 * `straight`: whether what is connected is heard as it is, never through a modulation: gates and triggers, where a minimum and maximum would only move the threshold, and the inputs of comparing, logic, and arithmetic.
 * `range`: how far a host's automation of the rest reaches; otherwise by unit: 0 to 20 kHz, 0 to 10 seconds, 0 to 100 ms, -48 to 48 semitones, -60 to 24 dB, 0 to 1 cycle; for a plain number -1 to 1 where straight, 0 to 2 where it multiplies, 0 to 1 where it adds.
-* `category`: the branch the controller's tree shows it under, for a module with many ports.
+* `category`: the branch the controller's tree shows it under, for a module with many ports. "minimixer" is the minimixer's (docs/engine/minimixer.md), which `ModuleSpec::inputs` puts after a kind's own (`ModuleSpec::own_inputs`) on every module that makes or works on sound.
 * `half`: which half of a module of two halves it is in.
 * `steps`: whether a rest set while playing is heard at once, rather than in a straight line over 5 ms (docs/engine/state.md, section 4): a flow's choice control, whose line would pass through the options between (`Input::stepping`).
 

@@ -137,11 +137,11 @@ fn the_operators_setting_grows_and_shrinks_the_kit() {
     let kit = patch.add(FmKit::stack(2));
     let output = patch.output();
     let spec = patch.module(kit).unwrap();
-    assert_eq!(spec.inputs().len(), 2 + 2 * FmKit::PORTS);
+    assert_eq!(spec.own_inputs().len(), 2 + 2 * FmKit::PORTS);
     assert_eq!(spec.outputs().len(), 3);
     // Three: the new one feeds operator 2, and may feed only the output or an operator below.
     let three = spec.with_setting("operators", &SettingChange::Whole(3)).unwrap();
-    assert_eq!(three.inputs().len(), 2 + 3 * FmKit::PORTS);
+    assert_eq!(three.own_inputs().len(), 2 + 3 * FmKit::PORTS);
     assert_eq!(three.outputs()[3].name, "operator 3");
     assert_eq!(three.outputs()[3].category, "operator 3");
     assert_eq!(three.inputs()[FmKit::index(2)].name, "operator 3 index");

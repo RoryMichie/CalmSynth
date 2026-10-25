@@ -24,9 +24,9 @@ use calmsynth_engine::polyphony::{
     ChordMove, ChordRules, ChordVoices, Chords, Glider, Mono, MonoChange, OldNotes, Polyphony, SmartGlide,
 };
 use calmsynth_engine::{
-    Buffer, CHUNK, Combines, Copies, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map, Module, Note,
-    NoteSeed, Numbering, Outputs, Pace, Played, Rest, SECOND_RANDOM, Side, Voices, half_ports, pace_of, random_of,
-    random_place, rest_glide_samples,
+    Buffer, CHUNK, Combines, Copies, Document, EngineConfig, Event, Half, Inputs, Layout, MACROS, Map, Module,
+    ModuleSpec, Note, NoteSeed, Numbering, Outputs, Pace, Played, Rest, SECOND_RANDOM, Side, Voices, body_ports,
+    half_ports, pace_of, random_of, random_place, rest_glide_samples,
 };
 
 struct Wire {
@@ -85,6 +85,9 @@ struct Placed {
     paces: Vec<Pace>,
     input_firsts: Vec<usize>,
     output_firsts: Vec<usize>,
+    /// The spec of a body of the module's minimixer, which it is played by in place of the
+    /// module's.
+    mixer: Option<std::sync::Arc<dyn ModuleSpec>>,
 }
 
 impl Placed {
@@ -148,8 +151,23 @@ pub fn render_one_sample_at_a_time(
             None if spec.link_channels() > 0 => group_place(Copies::Voices(document.group_of(*id))),
             None => 0,
         };
-        for &(half, per_voice) in halves {
-            let ports = half_ports(*spec, half);
+        // A minimixer in use is two bodies more, before the module and after, each per voice as
+        // the half of the module it joins is.
+        let mixer = document.minimixer_in_use(*id);
+        let voiced_at =
+            |half: Half| if spec.link_channels() > 0 { half == Half::Voice } else { settled.contains_key(id) };
+        let mut bodies: Vec<(Half, bool, Option<std::sync::Arc<dyn ModuleSpec>>)> = Vec::new();
+        if let Some((port, _)) = mixer.as_ref().and_then(|mixer| mixer.input) {
+            let spec = mixer.as_ref().expect("the minimixer").spec(Half::MixerIn);
+            bodies.push((Half::MixerIn, voiced_at(specs[module].inputs()[port].half), Some(spec)));
+        }
+        bodies.extend(halves.iter().map(|&(half, per_voice)| (half, per_voice, None)));
+        if let Some((port, _)) = mixer.as_ref().and_then(|mixer| mixer.output) {
+            let spec = mixer.as_ref().expect("the minimixer").spec(Half::MixerOut);
+            bodies.push((Half::MixerOut, voiced_at(specs[module].outputs()[port].half), Some(spec)));
+        }
+        for (half, per_voice, mixer_spec) in bodies {
+            let ports = body_ports(*spec, half, mixer.as_ref());
             let voices = if per_voice { channels(group) } else { 1 };
             let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
             let outputs: Vec<usize> = ports.outputs.iter().map(|output| output.signal.channels()).collect();
@@ -158,7 +176,7 @@ pub fn render_one_sample_at_a_time(
                 half,
                 per_voice,
                 group,
-                sums: spec.sums_voices(),
+                sums: mixer_spec.is_none() && spec.sums_voices(),
                 voices,
                 rests: ports
                     .input_index
@@ -188,6 +206,7 @@ pub fn render_one_sample_at_a_time(
                 outputs,
                 document_ports: ports.input_index,
                 output_ports: ports.output_index,
+                mixer: mixer_spec,
             });
         }
     }
@@ -250,9 +269,58 @@ pub fn render_one_sample_at_a_time(
             });
         }
     }
+    // The minimixers' hidden wires: from the body before into the module's first input for
+    // sound, the dry from it into the body after, and the module's first output for sound into
+    // that.
+    for (module, id) in ids.iter().enumerate() {
+        let Some(mixer) = document.minimixer_in_use(*id) else { continue };
+        let spec = specs[module];
+        let body_at = |half: Half| placed.iter().position(|here| here.module == module && here.half == half);
+        let own = |half: Half, port: usize, input: bool| {
+            let laid = half_ports(spec, half);
+            let index = if input { laid.input_index } else { laid.output_index };
+            (
+                body_at(half).expect("the module's own half"),
+                index.iter().position(|&i| i == Some(port)).expect("its port"),
+            )
+        };
+        let wire = |from, to| Wire {
+            from,
+            to,
+            side: Side::Both,
+            delayed: false,
+            delay: 0,
+            combines: Combines::Adds,
+            voiced: false,
+            newest: false,
+            on_the_way: Vec::new(),
+            by_note: false,
+            held: Vec::new(),
+            early: false,
+            block: None,
+        };
+        let (before, after) = (body_at(Half::MixerIn), body_at(Half::MixerOut));
+        let mut hidden = Vec::new();
+        if let (Some(before), Some((port, _))) = (before, mixer.input) {
+            hidden.push(((before, 0), own(spec.inputs()[port].half, port, true)));
+        }
+        if let (Some(before), Some(after)) = (before, after) {
+            hidden.push(((before, 1), (after, 1)));
+        }
+        if let (Some(after), Some((port, _))) = (after, mixer.output) {
+            hidden.push((own(spec.outputs()[port].half, port, false), (after, 0)));
+        }
+        for (from, to) in hidden {
+            // Voice for voice, as any wire within a group is.
+            let mut made = wire(from, to);
+            made.voiced = placed[from.0].gives_voices() && placed[to.0].per_voice;
+            wires.push(made);
+        }
+    }
     let latency_of = |body: usize| match placed[body].half {
         Half::Voice => specs[placed[body].module].latency(&config),
         Half::Whole => specs[placed[body].module].whole_latency(&config),
+        Half::MixerIn | Half::MixerOut => 0,
     };
 
     // The order: repeatedly, the oldest module that waits on nothing still to come.
@@ -396,12 +464,13 @@ pub fn render_one_sample_at_a_time(
         .map(|here| {
             // Built from what the planner builds from.
             let spec = calmsynth_engine::spec_to_build(document, ids[here.module], specs[here.module]);
-            match here.half {
-                Half::Voice => spec.build(
+            match (here.half, &here.mixer) {
+                (_, Some(mixer)) => mixer.build(&config, Numbering::all(here.voices)),
+                (Half::Whole, None) => spec.build_whole(&config),
+                _ => spec.build(
                     &config,
                     Numbering::all(here.voices).hearing(document.numbered_inputs(ids[here.module], &settled)),
                 ),
-                Half::Whole => spec.build_whole(&config),
             }
         })
         .collect();

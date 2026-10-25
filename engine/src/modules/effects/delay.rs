@@ -59,7 +59,7 @@ impl ModuleSpec for Delay {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
             Input::stereo_parameter("time", self.time, Combines::Adds).unit("seconds").depth(0.0, 0.01).nudged_by(0.01),

@@ -76,7 +76,7 @@ impl ModuleSpec for ThreeBandCompressor {
         "3band"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let threshold = |name, rest| {
             Input::parameter(name, rest, Combines::Adds).unit("dB").range(-300.0, 24.0).depth(-6.0, 6.0).nudged_by(1.0)
         };

@@ -218,7 +218,7 @@ impl ModuleSpec for Morph {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::parameter("position", 0.0, Combines::Adds).range(0.0, 1.0).depth(0.0, 1.0)]
     }
 

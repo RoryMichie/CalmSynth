@@ -72,7 +72,7 @@ impl ModuleSpec for Constant {
         }
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let (lowest, highest) = self.range.ends();
         vec![
             Input::stereo_parameter("value", self.value, Combines::Adds)

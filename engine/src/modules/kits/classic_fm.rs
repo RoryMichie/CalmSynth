@@ -714,7 +714,7 @@ impl ModuleSpec for FmKit {
         Ok(Arc::new(changed))
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         let dx7 = self.laws == Laws::Dx7;
         // Key tracking is 1 and not a setting: an operator that should ignore the keyboard is
         // set fixed instead.

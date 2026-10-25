@@ -39,7 +39,7 @@ impl ModuleSpec for Probe {
         "probe"
     }
 
-    fn inputs(&self) -> Vec<Input> {
+    fn own_inputs(&self) -> Vec<Input> {
         vec![Input::audio("audio")]
     }
 
