@@ -447,6 +447,8 @@ enum PlaceArg {
     Between { connection: u32 },
     /// Before an input: into the sound, or modulating a parameter.
     Before { module: String, input: String },
+    /// Before the connections leaving an output, taking them over.
+    Leaving { module: String, output: String },
     /// Beside a module, getting every connection out of it too.
     Beside { module: String },
     /// Connected to nothing.
@@ -2389,6 +2391,10 @@ fn place_of(patch: &Patch, place: PlaceArg) -> Result<Place, String> {
         PlaceArg::Before { module, input } => {
             let end = input_end(patch, &module, &input)?;
             Place::Before { module: end.module, port: end.port }
+        }
+        PlaceArg::Leaving { module, output } => {
+            let end = output_end(patch, &module, &output)?;
+            Place::Leaving { module: end.module, port: end.port }
         }
         PlaceArg::Beside { module } => Place::Beside { module: show::find_module(patch, &module)?.id },
         PlaceArg::Free => Place::Free,

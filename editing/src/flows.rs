@@ -267,6 +267,29 @@ fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(
                 }
             }
         }
+        Insert::Leaving(output) => {
+            if ends.is_empty() {
+                return Err(nothing_out.into());
+            }
+            document
+                .module(output.module)
+                .filter(|spec| output.port < spec.outputs().len())
+                .ok_or("there is no such output")?;
+            let leaving: Vec<(calmsynth_engine::ConnectionId, Connection)> =
+                document.connections().filter(|(_, c)| c.from == output).collect();
+            for (id, went) in leaving {
+                if !starts.is_empty() {
+                    document.disconnect(id).map_err(word)?;
+                }
+                for &end in &ends {
+                    let made = document.connect_side(end, went.to, went.side).map_err(word)?;
+                    document.set_combines(made.id, went.combines).map_err(word)?;
+                }
+            }
+            for &start in &starts {
+                document.connect(output, start).map_err(word)?;
+            }
+        }
     }
     Ok(())
 }

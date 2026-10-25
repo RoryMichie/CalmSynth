@@ -706,6 +706,7 @@ fn requests() {
     for (name, place) in [
         ("between", Place::Between { connection: 0 }),
         ("before", Place::Before { module: 0, port: 0 }),
+        ("leaving", Place::Leaving { module: 0, port: 1 }),
         ("beside", Place::Beside { module: 1 }),
         ("free", Place::Free),
     ] {

@@ -116,7 +116,7 @@ Press Delete to remove a connection or a module. When you delete a module, CalmS
 
 There are four ways to insert a module. Each one is in the command palette and has a shortcut.
 
-* Insert Before (Ctrl+B) works on an input port. Everything that was connected to the port now goes through the new module first.
+* Insert Before (Ctrl+B) works on an input port. Everything that was connected to the port now goes through the new module first. On an output port it goes before that output's connections: the output feeds the new module, and the new module feeds everything the output used to, modulations included. A module with no input for sound, such as an oscillator, goes in beside the output instead, in parallel.
 * Insert Between (Ctrl+T) works on one connection. The port's other connections are not changed.
 * Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
 * Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.

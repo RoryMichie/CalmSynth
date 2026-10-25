@@ -277,6 +277,54 @@ fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
     );
 }
 
+fn sorted(mut wiring: Vec<(ModuleId, usize, ModuleId, usize)>) -> Vec<(ModuleId, usize, ModuleId, usize)> {
+    wiring.sort();
+    wiring
+}
+
+#[test]
+fn insert_before_an_output_takes_every_connection_leaving_it() {
+    let (mut patch, osc, gain) = chain();
+    let output = patch.output();
+    patch.connect(osc.port(0), output.port(0)).unwrap();
+    let new = gestures::insert(&mut patch, Insert::Leaving(osc.port(0)), Arc::new(Gain { amplitude: 0.5 })).unwrap();
+    assert_eq!(
+        sorted(wiring(&patch)),
+        sorted(vec![(gain, 0, output, 0), (new, 0, gain, Gain::AUDIO), (new, 0, output, 0), (osc, 0, new, Gain::AUDIO)])
+    );
+}
+
+#[test]
+fn insert_before_an_output_moves_its_modulations_too() {
+    let (mut patch, _, gain, env, _) = depth_modulated();
+    let opening = patch.connections().find(|(_, c)| c.from == env.port(0)).unwrap().1.to;
+    let new = gestures::insert(&mut patch, Insert::Leaving(env.port(0)), Arc::new(Gain { amplitude: 0.5 })).unwrap();
+    let wiring = wiring(&patch);
+    assert!(wiring.contains(&(env, 0, new, Gain::AUDIO)));
+    assert!(wiring.contains(&(new, 0, opening.module, opening.port)));
+    assert!(!wiring.iter().any(|&(from, port, to, _)| from == env && port == 0 && to != new));
+    assert_eq!(modulations(&patch), 2);
+    assert!(patch.connections().any(|(_, c)| c.to == gain.port(Gain::AMPLITUDE)));
+}
+
+#[test]
+fn insert_before_an_output_with_no_input_for_sound_goes_beside_it() {
+    let (mut patch, osc, gain) = chain();
+    let before = wiring(&patch);
+    let new = gestures::insert(&mut patch, Insert::Leaving(osc.port(0)), Arc::new(Oscillator::hertz(330.0))).unwrap();
+    let mut expected = before;
+    expected.push((new, 0, gain, Gain::AUDIO));
+    assert_eq!(sorted(wiring(&patch)), sorted(expected));
+}
+
+#[test]
+fn insert_before_an_output_connected_to_nothing_is_connected_to_it_alone() {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let new = gestures::insert(&mut patch, Insert::Leaving(osc.port(0)), Arc::new(Gain { amplitude: 0.5 })).unwrap();
+    assert_eq!(wiring(&patch), [(osc, 0, new, Gain::AUDIO)]);
+}
+
 #[test]
 fn insert_beside_goes_where_the_module_goes() {
     let (mut patch, osc, gain) = chain();

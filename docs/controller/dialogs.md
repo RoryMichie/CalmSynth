@@ -23,10 +23,11 @@ On a connection: a to b becomes a to new to b. The new module takes the connecti
 
 ### 2.2. Insert before, Ctrl+B
 
-On an input, or on a module with exactly one input for sound (such as the master), which means that input; elsewhere "Can only insert before an input."
+On an input, or on a module with exactly one input for sound (such as the master), which means that input, or on an output; elsewhere "Can only insert before an input or an output."
 
 * **Before an input for sound,** everything connected there is moved to the new module's input for sound, and the new module feeds the input: threaded into the sound. A kind with no input for sound, an oscillator, is connected beside what is there, which stays: so an oscillator goes in before the voice sum or the master. A kind that is made otherwise in a path of sound is made so (`ModuleSpec::threaded`: a sample and hold holds the sound it is put in).
 * **Before a parameter,** the new module is made as Insert free makes it (an oscillator free running, with no key tracking, for all voices; `ModuleSpec::freed`), though not named "free", and connected to the parameter as Shift connects: by a new modulation, or straight into a gate. What was connected there stays. When the patch shows the new modulation, its range dialog opens (section 6), the reading held from the list of kinds to it, so the tree is not read between. Escape leaves the modulation at the depth its input declares. Before a gate no modulation is made and nothing is asked.
+* **Before an output** (Rory, 25 October 2026), the new module goes before every connection leaving it: the output feeds the new module's input for sound, and everything the output fed, modulations included, is fed by the new module instead, each to the same side, adding or multiplying as it did (`Insert::Leaving`, `Place::Leaving`). A kind with no input for sound is connected beside the output, to wherever it goes, which stays: another path in parallel. An output connected to nothing is connected to the new module alone.
 
 ### 2.3. Insert beside, Ctrl+E
 

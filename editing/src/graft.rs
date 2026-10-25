@@ -192,6 +192,15 @@ pub fn graft_into(
                 .ok_or("there is no such input here")?;
             (true, input.audio)
         }
+        Graft::Insert(Insert::Leaving(end)) => {
+            document
+                .module(end.module)
+                .ok_or("there is no such module here")?
+                .outputs()
+                .get(end.port)
+                .ok_or("there is no such output here")?;
+            (true, true)
+        }
         Graft::Replace(module) => {
             document.module(module).ok_or("there is no such module here")?;
             if document.is_core(module) {
@@ -339,6 +348,22 @@ pub fn graft_into(
                 document.connections().map(|(_, c)| c).filter(|c| c.from.module == module).collect();
             for &end in &end_here {
                 join(document, end, &leaving);
+            }
+        }
+        Graft::Insert(Insert::Leaving(output)) => {
+            let leaving: Vec<(ConnectionId, Connection)> =
+                document.connections().filter(|(_, c)| c.from == output).collect();
+            for (id, went) in leaving {
+                if !start_here.is_empty() {
+                    document.disconnect(id).map_err(word)?;
+                }
+                for &end in &end_here {
+                    let made = document.connect_side(end.port(0), went.to, went.side).map_err(word)?;
+                    document.set_combines(made.id, went.combines).map_err(word)?;
+                }
+            }
+            for &start in &start_here {
+                document.connect(output, start).map_err(word)?;
             }
         }
         Graft::Replace(module) => {

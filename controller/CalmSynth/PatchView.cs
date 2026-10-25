@@ -2403,12 +2403,15 @@ internal sealed partial class PatchView(
         AddInsert("Insert before", 'b', node =>
         {
             // Before any input: one for sound threads the new module into the sound, and a
-            // parameter is modulated by it.
-            const string why = "Can only insert before an input.";
+            // parameter is modulated by it. Before an output, the new module goes before every
+            // connection leaving it (Rory, 25 October 2026).
+            const string why = "Can only insert before an input or an output.";
             if (ModuleOf(node) is not { } module)
                 return (null, why);
             if (node.Part == Part.Input)
                 return (new Before(module.Id, node.Port), "");
+            if (node.Part == Part.Output)
+                return (new Leaving(module.Id, node.Port), "");
             // On a module, its one input for sound, if it has only one.
             var sound = module.Inputs.Select((input, port) => (input, port)).Where(p => p.input.Audio).ToList();
             return node.Part == Part.Module && sound.Count == 1

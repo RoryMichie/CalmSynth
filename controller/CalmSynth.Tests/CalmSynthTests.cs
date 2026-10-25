@@ -1083,6 +1083,19 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void InsertBeforeAnOutputGoesBeforeTheConnectionsLeavingIt()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // On osc 1's output.
+        ui.Press("right");
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Leaving(1, 0), "lfo"), Assert.Single(link.Sent));
+    }
+
+    [Fact]
     public void ControlArrowsNudgeByTheInputsStepAndCountFromWhatWasSent()
     {
         var (ui, link) = Start();
@@ -1244,7 +1257,7 @@ public sealed partial class PatchTreeTests
         using var _ui = ui;
         // On osc 1, which has no input for sound: on a module, only its one input for sound.
         ui.Press("ctrl+b");
-        ui.Expect("Can only insert before an input.");
+        ui.Expect("Can only insert before an input or an output.");
         ui.Press("ctrl+t");
         ui.Expect("Can only insert into a connection.");
         ui.Press("ctrl+down");

@@ -351,6 +351,7 @@ fn insert_at(place: protocol::Place) -> Insert {
     match place {
         protocol::Place::Between { connection } => Insert::Between(ConnectionId::from_number(connection)),
         protocol::Place::Before { module: id, port } => Insert::Before(module(id).port(port as usize)),
+        protocol::Place::Leaving { module: id, port } => Insert::Leaving(module(id).port(port as usize)),
         protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
         protocol::Place::Free => Insert::Free,
     }

@@ -334,12 +334,14 @@ public sealed record Request(ulong Id, Command Command) : FromController;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Between), "between")]
 [JsonDerivedType(typeof(Before), "before")]
+[JsonDerivedType(typeof(Leaving), "leaving")]
 [JsonDerivedType(typeof(Beside), "beside")]
 [JsonDerivedType(typeof(Free), "free")]
 public abstract record Place;
 
 public sealed record Between(uint Connection) : Place;
 public sealed record Before(uint Module, uint Port) : Place;
+public sealed record Leaving(uint Module, uint Port) : Place;
 public sealed record Beside(uint Module) : Place;
 public sealed record Free : Place;
 

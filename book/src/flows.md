@@ -12,6 +12,7 @@ Every insert dialog (Ctrl+T, Ctrl+B, Ctrl+E and Ctrl+F) has a Flow button next t
 
 * Insert Between: the sound goes in through the flow's sound inputs and comes out through its outputs.
 * Insert Before an input: whatever came into the input now passes through the flow first. Before a parameter, the flow's outputs modulate the parameter.
+* Insert Before an output: whatever the output went to now comes from the flow, and the output goes into the flow.
 * Insert Beside a module: the flow's outputs go to the same places as that module's outputs.
 * Insert Free: nothing is connected.
 * Replace: the flow takes the place of the module under the cursor. Whatever came into the module goes into the flow, and the flow's outputs go where the module's outputs went.

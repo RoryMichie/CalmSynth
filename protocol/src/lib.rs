@@ -829,6 +829,8 @@ pub enum Place {
     Between { connection: u32 },
     /// Before an input, taking everything connected to it.
     Before { module: u32, port: u32 },
+    /// Before the connections leaving an output, taking the output and connected to where it went.
+    Leaving { module: u32, port: u32 },
     /// Beside a module, connected wherever it is.
     Beside { module: u32 },
     /// Connected to nothing.

@@ -24,6 +24,12 @@ pub enum Insert {
     /// connects it, by a modulation or straight into a gate; what was connected there stays
     /// (Rory, 29 September 2026).
     Before(End),
+    /// Before the connections leaving an output (Rory, 25 October 2026): the output is connected
+    /// to it, and everything the output was connected to, modulations too, is connected from it
+    /// instead, each to the same side, adding or multiplying as it did. One with no input for
+    /// sound to take the output up, an oscillator say, is connected beside the output, to
+    /// wherever it goes, which stays; an output connected to nothing is connected to it alone.
+    Leaving(End),
     /// Beside a module: it is connected to wherever that module is.
     Beside(ModuleId),
     /// Connected to nothing, and named so: "free VA1".
@@ -310,7 +316,8 @@ fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
 }
 
 /// The flow a module inserted so belongs in: between two modules, the nearest that holds both;
-/// before an input, the input's module's, or the one outside a flow whose control it is; beside
+/// before an input or the connections leaving an output, its module's, or the one outside a flow
+/// whose control it is; beside
 /// a module, that module's; free, the patch itself, the caller putting it into a flow after.
 pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
     match how {
@@ -318,6 +325,7 @@ pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
             document.connection(connection).and_then(|c| document.shared_flow(c.from.module, c.to.module))
         }
         Insert::Before(end) => crate::flows::flow_feeding(document, end),
+        Insert::Leaving(end) => crate::flows::flow_fed_by(document, end),
         Insert::Beside(module) => document.flow(module),
         Insert::Free => None,
     }
@@ -337,7 +345,7 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
     // Into a path of sound, a module is made to take the sound up.
     let (new, threaded) = match how {
         Insert::Before(_) if parameter => (new.freed().unwrap_or(new), false),
-        Insert::Between(_) | Insert::Before(_) => match new.threaded() {
+        Insert::Between(_) | Insert::Before(_) | Insert::Leaving(_) => match new.threaded() {
             Some(threaded) => (threaded, true),
             None => (new, false),
         },
@@ -357,6 +365,12 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
             }
         }
         Insert::Before(_) => {
+            if !has_output {
+                return Err(EditError::NoSuchPort);
+            }
+        }
+        Insert::Leaving(end) => {
+            spec(document, end.module)?.outputs().get(end.port).ok_or(EditError::NoSuchPort)?;
             if !has_output {
                 return Err(EditError::NoSuchPort);
             }
@@ -381,6 +395,7 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
         Insert::Beside(module) => Some(module),
         Insert::Between(connection) => document.connection(connection).map(|c| c.from.module),
         Insert::Before(end) => document.connections().find(|(_, c)| c.to == end).map(|(_, c)| c.from.module),
+        Insert::Leaving(end) => Some(end.module),
         Insert::Free => None,
     }
     .filter(|&module| threaded || spec(document, module).is_ok_and(|s| s.is_oscillator()))
@@ -416,6 +431,20 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
                 }
             }
             document.connect_side(added.port(0), end, Side::Both)?;
+        }
+        Insert::Leaving(end) => {
+            let leaving: Vec<(ConnectionId, crate::Connection)> =
+                document.connections().filter(|(_, connection)| connection.from == end).collect();
+            for (id, went) in leaving {
+                if sound_input.is_some() {
+                    document.disconnect(id)?;
+                }
+                let made = document.connect_side(added.port(0), went.to, went.side)?;
+                document.set_combines(made.id, went.combines)?;
+            }
+            if let Some(input) = sound_input {
+                document.connect(end, added.port(input))?;
+            }
         }
         Insert::Beside(module) => {
             let leaving: Vec<crate::Connection> = document
