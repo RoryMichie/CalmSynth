@@ -206,11 +206,14 @@ public enum Voicing
 // rolls it outside a flow, and pinned whether the player keeps it from that
 // (docs/engine/randomize.md). Across is the category it is shown under the
 // other way round, a superfilter's snapshot where its category is its filter,
-// or null for none (docs/controller/tree.md, section 4.1).
+// or null for none (docs/controller/tree.md, section 4.1). Options, where it
+// is a choice rather than a number, is what each value is called from 0, a
+// minimixer's auto gain off, measured, or static; null for a number.
 public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null);
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
@@ -744,7 +747,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 48;
+    public const uint Version = 49;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

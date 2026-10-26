@@ -27,6 +27,7 @@ use calmsynth_dsp::shaper::{Shape, Shaper};
 
 use super::FACTORS;
 use crate::document::EditError;
+use crate::minimixer::{Reckoned, static_makeup};
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
@@ -61,6 +62,8 @@ impl Pickup {
     pub const AUDIO: usize = 0;
     pub const DISTANCE: usize = 1;
     pub const OFFSET: usize = 2;
+    /// How many inputs of its own it has: the minimixer's input gain is the next, where it hears it.
+    const OWN: usize = 3;
 }
 
 impl Default for Pickup {
@@ -73,6 +76,7 @@ struct PickupVoice {
     factor: Factor,
     channels: [Shaper; 2],
     oversamplers: [Oversampler; 2],
+    reckoned: Reckoned,
 }
 
 impl ModuleSpec for Pickup {
@@ -127,11 +131,12 @@ impl ModuleSpec for Pickup {
         Each::<PickupVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || PickupVoice {
             factor: self.oversampling,
             channels: [Shaper::new(); 2],
             oversamplers: [Oversampler::new(); 2],
+            reckoned: Reckoned::new(config.sample_rate),
         })
     }
 }
@@ -145,12 +150,22 @@ impl Voice for PickupVoice {
             let shaper = &mut self.channels[channel];
             let oversampler = &mut self.oversamplers[channel];
             for (at, out) in heard.iter_mut().enumerate() {
-                // The shape takes the sound and the offset each as a share of the distance.
-                let far = if distance[at].is_finite() { distance[at].max(NEAREST) } else { 1.0 };
-                let near = 1.0 / far;
-                let bias = if offset[at].is_finite() { offset[at] * near } else { 0.0 };
+                let (far, near, bias) = placed(distance[at], offset[at]);
                 *out = oversampler
                     .run(self.factor, sound[channel][at], |x| far * shaper.next(Shape::Pickup, x * near, bias));
+            }
+        }
+        // Static auto gain's makeup, where the minimixer asks: the reference sine past the plain
+        // pickup, its offset, the flux at rest, taken out.
+        if let Some(gain) = Reckoned::input_gain(&inputs, &outputs, Pickup::OWN) {
+            for (at, made) in outputs.mono(1).iter_mut().enumerate() {
+                let (far, near, bias) = placed(distance[at], offset[at]);
+                *made = self.reckoned.next([gain[at], far], [bias, 0.0, 0.0, 0.0, 0.0, 0.0], || {
+                    static_makeup(gain[at], |y| {
+                        let made = f64::from(far) * Shape::Pickup.curve(y * f64::from(near), f64::from(bias));
+                        [made, made]
+                    })
+                });
             }
         }
     }
@@ -159,5 +174,16 @@ impl Voice for PickupVoice {
     fn ended(&mut self) {
         self.channels = [Shaper::new(); 2];
         self.oversamplers = [Oversampler::new(); 2];
+        self.reckoned.reset();
     }
+}
+
+/// How far off the pickup is, its reciprocal, and the offset as a share of it, as the shape takes
+/// the sound and the offset: each as a share of the distance.
+#[inline(always)]
+fn placed(distance: f32, offset: f32) -> (f32, f32, f32) {
+    let far = if distance.is_finite() { distance.max(NEAREST) } else { 1.0 };
+    let near = 1.0 / far;
+    let bias = if offset.is_finite() { offset * near } else { 0.0 };
+    (far, near, bias)
 }

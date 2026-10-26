@@ -85,7 +85,7 @@ fn minimixer(part: &str) -> Option<&'static str> {
         "wet amplitude" => "How much of what the module makes is heard, as a plain multiplier: 1 is all of it, 0 is none, leaving the dry alone.",
         "wet dB" => "How loud what the module makes is, in dB, on top of the wet amplitude.",
         "auto gain" => {
-            "Whether what the module makes is kept as loud as the sound coming into it, before the input's gain, so that drive, resonance, or a different shape change the tone but not the level. Off by default. It listens as a loudness meter does, over the last 50 milliseconds, and turns the sound up or down by at most 24 dB. It takes the edge off the dynamics a distortion adds, so turn it off when you want those."
+            "Whether what the module makes is kept as loud as the sound coming into it, before the input's gain, so that drive, resonance, or a different shape change the tone but not the level: off, measured, or static. Off by default. Measured listens as a loudness meter does, over the last 50 milliseconds, and turns the sound up or down by at most 24 dB; it takes the edge off the dynamics a distortion adds. Static does not listen: it undoes the input's gain, and on the distortion, the shaper table, the pickup, and the bit crusher, it works out from the curve how loud a sine at half of full scale comes out at the drive, and makes up the difference, so the drive changes the tone and the dynamics stay."
         }
         "output amplitude" => {
             "How much of the module's sound, dry and wet together, goes on to whatever it is connected to, as a plain multiplier: 1 is as it is, 0 is silence. An envelope connected here shapes the module's sound, as it would through a gain after it."

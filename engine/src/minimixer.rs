@@ -42,6 +42,39 @@ const MIXED: &[&str] = &["oscillators", "kits", "filters", "distortion", "effect
 /// mid side split and join, and the dry wet, which is a mixer already.
 const UNMIXED: &[&str] = &["MSEG", "band splitter", "mid side split", "mid side join", "dry wet"];
 
+/// Auto gain's options, by its values from 0: off; measured, the wet's loudness metered and
+/// matched to the dry's; static, the input's gain undone and, for a shaper, its curve's loudness
+/// at its drive, worked out rather than measured (docs/engine/minimixer.md, section 3).
+pub const AUTO_GAINS: &[&str] = &["off", "measured", "static"];
+
+/// What auto gain does, by the option its input chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoGain {
+    Off,
+    Measured,
+    Static,
+}
+
+impl AutoGain {
+    /// The option a value chooses: the nearest, so that a patch saved when auto gain was on at
+    /// 0.5 and above is measured as it was.
+    #[inline(always)]
+    pub fn of(value: f32) -> Self {
+        if !(value >= 0.5) {
+            Self::Off
+        } else if value < 1.5 {
+            Self::Measured
+        } else {
+            Self::Static
+        }
+    }
+}
+
+/// The kinds that work out their own static auto gain from their curve: the shapers. Where the
+/// minimixer is in use, the module hears the input's gain and gives its makeup by hidden
+/// connections ([`Shape::reckons`]).
+const RECKONING: &[&str] = &["distortion", "shaper table", "pickup", "bit crusher"];
+
 /// What a minimixer input does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -84,12 +117,9 @@ impl Role {
             Self::DryDb => decibels("minimixer dry dB"),
             Self::WetAmplitude => amplitude("minimixer wet amplitude", 1.0),
             Self::WetDb => decibels("minimixer wet dB"),
-            Self::AutoGain => Input::parameter("minimixer auto gain", 0.0, Combines::Adds)
-                .range(0.0, 1.0)
-                .depth(0.0, 1.0)
-                .nudged_by(1.0)
-                .stepping()
-                .in_category(CATEGORY),
+            Self::AutoGain => {
+                Input::parameter("minimixer auto gain", 0.0, Combines::Adds).choosing(AUTO_GAINS).in_category(CATEGORY)
+            }
             Self::OutputAmplitude => amplitude("minimixer output amplitude", 1.0),
             Self::OutputDb => decibels("minimixer output dB"),
             Self::OutputPan => pan("minimixer output pan"),
@@ -110,6 +140,10 @@ pub struct Shape {
     pub first: usize,
     /// The minimixer's inputs, in order from `first`.
     pub roles: Vec<Role>,
+    /// Whether the module works out its own static auto gain, a shaper with an input and an
+    /// output for sound: its body then hears the input's gain and gives its makeup, by hidden
+    /// connections after its own ports (`module::body_ports`).
+    pub reckons: bool,
 }
 
 impl Shape {
@@ -140,7 +174,8 @@ impl Shape {
                 roles.push(Role::OutputPan);
             }
         }
-        (!roles.is_empty()).then_some(Self { input, output, first: own_inputs.len(), roles })
+        let reckons = RECKONING.contains(&name) && input.is_some() && output.is_some();
+        (!roles.is_empty()).then_some(Self { input, output, first: own_inputs.len(), roles, reckons })
     }
 
     /// The minimixer's inputs, as the module lists them after its own.
@@ -175,10 +210,11 @@ impl Shape {
 
     /// The ports of the body `half` (`Half::MixerIn` or `Half::MixerOut`), laid out as
     /// [`HalfPorts`] has a body: before, the sound coming in (the module's own first input for
-    /// sound, taken from it), then its gains; giving the sound gained, into the module, and the
-    /// sound as it came, the dry, by hidden connections. After: the module's sound and the dry,
-    /// by hidden connections, then its inputs; giving the module's first output for sound in
-    /// its place.
+    /// sound, taken from it), then its gains; giving the sound gained, into the module, the
+    /// sound as it came, the dry, and where there is a dry the input's gain, for static auto
+    /// gain, by hidden connections. After: the module's sound, the dry, the input's gain, and
+    /// where the module reckons its own, its makeup, by hidden connections, then its inputs;
+    /// giving the module's first output for sound in its place.
     pub fn ports(&self, half: Half) -> HalfPorts {
         let mut ports =
             HalfPorts { inputs: Vec::new(), outputs: Vec::new(), input_index: Vec::new(), output_index: Vec::new() };
@@ -200,6 +236,10 @@ impl Shape {
                     ports.outputs.push(Output { signal, ..Output::audio(name) });
                     ports.output_index.push(None);
                 }
+                if self.dry() {
+                    ports.outputs.push(Output::mono("input gain", f32::NEG_INFINITY, f32::INFINITY));
+                    ports.output_index.push(None);
+                }
             }
             Half::MixerOut => {
                 let (port, signal) = self.output.expect("a body after only where there is an output for sound");
@@ -207,6 +247,12 @@ impl Shape {
                 ports.input_index.push(None);
                 if self.dry() {
                     ports.inputs.push(Input { signal, ..Input::audio("dry") });
+                    ports.input_index.push(None);
+                    ports.inputs.push(Input::parameter("input gain", 0.0, Combines::Adds));
+                    ports.input_index.push(None);
+                }
+                if self.reckons {
+                    ports.inputs.push(Input::parameter("makeup", 0.0, Combines::Adds));
                     ports.input_index.push(None);
                 }
                 own(&mut ports, false);
@@ -238,6 +284,8 @@ impl Shape {
             _ => std::sync::Arc::new(After {
                 channels: ports.inputs[0].signal.channels(),
                 dry: self.dry().then_some(1),
+                input_gain: self.dry().then_some(2),
+                reckoned: self.reckons.then_some(3),
                 dry_amplitude: place(Role::DryAmplitude),
                 dry_db: place(Role::DryDb),
                 wet_amplitude: place(Role::WetAmplitude),
@@ -366,6 +414,12 @@ impl Voice for BeforeVoice {
                 outputs.channel(1, channel).copy_from_slice(heard);
             }
         }
+        // The input's gain, for static auto gain: what the sound is driven by, the pan aside.
+        if outputs.ports() > 2 && outputs.heard(2) {
+            for (k, sample) in outputs.mono(2).iter_mut().enumerate() {
+                *sample = amplitude[k] * db[k];
+            }
+        }
     }
 }
 
@@ -381,6 +435,10 @@ struct After {
     ports: HalfPorts,
     channels: usize,
     dry: Option<usize>,
+    /// The input's gain, from the body before, and the makeup a module that reckons its own
+    /// gives, for static auto gain.
+    input_gain: Option<usize>,
+    reckoned: Option<usize>,
     dry_amplitude: Option<usize>,
     dry_db: Option<usize>,
     wet_amplitude: Option<usize>,
@@ -421,6 +479,8 @@ impl ModuleSpec for After {
         let voice = AfterVoice {
             channels: self.channels,
             dry: self.dry,
+            input_gain: self.input_gain,
+            reckoned: self.reckoned,
             dry_amplitude: self.dry_amplitude,
             dry_db: self.dry_db,
             wet_amplitude: self.wet_amplitude,
@@ -441,6 +501,8 @@ impl ModuleSpec for After {
 struct AfterVoice {
     channels: usize,
     dry: Option<usize>,
+    input_gain: Option<usize>,
+    reckoned: Option<usize>,
     dry_amplitude: Option<usize>,
     dry_db: Option<usize>,
     wet_amplitude: Option<usize>,
@@ -470,22 +532,33 @@ impl Voice for AfterVoice {
         let (amplitude, db) = (inputs.mono(self.amplitude), inputs.mono(self.db));
         let wet = [side(0, 0), side(0, 1)];
         let dry = self.dry.map(|port| [side(port, 0), side(port, 1)]);
-        // Auto gain's gain at each sample: the dry's loudness over the wet's, as the
-        // superfilter's makeup measures them; exactly 1 while it is off.
+        let input_gain = or(&inputs, self.input_gain, one);
+        let reckoned = self.reckoned.map(|port| inputs.mono(port));
+        // Auto gain's gain at each sample: measured, the dry's loudness over the wet's, as the
+        // superfilter's makeup measures them; static, the module's own makeup where it reckons
+        // one, and otherwise the input's gain undone; exactly 1 while it is off.
         let mut matched = [1.0f32; crate::CHUNK];
         if let Some(dry) = dry {
             for k in 0..span {
-                let on = auto_gain[k] >= 0.5;
-                if on && !self.matching {
+                let mode = AutoGain::of(auto_gain[k]);
+                let measuring = mode == AutoGain::Measured;
+                if measuring && !self.matching {
                     self.makeup = Makeup::new(self.period);
                 }
-                self.matching = on;
-                if on {
-                    let pair = |sides: [&[f32]; 2]| {
-                        if self.channels == 2 { [sides[0][k], sides[1][k]] } else { [sides[0][k], 0.0] }
-                    };
-                    matched[k] = self.makeup.next(pair(dry), pair(wet));
-                }
+                self.matching = measuring;
+                matched[k] = match mode {
+                    AutoGain::Off => 1.0,
+                    AutoGain::Measured => {
+                        let pair = |sides: [&[f32]; 2]| {
+                            if self.channels == 2 { [sides[0][k], sides[1][k]] } else { [sides[0][k], 0.0] }
+                        };
+                        self.makeup.next(pair(dry), pair(wet))
+                    }
+                    AutoGain::Static => match reckoned {
+                        Some(reckoned) => reckoned[k],
+                        None => undone(input_gain[k]),
+                    },
+                };
             }
         }
         for channel in 0..self.channels {
@@ -511,5 +584,108 @@ impl Voice for AfterVoice {
     fn ended(&mut self) {
         self.makeup = Makeup::new(self.period);
         self.matching = false;
+    }
+}
+
+/// The level of the sine static auto gain matches a shaper's sound to: half of full scale, -6 dB
+/// at its peak, about where a synthesizer's oscillator sits.
+pub const REFERENCE: f64 = 0.5;
+
+/// How many points of the reference sine's cycle a shaper's makeup is worked out from.
+const POINTS: usize = 64;
+
+/// The most static auto gain turns a sound up or down: 24 dB, as measured auto gain's makeup.
+const MOST: f32 = 15.848_932;
+
+/// Static auto gain where the module reckons none of its own: the input's gain undone, held
+/// within 24 dB; a gain of nothing, or one that is no number, is turned up the most, or left.
+#[inline(always)]
+pub fn undone(input_gain: f32) -> f32 {
+    let gain = input_gain.abs();
+    if gain.is_nan() { 1.0 } else { (1.0 / gain).clamp(1.0 / MOST, MOST) }
+}
+
+/// A shaper's static makeup: how far its sound must be turned to bring a reference sine, driven
+/// by `input_gain` into it, back to the sine's own level, where `out(y)` is what the module
+/// makes of a sample `y` on each side,
+///
+/// ```text
+/// x(t)   = REFERENCE sin(2 pi t),   t at the middles of POINTS equal steps of a cycle
+/// w_c(t) = out(input_gain x(t))_c - its mean over the cycle      (an offset is not heard)
+/// makeup = rms(x) / sqrt((ms(w_left) + ms(w_right)) / 2)
+/// ```
+///
+/// held within 24 dB. Plain RMS, where measured auto gain weighs the highs as a loudness meter
+/// does: a shaper's harmonics count here only as loud as they are.
+pub fn static_makeup(input_gain: f32, out: impl Fn(f64) -> [f64; 2]) -> f32 {
+    let gain = f64::from(input_gain);
+    let mut sums = [0.0f64; 2];
+    let mut squares = [0.0f64; 2];
+    for point in 0..POINTS {
+        let t = (point as f64 + 0.5) / POINTS as f64;
+        let made = out(gain * REFERENCE * (std::f64::consts::TAU * t).sin());
+        for side in 0..2 {
+            sums[side] += made[side];
+            squares[side] += made[side] * made[side];
+        }
+    }
+    let n = POINTS as f64;
+    let power = (0..2).map(|side| (squares[side] / n - (sums[side] / n).powi(2)).max(0.0)).sum::<f64>() / 2.0;
+    let makeup = (REFERENCE / std::f64::consts::SQRT_2) / power.sqrt();
+    if makeup.is_nan() { 1.0 } else { (makeup as f32).clamp(1.0 / MOST, MOST) }
+}
+
+/// A shaper's static makeup as it plays: worked out again only where what it is worked out from
+/// has moved, a gain by more than 0.1 dB or anything else by more than 0.005, and followed over
+/// 2 ms, so that a drive swept by an LFO is worked out a few hundred times a second and does not
+/// step. Sample by sample, so the same in any blocks.
+#[derive(Clone, Copy, Debug)]
+pub struct Reckoned {
+    /// What it was last worked out from: gains, and everything else.
+    from: Option<([f32; 2], [f32; 6])>,
+    target: f32,
+    now: f32,
+    follow: f32,
+}
+
+impl Reckoned {
+    pub fn new(sample_rate: f64) -> Self {
+        Self { from: None, target: 1.0, now: 1.0, follow: (1.0 - (-1.0 / (0.002 * sample_rate)).exp()) as f32 }
+    }
+
+    /// The makeup at this sample, from these gains and other parameters, `reckon` working it out
+    /// where they have moved.
+    #[inline]
+    pub fn next(&mut self, gains: [f32; 2], others: [f32; 6], reckon: impl FnOnce() -> f32) -> f32 {
+        // 0.1 dB: 10^(0.1 / 20) - 1.
+        const GAIN: f32 = 0.011_579_5;
+        const OTHER: f32 = 0.005;
+        let moved = self.from.is_none_or(|(was_gains, was_others)| {
+            gains.iter().zip(&was_gains).any(|(now, was)| !((now - was).abs() <= GAIN * was.abs()))
+                || others.iter().zip(&was_others).any(|(now, was)| !((now - was).abs() <= OTHER))
+        });
+        if moved {
+            let first = self.from.is_none();
+            self.from = Some((gains, others));
+            self.target = reckon();
+            if first {
+                self.now = self.target;
+            }
+        }
+        self.now += (self.target - self.now) * self.follow;
+        self.now
+    }
+
+    /// The input's gain a shaper's body hears, where its minimixer is in use and it has the hidden
+    /// ports: the input after its `own` inputs, its makeup the output after its one for sound.
+    /// Known by the output, which nothing else adds; a body laid out with the minimixer's inputs
+    /// among its own, as some tests lay a module, has no more outputs than its own.
+    pub fn input_gain<'a>(inputs: &VoiceInputs<'a>, outputs: &VoiceOutputs<'_>, own: usize) -> Option<&'a [f32]> {
+        (outputs.ports() > 1 && inputs.ports() > own).then(|| inputs.mono(own))
+    }
+
+    /// Forgets what it was worked out from, as a voice let go does.
+    pub fn reset(&mut self) {
+        self.from = None;
     }
 }

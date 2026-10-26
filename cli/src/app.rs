@@ -300,9 +300,10 @@ enum Action {
     },
     /// Describes the patch, a line to each argument; with none, clears its description.
     Description { lines: Vec<String> },
-    /// Sets where an input rests, in its units.
+    /// Sets where an input rests, in its units, or by its option's name where it is a choice, as
+    /// a minimixer's auto gain is: off, measured, or static.
     #[command(allow_negative_numbers = true)]
-    Set { module: String, input: String, value: f32 },
+    Set { module: String, input: String, value: String },
     /// Sets a setting: a number, a whole number, an option by its words, on or off, or a
     /// formula.
     #[command(allow_negative_numbers = true)]
@@ -2223,7 +2224,8 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
         Action::Description { lines } => Command::SetDescription { description: Some(lines.join("\n")) },
         Action::Set { module: name, input, value } => {
             let end = input_end(&patch, &name, &input)?;
-            Command::SetRest { module: end.module, port: end.port, value }
+            let input = &show::find_module(&patch, &name)?.inputs[end.port as usize];
+            Command::SetRest { module: end.module, port: end.port, value: rest_value(input, &value)? }
         }
         Action::Setting { module: name, setting, value } => {
             let module = module(&name)?;
@@ -2398,6 +2400,22 @@ fn place_of(patch: &Patch, place: PlaceArg) -> Result<Place, String> {
         }
         PlaceArg::Beside { module } => Place::Beside { module: show::find_module(patch, &module)?.id },
         PlaceArg::Free => Place::Free,
+    })
+}
+
+/// The rest a player gives an input: a number, or where the input is a choice, an option by its
+/// name or its number.
+fn rest_value(input: &calmsynth_protocol::Input, value: &str) -> Result<f32, String> {
+    let value = value.trim();
+    if let Some(chosen) = input.options.iter().position(|option| option.eq_ignore_ascii_case(value)) {
+        return Ok(chosen as f32);
+    }
+    value.parse::<f32>().map_err(|_| {
+        if input.options.is_empty() {
+            format!("\"{value}\" is not a number")
+        } else {
+            format!("\"{value}\" is not one of {}, nor a number", input.options.join(", "))
+        }
     })
 }
 

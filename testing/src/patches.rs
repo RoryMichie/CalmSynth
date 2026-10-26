@@ -163,7 +163,7 @@ pub enum Edit {
         value: f32,
     },
     /// One of a module's minimixer's inputs set (engine/src/minimixer.rs), so that the minimixer
-    /// is played: its pans, dry, auto gain, and gains among them.
+    /// is played: its pans, dry, auto gain, measured or static, and gains among them.
     SetMinimixer {
         module: usize,
         role: usize,
@@ -1002,7 +1002,8 @@ pub fn edit() -> impl Strategy<Value = Edit> {
         1 => (any::<u32>(), prop::option::of(any::<usize>())).prop_map(|(shape, cable)| Edit::AddArpeggiator { shape, cable }),
         3 => (any::<usize>(), any::<usize>(), -1.5f32..1.5)
             .prop_map(|(module, port, value)| Edit::SetRest { module, port, value }),
-        2 => (any::<usize>(), any::<usize>(), -1.0f32..1.5)
+        // To 2.5, so that auto gain is static at times.
+        2 => (any::<usize>(), any::<usize>(), -1.0f32..2.5)
             .prop_map(|(module, role, value)| Edit::SetMinimixer { module, role, value }),
         1 => (any::<usize>(), 0u8..4).prop_map(|(module, name)| Edit::Rename { module, name }),
         3 => any::<(usize, usize, u32)>().prop_map(|(module, setting, pick)| Edit::ChangeSetting {

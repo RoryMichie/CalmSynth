@@ -1064,9 +1064,10 @@ internal sealed partial class PatchView(
                 var pair = PairOf(input, shown, out var end);
                 if (pair is not null)
                     shown = end;
-                // A choice control's input is said as the option it rests on, wherever it is shown.
-                var value = i == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options }
-                    ? options[Math.Clamp((int)Math.Round(input.Rest) - 1, 0, options.Count - 1)]
+                // A choice is said as the option it rests on, wherever it is shown: a choice
+                // control's input, or an input that is one, as a minimixer's auto gain.
+                var value = ChoicesOf(module, i) is var (options, first)
+                    ? options[Chosen(input.Rest, options, first)]
                     : WithUnit(input.Rest, input.Unit);
                 var text = (input.Audio ? $"{shown} in" : $"{shown} {value}") + (input.Pinned ? ", pinned" : "");
                 var node = Node(key, Part.Input, module.Id, text);
@@ -1603,9 +1604,9 @@ internal sealed partial class PatchView(
             return;
         switch (node.Part)
         {
-            case Part.Input when node.Port == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options }:
-                AskChoice("", options, Math.Clamp((int)Math.Round(module.Inputs[0].Rest) - 1, 0, options.Count - 1),
-                    picked => SendAndGo(new SetRest(module.Id, 0, picked + 1)));
+            case Part.Input when ChoicesOf(module, (int)node.Port) is var (options, first):
+                AskChoice("", options, Chosen(module.Inputs[(int)node.Port].Rest, options, first),
+                    picked => SendAndGo(new SetRest(module.Id, node.Port, picked + first)));
                 break;
             case Part.Input when module.Inputs[(int)node.Port] is { Audio: false } input:
                 AskNumber(input.Rest, value =>
@@ -1889,7 +1890,8 @@ internal sealed partial class PatchView(
                 new WholeValue(0, bipolar ? -1 : 0, 1));
         if (node.Part == Part.Input && module.Inputs[(int)node.Port] is { Nudge: > 0 } input)
             return new(From(input.Rest), input.Nudge, input.Unit, value => new SetRest(module.Id, node.Port, (float)value),
-                Choice: node.Port == 0 && module.Face is { Kind: FaceKind.Choice });
+                ChoicesOf(module, (int)node.Port) is var (options, first) ? new WholeValue(first, first, first + options.Count - 1) : null,
+                Choice: ChoicesOf(module, (int)node.Port) is not null || (node.Port == 0 && module.Face is { Kind: FaceKind.Choice }));
         if (node.Part == Part.Setting && module.Settings.FirstOrDefault(s => s.Name == node.Setting) is
             { Value: WholeValue whole } setting)
             return new(From(whole.Value), 1, "", value => new SetSetting(module.Id, setting.Name, new WholeChange((long)value)),
@@ -1902,6 +1904,19 @@ internal sealed partial class PatchView(
                 new WholeValue(0, 0, long.MaxValue));
         return null;
     }
+
+    /// <summary>The options an input is a choice of, and the value of the
+    /// first: its own, from 0, as a minimixer's auto gain has; or a choice
+    /// control's, from 1; null for a number.</summary>
+    private static (IReadOnlyList<string> Options, int First)? ChoicesOf(Module module, int port) =>
+        module.Inputs[port].Options is { Count: > 0 } own ? (own, 0)
+        : port == 0 && module.Face is { Kind: FaceKind.Choice, Options: { Count: > 0 } options } ? (options, 1)
+        : null;
+
+    /// <summary>The option a choice's rest is on: the nearest, held to the
+    /// first and the last.</summary>
+    private static int Chosen(float rest, IReadOnlyList<string> options, int first) =>
+        Math.Clamp((int)Math.Round(rest) - first, 0, options.Count - 1);
 
     /// <summary>A number's step as the nudge step stands: its own times a
     /// power of five.</summary>
@@ -1926,7 +1941,9 @@ internal sealed partial class PatchView(
         var to = Math.Round(number.From + direction * Step(number), 6);
         if (number.Bounds is { } bounds && (to < bounds.Least || to > bounds.Most))
         {
-            app.Announce(direction > 0 ? $"{bounds.Most} is the most." : $"{bounds.Least} is the least.");
+            app.Announce(number.Choice
+                ? (direction > 0 ? "The last option." : "The first option.")
+                : direction > 0 ? $"{bounds.Most} is the most." : $"{bounds.Least} is the least.");
             return;
         }
         if (Send(number.Change(to)))

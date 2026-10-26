@@ -583,6 +583,49 @@ public sealed partial class PatchTreeTests
         ui.Expect("bass drum 1");
     }
 
+    /// <summary>A distortion whose minimixer's auto gain, an input that is a
+    /// choice, rests on measured.</summary>
+    private static Module Shaper(float autoGain = 1) => new(7, "dist 1", "distortion", "", false, false, Voicing.Follow, false,
+        [
+            Parameter("drive", 6, "dB", 1),
+            Parameter("minimixer auto gain", autoGain, "", 1) with { Category = "minimixer", Options = ["off", "measured", "static"] },
+        ],
+        [Out("audio")], []);
+
+    [Fact]
+    public void AnInputThatIsAChoiceIsSaidChosenAndNudgedByItsOptions()
+    {
+        var (ui, link) = Start(Shaper());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Expect("dist 1 (4)");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("drive 6 dB");
+        ui.Press("down");
+        ui.Expect("voicing follows its inputs");
+        ui.Press("down");
+        ui.Expect("minimixer (1)");
+        ui.Press("right");
+        ui.Expect("auto gain measured");
+        // A nudge is the next option, whatever the step.
+        ui.Press("ctrl+right");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(7, 1, 2), link.Sent[^1]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Shaper(2)))));
+        ui.Wait(50);
+        ui.Expect("static");
+        ui.Press("ctrl+up");
+        ui.Expect("The last option.");
+        // Chosen from its options, each the value it is.
+        ui.Press("enter");
+        ui.Press("home");
+        ui.Press("enter");
+        Assert.Equal(new SetRest(7, 1, 0), link.Sent[^1]);
+    }
+
     [Fact]
     public void PortsInACategoryAreUnderItAndSpokenWithoutItsName()
     {

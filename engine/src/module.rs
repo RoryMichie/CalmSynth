@@ -270,6 +270,9 @@ pub struct Input {
     /// The lowest and highest Randomize draws the rest from, in the input's units, where the
     /// input says; otherwise [`Input::random_range`] works it out from the automation range.
     pub random: Option<(f32, f32)>,
+    /// What each of its values is called, from 0, where it is a choice rather than a number: a
+    /// minimixer's auto gain is off, measured, or static. Empty for a number.
+    pub options: &'static [&'static str],
 }
 
 /// Where Randomize draws an input's rest from (docs/engine/randomize.md, section 3): from
@@ -308,6 +311,7 @@ impl Input {
             half: Half::Voice,
             steps: false,
             random: None,
+            options: &[],
         }
     }
 
@@ -342,6 +346,7 @@ impl Input {
             half: Half::Voice,
             steps: false,
             random: None,
+            options: &[],
         }
     }
 
@@ -466,6 +471,22 @@ impl Input {
     /// The same input, a rest set while playing heard at once ([`Input::steps`]).
     pub const fn stepping(self) -> Self {
         Self { steps: true, ..self }
+    }
+
+    /// The same input, a choice among `options`, its values 0, 1, and on, each called by its
+    /// option: nudged one at a time, heard at once when set, and reached whole by automation and
+    /// a new modulation.
+    pub const fn choosing(self, options: &'static [&'static str]) -> Self {
+        let last = options.len().saturating_sub(1) as f32;
+        Self { options, steps: true, step: Some(1.0), range: Some((0.0, last)), depth: (0.0, last), ..self }
+    }
+
+    /// The option a value of the input chooses, where it is a choice: the nearest, held to the
+    /// first and the last.
+    pub fn option(&self, value: f32) -> Option<&'static str> {
+        let last = self.options.len().checked_sub(1)?;
+        let chosen = if value.is_finite() { value.round().clamp(0.0, last as f32) as usize } else { 0 };
+        Some(self.options[chosen])
     }
 
     /// A frequency, in two channels, in hertz, resting at `rest`: what an oscillator plays with no
@@ -772,6 +793,14 @@ pub fn body_ports(spec: &dyn ModuleSpec, half: Half, mixer: Option<&crate::minim
             ports.outputs.push(output);
             ports.output_index.push((Some(index) != taken_out).then_some(index));
         }
+    }
+    // A shaper reckoning its own static auto gain hears the minimixer's input gain and gives
+    // its makeup, by hidden connections after its own ports (crate::minimixer::Shape::reckons).
+    if link == 0 && mixer.is_some_and(|mixer| mixer.reckons) {
+        ports.inputs.push(Input::parameter("input gain", 1.0, Combines::Adds));
+        ports.input_index.push(None);
+        ports.outputs.push(Output::mono("makeup", 0.0, f32::INFINITY));
+        ports.output_index.push(None);
     }
     if link > 0 {
         let signal = match link {
@@ -1244,6 +1273,11 @@ impl<'a> VoiceInputs<'a> {
         self.to - self.from
     }
 
+    /// How many ports the body has: a module's own, and any hidden ones its minimixer adds.
+    pub fn ports(&self) -> usize {
+        self.layout.firsts.len()
+    }
+
     /// What a mono input hears.
     pub fn mono(&self, port: usize) -> &'a [f32] {
         &self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
@@ -1364,6 +1398,11 @@ impl VoiceOutputs<'_> {
     /// The number of samples in the span.
     pub fn span(&self) -> usize {
         self.to - self.from
+    }
+
+    /// How many ports the body has, as [`VoiceInputs::ports`].
+    pub fn ports(&self) -> usize {
+        self.layout.firsts.len()
     }
 
     /// Whether anything hears `port`, as [`Outputs::heard`].

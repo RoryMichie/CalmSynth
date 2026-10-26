@@ -45,7 +45,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `depth <connection> <minimum> <maximum>`: the depth of the modulation a connection goes through. Here and in `disconnect`, `combines`, and `delay`, a connection is named by its number or by its modulation's name ("mod2", or what it was renamed to); a number shifts as other connections come and go, and a name does not, so a script names.
 * `disconnect <connection>`: by its number, its modulation's name, or `"<module> to <module>"` for the plain connection from the one straight to the other; one through a modulation takes the modulation with it.
 * `combines <connection> adds|multiplies`; `delay <connection> on|off`, whether a connection carries a sample of latency.
-* `set <module> <input> <value>`: an input's rest, in its units.
+* `set <module> <input> <value>`: an input's rest, in its units, or by its option's name where the input is a choice, as a minimixer's auto gain is: `set dist1 "minimixer auto gain" static`. `show` says such an input as its option, its number, and its options.
 * `setting <module> <setting> <value>`: a number, a whole number, an option by its words, on or off, or a formula.
 * `voicing <module> per-voice|global|follow`.
 * `split-point <module> <point>`, `remove-point <module> <point>`: an MSEG's points, a step sequencer's steps, and a polyphonic sequencer's notes, from 1; a superfilter's filters, or with `--across` its snapshots. A filter split is a copy after it at 0 dB, and a snapshot split a new one halfway to the next.

@@ -9,6 +9,7 @@
 //! Tested in testing/tests/effects.rs: one bit gives only -1, 0, and 1; mixed to nothing it is the
 //! sound to the bit.
 
+use crate::minimixer::{Reckoned, static_makeup};
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
@@ -25,9 +26,13 @@ impl Crusher {
     pub const AUDIO: usize = 0;
     pub const BITS: usize = 1;
     pub const MIX: usize = 2;
+    /// How many inputs of its own it has: the minimixer's input gain is the next, where it hears it.
+    const OWN: usize = 3;
 }
 
-struct CrusherVoice;
+struct CrusherVoice {
+    reckoned: Reckoned,
+}
 
 impl ModuleSpec for Crusher {
     fn name(&self) -> &'static str {
@@ -62,8 +67,8 @@ impl ModuleSpec for Crusher {
         Each::<CrusherVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || CrusherVoice)
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || CrusherVoice { reckoned: Reckoned::new(config.sample_rate) })
     }
 }
 
@@ -76,12 +81,33 @@ impl Voice for CrusherVoice {
         for (channel, heard) in heard.into_iter().enumerate() {
             for (at, out) in heard.iter_mut().enumerate() {
                 let x = sound[channel][at];
-                // Half the number of steps: a step is 1 over it, 2^(1 - bits), so there are
-                // 2^bits + 1 levels from -1 to 1, counting both ends; one bit is -1, 0, and 1.
-                let half = libm::exp2f(bits[at].clamp(1.0, 24.0) - 1.0);
-                let crushed = (x * half).round() / half;
-                *out = mixed(x, crushed, mix[at]);
+                *out = mixed(x, crushed(x, bits[at]), mix[at]);
+            }
+        }
+        // Static auto gain's makeup, where the minimixer asks: the reference sine crushed.
+        if let Some(gain) = Reckoned::input_gain(&inputs, &outputs, Crusher::OWN) {
+            for (at, made) in outputs.mono(1).iter_mut().enumerate() {
+                let (bits, mix) = (bits[at], mix[at]);
+                *made = self.reckoned.next([gain[at], 1.0], [bits, mix, 0.0, 0.0, 0.0, 0.0], || {
+                    static_makeup(gain[at], |y| {
+                        let made = f64::from(mixed(y as f32, crushed(y as f32, bits), mix));
+                        [made, made]
+                    })
+                });
             }
         }
     }
+
+    fn ended(&mut self) {
+        self.reckoned.reset();
+    }
+}
+
+/// A sample rounded to the grid of `bits`. Half the number of steps: a step is 1 over it,
+/// 2^(1 - bits), so there are 2^bits + 1 levels from -1 to 1, counting both ends; one bit is -1,
+/// 0, and 1.
+#[inline(always)]
+fn crushed(x: f32, bits: f32) -> f32 {
+    let half = libm::exp2f(bits.clamp(1.0, 24.0) - 1.0);
+    (x * half).round() / half
 }

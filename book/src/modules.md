@@ -18,7 +18,7 @@ A module that takes sound in has these:
 * **Input pan:** moves the sound going in to the left or the right, by turning the other side down.
 * **Dry amplitude and dry dB:** how much of the sound coming in is heard past the module. The dry starts at 0, so none is heard.
 * **Wet amplitude and wet dB:** how much of what the module makes is heard. The wet starts at 1, all of it.
-* **Auto gain:** off or on. When it is on, what the module makes is kept as loud as the sound coming in.
+* **Auto gain:** off, measured or static. It keeps what the module makes about as loud as the sound coming in. Section 12.1.2 says how the two kinds differ.
 
 A module that gives sound out has these:
 
@@ -39,7 +39,22 @@ The sound goes through the minimixer in this order:
 
 Some modules are late: a filter table in linear phase mode, for example, delays its sound by about 21 milliseconds. The dry is delayed by the same amount, so the dry and the wet line up and never comb.
 
-### 12.1.2. What it costs
+### 12.1.2. Measured and static auto gain
+
+Measured auto gain listens to the sound, as a loudness meter does. Over the last 50 milliseconds, it compares what the module makes with the sound coming in. Then it turns the module's sound up or down to match. This keeps the level steady whatever the sound does. It also flattens the punch a distortion adds, because a loud hit is turned down soon after.
+
+Static auto gain does not listen. It works the gain out from the controls alone:
+
+* On any module, it undoes the input amplitude and input dB. Turn the input of a filter up 12 dB, and static auto gain turns its sound down 12 dB.
+* On the distortion, the shaper table, the pickup and the bit crusher, it also knows the module's curve. It works out how loud a sine at half of full scale comes out at the current drive, and makes up the difference.
+
+So with static auto gain, the drive changes the tone but not the level, and the dynamics stay as the curve makes them. A sound louder than half of full scale still comes out louder, and a quieter one quieter.
+
+The worked-out level is close for most shapes, within a tenth of a dB. The fold is the exception. Driven very hard, it makes harmonics above what the synthesizer can play, and the oversampling removes them. At 36 dB of drive in all, it comes out about 0.7 dB quieter than worked out, and at 48 dB about 3.4 dB quieter.
+
+Use measured auto gain on filters and effects whose level depends on the sound, such as a resonant filter sweeping through harmonics. Use static auto gain on a distortion when you want to keep its punch.
+
+### 12.1.3. What it costs
 
 A minimixer left at its starting values costs nothing. The synthesizer plays the module as if the minimixer were not there. Once you move one of its inputs, or connect something to one, the minimixer is played. The first time you move one while a sound is playing, it glides there as any knob does, with no click.
 

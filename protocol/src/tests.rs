@@ -42,6 +42,7 @@ fn sample_patch() -> Patch {
         across: String::new(),
         randomized: !audio,
         pinned: name == "pitch",
+        options: Vec::new(),
     };
     Patch {
         name: Some("Bass".into()),
@@ -90,6 +91,13 @@ fn sample_patch() -> Patch {
                     input("pitch", false, Combines::Adds),
                     input("phase", false, Combines::Adds),
                     Input { category: "unison".into(), ..input("unison detune", false, Combines::Adds) },
+                    Input {
+                        category: "minimixer".into(),
+                        unit: String::new(),
+                        randomized: false,
+                        options: ["off", "measured", "static"].map(String::from).to_vec(),
+                        ..input("minimixer auto gain", false, Combines::Adds)
+                    },
                 ],
                 outputs: vec![Output {
                     name: "audio".into(),

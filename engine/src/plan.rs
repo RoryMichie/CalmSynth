@@ -3172,7 +3172,9 @@ enum RingKey {
     /// connection, and the sum's own that it follows.
     Past(ConnectionId, ConnectionId),
     Link(ModuleId),
-    /// A hidden connection of a module's minimixer: into the module, the dry, or out of it.
+    /// A hidden connection of a module's minimixer: into the module, the dry, or out of it; or
+    /// for static auto gain, the input's gain, into the body after and into a shaper, and the
+    /// shaper's makeup.
     Mixer(ModuleId, u8),
 }
 
@@ -3444,6 +3446,19 @@ impl Planner {
             }
             if let (Some(after), Some((port, _))) = (after, mixer.output) {
                 joined.push(hidden(own_place(spec.outputs()[port].half, port, false), (after, 0), 2));
+            }
+            // For static auto gain: the input's gain into the body after, and where the module
+            // reckons its own makeup, into the module, its makeup out of it into the body after,
+            // each the last of the module's ports.
+            if let (Some(before), Some(after)) = (before, after) {
+                joined.push(hidden((before, 2), (after, 2), 3));
+                if mixer.reckons {
+                    let body = body_of[module][Half::Voice as usize].expect("a module of one half");
+                    let ports = &bodies[body].ports;
+                    let (last_in, last_out) = (ports.inputs.len() - 1, ports.outputs.len() - 1);
+                    joined.push(hidden((before, 2), (body, last_in), 4));
+                    joined.push(hidden((body, last_out), (after, 3), 5));
+                }
             }
         }
         // Voices are numbered within their group, and split and built for as many as the engine

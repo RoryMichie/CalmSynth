@@ -91,6 +91,23 @@
             "description": "What the unison detune is.",
             "category": "unison",
             "randomized": true
+          },
+          {
+            "name": "minimixer auto gain",
+            "stereo": true,
+            "audio": false,
+            "rest": 0.0,
+            "unit": "",
+            "nudge": 1.0,
+            "used": true,
+            "usually": "adds",
+            "description": "What the minimixer auto gain is.",
+            "category": "minimixer",
+            "options": [
+              "off",
+              "measured",
+              "static"
+            ]
           }
         ],
         "outputs": [

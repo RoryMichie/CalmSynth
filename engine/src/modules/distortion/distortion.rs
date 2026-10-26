@@ -40,6 +40,7 @@ use calmsynth_dsp::shaper::{self, Shaper};
 
 use super::FACTORS;
 use crate::document::EditError;
+use crate::minimixer::{Reckoned, static_makeup};
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
@@ -69,6 +70,8 @@ impl Distortion {
     pub const BIAS: usize = 2;
     pub const MIX: usize = 3;
     pub const AMOUNT: usize = 4;
+    /// How many inputs of its own it has: the minimixer's input gain is the next, where it hears it.
+    const OWN: usize = 5;
 }
 
 /// The shapes, in the order the shape setting lists them.
@@ -108,6 +111,7 @@ struct DistortionVoice {
     factor: Factor,
     channels: [Shaper; 2],
     oversamplers: [Oversampler; 2],
+    reckoned: Reckoned,
 }
 
 impl ModuleSpec for Distortion {
@@ -174,12 +178,13 @@ impl ModuleSpec for Distortion {
         Each::<DistortionVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || DistortionVoice {
             shape: self.shape,
             factor: self.oversampling,
             channels: [Shaper::new(); 2],
             oversamplers: [Oversampler::new(); 2],
+            reckoned: Reckoned::new(config.sample_rate),
         })
     }
 }
@@ -201,11 +206,27 @@ impl Voice for DistortionVoice {
                     .run(self.factor, sound[channel][at], |x| mixed(x, shaper.next(shape, x * drive, bias), mix));
             }
         }
+        // Static auto gain's makeup, where the minimixer asks: the reference sine through the
+        // plain curve at the drive, mixed as the sound is.
+        if let Some(gain) = Reckoned::input_gain(&inputs, &outputs, Distortion::OWN) {
+            let shape = self.shape;
+            for (at, made) in outputs.mono(1).iter_mut().enumerate() {
+                let (drive, bias, mix) = (drive[at], bias[at], mix[at]);
+                *made = self.reckoned.next([gain[at], drive], [bias, mix, 0.0, 0.0, 0.0, 0.0], || {
+                    static_makeup(gain[at], |y| {
+                        let made =
+                            f64::from(mixed(y as f32, shape.curve(y * f64::from(drive), f64::from(bias)) as f32, mix));
+                        [made, made]
+                    })
+                });
+            }
+        }
     }
 
     /// A voice let go, or heard again after standing still, forgets what it holds.
     fn ended(&mut self) {
         self.channels = [Shaper::new(); 2];
         self.oversamplers = [Oversampler::new(); 2];
+        self.reckoned.reset();
     }
 }

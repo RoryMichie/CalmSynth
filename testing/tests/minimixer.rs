@@ -1,16 +1,18 @@
 //! The minimixer (engine/src/minimixer.rs): at rest it is the module to the bit, played or not;
 //! moved, the engine plays it as the reference does, in any blocks, per voice and for all; the
 //! dry lines up with a late module; auto gain holds a driven distortion near the level of what
-//! drives it; a rest set on a minimixer not yet played glides as any rest does; its rests and
+//! drives it, measured or static, and static undoes a filter's input gain; static is played as the
+//! reference plays it, in any blocks, for every shaper with its drive swept; a rest set on a minimixer not yet played glides as any rest does; its rests and
 //! connections follow it when a setting renumbers the module's own inputs; and a bypass passes
 //! it by with the module.
 
 use std::sync::Arc;
 
 use calmsynth_engine::gestures;
-use calmsynth_engine::minimixer::Role;
+use calmsynth_engine::minimixer::{AUTO_GAINS, AutoGain, REFERENCE, Role};
 use calmsynth_engine::modules::{
-    Distortion, DistortionShape, Filter, FilterTable, Multiband, NoteSignals, Oscillator, Oversampling, SummedVoices,
+    Crusher, Distortion, DistortionShape, Filter, FilterTable, Gain, Multiband, NoteSignals, Oscillator, Oversampling,
+    Pickup, ShaperTable, SummedVoices,
 };
 use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, ModuleSpec, Planner, Played};
@@ -205,6 +207,163 @@ fn auto_gain_keeps_a_driven_distortion_near_the_level_of_what_drives_it() {
     // Measured: the sine at -3.0 dB, driven at -0.2, held at -3.2.
     assert!(loud - saw > 2.0, "driven {loud} against {saw}");
     assert!((held - saw).abs() < 1.0, "held {held} against {saw}");
+}
+
+/// Auto gain's values, by its options.
+const MEASURED: f32 = 1.0;
+const STATIC: f32 = 2.0;
+
+#[test]
+fn auto_gain_is_a_choice_of_off_measured_and_static_and_a_saved_on_is_measured() {
+    let (patch, distortion) = through(driven());
+    let input = patch.module(distortion).unwrap().inputs()[port(&patch, distortion, Role::AutoGain)];
+    assert_eq!(input.options, AUTO_GAINS);
+    assert_eq!(AUTO_GAINS, ["off", "measured", "static"]);
+    assert_eq!(input.automation_range(), (0.0, 2.0));
+    assert_eq!(
+        [0.0, 1.0, 2.0, 7.0].map(|value| input.option(value)),
+        [Some("off"), Some("measured"), Some("static"), Some("static")]
+    );
+    // On, as a patch saved before saw it, from 0.5 up.
+    assert_eq!(
+        [0.49, 0.5, 1.0, 1.49, 1.5, f32::NAN].map(AutoGain::of),
+        [AutoGain::Off, AutoGain::Measured, AutoGain::Measured, AutoGain::Measured, AutoGain::Static, AutoGain::Off]
+    );
+}
+
+/// A sine at the reference level, half of full scale, into `module`, into the output.
+fn at_reference(module: impl ModuleSpec + 'static) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(220.0));
+    let half = patch.add(Gain { amplitude: REFERENCE as f32 });
+    let module = patch.add(module);
+    let output = patch.output();
+    patch.connect(sine.port(0), half.port(Gain::AUDIO)).unwrap();
+    patch.connect(half.port(0), module.port(0)).unwrap();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    (patch, module)
+}
+
+/// The level of the second half of a second of the patch, in dB, its offset taken out: the
+/// lopsided shape leaves one, which is not heard.
+fn level(patch: &Document) -> f32 {
+    let left = render(patch, CONFIG, &[24_000], &[]).left;
+    let half = &left[12_000..];
+    let mean = half.iter().sum::<f32>() / half.len() as f32;
+    let centred: Vec<f32> = half.iter().map(|sample| sample - mean).collect();
+    20.0 * rms(&centred).log10()
+}
+
+#[test]
+fn static_auto_gain_brings_the_reference_sine_back_through_a_shaper_however_hard_it_is_driven() {
+    let (alone, _) = at_reference(Gain { amplitude: 1.0 });
+    let reference = level(&alone);
+    for drive in [0.0, 12.0, 24.0] {
+        for shape in [DistortionShape::Soft, DistortionShape::Hard, DistortionShape::Fold, DistortionShape::Lopsided] {
+            let (mut patch, distortion) = at_reference(Distortion { shape, bias: 0.3, ..driven() });
+            set(&mut patch, distortion, Role::InputDb, drive);
+            let loud = level(&patch);
+            set(&mut patch, distortion, Role::AutoGain, STATIC);
+            let held = level(&patch);
+            // Measured within 0.06 dB but for the fold. Worked out from the plain curve, and
+            // played antialiased: a fold driven 36 dB in all has some of its sound past half the
+            // rate, which the antialiasing takes away and the curve counts, 0.66 dB, and at 48 dB
+            // most of it, 3.37 dB.
+            let within = match (shape, drive) {
+                (DistortionShape::Fold, 12.0) => 1.0,
+                (DistortionShape::Fold, 24.0) => 4.0,
+                _ => 0.25,
+            };
+            assert!(
+                (held - reference).abs() < within,
+                "{shape:?} at {drive} dB: held {held}, loud {loud}, sine {reference}"
+            );
+        }
+    }
+    // The other shapers, each driven 12 dB by the minimixer.
+    let others: Vec<(Document, ModuleId)> = vec![
+        {
+            let (mut patch, table) = at_reference(ShaperTable::default());
+            patch.set_rest(table.port(ShaperTable::POSITION), 0.4).unwrap();
+            (patch, table)
+        },
+        at_reference(Pickup::default()),
+        at_reference(Crusher { bits: 3.0, mix: 1.0 }),
+    ];
+    for (mut patch, module) in others {
+        set(&mut patch, module, Role::InputDb, 12.0);
+        set(&mut patch, module, Role::AutoGain, STATIC);
+        let held = level(&patch);
+        let name = patch.module(module).unwrap().name();
+        assert!((held - reference).abs() < 0.5, "{name}: held {held}, sine {reference}");
+    }
+}
+
+#[test]
+fn static_auto_gain_undoes_the_input_gain_of_a_module_that_reckons_none() {
+    let (plain, _) = through(Filter::low_pass(1200.0));
+    let plain = render(&plain, CONFIG, &[4000], &[]).both();
+    let (mut patch, filter) = through(Filter::low_pass(1200.0));
+    set(&mut patch, filter, Role::InputDb, 18.0);
+    set(&mut patch, filter, Role::InputAmplitude, 0.5);
+    set(&mut patch, filter, Role::AutoGain, STATIC);
+    let undone = render(&patch, CONFIG, &[4000], &[]).both();
+    for (k, (a, b)) in undone.iter().zip(&plain).enumerate() {
+        assert!((a - b).abs() <= 1e-5 * (1.0 + b.abs()), "at {k}: {a} against {b}");
+    }
+}
+
+#[test]
+fn static_auto_gain_is_played_as_the_reference_plays_it_with_the_drive_swept() {
+    let played = [pressed(0, 60), pressed(200, 67), pressed(900, 72)];
+    let cases: Vec<(Document, ModuleId, Option<usize>)> = vec![
+        {
+            let (patch, module) = through(driven());
+            (patch, module, Some(Distortion::DRIVE))
+        },
+        {
+            let (patch, module) = voiced(driven());
+            (patch, module, Some(Distortion::DRIVE))
+        },
+        {
+            let (patch, module) = through(ShaperTable::default());
+            (patch, module, Some(ShaperTable::DRIVE))
+        },
+        {
+            let (patch, module) = through(Pickup::default());
+            (patch, module, Some(Pickup::DISTANCE))
+        },
+        {
+            let (patch, module) = through(Crusher { bits: 4.0, mix: 1.0 });
+            (patch, module, Some(Crusher::BITS))
+        },
+        {
+            let (patch, module) = through(Filter::low_pass(1200.0));
+            (patch, module, None)
+        },
+    ];
+    for (mut patch, module, swept) in cases {
+        moved(&mut patch, module);
+        set(&mut patch, module, Role::AutoGain, STATIC);
+        // The input's gain swept too, by an LFO, and the module's own drive by another.
+        let lfo = patch.add(Oscillator::hertz(5.0));
+        let input_db = port(&patch, module, Role::InputDb);
+        gestures::connect(&mut patch, lfo.port(0), module.port(input_db)).unwrap();
+        if let Some(swept) = swept {
+            let lfo = patch.add(Oscillator::hertz(7.0));
+            gestures::connect(&mut patch, lfo.port(0), module.port(swept)).unwrap();
+        }
+        let whole = render(&patch, CONFIG, &[1500], &played).both();
+        let cut = render(&patch, CONFIG, &[1, 31, 64, 7, 97, 300, 1000], &played).both();
+        assert_same_bits(&cut, &whole);
+        let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 1500, &played);
+        assert_same_bits(&[left, right].concat(), &whole);
+        assert!(whole.iter().all(|sample| sample.is_finite()) && whole.iter().any(|&sample| sample != 0.0));
+        // Not the measured auto gain.
+        let mut measured = patch.clone();
+        set(&mut measured, module, Role::AutoGain, MEASURED);
+        assert_ne!(render(&measured, CONFIG, &[1500], &played).both(), whole);
+    }
 }
 
 #[test]

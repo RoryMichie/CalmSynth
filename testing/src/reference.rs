@@ -310,6 +310,17 @@ pub fn render_one_sample_at_a_time(
         if let (Some(after), Some((port, _))) = (after, mixer.output) {
             hidden.push((own(spec.outputs()[port].half, port, false), (after, 0)));
         }
+        // For static auto gain: the input's gain into the body after, and into a shaper that
+        // reckons its own makeup, whose makeup goes into the body after; the last of its ports.
+        if let (Some(before), Some(after)) = (before, after) {
+            hidden.push(((before, 2), (after, 2)));
+            if mixer.reckons {
+                let body = body_at(Half::Voice).expect("a module of one half");
+                let (last_in, last_out) = (placed[body].inputs.len() - 1, placed[body].outputs.len() - 1);
+                hidden.push(((before, 2), (body, last_in)));
+                hidden.push(((body, last_out), (after, 3)));
+            }
+        }
         for (from, to) in hidden {
             // Voice for voice, as any wire within a group is.
             let mut made = wire(from, to);

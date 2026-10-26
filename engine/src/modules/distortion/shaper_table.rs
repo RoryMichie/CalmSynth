@@ -27,6 +27,7 @@ use calmsynth_dsp::wavetable::{FRAME, Wavetable};
 
 use super::FACTORS;
 use crate::document::EditError;
+use crate::minimixer::{Reckoned, static_makeup};
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
@@ -71,6 +72,8 @@ impl ShaperTable {
     pub const BIAS: usize = 3;
     pub const SMOOTH: usize = 4;
     pub const MIX: usize = 5;
+    /// How many inputs of its own it has: the minimixer's input gain is the next, where it hears it.
+    const OWN: usize = 6;
 
     /// A shaper table playing `table`, called `name`, as a new one is set otherwise.
     pub fn new(table: Arc<Wavetable>, name: String) -> Self {
@@ -222,6 +225,7 @@ impl ModuleSpec for ShaperTable {
             shapers: [Antialiased::new(); 2],
             blockers: [[0.0; 2]; 2],
             oversamplers: [Oversampler::new(); 2],
+            reckoned: Reckoned::new(config.sample_rate),
         })
     }
 }
@@ -236,6 +240,7 @@ struct ShaperTableVoice {
     /// Each side's DC filter: the sample in and out before.
     blockers: [[f32; 2]; 2],
     oversamplers: [Oversampler; 2],
+    reckoned: Reckoned,
 }
 
 impl Voice for ShaperTableVoice {
@@ -266,6 +271,28 @@ impl Voice for ShaperTableVoice {
                 });
             }
         }
+        // Static auto gain's makeup, where the minimixer asks: the reference sine through each
+        // side's plain curve at the drive, its offset taken out whether or not the DC filter is.
+        if let Some(gain) = Reckoned::input_gain(&inputs, &outputs, ShaperTable::OWN) {
+            for (at, made) in outputs.mono(1).iter_mut().enumerate() {
+                let (drive, smooth, mix) = (drive[at], smooth[at], mix[at]);
+                let sides = [position[0][at], position[1][at], bias[0][at], bias[1][at]];
+                *made = self.reckoned.next(
+                    [gain[at], drive],
+                    [sides[0], sides[1], sides[2], sides[3], smooth, mix],
+                    || {
+                        let weights = [0, 1].map(|c| curves.weights(sides[c], smooth));
+                        static_makeup(gain[at], |y| {
+                            [0, 1].map(|c| {
+                                let shaped =
+                                    curves.level(&weights[c], y * f64::from(drive) + f64::from(sides[2 + c]), overflow);
+                                f64::from(mixed(y as f32, shaped as f32, mix))
+                            })
+                        })
+                    },
+                );
+            }
+        }
     }
 
     /// A voice let go, or heard again after standing still, forgets what it holds.
@@ -273,5 +300,6 @@ impl Voice for ShaperTableVoice {
         self.shapers = [Antialiased::new(); 2];
         self.blockers = [[0.0; 2]; 2];
         self.oversamplers = [Oversampler::new(); 2];
+        self.reckoned.reset();
     }
 }

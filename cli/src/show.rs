@@ -230,11 +230,14 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             if input.audio {
                 line += "sound";
             } else {
-                line += &format!(
-                    "rests at {}, connections {}",
-                    amount(single(input.rest), &input.unit),
-                    combines(input.usually)
-                );
+                // A choice rests on an option, said by its name and its number.
+                let rest = match input.options.get(input.rest.round().clamp(0.0, 255.0) as usize) {
+                    Some(option) if !input.options.is_empty() => {
+                        format!("{option} ({}), a choice of {}", number(single(input.rest)), input.options.join(", "))
+                    }
+                    _ => amount(single(input.rest), &input.unit),
+                };
+                line += &format!("rests at {rest}, connections {}", combines(input.usually));
             }
             if input.stereo {
                 line += ", stereo";

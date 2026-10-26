@@ -749,7 +749,12 @@ fn module_slots(
             name: named(input.name),
             lowest,
             highest,
-            text: Text::Number { unit: input.unit },
+            // An input that is a choice, as a minimixer's auto gain, shows its options from 0.
+            text: if input.options.is_empty() {
+                Text::Number { unit: input.unit }
+            } else {
+                Text::Choice(input.options)
+            },
             port: Some(port),
             default: 0.0,
         };
@@ -916,6 +921,23 @@ mod tests {
             .enumerate()
             .find_map(|(slot, entry)| entry.as_ref().filter(|e| e.name == name).map(|e| (slot, e)))
             .unwrap_or_else(|| panic!("no slot called {name}"))
+    }
+
+    #[test]
+    fn an_input_that_is_a_choice_shows_its_options() {
+        let (document, _, _) = patch();
+        let params = Params::default();
+        assert!(params.reconcile(&document));
+        let table = params.table.lock().unwrap();
+        let auto_gain = table
+            .slots
+            .iter()
+            .flatten()
+            .find(|slot| slot.name.ends_with("minimixer auto gain"))
+            .expect("the ladder's minimixer's auto gain");
+        assert_eq!((auto_gain.lowest, auto_gain.highest), (0.0, 2.0));
+        assert_eq!(auto_gain.text(auto_gain.along(2.0)), "static");
+        assert_eq!(auto_gain.from_text("measured"), Some(auto_gain.along(1.0)));
     }
 
     #[test]

@@ -88,6 +88,12 @@ impl Shape {
         )
     }
 
+    /// The shape at `x`, plainly, with no antialiasing: what a module works out its static auto
+    /// gain from.
+    pub fn curve(self, x: f64, bias: f64) -> f64 {
+        self.f(x, bias)
+    }
+
     fn f(self, x: f64, bias: f64) -> f64 {
         let d = bias.clamp(0.0, 1.0);
         match self {

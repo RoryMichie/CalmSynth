@@ -221,6 +221,7 @@ fn message(
                         across: input.across.to_string(),
                         randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
                         pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
+                        options: input.options.iter().map(|option| (*option).to_string()).collect(),
                     })
                     .collect(),
                 outputs: spec
