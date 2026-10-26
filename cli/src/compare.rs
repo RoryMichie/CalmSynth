@@ -326,7 +326,22 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
                 .iter()
                 .zip(&t.harmonics)
                 .enumerate()
-                .map(|(n, (a, b))| format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)),
+                .map(|(n, (a, b))| {
+                    // A level under the analyser's floor is the window's leakage: said as that, and
+                    // no difference is made of it.
+                    let under = |levels: &analysis::Report, level: f64| {
+                        levels.harmonic_floor.get(n).is_some_and(|&floor| analysis::under_floor(level, floor))
+                    };
+                    let said = |level: f64, under: bool| if under { "under the floor".to_string() } else { format!("{level:.1}") };
+                    let (pu, tu) = (under(p, *a), under(t, *b));
+                    if pu && tu {
+                        format!("{} both under the analyser's floor", n + 2)
+                    } else if pu || tu {
+                        format!("{} ({} against {})", n + 2, said(*a, pu), said(*b, tu))
+                    } else {
+                        format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)
+                    }
+                }),
         ));
     }
     said.push(Said::leaf(format!(

@@ -111,6 +111,10 @@ pub struct Report {
     /// Each harmonic's level in dB from the first's, from the second on, at the sound's
     /// loudest.
     pub harmonics: Vec<f64>,
+    /// The analyser's floor at each harmonic: what a pure sine at the pitch, as long, measures
+    /// there, the window's own leakage. A harmonic within 3 dB of it ([`under_floor`]) cannot be
+    /// told from the analysis.
+    pub harmonic_floor: Vec<f64>,
     pub spectrum: Spectrum,
     /// The spectral centroid in hertz at the envelope's checkpoints.
     pub brightness: Vec<(f64, f64)>,
@@ -283,27 +287,28 @@ pub(crate) fn bits_for(length: usize) -> u32 {
 }
 
 /// The mean power spectrum of a stretch, by Welch's method: Hann windows of 2^bits, half
-/// overlapping.
+/// overlapping, the last ending where the stretch does. No window is cut short: one filled out
+/// with nothing past the stretch's end is a step where the window is still open, which leaks as
+/// a step does, falling only 6 dB an octave (a sine's harmonics read -92 dB with the step at a
+/// hundredth of the window, -155 without it). A stretch shorter than a window has a window of its
+/// own length, filled out with nothing after it closes.
 fn welch(samples: &[f32], bits: u32) -> Vec<f64> {
     let mut transform = Transform::new(bits);
     let length = transform.len();
-    let window = hann(length);
+    let window = hann(length.min(samples.len()).max(1));
     let mut sum = vec![0.0; length / 2 + 1];
-    let mut count = 0;
-    let mut at = 0;
-    loop {
-        let end = (at + length).min(samples.len());
-        let power = transform.power(&samples[at..end], &window);
+    let last = samples.len().saturating_sub(length);
+    let mut starts: Vec<usize> = (0..=last).step_by((length / 2).max(1)).collect();
+    if starts.last() != Some(&last) {
+        starts.push(last);
+    }
+    for &at in &starts {
+        let power = transform.power(&samples[at..(at + length).min(samples.len())], &window);
         for (s, p) in sum.iter_mut().zip(power) {
             *s += p;
         }
-        count += 1;
-        if end == samples.len() {
-            break;
-        }
-        at += length / 2;
     }
-    sum.iter().map(|s| s / f64::from(count)).collect()
+    sum.iter().map(|s| s / starts.len() as f64).collect()
 }
 
 fn centroid(power: &[f64], bin_hz: f64) -> f64 {
@@ -518,6 +523,48 @@ fn harmonics(stretch: &[f32], rate: u32, fundamental: f64, count: usize) -> Vec<
         .collect()
 }
 
+/// A pure sine at `hertz`, half of full scale, `length` samples long: what the analyser's floor
+/// is measured from.
+fn pure(hertz: f64, rate: u32, length: usize) -> Vec<f32> {
+    let step = std::f64::consts::TAU * hertz / f64::from(rate);
+    (0..length).map(|n| (0.5 * (step * n as f64).sin()) as f32).collect()
+}
+
+/// The lowest a harmonic can be told at all, in dB from the first: a 32-bit sample's rounding
+/// is about 2^-24 of full scale, -144 dB, and spreads over the harmonics at random about there.
+const PRECISION: f64 = -140.0;
+
+/// Whether a harmonic's level is under the analyser's floor there: within 3 dB of what a pure
+/// sine measures, the window's leakage, or under 32-bit precision, not the sound either way.
+pub fn under_floor(level: f64, floor: f64) -> bool {
+    level <= (floor + 3.0).max(PRECISION)
+}
+
+/// Each harmonic said by its number and level, a run of them under the analyser's floor said
+/// once: "2 -6.0, 3 -12.0, 4 to 16 under the analyser's floor".
+fn harmonics_said(levels: &[f64], floors: &[f64]) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut k = 0;
+    while k < levels.len() {
+        let under = |k: usize| floors.get(k).is_some_and(|&floor| under_floor(levels[k], floor));
+        if under(k) {
+            let first = k;
+            while k + 1 < levels.len() && under(k + 1) {
+                k += 1;
+            }
+            said.push(if k == first {
+                format!("{} under the analyser's floor", first + 2)
+            } else {
+                format!("{} to {} under the analyser's floor", first + 2, k + 2)
+            });
+        } else {
+            said.push(format!("{} {:.1}", k + 2, levels[k]));
+        }
+        k += 1;
+    }
+    said
+}
+
 fn brightness(mid: &[f32], rate: u32, envelope: &Envelope) -> Vec<(f64, f64)> {
     let bits = 11;
     let mut transform = Transform::new(bits);
@@ -578,14 +625,16 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
             let pitch = pitch(&clean, rate, start, to);
             let harmonics = match &pitch {
                 Some(p) if p.hertz > 0.0 && to > start => {
-                    harmonics(&clean[start..to], rate, p.hertz, options.harmonics)
+                    let floor = harmonics(&pure(p.hertz, rate, to - start), rate, p.hertz, options.harmonics);
+                    (harmonics(&clean[start..to], rate, p.hertz, options.harmonics), floor)
                 }
-                _ => Vec::new(),
+                _ => (Vec::new(), Vec::new()),
             };
             (pitch, harmonics, brightness(&clean, rate, envelope))
         }
-        None => (None, Vec::new(), Vec::new()),
+        None => (None, (Vec::new(), Vec::new()), Vec::new()),
     };
+    let (harmonics, harmonic_floor) = harmonics;
     Report {
         seconds: sound.seconds(),
         rate,
@@ -593,6 +642,7 @@ pub fn analyze(sound: &Sound, options: &Options) -> Report {
         loudness: crate::loudness::loudness(&sound.left, &sound.right, rate),
         pitch,
         harmonics,
+        harmonic_floor,
         spectrum: spectrum(&clean, rate),
         brightness,
         stereo: stereo(sound),
@@ -657,10 +707,7 @@ pub fn said(report: &Report) -> Vec<Said> {
         None => "pitch: none".into(),
     }));
     if !report.harmonics.is_empty() {
-        said.push(Said::list(
-            "harmonics, dB from the first",
-            report.harmonics.iter().enumerate().map(|(n, level)| format!("{} {:.1}", n + 2, level)),
-        ));
+        said.push(Said::list("harmonics, dB from the first", harmonics_said(&report.harmonics, &report.harmonic_floor)));
     }
     let s = &report.spectrum;
     said.push(Said::leaf(format!(
@@ -803,6 +850,29 @@ mod tests {
         assert!(report.harmonics[1] < -60.0, "{:?}", report.harmonics);
         assert!((report.harmonics[2] + 12.04).abs() < 0.2, "{:?}", report.harmonics);
         assert_eq!(report.stereo.side_below_mid_db, None);
+    }
+
+    #[test]
+    fn a_pure_sine_has_no_harmonics_over_the_analyser_s_floor_and_a_quiet_one_is_heard() {
+        // Held 2 s, so the stretch is not a whole number of windows: the last window ends with
+        // the stretch, not cut off by it, which read the harmonics at -92 dB.
+        let pure = analyze(&tone(261.6256, &[1.0], 2.2, 0.1), &options());
+        assert!(pure.harmonics.iter().all(|&level| level < -130.0), "{:?}", pure.harmonics);
+        assert!(
+            pure.harmonics.iter().zip(&pure.harmonic_floor).all(|(&level, &floor)| under_floor(level, floor)),
+            "{:?} over {:?}",
+            pure.harmonics,
+            pure.harmonic_floor
+        );
+        assert_eq!(harmonics_said(&pure.harmonics, &pure.harmonic_floor), ["2 to 8 under the analyser's floor"]);
+        // A third harmonic 100 dB down is heard, and only it.
+        let quiet = analyze(&tone(261.6256, &[1.0, 0.0, 1e-5], 2.2, 0.1), &options());
+        assert!((quiet.harmonics[1] + 100.0).abs() < 0.5, "{:?}", quiet.harmonics);
+        assert_eq!(harmonics_said(&quiet.harmonics, &quiet.harmonic_floor), [
+            "2 under the analyser's floor",
+            &format!("3 {:.1}", quiet.harmonics[1]),
+            "4 to 8 under the analyser's floor"
+        ]);
     }
 
     #[test]
