@@ -63,6 +63,10 @@ Numbers may be negative where an argument is a number.
 
 `batch <file>`, or `batch -` for what is typed in: commands one to a line, `#` for a comment, all or none. Every line is read before any is carried out, so a line that cannot be read changes nothing; a byte order mark at the start, as PowerShell pipes, is left out. A line refused stops the rest. On a file the patch is written only at the end. On a live instance, where each edit is carried out as it is asked, the instance saves its patch before the first edit, and a refusal loads it back, its connections then numbered afresh as after any load: "The patch is as it was before the batch." `new`, `instances`, `migrate`, and `batch` are not allowed inside a batch. Each line finds its modules and ports by name in the patch as it then is, made without what each part is or what is silenced (`patch_for_lookup`); a Serum import's 2,449 lines take 2.4 s in all, where the whole patch message and each input's rest made by building its module's every input took 30.
 
+### 4.1. Tutorials
+
+`tutorial steps`, `check`, `begin`, `end`, and `test`: a factory tutorial's lines and steps, the patch checked against the tutorial's at a step, and the tutorial's patch put in its place, for the controller's guided tutorials (docs/cli/tutorial.md).
+
 ## 5. Migrating
 
 `migrate <file or folder>...`: brings patch files saved by an earlier CalmSynth to the format this one writes (docs/files/patchfile.md, section 4.1). Each file named, and every .calmsynth file directly in each folder named; the file as it was kept beside it with ".before" after its name; one in this format already left alone. A patch is brought over whenever it is loaded too, so this is for bringing files over without opening each.

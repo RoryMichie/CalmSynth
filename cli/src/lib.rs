@@ -25,6 +25,7 @@ mod sweep;
 mod table;
 mod tablefit;
 mod tap;
+mod tutorial;
 
 pub(crate) use app::{absolute, fit_choice};
 pub use app::{import_dx7_quietly, import_serum_quietly, main as run};

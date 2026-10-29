@@ -2,7 +2,7 @@
 
 use crate::{
     analysis, cmaes, compare, fit, fitjob, knob, movement, partials, picture, play, regions, said, session, show,
-    sweep, table, tablefit, tap,
+    sweep, table, tablefit, tap, tutorial,
 };
 
 use std::io::Read as _;
@@ -44,13 +44,13 @@ struct Cli {
 /// One line of a batch.
 #[derive(Parser)]
 #[command(no_binary_name = true)]
-struct Line {
+pub(crate) struct Line {
     #[command(subcommand)]
-    action: Action,
+    pub(crate) action: Action,
 }
 
 #[derive(Subcommand)]
-enum Action {
+pub(crate) enum Action {
     /// Makes a new patch file: the default patch, a wavetable sine straight into the voice sum;
     /// not the player's init patch, so that what is built here is built the same everywhere.
     New {
@@ -361,6 +361,13 @@ enum Action {
     /// Carries out commands from a file, or from what is typed in with -, one to a line, # for a
     /// comment; all or none, as the first refused stops the rest and nothing is kept.
     Batch { file: PathBuf },
+    /// Guided tutorials (docs/cli/tutorial.md): a factory tutorial's lines and steps, the patch
+    /// checked against the tutorial's at a step, what is left to do a line to each thing, and
+    /// the tutorial's patch put in its place as a step begins or ends.
+    Tutorial {
+        #[command(subcommand)]
+        what: tutorial::TutorialArg,
+    },
     /// Plays the patch offline to a WAV file.
     Render(RenderArgs),
     /// Plays the patch at a WAV file's rate and compares the two: lined up, levelled, and
@@ -443,7 +450,7 @@ const TABLE_HELP: &str = "Reads, makes, and changes a wavetable oscillator's tab
     z)\" --frames 1-64` a saw that dulls across 64 frames; `table sort osc brightness`.";
 
 #[derive(Subcommand)]
-enum PlaceArg {
+pub(crate) enum PlaceArg {
     /// Into a connection, by its number.
     Between { connection: u32 },
     /// Before an input: into the sound, or modulating a parameter.
@@ -457,7 +464,7 @@ enum PlaceArg {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum SideArg {
+pub(crate) enum SideArg {
     Left,
     Right,
 }
@@ -471,32 +478,32 @@ fn side(side: Option<SideArg>) -> protocol::Side {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum CombinesArg {
+pub(crate) enum CombinesArg {
     Adds,
     Multiplies,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum OnOff {
+pub(crate) enum OnOff {
     On,
     Off,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum VoicingArg {
+pub(crate) enum VoicingArg {
     PerVoice,
     Global,
     Follow,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum MonoArg {
+pub(crate) enum MonoArg {
     Glide,
     Retrigger,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum GlideByArg {
+pub(crate) enum GlideByArg {
     Time,
     Rate,
     Halfway,
@@ -504,13 +511,13 @@ enum GlideByArg {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum OldNotesArg {
+pub(crate) enum OldNotesArg {
     RingOut,
     FadeOut,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum SmartGlideArg {
+pub(crate) enum SmartGlideArg {
     Off,
     Retarget,
     Nearest,
@@ -519,7 +526,7 @@ enum SmartGlideArg {
 }
 
 #[derive(Args)]
-struct RenderArgs {
+pub(crate) struct RenderArgs {
     /// Where the WAV file goes.
     #[arg(long, short)]
     out: PathBuf,
@@ -537,7 +544,7 @@ struct RenderArgs {
 }
 
 #[derive(Args)]
-struct SweepArgs {
+pub(crate) struct SweepArgs {
     /// The module, or "macro" to sweep a macro.
     module: String,
     /// The input, as its rest; or a setting; or for a macro, its number from 1.
@@ -570,7 +577,7 @@ struct SweepArgs {
 }
 
 #[derive(Args)]
-struct FitArgs {
+pub(crate) struct FitArgs {
     /// A parameter the fitter may turn and the range it keeps to: a module, its input (its
     /// rest) or a setting that is a number, and from..to; "ladder1 cutoff 200..8000", "macro 3
     /// 0..1". Searched in octaves for hertz and seconds. May be given again.
@@ -921,6 +928,7 @@ fn run(cli: Cli) -> Result<(), String> {
             table::history(None, None, Some(&file), frames.as_deref(), against.as_deref(), json)
         }
         Action::Migrate { paths } => migrate(&paths),
+        Action::Tutorial { what } if !what.on_patch() => tutorial::run(what),
         Action::Instances => {
             let (_, _, instances) = session::LiveSession::instances()?;
             if instances.is_empty() {
@@ -1010,6 +1018,7 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             Ok(())
         }
         Action::Sweep(args) => sweep(session, args),
+        Action::Tutorial { what } => tutorial::on_session(session, what),
         Action::Fit(args) => fit_command(session, args),
         Action::Compare { playing, args } => {
             let target = analysis::Sound::read(&args.against)?;
@@ -1528,7 +1537,7 @@ fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
     Ok(lines)
 }
 
-fn is_edit(action: &Action) -> bool {
+pub(crate) fn is_edit(action: &Action) -> bool {
     if let Action::Table { what } = action {
         return what.edits();
     }
@@ -1549,6 +1558,7 @@ fn is_edit(action: &Action) -> bool {
             | Action::Movement { .. }
             | Action::Sweep(_)
             | Action::Fit(_)
+            | Action::Tutorial { .. }
     )
 }
 
@@ -2068,7 +2078,7 @@ fn changes_said(changes: Vec<String>, said: bool) -> Vec<String> {
 }
 
 /// A line cut into words at spaces, keeping what is inside double quotes together.
-fn split_words(line: &str) -> Result<Vec<String>, String> {
+pub(crate) fn split_words(line: &str) -> Result<Vec<String>, String> {
     let (mut words, mut word, mut quoted, mut any) = (Vec::new(), String::new(), false, false);
     for c in line.chars() {
         match c {
@@ -2099,7 +2109,7 @@ fn split_words(line: &str) -> Result<Vec<String>, String> {
 
 /// Carries out one edit, and says which module it made. Gives whether it said a change that the
 /// patch's lines do not show: a table's, or what a file brought.
-fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
+pub(crate) fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     let action = match action {
         Action::Table { what } => return table::edit(session, what).map(|()| true),
         other => other,
@@ -2192,7 +2202,9 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
             let seed = seed.unwrap_or_else(|| {
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
             });
-            println!("Seed {seed}.");
+            if !quiet() {
+                println!("Seed {seed}.");
+            }
             match name {
                 Some(name) => Command::Randomize {
                     module: module(&name)?.id,
@@ -2355,22 +2367,32 @@ fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     if let (Some(made), Some(name)) = (made, calling) {
         session.apply(Command::Rename { module: made, name })?;
     }
-    if let Some(made) = made {
+    if let Some(made) = made.filter(|_| !quiet()) {
         let patch = session.patch();
         if let Some(module) = show::module_by_id(&patch, made) {
             println!("Made \"{}\".", module.name);
         }
     }
-    for line in said {
-        println!("{line}");
-    }
-    if let Some((id, name)) = &table_of {
-        table::say_now(session, *id, name)?;
-    }
-    if let Some(file) = &loaded {
-        println!("Loaded {file}.");
+    if !quiet() {
+        for line in said {
+            println!("{line}");
+        }
+        if let Some((id, name)) = &table_of {
+            table::say_now(session, *id, name)?;
+        }
+        if let Some(file) = &loaded {
+            println!("Loaded {file}.");
+        }
     }
     Ok(table_of.is_some() || loaded.is_some())
+}
+
+/// Whether an edit keeps what it would say to itself: a tutorial's replay prints its own report
+/// alone.
+pub(crate) static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn quiet() -> bool {
+    QUIET.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A path as the plugin, running elsewhere, can find it.
@@ -2425,7 +2447,7 @@ fn input_end(patch: &Patch, module: &str, input: &str) -> Result<End, String> {
 }
 
 /// A kind's key, from its key or its title, whatever the case.
-fn kind_key(name: &str) -> Result<String, String> {
+pub(crate) fn kind_key(name: &str) -> Result<String, String> {
     let name = name.trim();
     calmsynth_engine::kinds::entry(name)
         .map(|entry| entry.key().to_string())

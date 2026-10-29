@@ -229,6 +229,38 @@ pub enum TableArg {
 }
 
 impl TableArg {
+    /// The module whose table it is about, by name; empty for a file's history.
+    pub fn module(&self) -> &str {
+        match self {
+            Self::History { module, .. } => module.as_deref().unwrap_or(""),
+            Self::Show { module, .. }
+            | Self::Wave { module, .. }
+            | Self::Harmonics { module, .. }
+            | Self::Harmonic { module, .. }
+            | Self::Sort { module, .. }
+            | Self::Duplicate { module, .. }
+            | Self::Remove { module, .. }
+            | Self::Move { module, .. }
+            | Self::Resize { module, .. }
+            | Self::Normalize { module, .. }
+            | Self::Flatten { module, .. }
+            | Self::Resample { module, .. }
+            | Self::Slice { module, .. }
+            | Self::Import { module, .. }
+            | Self::Rename { module, .. }
+            | Self::Save { module, .. }
+            | Self::Undo { module } => module,
+        }
+    }
+
+    /// The file it reads, found from `root` where the path is relative.
+    pub fn rooted(mut self, root: &std::path::Path) -> Self {
+        if let Self::Import { file, .. } | Self::Slice { file, .. } = &mut self {
+            *file = root.join(&*file);
+        }
+        self
+    }
+
     /// Whether it changes the table.
     pub fn edits(&self) -> bool {
         !matches!(self, Self::Show { .. } | Self::Save { .. })
@@ -612,10 +644,14 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
         }
         TableArg::Resample { module, minims, seconds, frames, normalize, velocity, pre_roll, seed } => {
             let seed = seed.unwrap_or_else(clock_seed);
-            println!("seed: {seed}");
+            if !crate::app::quiet() {
+                println!("seed: {seed}");
+            }
             let pre_roll = pre_roll.as_deref().map(|text| pre_roll_of(text, seed)).transpose()?;
             if let Some(seconds) = pre_roll {
-                println!("pre-roll: {seconds:.3} seconds");
+                if !crate::app::quiet() {
+                    println!("pre-roll: {seconds:.3} seconds");
+                }
             }
             let (length, tempo_sync) = match seconds {
                 Some(seconds) => (seconds, false),
@@ -671,6 +707,9 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
 
 /// Says a module's table as it now is, in a line.
 pub fn say_now(session: &mut dyn Session, id: u32, name: &str) -> Result<(), String> {
+    if crate::app::quiet() {
+        return Ok(());
+    }
     let after = session.read_table(id, None)?;
     println!("now: table \"{}\" of \"{name}\": {}", after.name, plural(after.frames.len() as u32, "frame"));
     Ok(())
