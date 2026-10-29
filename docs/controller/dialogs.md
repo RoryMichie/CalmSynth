@@ -190,13 +190,29 @@ Starting one says "Analysing.", "Tapping.", or "Comparing.", and a second asked 
 
 Save report writes the report as JSON, `{"title": ..., "nodes": [...]}`, each node its `text` and its `children`, named for its title, in the folder a report was last saved to or opened from (`ReportFolder`); "Saved.". Open report reads the same, so a report kept beside a patch is read again as it was, and one the command line wrote with `--tree` is opened too, titled by its file name.
 
-## 12. Tests
+## 12. Guided tutorials, Ctrl+G
+
+A factory tutorial played along with (Rory, 29 October 2026): its lines read one at a time, and the player's patch checked against the tutorial's at each step by the command line (docs/cli/tutorial.md), in the palette's category "Tutorial". The tutorials are not shipped yet; one is opened from its file, in the factory's tutorials folder.
+
+* **Open tutorial**, Ctrl+G: a tutorial's .md file from the file browser, from where one was last opened (`TutorialFolder`); `tutorial steps --json` reads it, "Opening.", and its first line is said, the title.
+* **Next in tutorial**, Ctrl+Enter: on a line that is no step's, the next line is said. On a step, `--instance <name> tutorial check <file> <step> --json`: where the patch is the tutorial's, the next line is said; otherwise the hints box opens, as Ctrl+/ opens it. Past the last line, "End of Acid Bass."
+* **Skip tutorial step**, Ctrl+Shift+Enter: `tutorial end`, the tutorial's patch at the end of the step put in place of the player's, and the next line said; on a line that is no step's, the next line, as Ctrl+Enter.
+* **Tutorial hints**, Ctrl+/: the hints box, the status dialog of a read-only box of many lines (SRUI's ShowStatus), titled "Acid Bass, step 1 of 9": the line the player is on, a blank line, and every hint, a line to each, the first the next thing to do, its number last on the line for copying out; where nothing is left, "Nothing left to do; Ctrl+Enter goes on." On a line that is no step's, the line alone, titled by the tutorial.
+* **Close tutorial**, palette only: "Closed Acid Bass."
+
+Arriving at a step that starts afresh or from a shipped patch, its first command `new` or `load`, runs `tutorial begin` first, its patch put in place: "Patch replaced. An envelope on the amplitude." Where a check finds modules of the right kinds under other names, the controller gives them the tutorial's names and checks again, once, so a new envelope becomes "amp env" when the tutorial's envelope is found in it. One command line runs for the tutorial at a time, "Still checking; wait for it." for another; a refusal is said in its first line, "Tutorial: ...". With no tutorial open, each key says "No tutorial is open; Ctrl+G opens one."
+
+Code: controller/CalmSynth/PatchView.Tutorial.cs.
+
+## 13. Tests
+
+TutorialTests.cs: a tutorial read a line at a time, a step starting afresh putting its patch in place; a step not done showing the step and its hints in the box, a line to each, and a done one going on; skipping; modules given the tutorial's names and the step checked again; the box on a line that is no step's; the keys with no tutorial open.
 
 In controller/CalmSynth.Tests: CalmSynthTests.cs holds the inserts and their refusals, insert before a parameter opening the range dialog, the modulation dialog, From a patch (three) and From patches (four: an entry named, found by typing, inserted at once and not doubled, the file in the form the command line reads; a refused insert not kept; Shift+Enter with the modules checked; an entry whose module has gone forgotten and said; Delete to the last and the category; forty kept and cleared after asking), and the snippets (four: chosen by typed letters filling both boxes, with undo and redo in the box; one that changes what is there blanking the phase, reached by Alt+S; the wave formula's own list; an MSEG's). SaveTests.cs, eight, with five cases of the name from the file: the author credited, asked about, or kept. RenderTests.cs, four: the dialogs and what is sent, the note and folder kept, a refusal said, a note or seconds refused, and no files to browse. FitTests.cs, six: Ctrl+Space opens options and the tree says checked, Leave out; Ctrl+A with nothing chosen; a fit set up, started, said by its quarter and done, and kept; a flow's number and exposed input chosen by its maker, checked in the tree and set up with their ranges and confidences; a fit discarded sending nothing; the command line itself refusing an instance not there, coming back as the fit's error. AnalysisTests.cs, five, with the command line played by the test: Analyze asking the note, running with the arguments the command line takes, and showing the report as a tree that Show report opens again; Tap on the port under the cursor; a refusal said and no report kept; Compare asking the recording and the note with its boxes; Differ taking two recordings and no instance; and a report saved and read back. The tests' recent list is a file of their own (CalmSynth.Tests/Initialise.cs), never the player's.
 
 On the Rust side: testing/tests/grafting.rs (eight: two filters between, two modulators before a parameter, free with the note, a cycle keeping its delay, replacing, refusals), testing/tests/rendering.rs (`held`: the starting patch stops within a chunk of its release and keeps a tenth of a second; a release of 0.2 s played out; a patch that never falls silent ends 30 s after its key; bad seconds, keys, and rates refused in words), plugin/src/editing.rs (a `render` request writes a WAV at the planner's rate, builds no plan, and leaves the revision; a refusal writes nothing), and testing/tests/snippets.rs.
 
-## 13. Open
+## 14. Open
 
 * Cancelling a modulation dialog after an insert before a parameter does not take the insert back; there is no undo.
 * A fit's setup is kept only while the controller runs, not with the patch, so after changing the patch's structure the same fit is not one keystroke away.

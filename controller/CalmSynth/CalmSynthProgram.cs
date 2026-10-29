@@ -474,6 +474,9 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a report was last saved or opened.</summary>
     public string? ReportFolder { get; set; }
+
+    /// <summary>Where a tutorial was last opened.</summary>
+    public string? TutorialFolder { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

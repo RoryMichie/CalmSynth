@@ -1,6 +1,6 @@
 # Guided tutorials
 
-A factory tutorial (CalmSynth-Factory's tutorials/, the book's tutorials) played along with in the controller: its lines read one at a time, and the player's patch checked against the tutorial's at each step, what is left to do said a line to each thing. The command line does the reading and the checking, so the controller asks it, as it asks it for a fit; the controller's side is still to come.
+A factory tutorial (CalmSynth-Factory's tutorials/, the book's tutorials) played along with in the controller: its lines read one at a time, and the player's patch checked against the tutorial's at each step, what is left to do said a line to each thing. The command line does the reading and the checking, so the controller asks it, as it asks it for a fit; the controller's side is docs/controller/dialogs.md, section 12.
 
 Code: cli/src/tutorial.rs.
 
@@ -8,7 +8,7 @@ Code: cli/src/tutorial.rs.
 
 `tutorial steps <tutorial.md>`, with `--json` for the controller, says the tutorial's lines in order: each heading, each paragraph, each item of a list. Markdown's marks are taken out. A line followed by a `calmsynth` block is the text of a step, numbered from 1 in the order of the blocks; a heading with no paragraph under it is one so. A block straight after another's has a line made for it, "Step 2." The rest are lines between steps, which Ctrl+Enter only moves past.
 
-The JSON: `{"title": ..., "steps": n, "lines": [{"text": ..., "heading": bool, "step": n}]}`, the step left out of a line that is no step's.
+The JSON: `{"title": ..., "steps": n, "lines": [{"text": ..., "heading": bool, "step": n, "starts": bool}]}`, the step left out of a line that is no step's, and `starts` but where the step's first command is `new` or `load`: the step starts afresh or from a shipped patch, which `tutorial begin` puts in place (section 2).
 
 ## 2. The tutorial's patches
 

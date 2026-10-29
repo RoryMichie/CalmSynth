@@ -131,6 +131,10 @@ pub struct Said {
     /// The step it is the text of, from 1, where commands follow it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub step: Option<usize>,
+    /// Whether its step starts afresh or from a shipped patch, which `tutorial begin` puts in
+    /// place, rather than from the step before.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub starts: bool,
 }
 
 pub struct Step {
@@ -160,7 +164,7 @@ fn parse(text: &str) -> Tutorial {
     let mut other = false;
     let flush = |paragraph: &mut Vec<String>, lines: &mut Vec<Said>| {
         if !paragraph.is_empty() {
-            lines.push(Said { text: plain(&paragraph.join(" ")), heading: false, step: None });
+            lines.push(Said { text: plain(&paragraph.join(" ")), heading: false, step: None, starts: false });
             paragraph.clear();
         }
     };
@@ -170,13 +174,21 @@ fn parse(text: &str) -> Tutorial {
             if line.starts_with("```") {
                 let commands = std::mem::take(commands);
                 block = None;
+                let starts = commands
+                    .first()
+                    .is_some_and(|(_, line)| matches!(line.split_whitespace().next(), Some("new" | "load")));
                 steps.push(Step { commands });
                 let number = steps.len();
                 // The line before the commands is the step's text, a heading where no paragraph
                 // is under it; commands straight after a step's have a line made for them.
                 match lines.last_mut() {
-                    Some(last) if last.step.is_none() => last.step = Some(number),
-                    _ => lines.push(Said { text: format!("Step {number}."), heading: false, step: Some(number) }),
+                    Some(last) if last.step.is_none() => {
+                        last.step = Some(number);
+                        last.starts = starts;
+                    }
+                    _ => {
+                        lines.push(Said { text: format!("Step {number}."), heading: false, step: Some(number), starts })
+                    }
                 }
             } else if !line.is_empty() && !line.starts_with('#') {
                 commands.push((index + 1, line.strip_prefix("calmsynth ").unwrap_or(line).to_string()));
@@ -187,7 +199,7 @@ fn parse(text: &str) -> Tutorial {
             if line.starts_with("```") {
                 other = false;
             } else if !line.is_empty() {
-                lines.push(Said { text: raw.trim_end().to_string(), heading: false, step: None });
+                lines.push(Said { text: raw.trim_end().to_string(), heading: false, step: None, starts: false });
             }
             continue;
         }
@@ -206,7 +218,12 @@ fn parse(text: &str) -> Tutorial {
         }
         if line.starts_with('#') {
             flush(&mut paragraph, &mut lines);
-            lines.push(Said { text: plain(line.trim_start_matches('#').trim()), heading: true, step: None });
+            lines.push(Said {
+                text: plain(line.trim_start_matches('#').trim()),
+                heading: true,
+                step: None,
+                starts: false,
+            });
             continue;
         }
         if is_item(line) {
@@ -1227,6 +1244,8 @@ mod tests {
             ]
         );
         assert_eq!(tutorial.steps[0].commands, [(11, "set VA1 pitch 12".to_string())]);
+        assert!(!tutorial.lines[3].starts);
+        assert!(parse("Afresh.\n\n```calmsynth\nnew\n```\n").lines[0].starts);
     }
 
     #[test]

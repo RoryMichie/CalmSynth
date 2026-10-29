@@ -1791,6 +1791,7 @@ internal sealed partial class PatchView(
             then();
         TakeFit();
         TakeMeasure();
+        TakeGuide();
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
@@ -2371,6 +2372,7 @@ internal sealed partial class PatchView(
 
     private void AddCommands(CommandSet commands)
     {
+        AddTutorialCommands(commands);
         // Each speaks why where it cannot be done, rather than refusing its key without a word.
         void AddInsert(string name, char key, Func<PatchNode, (Place? Where, string Why)> place) =>
             commands.Add(new Lightspeed.Core.Command
