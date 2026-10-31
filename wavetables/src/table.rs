@@ -223,16 +223,31 @@ impl Table {
     /// formula gives at its `x`. Frames past the table's end are made, and any between its end
     /// and `first` are silent. Nothing changes where the formula gives what is not a number.
     pub fn wave_formula(&mut self, first: usize, last: usize, formula: &Formula) -> Result<(), TableError> {
+        self.wave_formula_with(first, last, formula, None)
+    }
+
+    /// As [`Table::wave_formula`], with a second table for the formula to read (`wave2`, `w2`).
+    pub fn wave_formula_with(
+        &mut self,
+        first: usize,
+        last: usize,
+        formula: &Formula,
+        second: Option<&Table>,
+    ) -> Result<(), TableError> {
         self.check_range(first, last, true)?;
+        check_second(&[formula], second)?;
         let frames = self.frames.len().max(last + 1);
         let made = {
             let waves = Waves::new(self);
+            let second_waves = second.map(Waves::new);
+            let second = second.zip(second_waves.as_ref());
             let mut made = Vec::with_capacity(last - first + 1);
             for frame in first..=last {
                 let was = formula.reads_wave().then(|| waves.of(frame));
                 let scope = Standing {
                     table: self,
                     waves: &waves,
+                    second,
                     frame,
                     frames,
                     z: along(frame, first, last),
@@ -272,15 +287,32 @@ impl Table {
         amplitude: &Formula,
         phase: Option<&Formula>,
     ) -> Result<(), TableError> {
+        self.harmonic_formula_with(first, last, amplitude, phase, None)
+    }
+
+    /// As [`Table::harmonic_formula`], with a second table for the formulas to read (`amp2`,
+    /// `phase2`, `a2`, `p2`).
+    pub fn harmonic_formula_with(
+        &mut self,
+        first: usize,
+        last: usize,
+        amplitude: &Formula,
+        phase: Option<&Formula>,
+        second: Option<&Table>,
+    ) -> Result<(), TableError> {
         self.check_range(first, last, true)?;
+        check_second(&[Some(amplitude), phase].into_iter().flatten().collect::<Vec<_>>(), second)?;
         let frames = self.frames.len().max(last + 1);
         let made = {
             let waves = Waves::new(self);
+            let second_waves = second.map(Waves::new);
+            let second = second.zip(second_waves.as_ref());
             let mut made = Vec::with_capacity(last - first + 1);
             for frame in first..=last {
                 let scope = Standing {
                     table: self,
                     waves: &waves,
+                    second,
                     frame,
                     frames,
                     z: along(frame, first, last),
@@ -338,6 +370,7 @@ impl Table {
                     standing: Standing {
                         table: self,
                         waves: &waves,
+                        second: None,
                         frame,
                         frames: self.frames.len(),
                         z: along(frame, first, last),
@@ -518,6 +551,14 @@ impl Table {
 }
 
 /// How far `frame` is through the frames from `first` to `last`, from 0 to 1.
+/// A formula that reads a second table, with none given, is refused.
+fn check_second(formulas: &[&Formula], second: Option<&Table>) -> Result<(), TableError> {
+    if second.is_none() && formulas.iter().any(|formula| formula.reads_second()) {
+        return refused("the formula reads a second table, and none was chosen");
+    }
+    Ok(())
+}
+
 fn along(frame: usize, first: usize, last: usize) -> f64 {
     if last == first { 0.0 } else { (frame - first) as f64 / (last - first) as f64 }
 }
@@ -546,6 +587,8 @@ impl<'a> Waves<'a> {
 struct Standing<'a> {
     table: &'a Table,
     waves: &'a Waves<'a>,
+    /// The second table a formula may read, and its waves.
+    second: Option<(&'a Table, &'a Waves<'a>)>,
     frame: usize,
     /// How many frames the table will have.
     frames: usize,
@@ -582,6 +625,49 @@ impl Standing<'_> {
             None => (0.0, 0.0),
         }
     }
+
+    /// The second table's frame a formula numbers, from 1, or the one as far through its frames
+    /// as this one is through those being made; none where there is no such frame, or no
+    /// second table.
+    fn second_named(&self, frame: Option<f64>) -> Option<(&Table, &Waves<'_>, usize)> {
+        let (table, waves) = self.second?;
+        let frame = match frame {
+            None => libm::round(self.z * (table.frames() - 1) as f64) as usize,
+            Some(number) => {
+                let number = libm::round(number);
+                if number < 1.0 || !number.is_finite() {
+                    return None;
+                }
+                number as usize - 1
+            }
+        };
+        (frame < table.frames()).then_some((table, waves, frame))
+    }
+
+    fn second_harmonic(&self, harmonic: f64, frame: Option<f64>) -> (f64, f64) {
+        let harmonic = libm::round(harmonic);
+        if !(1.0..=MOST_HARMONICS as f64).contains(&harmonic) {
+            return (0.0, 0.0);
+        }
+        match self.second_named(frame) {
+            Some((table, _, frame)) => table.harmonic(frame, harmonic as usize),
+            None => (0.0, 0.0),
+        }
+    }
+}
+
+/// A wave read at `phase`, in cycles, between its samples by the cubic through the two either
+/// side with the slope at each the half-difference of its neighbours, as the oscillator reads it.
+fn cubic(wave: &[f32], phase: f64) -> f64 {
+    if !phase.is_finite() {
+        return f64::NAN;
+    }
+    let place = (phase - libm::floor(phase)) * FRAME as f64;
+    let index = (place as usize).min(FRAME - 1);
+    let t = place - index as f64;
+    let at = |offset: usize| f64::from(wave[(index + FRAME - 1 + offset) % FRAME]);
+    let (a, b, c, d) = (at(0), at(1), at(2), at(3));
+    b + t * (0.5 * (c - a) + t * ((a - 2.5 * b + 2.0 * c - 0.5 * d) + t * (0.5 * (d - a) + 1.5 * (b - c))))
 }
 
 impl Scope for Standing<'_> {
@@ -597,6 +683,9 @@ impl Scope for Standing<'_> {
             Variable::Frame => (self.frame + 1) as f64,
             Variable::Frames => self.frames as f64,
             Variable::Z => self.z,
+            Variable::W2 => self.second_wave(self.x.get(), None),
+            Variable::A2 => self.second_harmonic(self.harmonic.get() as f64, None).0,
+            Variable::P2 => self.second_harmonic(self.harmonic.get() as f64, None).1,
             _ => 0.0,
         }
     }
@@ -607,16 +696,22 @@ impl Scope for Standing<'_> {
         let Some(frame) = self.frame_named(frame) else {
             return 0.0;
         };
-        if !phase.is_finite() {
-            return f64::NAN;
+        cubic(&self.waves.of(frame), phase)
+    }
+
+    fn second_wave(&self, phase: f64, frame: Option<f64>) -> f64 {
+        match self.second_named(frame) {
+            Some((_, waves, frame)) => cubic(&waves.of(frame), phase),
+            None => 0.0,
         }
-        let wave = self.waves.of(frame);
-        let place = (phase - libm::floor(phase)) * FRAME as f64;
-        let index = (place as usize).min(FRAME - 1);
-        let t = place - index as f64;
-        let at = |offset: usize| f64::from(wave[(index + FRAME - 1 + offset) % FRAME]);
-        let (a, b, c, d) = (at(0), at(1), at(2), at(3));
-        b + t * (0.5 * (c - a) + t * ((a - 2.5 * b + 2.0 * c - 0.5 * d) + t * (0.5 * (d - a) + 1.5 * (b - c))))
+    }
+
+    fn second_amplitude(&self, harmonic: f64, frame: Option<f64>) -> f64 {
+        self.second_harmonic(harmonic, frame).0
+    }
+
+    fn second_phase(&self, harmonic: f64, frame: Option<f64>) -> f64 {
+        self.second_harmonic(harmonic, frame).1
     }
 
     fn amplitude(&self, harmonic: f64, frame: Option<f64>) -> f64 {
@@ -721,6 +816,57 @@ mod tests {
         assert!(close(measure.odd, 1.0, 1e-9));
         // Within 60 dB of the first: one over 999 is, and one over 1001 is not.
         assert_eq!((measure.harmonics, measure.highest), (500, 999));
+    }
+
+    #[test]
+    fn a_formula_reads_a_second_table_its_frames_matched_by_how_far_through() {
+        // The second table: two frames, a square, then a saw.
+        let mut second = Table::silent(2);
+        second.harmonic_formula(0, 0, &harmonics("if(h % 2 == 1, 1 / h, 0)"), None).unwrap();
+        second.harmonic_formula(1, 1, &harmonics("1 / h"), None).unwrap();
+
+        // A saw masked by it: the harmonics the second has, and no others. Over four frames,
+        // the first two meet its square, the last two its saw.
+        let mut table = Table::silent(1);
+        table.harmonic_formula(0, 0, &harmonics("1 / h"), None).unwrap();
+        let mask = harmonics("if(a2 > 0.001, amp(h, 1), 0)");
+        table.harmonic_formula_with(0, 3, &mask, None, Some(&second)).unwrap();
+        assert_eq!(table.harmonic(0, 2).0, 0.0);
+        assert_eq!(table.harmonic(1, 2).0, 0.0);
+        assert!(close(table.harmonic(2, 2).0, 0.5, 1e-6));
+        assert!(close(table.harmonic(3, 3).0, 1.0 / 3.0, 1e-6));
+
+        // Its frames by number, and its phases.
+        table.harmonic_formula_with(0, 0, &harmonics("amp2(h, 2)"), Some(&harmonics("phase2(h, 2)")), Some(&second)).unwrap();
+        assert!(close(table.harmonic(0, 2).0, 0.5, 1e-6));
+        assert_eq!(table.harmonic(0, 2).1, second.harmonic(1, 2).1);
+
+        // Its wave: this one is the second's, read where it is and upside down.
+        table.wave_formula_with(0, 0, &wave("-w2"), Some(&second)).unwrap();
+        let (mine, theirs) = (table.samples(0), second.samples(0));
+        assert!(mine.iter().zip(&theirs).all(|(a, b)| close(f64::from(*a), -f64::from(*b), 1e-4)));
+        table.wave_formula_with(0, 0, &wave("wave2(x + 0.5, 1)"), Some(&second)).unwrap();
+        assert!(close(f64::from(table.samples(0)[0]), f64::from(theirs[FRAME / 2]), 1e-4));
+
+        // A geometric mean of the two: between them in decibels.
+        let mut table = Table::silent(1);
+        table.harmonic_formula(0, 0, &harmonics("1 / h ^ 2"), None).unwrap();
+        table.harmonic_formula_with(0, 0, &harmonics("sqrt(a * a2)"), None, Some(&second)).unwrap();
+        assert!(close(table.harmonic(0, 3).0, (1.0f64 / 9.0 / 3.0).sqrt(), 1e-6));
+    }
+
+    #[test]
+    fn a_formula_that_reads_a_second_table_without_one_is_refused() {
+        let mut table = Table::silent(1);
+        let refusal = refused("the formula reads a second table, and none was chosen");
+        assert_eq!(table.harmonic_formula(0, 0, &harmonics("a2"), None), refusal);
+        assert_eq!(table.harmonic_formula(0, 0, &harmonics("a"), Some(&harmonics("phase2(h)"))), refusal);
+        assert_eq!(table.wave_formula(0, 0, &wave("wave2(x)")), refusal);
+        // And the language has it only where a table is made from it.
+        assert!(Formula::parse("amp2(1)", About::Frame).is_err());
+        assert!(Formula::parse("wave2(x)", About::Harmonics).is_err());
+        assert!(Formula::parse("w2", About::Harmonics).is_err());
+        assert!(Formula::parse("amp2(1)", About::Function).is_err());
     }
 
     #[test]

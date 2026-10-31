@@ -55,7 +55,30 @@ pub fn set_table(document: &mut Document, module: ModuleId, table: Arc<Wavetable
 /// Whether an edit takes long enough that a plugin does it away from its lock: one that plays
 /// the patch, or reads a file.
 pub fn is_slow(edit: &TableEdit) -> bool {
-    matches!(edit, TableEdit::Resample { .. } | TableEdit::Slice { .. } | TableEdit::Import { .. })
+    matches!(
+        edit,
+        TableEdit::Resample { .. }
+            | TableEdit::Slice { .. }
+            | TableEdit::Import { .. }
+            | TableEdit::Formula { with: Some(protocol::SecondTable::File { .. }), .. }
+    )
+}
+
+/// The second table a formula reads: another module's, as it is now, or a WAV file's, read as a
+/// wavetable oscillator reads one.
+fn second_table(document: &Document, second: &protocol::SecondTable) -> Result<Table, String> {
+    match second {
+        protocol::SecondTable::Module { module } => {
+            let (table, _) = table_of(document, ModuleId::from_number(*module))
+                .map_err(|why| format!("the second table: {why}"))?;
+            Ok(Table::from_wavetable(&table))
+        }
+        protocol::SecondTable::File { path } => {
+            let bytes = std::fs::read(path).map_err(|error| format!("could not read the second table: {error}"))?;
+            let table = Wavetable::from_file_bytes(&bytes, None).map_err(|error| format!("the second table: {error}"))?;
+            Ok(Table::from_wavetable(&table))
+        }
+    }
 }
 
 /// A frame's or a harmonic's place from its number, which counts from 1.
@@ -85,14 +108,15 @@ pub fn made_table(
     let mut table = Table::from_wavetable(&current);
     let mut name = name;
     match edit {
-        TableEdit::Formula { about, first, last, formula, phase } => {
+        TableEdit::Formula { about, first, last, formula, phase, with } => {
             let (first, last) = (place(*first, "frames")?, place(*last, "frames")?);
+            let second = with.as_ref().map(|with| second_table(document, with)).transpose()?;
             match about {
                 TableAbout::Wave => {
                     if phase.is_some() {
                         return Err("a wave formula has no phase formula beside it".into());
                     }
-                    table.wave_formula(first, last, &read(formula, About::Wave)?).map_err(words)?;
+                    table.wave_formula_with(first, last, &read(formula, About::Wave)?, second.as_ref()).map_err(words)?;
                 }
                 TableAbout::Harmonics => {
                     let amplitude = read(formula, About::Harmonics)?;
@@ -102,7 +126,9 @@ pub fn made_table(
                             read(phase, About::Harmonics).map_err(|error| format!("in the phase formula, {error}"))
                         })
                         .transpose()?;
-                    table.harmonic_formula(first, last, &amplitude, phase.as_ref()).map_err(words)?;
+                    table
+                        .harmonic_formula_with(first, last, &amplitude, phase.as_ref(), second.as_ref())
+                        .map_err(words)?;
                 }
             }
         }

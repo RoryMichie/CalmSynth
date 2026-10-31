@@ -437,6 +437,12 @@ public sealed class CalmSynthSettings
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }
 
+    /// <summary>Where a filter table's and a shaper table's tables were last
+    /// opened or saved in the editor, apart from the oscillators'; the
+    /// oscillators' folder until they have been.</summary>
+    public string? FilterTableFolder { get; set; }
+    public string? ShaperTableFolder { get; set; }
+
     /// <summary>The key the wavetable editor plays a frame at and
     /// resamples the patch at, as MIDI numbers keys; C 3 until it is set.</summary>
     public int? WavetableNote { get; set; }

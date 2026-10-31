@@ -301,7 +301,8 @@ internal sealed partial class PatchView(
             app,
             command => send(new Request(++_requests, command)) ? _requests : null,
             () => _patch?.Modules.FirstOrDefault(m => m.Id == module),
-            module, table, files, bindings, settings, _tableMemory);
+            module, table, files, bindings, settings, _tableMemory,
+            () => _patch?.Modules ?? []);
         _editor.Closed += () => _editor = null;
     }
 

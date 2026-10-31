@@ -44,6 +44,20 @@ To write a range of frames that change along the way, use `frame`, `frames` and 
 
 A formula can also read the table as it is now, with `a`, `p`, `w`, `amp(h)`, `phase(h)` and `wave(x)`. This means a formula can change what is already there, instead of replacing it.
 
+### 6.1.3. A second table
+
+After the snippets is a button called Second table. Press Enter on it to choose another table for your formulas to read: another module's table in the patch, or a wavetable file. The button then says which table you chose.
+
+A formula reads the second table with `a2`, `p2`, `w2`, `amp2(h)`, `phase2(h)` and `wave2(x)`, the same way `a`, `p`, `w`, `amp`, `phase` and `wave` read this one. For example:
+
+* `if(a2 > 0.001, a, 0)` keeps only the harmonics the second table has, like Serum's mask.
+* `sqrt(a * a2)` puts each harmonic halfway between the two tables, in decibels.
+* `wave2(x + 0.2 * w)` is the second table, phase modulated by this one, like Serum's FM from B.
+
+If you write more frames than the second table has, each frame reads the second table's frame at the same place: halfway through your frames reads halfway through its frames. To read one particular frame, give its number, as in `amp2(h, 3)`.
+
+The last group of snippets, With the second table, has more of these.
+
 Press F1 in a formula box to hear a summary. Formulas you type are remembered until you close the controller.
 
 ## 6.2. Arranging frames

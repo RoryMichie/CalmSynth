@@ -5,7 +5,7 @@
 
 use calmsynth_editing::{edit, patch_message, read_table, saw_patch};
 use calmsynth_engine::{Document, ModuleId};
-use calmsynth_protocol::{Command, FrameMeasure, TableAbout, TableEdit};
+use calmsynth_protocol::{Command, FrameMeasure, SecondTable, TableAbout, TableEdit};
 
 /// A snippet: its name, its formula, and the phase formula that goes with it, where it has one.
 struct Snippet {
@@ -85,10 +85,20 @@ fn run(
                 last,
                 formula: snippet.formula.clone(),
                 phase: snippet.phase.clone(),
+                // One that reads a second table reads the module's own, as it was.
+                with: reads_second(snippet).then(|| SecondTable::Module { module: module.number() }),
             },
         },
     )
     .map(drop)
+}
+
+/// Whether a snippet reads a second table, by one of the names for it.
+fn reads_second(snippet: &Snippet) -> bool {
+    let names = ["wave2", "amp2", "phase2", "w2", "a2", "p2"];
+    [Some(&snippet.formula), snippet.phase.as_ref()].into_iter().flatten().any(|text| {
+        text.split(|c: char| !c.is_alphanumeric()).any(|word| names.contains(&word))
+    })
 }
 
 fn frames(document: &Document, module: ModuleId) -> Vec<FrameMeasure> {

@@ -53,6 +53,16 @@
       { "name": "notches through the harmonics spreading, over the frames", "formula": "a * (0.5 + 0.5 * cos(tau * h * (0.02 + 0.2 * z)))" },
       { "name": "the first frame shifting up a harmonic each frame", "formula": "amp(h - frame + 1, 1)", "phase": "phase(h - frame + 1, 1)" },
       { "name": "from the first frame to the last, evenly", "formula": "lerp(amp(h, 1), amp(h, frames), z)", "phase": "phase(h, 1)" }
+    ] },
+    { "group": "With the second table", "snippets": [
+      { "name": "keep only the harmonics the second table has, as Serum's mask", "formula": "if(a2 > 0.001, a, 0)" },
+      { "name": "take out the harmonics the second table has", "formula": "if(a2 > 0.001, 0, a)" },
+      { "name": "halfway between the two, in decibels", "formula": "sqrt(a * a2)" },
+      { "name": "the second table's amplitudes, with these phases", "formula": "a2" },
+      { "name": "these amplitudes, with the second table's phases", "formula": "a", "phase": "p2" },
+      { "name": "the second table's harmonics, both amplitudes and phases", "formula": "a2", "phase": "p2" },
+      { "name": "morphing to the second table's amplitudes, over the frames", "formula": "lerp(a, a2, z)" },
+      { "name": "morphing to the second table in decibels, over the frames", "formula": "a ^ (1 - z) * a2 ^ z" }
     ] }
   ],
   "wave": [
@@ -103,6 +113,14 @@
       { "name": "sync sweep of the first frame, over the frames", "formula": "wave(x * (1 + 3 * z), 1)" },
       { "name": "the phase bending more, over the frames", "formula": "wave(x ^ (1 + 3 * z))" },
       { "name": "folding harder, over the frames", "formula": "sin(pi / 2 * (1 + 5 * z) * w)" }
+    ] },
+    { "group": "With the second table", "snippets": [
+      { "name": "the two mixed, half each", "formula": "(w + w2) / 2" },
+      { "name": "the two ring modulated", "formula": "w * w2" },
+      { "name": "the second table phase-modulated by this one, as Serum's FM from B", "formula": "wave2(x + 0.2 * w)" },
+      { "name": "this one phase-modulated by the second table", "formula": "wave(x + 0.2 * w2)" },
+      { "name": "the louder of the two at each sample", "formula": "if(abs(w) > abs(w2), w, w2)" },
+      { "name": "morphing to the second table, over the frames", "formula": "lerp(w, w2, z)" }
     ] }
   ],
   "response": [
@@ -169,6 +187,12 @@
       { "name": "dull by 6 dB an octave above the cutoff", "formula": "a * db(-6 * max(log2(r), 0))" },
       { "name": "in steps of 6 dB", "formula": "db(6 * round(20 * log10(max(a, 0.000001)) / 6))" },
       { "name": "scatter the gains", "formula": "a * (1 + 0.5 * rand)" }
+    ] },
+    { "group": "With the second table", "snippets": [
+      { "name": "times the second table's gains", "formula": "a * a2" },
+      { "name": "the second table's gains", "formula": "a2" },
+      { "name": "halfway between the two, in decibels", "formula": "sqrt(a * a2)" },
+      { "name": "morphing to the second table, over the frames", "formula": "a ^ (1 - z) * a2 ^ z" }
     ] }
   ],
   "shaper": [
@@ -212,6 +236,12 @@
     ] },
     { "group": "Changing what is there", "snippets": [
       { "name": "what is there, clipped softly", "formula": "tanh(2 * w) / tanh(2)" }
+    ] },
+    { "group": "With the second table", "snippets": [
+      { "name": "this curve, then the second table's", "formula": "wave2((w + 1) / 2)" },
+      { "name": "the second table's curve, then this one", "formula": "wave((w2 + 1) / 2)" },
+      { "name": "the two curves averaged", "formula": "(w + w2) / 2" },
+      { "name": "morphing to the second table's curve, over the frames", "formula": "lerp(w, w2, z)" }
     ] }
   ],
   "curve": [

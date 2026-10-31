@@ -3,7 +3,7 @@
 
 use calmsynth_editing::{Surroundings, edit, edit_with, patch_message, read_table, saw_patch};
 use calmsynth_engine::{Document, ModuleId};
-use calmsynth_protocol::{Command, ResampleNormalize, TableAbout, TableEdit, TableReading};
+use calmsynth_protocol::{Command, ResampleNormalize, SecondTable, TableAbout, TableEdit, TableReading};
 
 /// The saw patch with its oscillator replaced by a wavetable oscillator, and that module.
 fn patch() -> (Document, ModuleId) {
@@ -32,6 +32,7 @@ fn harmonics(first: u32, last: u32, formula: &str, phase: Option<&str>) -> Table
         last,
         formula: formula.into(),
         phase: phase.map(str::to_string),
+        with: None,
     }
 }
 
@@ -79,6 +80,7 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
             last: 4,
             formula: "0.5 * sin(tau * x * 3)".into(),
             phase: None,
+            with: None,
         },
     )
     .unwrap();
@@ -88,6 +90,51 @@ fn a_table_is_written_by_formula_and_read_back_for_an_editor() {
     let third = grown.frame.unwrap();
     assert_eq!(third.amplitudes.len(), 3);
     assert!(close(third.amplitudes[2], 0.5, 1e-5) && third.phases[2] == 0.0);
+}
+
+#[test]
+fn a_formula_reads_a_second_table_another_modules_or_a_files() {
+    // A second oscillator, its table a square of two frames: a square, then nothing.
+    let (mut document, module) = patch();
+    let other = edit(&mut document, Command::Duplicate { module: module.number() }).unwrap().expect("the copy");
+    change(&mut document, other, harmonics(1, 2, "if(h % 2 == 1 and frame == 1, 1 / h, 0)", Some("0"))).unwrap();
+    change(&mut document, module, harmonics(1, 1, "1 / h", Some("0"))).unwrap();
+
+    // The saw masked by it, over two frames: the odd harmonics in the first, none in the last.
+    let masked = |with| TableEdit::Formula {
+        about: TableAbout::Harmonics,
+        first: 1,
+        last: 2,
+        formula: "if(a2 > 0.001, amp(h, 1), 0)".into(),
+        phase: None,
+        with: Some(with),
+    };
+    change(&mut document, module, masked(SecondTable::Module { module: other.number() })).unwrap();
+    let first = read(&document, module, 1);
+    assert_eq!((first.frames[0].highest, first.frames[0].odd), (999, 1.0));
+    assert_eq!(first.frames[1].harmonics, 0);
+
+    // The same from a file of the second table, as the oscillator reads one.
+    let path = std::env::temp_dir().join(format!("calmsynth-second-table-{}.wav", std::process::id()));
+    let (table, _) = calmsynth_editing::table_of(&document, other).unwrap();
+    let bytes = calmsynth_wavetables::wav::to_wav(&calmsynth_wavetables::Table::from_wavetable(&table));
+    std::fs::write(&path, bytes).unwrap();
+    let (mut again, module) = patch();
+    change(&mut again, module, harmonics(1, 1, "1 / h", Some("0"))).unwrap();
+    change(&mut again, module, masked(SecondTable::File { path: path.to_string_lossy().into_owned() })).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert_eq!(read(&again, module, 1).frames, first.frames);
+
+    // A module with no table, or none at all, is refused in words.
+    let none = TableEdit::Formula {
+        about: TableAbout::Harmonics,
+        first: 1,
+        last: 1,
+        formula: "a2".into(),
+        phase: None,
+        with: None,
+    };
+    assert_eq!(change(&mut document, module, none), Err("the formula reads a second table, and none was chosen".into()));
 }
 
 #[test]
@@ -123,7 +170,7 @@ fn what_cannot_be_done_is_said_in_words_and_changes_nothing() {
     let mut refused = |edit_asked| change(&mut document, module, edit_asked).unwrap_err();
     assert_eq!(
         refused(harmonics(1, 1, "1 / q", None)),
-        "there is no q in a harmonics formula; it has h, r, a, p, frame, frames, z, and the numbers pi, tau, and e"
+        "there is no q in a harmonics formula; it has h, r, a, p, frame, frames, z, a2, p2, and the numbers pi, tau, and e"
     );
     assert_eq!(
         refused(harmonics(1, 1, "1 / h", Some("sin("))),

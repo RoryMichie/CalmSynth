@@ -20,6 +20,11 @@ internal sealed class TableMemory
     public string ResampleLength { get; set; } = "2";
     public bool TempoSync { get; set; } = true;
     public ResampleNormalize Normalize { get; set; } = ResampleNormalize.Table;
+
+    /// <summary>The second table the formulas may read, and its name as
+    /// the button says it; none to begin with.</summary>
+    public SecondTable? Second { get; set; }
+    public string SecondName { get; set; } = "none";
 }
 
 /// <summary>A list of the wavetable editor's, which carries its commands
@@ -79,6 +84,8 @@ internal sealed class WavetableEditor
     private readonly SruiApp _app;
     private readonly Func<Command, ulong?> _ask;
     private readonly Func<Module?> _module;
+    /// <summary>The patch's modules, for a second table from another.</summary>
+    private readonly Func<IReadOnlyList<Module>> _modules;
     private readonly FileDialogs? _files;
     private readonly CalmSynthSettings _settings;
     private readonly TableMemory _memory;
@@ -122,11 +129,13 @@ internal sealed class WavetableEditor
 
     public WavetableEditor(
         SruiApp app, Func<Command, ulong?> ask, Func<Module?> module, uint id, TableReading table,
-        FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings, TableMemory memory)
+        FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings, TableMemory memory,
+        Func<IReadOnlyList<Module>>? modules = null)
     {
         _app = app;
         _ask = ask;
         _module = module;
+        _modules = modules ?? (() => []);
         _id = id;
         _table = table;
         _files = files;
@@ -436,7 +445,10 @@ internal sealed class WavetableEditor
         + "abs, sign, floor, ceil, round, frac, mod; min, max, clamp, lerp; if of a test, then, otherwise; db of decibels. "
         + "Numbers: pi, tau, e, and rand, drawn afresh from minus 1 to 1. "
         + "Everywhere: frame, the frame's number; frames, how many there are; z, from 0 at the first frame made to 1 at the last; "
-        + "amp of h and phase of h, any harmonic as it is, or amp of h comma frame in another frame. ";
+        + "amp of h and phase of h, any harmonic as it is, or amp of h comma frame in another frame. "
+        + "With a second table chosen by the Second table button: wave2 of x, amp2 of h, and phase2 of h read it, and w2, a2, and p2 "
+        + "are it where the formula is; its frame is the one as far through its frames as this one is through those made, "
+        + "or amp2 of h comma frame. ";
 
     /// <summary>Said first, where the box has snippets beside it.</summary>
     private const string SnippetsHelp =
@@ -497,6 +509,7 @@ internal sealed class WavetableEditor
         var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = shaper ? ShaperHelp : WaveHelp };
         (EditBox, EditBox)? range = null;
         Snippets.Beside(dialog, shaper ? Snippets.Shaper : Snippets.Wave, formula, chosen: snippet => Spread(snippet, range));
+        SecondTableButton(dialog);
         range = Range(dialog);
         var (first, last) = range.Value;
         var ok = new Button(dialog, "OK");
@@ -506,7 +519,7 @@ internal sealed class WavetableEditor
             if (Whole(first, 1, MostFrames) is not { } from || Whole(last, (int)from, MostFrames) is not { } to)
                 return;
             dialog.Close();
-            EditAndGo(new EditTable(_id, new FormulaEdit(TableAbout.Wave, from, to, _memory.Wave)));
+            EditAndGo(new EditTable(_id, new FormulaEdit(TableAbout.Wave, from, to, _memory.Wave, With: With(_memory.Wave))));
         };
         _app.SetPrimary(ok);
         formula.Focus();
@@ -522,6 +535,7 @@ internal sealed class WavetableEditor
         var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = help };
         (EditBox, EditBox)? range = null;
         Snippets.Beside(dialog, response ? Snippets.Response : Snippets.Harmonics, amplitude, phase, snippet => Spread(snippet, range));
+        SecondTableButton(dialog);
         range = Range(dialog);
         var (first, last) = range.Value;
         var ok = new Button(dialog, "OK");
@@ -533,7 +547,8 @@ internal sealed class WavetableEditor
                 return;
             dialog.Close();
             EditAndGo(new EditTable(_id, new FormulaEdit(
-                TableAbout.Harmonics, from, to, _memory.Amplitude, _memory.Phase.Length == 0 ? null : _memory.Phase)));
+                TableAbout.Harmonics, from, to, _memory.Amplitude, _memory.Phase.Length == 0 ? null : _memory.Phase,
+                With(_memory.Amplitude, _memory.Phase))));
         };
         _app.SetPrimary(ok);
         amplitude.Focus();
@@ -790,6 +805,108 @@ internal sealed class WavetableEditor
         Ask(new Play([new PlayedNote(0, Note, 0.8f), new PlayedNote(0.75, Note, null)]));
     }
 
+    // ── The second table ──
+
+    private static readonly System.Text.RegularExpressions.Regex ReadsSecond =
+        new(@"\b(wave2|amp2|phase2|w2|a2|p2)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The second table, for formulas that read it: one that does
+    /// not is sent without, so that a second table gone from the patch
+    /// refuses only what needs it.</summary>
+    private SecondTable? With(params string[] formulas) =>
+        formulas.Any(formula => ReadsSecond.IsMatch(formula)) ? _memory.Second : null;
+
+    /// <summary>The button after the snippets that says which second table
+    /// the formulas read, and chooses another (Rory, 1 November 2026: import
+    /// a second wavetable into the formula dialog, as Serum masks out
+    /// harmonics from another or merges two).</summary>
+    private void SecondTableButton(Dialog dialog)
+    {
+        var button = new Button(dialog, SecondLabel());
+        button.Activated += () => ChooseSecond(button);
+    }
+
+    private string SecondLabel() => $"Second table: {_memory.SecondName}";
+
+    /// <summary>For a test, the file chosen as a second table in place of
+    /// the open dialog.</summary>
+    internal static string? TestSecondPath;
+
+    /// <summary>A list of what the second table may be: none, each other
+    /// module in the patch with a table, by its name and its table's, and a
+    /// file, opened where this kind of table was last opened.</summary>
+    private void ChooseSecond(Button button)
+    {
+        void Set(SecondTable? second, string name)
+        {
+            _memory.Second = second;
+            _memory.SecondName = name;
+            button.Name = SecondLabel();
+        }
+        var options = new List<(string Label, SecondTable? Chosen, Action Choose)> { ("None", null, () => Set(null, "none")) };
+        foreach (var module in _modules())
+            if (module.Id != _id && module.Settings.Select(setting => setting.Value).OfType<TableValue>().FirstOrDefault() is { } table)
+            {
+                var second = new SecondTableOfModule(module.Id);
+                options.Add(($"{module.Name}, {table.Name}", second, () => Set(second, module.Name)));
+            }
+        options.Add(("From a file", null, () =>
+        {
+            void Opened(string path)
+            {
+                SetTableFolder(Path.GetDirectoryName(path));
+                Set(new SecondTableFromFile(path), Path.GetFileNameWithoutExtension(path));
+            }
+            if (TestSecondPath is { } chosen)
+            {
+                Opened(chosen);
+                return;
+            }
+            if (!HasFiles())
+                return;
+            _files!.PushOpenFile(Folder(TableFolder), path =>
+            {
+                if (path is not null)
+                    Opened(path);
+            });
+        }));
+        var dialog = _app.OpenDialog();
+        var current = _memory.Second is SecondTableFromFile
+            ? options.Count - 1
+            : options.FindIndex(option => option.Chosen is not null && option.Chosen == _memory.Second);
+        var list = new ListBox(dialog, "Second table", [.. options.Select(option => option.Label)], activateItems: true)
+        {
+            SelectedIndex = current >= 0 ? current : 0,
+        };
+        list.Activated += () =>
+        {
+            var picked = list.SelectedIndex;
+            dialog.Close();
+            _app.Post(() => options[picked].Choose());
+        };
+        list.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>Where this kind of table was last opened or saved: an
+    /// oscillator's, a filter table's, or a shaper table's.</summary>
+    private string? TableFolder => _reads switch
+    {
+        TableReads.Response => _settings.FilterTableFolder ?? _settings.WavetableFolder,
+        TableReads.Curve => _settings.ShaperTableFolder ?? _settings.WavetableFolder,
+        _ => _settings.WavetableFolder,
+    };
+
+    private void SetTableFolder(string? folder)
+    {
+        switch (_reads)
+        {
+            case TableReads.Response: _settings.FilterTableFolder = folder; break;
+            case TableReads.Curve: _settings.ShaperTableFolder = folder; break;
+            default: _settings.WavetableFolder = folder; break;
+        }
+    }
+
     private static string Folder(string? remembered) =>
         remembered is { } folder && Directory.Exists(folder)
             ? folder
@@ -807,13 +924,13 @@ internal sealed class WavetableEditor
     {
         if (!HasFiles())
             return;
-        _files!.PushSaveFile(Folder(_settings.WavetableFolder), _table.Name + ".wav", path =>
+        _files!.PushSaveFile(Folder(TableFolder), _table.Name + ".wav", path =>
         {
             if (path is null)
                 return;
             if (!path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
                 path += ".wav";
-            _settings.WavetableFolder = Path.GetDirectoryName(path);
+            SetTableFolder(Path.GetDirectoryName(path));
             _saving = Ask(new SaveTable(_id, path));
         });
     }
@@ -822,11 +939,11 @@ internal sealed class WavetableEditor
     {
         if (!HasFiles())
             return;
-        _files!.PushOpenFile(Folder(_settings.WavetableFolder), path =>
+        _files!.PushOpenFile(Folder(TableFolder), path =>
         {
             if (path is null)
                 return;
-            _settings.WavetableFolder = Path.GetDirectoryName(path);
+            SetTableFolder(Path.GetDirectoryName(path));
             // Once the file dialog has closed, as a dialog closing ends a held reading.
             _app.Post(() => EditAndGo(new LoadWavetable(_id, path)));
         });

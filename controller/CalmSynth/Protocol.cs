@@ -631,10 +631,21 @@ public abstract record TableEdit;
 
 /// <summary>Frames First to Last made from a formula: of a wave, each
 /// sample from its x; or of harmonics, each one's amplitude, and its phase
-/// from Phase, or as it was where there is none.</summary>
+/// from Phase, or as it was where there is none. With is a second table
+/// the formulas may read (wave2, amp2, phase2, w2, a2, p2).</summary>
 public sealed record FormulaEdit(
     TableAbout About, uint First, uint Last, string Formula,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Phase = null) : TableEdit;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Phase = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecondTable? With = null) : TableEdit;
+
+/// <summary>A second table for a table formula to read: another module's,
+/// as it is now, or a WAV file's.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "from")]
+[JsonDerivedType(typeof(SecondTableOfModule), "module")]
+[JsonDerivedType(typeof(SecondTableFromFile), "file")]
+public abstract record SecondTable;
+public sealed record SecondTableOfModule(uint Module) : SecondTable;
+public sealed record SecondTableFromFile(string Path) : SecondTable;
 public sealed record HarmonicEdit(uint Frame, uint Harmonic, double Amplitude, double Phase) : TableEdit;
 /// <summary>Frames First to Last in the order of what Key, a formula
 /// about a frame, gives for each.</summary>
@@ -747,7 +758,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 49;
+    public const uint Version = 50;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

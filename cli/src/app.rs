@@ -443,11 +443,16 @@ const TABLE_HELP: &str = "Reads, makes, and changes a wavetable oscillator's tab
     is there; and wave(x), or wave(x, frame), the wave anywhere else. A harmonics formula has h, \
     the harmonic's number; a, its amplitude as it is; and p, its phase. A sort's formula has \
     peak, rms, crest, brightness, harmonics, highest, dc, and odd.\n\n\
+    With --with, a wave or harmonics formula reads a second table, another module's or a WAV \
+    file's: wave2(x), amp2(h), and phase2(h), and w2, a2, and p2, as wave, amp, phase, w, a, and \
+    p read this one. Its frame is the one as far through its frames as this one is through those \
+    being made, or amp2(h, frame).\n\n\
     Examples: `table wave osc \"sin(tau * x)\"` a sine; `table harmonics osc \"1 / h\"` a saw; \
     `table harmonics osc \"if(h % 2 == 1, 1 / h, 0)\"` a square; `table harmonics osc \"amp(h - \
     3)\" --phase \"phase(h - 3)\"` every harmonic three places up; `table harmonics osc \"a\" \
     --phase \"rand\"` the same harmonics at random phases; `table harmonics osc \"1 / h ^ (1 + \
-    z)\" --frames 1-64` a saw that dulls across 64 frames; `table sort osc brightness`.";
+    z)\" --frames 1-64` a saw that dulls across 64 frames; `table harmonics osc \"if(a2 > 0.001, \
+    a, 0)\" --with osc2` only the harmonics osc2's table has; `table sort osc brightness`.";
 
 #[derive(Subcommand)]
 pub(crate) enum PlaceArg {

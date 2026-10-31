@@ -1,0 +1,19 @@
+{
+  "type": "request",
+  "id": 40,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "formula",
+      "about": "harmonics",
+      "first": 1,
+      "last": 64,
+      "formula": "if(a2 > 0.001, a, 0)",
+      "with": {
+        "from": "module",
+        "module": 4
+      }
+    }
+  }
+}

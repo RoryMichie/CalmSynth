@@ -48,13 +48,13 @@ public sealed class WavetableEditorTests
 
     /// <summary>The controller with one instance, the cursor on its
     /// wavetable oscillator.</summary>
-    private static (ShellTestUi, FakeLink) Start()
+    private static (ShellTestUi, FakeLink) Start(params Module[] more)
     {
         var link = new FakeLink();
         var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
         ui.Spawn(CalmSynthProgram.ProgramName);
         link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
-        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(0, Output(), Wavetable())));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patch(0, [Output(), Wavetable(), .. more])));
         ui.Wait(50);
         ui.Press("tab");
         ui.Press("down");
@@ -69,9 +69,9 @@ public sealed class WavetableEditorTests
     }
 
     /// <summary>The editor open on the table, the first frame read.</summary>
-    private static (ShellTestUi, FakeLink) Open()
+    private static (ShellTestUi, FakeLink) Open(params Module[] more)
     {
-        var (ui, link) = Start();
+        var (ui, link) = Start(more);
         ui.Press("alt+e");
         Answer(ui, link, 1, Reading(1));
         return (ui, link);
@@ -326,6 +326,8 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Expect("Snippets list Shapes sine alt s");
         ui.Press("tab");
+        ui.Expect("Second table: none button");
+        ui.Press("tab");
         // The whole table, from its first frame to its last.
         ui.Expect("First frame edit selected 1");
         ui.Press("tab");
@@ -407,12 +409,14 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Expect("Snippets list Shapes sine alt s");
         ui.Press("end");
-        ui.Expect("Changing over the frames folding harder, over the frames");
+        ui.Expect("With the second table morphing to the second table, over the frames");
+        ui.Press("left");
+        ui.Expect("Changing over the frames sync sweep of the first frame, over the frames");
         ui.Press("enter");
-        ui.Expect("Wave formula edit selected sin(pi / 2 * (1 + 5 * z) * w) with help");
+        ui.Expect("Wave formula edit selected wave(x * (1 + 3 * z), 1) with help");
         // Enter in the box is still OK's.
         ui.Press("enter");
-        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "sin(pi / 2 * (1 + 5 * z) * w)")), link.Sent[^1]);
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "wave(x * (1 + 3 * z), 1)")), link.Sent[^1]);
     }
 
     [Fact]
@@ -443,6 +447,7 @@ public sealed class WavetableEditorTests
         using var _ui = ui;
         ui.Press("ctrl+h");
         ui.Press("alt+s");
+        ui.Press("tab");
         ui.Press("tab");
         ui.Press("tab");
         ui.Type("1");
@@ -509,12 +514,81 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
+    public void ASecondTableIsChosenFromThePatchAndSentWithTheFormulasThatReadIt()
+    {
+        var other = Wavetable() with { Id = 3, Name = "wavetable 2", Settings = [new Setting("table", new TableValue("vowels"))] };
+        var (ui, link) = Open(other);
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Type("if(a2 > 0.001, a, 0)");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("Second table: none button");
+        ui.Press("enter");
+        ui.Expect("Second table list None");
+        ui.Press("down");
+        // Every other module with a table, by its name and its table's.
+        ui.Expect("wavetable 2, vowels");
+        ui.Press("down");
+        ui.Expect("From a file");
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Expect("Second table: wavetable 2 button");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 2, "if(a2 > 0.001, a, 0)",
+            With: new SecondTableOfModule(3))), link.Sent[^1]);
+
+        // Kept, and sent only with a formula that reads it.
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        Answer(ui, link, 3, Reading(1, 1));
+        ui.Press("ctrl+f");
+        ui.Type("sin(tau * x)");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("Second table: wavetable 2 button");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "sin(tau * x)")), link.Sent.Last(sent => sent is EditTable));
+    }
+
+    [Fact]
+    public void ASecondTableIsAFileOpenedWhereThisKindOfTableWasLast()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        WavetableEditor.TestSecondPath = @"C:\Tables\vowels.wav";
+        try
+        {
+            ui.Press("ctrl+f");
+            ui.Type("wave2(x + 0.2 * w)");
+            ui.Press("tab");
+            ui.Press("tab");
+            ui.Press("enter");
+            ui.Expect("Second table list None");
+            ui.Press("end");
+            ui.Press("enter");
+            ui.Expect("Second table: vowels button");
+            ui.Press("tab");
+            ui.Press("enter");
+            Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "wave2(x + 0.2 * w)",
+                With: new SecondTableFromFile(@"C:\Tables\vowels.wav"))), link.Sent[^1]);
+        }
+        finally
+        {
+            WavetableEditor.TestSecondPath = null;
+        }
+    }
+
+    [Fact]
     public void ARangeThatIsNotOneKeepsTheDialogOpenAndSaysWhy()
     {
         var (ui, link) = Open();
         using var _ui = ui;
         ui.Press("ctrl+f");
         ui.Type("x");
+        ui.Press("tab");
         ui.Press("tab");
         ui.Press("tab");
         ui.Type("3");

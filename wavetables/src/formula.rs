@@ -24,6 +24,12 @@
 //! frame)` in another frame; `rand`, a number drawn afresh from -1 to 1; and the numbers `pi`,
 //! `tau`, and `e`.
 //!
+//! A wave or harmonics formula may also read a second table, where one is given beside it:
+//! `wave2(x)`, `amp2(h)`, and `phase2(h)` read it as `wave`, `amp`, and `phase` read the table
+//! being made, and `w2`, `a2`, and `p2` as `w`, `a`, and `p` do. Its frame is the one as far
+//! through its frames as this one is through those being made, by `z`, so that a second table
+//! of any number of frames spreads across these; or the one numbered, `amp2(h, frame)`.
+//!
 //! The functions are `sin cos tan asin acos atan atan2 sinh cosh tanh`, which take radians;
 //! `exp ln log2 log10 sqrt pow`; `abs sign floor ceil round frac mod`; `min max clamp lerp`;
 //! `if(test, then, otherwise)`, which works out only the one it gives; and `db(x)`, the gain of
@@ -77,6 +83,7 @@ impl About {
                 ("frame", Variable::Frame),
                 ("frames", Variable::Frames),
                 ("z", Variable::Z),
+                ("w2", Variable::W2),
             ],
             Self::Harmonics => &[
                 ("h", Variable::H),
@@ -86,6 +93,8 @@ impl About {
                 ("frame", Variable::Frame),
                 ("frames", Variable::Frames),
                 ("z", Variable::Z),
+                ("a2", Variable::A2),
+                ("p2", Variable::P2),
             ],
             Self::Frame => &[
                 ("frame", Variable::Frame),
@@ -134,6 +143,17 @@ pub enum Variable {
     N,
     /// A function's memory: what it gave at the sample before, where it has one.
     M,
+    /// The second table's wave here, its amplitude of this harmonic, and its phase.
+    W2,
+    A2,
+    P2,
+}
+
+impl Variable {
+    /// Whether it is of the second table.
+    fn is_second(self) -> bool {
+        matches!(self, Self::W2 | Self::A2 | Self::P2)
+    }
 }
 
 /// What a formula is worked out against: the values of what it names, and the table as it was.
@@ -147,6 +167,19 @@ pub trait Scope {
     fn phase(&self, harmonic: f64, frame: Option<f64>) -> f64;
     /// A number drawn afresh, from -1 to 1.
     fn random(&self) -> f64;
+    /// The second table's wave at `phase`, in the frame as far through it as this one is
+    /// through those being made, or the frame numbered; nothing where there is no second table.
+    fn second_wave(&self, _phase: f64, _frame: Option<f64>) -> f64 {
+        0.0
+    }
+    /// A harmonic's amplitude in the second table, its frame found as [`Scope::second_wave`]'s.
+    fn second_amplitude(&self, _harmonic: f64, _frame: Option<f64>) -> f64 {
+        0.0
+    }
+    /// A harmonic's phase in the second table, in cycles.
+    fn second_phase(&self, _harmonic: f64, _frame: Option<f64>) -> f64 {
+        0.0
+    }
 }
 
 /// Why a formula could not be read, in words to be spoken.
@@ -196,6 +229,20 @@ enum Function {
     Wave,
     Amp,
     Phase,
+    Wave2,
+    Amp2,
+    Phase2,
+}
+
+impl Function {
+    /// Whether it reads a table, the one being made or the second.
+    fn reads_table(self) -> bool {
+        matches!(self, Self::Wave | Self::Amp | Self::Phase | Self::Wave2 | Self::Amp2 | Self::Phase2)
+    }
+
+    fn is_second(self) -> bool {
+        matches!(self, Self::Wave2 | Self::Amp2 | Self::Phase2)
+    }
 }
 
 /// Each function's name and the fewest and most values it takes.
@@ -233,6 +280,9 @@ const FUNCTIONS: &[(&str, Function, usize, usize)] = &[
     ("wave", Function::Wave, 1, 2),
     ("amp", Function::Amp, 1, 2),
     ("phase", Function::Phase, 1, 2),
+    ("wave2", Function::Wave2, 1, 2),
+    ("amp2", Function::Amp2, 1, 2),
+    ("phase2", Function::Phase2, 1, 2),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -268,12 +318,19 @@ enum Node {
 pub struct Formula {
     root: Node,
     reads_wave: bool,
+    reads_second: bool,
 }
 
 impl Formula {
     /// Reads a formula about `about`, or says in words why it cannot be read.
     pub fn parse(text: &str, about: About) -> Result<Self, FormulaError> {
-        let mut reader = Reader { text: text.to_lowercase().chars().collect(), at: 0, about, reads_wave: false };
+        let mut reader = Reader {
+            text: text.to_lowercase().chars().collect(),
+            at: 0,
+            about,
+            reads_wave: false,
+            reads_second: false,
+        };
         reader.spaces();
         if reader.at == reader.text.len() {
             return Err(FormulaError("the formula is empty".into()));
@@ -283,7 +340,13 @@ impl Formula {
         if reader.at < reader.text.len() {
             return Err(FormulaError(format!("the formula makes sense as far as \"{}\"", reader.rest())));
         }
-        Ok(Self { root, reads_wave: reader.reads_wave })
+        Ok(Self { root, reads_wave: reader.reads_wave, reads_second: reader.reads_second })
+    }
+
+    /// Whether it reads a second table, so that whoever works it out knows to have one, or to
+    /// refuse it where there is none.
+    pub fn reads_second(&self) -> bool {
+        self.reads_second
     }
 
     /// Whether it names the wave as it was, by `w` or `wave`, so that whoever works it out
@@ -363,8 +426,7 @@ fn constant(node: &Node) -> Option<f64> {
             Node::Negated(inner) | Node::Not(inner) => varies(inner),
             Node::Joined(_, left, right) => varies(left) || varies(right),
             Node::Call(function, values) => {
-                matches!(function, Function::Rand | Function::Wave | Function::Amp | Function::Phase)
-                    || values.iter().any(varies)
+                *function == Function::Rand || function.reads_table() || values.iter().any(varies)
             }
         }
     }
@@ -475,7 +537,7 @@ fn emit(node: &Node, ops: &mut Vec<Op>) -> Result<u16, FormulaError> {
                 Function::Rand => Err(FormulaError(
                     "rand cannot be in a formula that has a memory or runs over any range: it would be drawn afresh at every sample".into(),
                 )),
-                Function::Wave | Function::Amp | Function::Phase => {
+                Function::Wave | Function::Amp | Function::Phase | Function::Wave2 | Function::Amp2 | Function::Phase2 => {
                     Err(FormulaError("a function formula reads no table".into()))
                 }
             }
@@ -488,6 +550,7 @@ struct Reader {
     at: usize,
     about: About,
     reads_wave: bool,
+    reads_second: bool,
 }
 
 impl Reader {
@@ -689,6 +752,7 @@ impl Reader {
             }
             if let Some(&(_, variable)) = self.about.names().iter().find(|(n, _)| *n == name) {
                 self.reads_wave |= variable == Variable::W;
+                self.reads_second |= variable.is_second();
                 return Ok(Node::Variable(variable));
             }
             if FUNCTIONS.iter().any(|(n, ..)| *n == name) {
@@ -704,7 +768,7 @@ impl Reader {
         let Some(&(_, function, fewest, most)) = FUNCTIONS.iter().find(|(n, ..)| *n == name) else {
             return Err(FormulaError(format!("there is no function called {name}")));
         };
-        if matches!(function, Function::Wave | Function::Amp | Function::Phase) && !self.about.has_table() {
+        if function.reads_table() && !self.about.has_table() {
             return Err(FormulaError(match self.about {
                 About::Modes => {
                     format!("there is no {name} in a formula about modes; it has n, the mode's number, from 1")
@@ -716,6 +780,15 @@ impl Reader {
         if function == Function::Wave && self.about != About::Wave {
             return Err(FormulaError(format!(
                 "there is no wave in {}; amp and phase read the harmonics",
+                self.about.words()
+            )));
+        }
+        if function.is_second() && !matches!(self.about, About::Wave | About::Harmonics) {
+            return Err(FormulaError(format!("there is no {name} in {}: it has no second table", self.about.words())));
+        }
+        if function == Function::Wave2 && self.about != About::Wave {
+            return Err(FormulaError(format!(
+                "there is no wave2 in {}; amp2 and phase2 read the second table's harmonics",
                 self.about.words()
             )));
         }
@@ -747,6 +820,7 @@ impl Reader {
             )));
         }
         self.reads_wave |= function == Function::Wave;
+        self.reads_second |= function.is_second();
         Ok(Node::Call(function, values))
     }
 }
@@ -840,6 +914,9 @@ fn value(node: &Node, scope: &dyn Scope) -> f64 {
                 Function::Wave => scope.wave(v(0), (values.len() > 1).then(|| v(1))),
                 Function::Amp => scope.amplitude(v(0), (values.len() > 1).then(|| v(1))),
                 Function::Phase => scope.phase(v(0), (values.len() > 1).then(|| v(1))),
+                Function::Wave2 => scope.second_wave(v(0), (values.len() > 1).then(|| v(1))),
+                Function::Amp2 => scope.second_amplitude(v(0), (values.len() > 1).then(|| v(1))),
+                Function::Phase2 => scope.second_phase(v(0), (values.len() > 1).then(|| v(1))),
             }
         }
     }
@@ -1003,11 +1080,11 @@ mod tests {
         assert_eq!(refused("1 + 2 )", About::Wave), "the formula makes sense as far as \")\"");
         assert_eq!(
             refused("h", About::Wave),
-            "there is no h in a wave formula; it has x, u, w, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no h in a wave formula; it has x, u, w, frame, frames, z, w2, and the numbers pi, tau, and e"
         );
         assert_eq!(
             refused("x", About::Harmonics),
-            "there is no x in a harmonics formula; it has h, r, a, p, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no x in a harmonics formula; it has h, r, a, p, frame, frames, z, a2, p2, and the numbers pi, tau, and e"
         );
         assert_eq!(refused("log(2)", About::Wave), "there is no function called log");
         assert_eq!(refused("sin(1, 2)", About::Wave), "sin takes 1 value, and 2 were given");
@@ -1020,7 +1097,7 @@ mod tests {
         assert_eq!(refused("2 * * 3", About::Wave), "a value is wanted at \"* 3\"");
         assert_eq!(
             refused("brightness", About::Wave),
-            "there is no brightness in a wave formula; it has x, u, w, frame, frames, z, and the numbers pi, tau, and e"
+            "there is no brightness in a wave formula; it has x, u, w, frame, frames, z, w2, and the numbers pi, tau, and e"
         );
         assert!(Formula::parse("brightness / peak", About::Frame).is_ok());
     }

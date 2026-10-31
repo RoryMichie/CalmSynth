@@ -1626,6 +1626,7 @@ mod tests {
                 last: 1,
                 formula: "if(h % 2 == 1, 1 / h, 0)".into(),
                 phase: None,
+                with: None,
             },
         );
         assert_eq!((squared.error, squared.revision), (None, 2));

@@ -1,0 +1,19 @@
+{
+  "type": "request",
+  "id": 41,
+  "command": {
+    "kind": "edit_table",
+    "module": 3,
+    "edit": {
+      "kind": "formula",
+      "about": "wave",
+      "first": 1,
+      "last": 1,
+      "formula": "wave2(x + 0.2 * w)",
+      "with": {
+        "from": "file",
+        "path": "C:\\Tables\\vowels.wav"
+      }
+    }
+  }
+}

@@ -587,6 +587,7 @@ fn tables() {
                 last: 16,
                 formula: "sin(tau * x * frame)".into(),
                 phase: None,
+                with: None,
             },
         ),
     );
@@ -600,6 +601,35 @@ fn tables() {
                 last: 2,
                 formula: "if(h % 2 == 1, 1 / h, 0)".into(),
                 phase: Some("0".into()),
+                with: None,
+            },
+        ),
+    );
+    check(
+        "request-table-formula-with-a-module",
+        request(
+            40,
+            TableEdit::Formula {
+                about: TableAbout::Harmonics,
+                first: 1,
+                last: 64,
+                formula: "if(a2 > 0.001, a, 0)".into(),
+                phase: None,
+                with: Some(SecondTable::Module { module: 4 }),
+            },
+        ),
+    );
+    check(
+        "request-table-formula-with-a-file",
+        request(
+            41,
+            TableEdit::Formula {
+                about: TableAbout::Wave,
+                first: 1,
+                last: 1,
+                formula: "wave2(x + 0.2 * w)".into(),
+                phase: None,
+                with: Some(SecondTable::File { path: "C:\\Tables\\vowels.wav".into() }),
             },
         ),
     );

@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 49;
+pub const PROTOCOL: u32 = 50;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -718,6 +718,15 @@ pub enum Slicing {
     TrueEnvelope,
 }
 
+/// A second table for a table formula to read: another module's in the patch, as it is now, or
+/// a WAV file's, read as a wavetable oscillator reads one. Since version 50.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "from", rename_all = "snake_case")]
+pub enum SecondTable {
+    Module { module: u32 },
+    File { path: String },
+}
+
 /// A change to a wavetable oscillator's table. Frames and harmonics are numbered from 1, as a
 /// formula numbers them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -725,7 +734,8 @@ pub enum Slicing {
 pub enum TableEdit {
     /// Makes frames `first` to `last` from a formula, the table growing where they pass its
     /// end: of a wave, each sample from its `x`; or of harmonics, each one's amplitude, and its
-    /// phase from `phase`, or as it was where there is none.
+    /// phase from `phase`, or as it was where there is none. `with` is a second table the
+    /// formulas may read (`wave2`, `amp2`, `phase2`, `w2`, `a2`, `p2`); since version 50.
     Formula {
         about: TableAbout,
         first: u32,
@@ -733,6 +743,8 @@ pub enum TableEdit {
         formula: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         phase: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        with: Option<SecondTable>,
     },
     /// Sets one harmonic of one frame.
     Harmonic { frame: u32, harmonic: u32, amplitude: f64, phase: f64 },

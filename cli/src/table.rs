@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use calmsynth_protocol::{Command, FrameMeasure, TableAbout, TableEdit, TableReading};
+use calmsynth_protocol::{Command, FrameMeasure, SecondTable, TableAbout, TableEdit, TableReading};
 use clap::Subcommand;
 
 use crate::session::Session;
@@ -74,6 +74,10 @@ pub enum TableArg {
         /// the table's end are made.
         #[arg(long)]
         frames: Option<String>,
+        /// A second table for the formula to read with wave2(x) and w2: another module's, by
+        /// its name, or a WAV file's.
+        #[arg(long)]
+        with: Option<String>,
     },
     /// Makes frames from a formula of the harmonics: each one's amplitude from h, its number.
     /// "1 / h" is a saw; a is its amplitude as it is and p its phase, and amp(h) and phase(h)
@@ -90,6 +94,10 @@ pub enum TableArg {
         /// Which frames: one, a range, or all, which is the default.
         #[arg(long)]
         frames: Option<String>,
+        /// A second table for the formulas to read with amp2(h), phase2(h), a2, and p2: another
+        /// module's, by its name, or a WAV file's.
+        #[arg(long)]
+        with: Option<String>,
     },
     /// Sets one harmonic of one frame: its amplitude, where 1 is full scale, and its phase in
     /// cycles.
@@ -611,16 +619,26 @@ pub fn edit(session: &mut dyn Session, what: TableArg) -> Result<(), String> {
     let count = |session: &mut dyn Session, id: u32| -> Result<u32, String> {
         Ok(session.read_table(id, None)?.frames.len() as u32)
     };
-    let ((id, name), edit) = match what {
-        TableArg::Wave { module, formula, frames: range } => {
-            let found = find(&module)?;
-            let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (found, TableEdit::Formula { about: TableAbout::Wave, first, last, formula, phase: None })
+    // A second table: a WAV file where one is there by that name, and otherwise a module.
+    let second = |with: Option<String>| -> Result<Option<SecondTable>, String> {
+        let Some(with) = with else { return Ok(None) };
+        if std::path::Path::new(&with).is_file() {
+            return Ok(Some(SecondTable::File { path: with }));
         }
-        TableArg::Harmonics { module, formula, phase, frames: range } => {
+        Ok(Some(SecondTable::Module { module: find(&with)?.0 }))
+    };
+    let ((id, name), edit) = match what {
+        TableArg::Wave { module, formula, frames: range, with } => {
             let found = find(&module)?;
             let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
-            (found, TableEdit::Formula { about: TableAbout::Harmonics, first, last, formula, phase })
+            let with = second(with)?;
+            (found, TableEdit::Formula { about: TableAbout::Wave, first, last, formula, phase: None, with })
+        }
+        TableArg::Harmonics { module, formula, phase, frames: range, with } => {
+            let found = find(&module)?;
+            let (first, last) = frames(range.as_deref(), count(session, found.0)?)?;
+            let with = second(with)?;
+            (found, TableEdit::Formula { about: TableAbout::Harmonics, first, last, formula, phase, with })
         }
         TableArg::Harmonic { module, frame, harmonic, amplitude, phase } => {
             (find(&module)?, TableEdit::Harmonic { frame, harmonic, amplitude, phase })
