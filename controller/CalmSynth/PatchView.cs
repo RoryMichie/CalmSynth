@@ -276,6 +276,16 @@ internal sealed partial class PatchView(
     /// editor was opened by pasting one (`PasteFile`).</summary>
     private string? _importing;
 
+    /// <summary>Alt+E: the table of the module under the cursor, or its room
+    /// where it is an object-based kit.</summary>
+    private void Edit()
+    {
+        if (Cursor is { } node && IsKit(node) && !HasTable(node))
+            EditRoom();
+        else
+            EditWavetable();
+    }
+
     private void EditWavetable()
     {
         if (Cursor is not { } node || !HasTable(node))
@@ -2466,6 +2476,7 @@ internal sealed partial class PatchView(
             Name = "Split point",
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('l')),
+            Here = () => Cursor is { } node && PointOf(node) is not null,
             Execute = () =>
             {
                 // On a point of an MSEG, or anything in it: a new point halfway along its
@@ -2480,6 +2491,7 @@ internal sealed partial class PatchView(
         {
             Name = "Remove point",
             Category = "Patch",
+            Here = () => Cursor is { } node && PointOf(node) is not null,
             Execute = () =>
             {
                 if (Cursor is { } node && PointOf(node) is var (_, point)
@@ -2550,22 +2562,18 @@ internal sealed partial class PatchView(
                     SendAndGo(new Duplicate(module.Id));
             },
         });
+        // One key for what the module under the cursor has to edit: its table, or an
+        // object-based kit's room (Rory, 1 November 2026: control shift w is too close to
+        // control w, which closes the whole program). Said in the palette as what it opens.
         commands.Add(new Lightspeed.Core.Command
         {
-            Name = "Edit wavetable",
+            Name = "Edit",
+            Label = () => Cursor is { } node && IsKit(node) ? "Edit room" : "Edit wavetable",
             Category = "Patch",
-            Binding = KeyCombo.CtrlShift(Key.Char('w')),
-            Execute = EditWavetable,
-            Enabled = () => Cursor is { } node && HasTable(node),
-        });
-        commands.Add(new Lightspeed.Core.Command
-        {
-            Name = "Edit room",
-            Category = "Patch",
-            // O for objects: Ctrl+Shift+R renders the patch.
-            Binding = KeyCombo.CtrlShift(Key.Char('o')),
-            Execute = EditRoom,
-            Enabled = () => Cursor is { } node && IsKit(node),
+            Binding = KeyCombo.WithAlt(Key.Char('e')),
+            Execute = Edit,
+            Enabled = () => Cursor is { } node && (HasTable(node) || IsKit(node)),
+            Here = () => Cursor is { } node && (HasTable(node) || IsKit(node)),
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -2575,6 +2583,7 @@ internal sealed partial class PatchView(
             Binding = KeyCombo.CtrlShift(Key.Char('m')),
             Execute = RepairObjects,
             Enabled = () => Cursor is { } node && IsKit(node),
+            Here = () => Cursor is { } node && IsKit(node),
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -2687,12 +2696,14 @@ internal sealed partial class PatchView(
             Name = "Import DX7 sysex",
             Category = "Patch",
             Execute = ImportDx7Sysex,
+            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "classic FM kit" or "DX7 LFO" },
         });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Import MIDI clip",
             Category = "Patch",
             Execute = ImportMidiClip,
+            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "polyphonic sequencer" },
         });
         commands.Add(new Lightspeed.Core.Command
         {

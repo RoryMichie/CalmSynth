@@ -24,6 +24,8 @@ These keys work on the whole patch:
 
 Section 2.4 explains these in more detail.
 
+Every command is also in Lightspeed's command palette. Open it with Ctrl+Shift+P, a tap of Alt, the Applications key, or Shift+F10; it is the same palette each way. The commands about the module under the cursor come first, such as Edit wavetable on a wavetable oscillator, and they also have a list of their own, called Here.
+
 Ctrl+I reads information about the instance. It tells you:
 
 * the processing load, and how far the instance has fallen behind

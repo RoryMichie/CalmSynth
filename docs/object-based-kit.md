@@ -417,7 +417,7 @@ One module, its inputs in categories: the room, the listener, each object, each 
 
 ### 9.2. The room editor
 
-Ctrl+Shift+O on the kit, controller/CalmSynth/RoomEditor.cs. A dialog, "Room of <kit>, <width> by <depth> metres, <height> high", of two lists:
+Alt+E on the kit, controller/CalmSynth/RoomEditor.cs. A dialog, "Room of <kit>, <width> by <depth> metres, <height> high", of two lists:
 
 * **Plan,** one line, where the cursor is in metres from the south-west corner at the floor, and what is there: "2.5, 2.5, 0.8, object 1". W, A, X, and D move it north, west, south, and east, and R and F up and down (screen-reader guidelines, section 8.3), a tenth of a metre a press or a metre with Shift; Home takes it to the floor. S says it in full, from the corner and from the listener: "3.5 metres east, 2.6 north, 0.8 up; 1.89 metres away, 32 degrees right, 0.4 below". Enter picks up what is within 30 cm of the cursor, which the cursor then carries, setting its x, y, and z as it goes, and Enter puts it down. L moves the listener to the cursor, K the cursor to the listener, and O and Shift+O go to the next and last thing.
 * **Things,** each placed or keyed object, the listener, and each throwing launcher, with what it is, how broken where it is (Rory), and where from the listener: "object 1, bar of oak, 3 keys broken, the worst A 4 at 90 percent, 1.5 metres away, ahead"; Enter takes the plan's cursor there.

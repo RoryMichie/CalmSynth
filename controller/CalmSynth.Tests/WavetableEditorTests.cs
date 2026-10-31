@@ -72,18 +72,18 @@ public sealed class WavetableEditorTests
     private static (ShellTestUi, FakeLink) Open()
     {
         var (ui, link) = Start();
-        ui.Press("ctrl+shift+w");
+        ui.Press("alt+e");
         Answer(ui, link, 1, Reading(1));
         return (ui, link);
     }
 
     [Fact]
-    public void ControlWOpensTheTableOnceItHasBeenRead()
+    public void AltEOpensTheTableOnceItHasBeenRead()
     {
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Expect("wavetable 1 (5)");
-        ui.Press("ctrl+shift+w");
+        ui.Press("alt+e");
         Assert.Equal(new ReadTable(Table, 1), Assert.Single(link.Sent));
         // Nothing until there is a table to show.
         ui.ExpectNoSpeech();
@@ -96,7 +96,7 @@ public sealed class WavetableEditorTests
     private static (ShellTestUi, FakeLink) OpenReadAs(TableReads reads)
     {
         var (ui, link) = Start();
-        ui.Press("ctrl+shift+w");
+        ui.Press("alt+e");
         var said = reads == TableReads.Response
             ? new[] { "low pass, -6.0 dB at the cutoff, falls 24 dB an octave", "band pass, peak 0.0 dB at 1 times" }
             : new[] { "clean, the sound as it is", "symmetric, slope 3 at the middle, peak 1" };
@@ -205,14 +205,27 @@ public sealed class WavetableEditorTests
     }
 
     [Fact]
-    public void OffAWavetableOscillatorControlWIsNotTheEditors()
+    public void OffAWavetableOscillatorAltEIsNotTheEditors()
     {
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("up");
         ui.Expect("output (1)");
-        ui.Press("ctrl+shift+w");
+        ui.Press("alt+e");
         Assert.Empty(link.Sent);
+    }
+
+    [Fact]
+    public void ThePaletteOnAWavetableOscillatorHasItsEditorHere()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Spoken();
+        // The context-menu key: what is about the module under the cursor comes first.
+        ui.Press("applications");
+        Assert.StartsWith("All list Edit wavetable, alt e", Assert.Single(ui.Spoken()));
+        ui.Press("enter");
+        Assert.Equal(new ReadTable(Table, 1), Assert.Single(link.Sent));
     }
 
     [Fact]
@@ -220,7 +233,7 @@ public sealed class WavetableEditorTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        ui.Press("ctrl+shift+w");
+        ui.Press("alt+e");
         Answer(ui, link, 1, error: "that module has no wavetable");
         ui.Expect("that module has no wavetable");
     }

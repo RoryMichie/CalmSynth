@@ -2,7 +2,7 @@
 
 A wavetable is a list of frames. Each frame is one cycle of a wave. The wavetable oscillator plays one frame at a time, and can move between them.
 
-To open the editor, press Ctrl+Shift+W anywhere in a wavetable oscillator. The editor is a dialog with two lists:
+To open the editor, press Alt+E anywhere in a wavetable oscillator. The editor is a dialog with two lists:
 
 * Frames. There is one line for each frame. Each line tells you the frame's brightness, its peak, and how many harmonics it has. A new oscillator's table has one frame, a sine.
 * Harmonics. This list has all 1024 harmonics of the frame under the cursor. Each line tells you the harmonic's number, amplitude and phase. Type a number to jump to that harmonic.

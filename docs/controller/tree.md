@@ -166,8 +166,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
 * Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N, Next patch Ctrl+Right bracket, Previous patch Ctrl+Left bracket (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
-* Edit wavetable Ctrl+Shift+W, enabled only in a module with a table (docs/controller/wavetable-editor.md).
-* Edit room Ctrl+Shift+O, enabled only in an object-based kit: its plan and the things in it (docs/object-based-kit.md, section 9.2).
+* Edit Alt+E, enabled only in a module with a table or an object-based kit, and said in the palette as what it opens: "Edit wavetable", the table (docs/controller/wavetable-editor.md), or "Edit room", the kit's plan and the things in it (docs/object-based-kit.md, section 9.2). One key for both, and Alt+E rather than Ctrl+Shift+W, which was a slip from Ctrl+W, closing the program (Rory, 1 November 2026). Lightspeed refuses no Alt+letter binding: a dialog's own Alt+letter comes first where it has one.
 * Repair objects Ctrl+Shift+M, enabled only in an object-based kit: every dent, crack, and broken piece forgotten, by its repair input's rest set to 1 and back to 0 (docs/object-based-kit.md, section 8).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, a step, or a superfilter's filter or snapshot, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot." elsewhere. A superfilter's filter is copied after itself at 0 dB, its snapshot (shown by snapshot) a new one halfway along the morph to the next. Remove point, palette only. (L for split, S and P being taken.)
 * Change view, palette only: a module whose ports have an across, a superfilter, shown the other way round (section 4.1); "Sift has one view." on another.
@@ -176,6 +175,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Instance information Ctrl+I (section 9).
 * Paste file Ctrl+V: the file on Lightspeed's file clipboard where the cursor is (dialogs, Paste file).
 * Describe Alt+Space.
+* Here: the palette, whichever way it is opened (Ctrl+Shift+P, an Alt tap, the Applications key, Shift+F10), lists the commands about the module under the cursor first in All, and in a list of their own, Here (Lightspeed's `Command.Here`): Edit on a table or a kit, Repair objects on a kit, Split point and Remove point on a point, Import MIDI clip on a polyphonic sequencer, Import DX7 sysex on a classic FM kit or a DX7 LFO, and the tutorial's Next, Skip, Hints, and Close while one is open.
 * Palette only: Set author, Set description, Choose sample folder, Set command line (where calmsynth.exe is, for the fitter and the measures), Clear from patches.
 * In the category "Analysis", palette only: Analyze, Tap (on an input or an output), Compare with a recording, Differ two recordings, Partials, Movement, Show report, Open report (docs/controller/dialogs.md, section 11).
 
@@ -211,7 +211,7 @@ A flow (docs/engine/flows.md) is a root, named as a module is, in the order of t
 * a choice: "shape saw", the option it rests on; Enter offers the options, and sends the one chosen as the rest, its number from 1; a nudge steps an option;
 * sound in: "audio in" by its label, "osc in";
 * out: an output by its label, "bass out", with its connections.
-* wavetable: "wave saw", the table chosen; Enter offers the tables by name and then custom, which asks for a file and loads it into the oscillator; Ctrl+Shift+W edits the oscillator's table. On the control itself, Enter on a "table 2" setting loads a file into that table.
+* wavetable: "wave saw", the table chosen; Enter offers the tables by name and then custom, which asks for a file and loads it into the oscillator; Alt+E edits the oscillator's table. On the control itself, Enter on a "table 2" setting loads a file into that table.
 * exposed: the input or setting it shows, by its label, as that line is, "pitch 0 semitones"; or the whole module, by its label, with everything inside it as the module's own. Alt+Space gives the control's description where its maker wrote one.
 
 A connection to or from a control, seen from outside its flow, names the flow and the label, "Mini cutoff". Alt+Space on a control says its description as the plugin worked it out; on the flow, its description where it has one, and otherwise what a flow is.

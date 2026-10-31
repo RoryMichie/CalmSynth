@@ -49,6 +49,7 @@ internal sealed partial class PatchView
         {
             Name = "Next in tutorial",
             Category = "Tutorial",
+            Here = () => _tutorial is not null,
             Binding = KeyCombo.WithCtrl(Key.Enter),
             Execute = () => NextInTutorial(skip: false),
         });
@@ -56,6 +57,7 @@ internal sealed partial class PatchView
         {
             Name = "Skip tutorial step",
             Category = "Tutorial",
+            Here = () => _tutorial is not null,
             Binding = KeyCombo.CtrlShift(Key.Enter),
             Execute = () => NextInTutorial(skip: true),
         });
@@ -63,6 +65,7 @@ internal sealed partial class PatchView
         {
             Name = "Tutorial hints",
             Category = "Tutorial",
+            Here = () => _tutorial is not null,
             Binding = KeyCombo.WithCtrl(Key.Char('/')),
             Execute = TutorialHints,
         });
@@ -70,6 +73,7 @@ internal sealed partial class PatchView
         {
             Name = "Close tutorial",
             Category = "Tutorial",
+            Here = () => _tutorial is not null,
             Execute = () =>
             {
                 App.Announce(_tutorial is null ? "No tutorial is open." : $"Closed {_tutorial.Title}.");

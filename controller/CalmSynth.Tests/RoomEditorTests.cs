@@ -64,7 +64,7 @@ public sealed class RoomEditorTests
         ui.Press("tab");
         ui.Press("down");
         ui.Spoken();
-        ui.Press("ctrl+shift+o");
+        ui.Press("alt+e");
         return (ui, link);
     }
 
@@ -260,7 +260,7 @@ public sealed class RoomEditorTests
         ui.Drain();
         ui.Press("down");
         ui.Spoken();
-        ui.Press("ctrl+shift+o");
+        ui.Press("alt+e");
         ui.Press("tab");
         ui.Press("down");
         Assert.Contains("object 1, bar of oak, 1.5 metres away", Heard(ui));

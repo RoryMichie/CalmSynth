@@ -2138,7 +2138,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "table",
-                "The wavetable the filters are drawn from. Open it with Ctrl+Shift+W, where each frame is read as a filter.",
+                "The wavetable the filters are drawn from. Open it with Alt+E, where each frame is read as a filter.",
             ),
             (
                 "phase mode",
@@ -2178,7 +2178,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "table",
-                "The wavetable the curves are drawn from. Open it with Ctrl+Shift+W, where each frame is read as a curve.",
+                "The wavetable the curves are drawn from. Open it with Alt+E, where each frame is read as a curve.",
             ),
             (
                 "overflow",

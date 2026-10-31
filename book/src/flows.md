@@ -52,7 +52,7 @@ From outside the flow, a connection to a control names both the flow and the lab
 * A number, such as "cutoff 5". It stays inside its range however hard you modulate it, like a real knob turned to its stop.
 * A choice, such as "shape saw". Enter shows the options, and a nudge steps to the next one. Switching crossfades over 5 milliseconds, so it does not click.
 * Sound in and sound out. These are the flow's ports for sound, spoken by their labels, such as "osc in" and "bass out".
-* A wavetable, such as "wave saw". Enter shows the flow's tables by name, then a choice called custom, which asks you for a file. Ctrl+Shift+W edits the table. Changing the table can click on a note that is being held.
+* A wavetable, such as "wave saw". Enter shows the flow's tables by name, then a choice called custom, which asks you for a file. Alt+E edits the table. Changing the table can click on a note that is being held.
 * Exposed. This is a line of a module inside the flow, shown just as it is, under the control's label. It can be one input, one setting, or a whole module, such as an MSEG with all its points.
 
 ### 8.2.2. Descriptions and units
