@@ -3321,7 +3321,7 @@ internal sealed partial class PatchView(
     /// <summary>Words, in a box holding the ones they replace; nothing is
     /// sent where they are unchanged. Where the words are a formula, its
     /// snippets are in a list beside the box.</summary>
-    private void AskText(string? name, string current, Action<string> done, IReadOnlyList<Snippet>? snippets = null)
+    private void AskText(string? name, string current, Action<string> done, IReadOnlyList<SnippetGroup>? snippets = null)
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, name, current);

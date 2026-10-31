@@ -2446,7 +2446,7 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Expect("edit selected x");
         ui.Press("tab");
-        ui.Expect("Snippets list as it is alt s");
+        ui.Expect("Snippets list Shapes as it is alt s");
         ui.Type("t");
         ui.Expect("turned over");
         ui.Press("enter");

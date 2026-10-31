@@ -33,7 +33,7 @@ A filter table reads each frame as a filter's response, harmonic h the gain at h
 
 Each is on its key and in the palette under "Wavetable", from either list.
 
-* **Wave formula, Ctrl+F**: a box "Wave formula", its snippets list (docs/controller/dialogs.md, section 8), and "First frame" and "Last frame", both starting as the frame under the cursor, so by default a formula writes one frame. A last frame past the table's end makes the table longer, to at most 1024 frames.
+* **Wave formula, Ctrl+F**: a box "Wave formula", its snippets list (docs/controller/dialogs.md, section 8), and "First frame" and "Last frame", starting as 1 and the table's last, so by default a formula writes the whole table (Rory, 1 November 2026). A last frame past the table's end makes the table longer, to at most 1024 frames. A snippet chosen that is over the frames (one naming `z`, `frame`, or `frames`) while the range is one frame makes the last frame 64, and says "Last frame 64, for a formula over the frames.", since over one frame z is always 0 and the snippet would make nothing of the frames.
 * **Harmonic formula, Ctrl+H**: an amplitude formula, a phase formula (blank keeps the phases), the snippets list, which fills both boxes, and the first and last frame.
 
 A filter table's harmonic formula offers responses in place of waves, and a shaper table's wave formula curves, each with an F1 of its own: a response's says r is the frequency over the cutoff, and how to set the cutoff for a comb on the note (440 Hz, key tracking 1) or for a vowel (1 kHz, no key tracking); a curve's says u is the input. The factory tables are the snippets over the frames, written over as many frames as the player asks.

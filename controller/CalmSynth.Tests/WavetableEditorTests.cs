@@ -311,12 +311,12 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Expect("Phase formula edit blank with help");
         ui.Press("tab");
-        ui.Expect("Snippets list sine alt s");
+        ui.Expect("Snippets list Shapes sine alt s");
         ui.Press("tab");
+        // The whole table, from its first frame to its last.
         ui.Expect("First frame edit selected 1");
         ui.Press("tab");
-        ui.Expect("Last frame edit selected 1");
-        ui.Type("2");
+        ui.Expect("Last frame edit selected 2");
         ui.Press("enter");
         Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 2, "1 / h")), link.Sent[^1]);
         // Held until the table has been read back.
@@ -344,7 +344,7 @@ public sealed class WavetableEditorTests
         ui.Type("rand");
         // The snippets are beside the formulas' boxes: after them, and before the frames.
         ui.Press("tab");
-        ui.Expect("Snippets list sine alt s");
+        ui.Expect("Snippets list Shapes sine alt s");
         // Typed letters find one by its name.
         ui.Type("pu");
         ui.Expect("pulse, a quarter wide");
@@ -360,7 +360,7 @@ public sealed class WavetableEditorTests
         ui.Expect("0.25");
         ui.Press("enter");
         Assert.Equal(new EditTable(Table, new FormulaEdit(
-            TableAbout.Harmonics, 1, 1, "4 / (pi * h) * sin(pi * h * 0.25)", "0.25")), link.Sent[^1]);
+            TableAbout.Harmonics, 1, 2, "4 / (pi * h) * sin(pi * h * 0.25)", "0.25")), link.Sent[^1]);
     }
 
     [Fact]
@@ -373,15 +373,16 @@ public sealed class WavetableEditorTests
         ui.Type("0.25");
         // Alt+S goes to the snippets from anywhere in the dialog.
         ui.Press("alt+s");
-        ui.Expect("Snippets list sine alt s");
+        ui.Expect("Snippets list Shapes sine alt s");
         ui.Type("dull");
-        ui.Expect("dull by 6 dB an octave");
+        // Into another group: it is said.
+        ui.Expect("Filtering dull by 6 dB an octave");
         ui.Press("enter");
         ui.Expect("Amplitude formula edit selected a * db(-6 * log2(h)) with help");
         ui.Press("tab");
         ui.Expect("Phase formula edit blank with help");
         ui.Press("enter");
-        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 1, "a * db(-6 * log2(h))")), link.Sent[^1]);
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 2, "a * db(-6 * log2(h))")), link.Sent[^1]);
     }
 
     [Fact]
@@ -391,14 +392,61 @@ public sealed class WavetableEditorTests
         using var _ui = ui;
         ui.Press("ctrl+f");
         ui.Press("tab");
-        ui.Expect("Snippets list sine alt s");
+        ui.Expect("Snippets list Shapes sine alt s");
         ui.Press("end");
-        ui.Expect("sync sweep of the first frame, over the frames");
+        ui.Expect("Changing over the frames folding harder, over the frames");
         ui.Press("enter");
-        ui.Expect("Wave formula edit selected wave(x * (1 + 3 * z), 1) with help");
+        ui.Expect("Wave formula edit selected sin(pi / 2 * (1 + 5 * z) * w) with help");
         // Enter in the box is still OK's.
         ui.Press("enter");
-        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 1, "wave(x * (1 + 3 * z), 1)")), link.Sent[^1]);
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "sin(pi / 2 * (1 + 5 * z) * w)")), link.Sent[^1]);
+    }
+
+    [Fact]
+    public void TheSnippetsAreInGroupsThatRightAndLeftGoBy()
+    {
+        var (ui, _) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Press("alt+s");
+        ui.Expect("Snippets list Shapes sine alt s");
+        ui.Press("right");
+        ui.Expect("Shapes over the frames saw dulling to a sine, over the frames");
+        ui.Press("right");
+        ui.Expect("Filtering keep the first 32 harmonics");
+        ui.Press("left");
+        ui.Expect("Shapes over the frames saw dulling to a sine, over the frames");
+        // Down and Up go an item at a time, across the groups.
+        ui.Press("up");
+        ui.Expect("Shapes a formant about the eighth harmonic");
+        ui.Press("up");
+        ui.Expect("only the octaves, each 6 dB down");
+    }
+
+    [Fact]
+    public void ASnippetOverTheFramesOnAOneFrameRangeMakesSixtyFour()
+    {
+        var (ui, link) = Open();
+        using var _ui = ui;
+        ui.Press("ctrl+h");
+        ui.Press("alt+s");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Type("1");
+        ui.Spoken();
+        // A shape of one frame leaves the range as it is.
+        ui.Press("alt+s");
+        ui.Spoken();
+        ui.Press("enter");
+        ui.Expect("Amplitude formula edit selected h == 1 with help");
+        ui.Press("alt+s");
+        ui.Press("right");
+        ui.Spoken();
+        ui.Press("enter");
+        ui.Expect("Last frame 64, for a formula over the frames.",
+            "Amplitude formula edit selected 1 / h ^ (1 + 2 * z) with help");
+        ui.Press("enter");
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 64, "1 / h ^ (1 + 2 * z)", "0")), link.Sent[^1]);
     }
 
     [Fact]
@@ -410,14 +458,14 @@ public sealed class WavetableEditorTests
             ui.Press("ctrl+h");
             ui.Press("tab");
             ui.Press("tab");
-            ui.Expect("Snippets list low pass, 12 dB an octave alt s");
+            ui.Expect("Snippets list Filters low pass, 12 dB an octave alt s");
             ui.Type("comb, g");
-            ui.Expect("comb, glassy and ringing");
+            ui.Expect("Combs comb, glassy and ringing");
             ui.Press("enter");
             ui.Expect("Amplitude formula edit selected 0.03 / sqrt(1.9409 - 1.94 * cos(tau * r)) / sqrt(1 + (r / 12) ^ 4) with help");
             // A response leaves the phases as they are.
             ui.Press("enter");
-            Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 1,
+            Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Harmonics, 1, 2,
                 "0.03 / sqrt(1.9409 - 1.94 * cos(tau * r)) / sqrt(1 + (r / 12) ^ 4)")), link.Sent[^1]);
         }
         (ui, link) = OpenReadAs(TableReads.Curve);
@@ -425,7 +473,7 @@ public sealed class WavetableEditorTests
         {
             ui.Press("ctrl+f");
             ui.Press("tab");
-            ui.Expect("Snippets list straight through alt s");
+            ui.Expect("Snippets list Curves straight through alt s");
             ui.Type("so");
             ui.Expect("soft clip");
             ui.Press("enter");
@@ -442,7 +490,7 @@ public sealed class WavetableEditorTests
         ui.Expect("Wave formula edit blank with help");
         ui.Type("sin(tau * q)");
         ui.Press("enter");
-        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 1, "sin(tau * q)")), link.Sent[^1]);
+        Assert.Equal(new EditTable(Table, new FormulaEdit(TableAbout.Wave, 1, 2, "sin(tau * q)")), link.Sent[^1]);
         Answer(ui, link, 2, error: "there is no q in a wave formula");
         ui.Expect("there is no q in a wave formula", "Frames list brightness 1, peak 1, 1 harmonic 1 of 2");
     }

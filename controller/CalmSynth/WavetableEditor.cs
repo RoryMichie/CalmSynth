@@ -467,11 +467,27 @@ internal sealed class WavetableEditor
         + "highest, dc, and odd are the frame's measures.";
 
     /// <summary>The boxes every formula's dialog ends with: the first and
-    /// last frame it makes, which start as the frame under the cursor.</summary>
-    private (EditBox First, EditBox Last) Range(Dialog dialog)
+    /// last frame it makes, which start as the whole table (Rory, 1 November
+    /// 2026: the first frame should be 1 by default, and the last the
+    /// table's last).</summary>
+    private (EditBox First, EditBox Last) Range(Dialog dialog) => (
+        new EditBox(dialog, "First frame", "1"),
+        new EditBox(dialog, "Last frame", _table.Frames.Count.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>How many frames a snippet over the frames makes where the
+    /// range was one frame: z in steps of a sixty-third.</summary>
+    private const int SpreadFrames = 64;
+
+    /// <summary>A snippet chosen: one over the frames, with a range of one
+    /// frame, would make nothing of them, so the last frame becomes the
+    /// 64th, and that is said.</summary>
+    private void Spread(Snippet snippet, (EditBox First, EditBox Last)? range)
     {
-        var frame = Frame.ToString(CultureInfo.InvariantCulture);
-        return (new EditBox(dialog, "First frame", frame), new EditBox(dialog, "Last frame", frame));
+        if (!snippet.OverTheFrames || range is not var (first, last) || first.Text.Trim() != last.Text.Trim())
+            return;
+        var to = SpreadFrames.ToString(CultureInfo.InvariantCulture);
+        last.ReplaceRange(0, last.Length, to);
+        _app.Announce($"Last frame {to}, for a formula over the frames.");
     }
 
     private void WaveFormula()
@@ -479,8 +495,10 @@ internal sealed class WavetableEditor
         var dialog = _app.OpenDialog();
         var shaper = _reads == TableReads.Curve;
         var formula = new EditBox(dialog, "Wave formula", _memory.Wave) { KeyHelp = shaper ? ShaperHelp : WaveHelp };
-        Snippets.Beside(dialog, shaper ? Snippets.Shaper : Snippets.Wave, formula);
-        var (first, last) = Range(dialog);
+        (EditBox, EditBox)? range = null;
+        Snippets.Beside(dialog, shaper ? Snippets.Shaper : Snippets.Wave, formula, chosen: snippet => Spread(snippet, range));
+        range = Range(dialog);
+        var (first, last) = range.Value;
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
@@ -502,8 +520,10 @@ internal sealed class WavetableEditor
         var help = response ? ResponseHelp : HarmonicsHelp;
         var amplitude = new EditBox(dialog, "Amplitude formula", _memory.Amplitude) { KeyHelp = help };
         var phase = new EditBox(dialog, "Phase formula", _memory.Phase) { KeyHelp = help };
-        Snippets.Beside(dialog, response ? Snippets.Response : Snippets.Harmonics, amplitude, phase);
-        var (first, last) = Range(dialog);
+        (EditBox, EditBox)? range = null;
+        Snippets.Beside(dialog, response ? Snippets.Response : Snippets.Harmonics, amplitude, phase, snippet => Spread(snippet, range));
+        range = Range(dialog);
+        var (first, last) = range.Value;
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {

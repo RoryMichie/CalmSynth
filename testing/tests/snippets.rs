@@ -23,6 +23,13 @@ fn snippets(kind: &str) -> Vec<Snippet> {
         .as_array()
         .unwrap_or_else(|| panic!("no {kind} snippets"))
         .iter()
+        .flat_map(|group| {
+            // In groups, each named and none empty, in the order the list has them.
+            assert!(group["group"].as_str().is_some_and(|name| !name.is_empty()), "a {kind} group's name");
+            let snippets = group["snippets"].as_array().expect("a group's snippets");
+            assert!(!snippets.is_empty(), "an empty {kind} group");
+            snippets
+        })
         .map(|snippet| Snippet {
             name: text(snippet, "name").expect("a name"),
             formula: text(snippet, "formula").expect("a formula"),
@@ -145,9 +152,28 @@ fn the_classic_waves_are_the_waves_they_are_named_for() {
     assert!(close(sine.peak, 1.0, 1e-4));
 
     // Full scale but for Gibbs' ripple at the jumps; every harmonic, and the odd ones alone.
-    let saw = harmonic("saw");
+    let saw = harmonic("falling saw");
     assert!(close(saw.peak, 1.18, 0.01) && close(saw.brightness, 4.6, 0.1), "{saw:?}");
     assert!(close(saw.odd, 0.75, 0.01), "{saw:?}");
+    // The rising saw is the falling one upside down: the same harmonics, each half a cycle on.
+    let (mut document, module) = patch();
+    run(&mut document, module, TableAbout::Harmonics, &named("harmonics", "rising saw"), 1, 1).unwrap();
+    let rising = read_table(&document, module, Some(1), 0).unwrap().frame.unwrap();
+    assert_eq!(frames(&document, module)[0], saw);
+    assert!(rising.phases.iter().take(64).all(|phase| close(*phase, 0.5, 1e-3)), "{:?}", &rising.phases[..8]);
+    // Drawn as waves, they are the same two: the falling saw's harmonics all in sine phase, the
+    // rising saw's half a cycle on, each 2 / (pi h) but for what sampling the jump folds back.
+    let turn = |a: f32, b: f32| (a - b).rem_euclid(1.0).min((b - a).rem_euclid(1.0));
+    for (name, phase) in [("falling saw", 0.0), ("rising saw", 0.5)] {
+        let (mut document, module) = patch();
+        run(&mut document, module, TableAbout::Wave, &named("wave", name), 1, 1).unwrap();
+        let drawn = read_table(&document, module, Some(1), 0).unwrap().frame.unwrap();
+        for h in 1..=16 {
+            assert!(turn(drawn.phases[h - 1], phase) < 0.01, "{name}, harmonic {h}: {:?}", drawn.phases[h - 1]);
+            let expected = 2.0 / (std::f32::consts::PI * h as f32);
+            assert!(close(drawn.amplitudes[h - 1], expected, 0.01 * expected), "{name}, harmonic {h}");
+        }
+    }
     let square = harmonic("square");
     assert!(close(square.peak, 1.18, 0.01) && close(square.brightness, 3.3, 0.1), "{square:?}");
     assert!(close(square.odd, 1.0, 1e-6));

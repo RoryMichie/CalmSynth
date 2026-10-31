@@ -20,11 +20,13 @@ There are two kinds of formula.
 * Wave formula (Ctrl+F) draws the wave itself. You write a formula of x, which goes from 0 to 1 through the cycle. The formula is worked out for every sample of the chosen frames. For example, `sin(tau * x)` is a sine.
 * Harmonic formula (Ctrl+H) sets the harmonics. You write a formula of h, the harmonic's number, for the amplitude. Below it is a second box for the phase. If you leave the phase blank, the phases stay as they are. For example, `1 / h` is a saw, and `if(h % 2 == 1, 1 / h, 0)` is a square.
 
-Both dialogs end with a first frame and a last frame. These both start at the frame under the cursor, so by default a formula writes one frame. If you set the last frame past the end of the table, the table gets longer, up to 1024 frames.
+Both dialogs end with a first frame and a last frame. These start at the first frame and the last, so by default a formula writes the whole table. If you set the last frame past the end of the table, the table gets longer, up to 1024 frames. If you choose a snippet that changes over the frames while both are the same frame, the last frame becomes 64, so that there are frames for it to change over.
 
 ### 6.1.1. Snippets
 
 Beside each formula box is a list of snippets. These are ready-made formulas. You can search the list by typing, and Enter puts the snippet in the box. Press Alt+S to jump to the snippets.
+
+The snippets are in groups, from formulas that make a new wave to ones that change the wave that is there: for harmonics, shapes, shapes over the frames, filtering, moving harmonics, phases, and changing over the frames. Up and Down move one snippet at a time. Right jumps to the first snippet of the next group, and Left to the first of the one before. You hear a group's name when you move into it.
 
 A filter table and a shaper table have snippets of their own. A filter table's are responses: low passes, high passes, band passes, combs that ring on the note, vowels and more, written with `r`, the frequency over the cutoff. A shaper table's are curves: clippers, folders, rectifiers and more, written with `u`, the input from -1 to 1. Each one that ends "over the frames" makes a whole table: set the first and last frame, and it fills the frames between, changing along the way.
 
