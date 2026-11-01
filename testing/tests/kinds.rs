@@ -104,13 +104,16 @@ fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_in_category_
         Entry::Kind(kind) => !has_shortcuts(kind.key),
         Entry::Shortcut(_) => true,
     }));
-    // Typeahead may land on any of them from anywhere, so none is called or named alike.
-    for names in [listed.iter().map(Entry::key).collect::<Vec<_>>(), listed.iter().map(Entry::title).collect()] {
+    // A request names any of them by its key, so no two are called alike; the list says the
+    // kind in its branch, so only two in one branch would be named alike.
+    let named = |names: Vec<String>| {
         let mut sorted = names.clone();
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), names.len(), "two are named alike");
-    }
+    };
+    named(listed.iter().map(|entry| entry.key().to_string()).collect());
+    named(listed.iter().map(|entry| format!("{}/{}", entry.category(), entry.title())).collect());
     let places: Vec<_> = listed
         .iter()
         .map(|entry| {

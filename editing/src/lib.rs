@@ -544,7 +544,7 @@ pub fn edit_with(
         Command::Insert { place, module_kind, flow } => {
             let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
-            let (title, make) = (entry.title(), || entry.make());
+            let (title, make) = (entry.full_title(), || entry.make());
             // Between, the sound goes through it, so it must have an input for sound; before an
             // input it needs none, modulating a parameter and joining what an input for sound
             // hears.

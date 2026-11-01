@@ -1005,10 +1005,14 @@ pub fn by_name(name: &str) -> Option<&'static Kind> {
 /// is the kind itself, saved and shown as that kind, with the choices as any other settings. A
 /// kind with shortcuts is not in the list itself, as one of them is always what it first makes.
 pub struct Shortcut {
-    /// What a request names it by, among the kinds' keys, and what the player hears it called:
-    /// "saw". No two in the list are called alike, as typeahead may land on any of them from
-    /// anywhere.
+    /// What a request names it by, among the kinds' keys: "saw", "ladder high pass". No two are
+    /// called alike.
     pub key: &'static str,
+    /// What the player's list calls it, under its branch: "high pass" under "filters/ladder".
+    /// Its branch says the kind, so two branches may hold one called alike (Rory, 2 November
+    /// 2026: no prefixes); typeahead lands on the next from the cursor, so typing it again finds
+    /// the other. Mostly its key.
+    pub title: &'static str,
     /// Where the player's list puts it: one of [`CATEGORIES`], then the branches within it, with
     /// a slash between each, as "filters/ladder".
     pub category: &'static str,
@@ -1071,7 +1075,17 @@ pub fn shortcuts() -> &'static [Shortcut] {
         of: &'static str,
         choices: &'static [(&'static str, &'static str)],
     ) -> Shortcut {
-        Shortcut { key, category, of, choices }
+        Shortcut { key, title: key, category, of, choices }
+    }
+    /// One whose key names its kind and whose title, under the kind's branch, does not.
+    const fn under(
+        key: &'static str,
+        title: &'static str,
+        category: &'static str,
+        of: &'static str,
+        choices: &'static [(&'static str, &'static str)],
+    ) -> Shortcut {
+        Shortcut { key, title, category, of, choices }
     }
     const VA: &str = "oscillators/VA";
     const NOISE: &str = "oscillators/noise";
@@ -1101,8 +1115,8 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("triangle", VA, "va", &[("shape", "triangle")]),
         to("saw", VA, "va", &[("shape", "saw")]),
         to("square", VA, "va", &[("shape", "square")]),
-        to("breath reed", BREATH, "breath", &[("kind", "reed")]),
-        to("breath jet", BREATH, "breath", &[("kind", "jet")]),
+        under("breath reed", "reed", BREATH, "breath", &[("kind", "reed")]),
+        under("breath jet", "jet", BREATH, "breath", &[("kind", "jet")]),
         to("white noise", NOISE, "noise", &[("colour", "white")]),
         to("pink noise", NOISE, "noise", &[("colour", "pink")]),
         to("brown noise", NOISE, "noise", &[("colour", "brown")]),
@@ -1113,56 +1127,56 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("peak", STATE_VARIABLE, "filter", &[("response", "peak")]),
         to("low pass 6 dB", STATE_VARIABLE, "filter", &[("response", "low pass 6 dB")]),
         to("high pass 6 dB", STATE_VARIABLE, "filter", &[("response", "high pass 6 dB")]),
-        to("Chamberlin low pass", CHAMBERLIN, "chamberlin", &[("response", "low pass")]),
-        to("Chamberlin band pass", CHAMBERLIN, "chamberlin", &[("response", "band pass")]),
-        to("Chamberlin high pass", CHAMBERLIN, "chamberlin", &[("response", "high pass")]),
-        to("Chamberlin notch", CHAMBERLIN, "chamberlin", &[("response", "notch")]),
-        to("Chamberlin peak", CHAMBERLIN, "chamberlin", &[("response", "peak")]),
-        to("Chamberlin low pass 6 dB", CHAMBERLIN, "chamberlin", &[("response", "low pass 6 dB")]),
-        to("Chamberlin high pass 6 dB", CHAMBERLIN, "chamberlin", &[("response", "high pass 6 dB")]),
-        to("Chamberlin low band high", CHAMBERLIN, "chamberlin", &[("response", "low band high")]),
-        to("Chamberlin low peak high", CHAMBERLIN, "chamberlin", &[("response", "low peak high")]),
-        to("Chamberlin low notch high", CHAMBERLIN, "chamberlin", &[("response", "low notch high")]),
-        to("Chamberlin band peak notch", CHAMBERLIN, "chamberlin", &[("response", "band peak notch")]),
-        to("Chamberlin add bass", CHAMBERLIN, "chamberlin", &[("response", "add bass")]),
-        to("Chamberlin low shelf", CHAMBERLIN, "chamberlin", &[("response", "low shelf")]),
-        to("Chamberlin bell", CHAMBERLIN, "chamberlin", &[("response", "bell")]),
-        to("Chamberlin high shelf", CHAMBERLIN, "chamberlin", &[("response", "high shelf")]),
-        to("Chamberlin low shelf 6 dB", CHAMBERLIN, "chamberlin", &[("response", "low shelf 6 dB")]),
-        to("Chamberlin high shelf 6 dB", CHAMBERLIN, "chamberlin", &[("response", "high shelf 6 dB")]),
-        to("ladder low pass 24 dB", LADDER, "ladder", &[("response", "low pass 24 dB")]),
-        to("ladder low pass 12 dB", LADDER, "ladder", &[("response", "low pass 12 dB")]),
-        to("ladder band pass", LADDER, "ladder", &[("response", "band pass")]),
-        to("ladder high pass", LADDER, "ladder", &[("response", "high pass")]),
-        to("Korg 35 low pass", KORG, "korg 35", &[("response", "low pass")]),
-        to("Korg 35 high pass", KORG, "korg 35", &[("response", "high pass")]),
-        to("diode ladder 24 dB", DIODE, "diode ladder", &[("response", "24 dB")]),
-        to("diode ladder 18 dB", DIODE, "diode ladder", &[("response", "18 dB")]),
-        to("diode ladder 12 dB", DIODE, "diode ladder", &[("response", "12 dB")]),
-        to("diode ladder 6 dB", DIODE, "diode ladder", &[("response", "6 dB")]),
-        to("digital ladder 24 dB", DIGITAL, "dladder", &[("response", "low pass 24 dB")]),
-        to("digital ladder 18 dB", DIGITAL, "dladder", &[("response", "low pass 18 dB")]),
-        to("digital ladder 12 dB", DIGITAL, "dladder", &[("response", "low pass 12 dB")]),
-        to("digital ladder 6 dB", DIGITAL, "dladder", &[("response", "low pass 6 dB")]),
-        to("scream low pass", SCREAM, "scream", &[("response", "low pass")]),
-        to("scream band pass", SCREAM, "scream", &[("response", "band pass")]),
-        to("resonator bar", RESONATOR, "resonator", &[("kind", "bar")]),
-        to("resonator tine", RESONATOR, "resonator", &[("kind", "tine")]),
-        to("resonator membrane", RESONATOR, "resonator", &[("kind", "membrane")]),
-        to("resonator plate", RESONATOR, "resonator", &[("kind", "plate")]),
-        to("resonator string", RESONATOR, "resonator", &[("kind", "string")]),
-        to("resonator closed tube", RESONATOR, "resonator", &[("kind", "closed tube")]),
-        to("resonator formula", RESONATOR, "resonator", &[("kind", "formula")]),
+        under("Chamberlin low pass", "low pass", CHAMBERLIN, "chamberlin", &[("response", "low pass")]),
+        under("Chamberlin band pass", "band pass", CHAMBERLIN, "chamberlin", &[("response", "band pass")]),
+        under("Chamberlin high pass", "high pass", CHAMBERLIN, "chamberlin", &[("response", "high pass")]),
+        under("Chamberlin notch", "notch", CHAMBERLIN, "chamberlin", &[("response", "notch")]),
+        under("Chamberlin peak", "peak", CHAMBERLIN, "chamberlin", &[("response", "peak")]),
+        under("Chamberlin low pass 6 dB", "low pass 6 dB", CHAMBERLIN, "chamberlin", &[("response", "low pass 6 dB")]),
+        under("Chamberlin high pass 6 dB", "high pass 6 dB", CHAMBERLIN, "chamberlin", &[("response", "high pass 6 dB")]),
+        under("Chamberlin low band high", "low band high", CHAMBERLIN, "chamberlin", &[("response", "low band high")]),
+        under("Chamberlin low peak high", "low peak high", CHAMBERLIN, "chamberlin", &[("response", "low peak high")]),
+        under("Chamberlin low notch high", "low notch high", CHAMBERLIN, "chamberlin", &[("response", "low notch high")]),
+        under("Chamberlin band peak notch", "band peak notch", CHAMBERLIN, "chamberlin", &[("response", "band peak notch")]),
+        under("Chamberlin add bass", "add bass", CHAMBERLIN, "chamberlin", &[("response", "add bass")]),
+        under("Chamberlin low shelf", "low shelf", CHAMBERLIN, "chamberlin", &[("response", "low shelf")]),
+        under("Chamberlin bell", "bell", CHAMBERLIN, "chamberlin", &[("response", "bell")]),
+        under("Chamberlin high shelf", "high shelf", CHAMBERLIN, "chamberlin", &[("response", "high shelf")]),
+        under("Chamberlin low shelf 6 dB", "low shelf 6 dB", CHAMBERLIN, "chamberlin", &[("response", "low shelf 6 dB")]),
+        under("Chamberlin high shelf 6 dB", "high shelf 6 dB", CHAMBERLIN, "chamberlin", &[("response", "high shelf 6 dB")]),
+        under("ladder low pass 24 dB", "low pass 24 dB", LADDER, "ladder", &[("response", "low pass 24 dB")]),
+        under("ladder low pass 12 dB", "low pass 12 dB", LADDER, "ladder", &[("response", "low pass 12 dB")]),
+        under("ladder band pass", "band pass", LADDER, "ladder", &[("response", "band pass")]),
+        under("ladder high pass", "high pass", LADDER, "ladder", &[("response", "high pass")]),
+        under("Korg 35 low pass", "low pass", KORG, "korg 35", &[("response", "low pass")]),
+        under("Korg 35 high pass", "high pass", KORG, "korg 35", &[("response", "high pass")]),
+        under("diode ladder 24 dB", "24 dB", DIODE, "diode ladder", &[("response", "24 dB")]),
+        under("diode ladder 18 dB", "18 dB", DIODE, "diode ladder", &[("response", "18 dB")]),
+        under("diode ladder 12 dB", "12 dB", DIODE, "diode ladder", &[("response", "12 dB")]),
+        under("diode ladder 6 dB", "6 dB", DIODE, "diode ladder", &[("response", "6 dB")]),
+        under("digital ladder 24 dB", "24 dB", DIGITAL, "dladder", &[("response", "low pass 24 dB")]),
+        under("digital ladder 18 dB", "18 dB", DIGITAL, "dladder", &[("response", "low pass 18 dB")]),
+        under("digital ladder 12 dB", "12 dB", DIGITAL, "dladder", &[("response", "low pass 12 dB")]),
+        under("digital ladder 6 dB", "6 dB", DIGITAL, "dladder", &[("response", "low pass 6 dB")]),
+        under("scream low pass", "low pass", SCREAM, "scream", &[("response", "low pass")]),
+        under("scream band pass", "band pass", SCREAM, "scream", &[("response", "band pass")]),
+        under("resonator bar", "bar", RESONATOR, "resonator", &[("kind", "bar")]),
+        under("resonator tine", "tine", RESONATOR, "resonator", &[("kind", "tine")]),
+        under("resonator membrane", "membrane", RESONATOR, "resonator", &[("kind", "membrane")]),
+        under("resonator plate", "plate", RESONATOR, "resonator", &[("kind", "plate")]),
+        under("resonator string", "string", RESONATOR, "resonator", &[("kind", "string")]),
+        under("resonator closed tube", "closed tube", RESONATOR, "resonator", &[("kind", "closed tube")]),
+        under("resonator formula", "formula", RESONATOR, "resonator", &[("kind", "formula")]),
         to("bell", EQ, "eq", &[("band", "bell")]),
         to("low shelf", EQ, "eq", &[("band", "low shelf")]),
         to("high shelf", EQ, "eq", &[("band", "high shelf")]),
         to("exact splitter", SPLITTER, "splitter", &[("sum", "exact")]),
         to("Linkwitz-Riley splitter", SPLITTER, "splitter", &[("sum", "Linkwitz-Riley")]),
         to("linear-phase splitter", SPLITTER, "splitter", &[("sum", "linear phase")]),
-        to("Nimbus granularizer", NIMBUS, "nimbus", &[("mode", "granularizer")]),
-        to("Nimbus pitch shifter", NIMBUS, "nimbus", &[("mode", "pitch shifter")]),
-        to("Nimbus looping delay", NIMBUS, "nimbus", &[("mode", "looping delay")]),
-        to("Nimbus spectral madness", NIMBUS, "nimbus", &[("mode", "spectral madness")]),
+        under("Nimbus granularizer", "granularizer", NIMBUS, "nimbus", &[("mode", "granularizer")]),
+        under("Nimbus pitch shifter", "pitch shifter", NIMBUS, "nimbus", &[("mode", "pitch shifter")]),
+        under("Nimbus looping delay", "looping delay", NIMBUS, "nimbus", &[("mode", "looping delay")]),
+        under("Nimbus spectral madness", "spectral madness", NIMBUS, "nimbus", &[("mode", "spectral madness")]),
         to("soft clipper", DISTORTION, "distortion", &[("shape", "soft")]),
         to("hard clipper", DISTORTION, "distortion", &[("shape", "hard")]),
         to("wavefolder", DISTORTION, "distortion", &[("shape", "fold")]),
@@ -1210,7 +1224,17 @@ impl Entry {
         }
     }
 
+    /// What the player's list calls it, under its branch.
     pub fn title(&self) -> &'static str {
+        match self {
+            Self::Kind(kind) => kind.title,
+            Self::Shortcut(shortcut) => shortcut.title,
+        }
+    }
+
+    /// What it is called away from the list, where no branch says the kind: a shortcut by its
+    /// key, "ladder high pass", a kind by its title.
+    pub fn full_title(&self) -> &'static str {
         match self {
             Self::Kind(kind) => kind.title,
             Self::Shortcut(shortcut) => shortcut.key,

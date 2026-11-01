@@ -504,7 +504,7 @@ fn made_by(action: &Action, patch: &Patch, by: usize) -> Option<Made> {
         app::kind_key(kind)
             .ok()
             .and_then(|key| calmsynth_editing::catalogue().into_iter().find(|e| e.key() == key))
-            .map_or_else(|| kind.to_string(), |entry| entry.title().to_string())
+            .map_or_else(|| kind.to_string(), |entry| entry.full_title().to_string())
     };
     match action {
         Action::Insert { kind, place, .. } => {
