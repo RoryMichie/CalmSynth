@@ -526,7 +526,7 @@ public sealed class WavetableEditorTests
         ui.Press("tab");
         ui.Expect("Second table: none button");
         ui.Press("enter");
-        ui.Expect("Second table list None");
+        ui.Expect("list None");
         ui.Press("down");
         // Every other module with a table, by its name and its table's.
         ui.Expect("wavetable 2, vowels");
@@ -566,7 +566,7 @@ public sealed class WavetableEditorTests
             ui.Press("tab");
             ui.Press("tab");
             ui.Press("enter");
-            ui.Expect("Second table list None");
+            ui.Expect("list None");
             ui.Press("end");
             ui.Press("enter");
             ui.Expect("Second table: vowels button");

@@ -874,7 +874,7 @@ internal sealed class WavetableEditor
         var current = _memory.Second is SecondTableFromFile
             ? options.Count - 1
             : options.FindIndex(option => option.Chosen is not null && option.Chosen == _memory.Second);
-        var list = new ListBox(dialog, "Second table", [.. options.Select(option => option.Label)], activateItems: true)
+        var list = new ListBox(dialog, "", [.. options.Select(option => option.Label)], activateItems: true)
         {
             SelectedIndex = current >= 0 ? current : 0,
         };
