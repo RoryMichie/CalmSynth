@@ -8,7 +8,7 @@
 //! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
 //! or an output), its type (a number, a history, a delay line, a phase, smoothed, an array,
 //! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated,
-//! differentiated, a trigger, or noise), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
+//! differentiated, a trigger, noise, or measured), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
 //! output, in the order the variables are listed; a variable made an input or an output, or no
 //! longer one, carries its connections and rests with it (`ModuleSpec::with_setting_moving`,
 //! `ModuleSpec::outputs_moved`). Code that does not compile is refused as it is typed; code that
@@ -84,6 +84,7 @@ pub enum VariableType {
     Differentiated,
     Trigger,
     Noise,
+    Measured,
 }
 
 impl VariableType {
@@ -242,6 +243,9 @@ pub struct Variable {
     /// walk may go, a second.
     pub distribution: usize,
     pub speed: f64,
+    /// What a measured value measures, by its place in options::CODE_STATISTICS; over its
+    /// length, or a peak's falling away over its time.
+    pub statistic: usize,
     /// Where it rests as an input, carried as its port moves.
     pub rest: f32,
 }
@@ -268,6 +272,7 @@ impl Variable {
             threshold: 0.5,
             distribution: 0,
             speed: 1.0,
+            statistic: 0,
             rest: 0.0,
             unit: CodeUnit::None,
             given: CodeUnit::None,
@@ -359,7 +364,7 @@ fn seeded(seed: u32, voice: usize, stream: usize) -> u64 {
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
-const TYPES: [VariableType; 18] = [
+const TYPES: [VariableType; 19] = [
     VariableType::Number,
     VariableType::History,
     VariableType::DelayLine,
@@ -378,9 +383,12 @@ const TYPES: [VariableType; 18] = [
     VariableType::Differentiated,
     VariableType::Trigger,
     VariableType::Noise,
+    VariableType::Measured,
 ];
 /// Noise's walk, by its place in options::CODE_DISTRIBUTIONS.
 const WALK: usize = 4;
+/// A measured value's peak, by its place in options::CODE_STATISTICS.
+const PEAK: usize = 4;
 
 const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
 
@@ -543,6 +551,7 @@ impl CodeModule {
                 }
                 "edge" => variable.edge = change.choice(options::CODE_EDGES)?,
                 "distribution" => variable.distribution = change.choice(options::CODE_DISTRIBUTIONS)?,
+                "statistic" => variable.statistic = change.choice(options::CODE_STATISTICS)?,
                 "curve" => variable.curve = change.choice(options::CODE_CURVES)?,
                 "rounding" => variable.rounding = change.choice(options::CODE_ROUNDINGS)?,
                 "modulo" => variable.modulo = change.whole(0, 1 << 24)? as u32,
@@ -719,6 +728,7 @@ impl ModuleSpec for CodeModule {
                 SettingValue::Choice { chosen: variable.distribution, options: options::CODE_DISTRIBUTIONS },
             );
             push("speed", SettingValue::Number { value: variable.speed, unit: "a second" });
+            push("statistic", SettingValue::Choice { chosen: variable.statistic, options: options::CODE_STATISTICS });
             push(
                 "unit",
                 SettingValue::Choice {
@@ -757,8 +767,12 @@ impl ModuleSpec for CodeModule {
             if ty != VariableType::DelayLine {
                 unused.push(Self::setting_name(k, "interpolation"));
             }
-            if !ty.timed() {
+            let peak = ty == VariableType::Measured && variable.statistic == PEAK;
+            if !ty.timed() && !peak {
                 unused.push(Self::setting_name(k, "time"));
+            }
+            if ty != VariableType::Measured {
+                unused.push(Self::setting_name(k, "statistic"));
             }
             if ty != VariableType::Smoothed {
                 unused.push(Self::setting_name(k, "release"));
@@ -805,7 +819,9 @@ impl ModuleSpec for CodeModule {
             if ty == VariableType::Array {
                 unused.push(Self::setting_name(k, "watch"));
             } else {
-                unused.push(Self::setting_name(k, "length"));
+                if ty != VariableType::Measured || peak {
+                    unused.push(Self::setting_name(k, "length"));
+                }
                 unused.push(Self::setting_name(k, "values"));
             }
         }

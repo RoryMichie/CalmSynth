@@ -268,7 +268,11 @@ pub(crate) mod options {
         "differentiated",
         "trigger",
         "noise",
+        "measured",
     ];
+    /// What a measured code variable measures, in the order of calmsynth-wavetables'
+    /// code::Measuring.
+    pub const CODE_STATISTICS: &[&str] = &["mean", "rms", "minimum", "maximum", "peak"];
     /// Which way a trigger fires, in the order of calmsynth-wavetables' code::Edge.
     pub const CODE_EDGES: &[&str] = &["rising", "falling", "either"];
     /// What noise is drawn from, in the order of calmsynth-wavetables' code::Distribution.

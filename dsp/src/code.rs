@@ -12,6 +12,10 @@
 //! * either at a place that moves, so many samples back as a register says, between whole
 //!   samples by an [`Interpolation`]: a delay line;
 //! * the sample rate;
+//! * a window of the last so many values given it, a register's each sample, and what it
+//!   measures of them: their mean or RMS, by sums kept in 64 bits, or their least or greatest,
+//!   by a queue of the samples that may yet be, so that each costs a step or so a sample
+//!   however long the window;
 //! * an array's place, whole and wrapping round its length, as a register says; and an
 //!   operation writes one, its register the value written. Arrays are read and written a sample
 //!   at a time, in the order the operations come, so a write is heard by every read after it.
@@ -94,6 +98,9 @@ pub enum Op {
     ArrayRead(u16, u16),
     /// A number drawn afresh from -1 to 1, the next of the memory's sequence.
     Rand,
+    /// The register's value added to a window of the last so many samples, and what the window
+    /// measures of them given.
+    Window(u16, u16),
     /// The second register's value written to an array's place as the first says.
     ArrayWrite(u16, u16, u16),
     /// The sample rate, in hertz.
@@ -102,6 +109,38 @@ pub enum Op {
     Two(Two, u16, u16),
     /// The second where the first is not 0, and the third where it is.
     Choose(u16, u16, u16),
+}
+
+/// What a window measures of the last so many values given it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Statistic {
+    Mean,
+    Rms,
+    Minimum,
+    Maximum,
+}
+
+/// A window: how many values it measures, and what of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub length: u32,
+    pub statistic: Statistic,
+}
+
+/// Where one window is: its values a ring from `start`, and for its least or greatest, a queue
+/// of the samples that may yet be, each less (or greater) than the one before, kept in a ring
+/// of their own from the same `start`, from `head` to `tail` (counted, and wrapped as read).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Kept {
+    start: usize,
+    len: usize,
+    /// How many values it has been given.
+    given: u64,
+    /// The values' sum and the sum of their squares, of those in the window.
+    sum: f64,
+    squares: f64,
+    head: u64,
+    tail: u64,
 }
 
 /// A state: how many samples of itself it keeps, and the register it is written from at the
@@ -127,6 +166,7 @@ pub struct Code {
     watches: Box<[u16]>,
     /// Each array's values as it begins, and when it is forgotten.
     arrays: Box<[Box<[f32]>]>,
+    windows: Box<[Window]>,
 }
 
 /// Where an array of `len` is read or written at `place`: its whole part, wrapping round, and
@@ -196,6 +236,55 @@ pub struct Memory {
     /// Where the sequence `rand` draws from is, and where it begins again when forgotten.
     drawn: u64,
     seed: u64,
+    /// Every window's values, and its queue's samples, one window after another.
+    window_values: Box<[f32]>,
+    queues: Box<[u64]>,
+    kept: Box<[Kept]>,
+}
+
+impl Kept {
+    /// `value` given to a window of `statistic`, and what the window then measures.
+    #[inline(always)]
+    fn give(&mut self, statistic: Statistic, value: f32, values: &mut [f32], queue: &mut [u64]) -> f32 {
+        let value = if value.is_finite() { value } else { 0.0 };
+        let (len, at) = (self.len as u64, self.given);
+        let place = |sample: u64| (sample % len) as usize;
+        let old = if at >= len { values[place(at)] } else { 0.0 };
+        values[place(at)] = value;
+        self.given += 1;
+        match statistic {
+            Statistic::Mean | Statistic::Rms => {
+                let (value, old) = (f64::from(value), f64::from(old));
+                self.sum += value - old;
+                self.squares += value * value - old * old;
+                let count = self.given.min(len) as f64;
+                if statistic == Statistic::Mean {
+                    (self.sum / count) as f32
+                } else {
+                    (self.squares.max(0.0) / count).sqrt() as f32
+                }
+            }
+            Statistic::Minimum | Statistic::Maximum => {
+                // Samples gone from the window leave the queue's front, first, as the newest has
+                // taken the oldest's place; then those that can no longer be the least (greatest)
+                // its back.
+                while self.tail > self.head && queue[place(self.head)] + len <= at {
+                    self.head += 1;
+                }
+                let beaten = |held: f32| if statistic == Statistic::Minimum { held >= value } else { held <= value };
+                while self.tail > self.head && beaten(values[place(queue[place(self.tail - 1)])]) {
+                    self.tail -= 1;
+                }
+                queue[place(self.tail)] = at;
+                self.tail += 1;
+                values[place(queue[place(self.head)])]
+            }
+        }
+    }
+
+    fn forget(&mut self) {
+        *self = Self { start: self.start, len: self.len, given: 0, sum: 0.0, squares: 0.0, head: 0, tail: 0 };
+    }
 }
 
 /// The next of a sequence of numbers, SplitMix64's.
@@ -216,6 +305,13 @@ impl Memory {
             starts.push(total);
             total += array.len();
         }
+        let mut kept = Vec::with_capacity(code.windows.len());
+        let mut windows = 0;
+        for window in code.windows.iter() {
+            let len = window.length as usize;
+            kept.push(Kept { start: windows, len, given: 0, sum: 0.0, squares: 0.0, head: 0, tail: 0 });
+            windows += len;
+        }
         let mut memory = Self {
             inputs: Rings::new(code.inputs.iter().map(|&h| h as usize)),
             states: Rings::new(code.states.iter().map(|s| s.history as usize)),
@@ -223,6 +319,9 @@ impl Memory {
             starts: starts.into(),
             drawn: 0,
             seed: 0,
+            window_values: vec![0.0; windows].into(),
+            queues: vec![0; windows].into(),
+            kept: kept.into(),
         };
         memory.begin_arrays(code);
         memory
@@ -248,6 +347,9 @@ impl Memory {
         self.states.forget();
         self.begin_arrays(code);
         self.drawn = self.seed;
+        self.window_values.fill(0.0);
+        self.queues.fill(0);
+        self.kept.iter_mut().for_each(Kept::forget);
     }
 
     /// Makes this the same as `other`, made for the same code, without allocating.
@@ -258,6 +360,9 @@ impl Memory {
         self.states.at.copy_from_slice(&other.states.at);
         self.arrays.copy_from_slice(&other.arrays);
         self.drawn = other.drawn;
+        self.window_values.copy_from_slice(&other.window_values);
+        self.queues.copy_from_slice(&other.queues);
+        self.kept.copy_from_slice(&other.kept);
     }
 
     /// An array's values as they stand.
@@ -284,9 +389,12 @@ impl Memory {
         };
         let arrays: usize = code.arrays.iter().map(|array| array.len()).sum();
         let arrays = arrays * size_of::<f32>() + code.arrays.len() * size_of::<usize>();
+        let windows: usize = code.windows.iter().map(|w| w.length as usize).sum();
+        let windows = windows * (size_of::<f32>() + size_of::<u64>()) + code.windows.len() * size_of::<Kept>();
         rings(&mut code.inputs.iter().map(|&h| h as usize))
             + rings(&mut code.states.iter().map(|s| s.history as usize))
             + arrays
+            + windows
     }
 
     /// What a state was at the end of the last sample run.
@@ -313,7 +421,24 @@ impl Code {
         outputs: Vec<u16>,
         arrays: Vec<Vec<f32>>,
     ) -> Option<Self> {
-        if ops.is_empty() || ops.len() > usize::from(u16::MAX) || arrays.iter().any(Vec::is_empty) {
+        Self::with_windows(ops, inputs, states, outputs, arrays, Vec::new())
+    }
+
+    /// As [`Code::with_arrays`], with windows, each at least one long; none where an operation
+    /// names one there is not.
+    pub fn with_windows(
+        ops: Vec<Op>,
+        inputs: Vec<u32>,
+        states: Vec<State>,
+        outputs: Vec<u16>,
+        arrays: Vec<Vec<f32>>,
+        windows: Vec<Window>,
+    ) -> Option<Self> {
+        if ops.is_empty()
+            || ops.len() > usize::from(u16::MAX)
+            || arrays.iter().any(Vec::is_empty)
+            || windows.iter().any(|w| w.length == 0)
+        {
             return None;
         }
         let mut hears = vec![false; ops.len()];
@@ -363,6 +488,13 @@ impl Code {
                     hears[at] = true;
                     &[]
                 }
+                Op::Window(window, value) => {
+                    if usize::from(*window) >= windows.len() {
+                        return None;
+                    }
+                    hears[at] = true;
+                    std::slice::from_ref(value)
+                }
                 Op::ArrayWrite(array, place, value) => {
                     if usize::from(*array) >= arrays.len() {
                         return None;
@@ -401,6 +533,7 @@ impl Code {
             outputs: outputs.into(),
             watches: Box::new([]),
             arrays: arrays.into_iter().map(Vec::into_boxed_slice).collect(),
+            windows: windows.into(),
         })
     }
 
@@ -490,7 +623,7 @@ impl Code {
                         *value = interpolation.read(whole, t, |b| input_at(input, k, b.min(most)));
                     }
                 }
-                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) | Op::Rand => {
+                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) | Op::Rand | Op::Window(..) => {
                     unreachable!("an operation that hears a state is after those that do not")
                 }
                 Op::One(kind, a) => {
@@ -542,6 +675,17 @@ impl Code {
                         let drawn = split_mix(&mut memory.drawn);
                         // The top 24 bits, as many as a float holds exactly, from -1 up to 1.
                         (drawn >> 40) as f32 / (1u32 << 23) as f32 - 1.0
+                    }
+                    Op::Window(window, value) => {
+                        let window = usize::from(window);
+                        let kept = &mut memory.kept[window];
+                        let (start, len) = (kept.start, kept.len);
+                        kept.give(
+                            self.windows[window].statistic,
+                            read(value),
+                            &mut memory.window_values[start..start + len],
+                            &mut memory.queues[start..start + len],
+                        )
                     }
                     Op::ArrayWrite(array, place, value) => {
                         let (array, start) = (usize::from(array), memory.starts[usize::from(array)]);
@@ -720,6 +864,44 @@ mod tests {
             Code::with_arrays(vec![Op::Number(0.0), Op::ArrayRead(1, 0)], vec![], vec![], vec![], vec![vec![0.0]])
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_window_measures_the_last_so_many_values_as_they_come() {
+        let x: Vec<f32> = (0..500).map(|k| libm::sinf(k as f32 * 0.37) * (1.0 + (k % 13) as f32)).collect();
+        for statistic in [Statistic::Mean, Statistic::Rms, Statistic::Minimum, Statistic::Maximum] {
+            for length in [1, 2, 7, 64] {
+                let code = Code::with_windows(
+                    vec![Op::Input(0), Op::Window(0, 0)],
+                    vec![0],
+                    vec![State { history: 1, from: 1 }],
+                    vec![0],
+                    vec![],
+                    vec![Window { length, statistic }],
+                )
+                .unwrap();
+                let expected: Vec<f32> = (0..x.len())
+                    .map(|k| {
+                        let within = &x[k.saturating_sub(length as usize - 1)..=k];
+                        let count = within.len() as f64;
+                        match statistic {
+                            Statistic::Mean => (within.iter().map(|&v| f64::from(v)).sum::<f64>() / count) as f32,
+                            Statistic::Rms => {
+                                (within.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / count).sqrt() as f32
+                            }
+                            Statistic::Minimum => within.iter().copied().fold(f32::INFINITY, f32::min),
+                            Statistic::Maximum => within.iter().copied().fold(f32::NEG_INFINITY, f32::max),
+                        }
+                    })
+                    .collect();
+                for cut in [1, 5, 32] {
+                    let got = run_in(&code, &x, cut);
+                    for (k, (g, e)) in got.iter().zip(&expected).enumerate() {
+                        assert!((g - e).abs() <= 1e-5 * e.abs().max(1.0), "{statistic:?} of {length}, sample {k}: {g} for {e}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

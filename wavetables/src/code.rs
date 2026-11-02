@@ -41,6 +41,10 @@
 //!   `count += t` counts. Noise is a state or an output drawn afresh each sample, read only:
 //!   uniform, as `rand` is; Gaussian; pink, by Paul Kellet's filter; brown; each about as loud
 //!   as `rand`; or a walk within a low and a high, at most so fast a second.
+//! * A measured value, a state or an output, is assigned once a sample, and read as the mean,
+//!   RMS, least, or greatest of what it was assigned over its last so many samples, kept in 64
+//!   bits so that it never drifts, the least and greatest at a step or so a sample however
+//!   many; or as a peak, the greatest size held and falling away over its time, as a meter's.
 //! * An array is read at a place, `a[k]`, and written, `a[k] = value`: the place's whole part,
 //!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Its places
 //!   begin as its values say, and 0 past them.
@@ -78,7 +82,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use calmsynth_dsp::code::{Code, Interpolation, Op as CodeOp, State};
+use calmsynth_dsp::code::{Code, Interpolation, Op as CodeOp, State, Statistic, Window};
 use calmsynth_dsp::program::{One, Op, Two};
 
 use crate::formula::{Emitter, FormulaError, Node, Sign, code_expression, constant, emit};
@@ -148,6 +152,21 @@ pub enum Type {
     /// A state or an output of noise, drawn afresh each sample, read only; a walk wanders
     /// within its low and high at most `speed` a second.
     Noise { distribution: Distribution, low: f32, high: f32, speed: f32 },
+    /// A state or an output assigned once a sample, and read as what it measures of what it
+    /// has been assigned: of the last `length` samples, or a peak falling away 63 percent in
+    /// `seconds`.
+    Measured { measuring: Measuring, length: u32, seconds: f32 },
+}
+
+/// What a measured value measures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measuring {
+    Mean,
+    Rms,
+    Minimum,
+    Maximum,
+    /// The greatest size, |x|, held and falling away: a meter's.
+    Peak,
 }
 
 /// Which way a trigger fires.
@@ -424,6 +443,7 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         smoothed: HashMap::new(),
         hidden: HashMap::new(),
         hidden_now: HashMap::new(),
+        windows: HashMap::new(),
         arrays: HashMap::new(),
         through: HashMap::new(),
         checks: Checks {
@@ -439,6 +459,20 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     };
     let (mut input_histories, mut states, mut outputs) = (Vec::new(), Vec::new(), Vec::new());
     let mut arrays: Vec<Vec<f32>> = Vec::new();
+    let mut windows: Vec<Window> = Vec::new();
+    for d in &declared {
+        if let Type::Measured { measuring, length, .. } = d.ty {
+            let statistic = match measuring {
+                Measuring::Mean => Statistic::Mean,
+                Measuring::Rms => Statistic::Rms,
+                Measuring::Minimum => Statistic::Minimum,
+                Measuring::Maximum => Statistic::Maximum,
+                Measuring::Peak => continue,
+            };
+            lowering.windows.insert(d.name.clone(), windows.len() as u16);
+            windows.push(Window { length, statistic });
+        }
+    }
     for d in &declared {
         match d.kind {
             Kind::Input => {
@@ -528,7 +562,7 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     for state in &mut states {
         state.from = moved[usize::from(state.from)];
     }
-    let code = Code::with_arrays(ops, input_histories, states, outputs, arrays)
+    let code = Code::with_windows(ops, input_histories, states, outputs, arrays, windows)
         .and_then(|code| code.watching(watches))
         .ok_or_else(|| CodeError {
             line: None,
@@ -573,6 +607,14 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
                 return refuse(format!(
                     "{name} walks from {low} to {high} at {speed} a second, and its low is to be under its high"
                 ));
+            }
+        }
+        if let Type::Measured { measuring, length, .. } = d.ty {
+            if matches!(d.kind, Kind::Input | Kind::Through) {
+                return refuse(format!("{name} is an input, and only a state or an output can be measured"));
+            }
+            if measuring != Measuring::Peak && !(1..=MOST_HISTORY).contains(&length) {
+                return refuse(format!("{name} measures from 1 to {MOST_HISTORY} samples"));
             }
         }
         let only_kept = match d.ty {
@@ -1146,6 +1188,8 @@ struct Lowering<'a> {
     hidden_now: HashMap<String, Vec<u16>>,
     /// Each array, by its number.
     arrays: HashMap<String, u16>,
+    /// Each measured value's window, by its number.
+    windows: HashMap<String, u16>,
     /// Each name read as an input and given out, by the state it is given out from.
     through: HashMap<String, u16>,
     checks: Checks,
@@ -1407,6 +1451,9 @@ impl Lowering<'_> {
             None => value,
         };
         let ty = self.declared.iter().find(|d| d.name == name).map(|d| d.ty);
+        if matches!(ty, Some(Type::Measured { .. })) && self.now.contains_key(name) {
+            return Err(self.err(format!("{name} is measured, and is given one value a sample")));
+        }
         if matches!(ty, Some(Type::Noise { .. })) {
             return Err(self.err(format!("{name} is noise, drawn afresh each sample, and is read only")));
         }
@@ -1469,6 +1516,17 @@ impl Lowering<'_> {
                     let rate = self.leaf_op(Leaf::Rate)?;
                     let apart = self.put(Op::Two(Two::Subtract, register, before))?;
                     register = self.put(Op::Two(Two::Multiply, apart, rate))?;
+                }
+                Type::Measured { measuring: Measuring::Peak, seconds, .. } => {
+                    // max(|value|, what it was, falling away)
+                    let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                    let kept = self.kept(seconds)?;
+                    let held = self.put(Op::Two(Two::Multiply, prev, kept))?;
+                    let size = self.put(Op::One(One::Abs, register))?;
+                    register = self.put(Op::Two(Two::Max, size, held))?;
+                }
+                Type::Measured { .. } => {
+                    register = self.push(CodeOp::Window(self.windows[name], register))?;
                 }
                 ty => register = self.shaped(ty, register)?,
             }
@@ -1822,9 +1880,12 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
     let mut hears = vec![false; ops.len()];
     for at in 0..ops.len() {
         hears[at] = match ops[at] {
-            CodeOp::Past(..) | CodeOp::PastAt(..) | CodeOp::ArrayRead(..) | CodeOp::ArrayWrite(..) | CodeOp::Rand => {
-                true
-            }
+            CodeOp::Past(..)
+            | CodeOp::PastAt(..)
+            | CodeOp::ArrayRead(..)
+            | CodeOp::ArrayWrite(..)
+            | CodeOp::Rand
+            | CodeOp::Window(..) => true,
             CodeOp::Number(_) | CodeOp::Rate | CodeOp::Input(_) | CodeOp::InputPast(..) => false,
             CodeOp::InputPastAt(_, a, _) => hears[usize::from(a)],
             CodeOp::One(_, a) => hears[usize::from(a)],
@@ -1849,6 +1910,7 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
             CodeOp::PastAt(state, a, how) => CodeOp::PastAt(state, m(a), how),
             CodeOp::ArrayRead(array, a) => CodeOp::ArrayRead(array, m(a)),
             CodeOp::ArrayWrite(array, a, b) => CodeOp::ArrayWrite(array, m(a), m(b)),
+            CodeOp::Window(window, a) => CodeOp::Window(window, m(a)),
             plain => plain,
         })
         .collect();
@@ -2299,6 +2361,30 @@ mod tests {
             refused("y = 1", &[Declared::typed("y", Kind::Output, Type::Noise { distribution: Distribution::Pink, low: 0.0, high: 1.0, speed: 1.0 })]),
             "line 1: y is noise, drawn afresh each sample, and is read only"
         );
+    }
+
+    #[test]
+    fn a_measured_value_is_what_it_measures_of_its_last_samples() {
+        let measured = |measuring: Measuring, length: u32, x: &[f32]| {
+            let d = [
+                Declared::new("x", Kind::Input, 0),
+                Declared::typed("y", Kind::Output, Type::Measured { measuring, length, seconds: 2.0 / RATE }),
+            ];
+            run(&compile("y = x", &d).unwrap(), x, 32)
+        };
+        let x = [1.0, -3.0, 2.0, 0.0, 5.0, -1.0];
+        close(&measured(Measuring::Mean, 2, &x), &[1.0, -1.0, -0.5, 1.0, 2.5, 2.0]);
+        close(&measured(Measuring::Minimum, 3, &x), &[1.0, -3.0, -3.0, -3.0, 0.0, -1.0]);
+        close(&measured(Measuring::Maximum, 3, &x), &[1.0, 1.0, 2.0, 2.0, 5.0, 5.0]);
+        close(&measured(Measuring::Rms, 1, &x), &[1.0, 3.0, 2.0, 0.0, 5.0, 1.0]);
+        // A peak held, falling away 63 percent in two samples.
+        let fall = (-0.5f32).exp();
+        close(&measured(Measuring::Peak, 1, &[1.0, 0.0, 0.0]), &[1.0, fall, fall * fall]);
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("y", Kind::Output, Type::Measured { measuring: Measuring::Mean, length: 4, seconds: 0.0 }),
+        ];
+        assert_eq!(refused("y = x\ny = x", &d), "line 2: y is measured, and is given one value a sample");
     }
 
     #[test]

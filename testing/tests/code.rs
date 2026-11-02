@@ -594,3 +594,19 @@ fn a_trigger_counts_a_square_and_noise_plays_from_its_seed() {
     assert!(noise.iter().any(|&v| v != 0.0));
     assert_same_bits(&heard(&document, module.port(0), 4800), &noise);
 }
+
+#[test]
+fn a_measured_value_is_the_rms_of_a_square() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(1000.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    // y the RMS of the last 480 samples, ten cycles: a square's is its height.
+    choose(&mut document, module, "variable 2 type", 18);
+    choose(&mut document, module, "variable 2 statistic", 1);
+    whole(&mut document, module, "variable 2 length", 480);
+    assert_eq!(code_setting(&document, module).1, None);
+    let rms = heard(&document, module.port(0), 2000)[1999];
+    let peak = heard(&document, square.port(0), 2000).iter().fold(0.0f32, |a, &b| a.max(b.abs()));
+    assert!((rms - peak).abs() < 0.02 * peak, "{rms} for {peak}");
+}

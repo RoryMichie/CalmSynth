@@ -988,7 +988,7 @@ pub fn compile_code(
     spectrum: Option<&str>,
 ) -> Result<calmsynth_engine::settings::CompiledCode, String> {
     use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
-    use calmsynth_wavetables::code::{Curve, Declared, Distribution, Edge, Kind, Rounding, Type, Unit};
+    use calmsynth_wavetables::code::{Curve, Declared, Distribution, Edge, Kind, Measuring, Rounding, Type, Unit};
     let unit = |unit: CodeUnit| match unit {
         CodeUnit::None => Unit::None,
         CodeUnit::Hz => Unit::Hz,
@@ -1046,6 +1046,12 @@ pub fn compile_code(
                 VariableType::Timer => Type::Timer,
                 VariableType::Integrated => Type::Integrated { leak: variable.seconds as f32 },
                 VariableType::Differentiated => Type::Differentiated,
+                VariableType::Measured => Type::Measured {
+                    measuring: [Measuring::Mean, Measuring::Rms, Measuring::Minimum, Measuring::Maximum, Measuring::Peak]
+                        [variable.statistic.min(4)],
+                    length: variable.length,
+                    seconds: variable.seconds as f32,
+                },
                 VariableType::Trigger => Type::Trigger {
                     edge: [Edge::Rising, Edge::Falling, Edge::Either][variable.edge.min(2)],
                     threshold: variable.threshold as f32,
