@@ -20,6 +20,33 @@ fn the_counting_allocator_counts() {
     assert_eq!(counted, Counted { allocations: 0, frees: 1, bytes: 0 });
 }
 
+/// A code module with a smoothed input, a history, a delay line, and two outputs, compiled and
+/// oversampled 4 times.
+fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
+    use calmsynth_engine::settings::{SettingChange, SettingValue};
+    let mut spec: std::sync::Arc<dyn ModuleSpec> = std::sync::Arc::new(calmsynth_engine::modules::CodeModule::default());
+    for (name, change) in [
+        ("variables", SettingChange::Whole(4)),
+        ("variable 1 type", SettingChange::Choice(4)),
+        ("variable 2 type", SettingChange::Choice(1)),
+        ("variable 2 history", SettingChange::Whole(3)),
+        ("variable 3 type", SettingChange::Choice(2)),
+        ("variable 3 history", SettingChange::Whole(500)),
+        ("variable 4 kind", SettingChange::Choice(2)),
+        ("oversampling", SettingChange::Choice(2)),
+        ("code", SettingChange::Code { text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x".into(), compiled: None }),
+    ] {
+        spec = spec.with_setting(name, &change).unwrap();
+    }
+    let spec = calmsynth_patchfile::compiled(spec);
+    let problem = spec.settings().into_iter().find_map(|s| match s.value {
+        SettingValue::Code { problem, .. } => problem,
+        _ => None,
+    });
+    assert_eq!(problem, None);
+    spec
+}
+
 #[test]
 fn a_module_takes_the_memory_it_declares() {
     let envelope = Envelope {
@@ -70,8 +97,10 @@ fn a_module_takes_the_memory_it_declares() {
         empty.module(empty.output()).unwrap(),
         empty.module(empty.output()).unwrap(),
     ];
-    // Every kind in the list as it is inserted, so that a new kind is held to this too.
-    let listed: Vec<_> = calmsynth_engine::kinds::kinds().iter().map(|kind| (kind.make)()).collect();
+    // Every kind in the list as it is inserted, so that a new kind is held to this too; and
+    // code compiled, of every kind of memory, oversampled.
+    let mut listed: Vec<_> = calmsynth_engine::kinds::kinds().iter().map(|kind| (kind.make)()).collect();
+    listed.push(code_compiled());
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         // Built once before it is counted: what a kind finds once and keeps for every module of

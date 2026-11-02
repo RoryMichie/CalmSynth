@@ -861,6 +861,7 @@ fn setting_hint(owner: &str, name: &str, value: &SettingValue) -> String {
         }
         SettingValue::Formula { text, .. } => format!("Set {owner}'s {name} to the formula {text}"),
         SettingValue::Text { text } => format!("Set {owner}'s {name} to {text}"),
+        SettingValue::Code { text, .. } => format!("Set {owner}'s {name} to the code {}", text.replace('\n', "; ")),
         SettingValue::Table { name: table } => format!("Load the wavetable {table} into {owner}"),
         SettingValue::Sample { name: sample, .. } => format!("Load the sample {sample} into {owner}"),
     }

@@ -339,6 +339,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
                 },
             },
             SettingValue::Text { text } => protocol::SettingValue::Text { text },
+            SettingValue::Code { text, problem } => protocol::SettingValue::Code { text, problem },
             SettingValue::Sample { name, missing, changed, absolute, relative } => {
                 protocol::SettingValue::Sample { name, missing, changed, absolute, relative }
             }
@@ -400,6 +401,16 @@ pub fn edit_saying(
     command: protocol::Command,
     surroundings: &Surroundings,
 ) -> Result<Edited, String> {
+    let edited = edit_saying_waiting(document, command, surroundings)?;
+    compile_waiting(document)?;
+    Ok(edited)
+}
+
+fn edit_saying_waiting(
+    document: &mut Document,
+    command: protocol::Command,
+    surroundings: &Surroundings,
+) -> Result<Edited, String> {
     use protocol::Command;
     match command {
         command @ (Command::InsertFrom { .. } | Command::ReplaceFrom { .. }) => {
@@ -434,7 +445,7 @@ pub fn edit_saying(
             Ok(Edited { said: flows::update_flow(document, ModuleId::from_number(module))?, ..Edited::default() })
         }
         command => Ok(Edited {
-            made: edit_with(document, command, surroundings)?,
+            made: edit_waiting(document, command, surroundings)?,
             said: Vec::new(),
             about: None,
             macros: Vec::new(),
@@ -479,6 +490,17 @@ pub fn edit(document: &mut Document, command: protocol::Command) -> Result<Optio
 
 /// As [`edit`], with where the patch is played for a command that plays it.
 pub fn edit_with(
+    document: &mut Document,
+    command: protocol::Command,
+    surroundings: &Surroundings,
+) -> Result<Option<ModuleId>, String> {
+    let made = edit_waiting(document, command, surroundings)?;
+    compile_waiting(document)?;
+    Ok(made)
+}
+
+/// The edit, any code module it adds left to be compiled.
+fn edit_waiting(
     document: &mut Document,
     command: protocol::Command,
     surroundings: &Surroundings,
@@ -630,6 +652,16 @@ pub fn edit_with(
                     let table = formula_table(&text, about).map_err(|error| error.to_string())?;
                     calmsynth_patchfile::formula_change(&text, about, table)
                 }
+                // Code is compiled here with the module's variables, and refused in its own
+                // words where it does not compile.
+                protocol::SettingChange::Code { text } => {
+                    let source = document
+                        .module(module(id))
+                        .and_then(|spec| spec.code_source())
+                        .ok_or_else(|| words(calmsynth_engine::EditError::WrongKindOfValue))?;
+                    let compiled = calmsynth_patchfile::compile_code(&source, Some(&text))?;
+                    SettingChange::Code { text, compiled: Some(Ok(compiled)) }
+                }
             };
             change_setting(document, module(id), &setting, &change)
         }
@@ -762,6 +794,7 @@ pub(crate) fn change_setting(
     // A setting that moves the module's inputs, as a superfilter's count of snapshots does,
     // carries their rests and connections with them.
     if gestures::change_setting_moving(document, module, name, change).map_err(words)? {
+        recompile(document, module)?;
         return Ok(None);
     }
     let spec = document.module(module).ok_or_else(|| words(calmsynth_engine::EditError::NoSuchModule))?;
@@ -780,5 +813,33 @@ pub(crate) fn change_setting(
     }
     // A flow's wavetable control puts what it chooses into its oscillator.
     flows::apply_wavetable_choice(document, module)?;
+    recompile(document, module)?;
     Ok(None)
+}
+
+/// Compiles a code module's code as its variables now stand, where a change left it to be,
+/// keeping why where it does not compile; nothing for any other module.
+fn recompile(document: &mut Document, module: ModuleId) -> Result<(), String> {
+    let Some(spec) = document.spec(module) else {
+        return Ok(());
+    };
+    if spec.code_source().is_none_or(|source| source.compiled) {
+        return Ok(());
+    }
+    let compiled = calmsynth_patchfile::compiled(spec);
+    document.replace(module, compiled).map_err(|error| error.to_string())
+}
+
+/// Compiles every code module an edit left to be compiled: one added, as a new one is made
+/// with its code not yet compiled, the engine knowing no languages.
+fn compile_waiting(document: &mut Document) -> Result<(), String> {
+    let waiting: Vec<ModuleId> = document
+        .modules()
+        .filter(|(_, spec)| spec.code_source().is_some_and(|source| !source.compiled))
+        .map(|(id, _)| id)
+        .collect();
+    for module in waiting {
+        recompile(document, module)?;
+    }
+    Ok(())
 }

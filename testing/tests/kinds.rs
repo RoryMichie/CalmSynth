@@ -39,7 +39,8 @@ fn many(signal: Signal) -> bool {
 /// The kind in a patch, every input moved by a slow oscillator, every output heard.
 fn patched(make: fn() -> Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let spec = make();
+    // As the editing side adds it: a code module compiled.
+    let spec = calmsynth_patchfile::compiled(make());
     let (inputs, outputs) = (spec.inputs(), spec.outputs());
     let module = patch.add_named(spec, "under test".into());
     let mover = patch.add(Oscillator::hertz(3.0));

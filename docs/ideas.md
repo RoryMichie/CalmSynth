@@ -129,6 +129,8 @@ An input has a unit it is given in and a unit it is read as, the same unless cho
 
 What it may hold: **bipolar,** -1 to 1, and **unipolar,** 0 to 1. Going outside is counted (section 3.5), not clipped.
 
+A variable may be oversampled with the whole module, 2, 4, or 8 times: its inputs raised and its outputs brought down by the halfbands of calmsynth_dsp::oversample, `sr` the higher rate, and histories counted in its samples, until units give them in seconds.
+
 ### 3.4. Inputs and outputs
 
 A variable may be shown outside the module as an input or as a further output.
@@ -161,7 +163,7 @@ Asleep, the program does not run and the inspector keeps what it last showed, to
 ### 3.7. In order
 
 1. The language: statements, variables, histories, unrolled loops, and `sr`. Built: the language in wavetables/src/code.rs, which says how it is written, and the code it compiles to in dsp/src/code.rs; tested in both, against difference equations written out by hand and in spans of any length.
-2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller.
+2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller. Built, with oversampling: engine/src/modules/logic/code.rs, which says how it is compiled and played; tested in testing/tests/code.rs. Ports moved by a setting carry their output connections too (`ModuleSpec::outputs_moved`).
 3. Units and ranges, and the compile's errors and list of conversions.
 4. The inspector.
 5. Sleeping while nothing sounds.

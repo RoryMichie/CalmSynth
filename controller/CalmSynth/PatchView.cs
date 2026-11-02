@@ -263,6 +263,9 @@ internal sealed partial class PatchView(
     /// with, and the module it is of, until its reply: the editor opens
     /// once there is a table to show, so that it is heard once, whole.</summary>
     private (ulong Request, uint Module)? _opening;
+    /// <summary>Code last sent, by its request and module: kept where it was
+    /// refused, so the editor opens on it again; forgotten once it is taken.</summary>
+    private (ulong Request, uint Module, string Text)? _codeDraft;
 
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
@@ -583,6 +586,8 @@ internal sealed partial class PatchView(
             DoneReading();
             return;
         }
+        if (_codeDraft is var (drafting, _, _) && reply.Id == drafting && reply.Error is null)
+            _codeDraft = null;
         // A recent entry whose file or modules have gone is forgotten, and that is said.
         var forgotten = FlowReplied(reply);
         if (_grafting is var (grafting, from, names, recent) && reply.Id == grafting)
@@ -1313,8 +1318,23 @@ internal sealed partial class PatchView(
         KeyValue key => KeyNames.Name(key.Value),
         FormulaValue formula => formula.Text,
         TextValue text => text.Text.Length == 0 ? "none" : text.Text,
+        CodeValue code => SpokenCode(code),
         _ => "",
     };
+
+    /// <summary>Code as the tree says it: a line as it is, several by how many
+    /// and the first, and why it does not compile after.</summary>
+    private static string SpokenCode(CodeValue code)
+    {
+        var lines = code.Text.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Trim().Length > 0).ToList();
+        var said = lines.Count switch
+        {
+            0 => "none",
+            1 => lines[0].Trim(),
+            _ => $"{lines.Count} lines, {lines[0].Trim()}",
+        };
+        return code.Problem is { } problem ? $"{said}, does not compile: {problem}" : said;
+    }
 
     private Module? ModuleOf(PatchNode node) => _patch?.Modules.FirstOrDefault(m => m.Id == node.Module);
 
@@ -1703,6 +1723,15 @@ internal sealed partial class PatchView(
             case FormulaValue formula:
                 // One that cannot be read is refused in the plugin's words, back in the tree.
                 AskText(null, formula.Text, text => Change(new FormulaChange(text)), Snippets.For(formula.About));
+                break;
+            case CodeValue code:
+                // Code refused is kept, to be opened again as it was typed and put right.
+                var draft = _codeDraft is var (_, drafted, kept) && drafted == module.Id ? kept : code.Text;
+                AskCode(draft, code.Problem, text =>
+                {
+                    Change(new CodeChange(text));
+                    _codeDraft = (_requests, module.Id, text);
+                });
                 break;
             case SwitchValue @switch:
                 // No dialog: the switch is heard changing where the player is.
@@ -3333,6 +3362,28 @@ internal sealed partial class PatchView(
     /// <summary>Words, in a box holding the ones they replace; nothing is
     /// sent where they are unchanged. Where the words are a formula, its
     /// snippets are in a list beside the box.</summary>
+    /// <summary>Code, of several lines: Enter is a new line, and OK, a tab
+    /// away, sends it. Why it does not compile, where it does not, is the
+    /// box's description.</summary>
+    private void AskCode(string current, string? problem, Action<string> done)
+    {
+        var dialog = app.OpenDialog();
+        var box = new EditBox(dialog, "Code", current, multiline: true);
+        if (problem is not null)
+            box.Description = $"Does not compile: {problem}";
+        var ok = new Button(dialog, "OK");
+        ok.Activated += () =>
+        {
+            dialog.Close();
+            var text = box.Text.Replace("\r\n", "\n").TrimEnd();
+            if (text != current.TrimEnd() || problem is not null)
+                done(text);
+        };
+        app.SetPrimary(ok);
+        box.Focus();
+        dialog.AnnounceOpened();
+    }
+
     private void AskText(string? name, string current, Action<string> done, IReadOnlyList<SnippetGroup>? snippets = null)
     {
         var dialog = app.OpenDialog();

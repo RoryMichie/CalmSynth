@@ -657,7 +657,8 @@ impl Edit {
                     SettingValue::Table { .. }
                     | SettingValue::Sample { .. }
                     | SettingValue::Formula { .. }
-                    | SettingValue::Text { .. } => return,
+                    | SettingValue::Text { .. }
+                    | SettingValue::Code { .. } => return,
                 };
                 if let Ok(changed) = spec.with_setting(chosen.name, &change) {
                     let _ = document.replace(module, changed);

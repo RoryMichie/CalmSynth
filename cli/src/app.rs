@@ -2513,6 +2513,8 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
         SettingValue::Formula { .. } => Ok(SettingChange::Formula { text: text.to_string() }),
         SettingValue::Text { .. } => Ok(SettingChange::Text { text: text.to_string() }),
+        // Lines are separated by semicolons, or by \n written out.
+        SettingValue::Code { .. } => Ok(SettingChange::Code { text: text.replace("\\n", "\n") }),
     }
 }
 

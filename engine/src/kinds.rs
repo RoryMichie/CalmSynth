@@ -9,6 +9,7 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
 use crate::modules::{
+    CodeModule,
     Alternator, AlternatorOrder, Arpeggiator, BinauralPan, Bow, Breath, BufferGlitch, ChamberlinFilter, Chorus, Comb,
     CombReverbFilter, Comparator, Compressor, Constant, Control, Convolver, Counter, Crusher, DcBlocker, Delay,
     DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, Distortion, DistortionShape, DryWet, Echo,
@@ -873,6 +874,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: LOGIC,
             make: || Arc::new(Function::identity()),
+        },
+        Kind {
+            key: "code",
+            name: "code",
+            title: "code",
+            insertable: true,
+            category: LOGIC,
+            make: || Arc::new(CodeModule::default()),
         },
         Kind {
             key: "map",

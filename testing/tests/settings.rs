@@ -35,7 +35,9 @@ fn same(value: &SettingValue) -> Option<SettingChange> {
         SettingValue::Switch(on) => SettingChange::Switch(*on),
         SettingValue::Key { value } => SettingChange::Whole(i64::from(*value)),
         SettingValue::Text { text } => SettingChange::Text(text.clone()),
-        SettingValue::Table { .. } | SettingValue::Sample { .. } | SettingValue::Formula { .. } => return None,
+        SettingValue::Table { .. } | SettingValue::Sample { .. } | SettingValue::Formula { .. } | SettingValue::Code { .. } => {
+            return None;
+        }
     })
 }
 

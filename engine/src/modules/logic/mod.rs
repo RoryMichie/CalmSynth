@@ -3,6 +3,7 @@
 //! flip-flop; of any signal: the comparator, the math module, the function, and the map. Every one
 //! follows the voicing of its inputs. The alternator, which counts notes, is with the modulators.
 
+mod code;
 mod comparator;
 mod counter;
 mod flip_flop;
@@ -12,6 +13,7 @@ mod map;
 mod math;
 mod probability_gate;
 
+pub use code::{CodeModule, CodeReset, CodeSource, MOST_VARIABLES, Variable, VariableKind, VariableType};
 pub use comparator::Comparator;
 pub use counter::Counter;
 pub use flip_flop::FlipFlop;

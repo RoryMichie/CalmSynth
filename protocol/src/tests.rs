@@ -209,6 +209,19 @@ fn sample_patch() -> Patch {
                         unused: false,
                         nudge: 0.0,
                     },
+                    Setting {
+                        category: String::new(),
+                        name: "code".into(),
+                        value: SettingValue::Code {
+                            text: "y = x\nz = q".into(),
+                            problem: Some("line 2: there is no q: nothing is declared or assigned by that name".into()),
+                        },
+                        description: "The program.".into(),
+                        randomized: false,
+                        pinned: false,
+                        unused: false,
+                        nudge: 0.0,
+                    },
                 ],
             },
             Module {
@@ -776,6 +789,7 @@ fn requests() {
         ("switch", SettingChange::Switch { on: true }),
         ("formula", SettingChange::Formula { text: "t^2".into() }),
         ("text", SettingChange::Text { text: "Cutoff, from 0 to 10.".into() }),
+        ("code", SettingChange::Code { text: "phase = frac(phase + 440 / sr)\ny = sin(tau * phase)".into() }),
     ] {
         check(
             &format!("request-set-setting-{name}"),

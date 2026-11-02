@@ -2094,6 +2094,20 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// Code to be compiled for it, where it is the code module: its text and its variables as
+    /// they stand, for the editing side to compile after every change to it and hand back by
+    /// [`SettingChange::Code`](crate::settings::SettingChange::Code) on its setting "code".
+    fn code_source(&self) -> Option<crate::modules::CodeSource> {
+        None
+    }
+
+    /// Where each of `before`'s outputs is among this one's, or nothing for one that is gone,
+    /// where a setting moved them, as a code module's variables made outputs or not do; none, as
+    /// most specs have it, where its outputs are as they were.
+    fn outputs_moved(&self, _before: &dyn ModuleSpec) -> Option<Vec<Option<usize>>> {
+        None
+    }
+
     /// The module's own inputs, which every kind says.
     fn own_inputs(&self) -> Vec<Input>;
 

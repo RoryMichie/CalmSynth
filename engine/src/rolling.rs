@@ -42,10 +42,14 @@ const NEVER: &[&str] = &[
 const NEVER_DRAWN: &[&str] = &["formula"];
 
 /// Whether Randomize rolls a module of this kind outside a flow: not a core module, a flow or
-/// one of its controls, a modulation (rolled with the input it modulates), or a probe.
+/// one of its controls, a modulation (rolled with the input it modulates), a probe, or code,
+/// whose variables are the player's program.
 pub fn module_rolls(spec: &dyn ModuleSpec) -> bool {
     let category = crate::kinds::by_name(spec.name()).map_or("", |kind| kind.category);
-    !spec.is_core() && !spec.is_modulation() && !matches!(category, "core" | "flows" | "debugging")
+    !spec.is_core()
+        && !spec.is_modulation()
+        && spec.code_source().is_none()
+        && !matches!(category, "core" | "flows" | "debugging")
 }
 
 /// Whether Randomize rolls one of a module's settings: a choice or a switch, but none of

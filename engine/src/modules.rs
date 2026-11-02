@@ -40,7 +40,7 @@ pub use kits::{
     Operator, Part, dx7, objects, presets,
 };
 pub use logic::{
-    Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
+    CodeModule, CodeReset, CodeSource, MOST_VARIABLES, Variable, VariableKind, VariableType, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};

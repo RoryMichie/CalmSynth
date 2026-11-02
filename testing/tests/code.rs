@@ -1,0 +1,207 @@
+//! The code module (engine/src/modules/logic/code.rs): a new one compiled as it is added, code
+//! typed and refused in its own words, a one-pole low pass and an oscillator by `sr` heard as
+//! their equations to the bit, variables renamed leaving the code kept and silent until it is
+//! fixed, variables made inputs or outputs or not carrying their connections and rests, saved and
+//! loaded, and oversampled as the oversampler is.
+
+use calmsynth_dsp::oversample::{Factor, Oversampler};
+use calmsynth_engine::modules::{Oscillator, Shape};
+use calmsynth_engine::settings::SettingValue;
+use calmsynth_engine::{Document, End, EngineConfig, ModuleId};
+use calmsynth_protocol as protocol;
+use calmsynth_render::render;
+use calmsynth_testing::assert_same_bits;
+
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+
+fn set(document: &mut Document, module: ModuleId, setting: &str, value: protocol::SettingChange) -> Result<(), String> {
+    calmsynth_editing::edit(
+        document,
+        protocol::Command::SetSetting { module: module.number(), setting: setting.into(), value },
+    )
+    .map(|_| ())
+}
+
+fn code(document: &mut Document, module: ModuleId, text: &str) -> Result<(), String> {
+    set(document, module, "code", protocol::SettingChange::Code { text: text.into() })
+}
+
+fn choose(document: &mut Document, module: ModuleId, setting: &str, chosen: u32) {
+    set(document, module, setting, protocol::SettingChange::Choice { chosen }).unwrap();
+}
+
+fn whole(document: &mut Document, module: ModuleId, setting: &str, value: i64) {
+    set(document, module, setting, protocol::SettingChange::Whole { value }).unwrap();
+}
+
+/// A code module added as the controller adds one: x in, y out, y = x.
+fn add_code(document: &mut Document) -> ModuleId {
+    calmsynth_editing::edit(
+        document,
+        protocol::Command::Insert { place: protocol::Place::Free, module_kind: "code".into(), flow: None },
+    )
+    .unwrap()
+    .expect("an insert makes a module")
+}
+
+/// What `from` gives out over `samples`, heard at the output.
+fn heard(document: &Document, from: End, samples: usize) -> Vec<f32> {
+    let mut document = document.clone();
+    let output = document.output();
+    document.connect(from, output.port(0)).unwrap();
+    render(&document, CONFIG, &[samples], &[]).left
+}
+
+/// The code's setting: its text, and why it does not compile, where it does not.
+fn code_setting(document: &Document, module: ModuleId) -> (String, Option<String>) {
+    let setting = document.module(module).unwrap().settings().into_iter().find(|s| s.name == "code").unwrap();
+    match setting.value {
+        SettingValue::Code { text, problem } => (text, problem),
+        _ => panic!("the code is code"),
+    }
+}
+
+#[test]
+fn a_new_code_module_is_compiled_and_gives_its_input_out() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    assert_eq!(code_setting(&document, module), ("y = x".into(), None));
+    document.set_rest(module.port(0), 0.25).unwrap();
+    assert!(heard(&document, module.port(0), 64).iter().all(|&s| s == 0.25));
+}
+
+#[test]
+fn code_that_does_not_compile_is_refused_with_its_line_and_the_code_kept() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    document.set_rest(module.port(0), 0.25).unwrap();
+    code(&mut document, module, "# twice\ny = x * 2").unwrap();
+    assert_eq!(heard(&document, module.port(0), 16)[15], 0.5);
+    assert_eq!(
+        code(&mut document, module, "y = x\ny = z"),
+        Err("line 2: there is no z: nothing is declared or assigned by that name".into())
+    );
+    assert_eq!(code_setting(&document, module).0, "# twice\ny = x * 2");
+    assert_eq!(heard(&document, module.port(0), 16)[15], 0.5);
+}
+
+#[test]
+fn a_one_pole_of_a_square_is_its_equation_to_the_bit() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(100.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    code(&mut document, module, "y = y + 0.1 * (x - y)").unwrap();
+    let x = heard(&document, square.port(0), 2000);
+    let mut y = 0.0f32;
+    let expected: Vec<f32> = x
+        .iter()
+        .map(|&x| {
+            y = y + 0.1 * (x - y);
+            y
+        })
+        .collect();
+    assert_same_bits(&heard(&document, module.port(0), 2000), &expected);
+}
+
+#[test]
+fn sr_is_the_sample_rate() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    // y a phase, turning at 1 kHz; x left as it is, unread.
+    choose(&mut document, module, "variable 2 type", 3);
+    code(&mut document, module, "y = y + 1000 / sr").unwrap();
+    let out = heard(&document, module.port(0), 96);
+    // 48 samples a cycle, wrapping.
+    let mut phase = 0.0f32;
+    for &sample in &out {
+        let turned = phase + 1000.0 / 48_000.0;
+        phase = turned - turned.floor();
+        assert_eq!(sample, phase);
+    }
+    // A cycle is 48 samples: it wraps after the 48th.
+    assert!(out[48] < out[47] && out[47] > 0.99);
+}
+
+#[test]
+fn a_variable_renamed_leaves_the_code_kept_and_silent_until_it_is_fixed() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    document.set_rest(module.port(0), 0.25).unwrap();
+    set(&mut document, module, "variable 1 name", protocol::SettingChange::Text { text: "input".into() }).unwrap();
+    let (text, problem) = code_setting(&document, module);
+    assert_eq!(text, "y = x");
+    assert_eq!(problem.as_deref(), Some("line 1: there is no x: nothing is declared or assigned by that name"));
+    assert!(heard(&document, module.port(0), 16).iter().all(|&s| s == 0.0));
+    // The port is renamed with it, and keeps its rest.
+    assert_eq!(document.module(module).unwrap().inputs()[0].name, "input");
+    code(&mut document, module, "y = input").unwrap();
+    assert_eq!(code_setting(&document, module).1, None);
+    assert_eq!(heard(&document, module.port(0), 16)[15], 0.25);
+}
+
+#[test]
+fn a_variable_made_an_input_or_an_output_carries_its_connections_and_rests() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    let output = document.output();
+    // x and v4 inputs, y and v3 outputs.
+    whole(&mut document, module, "variables", 4);
+    choose(&mut document, module, "variable 3 kind", 2);
+    choose(&mut document, module, "variable 4 kind", 0);
+    code(&mut document, module, "y = x; v3 = v4").unwrap();
+    document.set_rest(module.port(0), 0.3).unwrap();
+    document.set_rest(module.port(1), 0.7).unwrap();
+    document.connect(module.port(1), output.port(0)).unwrap();
+    // y made a state: v3 is now the first output, and its connection goes with it.
+    choose(&mut document, module, "variable 2 kind", 1);
+    let from: Vec<u32> =
+        document.connections().filter(|(_, c)| c.to.module == output).map(|(_, c)| c.from.port as u32).collect();
+    assert_eq!(from, [0]);
+    assert_eq!(render(&document, CONFIG, &[16], &[]).left[15], 0.7);
+    // x made a state and an input again: v4 keeps its rest throughout, and x has its own back.
+    choose(&mut document, module, "variable 1 kind", 1);
+    assert_eq!(document.rest(module.port(0)), Some(0.7));
+    choose(&mut document, module, "variable 1 kind", 0);
+    assert_eq!((document.rest(module.port(0)), document.rest(module.port(1))), (Some(0.3), Some(0.7)));
+    // An output connected and taken away cuts its connection.
+    choose(&mut document, module, "variable 3 kind", 1);
+    assert!(document.connections().all(|(_, c)| c.from.module != module));
+}
+
+#[test]
+fn saved_and_loaded_it_plays_the_same_and_keeps_what_does_not_compile() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(220.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    whole(&mut document, module, "variables", 3);
+    choose(&mut document, module, "variable 3 type", 2);
+    whole(&mut document, module, "variable 3 history", 100);
+    code(&mut document, module, "v3 = x\ny = 0.5 * (x + v3[n - 37.5])").unwrap();
+    let before = heard(&document, module.port(0), 1000);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "code").unwrap().0;
+    assert_same_bits(&heard(&loaded, module_loaded.port(0), 1000), &before);
+    // Broken by a rename, it loads broken, saying why.
+    set(&mut document, module, "variable 3 name", protocol::SettingChange::Text { text: "d".into() }).unwrap();
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "code").unwrap().0;
+    let problem = code_setting(&document, module).1;
+    assert!(problem.is_some());
+    assert_eq!(code_setting(&loaded, module_loaded).1, problem);
+}
+
+#[test]
+fn oversampled_it_is_the_oversampler() {
+    let mut document = Document::new();
+    let sine = document.add(Oscillator::hertz(3700.0));
+    let module = add_code(&mut document);
+    document.connect(sine.port(0), module.port(0)).unwrap();
+    code(&mut document, module, "y = tanh(3 * x)").unwrap();
+    choose(&mut document, module, "oversampling", 2);
+    let x = heard(&document, sine.port(0), 1000);
+    let mut oversampler = Oversampler::new();
+    let expected: Vec<f32> = x.iter().map(|&x| oversampler.run(Factor::Four, x, |s| libm::tanhf(3.0 * s))).collect();
+    assert_same_bits(&heard(&document, module.port(0), 1000), &expected);
+}

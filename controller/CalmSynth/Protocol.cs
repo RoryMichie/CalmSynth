@@ -237,7 +237,15 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(KeyValue), "key")]
 [JsonDerivedType(typeof(FormulaValue), "formula")]
 [JsonDerivedType(typeof(TextValue), "text")]
+[JsonDerivedType(typeof(CodeValue), "code")]
 public abstract record SettingValue;
+
+/// <summary>The code module's code, of several lines, and why it does not
+/// compile with the variables as they now stand, null where it does; set by
+/// a CodeChange.</summary>
+public sealed record CodeValue(
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem = null) : SettingValue;
 
 /// <summary>Words of the player's: a control's label, category, or
 /// description; set by a TextChange.</summary>
@@ -291,7 +299,12 @@ public sealed record SampleValue(
 [JsonDerivedType(typeof(SwitchChange), "switch")]
 [JsonDerivedType(typeof(FormulaChange), "formula")]
 [JsonDerivedType(typeof(TextChange), "text")]
+[JsonDerivedType(typeof(CodeChange), "code")]
 public abstract record SettingChange;
+
+/// <summary>Code; code that does not compile is refused in the words of why,
+/// its line first.</summary>
+public sealed record CodeChange(string Text) : SettingChange;
 
 public sealed record TextChange(string Text) : SettingChange;
 

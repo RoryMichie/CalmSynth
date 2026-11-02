@@ -77,7 +77,8 @@ impl Declared {
     /// A number, or a history of so many samples: 0 for none, and 1 for a state or an output,
     /// which is always what it was at the sample before.
     pub fn new(name: &str, kind: Kind, history: u32) -> Self {
-        let ty = if history == 0 || (history == 1 && kind != Kind::Input) { Type::Number } else { Type::History(history) };
+        let ty =
+            if history == 0 || (history == 1 && kind != Kind::Input) { Type::Number } else { Type::History(history) };
         Self::typed(name, kind, ty)
     }
 
@@ -547,7 +548,11 @@ impl Emitter for Lowering<'_> {
                 let how = || {
                     self.err(format!(
                         "the sample {name} is read at is n less a constant whole number, as in {name}[n-1]{}",
-                        if delay.is_some() { format!(", or n less a place that moves, {name}[n - t]") } else { String::new() }
+                        if delay.is_some() {
+                            format!(", or n less a place that moves, {name}[n - t]")
+                        } else {
+                            String::new()
+                        }
                     ))
                 };
                 match (at(0.0), at(1.0)) {
@@ -828,10 +833,8 @@ mod tests {
             .collect();
         assert_eq!(run(&code, &[0.0; 50], 32), expected);
         // A smoothed input glides to what comes in.
-        let declared = [
-            Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001 }),
-            Declared::new("y", Kind::Output, 0),
-        ];
+        let declared =
+            [Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001 }), Declared::new("y", Kind::Output, 0)];
         let code = compile("y = x", &declared).unwrap();
         let mut s = 0.0f32;
         let expected: Vec<f32> = (0..50)

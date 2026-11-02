@@ -1267,14 +1267,17 @@ impl Document {
     /// A connection to an input that moved goes with it, and one to an input that is gone is
     /// removed; the modules those came from are given back, for whoever asked to tidy after.
     /// The new spec says where every input rests, so what the patch set is forgotten. Its
-    /// outputs are as they were. No connection changes which modules it joins, so the rule is
-    /// kept.
+    /// outputs are as they were, unless the new spec says where they went
+    /// ([`ModuleSpec::outputs_moved`]): a connection from one that moved goes with it, and one
+    /// from one that is gone is removed, the module it went to given back likewise. No
+    /// connection changes which modules it joins, so the rule is kept.
     pub fn replace_moving(
         &mut self,
         id: ModuleId,
         spec: Arc<dyn ModuleSpec>,
         moved: &[Option<usize>],
     ) -> Result<Vec<ModuleId>, EditError> {
+        let outputs_moved = spec.outputs_moved(&*self.modules.get(&id).ok_or(EditError::NoSuchModule)?.spec);
         if !self.modules.contains_key(&id) {
             return Err(EditError::NoSuchModule);
         }
@@ -1283,8 +1286,12 @@ impl Document {
         let moves = Self::minimixer_moves(&*self.modules[&id].spec, &*spec);
         let mixer = |port: usize| moves.iter().any(|&(from, _)| from == port);
         let (inputs, outputs) = (spec.own_inputs().len(), spec.outputs().len());
+        let output_fits = |port: usize| match &outputs_moved {
+            Some(moved) => moved.get(port).is_some_and(|new| new.is_none_or(|port| port < outputs)),
+            None => port < outputs,
+        };
         let fits = self.connections.values().all(|connection| {
-            (connection.from.module != id || connection.from.port < outputs)
+            (connection.from.module != id || output_fits(connection.from.port))
                 && (connection.to.module != id
                     || mixer(connection.to.port)
                     || moved.get(connection.to.port).is_some_and(|new| new.is_none_or(|port| port < inputs)))
@@ -1297,6 +1304,17 @@ impl Document {
         let mut cut = Vec::new();
         let mut mixed = Vec::new();
         self.connections.retain(|&connection_id, connection| {
+            if connection.from.module == id
+                && let Some(moved) = &outputs_moved
+            {
+                match moved[connection.from.port] {
+                    Some(port) => connection.from.port = port,
+                    None => {
+                        cut.push(connection.to.module);
+                        return false;
+                    }
+                }
+            }
             if connection.to.module != id {
                 return true;
             }

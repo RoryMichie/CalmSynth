@@ -2455,6 +2455,51 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetSetting(7, "formula", new FormulaChange("1 - x")), Assert.Single(link.Sent));
     }
 
+    /// <summary>A code module: x in, y out, y = x.</summary>
+    private static Module CodeModule(string text = "y = x", string? problem = null) => new(7, "code1", "code", "", false, false, Voicing.Follow, false,
+        [Parameter("x", 0, "")],
+        [Out("y")],
+        [new Setting("code", new CodeValue(text, problem))]);
+
+    [Fact]
+    public void CodeIsTypedOverSeveralLinesAndCodeRefusedOpensAgainAsItWasTyped()
+    {
+        var (ui, link) = Start(CodeModule());
+        using var _ui = ui;
+        ui.Type("C");
+        ui.Expect("code1 (4)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("code y = x");
+        ui.Press("enter");
+        ui.Expect("Code edit multi line y = x");
+        ui.Press("ctrl+end");
+        ui.Press("enter");
+        ui.Type("z = y");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "code", new CodeChange("y = x\nz = y")), Assert.Single(link.Sent));
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "line 2: there is no y", null)));
+        ui.Wait(50);
+        ui.Expect("line 2: there is no y", "Bass tree view code y = x");
+        // Opened again, it is as it was typed.
+        ui.Press("enter");
+        ui.Expect("Code edit multi line y = x");
+        ui.Press("ctrl+end");
+        ui.Expect("z = y");
+    }
+
+    [Fact]
+    public void CodeOfSeveralLinesIsSaidByHowManyAndCodeThatDoesNotCompileSaysWhy()
+    {
+        var (ui, _) = Start(CodeModule("v = x\ny = v", "line 2: there is no v"));
+        using var _ui = ui;
+        ui.Type("C");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("code 2 lines, v = x, does not compile: line 2: there is no v");
+    }
+
     /// <summary>A resonator whose modes a formula places: its two formulas,
     /// each of which says what it is a formula of.</summary>
     private static Module Resonator() => new(7, "resonator1", "resonator", "", false, false, Voicing.PerVoice, false,

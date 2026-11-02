@@ -234,6 +234,16 @@
             },
             "description": "The curve, as a formula of t.",
             "category": "point 1"
+          },
+          {
+            "name": "code",
+            "value": {
+              "kind": "code",
+              "text": "y = x\nz = q",
+              "problem": "line 2: there is no q: nothing is declared or assigned by that name"
+            },
+            "description": "The program.",
+            "category": ""
           }
         ]
       },

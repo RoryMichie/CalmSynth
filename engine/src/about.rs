@@ -42,6 +42,13 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     {
         return Some(about);
     }
+    // The code module's ports are its variables, named by the player.
+    if name == "code" && which != Part::Setting {
+        return Some(match which {
+            Part::Input => CODE_INPUT,
+            _ => CODE_OUTPUT,
+        });
+    }
     let about = of(name)?;
     let parts = match which {
         Part::Input => about.inputs,
@@ -64,6 +71,9 @@ pub fn matches(pattern: &str, name: &str) -> bool {
         }
     }
 }
+
+const CODE_INPUT: &str = "One of the code's variables, declared an input: what is connected here is what the code reads by its name, taken as it is.";
+const CODE_OUTPUT: &str = "One of the code's variables, declared an output: what the code gives it at each sample, from -1 to 1 for sound, though nothing holds it there.";
 
 /// The minimixer's inputs (engine/src/minimixer.rs), which every module that makes or works on
 /// sound has, described once for all of them.
@@ -538,6 +548,42 @@ static ABOUT: &[About] = &[
                 "reset",
                 "When the memory is cleared. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it, so a joined-up phrase shares one memory. Reset input: when that input rises.",
             ),
+        ],
+    },
+    About {
+        name: "code",
+        text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment.",
+        inputs: &[],
+        outputs: &[],
+        settings: &[
+            (
+                "code",
+                "The program, a statement to a line, or several separated by semicolons. A state or an output read before a line gives it a value is what it was the sample before, so phase = frac(phase + 440 / sr) turns. v[n-k] is v so many samples back, within its history; a delay line may also be read at a place that moves, d[n - t]. Code that does not compile is refused with the line and why; code that a change to the variables breaks is kept, says why here, and is silent until it is fixed.",
+            ),
+            ("variables", "How many variables the code has. A new one is a state called v and its number; the last are taken away first."),
+            (
+                "oversampling",
+                "Runs the code at 2, 4, or 8 times the sample rate, the inputs raised and the outputs brought back down by steep filters, so that what a nonlinear line makes above half the sample rate is taken away rather than folding back down as aliasing. sr is then the higher rate, and a history counts its samples. None by default.",
+            ),
+            (
+                "reset",
+                "When every state and history goes back to 0. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it. Never: the code rings on through every note, as a global effect's tail should.",
+            ),
+            ("variable # name", "What the code calls it: letters, digits, and _, beginning with a letter. As an input or an output, it is also the port's name."),
+            (
+                "variable # kind",
+                "Input: what comes into the module, read only. State: kept from sample to sample, inside the module. Output: a state the module gives out.",
+            ),
+            (
+                "variable # type",
+                "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve.",
+            ),
+            ("variable # history", "How many samples back a history or a delay line reaches, at the code's rate: 48000 is a second at 48 kHz."),
+            (
+                "variable # interpolation",
+                "How a delay line is read between its samples. None: the whole sample before, which steps as the place moves. Linear: a straight line between the two either side. Cubic: a curve through four, smoother still.",
+            ),
+            ("variable # time", "How long a smoothed value takes to glide 63 percent of the way to where it is going, in seconds."),
         ],
     },
     About {

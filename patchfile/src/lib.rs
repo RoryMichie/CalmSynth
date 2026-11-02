@@ -427,6 +427,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Key { value } => Value::from(value),
                     SettingValue::Formula { text, .. } => Value::from(text),
                     SettingValue::Text { text } => Value::from(text),
+                    SettingValue::Code { text, .. } => Value::from(text),
                     SettingValue::Table { name } => {
                         let Some((_, table)) = spec_tables.iter().find(|(n, _)| *n == setting.name) else {
                             continue;
@@ -750,7 +751,7 @@ pub fn load_finding(
                     spec = spec.with_setting(name, &change).map_err(|e| what(&format!("{name}, {e}")))?;
                 }
             }
-            document.add_named(spec, module.name.clone())
+            document.add_named(compiled(spec), module.name.clone())
         };
         let voicing = match module.voicing {
             SavedVoicing::PerVoice => Voicing::PerVoice,
@@ -979,6 +980,51 @@ pub fn formula_change(text: &str, about: FormulaAbout, table: Vec<f32>) -> Setti
     }
 }
 
+/// Code compiled for a code module as its variables stand, of `text` where it is given and of
+/// its own code where not; or why it cannot be, in words to be spoken.
+pub fn compile_code(
+    source: &calmsynth_engine::modules::CodeSource,
+    text: Option<&str>,
+) -> Result<Arc<calmsynth_dsp::code::Code>, String> {
+    use calmsynth_engine::modules::{VariableKind, VariableType};
+    use calmsynth_wavetables::code::{Declared, Kind, Type};
+    let declared: Vec<Declared> = source
+        .variables
+        .iter()
+        .map(|variable| {
+            let kind = match variable.kind {
+                VariableKind::Input => Kind::Input,
+                VariableKind::State => Kind::State,
+                VariableKind::Output => Kind::Output,
+            };
+            let ty = match variable.ty {
+                VariableType::Number => Type::Number,
+                VariableType::History => Type::History(variable.history),
+                VariableType::DelayLine => {
+                    Type::Delay { length: variable.history, interpolation: variable.interpolation }
+                }
+                VariableType::Phase => Type::Phase,
+                VariableType::Smoothed => Type::Smoothed { seconds: variable.seconds as f32 },
+            };
+            Declared::typed(&variable.name, kind, ty)
+        })
+        .collect();
+    calmsynth_wavetables::code::compile(text.unwrap_or(&source.text), &declared)
+        .map(Arc::new)
+        .map_err(|error| error.to_string())
+}
+
+/// A module with its code compiled as its variables stand, where it has code still to be
+/// compiled; the module as it is otherwise. Code that does not compile is kept, saying why.
+pub fn compiled(spec: Arc<dyn ModuleSpec>) -> Arc<dyn ModuleSpec> {
+    let Some(source) = spec.code_source().filter(|source| !source.compiled) else {
+        return spec;
+    };
+    let compiled = compile_code(&source, None);
+    let change = SettingChange::Code { text: source.text, compiled: Some(compiled) };
+    spec.with_setting(calmsynth_engine::modules::CodeModule::CODE, &change).unwrap_or(spec)
+}
+
 /// A saved setting's value as the change that puts it on a module whose setting is `now`, or
 /// none where the setting is to stay as the module is made: a sampler saved with no sample.
 fn change(
@@ -1004,6 +1050,10 @@ fn change(
         }
         SettingValue::Switch(_) => SettingChange::Switch(value.as_bool().ok_or_else(wrong)?),
         SettingValue::Text { .. } => SettingChange::Text(value.as_str().ok_or_else(wrong)?.to_string()),
+        // Code is saved as it was typed, and compiled once the module's variables are loaded.
+        SettingValue::Code { .. } => {
+            SettingChange::Code { text: value.as_str().ok_or_else(wrong)?.to_string(), compiled: None }
+        }
         // A formula is saved as it was typed, and worked out again when the patch is loaded.
         SettingValue::Formula { about, .. } => {
             let text = value.as_str().ok_or_else(wrong)?;

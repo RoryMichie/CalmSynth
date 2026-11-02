@@ -49,6 +49,9 @@ pub enum SettingValue {
     Formula { text: String, about: FormulaAbout },
     /// Words of the player's: a flow's control's label, category, or description.
     Text { text: String },
+    /// The code module's code, as the player typed it, and why it does not compile with the
+    /// variables as they now stand, where it does not.
+    Code { text: String, problem: Option<String> },
 }
 
 /// What a formula setting is a formula of, which says what it may name and how many values
@@ -103,6 +106,10 @@ pub enum SettingChange {
     Program(Arc<calmsynth_dsp::program::Program>, Arc<[f32]>, String),
     /// Words.
     Text(String),
+    /// Code as it was typed, and what was made of it off the audio thread and outside the
+    /// engine, which knows no languages: the code to run, or why there is none; or nothing yet,
+    /// where it is still to be compiled, as a patch's code is until its variables are loaded.
+    Code { text: String, compiled: Option<Result<Arc<calmsynth_dsp::code::Code>, String>> },
 }
 
 /// How the wavetable editor reads a module's table: as waves an oscillator plays, as filter
@@ -227,6 +234,10 @@ pub(crate) mod options {
     pub const PASSES: &[&str] = &["low pass", "high pass"];
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
+    pub const CODE_KINDS: &[&str] = &["input", "state", "output"];
+    pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed"];
+    pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
+    pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
     /// What a supertap's taps read from, in the order of modules::Tape.
     pub const TAPES: &[&str] = &["separate", "one tape"];

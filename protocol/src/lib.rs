@@ -502,6 +502,13 @@ pub enum SettingValue {
     Text {
         text: String,
     },
+    /// The code module's code, of several lines, and why it does not compile with the variables
+    /// as they now stand, left out where it does. Set by [`SettingChange::Code`].
+    Code {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<String>,
+    },
 }
 
 /// What a formula setting is a formula of, which says what it may name, and so which snippets
@@ -550,6 +557,10 @@ pub enum SettingChange {
     },
     /// Words.
     Text {
+        text: String,
+    },
+    /// Code; code that does not compile is refused in the words of why, its line first.
+    Code {
         text: String,
     },
 }

@@ -1,0 +1,574 @@
+//! The code module: a program typed into it, of several lines, run once a sample on variables
+//! of its own, for learning DSP and trying ideas out (docs/ideas.md, section 3). The language is
+//! calmsynth-wavetables' code.rs, which says how it is written; it is compiled off the audio
+//! thread and outside the engine, which knows no languages, by the editing side after every
+//! change to the module (`ModuleSpec::code_source`, `calmsynth_patchfile::compiled`), and run by
+//! `calmsynth_dsp::code`.
+//!
+//! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
+//! or an output), its type (a number, a history, a delay line, a phase, or smoothed), and that
+//! type's options. Each input is an input of the module, taken straight, and each output an
+//! output, in the order the variables are listed; a variable made an input or an output, or no
+//! longer one, carries its connections and rests with it (`ModuleSpec::with_setting_moving`,
+//! `ModuleSpec::outputs_moved`). Code that does not compile is refused as it is typed; code that
+//! a change to the variables leaves uncompiled is kept, says why in its setting, and is silent
+//! until it compiles again.
+//!
+//! The code runs once for each side, left and right, each with a memory of its own; while both
+//! sides of every input have been alike since the memory was last forgotten, it runs once and
+//! the right is the left. Oversampled, every input is raised by the halfbands of
+//! calmsynth_dsp::oversample, the code runs at the higher rate, its `sr` that rate and its
+//! histories counted in its samples, and every output is brought back down. Its voicing follows
+//! its inputs.
+//!
+//! Tested in testing/tests/code.rs.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::code::{Code as Compiled, Interpolation, Memory};
+use calmsynth_dsp::oversample::{Factor, Lowerer, Raiser};
+use calmsynth_dsp::program::SPAN;
+
+use crate::document::EditError;
+use crate::module::{
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    lasting,
+};
+use crate::settings::{Setting, SettingChange, SettingValue, options};
+
+/// The most variables a code module has.
+pub const MOST_VARIABLES: usize = 32;
+
+/// The longest history or delay line, in samples, as calmsynth-wavetables' code.rs allows.
+pub const MOST_HISTORY: i64 = 1 << 21;
+
+/// What a variable is to the module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VariableKind {
+    Input,
+    State,
+    Output,
+}
+
+/// What a variable keeps, and how it is read and written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VariableType {
+    Number,
+    History,
+    DelayLine,
+    Phase,
+    Smoothed,
+}
+
+/// One of the module's variables, with every option of every type, kept whichever type it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Variable {
+    pub name: String,
+    pub kind: VariableKind,
+    pub ty: VariableType,
+    /// How many samples back a history or a delay line reaches.
+    pub history: u32,
+    pub interpolation: Interpolation,
+    /// How long a smoothed value takes to glide 63 percent of the way.
+    pub seconds: f64,
+    /// Where it rests as an input, carried as its port moves.
+    pub rest: f32,
+}
+
+impl Variable {
+    fn new(name: &str, kind: VariableKind) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            ty: VariableType::Number,
+            history: 1,
+            interpolation: Interpolation::Linear,
+            seconds: 0.01,
+            rest: 0.0,
+        }
+    }
+}
+
+/// When the code's memory is forgotten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeReset {
+    /// When a note begins on this voice.
+    EachNote,
+    /// When a note begins with no key held before it.
+    AllReleased,
+    /// Never: a global module's tail rings on through every note.
+    Never,
+}
+
+/// What the editing side compiles: the code as typed, the variables as they stand, and
+/// whether it has been compiled as they stand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeSource {
+    pub text: String,
+    pub variables: Vec<Variable>,
+    pub compiled: bool,
+}
+
+/// The code module.
+#[derive(Clone, Debug)]
+pub struct CodeModule {
+    pub text: Arc<str>,
+    pub variables: Vec<Variable>,
+    pub oversampling: Factor,
+    pub reset: CodeReset,
+    /// What the code compiled to with the variables as they stand: the code, or why there is
+    /// none; nothing where it is still to be compiled.
+    pub compiled: Option<Result<Arc<Compiled>, String>>,
+}
+
+const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
+const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
+const TYPES: [VariableType; 5] =
+    [VariableType::Number, VariableType::History, VariableType::DelayLine, VariableType::Phase, VariableType::Smoothed];
+const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
+
+impl Default for CodeModule {
+    /// An input, x, given out as it comes, y: the simplest code there is.
+    fn default() -> Self {
+        Self {
+            text: Arc::from("y = x"),
+            variables: vec![Variable::new("x", VariableKind::Input), Variable::new("y", VariableKind::Output)],
+            oversampling: Factor::One,
+            reset: CodeReset::EachNote,
+            compiled: None,
+        }
+    }
+}
+
+impl CodeModule {
+    pub const CODE: &'static str = "code";
+
+    /// The category variable `k`'s settings are shown under, from 0.
+    fn category(k: usize) -> &'static str {
+        lasting(&format!("variable {}", k + 1))
+    }
+
+    fn setting_name(k: usize, part: &str) -> &'static str {
+        lasting(&format!("variable {} {part}", k + 1))
+    }
+
+    /// Which variable, from 0, and which part of it a setting's name is about.
+    fn variable_setting(name: &str) -> Option<(usize, &str)> {
+        let rest = name.strip_prefix("variable ")?;
+        let (number, part) = rest.split_once(' ')?;
+        let k: usize = number.parse().ok()?;
+        (k >= 1).then_some((k - 1, part))
+    }
+
+    /// The variables of a kind, each by its place among all of them.
+    fn of_kind(&self, kind: VariableKind) -> impl Iterator<Item = usize> + '_ {
+        self.variables.iter().enumerate().filter(move |(_, v)| v.kind == kind).map(|(k, _)| k)
+    }
+
+    /// The same, with every input's rest as the patch has it, `rests` in the order of the inputs.
+    fn at(&self, rests: &[f32]) -> Self {
+        let mut at = self.clone();
+        for (port, k) in self.of_kind(VariableKind::Input).enumerate() {
+            if let Some(&rest) = rests.get(port) {
+                at.variables[k].rest = rest;
+            }
+        }
+        at
+    }
+
+    /// Where each of `before`'s ports of `kind` is among this one's, by the variable it is.
+    fn moved(before: &Self, after: &Self, kind: VariableKind) -> Vec<Option<usize>> {
+        let now: Vec<usize> = after.of_kind(kind).collect();
+        before.of_kind(kind).map(|k| now.iter().position(|&j| j == k)).collect()
+    }
+
+    /// The same with a change that may move its ports, the code left to be compiled again.
+    fn changed(&self, name: &str, change: &SettingChange) -> Result<Self, EditError> {
+        let mut changed = self.clone();
+        if name == "variables" {
+            let count = change.whole(0, MOST_VARIABLES as i64)? as usize;
+            let mut k = changed.variables.len();
+            while changed.variables.len() < count {
+                k += 1;
+                changed.variables.push(Variable::new(&format!("v{k}"), VariableKind::State));
+            }
+            changed.variables.truncate(count);
+        } else {
+            let (k, part) = Self::variable_setting(name).ok_or(EditError::NoSuchSetting)?;
+            let variable = changed.variables.get_mut(k).ok_or(EditError::NoSuchSetting)?;
+            match part {
+                "name" => variable.name = change.text()?.trim().to_string(),
+                "kind" => variable.kind = KINDS[change.choice(options::CODE_KINDS)?],
+                "type" => variable.ty = TYPES[change.choice(options::CODE_TYPES)?],
+                "history" => variable.history = change.whole(1, MOST_HISTORY)? as u32,
+                "interpolation" => {
+                    variable.interpolation = INTERPOLATIONS[change.choice(options::CODE_INTERPOLATIONS)?]
+                }
+                "time" => {
+                    let seconds = change.number()?;
+                    if !(0.0..=60.0).contains(&seconds) {
+                        return Err(EditError::OutOfRange);
+                    }
+                    variable.seconds = seconds;
+                }
+                _ => return Err(EditError::NoSuchSetting),
+            }
+        }
+        changed.compiled = None;
+        Ok(changed)
+    }
+
+    fn runs(&self) -> Option<&Arc<Compiled>> {
+        self.compiled.as_ref()?.as_ref().ok()
+    }
+}
+
+impl ModuleSpec for CodeModule {
+    fn name(&self) -> &'static str {
+        "code"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        let problem = match &self.compiled {
+            Some(Err(problem)) => Some(problem.clone()),
+            None => Some("the code is not compiled yet".into()),
+            Some(Ok(_)) => None,
+        };
+        let mut settings = vec![
+            Setting {
+                category: "",
+                name: Self::CODE,
+                value: SettingValue::Code { text: self.text.to_string(), problem },
+            },
+            Setting {
+                category: "",
+                name: "variables",
+                value: SettingValue::Whole {
+                    value: self.variables.len() as i64,
+                    least: 0,
+                    most: MOST_VARIABLES as i64,
+                },
+            },
+            Setting {
+                category: "",
+                name: "oversampling",
+                value: SettingValue::Choice {
+                    chosen: FACTORS.iter().position(|&f| f == self.oversampling).unwrap_or(0),
+                    options: options::OVERSAMPLING,
+                },
+            },
+            Setting {
+                category: "",
+                name: "reset",
+                value: SettingValue::Choice {
+                    chosen: match self.reset {
+                        CodeReset::EachNote => 0,
+                        CodeReset::AllReleased => 1,
+                        CodeReset::Never => 2,
+                    },
+                    options: options::CODE_RESETS,
+                },
+            },
+        ];
+        for (k, variable) in self.variables.iter().enumerate() {
+            let category = Self::category(k);
+            let mut push = |part: &str, value: SettingValue| {
+                settings.push(Setting { category, name: Self::setting_name(k, part), value });
+            };
+            push("name", SettingValue::Text { text: variable.name.clone() });
+            push(
+                "kind",
+                SettingValue::Choice {
+                    chosen: KINDS.iter().position(|&kind| kind == variable.kind).unwrap_or(0),
+                    options: options::CODE_KINDS,
+                },
+            );
+            push(
+                "type",
+                SettingValue::Choice {
+                    chosen: TYPES.iter().position(|&ty| ty == variable.ty).unwrap_or(0),
+                    options: options::CODE_TYPES,
+                },
+            );
+            push("history", SettingValue::Whole { value: i64::from(variable.history), least: 1, most: MOST_HISTORY });
+            push(
+                "interpolation",
+                SettingValue::Choice {
+                    chosen: INTERPOLATIONS.iter().position(|&i| i == variable.interpolation).unwrap_or(1),
+                    options: options::CODE_INTERPOLATIONS,
+                },
+            );
+            push("time", SettingValue::Number { value: variable.seconds, unit: "seconds" });
+        }
+        settings
+    }
+
+    /// Each variable's options its type does not use.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        for (k, variable) in self.variables.iter().enumerate() {
+            let ty = variable.ty;
+            if !matches!(ty, VariableType::History | VariableType::DelayLine) {
+                unused.push(Self::setting_name(k, "history"));
+            }
+            if ty != VariableType::DelayLine {
+                unused.push(Self::setting_name(k, "interpolation"));
+            }
+            if ty != VariableType::Smoothed {
+                unused.push(Self::setting_name(k, "time"));
+            }
+        }
+        unused
+    }
+
+    fn setting_nudge(&self, name: &str) -> Option<f64> {
+        Self::variable_setting(name).filter(|(_, part)| *part == "time").map(|_| 0.001)
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = self.clone();
+        match name {
+            Self::CODE => match change {
+                SettingChange::Code { text, compiled } => {
+                    changed.text = Arc::from(text.as_str());
+                    changed.compiled = compiled.clone();
+                }
+                _ => return Err(EditError::WrongKindOfValue),
+            },
+            "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
+            "reset" => {
+                changed.reset = match change.choice(options::CODE_RESETS)? {
+                    0 => CodeReset::EachNote,
+                    1 => CodeReset::AllReleased,
+                    _ => CodeReset::Never,
+                }
+            }
+            _ => changed = self.changed(name, change)?,
+        }
+        Ok(Arc::new(changed))
+    }
+
+    /// The count of variables, and a variable's kind, move the module's ports.
+    fn with_setting_moving(
+        &self,
+        name: &str,
+        change: &SettingChange,
+        rests: &[f32],
+    ) -> Option<Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError>> {
+        let moves = name == "variables" || Self::variable_setting(name).is_some_and(|(_, part)| part == "kind");
+        if !moves {
+            return None;
+        }
+        let at = self.at(rests);
+        Some(at.changed(name, change).map(|changed| {
+            let moved = Self::moved(&at, &changed, VariableKind::Input);
+            (Arc::new(changed) as Arc<dyn ModuleSpec>, moved)
+        }))
+    }
+
+    fn outputs_moved(&self, before: &dyn ModuleSpec) -> Option<Vec<Option<usize>>> {
+        let source = before.code_source()?;
+        let before = CodeModule { variables: source.variables, ..CodeModule::default() };
+        Some(Self::moved(&before, self, VariableKind::Output))
+    }
+
+    fn code_source(&self) -> Option<CodeSource> {
+        Some(CodeSource {
+            text: self.text.to_string(),
+            variables: self.variables.clone(),
+            compiled: self.compiled.is_some(),
+        })
+    }
+
+    fn own_inputs(&self) -> Vec<Input> {
+        self.of_kind(VariableKind::Input)
+            .map(|k| {
+                let variable = &self.variables[k];
+                Input::straight(lasting(&variable.name), variable.rest)
+            })
+            .collect()
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        self.of_kind(VariableKind::Output)
+            .map(|k| Output::stereo(lasting(&self.variables[k].name), -1.0, 1.0).sound())
+            .collect()
+    }
+
+    /// A change of code is a change to what the signal is, heard through the modulations made
+    /// from it.
+    fn keeps_modulation_ends(&self, before: &dyn ModuleSpec) -> bool {
+        before.name() == self.name()
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::Follow
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        let Some(code) = self.runs() else {
+            return Each::<CodeVoice>::memory(voices);
+        };
+        let (inputs, outputs) = (code.inputs(), code.outputs());
+        let each = (code.registers() + inputs + outputs) * SPAN * size_of::<f32>()
+            + 2 * Memory::bytes(code)
+            + inputs * size_of::<[Raiser; 2]>()
+            + outputs * size_of::<[Lowerer; 2]>();
+        Each::<CodeVoice>::memory(voices) + voices * each
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let code = self.runs().cloned();
+        let (inputs, outputs) = code.as_ref().map_or((0, 0), |code| (code.inputs(), code.outputs()));
+        Each::build(numbering.count, || CodeVoice {
+            memory: code.as_ref().map(|code| [Memory::new(code), Memory::new(code)]),
+            registers: vec![0.0; code.as_ref().map_or(0, |code| code.registers() * SPAN)].into(),
+            code: code.clone(),
+            rate: config.sample_rate as f32,
+            factor: self.oversampling,
+            raisers: vec![[Raiser::default(); 2]; inputs].into(),
+            lowerers: vec![[Lowerer::default(); 2]; outputs].into(),
+            high_in: vec![0.0; inputs * SPAN].into(),
+            high_out: vec![0.0; outputs * SPAN].into(),
+            reset: self.reset,
+            forget: false,
+            alike: true,
+        })
+    }
+}
+
+struct CodeVoice {
+    code: Option<Arc<Compiled>>,
+    /// Each side's memory.
+    memory: Option<[Memory; 2]>,
+    registers: Box<[f32]>,
+    rate: f32,
+    factor: Factor,
+    /// Each input's halfbands up, and each output's down, for each side.
+    raisers: Box<[[Raiser; 2]]>,
+    lowerers: Box<[[Lowerer; 2]]>,
+    /// The inputs at the code's rate, and what it gives there, [`SPAN`] for each.
+    high_in: Box<[f32]>,
+    high_out: Box<[f32]>,
+    reset: CodeReset,
+    forget: bool,
+    /// Whether both sides of every input have been alike since the memory was last forgotten,
+    /// so that the right side's memory is the left's.
+    alike: bool,
+}
+
+impl CodeVoice {
+    /// One side over the span, into the outputs' channel `side`.
+    fn run_side(&mut self, side: usize, inputs: &VoiceInputs<'_>, outputs: &mut VoiceOutputs<'_>) {
+        let (Some(code), Some(memory)) = (&self.code, &mut self.memory) else {
+            return;
+        };
+        let memory = &mut memory[side];
+        let span = inputs.span();
+        let times = self.factor.times();
+        let each = SPAN / times;
+        let rate = self.rate * times as f32;
+        let mut from = 0;
+        while from < span {
+            let to = (from + each).min(span);
+            let low = to - from;
+            let high = low * times;
+            for input in 0..code.inputs() {
+                let x = &inputs.channel(input, side)[from..to];
+                let raised = &mut self.high_in[input * SPAN..(input + 1) * SPAN];
+                if times == 1 {
+                    raised[..low].copy_from_slice(x);
+                } else {
+                    for (j, &sample) in x.iter().enumerate() {
+                        self.raisers[input][side].raise(self.factor, sample, &mut raised[j * times..(j + 1) * times]);
+                    }
+                }
+            }
+            {
+                let mut ins: [&[f32]; MOST_VARIABLES] = [&[]; MOST_VARIABLES];
+                for (input, place) in ins.iter_mut().enumerate().take(code.inputs()) {
+                    *place = &self.high_in[input * SPAN..input * SPAN + high];
+                }
+                let mut outs: [&mut [f32]; MOST_VARIABLES] = Default::default();
+                for (output, place) in self.high_out.chunks_mut(SPAN).enumerate() {
+                    outs[output] = &mut place[..high];
+                }
+                code.run(&ins[..code.inputs()], &mut outs[..code.outputs()], high, rate, memory, &mut self.registers);
+            }
+            for output in 0..code.outputs() {
+                let made = &mut self.high_out[output * SPAN..(output + 1) * SPAN];
+                let written = &mut outputs.channel(output, side)[from..to];
+                if times == 1 {
+                    written.copy_from_slice(&made[..low]);
+                } else {
+                    for (j, sample) in written.iter_mut().enumerate() {
+                        *sample = self.lowerers[output][side].lower(self.factor, &mut made[j * times..(j + 1) * times]);
+                    }
+                }
+            }
+            from = to;
+        }
+    }
+}
+
+impl Voice for CodeVoice {
+    fn note_on(&mut self, first: bool) {
+        self.forget |= match self.reset {
+            CodeReset::EachNote => true,
+            CodeReset::AllReleased => first,
+            CodeReset::Never => false,
+        };
+    }
+
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let Some(code) = self.code.clone() else {
+            for port in 0..outputs.ports() {
+                for channel in 0..2 {
+                    outputs.channel(port, channel).fill(0.0);
+                }
+            }
+            return;
+        };
+        if self.forget {
+            self.forget = false;
+            if let Some(memory) = &mut self.memory {
+                memory[0].forget();
+                memory[1].forget();
+            }
+            self.raisers.fill([Raiser::default(); 2]);
+            self.lowerers.fill([Lowerer::default(); 2]);
+            self.alike = true;
+        }
+        let alike_now = (0..code.inputs()).all(|input| {
+            let [left, right] = inputs.stereo(input);
+            crate::modules::same(left, right)
+        });
+        if self.alike && !alike_now {
+            // The sides part: the right begins from where the left has been.
+            if let Some([left, right]) = &mut self.memory {
+                right.copy_from(left);
+            }
+            for pair in self.raisers.iter_mut() {
+                pair[1] = pair[0];
+            }
+            for pair in self.lowerers.iter_mut() {
+                pair[1] = pair[0];
+            }
+            self.alike = false;
+        }
+        if self.alike {
+            self.run_side(0, &inputs, &mut outputs);
+            for output in 0..code.outputs() {
+                let [left, right] = outputs.stereo(output);
+                right.copy_from_slice(left);
+            }
+        } else {
+            self.run_side(0, &inputs, &mut outputs);
+            self.run_side(1, &inputs, &mut outputs);
+        }
+    }
+}

@@ -183,6 +183,26 @@ impl Memory {
         self.states.forget();
     }
 
+    /// Makes this the same as `other`, made for the same code, without allocating.
+    pub fn copy_from(&mut self, other: &Memory) {
+        self.inputs.values.copy_from_slice(&other.inputs.values);
+        self.inputs.at.copy_from_slice(&other.inputs.at);
+        self.states.values.copy_from_slice(&other.states.values);
+        self.states.at.copy_from_slice(&other.states.at);
+    }
+
+    /// How many bytes it allocates when it is made for `code`.
+    pub fn bytes(code: &Code) -> usize {
+        let rings = |lens: &mut dyn Iterator<Item = usize>| {
+            let lens: Vec<usize> = lens.collect();
+            let values: usize = lens.iter().sum();
+            // Its values, and where each begins, how long it is, and where its newest is.
+            let index = if lens.is_empty() { 0 } else { 3 * lens.len() * size_of::<usize>() };
+            values * size_of::<f32>() + index
+        };
+        rings(&mut code.inputs.iter().map(|&h| h as usize)) + rings(&mut code.states.iter().map(|s| s.history as usize))
+    }
+
     /// What a state was at the end of the last sample run.
     pub fn state(&self, state: usize) -> f32 {
         self.states.back(state, 1)
