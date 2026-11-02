@@ -557,13 +557,13 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "code",
-        text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment.",
+        text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment. fn name(a, b), its lines, return and a value, and end define a function, which name(x, y) then calls, so a filter written once may be used many times.",
         inputs: &[],
         outputs: &[],
         settings: &[
             (
                 "code",
-                "The program, a statement to a line, or several separated by semicolons. A state or an output read before a line gives it a value is what it was the sample before, so phase = frac(phase + 440 / sr) turns. v[n-k] is v so many samples back, within its history; a delay line may also be read at a place that moves, d[n - t]. Code that does not compile is refused with the line and why; code that a change to the variables breaks is kept, says why here, and is silent until it is fixed.",
+                "The program, a statement to a line, or several separated by semicolons. A state or an output read before a line gives it a value is what it was the sample before, so phase = frac(phase + 440 / sr) turns. v[n-k] is v so many samples back, within its history; a delay line may also be read at a place that moves, d[n - t]. Code that does not compile is refused with the line and why; code that a change to the variables breaks is kept, says why here, and is silent until it is fixed. A function, fn lowpass(s, x, c), then s = s + c * (x - s), return s, and end, each on its own line, is put in place wherever it is called; it reads its values, what it gives values to, and the module's variables, and a variable given it by its name alone is that variable, so lowpass(a, x, 0.5) keeps its memory in the state a. A complex state z is read as z, z.re, and z.im: z = z * polar(0.999, tau * 440 / sr) + x rings at 440 Hz, and cis, complex, conj, exp, re, im, abs, and arg make and take complex numbers.",
             ),
             (
                 "spectrum",
@@ -609,21 +609,59 @@ static ABOUT: &[About] = &[
             ),
             (
                 "variable # type",
-                "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve. Array: a state of so many places, read as a[k] and given as a[k] = value, for a filter's coefficients, a table, or a buffer of your own.",
+                "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve. Array: a state of so many places, read as a[k] and given as a[k] = value, for a filter's coefficients, a table, or a buffer of your own; with more than one column, read and given as m[i, j]. Clamped, wrapped, and folded: kept between a low and a high, held at the ends, wrapping round, or folding back. Saturated: bent towards a limit by a curve. Whole: rounded to a whole number. Slewed: moves towards what is given it no faster than so much a second. Decaying: falls away towards 0 by itself, so env = max(env, gate) is struck by a gate. Timer: counts up by itself, in seconds or samples, until given 0. Integrated: given a rate, and read as all of it added up, so a frequency becomes a phase. Differentiated: read as how fast what is given it changes, a second. Trigger: an input read as 1 at the sample it crosses its threshold, and 0 otherwise. Noise: drawn afresh each sample, read only. Measured: given a value each sample, and read as the mean, RMS, least, or greatest of its last so many, or its peak. Complex: two states, z.re and z.im, read and given as one complex number.",
             ),
             ("variable # history", "How many samples back a history or a delay line reaches, at the code's rate: 48000 is a second at 48 kHz."),
             (
                 "variable # interpolation",
-                "How a delay line is read between its samples. None: the whole sample before, which steps as the place moves. Linear: a straight line between the two either side. Cubic: a curve through four, smoother still.",
+                "How a delay line or an array is read between its samples. None: the whole sample before, which steps as the place moves. Linear: a straight line between the two either side. Cubic: a curve through four, smoother still. An array wraps round as it is read between its last place and its first, and one of rows and columns is read a straight line each way.",
             ),
-            ("variable # time", "How long a smoothed value takes to glide 63 percent of the way to where it is going, in seconds."),
+            (
+                "variable # time",
+                "How long a smoothed value takes to glide 63 percent of the way to where it is going, rising, in seconds; a decaying value or a peak to fall 63 percent of the way to 0; an integrated value to leak 63 percent of itself away, or never at 0.",
+            ),
+            (
+                "variable # release",
+                "How long a smoothed value takes to glide 63 percent of the way down, in seconds, where it is to fall at another speed than it rises, as an envelope follower does: a short time and a long release follow a sound's peaks. As long as the time, it follows the time.",
+            ),
+            ("variable # low", "The lowest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to."),
+            ("variable # high", "The highest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to."),
+            (
+                "variable # curve",
+                "How a saturated value bends towards its limit. Tanh: the gentlest, never quite reaching it. Cubic: reaches it and goes flat. Sine: the same, rounder. Hard: held there, a hard clip.",
+            ),
+            ("variable # limit", "The most a saturated value reaches, either way from 0."),
+            (
+                "variable # rounding",
+                "How a whole value is rounded: to the nearest whole number, down, up, or towards 0.",
+            ),
+            (
+                "variable # modulo",
+                "Where a whole value wraps back to 0, as a step sequencer's step does: 8 counts 0 to 7. 0 never wraps.",
+            ),
+            ("variable # rise", "How fast a slewed value may rise, in its unit a second."),
+            ("variable # fall", "How fast a slewed value may fall, in its unit a second."),
+            (
+                "variable # edge",
+                "When a trigger reads 1: rising, the sample its input goes above the threshold; falling, the sample it goes back below; either, both.",
+            ),
+            ("variable # threshold", "What a trigger's input crosses to fire: 0.5 for a gate, 0 for the zero crossings of a sound."),
+            (
+                "variable # distribution",
+                "What noise is drawn from. Uniform: every value from -1 to 1 alike, as rand. Gaussian: the bell curve, now and then beyond 1. Pink: falling 3 dB an octave, even to the ear. Brown: falling 6 dB an octave, a rumble. Each of these about as loud as rand. Walk: wandering between the low and the high, at most the speed a second.",
+            ),
+            ("variable # speed", "How far a walk of noise may move in a second, at most."),
+            (
+                "variable # statistic",
+                "What a measured value measures of its last so many values: their mean, their RMS, the least, the greatest, or a peak, the greatest size held and falling away over its time, as a meter's.",
+            ),
             (
                 "variable # unit",
-                "What the code reads it in: none, a plain number; hz; seconds; samples; db; a gain; or semitones. Values are checked as the code is compiled, as physics has them: hz times seconds is a plain number, the cycles in that time, and hz cannot be added to seconds. A level in db meeting a gain is taken as the gain it is, and each such conversion is listed.",
+                "What the code reads it in: none, a plain number; hz; seconds; samples; db; a gain; semitones; cycles; radians; metres; or metres per second. Values are checked as the code is compiled, as physics has them: hz times seconds is cycles, and hz cannot be added to seconds; tau times cycles is radians, and sin and cos take radians, so sin(phase) is refused for sin(tau * phase); a length over a speed is a time. A level in db meeting a gain is taken as the gain it is, and each such conversion is listed. An integrated value is given its unit a second, and a differentiated one its unit times seconds.",
             ),
             (
                 "variable # given in",
-                "What an input comes in, where it may come in another unit than the code reads it in. Semitones read in hz is a pitch, which a modulation moves evenly in pitch; db read as a gain is a level, which moves evenly in loudness; milliseconds are read as seconds, and octaves or semitones as a ratio of frequencies.",
+                "What an input comes in, where it may come in another unit than the code reads it in. Semitones read in hz is a pitch, which a modulation moves evenly in pitch; db read as a gain is a level, which moves evenly in loudness; milliseconds are read as seconds; octaves, semitones, or cents as a ratio of frequencies, and cents as semitones; degrees as cycles or radians, and each of those as the other; centimetres and millimetres as metres.",
             ),
             (
                 "variable # key tracking",
@@ -631,11 +669,19 @@ static ABOUT: &[About] = &[
             ),
             (
                 "variable # length",
-                "How many places an array has, from 0: a[0] is its first, and a place past its last wraps round to its first, so a[k + 1] at the end is a[0].",
+                "How many places an array has, from 0: a[0] is its first, and a place past its last wraps round to its first, so a[k + 1] at the end is a[0]. With more than one column, how many rows. For a measured value, how many of its last values it measures.",
+            ),
+            (
+                "variable # columns",
+                "How many places each of an array's rows has. 1 is an array of one row; more make it rows and columns, read and given as m[i, j], each wrapping round within its own, so that a wavetable's frames may be its rows.",
+            ),
+            (
+                "variable # elements",
+                "What each of an array's places is as it is given a value: a number, or a phase, clamped, wrapped, folded, saturated, whole, smoothed, or slewed, as a variable of that type is, with that type's settings. An array of phases is a bank of oscillators.",
             ),
             (
                 "variable # values",
-                "What an array's places begin as, and go back to when it is reset: numbers separated by commas, such as 0.5, 0.25, 0.25 for a filter's coefficients. Places past the last are 0.",
+                "What an array's places begin as, and go back to when it is reset: numbers separated by commas, such as 0.5, 0.25, 0.25 for a filter's coefficients, row by row. Places past the last are 0.",
             ),
             (
                 "variable # watch",
