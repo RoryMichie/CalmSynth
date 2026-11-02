@@ -235,6 +235,8 @@ pub struct CodeSource {
     pub spectrum: String,
     pub window_bits: u32,
     pub overlap: usize,
+    /// So many bands to an octave, where the spectrum's code runs on bands; none for bins.
+    pub bands: Option<u32>,
     pub compiled: bool,
 }
 
@@ -251,6 +253,9 @@ pub struct CodeModule {
     pub spectrum: Arc<str>,
     pub window_bits: u32,
     pub overlap: usize,
+    /// Whether the spectrum's code runs on bands rather than bins, and how many to an octave.
+    pub banded: bool,
+    pub bands_per_octave: u32,
     pub oversampling: Factor,
     pub reset: CodeReset,
     /// Where `rand`'s sequences begin: each voice, side, and spectrum's stream of its own from it.
@@ -288,6 +293,8 @@ impl Default for CodeModule {
             spectrum: Arc::from(""),
             window_bits: 11,
             overlap: 4,
+            banded: false,
+            bands_per_octave: 3,
             oversampling: Factor::One,
             reset: CodeReset::EachNote,
             seed: 1,
@@ -482,6 +489,22 @@ impl ModuleSpec for CodeModule {
             },
             Setting {
                 category: "",
+                name: "sections",
+                value: SettingValue::Choice { chosen: usize::from(self.banded), options: options::SPECTRUM_SECTIONS },
+            },
+            Setting {
+                category: "",
+                name: "bands per octave",
+                value: SettingValue::Choice {
+                    chosen: options::SPECTRUM_BANDS
+                        .iter()
+                        .position(|&b| b.parse() == Ok(self.bands_per_octave))
+                        .unwrap_or(2),
+                    options: options::SPECTRUM_BANDS,
+                },
+            },
+            Setting {
+                category: "",
                 name: "variables",
                 value: SettingValue::Whole {
                     value: self.variables.len() as i64,
@@ -639,6 +662,15 @@ impl ModuleSpec for CodeModule {
                 changed.compiled = None;
             }
             "overlap" => changed.overlap = 4 << change.choice(options::SPECTRUM_OVERLAPS)?,
+            "sections" => {
+                changed.banded = change.choice(options::SPECTRUM_SECTIONS)? == 1;
+                changed.compiled = None;
+            }
+            "bands per octave" => {
+                let chosen = change.choice(options::SPECTRUM_BANDS)?;
+                changed.bands_per_octave = options::SPECTRUM_BANDS[chosen].parse().unwrap_or(3);
+                changed.compiled = None;
+            }
             "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
             "seed" => changed.seed = change.whole(0, i64::from(i32::MAX))? as u32,
             "channels" => {
@@ -691,6 +723,7 @@ impl ModuleSpec for CodeModule {
             spectrum: self.spectrum.to_string(),
             window_bits: self.window_bits,
             overlap: self.overlap,
+            bands: self.banded.then_some(self.bands_per_octave),
             compiled: self.compiled.is_some(),
         })
     }
@@ -744,9 +777,18 @@ impl ModuleSpec for CodeModule {
         // The spectrum's transforms, shared, and a stream for each channel of each output.
         let (shared, streams) = match self.spectrum_runs() {
             Some(spectrum) => (
-                size_of::<[usize; 2]>() + size_of::<Transforms>() + Transforms::bytes(self.window_bits),
+                size_of::<[usize; 2]>()
+                    + size_of::<Transforms>()
+                    + Transforms::bytes(self.window_bits)
+                    + if self.banded { Transforms::band_bytes(self.window_bits, self.bands_per_octave) } else { 0 },
                 2 * self.output_ports()
-                    * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits, self.overlap)),
+                    * (size_of::<Stream>()
+                        + Stream::bytes(
+                            spectrum,
+                            self.window_bits,
+                            self.overlap,
+                            self.banded.then_some(self.bands_per_octave),
+                        )),
             ),
             None => (0, 0),
         };
@@ -776,7 +818,10 @@ impl ModuleSpec for CodeModule {
         let watched = if code.as_ref().is_some_and(|code| code.watches() == watches) { watched } else { Vec::new() };
         let rate = config.sample_rate;
         let spectrum = self.spectrum_runs().cloned();
-        let transforms = spectrum.as_ref().map(|_| Arc::new(Transforms::new(self.window_bits, self.overlap)));
+        let transforms = spectrum.as_ref().map(|_| {
+            let transforms = Transforms::new(self.window_bits, self.overlap);
+            Arc::new(if self.banded { transforms.banded(self.bands_per_octave, rate as f32) } else { transforms })
+        });
         let ports = self.output_ports();
         let mut voice = 0;
         Each::build(numbering.count, || CodeVoice {

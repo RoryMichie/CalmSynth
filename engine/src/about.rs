@@ -574,6 +574,14 @@ static ABOUT: &[About] = &[
                 "How many samples each window of the spectrum holds. Larger windows hear frequencies more finely, a bin every sr / window hertz, and smear what changes quickly, so attacks blur into atmosphere; smaller ones keep attacks sharp and hear frequency coarsely. The sound comes out a window and a quarter late at an overlap of 4, 2048 and 512 samples being some 53 ms at 48 kHz.",
             ),
             (
+                "sections",
+                "What the spectrum's code runs on. Bins: every bin of the window, evenly spaced, sr / window hertz apart, so an octave low down has a few and one high up a great many. Bands: bands of so many to an octave, evenly spaced as the ear hears them, ten octaves from 20 Hz to 20480, what is below and above heard in the lowest and highest; the code runs once for each band, reading band, its number from 0, f, its centre, and mag, its level, where a sine of amplitude 1 reads 1, and whatever it makes of mag and phase is done to every bin in the band: mag = mag * 0.5 halves it, phase = phase + 1 turns it by a radian.",
+            ),
+            (
+                "bands per octave",
+                "How many bands the spectrum's code runs on to an octave, where its sections are bands: 1 an octave each, 3 a third of an octave, as a graphic equaliser has, 12 a semitone. A band holds the bins whose frequencies fall in it, so with a small window the lowest bands may hold none.",
+            ),
+            (
                 "overlap",
                 "How many windows of the spectrum overlap: a new one every window over this many samples. More is smoother, above all where bins are changed a great deal, and costs as many times more.",
             ),

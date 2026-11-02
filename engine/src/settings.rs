@@ -250,6 +250,8 @@ pub(crate) mod options {
     pub const CODE_CHANNELS: &[&str] = &["apart", "together"];
     pub const SPECTRUM_WINDOWS: &[&str] = &["256", "512", "1024", "2048", "4096", "8192", "16384", "32768"];
     pub const SPECTRUM_OVERLAPS: &[&str] = &["4", "8", "16"];
+    pub const SPECTRUM_SECTIONS: &[&str] = &["bins", "bands"];
+    pub const SPECTRUM_BANDS: &[&str] = &["1", "2", "3", "4", "6", "8", "12", "24"];
     pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
     pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
     pub const CODE_UNITS: &[&str] = &["none", "hz", "seconds", "samples", "db", "gain", "semitones"];

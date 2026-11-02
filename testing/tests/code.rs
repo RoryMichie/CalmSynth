@@ -510,3 +510,30 @@ fn rand_is_noise_the_same_every_time_from_its_seed() {
     whole(&mut document, module, "seed", 2);
     assert_ne!(heard(&document, module.port(0), 4800), first);
 }
+
+#[test]
+fn a_spectrum_on_bands_runs_once_a_band_and_does_it_to_every_bin_within() {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::hertz(220.0).shaped(Shape::Saw));
+    let module = add_code(&mut document);
+    document.connect(saw.port(0), module.port(0)).unwrap();
+    choose(&mut document, module, "sections", 1);
+    // Every band halved, by their names a band's.
+    spectrum(&mut document, module, "mag = mag * 0.5 + band * 0 + f * 0 / sr").unwrap();
+    let x = heard(&document, saw.port(0), 12_000);
+    let y = heard(&document, module.port(0), 12_000);
+    let late = 2048 + 512;
+    for k in 6000..12_000 {
+        assert!((y[k] - 0.5 * x[k - late]).abs() < 1e-3, "at {k}: {} and {}", y[k], x[k - late]);
+    }
+    // A band's number is band, not bin; and so many to an octave, ten octaves of them.
+    assert_eq!(
+        spectrum(&mut document, module, "mag = mag * bin"),
+        Err("spectrum, line 1: there is no bin: nothing is declared or assigned by that name".into())
+    );
+    choose(&mut document, module, "bands per octave", 0);
+    whole(&mut document, module, "variables", 3);
+    choose(&mut document, module, "variable 3 type", 5);
+    whole(&mut document, module, "variable 3 length", 10);
+    assert_eq!(spectrum(&mut document, module, "v3[band] = mag; mag = mags[band]"), Ok(()));
+}

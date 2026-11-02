@@ -105,6 +105,22 @@ fn a_module_takes_the_memory_it_declares() {
     // code compiled, of every kind of memory, oversampled.
     let mut listed: Vec<_> = calmsynth_engine::kinds::kinds().iter().map(|kind| (kind.make)()).collect();
     listed.push(code_compiled());
+    // And on bands, its spectrum's code of a band's names.
+    let banded = code_compiled()
+        .with_setting("sections", &calmsynth_engine::settings::SettingChange::Choice(1))
+        .and_then(|spec| {
+            spec.with_setting(
+                "spectrum",
+                &calmsynth_engine::settings::SettingChange::Code {
+                    text: "mag = mag * 0.5 + mags[band + 1] * 0".into(),
+                    compiled: None,
+                },
+            )
+        })
+        .unwrap();
+    let banded = calmsynth_patchfile::compiled(banded);
+    assert!(banded.latency(&CONFIG) > 0, "the banded spectrum compiles");
+    listed.push(banded);
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         // Built once before it is counted: what a kind finds once and keeps for every module of

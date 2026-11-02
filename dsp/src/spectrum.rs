@@ -30,8 +30,32 @@ pub const LEAST_BITS: u32 = 8;
 /// The largest, as bits: 32768 samples.
 pub const MOST_BITS: u32 = 15;
 
+/// How many octaves bands span, from [`LOWEST_BAND`]: up to 20480 Hz. What is below the lowest
+/// band is heard in it, and what is above the highest in that, at any sample rate.
+pub const BAND_OCTAVES: u32 = 10;
+/// Where the lowest band begins, in hertz.
+pub const LOWEST_BAND: f32 = 20.0;
+
+/// How many bands there are of `per_octave` to an octave.
+pub const fn band_count(per_octave: u32) -> usize {
+    (BAND_OCTAVES * per_octave) as usize
+}
+
+/// A window's bins in bands, each so many to an octave: which band each bin is in, and each
+/// band's centre in hertz, between its edges as a ratio is.
+struct Bands {
+    of: Box<[u16]>,
+    centres: Box<[f32]>,
+}
+
+/// What a share of a window's sound weighs as heard in its bins: a sine of amplitude A is heard
+/// in its own bin as A and in the two beside it as A / 2, so its bins' squares add up to 1.5 A².
+const SINE_IN_BINS: f32 = 1.5;
+
 /// What every stream of one window and overlap shares: the transforms and the window.
 pub struct Transforms {
+    /// The bins in bands, where the code runs on bands.
+    bands: Option<Bands>,
     length: usize,
     hop: usize,
     forward: ComplexFft,
@@ -59,7 +83,42 @@ impl Transforms {
             inverse: ComplexFft::new(bits, Direction::Inverse),
             window: window.into_boxed_slice(),
             scale: (1.0 / (length as f64 * 3.0 * overlap as f64 / 8.0)) as f32,
+            bands: None,
         }
+    }
+
+    /// The same, its code run on bands of `per_octave` to an octave rather than on bins, at a
+    /// sample rate of `rate`: band b from 20 * 2^(b / per_octave) hertz up to the next.
+    pub fn banded(self, per_octave: u32, rate: f32) -> Self {
+        let per_octave = per_octave.max(1);
+        let count = band_count(per_octave);
+        let mut of = Vec::with_capacity(self.bins());
+        of.extend((0..self.bins()).map(|k| {
+            let f = k as f32 * rate / self.length as f32;
+            let band = if f <= LOWEST_BAND { 0.0 } else { (per_octave as f32 * libm::log2f(f / LOWEST_BAND)).floor() };
+            (band.max(0.0) as usize).min(count - 1) as u16
+        }));
+        let mut centres = Vec::with_capacity(count);
+        centres.extend((0..count).map(|b| LOWEST_BAND * libm::exp2f((b as f32 + 0.5) / per_octave as f32)));
+        Self { bands: Some(Bands { of: of.into(), centres: centres.into() }), ..self }
+    }
+
+    /// How many bytes [`Transforms::banded`] allocates beyond [`Transforms::new`].
+    pub const fn band_bytes(bits: u32, per_octave: u32) -> usize {
+        let bits = if bits < LEAST_BITS {
+            LEAST_BITS
+        } else if bits > MOST_BITS {
+            MOST_BITS
+        } else {
+            bits
+        };
+        let per_octave = if per_octave == 0 { 1 } else { per_octave };
+        ((1usize << bits) / 2 + 1) * size_of::<u16>() + band_count(per_octave) * size_of::<f32>()
+    }
+
+    /// How many the code runs on each window: its bins, or its bands.
+    pub fn sections(&self) -> usize {
+        self.bands.as_ref().map_or(self.bins(), |bands| bands.centres.len())
     }
 
     /// How many bytes [`Transforms::new`] allocates.
@@ -127,6 +186,8 @@ pub struct Stream {
     /// The code's inputs for a span of bins, and its two outputs, [`SPAN`] each.
     ins: Box<[f32]>,
     outs: Box<[f32]>,
+    /// Where the code runs on bands, what each band's bins are multiplied by.
+    gains: Box<[Complex]>,
 }
 
 impl Stream {
@@ -151,12 +212,13 @@ impl Stream {
             registers: vec![0.0; code.registers() * SPAN].into(),
             ins: vec![0.0; code.inputs() * SPAN].into(),
             outs: vec![0.0; 2 * SPAN].into(),
+            gains: vec![Complex::ZERO; transforms.bands.as_ref().map_or(0, |bands| bands.centres.len())].into(),
         }
     }
 
     /// How many bytes [`Stream::new`] allocates for a window of 2 to the `bits` samples and an
     /// overlap of `overlap`.
-    pub fn bytes(code: &Code, bits: u32, overlap: usize) -> usize {
+    pub fn bytes(code: &Code, bits: u32, overlap: usize, bands: Option<u32>) -> usize {
         let transforms_length = 1usize << bits.clamp(LEAST_BITS, MOST_BITS);
         let hop = transforms_length / overlap.clamp(4, transforms_length / 4);
         (2 * transforms_length + hop) * size_of::<f32>()
@@ -164,6 +226,7 @@ impl Stream {
             + code.inputs().saturating_sub(4) * size_of::<f32>()
             + Memory::bytes(code)
             + (code.registers() + code.inputs() + 2) * SPAN * size_of::<f32>()
+            + bands.map_or(0, |per_octave| band_count(per_octave.max(1)) * size_of::<Complex>())
     }
 
     /// Silence, and the code's memory forgotten.
@@ -181,7 +244,10 @@ impl Stream {
     fn shares(code: &Code, transforms: &Transforms) -> usize {
         let _ = code;
         let (passes, pieces) = Self::pieces(transforms);
-        2 * passes * pieces + transforms.bins().div_ceil(A_SHARE) + transforms.bins().div_ceil(SPAN) + 1 + pieces
+        let reads = transforms.bins().div_ceil(A_SHARE);
+        // On bands, the bins are each multiplied by their band's gain after the code.
+        let applies = if transforms.bands.is_some() { reads } else { 0 };
+        2 * passes * pieces + reads + transforms.sections().div_ceil(SPAN) + applies + 1 + pieces
     }
 
     /// How many passes a transform has, and how many pieces each is done in.
@@ -254,8 +320,9 @@ impl Stream {
         let length = transforms.length;
         let bins = transforms.bins();
         let (passes, pieces) = Self::pieces(transforms);
-        let spans = bins.div_ceil(SPAN);
+        let spans = transforms.sections().div_ceil(SPAN);
         let reads = bins.div_ceil(A_SHARE);
+        let applies = if transforms.bands.is_some() { reads } else { 0 };
         let norm = 4.0 / length as f32;
         // Piece `piece` of pass `pass`: of the first pass, its share of the samples; of a stage,
         // its share of the butterflies.
@@ -272,22 +339,53 @@ impl Stream {
         let share = share - passes * pieces;
         if share < reads {
             let (from, to) = (share * A_SHARE, ((share + 1) * A_SHARE).min(bins));
+            if let Some(bands) = &transforms.bands {
+                // Each band's level, its bins' squares added up, a sine reading its amplitude.
+                if share == 0 {
+                    self.memory.array_mut(code, 0).fill(0.0);
+                    self.memory.array_mut(code, 1).fill(0.0);
+                }
+                let sizes = self.memory.array_mut(code, 0);
+                for k in from..to {
+                    let size = self.frame[k].abs() * norm;
+                    sizes[usize::from(bands.of[k])] += size * size;
+                }
+                if share + 1 == reads {
+                    for size in sizes.iter_mut() {
+                        *size = (*size / SINE_IN_BINS).sqrt();
+                    }
+                }
+                return;
+            }
             let sizes = self.memory.array_mut(code, 0);
-            for k in from..to {
-                sizes[k] = self.frame[k].abs() * norm;
+            for (size, bin) in sizes[from..to].iter_mut().zip(&self.frame[from..to]) {
+                *size = bin.abs() * norm;
             }
             let phases = self.memory.array_mut(code, 1);
-            for k in from..to {
-                phases[k] = libm::atan2f(self.frame[k].im, self.frame[k].re);
+            for (phase, bin) in phases[from..to].iter_mut().zip(&self.frame[from..to]) {
+                *phase = libm::atan2f(bin.im, bin.re);
             }
             return;
         }
         let share = share - reads;
         if share < spans {
-            self.bins(share * SPAN, code, transforms, rate);
+            if transforms.bands.is_some() {
+                self.bands(share * SPAN, code, transforms, rate);
+            } else {
+                self.bins(share * SPAN, code, transforms, rate);
+            }
             return;
         }
         let share = share - spans;
+        if share < applies {
+            let bands = transforms.bands.as_ref().expect("applied on bands alone");
+            let (from, to) = (share * A_SHARE, ((share + 1) * A_SHARE).min(bins));
+            for k in from..to {
+                self.frame[k] = self.frame[k] * self.gains[usize::from(bands.of[k])];
+            }
+            return;
+        }
+        let share = share - applies;
         if share == 0 {
             // The bins above half the window the conjugates of those below; the two at its ends
             // real.
@@ -315,6 +413,50 @@ impl Stream {
         }
     }
 
+    /// The code over the span of bands from `from`: each band read as its number, its centre, its
+    /// level, and a phase of 0, and what the code gives made what its bins are multiplied by, its
+    /// size over its level and its phase a turn.
+    fn bands(&mut self, from: usize, code: &Code, transforms: &Transforms, rate: f32) {
+        let bands = transforms.bands.as_ref().expect("run on bands");
+        let n = (bands.centres.len() - from).min(SPAN);
+        let held_count = code.inputs() - 4;
+        for (input, value) in self.held.iter().enumerate().take(held_count) {
+            self.ins[input * SPAN..input * SPAN + n].fill(*value);
+        }
+        let levels = self.memory.array(code, 0);
+        for j in 0..n {
+            let b = from + j;
+            self.ins[held_count * SPAN + j] = b as f32;
+            self.ins[(held_count + 1) * SPAN + j] = bands.centres[b];
+            self.ins[(held_count + 2) * SPAN + j] = levels[b];
+            self.ins[(held_count + 3) * SPAN + j] = 0.0;
+        }
+        self.run_code(n, code, rate);
+        for j in 0..n {
+            let level = self.ins[(held_count + 2) * SPAN + j];
+            let (size, turn) = (self.outs[j], self.outs[SPAN + j]);
+            let gain = if level > 0.0 { size / level } else { 0.0 };
+            self.gains[from + j] = Complex::new(gain * libm::cosf(turn), gain * libm::sinf(turn));
+        }
+    }
+
+    /// The code over the `n` sections in its inputs, into its outputs.
+    fn run_code(&mut self, n: usize, code: &Code, rate: f32) {
+        let mut ins: [&[f32]; MOST_INPUTS] = [&[]; MOST_INPUTS];
+        for (input, place) in ins.iter_mut().enumerate().take(code.inputs()) {
+            *place = &self.ins[input * SPAN..input * SPAN + n];
+        }
+        let (size, phase) = self.outs.split_at_mut(SPAN);
+        code.run(
+            &ins[..code.inputs()],
+            &mut [&mut size[..n], &mut phase[..n]],
+            n,
+            rate,
+            &mut self.memory,
+            &mut self.registers,
+        );
+    }
+
     /// The code over the span of bins from `from`.
     fn bins(&mut self, from: usize, code: &Code, transforms: &Transforms, rate: f32) {
         let length = transforms.length;
@@ -332,21 +474,7 @@ impl Stream {
             self.ins[(held_count + 2) * SPAN + j] = bin.abs() * norm;
             self.ins[(held_count + 3) * SPAN + j] = libm::atan2f(bin.im, bin.re);
         }
-        {
-            let mut ins: [&[f32]; MOST_INPUTS] = [&[]; MOST_INPUTS];
-            for (input, place) in ins.iter_mut().enumerate().take(code.inputs()) {
-                *place = &self.ins[input * SPAN..input * SPAN + n];
-            }
-            let (size, phase) = self.outs.split_at_mut(SPAN);
-            code.run(
-                &ins[..code.inputs()],
-                &mut [&mut size[..n], &mut phase[..n]],
-                n,
-                rate,
-                &mut self.memory,
-                &mut self.registers,
-            );
-        }
+        self.run_code(n, code, rate);
         for j in 0..n {
             let (size, phase) = (self.outs[j] / norm, self.outs[SPAN + j]);
             self.frame[from + j] = Complex::new(size * libm::cosf(phase), size * libm::sinf(phase));
@@ -427,6 +555,67 @@ mod tests {
                 at(0.999),
                 at(1.0)
             );
+        }
+    }
+
+    /// Code that gives each band back as it came, its arrays as long as the bands.
+    fn untouched_bands(bands: usize) -> Code {
+        Code::with_arrays(
+            vec![Op::Input(2), Op::Input(3)],
+            vec![0, 0, 0, 0],
+            vec![State { history: 1, from: 0 }, State { history: 1, from: 1 }],
+            vec![0, 1],
+            vec![vec![0.0; bands], vec![0.0; bands]],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn on_bands_nothing_changed_is_the_sound_as_it_came_and_a_band_halved_is_halved() {
+        let rate = 48_000.0;
+        let transforms = Transforms::new(11, 4).banded(3, rate);
+        assert_eq!(transforms.sections(), 30);
+        let x: Vec<f32> =
+            (0..12_000).map(|k| 0.5 * libm::sinf(std::f32::consts::TAU * 440.0 * k as f32 / rate)).collect();
+        let code = untouched_bands(30);
+        let mut stream = Stream::new(&code, &transforms, 0);
+        let y: Vec<f32> = x.iter().map(|&x| stream.next(x, &code, &transforms, &[], rate)).collect();
+        let late = transforms.latency();
+        for k in 2 * late..x.len() {
+            assert!((y[k] - x[k - late]).abs() < 1e-4, "at {k}");
+        }
+        // A sine of 0.5 reads 0.5 in its bands: in its own, and a little in the one below it,
+        // which one of the bins it is heard in falls in; read once the window being worked on is
+        // done, its levels whole.
+        let mut k = x.len();
+        while stream.working {
+            stream.next(
+                0.5 * libm::sinf(std::f32::consts::TAU * 440.0 * k as f32 / rate),
+                &code,
+                &transforms,
+                &[],
+                rate,
+            );
+            k += 1;
+        }
+        let levels = stream.memory.array(&code, 0);
+        let band = (3.0 * (440.0f32 / 20.0).log2()).floor() as usize;
+        let together = (levels[band].powi(2) + levels[band - 1].powi(2)).sqrt();
+        assert!((together - 0.5).abs() < 0.01, "{together}");
+        assert!(levels[band] > levels[band - 1] && levels[band + 2] < 1e-3);
+        // Every band halved: mag = mag * 0.5.
+        let halved = Code::with_arrays(
+            vec![Op::Number(0.5), Op::Input(2), Op::Input(3), Op::Two(crate::program::Two::Multiply, 1, 0)],
+            vec![0, 0, 0, 0],
+            vec![State { history: 1, from: 3 }, State { history: 1, from: 2 }],
+            vec![0, 1],
+            vec![vec![0.0; 30], vec![0.0; 30]],
+        )
+        .unwrap();
+        let mut stream = Stream::new(&halved, &transforms, 0);
+        let y: Vec<f32> = x.iter().map(|&x| stream.next(x, &halved, &transforms, &[], rate)).collect();
+        for k in 2 * late..x.len() {
+            assert!((y[k] - 0.5 * x[k - late]).abs() < 1e-4, "at {k}");
         }
     }
 
