@@ -106,6 +106,9 @@ pub struct Declared {
     pub ty: Type,
     pub unit: Unit,
     pub given: Unit,
+    /// Whether an inspector watches it: its value at every sample is kept where it can be read,
+    /// as the code reads it, before a value that is not a number is made 0.
+    pub watched: bool,
 }
 
 impl Declared {
@@ -118,12 +121,17 @@ impl Declared {
     }
 
     pub fn typed(name: &str, kind: Kind, ty: Type) -> Self {
-        Self { name: name.into(), kind, ty, unit: Unit::None, given: Unit::None }
+        Self { name: name.into(), kind, ty, unit: Unit::None, given: Unit::None, watched: false }
     }
 
     /// The same, read in `unit`, and come in it.
     pub fn in_unit(self, unit: Unit) -> Self {
         Self { unit, given: unit, ..self }
+    }
+
+    /// The same, watched by an inspector.
+    pub fn watched(self) -> Self {
+        Self { watched: true, ..self }
     }
 
     /// The same, an input come in `given`.
@@ -245,16 +253,23 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(state)].from = register;
     }
+    // Each watched value's register: a state's as it is written, an input's as it is read.
+    let mut watches = Vec::new();
+    for d in declared.iter().filter(|d| d.watched) {
+        let register = lowering.read_now(&d.name).map_err(|e| lowering.at_line(e))?;
+        watches.push(register);
+    }
     let conversions: Vec<String> =
         lowering.checks.conversions.iter().map(|(line, words)| format!("line {line}: {words}")).collect();
     let (ops, moved) = in_order(lowering.ops);
+    let watches: Vec<u16> = watches.into_iter().map(|w| moved[usize::from(w)]).collect();
     for state in &mut states {
         state.from = moved[usize::from(state.from)];
     }
-    let code = Code::new(ops, input_histories, states, outputs).ok_or_else(|| CodeError {
-        line: None,
-        words: "the code is too long to play once its loops are unrolled".into(),
-    })?;
+    let code =
+        Code::new(ops, input_histories, states, outputs).and_then(|code| code.watching(watches)).ok_or_else(|| {
+            CodeError { line: None, words: "the code is too long to play once its loops are unrolled".into() }
+        })?;
     Ok((code, conversions))
 }
 
@@ -911,6 +926,25 @@ mod tests {
         let code = compile("y = x[n-1.5]", &declared).unwrap();
         let ramp: Vec<f32> = (0..20).map(|k| k as f32).collect();
         assert_eq!(&run(&code, &ramp, 32)[4..], &(4..20).map(|k| k as f32 - 1.5).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn a_watched_value_is_read_as_the_code_has_it_not_a_number_and_all() {
+        let d = [
+            Declared::new("x", Kind::Input, 0).in_unit(Unit::Seconds).given(Unit::Milliseconds).watched(),
+            Declared::new("y", Kind::Output, 0).in_unit(Unit::Seconds).watched(),
+        ];
+        let code = compile("y = x * 2", &d).unwrap();
+        assert_eq!(code.watches(), 2);
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 3];
+        code.run(&[&[500.0, f32::NAN, 250.0]], &mut [&mut out], 3, RATE, &mut memory, &mut registers);
+        // The input as the code reads it, in seconds; the output before what is not a number is 0.
+        assert_eq!(code.watched(&registers, 0, 3)[0], 0.5);
+        assert_eq!(code.watched(&registers, 1, 3)[0], 1.0);
+        assert!(code.watched(&registers, 1, 3)[1].is_nan());
+        assert_eq!(out, [1.0, 0.0, 0.5]);
     }
 
     #[test]

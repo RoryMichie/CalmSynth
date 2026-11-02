@@ -321,6 +321,7 @@ public static class CalmSynthProgram
                     _app.Announce($"{module.Name}: {said}");
             }
             readings.RemoveAll(r => r.Instance.View.TakeKitReading(r.Reading));
+            readings.RemoveAll(r => r.Instance.View.TakeCodeReading(r.Reading));
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Unsound))
             {
                 var module = instance.View.Patch?.Modules.FirstOrDefault(m => m.Id == reading.Module);

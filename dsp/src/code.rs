@@ -114,6 +114,8 @@ pub struct Code {
     states: Box<[State]>,
     /// The state each output gives.
     outputs: Box<[u16]>,
+    /// The register of each value watched, read after a span is run ([`Code::watched`]).
+    watches: Box<[u16]>,
 }
 
 /// Each of several values' last so many samples, newest last, in one piece of room.
@@ -280,7 +282,26 @@ impl Code {
             inputs: inputs.into(),
             states: states.into(),
             outputs: outputs.into(),
+            watches: Box::new([]),
         })
+    }
+
+    /// The same, with the registers whose values are watched, an inspector's; none where one
+    /// is not a register of it.
+    pub fn watching(self, watches: Vec<u16>) -> Option<Self> {
+        watches.iter().all(|&w| usize::from(w) < self.ops.len()).then(|| Self { watches: watches.into(), ..self })
+    }
+
+    /// How many values are watched.
+    pub fn watches(&self) -> usize {
+        self.watches.len()
+    }
+
+    /// What watched value `watch` was at each of the `n` samples last run, from `registers`:
+    /// every register holds its value for the whole span once it is run.
+    pub fn watched<'a>(&self, registers: &'a [f32], watch: usize, n: usize) -> &'a [f32] {
+        let at = usize::from(self.watches[watch]) * SPAN;
+        &registers[at..at + n.min(SPAN)]
     }
 
     /// How many registers it wants: [`Code::registers`] of them, each [`SPAN`] long.

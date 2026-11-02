@@ -2463,6 +2463,41 @@ public sealed partial class PatchTreeTests
             [new Setting("code", new CodeValue(text, problem, conversions))]);
 
     [Fact]
+    public void TheInspectorKeepsWhatIsWatchedAndResetsTheVariableSelected()
+    {
+        var module = new Module(7, "code1", "code", "", false, false, Voicing.Follow, false,
+            [Parameter("x", 0, ""), Parameter("inspector reset", 0, used: false)],
+            [Out("y")],
+            [
+                new Setting("code", new CodeValue("y = x")),
+                new Setting("variable 1 name", new TextValue("x")) with { Category = "variable 1" },
+                new Setting("variable 1 watch", new SwitchValue(false)) with { Category = "variable 1" },
+                new Setting("variable 2 name", new TextValue("y")) with { Category = "variable 2" },
+                new Setting("variable 2 unit", new ChoiceValue(1, ["none", "hz"])) with { Category = "variable 2" },
+                new Setting("variable 2 watch", new SwitchValue(true)) with { Category = "variable 2" },
+            ]);
+        var (ui, link) = Start(module);
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(7, null, 0, "watch 2 value", [440], [440])));
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(7, null, 0, "watch 2 range", [-1, 880], [-1, 660])));
+        link.Heard.Enqueue(new LinkEvent.Read(1, new Reading(7, null, 0, "watch 2 time", [1, 48000], [1, 48000])));
+        ui.Wait(50);
+        // Kept, not said.
+        Assert.DoesNotContain("440", string.Join(" ", ui.Spoken()));
+        ui.Type("C");
+        ui.Press("alt+e");
+        Assert.Contains("Watched list y, 440 hertz, A 4", string.Join(" ", ui.Spoken()));
+        ui.Press("tab");
+        Assert.Contains("value 440 hertz, A 4", string.Join(" ", ui.Spoken()));
+        ui.Press("down");
+        Assert.Contains("left lowest -1 hertz, highest 880 hertz, A 5; right lowest -1 hertz, highest 660 hertz, E 5 plus 2 cents", string.Join(" ", ui.Spoken()));
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Contains(new SetRest(7, 1, 64 + 2), link.Sent);
+        Assert.Contains("Reset y.", string.Join(" ", ui.Spoken()));
+    }
+
+    [Fact]
     public void TheCodeEditorSaysWhatCompilingConverted()
     {
         var (ui, _) = Start(CodeModule("y = x * level", conversions: ["line 1: level, in db, taken as its gain"]));

@@ -43,6 +43,11 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
         return Some(about);
     }
     // The code module's ports are its variables, named by the player.
+    if name == "code" && which == Part::Input && part == crate::modules::CodeModule::INSPECTOR_RESET {
+        return Some(
+            "Hidden: the inspector sets it to forget a watched variable's statistics, its rest set anew each time.",
+        );
+    }
     if name == "code" && which != Part::Setting {
         return Some(match which {
             Part::Input => CODE_INPUT,
@@ -595,6 +600,10 @@ static ABOUT: &[About] = &[
             (
                 "variable # key tracking",
                 "How far an input come in semitones and read in hz follows the note: at 1 it counts its semitones from the note the voice plays, so 0 is the note and 12 an octave above; at 0 from the A at 440 Hz.",
+            ),
+            (
+                "variable # watch",
+                "Whether the inspector watches it: Alt+E on the module opens the inspector, where each variable watched has its value now, lowest and highest, mean, standard deviation, RMS, peak, zero crossings, and how many of its values were not a number, kept as the code plays. Watching costs a little time each sample.",
             ),
             (
                 "variable # range",

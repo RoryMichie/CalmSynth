@@ -283,7 +283,9 @@ internal sealed partial class PatchView(
     /// where it is an object-based kit.</summary>
     private void Edit()
     {
-        if (Cursor is { } node && IsKit(node) && !HasTable(node))
+        if (Cursor is { } code && IsCode(code))
+            Inspect();
+        else if (Cursor is { } node && IsKit(node) && !HasTable(node))
             EditRoom();
         else
             EditWavetable();
@@ -322,6 +324,40 @@ internal sealed partial class PatchView(
 
     private KitLog LogOf(uint module) =>
         _kitLogs.TryGetValue(module, out var log) ? log : _kitLogs[module] = new KitLog();
+
+    /// <summary>What each code module has said of its watched variables, by
+    /// module, kept whether its inspector is open or not.</summary>
+    private readonly Dictionary<uint, CodeLog> _codeLogs = [];
+    private Inspector? _inspector;
+
+    private CodeLog CodeLogOf(uint module) =>
+        _codeLogs.TryGetValue(module, out var log) ? log : _codeLogs[module] = new CodeLog();
+
+    /// <summary>Takes a reading where it is a code module's inspector's,
+    /// and says whether it was; it is kept, not said.</summary>
+    public bool TakeCodeReading(Reading reading)
+    {
+        if (!reading.Reads.StartsWith("watch ", StringComparison.Ordinal)
+            || _patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "code" })
+            return false;
+        CodeLogOf(reading.Module).Take(reading);
+        return true;
+    }
+
+    private bool IsCode(PatchNode node) => ModuleOf(node) is { Kind: "code" };
+
+    private void Inspect()
+    {
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "code" } module)
+            return;
+        var id = module.Id;
+        _inspector = new Inspector(
+            app,
+            command => send(new Request(++_requests, command)),
+            () => _patch?.Modules.FirstOrDefault(m => m.Id == id),
+            module, CodeLogOf(id));
+        _inspector.Closed += () => _inspector = null;
+    }
 
     /// <summary>Takes a reading where it is an object-based kit's, and says
     /// whether it was.</summary>
@@ -473,6 +509,7 @@ internal sealed partial class PatchView(
         SupplyMissing(patch);
         _editor?.Patched();
         _room?.Patched();
+        _inspector?.Patched();
     }
 
     /// <summary>Macros the host or the controller moved: their lines change
@@ -2598,12 +2635,12 @@ internal sealed partial class PatchView(
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Edit",
-            Label = () => Cursor is { } node && IsKit(node) ? "Edit room" : "Edit wavetable",
+            Label = () => Cursor is { } node && IsCode(node) ? "Inspect" : Cursor is { } kit && IsKit(kit) ? "Edit room" : "Edit wavetable",
             Category = "Patch",
             Binding = KeyCombo.WithAlt(Key.Char('e')),
             Execute = Edit,
-            Enabled = () => Cursor is { } node && (HasTable(node) || IsKit(node)),
-            Here = () => Cursor is { } node && (HasTable(node) || IsKit(node)),
+            Enabled = () => Cursor is { } node && (HasTable(node) || IsKit(node) || IsCode(node)),
+            Here = () => Cursor is { } node && (HasTable(node) || IsKit(node) || IsCode(node)),
         });
         commands.Add(new Lightspeed.Core.Command
         {

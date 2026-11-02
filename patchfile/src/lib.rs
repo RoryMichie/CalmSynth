@@ -1018,6 +1018,7 @@ pub fn compile_code(
                 VariableType::Smoothed => Type::Smoothed { seconds: variable.seconds as f32 },
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
+            let declared = if variable.watched { declared.watched() } else { declared };
             if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared }
         })
         .collect();

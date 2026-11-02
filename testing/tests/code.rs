@@ -281,3 +281,49 @@ fn units_are_refused_in_their_own_words_and_an_output_declares_its_range() {
         Some("line 1: sin takes a plain number, and tau * x / sr is in seconds squared")
     );
 }
+
+/// The latest of each reading of a code module's watch, by what it reads: its left numbers.
+fn watched(rendered: &calmsynth_render::Rendered) -> std::collections::HashMap<&'static str, Vec<f32>> {
+    let mut latest = std::collections::HashMap::new();
+    for reading in &rendered.readings {
+        let report = &reading.report;
+        latest.insert(report.reads, report.left[..report.values].to_vec());
+    }
+    latest
+}
+
+#[test]
+fn the_inspector_watches_a_square_and_forgets_it_when_reset() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    // x left as it is; y a square of 1 kHz, watched; v3 a phase.
+    whole(&mut document, module, "variables", 3);
+    choose(&mut document, module, "variable 3 type", 3);
+    set(&mut document, module, "variable 2 watch", protocol::SettingChange::Switch { on: true }).unwrap();
+    code(&mut document, module, "v3 = v3 + 1000 / sr\ny = if(v3 < 0.5, 1, -1)").unwrap();
+    let output = document.output();
+    document.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&document, CONFIG, &[48_000], &[]);
+    let latest = watched(&rendered);
+    assert_eq!(latest["watch 2 range"], [-1.0, 1.0]);
+    assert!(latest["watch 2 mean"][0].abs() < 0.01, "{:?}", latest["watch 2 mean"]);
+    assert_eq!(latest["watch 2 rms"], [1.0]);
+    assert_eq!(latest["watch 2 peak"], [1.0]);
+    let frequency = latest["watch 2 crossings"][1];
+    assert!((frequency - 1000.0).abs() < 5.0, "{frequency}");
+    // Inside its range, and every value a number.
+    assert_eq!(latest["watch 2 faults"], [0.0, 0.0]);
+    assert_eq!(latest["watch 2 small"], [0.0, 0.0]);
+    // The reset set anew halfway: what is told after is of the last half second alone.
+    let reset = module.port(1);
+    let rendered = render(
+        &document,
+        CONFIG,
+        &[48_000],
+        &[Event { at: 24_000, played: Played::Rest { input: reset, value: 64.0 + 2.0 } }],
+    );
+    let seconds = watched(&rendered)["watch 2 time"][0];
+    assert!(seconds < 0.51, "{seconds}");
+    // Without the reset, the whole second.
+    assert!(latest["watch 2 time"][0] > 0.9);
+}
