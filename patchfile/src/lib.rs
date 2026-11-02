@@ -1168,9 +1168,11 @@ pub fn compile_code(
     Ok(calmsynth_engine::settings::CompiledCode { code: Arc::new(code), conversions: conversions.into(), spectrum })
 }
 
-/// The library files `text`'s `#! use` lines name in `folder`, each `<name>.ccm` there, and
-/// those they name in turn, each by its name and its text, in the order first named. A name
-/// with no file is left out, for the module's own copy, if it has one, to stand in.
+/// The library files `text`'s `#! use` lines name, each `<name>.ccm` in `folder` or the
+/// nearest folder above it that has one, so that a library may keep modules in folders of their
+/// own and the files they share at its top; and those they name in turn, each by its name and
+/// its text, in the order first named. A name with no file is left out, for the module's own
+/// copy, if it has one, to stand in.
 pub fn read_library(text: &str, folder: &std::path::Path) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     let mut missing: Vec<(String, String)> = Vec::new();
@@ -1180,10 +1182,10 @@ pub fn read_library(text: &str, folder: &std::path::Path) -> Vec<(String, String
         match calmsynth_wavetables::code::used_files(text, &all) {
             Ok(_) => return found,
             Err((_, name, _)) => {
-                let path = folder.join(format!("{name}.ccm"));
-                match std::fs::read_to_string(&path) {
-                    Ok(held) => found.push((name, held)),
-                    Err(_) => missing.push((name, String::new())),
+                let held = folder.ancestors().find_map(|at| std::fs::read_to_string(at.join(format!("{name}.ccm"))).ok());
+                match held {
+                    Some(held) => found.push((name, held)),
+                    None => missing.push((name, String::new())),
                 }
             }
         }
