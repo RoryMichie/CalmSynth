@@ -481,3 +481,18 @@ fn a_spectral_chorus_moves_every_bin_its_own_way() {
     let apart: Vec<f32> = x.iter().zip(y).map(|(a, b)| a - b).collect();
     assert!(rms(&apart) > 0.05 * rms(x), "{}", rms(&apart));
 }
+
+#[test]
+fn a_spectrum_knows_which_channel_it_is_of() {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::hertz(220.0).shaped(Shape::Saw));
+    let module = add_code(&mut document);
+    document.connect(saw.port(0), module.port(0)).unwrap();
+    // The left kept, the right silenced.
+    spectrum(&mut document, module, "mag = mag * (1 - channel)").unwrap();
+    let output = document.output();
+    document.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&document, CONFIG, &[12_000], &[]);
+    assert!(rendered.left[6000..].iter().any(|&s| s.abs() > 0.1));
+    assert!(rendered.right[6000..].iter().all(|&s| s.abs() < 1e-4));
+}

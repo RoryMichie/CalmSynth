@@ -730,7 +730,8 @@ impl ModuleSpec for CodeModule {
         let (shared, streams) = match self.spectrum_runs() {
             Some(spectrum) => (
                 size_of::<[usize; 2]>() + size_of::<Transforms>() + Transforms::bytes(self.window_bits),
-                2 * self.output_ports() * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits, self.overlap)),
+                2 * self.output_ports()
+                    * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits, self.overlap)),
             ),
             None => (0, 0),
         };
@@ -975,16 +976,18 @@ impl CodeVoice {
         let (Some(spectrum), Some(transforms)) = (&self.spectrum, &self.transforms) else {
             return;
         };
+        // The module's inputs, and then the channel.
         let held_count = spectrum.inputs() - 4;
         let rate = self.rate;
         for (stream_at, stream) in self.streams.iter_mut().enumerate() {
             let (port, channel) = (stream_at / 2, stream_at % 2);
             let written = outputs.channel(port, channel);
             for (j, sample) in written.iter_mut().enumerate() {
-                let mut held = [0.0f32; 2 * MOST_VARIABLES];
-                for (input, value) in held.iter_mut().enumerate().take(held_count) {
+                let mut held = [0.0f32; 2 * MOST_VARIABLES + 1];
+                for (input, value) in held.iter_mut().enumerate().take(held_count - 1) {
                     *value = inputs.channel(input, channel)[j];
                 }
+                held[held_count - 1] = channel as f32;
                 *sample = stream.next(*sample, spectrum, transforms, &held[..held_count], rate);
             }
         }

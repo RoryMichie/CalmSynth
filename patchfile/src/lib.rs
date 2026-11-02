@@ -1061,7 +1061,7 @@ pub fn compile_code(
         // the window, and its states and arrays, the spectrum's own; its outputs are the sample
         // code's.
         let bins = calmsynth_dsp::spectrum::Transforms::new(source.window_bits, source.overlap).bins() as u32;
-        let own = ["bin", "f", "mag", "phase", "mags", "phases"];
+        let own = ["bin", "f", "mag", "phase", "mags", "phases", "channel"];
         if let Some(taken) = base.iter().find(|d| own.contains(&d.name.trim().to_lowercase().as_str())) {
             return Err(format!("spectrum: {} is a name of the spectrum's own; give the variable another", taken.name));
         }
@@ -1070,6 +1070,8 @@ pub fn compile_code(
             Declared::typed("phases", Kind::State, Type::Array { length: bins }),
         ];
         declared.extend(base.iter().filter(|d| d.kind == Kind::Input).map(|d| Declared { watched: false, ..d.clone() }));
+        // Which channel the window is of, held with the inputs: 0 the left, 1 the right.
+        declared.push(Declared::new("channel", Kind::Input, 0));
         declared.extend([
             Declared::new("bin", Kind::Input, 0),
             Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
