@@ -45,12 +45,14 @@
 //! Names are of letters, digits, and `_`, beginning with a letter, and of either case.
 //!
 //! Every declared name has a unit, none by default, and every value's unit is checked as the
-//! code is compiled (units.rs): hz cannot be added to seconds, nor dB multiplied by dB, and
+//! code is compiled (units.rs): hz cannot be added to seconds, nor cycles to radians, nor dB
+//! multiplied by dB; a phase turns in cycles, so `sin(ph)` is refused for `sin(tau * ph)`; and
 //! where a level in dB meets a gain it is taken as one, each such conversion listed by its line
 //! ([`compile_listing`]). An input may come in one unit and be read as another: milliseconds
-//! as seconds, octaves or semitones as a ratio, converted here; semitones as hz and dB as a
-//! gain are converted by the module's inputs before the code hears them, and come as hz and
-//! as a gain.
+//! as seconds, octaves, semitones, or cents as a ratio, cents as semitones, degrees as
+//! cycles or radians and each of those as the other, centimetres and millimetres as metres,
+//! converted here; semitones as hz and dB as a gain are converted by the module's inputs
+//! before the code hears them, and come as hz and as a gain.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -106,13 +108,17 @@ enum Conversion {
 pub fn given_options(unit: Unit) -> &'static [Unit] {
     match unit {
         Unit::Hz => &[Unit::Hz, Unit::Semitones],
-        Unit::Gain => &[Unit::Gain, Unit::Db, Unit::Octaves, Unit::Semitones],
+        Unit::Gain => &[Unit::Gain, Unit::Db, Unit::Octaves, Unit::Semitones, Unit::Cents],
         Unit::Seconds => &[Unit::Seconds, Unit::Milliseconds],
-        Unit::None => &[Unit::None, Unit::Octaves, Unit::Semitones],
+        Unit::None => &[Unit::None, Unit::Octaves, Unit::Semitones, Unit::Cents],
         Unit::Samples => &[Unit::Samples],
         Unit::Db => &[Unit::Db],
-        Unit::Semitones => &[Unit::Semitones],
-        Unit::Milliseconds | Unit::Octaves => &[],
+        Unit::Semitones => &[Unit::Semitones, Unit::Cents],
+        Unit::Cycles => &[Unit::Cycles, Unit::Radians, Unit::Degrees],
+        Unit::Radians => &[Unit::Radians, Unit::Cycles, Unit::Degrees],
+        Unit::Metres => &[Unit::Metres, Unit::Centimetres, Unit::Millimetres],
+        Unit::MetresPerSecond => &[Unit::MetresPerSecond],
+        Unit::Milliseconds | Unit::Octaves | Unit::Cents | Unit::Degrees | Unit::Centimetres | Unit::Millimetres => &[],
     }
 }
 
@@ -174,10 +180,17 @@ impl Declared {
     /// Whether the code converts it from what it comes in, and how: by a factor, or as a
     /// ratio of so many units to the octave.
     fn converted(&self) -> Option<Conversion> {
+        use std::f32::consts::TAU;
         match (self.given, self.unit) {
-            (Unit::Milliseconds, Unit::Seconds) => Some(Conversion::Factor(0.001)),
+            (Unit::Milliseconds, Unit::Seconds) | (Unit::Millimetres, Unit::Metres) => Some(Conversion::Factor(0.001)),
+            (Unit::Centimetres, Unit::Metres) | (Unit::Cents, Unit::Semitones) => Some(Conversion::Factor(0.01)),
             (Unit::Octaves, Unit::None | Unit::Gain) => Some(Conversion::Octave(1.0)),
             (Unit::Semitones, Unit::None | Unit::Gain) => Some(Conversion::Octave(12.0)),
+            (Unit::Cents, Unit::None | Unit::Gain) => Some(Conversion::Octave(1200.0)),
+            (Unit::Degrees, Unit::Cycles) => Some(Conversion::Factor(1.0 / 360.0)),
+            (Unit::Degrees, Unit::Radians) => Some(Conversion::Factor(TAU / 360.0)),
+            (Unit::Radians, Unit::Cycles) => Some(Conversion::Factor(1.0 / TAU)),
+            (Unit::Cycles, Unit::Radians) => Some(Conversion::Factor(TAU)),
             _ => None,
         }
     }
@@ -238,7 +251,11 @@ enum Statement {
         body: Vec<Statement>,
     },
     /// A function the code defines called for what it does, its value, if any, let go.
-    Call { line: usize, name: String, values: Vec<Node> },
+    Call {
+        line: usize,
+        name: String,
+        values: Vec<Node>,
+    },
     /// The names a call of a function had as its own, forgotten as it ends, so that the next
     /// call begins afresh and may be of other units.
     Forget(Vec<String>),
@@ -291,7 +308,11 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         arrays: HashMap::new(),
         through: HashMap::new(),
         checks: Checks {
-            names: declared.iter().map(|d| (d.name.clone(), d.unit.measure())).collect(),
+            // A phase turns in cycles.
+            names: declared
+                .iter()
+                .map(|d| (d.name.clone(), if d.ty == Type::Phase { Unit::Cycles.measure() } else { d.unit.measure() }))
+                .collect(),
             arrays: declared.iter().filter(|d| matches!(d.ty, Type::Array { .. })).map(|d| d.name.clone()).collect(),
             conversions: Default::default(),
             line: 0,
@@ -416,11 +437,14 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         if d.history() > MOST_HISTORY {
             return refuse(format!("{name} keeps more than {MOST_HISTORY} samples"));
         }
-        if matches!(d.unit, Unit::Milliseconds | Unit::Octaves) {
+        if d.unit.given_only() {
             return refuse(format!(
-                "{name} cannot be read in {}: an input may come in it, and be read in seconds or as a ratio",
+                "{name} cannot be read in {}: an input may come in it, and be read in another unit",
                 d.unit.words()
             ));
+        }
+        if d.ty == Type::Phase && !matches!(d.unit, Unit::None | Unit::Cycles) {
+            return refuse(format!("{name} is a phase, which turns in cycles, and cannot be in {}", d.unit.words()));
         }
         if d.kind == Kind::Input && !given_options(d.unit).contains(&d.given) {
             return refuse(format!("{name} is read in {}, and cannot come in {}", d.unit.words(), d.given.words()));
@@ -464,9 +488,7 @@ fn read(text: &str) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeEr
             }
             if let Some(rest) = word_after(statement, "fn") {
                 if open.len() > 1 {
-                    return Err(err(
-                        "a function is defined by itself, not within a loop or another function".into(),
-                    ));
+                    return Err(err("a function is defined by itself, not within a loop or another function".into()));
                 }
                 let how = "a function is begun fn name(a, b), its values' names in brackets";
                 let (name, rest) = name_at(rest).ok_or_else(|| err(how.into()))?;
@@ -682,7 +704,11 @@ struct Inliner<'a> {
 }
 
 impl Inliner<'_> {
-    fn expand(&mut self, statements: &[Statement], names: &HashMap<String, String>) -> Result<Vec<Statement>, CodeError> {
+    fn expand(
+        &mut self,
+        statements: &[Statement],
+        names: &HashMap<String, String>,
+    ) -> Result<Vec<Statement>, CodeError> {
         let mut out = Vec::new();
         let name_of = |name: &String| names.get(name).cloned().unwrap_or_else(|| name.clone());
         for statement in statements {
@@ -1648,15 +1674,15 @@ mod tests {
         assert_eq!(compiles("y = sqrt(f ^ 2) / f"), Ok(()));
         assert_eq!(
             compiles("y = f + t"),
-            Err("line 1: t, in seconds, cannot be added to f, in hz; hz times seconds is a plain number, the cycles in that time".into())
+            Err("line 1: t, in seconds, cannot be added to f, in hz; hz times seconds is cycles, the turns in that time".into())
         );
         assert_eq!(
             compiles("y = y + f"),
-            Err("line 1: f, in hz, cannot be added to y, a plain number; a frequency over sr is a plain number, the cycles in a sample".into())
+            Err("line 1: f, in hz, cannot be added to y, a plain number; a frequency over sr is cycles, the turns in a sample".into())
         );
         assert_eq!(
             compiles("y = sin(tau * f)"),
-            Err("line 1: sin takes a plain number, and tau * f is in hz; tau * f * t, or tau * f / sr a sample, is an angle".into())
+            Err("line 1: sin takes a plain number, and tau * f is in radians per second; tau * f * t, or tau * f / sr a sample, is an angle".into())
         );
         assert_eq!(
             compiles("y = level * level"),
@@ -1675,6 +1701,92 @@ mod tests {
             Err("line 1: f is in hz, which has a unit only to a whole power written in the code".into())
         );
         assert_eq!(compiles("y = level"), Err("line 1: y is a plain number, and level is in db".into()));
+    }
+
+    #[test]
+    fn cycles_and_radians_meet_only_by_tau_and_lengths_over_speeds_are_times() {
+        let d = [
+            Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
+            Declared::new("t", Kind::Input, 0).in_unit(Unit::Seconds),
+            Declared::new("turns", Kind::Input, 0).in_unit(Unit::Cycles),
+            Declared::new("angle", Kind::Input, 0).in_unit(Unit::Radians),
+            Declared::new("length", Kind::Input, 0).in_unit(Unit::Metres),
+            Declared::new("speed", Kind::Input, 0).in_unit(Unit::MetresPerSecond),
+            Declared::typed("ph", Kind::State, Type::Phase),
+            Declared::typed("line", Kind::State, Type::Delay { length: 100, interpolation: Interpolation::Linear }),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let compiles = |text: &str| compile(text, &d).map(drop).map_err(|e| e.to_string());
+        // A phase turns in cycles, a share of pi turns them to radians, whichever way it is written.
+        assert_eq!(compiles("ph = ph + f / sr; y = sin(tau * ph)"), Ok(()));
+        assert_eq!(compiles("y = sin(ph * 2 * pi) + cos(pi * 2 * ph) + sin(tau * f * t) + sin((tau * f) * t)"), Ok(()));
+        assert_eq!(compiles("y = sin(angle) + sin(turns * tau) + sin(0.3)"), Ok(()));
+        assert_eq!(
+            compiles("y = sin(ph)"),
+            Err("line 1: sin takes an angle in radians, and ph is in cycles; tau * (ph) is in radians".into())
+        );
+        assert_eq!(
+            compiles("y = cos(f * t)"),
+            Err("line 1: cos takes an angle in radians, and f * t is in cycles; tau * (f * t) is in radians".into())
+        );
+        assert_eq!(
+            compiles("y = turns + angle"),
+            Err("line 1: angle, in radians, cannot be added to turns, in cycles; tau times cycles is radians, and radians over tau are cycles".into())
+        );
+        assert_eq!(compiles("y = turns + angle / tau + atan2(1, 2) / tau"), Ok(()));
+        // An angle is a plain number to everything but sin, cos, and tan, and a plain number joins it.
+        assert_eq!(compiles("c = exp(-tau * f / sr); y = c + turns + 1 + t * sr"), Ok(()));
+        // A length over a speed is a time.
+        assert_eq!(compiles("line = 0; y = line[n - length / speed * sr]"), Ok(()));
+        // A number written takes no unit of its own, so a speed is declared, or the length is.
+        assert_eq!(
+            compiles("y = length / 343 * sr"),
+            Err("line 1: y is a plain number, and length / 343 * sr is in metres per second".into())
+        );
+        assert_eq!(
+            compiles("y = length + t"),
+            Err("line 1: t, in seconds, cannot be added to length, in metres; a length over a speed is a time: 343 metres per second is the speed of sound in air".into())
+        );
+        assert_eq!(
+            compiles("y = speed * f + t"),
+            Err("line 1: t, in seconds, cannot be added to speed * f, in cycles metres per second squared".into())
+        );
+    }
+
+    #[test]
+    fn angles_lengths_and_cents_come_in_one_unit_and_are_read_in_another() {
+        let d = [
+            Declared::new("a", Kind::Input, 0).in_unit(Unit::Cycles).given(Unit::Degrees),
+            Declared::new("b", Kind::Input, 0).in_unit(Unit::Radians).given(Unit::Cycles),
+            Declared::new("c", Kind::Input, 0).in_unit(Unit::Metres).given(Unit::Centimetres),
+            Declared::new("d", Kind::Input, 0).given(Unit::Cents),
+            Declared::new("g", Kind::Input, 0).in_unit(Unit::Semitones).given(Unit::Cents),
+            Declared::new("y", Kind::Output, 0),
+            Declared::new("s1", Kind::State, 0),
+            Declared::new("s2", Kind::State, 0).in_unit(Unit::Metres),
+            Declared::new("s3", Kind::State, 0),
+            Declared::new("s4", Kind::State, 0).in_unit(Unit::Semitones),
+        ];
+        let code = compile("y = a\ns1 = b / tau\ns2 = c\ns3 = d\ns4 = g", &d).unwrap();
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 1];
+        let ins: [&[f32]; 5] = [&[90.0], &[0.5], &[34.3], &[1200.0], &[150.0]];
+        code.run(&ins, &mut [&mut out], 1, RATE, &mut memory, &mut registers);
+        assert_eq!(out, [0.25]);
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-6, "{a} for {b}");
+        near(memory.state(1), 0.5);
+        near(memory.state(2), 0.343);
+        near(memory.state(3), 2.0);
+        near(memory.state(4), 1.5);
+        assert_eq!(
+            refused("y = 1", &[Declared::new("x", Kind::Input, 0).in_unit(Unit::Degrees)]),
+            "x cannot be read in degrees: an input may come in it, and be read in another unit"
+        );
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("p", Kind::State, Type::Phase).in_unit(Unit::Radians)]),
+            "p is a phase, which turns in cycles, and cannot be in radians"
+        );
     }
 
     #[test]
@@ -1806,11 +1918,8 @@ mod tests {
         ];
         let code = compile(text, &declared).unwrap();
         let x = signal();
-        let expected: Vec<f32> = x
-            .iter()
-            .enumerate()
-            .map(|(k, &x)| (1.0 + 4.0 + 9.0) + 3.0 * (x * x) + (k + 1) as f32)
-            .collect();
+        let expected: Vec<f32> =
+            x.iter().enumerate().map(|(k, &x)| (1.0 + 4.0 + 9.0) + 3.0 * (x * x) + (k + 1) as f32).collect();
         let got = run(&code, &x, 32);
         for (got, expected) in got.iter().zip(&expected) {
             assert!((got - expected).abs() < 1e-4, "{got} for {expected}");
@@ -1828,7 +1937,7 @@ mod tests {
         compile(text, &declared).unwrap();
         assert_eq!(
             refused("fn twice(v)\n return v + v\nend\ny = twice(pitch) + time", &declared),
-            "line 4: time, in seconds, cannot be added to what twice gave, call 1, in hz; hz times seconds is a plain number, the cycles in that time"
+            "line 4: time, in seconds, cannot be added to what twice gave, call 1, in hz; hz times seconds is cycles, the turns in that time"
         );
     }
 

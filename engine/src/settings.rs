@@ -110,7 +110,10 @@ pub enum SettingChange {
     /// Code as it was typed, and what was made of it off the audio thread and outside the
     /// engine, which knows no languages: the code to run, or why there is none; or nothing yet,
     /// where it is still to be compiled, as a patch's code is until its variables are loaded.
-    Code { text: String, compiled: Option<Result<CompiledCode, String>> },
+    Code {
+        text: String,
+        compiled: Option<Result<CompiledCode, String>>,
+    },
 }
 
 /// Code as it was compiled: what the audio thread runs, and every conversion of units made, by
@@ -254,7 +257,19 @@ pub(crate) mod options {
     pub const SPECTRUM_BANDS: &[&str] = &["1", "2", "3", "4", "6", "8", "12", "24"];
     pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
     pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
-    pub const CODE_UNITS: &[&str] = &["none", "hz", "seconds", "samples", "db", "gain", "semitones"];
+    pub const CODE_UNITS: &[&str] = &[
+        "none",
+        "hz",
+        "seconds",
+        "samples",
+        "db",
+        "gain",
+        "semitones",
+        "cycles",
+        "radians",
+        "metres",
+        "metres per second",
+    ];
     pub const CODE_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
     /// What a supertap's taps read from, in the order of modules::Tape.

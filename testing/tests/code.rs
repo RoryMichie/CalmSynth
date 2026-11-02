@@ -268,7 +268,7 @@ fn units_are_refused_in_their_own_words_and_an_output_declares_its_range() {
     choose(&mut document, module, "variable 1 unit", 1);
     assert_eq!(
         code(&mut document, module, "y = sin(tau * x)"),
-        Err("line 1: sin takes a plain number, and tau * x is in hz; tau * f * t, or tau * f / sr a sample, is an angle".into())
+        Err("line 1: sin takes a plain number, and tau * x is in radians per second; tau * f * t, or tau * f / sr a sample, is an angle".into())
     );
     assert_eq!(code(&mut document, module, "y = sin(tau * x / sr)"), Ok(()));
     choose(&mut document, module, "variable 2 range", 1);

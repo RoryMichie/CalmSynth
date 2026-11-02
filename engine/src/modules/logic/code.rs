@@ -74,7 +74,8 @@ pub enum VariableType {
 }
 
 /// What a variable is measured in, as the code reads it; and what an input may come in, with
-/// milliseconds and octaves besides.
+/// milliseconds, octaves, cents, degrees, centimetres, and millimetres besides, as
+/// calmsynth-wavetables' units.rs has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodeUnit {
     None,
@@ -84,8 +85,16 @@ pub enum CodeUnit {
     Db,
     Gain,
     Semitones,
+    Cycles,
+    Radians,
+    Metres,
+    MetresPerSecond,
     Milliseconds,
     Octaves,
+    Cents,
+    Degrees,
+    Centimetres,
+    Millimetres,
 }
 
 impl CodeUnit {
@@ -98,8 +107,16 @@ impl CodeUnit {
             Self::Db => "db",
             Self::Gain => "gain",
             Self::Semitones => "semitones",
+            Self::Cycles => "cycles",
+            Self::Radians => "radians",
+            Self::Metres => "metres",
+            Self::MetresPerSecond => "metres per second",
             Self::Milliseconds => "milliseconds",
             Self::Octaves => "octaves",
+            Self::Cents => "cents",
+            Self::Degrees => "degrees",
+            Self::Centimetres => "centimetres",
+            Self::Millimetres => "millimetres",
         }
     }
 
@@ -109,14 +126,22 @@ impl CodeUnit {
     pub fn given_options(self) -> &'static [CodeUnit] {
         match self {
             Self::Hz => &[Self::Hz, Self::Semitones],
-            Self::Gain => &[Self::Gain, Self::Db, Self::Octaves, Self::Semitones],
+            Self::Gain => &[Self::Gain, Self::Db, Self::Octaves, Self::Semitones, Self::Cents],
             Self::Seconds => &[Self::Seconds, Self::Milliseconds],
-            Self::None => &[Self::None, Self::Octaves, Self::Semitones],
-            other => match other {
-                Self::Samples => &[Self::Samples],
-                Self::Db => &[Self::Db],
-                _ => &[Self::Semitones],
-            },
+            Self::None => &[Self::None, Self::Octaves, Self::Semitones, Self::Cents],
+            Self::Semitones => &[Self::Semitones, Self::Cents],
+            Self::Cycles => &[Self::Cycles, Self::Radians, Self::Degrees],
+            Self::Radians => &[Self::Radians, Self::Cycles, Self::Degrees],
+            Self::Metres => &[Self::Metres, Self::Centimetres, Self::Millimetres],
+            Self::Samples => &[Self::Samples],
+            Self::Db => &[Self::Db],
+            Self::MetresPerSecond => &[Self::MetresPerSecond],
+            Self::Milliseconds
+            | Self::Octaves
+            | Self::Cents
+            | Self::Degrees
+            | Self::Centimetres
+            | Self::Millimetres => &[Self::Semitones],
         }
     }
 
@@ -125,17 +150,13 @@ impl CodeUnit {
         match self {
             Self::None | Self::Gain => "",
             Self::Hz => "Hz",
-            Self::Seconds => "seconds",
-            Self::Samples => "samples",
             Self::Db => "dB",
-            Self::Semitones => "semitones",
-            Self::Milliseconds => "milliseconds",
-            Self::Octaves => "octaves",
+            other => other.words(),
         }
     }
 }
 
-const UNITS: [CodeUnit; 7] = [
+const UNITS: [CodeUnit; 11] = [
     CodeUnit::None,
     CodeUnit::Hz,
     CodeUnit::Seconds,
@@ -143,6 +164,10 @@ const UNITS: [CodeUnit; 7] = [
     CodeUnit::Db,
     CodeUnit::Gain,
     CodeUnit::Semitones,
+    CodeUnit::Cycles,
+    CodeUnit::Radians,
+    CodeUnit::Metres,
+    CodeUnit::MetresPerSecond,
 ];
 
 /// One of the module's variables, with every option of every type, kept whichever type it is.

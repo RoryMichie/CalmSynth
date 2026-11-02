@@ -193,7 +193,8 @@ internal sealed class Inspector
             "db" => $"{said} dB",
             "semitones" => $"{said} semitones",
             "gain" => value > 0 ? $"{said}, {Plain(20 * Math.Log10(value.Value))} dB" : said,
-            _ => said,
+            "none" or "" => said,
+            _ => $"{said} {unit}",
         };
     }
 

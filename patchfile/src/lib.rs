@@ -997,8 +997,16 @@ pub fn compile_code(
         CodeUnit::Db => Unit::Db,
         CodeUnit::Gain => Unit::Gain,
         CodeUnit::Semitones => Unit::Semitones,
+        CodeUnit::Cycles => Unit::Cycles,
+        CodeUnit::Radians => Unit::Radians,
+        CodeUnit::Metres => Unit::Metres,
+        CodeUnit::MetresPerSecond => Unit::MetresPerSecond,
         CodeUnit::Milliseconds => Unit::Milliseconds,
         CodeUnit::Octaves => Unit::Octaves,
+        CodeUnit::Cents => Unit::Cents,
+        CodeUnit::Degrees => Unit::Degrees,
+        CodeUnit::Centimetres => Unit::Centimetres,
+        CodeUnit::Millimetres => Unit::Millimetres,
     };
     let base: Vec<Declared> = source
         .variables
@@ -1020,7 +1028,8 @@ pub fn compile_code(
                 VariableType::Array => Type::Array { length: variable.length },
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
-            let declared = if variable.watched && variable.ty != VariableType::Array { declared.watched() } else { declared };
+            let declared =
+                if variable.watched && variable.ty != VariableType::Array { declared.watched() } else { declared };
             let declared = if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared };
             if variable.ty == VariableType::Array {
                 let values = variable
@@ -1028,7 +1037,9 @@ pub fn compile_code(
                     .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
                     .filter(|value| !value.is_empty())
                     .map(|value| {
-                        value.parse::<f32>().map_err(|_| format!("{}'s values: \"{value}\" is not a number", variable.name))
+                        value
+                            .parse::<f32>()
+                            .map_err(|_| format!("{}'s values: \"{value}\" is not a number", variable.name))
                     })
                     .collect::<Result<Vec<f32>, String>>()?;
                 Ok(declared.beginning(values))
@@ -1074,7 +1085,8 @@ pub fn compile_code(
             Declared::typed("mags", Kind::State, Type::Array { length: sections }),
             Declared::typed("phases", Kind::State, Type::Array { length: sections }),
         ];
-        declared.extend(base.iter().filter(|d| d.kind == Kind::Input).map(|d| Declared { watched: false, ..d.clone() }));
+        declared
+            .extend(base.iter().filter(|d| d.kind == Kind::Input).map(|d| Declared { watched: false, ..d.clone() }));
         // Which channel the window is of, held with the inputs: 0 the left, 1 the right.
         declared.push(Declared::new("channel", Kind::Input, 0));
         declared.extend([
@@ -1083,7 +1095,8 @@ pub fn compile_code(
             Declared::new("mag", Kind::Through, 8),
             Declared::new("phase", Kind::Through, 8),
         ]);
-        declared.extend(base.iter().filter(|d| d.kind == Kind::State).map(|d| Declared { watched: false, ..d.clone() }));
+        declared
+            .extend(base.iter().filter(|d| d.kind == Kind::State).map(|d| Declared { watched: false, ..d.clone() }));
         let (spectrum, more) = calmsynth_wavetables::code::compile_listing(spectrum_text, &declared)
             .map_err(|error| format!("spectrum, {error}"))?;
         conversions.extend(more.into_iter().map(|c| format!("spectrum, {c}")));
