@@ -69,6 +69,7 @@ pub enum VariableType {
     DelayLine,
     Phase,
     Smoothed,
+    Array,
 }
 
 /// What a variable is measured in, as the code reads it; and what an input may come in, with
@@ -159,6 +160,9 @@ pub struct Variable {
     pub unipolar: bool,
     /// Whether the inspector watches it.
     pub watched: bool,
+    /// An array's places, and its values as it begins, as typed: numbers separated by commas.
+    pub length: u32,
+    pub values: String,
     /// How many samples back a history or a delay line reaches.
     pub history: u32,
     pub interpolation: Interpolation,
@@ -183,6 +187,8 @@ impl Variable {
             tracking: 1.0,
             unipolar: false,
             watched: false,
+            length: 16,
+            values: String::new(),
         }
     }
 
@@ -223,6 +229,7 @@ pub enum CodeReset {
 pub struct CodeSource {
     pub text: String,
     pub variables: Vec<Variable>,
+    pub together: bool,
     pub compiled: bool,
 }
 
@@ -231,6 +238,9 @@ pub struct CodeSource {
 pub struct CodeModule {
     pub text: Arc<str>,
     pub variables: Vec<Variable>,
+    /// Whether the code runs once for both channels, its inputs and outputs read and given as
+    /// `x.left` and `x.right`, or once for each side.
+    pub together: bool,
     pub oversampling: Factor,
     pub reset: CodeReset,
     /// What the code compiled to with the variables as they stand: the code, or why there is
@@ -240,8 +250,14 @@ pub struct CodeModule {
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
-const TYPES: [VariableType; 5] =
-    [VariableType::Number, VariableType::History, VariableType::DelayLine, VariableType::Phase, VariableType::Smoothed];
+const TYPES: [VariableType; 6] = [
+    VariableType::Number,
+    VariableType::History,
+    VariableType::DelayLine,
+    VariableType::Phase,
+    VariableType::Smoothed,
+    VariableType::Array,
+];
 const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
 
 impl Default for CodeModule {
@@ -250,6 +266,7 @@ impl Default for CodeModule {
         Self {
             text: Arc::from("y = x"),
             variables: vec![Variable::new("x", VariableKind::Input), Variable::new("y", VariableKind::Output)],
+            together: false,
             oversampling: Factor::One,
             reset: CodeReset::EachNote,
             compiled: None,
@@ -262,20 +279,20 @@ impl CodeModule {
     /// The hidden input whose rest set anew forgets a watched variable's statistics.
     pub const INSPECTOR_RESET: &'static str = "inspector reset";
 
-    /// Each watched variable, by its place among all of them, and the range it is outside of,
-    /// where it is an output, in the order the code watches them.
-    fn watched(&self) -> Vec<(usize, Option<(f32, f32)>)> {
+    /// Each watched variable, by its place among all of them, the range it is outside of, where
+    /// it is an output, and whether the code watches it as two, its channels played together.
+    fn watched(&self) -> Vec<(usize, Option<(f32, f32)>, bool)> {
         self.variables
             .iter()
             .enumerate()
-            .filter(|(_, variable)| variable.watched)
+            .filter(|(_, variable)| variable.watched && variable.ty != VariableType::Array)
             .map(|(k, variable)| {
                 let range = (variable.kind == VariableKind::Output).then_some(if variable.unipolar {
                     (0.0, 1.0)
                 } else {
                     (-1.0, 1.0)
                 });
-                (k, range)
+                (k, range, self.together && variable.kind != VariableKind::State)
             })
             .collect()
     }
@@ -359,6 +376,8 @@ impl CodeModule {
                 }
                 "range" => variable.unipolar = change.choice(options::CODE_RANGES)? == 1,
                 "watch" => variable.watched = change.switch()?,
+                "length" => variable.length = change.whole(1, MOST_HISTORY)? as u32,
+                "values" => variable.values = change.text()?.trim().to_string(),
                 "time" => {
                     let seconds = change.number()?;
                     if !(0.0..=60.0).contains(&seconds) {
@@ -415,6 +434,11 @@ impl ModuleSpec for CodeModule {
                     chosen: FACTORS.iter().position(|&f| f == self.oversampling).unwrap_or(0),
                     options: options::OVERSAMPLING,
                 },
+            },
+            Setting {
+                category: "",
+                name: "channels",
+                value: SettingValue::Choice { chosen: usize::from(self.together), options: options::CODE_CHANNELS },
             },
             Setting {
                 category: "",
@@ -479,6 +503,8 @@ impl ModuleSpec for CodeModule {
                 SettingValue::Choice { chosen: usize::from(variable.unipolar), options: options::CODE_RANGES },
             );
             push("watch", SettingValue::Switch(variable.watched));
+            push("length", SettingValue::Whole { value: i64::from(variable.length), least: 1, most: MOST_HISTORY });
+            push("values", SettingValue::Text { text: variable.values.clone() });
         }
         settings
     }
@@ -509,6 +535,12 @@ impl ModuleSpec for CodeModule {
             if variable.kind != VariableKind::Output {
                 unused.push(Self::setting_name(k, "range"));
             }
+            if ty == VariableType::Array {
+                unused.push(Self::setting_name(k, "watch"));
+            } else {
+                unused.push(Self::setting_name(k, "length"));
+                unused.push(Self::setting_name(k, "values"));
+            }
         }
         unused
     }
@@ -532,6 +564,10 @@ impl ModuleSpec for CodeModule {
                 _ => return Err(EditError::WrongKindOfValue),
             },
             "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
+            "channels" => {
+                changed.together = change.choice(options::CODE_CHANNELS)? == 1;
+                changed.compiled = None;
+            }
             "reset" => {
                 changed.reset = match change.choice(options::CODE_RESETS)? {
                     0 => CodeReset::EachNote,
@@ -566,7 +602,7 @@ impl ModuleSpec for CodeModule {
 
     fn outputs_moved(&self, before: &dyn ModuleSpec) -> Option<Vec<Option<usize>>> {
         let source = before.code_source()?;
-        let before = CodeModule { variables: source.variables, ..CodeModule::default() };
+        let before = CodeModule { variables: source.variables, together: source.together, ..CodeModule::default() };
         Some(Self::moved(&before, self, VariableKind::Output))
     }
 
@@ -574,6 +610,7 @@ impl ModuleSpec for CodeModule {
         Some(CodeSource {
             text: self.text.to_string(),
             variables: self.variables.clone(),
+            together: self.together,
             compiled: self.compiled.is_some(),
         })
     }
@@ -630,18 +667,23 @@ impl ModuleSpec for CodeModule {
         let code = self.runs().cloned();
         let (inputs, outputs) = code.as_ref().map_or((0, 0), |code| (code.inputs(), code.outputs()));
         // What each watched variable's readings read, made once for every voice.
-        let watched: Vec<Watched> = match &code {
-            Some(code) if code.watches() == self.watched().len() => self
-                .watched()
-                .into_iter()
-                .map(|(k, range)| Watched {
+        let mut watches = 0;
+        let watched: Vec<Watched> = self
+            .watched()
+            .into_iter()
+            .map(|(k, range, paired)| {
+                let left = watches;
+                watches += 1 + usize::from(paired);
+                Watched {
                     variable: k + 1,
+                    left,
+                    right: paired.then_some(left + 1),
                     reads: STATS.map(|stat| lasting(&format!("watch {} {stat}", k + 1))),
                     range,
-                })
-                .collect(),
-            _ => Vec::new(),
-        };
+                }
+            })
+            .collect();
+        let watched = if code.as_ref().is_some_and(|code| code.watches() == watches) { watched } else { Vec::new() };
         let rate = config.sample_rate;
         let mut voice = 0;
         Each::build(numbering.count, || CodeVoice {
@@ -668,6 +710,7 @@ impl ModuleSpec for CodeModule {
             high_out: vec![0.0; outputs * SPAN].into(),
             reset: self.reset,
             forget: false,
+            together: self.together,
             alike: true,
         })
     }
@@ -686,6 +729,10 @@ pub const STATS: [&str; 10] =
 struct Watched {
     /// The variable's number, from 1.
     variable: usize,
+    /// The code's watch of its left side, and of its right where its channels are played
+    /// together and it has two.
+    left: usize,
+    right: Option<usize>,
     reads: [&'static str; STATS.len()],
     range: Option<(f32, f32)>,
 }
@@ -823,6 +870,8 @@ struct CodeVoice {
     high_in: Box<[f32]>,
     high_out: Box<[f32]>,
     reset: CodeReset,
+    /// Whether the code runs once for both channels.
+    together: bool,
     forget: bool,
     /// Whether both sides of every input have been alike since the memory was last forgotten,
     /// so that the right side's memory is the left's.
@@ -832,6 +881,9 @@ struct CodeVoice {
 impl CodeVoice {
     /// One side over the span, into the outputs' channel `side`.
     fn run_side(&mut self, side: usize, inputs: &VoiceInputs<'_>, outputs: &mut VoiceOutputs<'_>) {
+        let together = self.together;
+        // Where the code's input or output `i` is: its port and channel, and its halfbands' side.
+        let place = move |i: usize| if together { (i / 2, i % 2, 0) } else { (i, side, side) };
         let (Some(code), Some(memory)) = (&self.code, &mut self.memory) else {
             return;
         };
@@ -846,38 +898,48 @@ impl CodeVoice {
             let low = to - from;
             let high = low * times;
             for input in 0..code.inputs() {
-                let x = &inputs.channel(input, side)[from..to];
+                let (port, channel, halves) = place(input);
+                let x = &inputs.channel(port, channel)[from..to];
                 let raised = &mut self.high_in[input * SPAN..(input + 1) * SPAN];
                 if times == 1 {
                     raised[..low].copy_from_slice(x);
                 } else {
                     for (j, &sample) in x.iter().enumerate() {
-                        self.raisers[input][side].raise(self.factor, sample, &mut raised[j * times..(j + 1) * times]);
+                        self.raisers[input][halves].raise(self.factor, sample, &mut raised[j * times..(j + 1) * times]);
                     }
                 }
             }
             {
-                let mut ins: [&[f32]; MOST_VARIABLES] = [&[]; MOST_VARIABLES];
+                let mut ins: [&[f32]; 2 * MOST_VARIABLES] = [&[]; 2 * MOST_VARIABLES];
                 for (input, place) in ins.iter_mut().enumerate().take(code.inputs()) {
                     *place = &self.high_in[input * SPAN..input * SPAN + high];
                 }
-                let mut outs: [&mut [f32]; MOST_VARIABLES] = Default::default();
+                let mut outs: [&mut [f32]; 2 * MOST_VARIABLES] = std::array::from_fn(|_| Default::default());
                 for (output, place) in self.high_out.chunks_mut(SPAN).enumerate() {
                     outs[output] = &mut place[..high];
                 }
                 code.run(&ins[..code.inputs()], &mut outs[..code.outputs()], high, rate, memory, &mut self.registers);
             }
-            for (watch, stats) in self.stats.iter_mut().enumerate() {
-                stats[side].hear(code.watched(&self.registers, watch, high), self.watched[watch].range);
+            for (stats, watched) in self.stats.iter_mut().zip(self.watched.iter()) {
+                let left = code.watched(&self.registers, watched.left, high);
+                if together {
+                    stats[0].hear(left, watched.range);
+                    let right = watched.right.map_or(left, |right| code.watched(&self.registers, right, high));
+                    stats[1].hear(right, watched.range);
+                } else {
+                    stats[side].hear(left, watched.range);
+                }
             }
             for output in 0..code.outputs() {
                 let made = &mut self.high_out[output * SPAN..(output + 1) * SPAN];
-                let written = &mut outputs.channel(output, side)[from..to];
+                let (port, channel, halves) = place(output);
+                let written = &mut outputs.channel(port, channel)[from..to];
                 if times == 1 {
                     written.copy_from_slice(&made[..low]);
                 } else {
                     for (j, sample) in written.iter_mut().enumerate() {
-                        *sample = self.lowerers[output][side].lower(self.factor, &mut made[j * times..(j + 1) * times]);
+                        *sample =
+                            self.lowerers[output][halves].lower(self.factor, &mut made[j * times..(j + 1) * times]);
                     }
                 }
             }
@@ -934,8 +996,8 @@ impl Voice for CodeVoice {
         if self.forget {
             self.forget = false;
             if let Some(memory) = &mut self.memory {
-                memory[0].forget();
-                memory[1].forget();
+                memory[0].forget(&code);
+                memory[1].forget(&code);
             }
             self.raisers.fill([Raiser::default(); 2]);
             self.lowerers.fill([Lowerer::default(); 2]);
@@ -945,7 +1007,9 @@ impl Voice for CodeVoice {
         // The inspector's reset set anew forgets its variable's statistics, or all for 0.
         let span = inputs.span();
         if span > 0 && !self.stats.is_empty() {
-            let reset = inputs.channel(code.inputs(), 0)[span - 1];
+            // After the module's own inputs, which with the channels together are half the code's.
+            let ports = if self.together { code.inputs() / 2 } else { code.inputs() };
+            let reset = inputs.channel(ports, 0)[span - 1];
             if self.reset_seen.is_nan() {
                 self.reset_seen = reset;
             } else if reset.to_bits() != self.reset_seen.to_bits() {
@@ -962,6 +1026,10 @@ impl Voice for CodeVoice {
                 self.since = 0;
                 self.due = true;
             }
+        }
+        if self.together {
+            self.run_side(0, &inputs, &mut outputs);
+            return;
         }
         let alike_now = (0..code.inputs()).all(|input| {
             let [left, right] = inputs.stereo(input);

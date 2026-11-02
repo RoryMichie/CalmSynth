@@ -20,6 +20,11 @@
 //! * A phase is kept within 0 to 1, wrapped as it is assigned; a smoothed value glides to what
 //!   is assigned to it, by a one-pole filter of its time, as does a smoothed input to what comes
 //!   in. The glide reaches 63 percent of the way in the time.
+//! * An array is read at a place, `a[k]`, and written, `a[k] = value`: the place's whole part,
+//!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Its places
+//!   begin as its values say, and 0 past them.
+//! * With the channels together, an input or an output is read and given as two, `x.left` and
+//!   `x.right`, and the code runs once for both; a state is one, shared.
 //! * `for k in 0..8`, its statements, and `end` repeat the statements once for each whole
 //!   number from the first up to but not including the second, with k as that number. The
 //!   loop is unrolled as it is compiled, so the code has no jumps.
@@ -66,6 +71,9 @@ pub enum Type {
     History(u32),
     /// Its last so many samples, read as a history is or at a place that moves.
     Delay { length: u32, interpolation: Interpolation },
+    /// A state of so many places, read and written at any of them, beginning as the
+    /// declaration's values say.
+    Array { length: u32 },
     /// A state or an output kept within 0 to 1.
     Phase,
     /// What is assigned to it, or what comes in, glided to over a time, in seconds.
@@ -109,6 +117,8 @@ pub struct Declared {
     /// Whether an inspector watches it: its value at every sample is kept where it can be read,
     /// as the code reads it, before a value that is not a number is made 0.
     pub watched: bool,
+    /// An array's places as it begins, from the first; the rest are 0.
+    pub values: Vec<f32>,
 }
 
 impl Declared {
@@ -121,12 +131,17 @@ impl Declared {
     }
 
     pub fn typed(name: &str, kind: Kind, ty: Type) -> Self {
-        Self { name: name.into(), kind, ty, unit: Unit::None, given: Unit::None, watched: false }
+        Self { name: name.into(), kind, ty, unit: Unit::None, given: Unit::None, watched: false, values: Vec::new() }
     }
 
     /// The same, read in `unit`, and come in it.
     pub fn in_unit(self, unit: Unit) -> Self {
         Self { unit, given: unit, ..self }
+    }
+
+    /// The same, an array beginning with `values`.
+    pub fn beginning(self, values: Vec<f32>) -> Self {
+        Self { values, ..self }
     }
 
     /// The same, watched by an inspector.
@@ -155,7 +170,7 @@ impl Declared {
         let least = u32::from(self.kind != Kind::Input);
         match self.ty {
             Type::History(samples) | Type::Delay { length: samples, .. } => samples.max(least),
-            Type::Number | Type::Phase | Type::Smoothed { .. } => least,
+            Type::Number | Type::Phase | Type::Smoothed { .. } | Type::Array { .. } => least,
         }
     }
 }
@@ -186,8 +201,21 @@ const RESERVED: &[&str] = &["pi", "tau", "e", "sr", "n", "rand", "for", "in", "e
 const MOST_REPEATS: usize = 65_536;
 
 enum Statement {
-    Assign { line: usize, name: String, how: Option<Sign>, value: Node },
-    For { line: usize, name: String, from: Node, to: Node, body: Vec<Statement> },
+    /// A name given a value, or an array's place where `index` is.
+    Assign {
+        line: usize,
+        name: String,
+        index: Option<Node>,
+        how: Option<Sign>,
+        value: Node,
+    },
+    For {
+        line: usize,
+        name: String,
+        from: Node,
+        to: Node,
+        body: Vec<Statement>,
+    },
 }
 
 /// Compiles `text` with the names `declared`, or says in words why it cannot be.
@@ -214,18 +242,28 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         leaves: HashMap::new(),
         repeats: 0,
         smoothed: HashMap::new(),
+        arrays: HashMap::new(),
         checks: Checks {
             names: declared.iter().map(|d| (d.name.clone(), d.unit.measure())).collect(),
+            arrays: declared.iter().filter(|d| matches!(d.ty, Type::Array { .. })).map(|d| d.name.clone()).collect(),
             conversions: Default::default(),
             line: 0,
         },
     };
     let (mut input_histories, mut states, mut outputs) = (Vec::new(), Vec::new(), Vec::new());
+    let mut arrays: Vec<Vec<f32>> = Vec::new();
     for d in &declared {
         match d.kind {
             Kind::Input => {
                 lowering.inputs.insert(d.name.clone(), input_histories.len() as u16);
                 input_histories.push(d.history());
+            }
+            Kind::State if matches!(d.ty, Type::Array { .. }) => {
+                let Type::Array { length } = d.ty else { unreachable!("an array") };
+                lowering.arrays.insert(d.name.clone(), arrays.len() as u16);
+                let mut values = d.values.clone();
+                values.resize(length as usize, 0.0);
+                arrays.push(values);
             }
             Kind::State | Kind::Output => {
                 if d.kind == Kind::Output {
@@ -245,7 +283,7 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     // Each state is written from what it was last assigned, or from itself where it was not;
     // a smoothed input's from what it has glided to.
     lowering.line = 0;
-    for d in declared.iter().filter(|d| d.kind != Kind::Input) {
+    for d in declared.iter().filter(|d| d.kind != Kind::Input && !matches!(d.ty, Type::Array { .. })) {
         let register = lowering.read_now(&d.name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(lowering.states[&d.name])].from = register;
     }
@@ -266,9 +304,11 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     for state in &mut states {
         state.from = moved[usize::from(state.from)];
     }
-    let code =
-        Code::new(ops, input_histories, states, outputs).and_then(|code| code.watching(watches)).ok_or_else(|| {
-            CodeError { line: None, words: "the code is too long to play once its loops are unrolled".into() }
+    let code = Code::with_arrays(ops, input_histories, states, outputs, arrays)
+        .and_then(|code| code.watching(watches))
+        .ok_or_else(|| CodeError {
+            line: None,
+            words: "the code is too long to play once its loops are unrolled".into(),
         })?;
     Ok((code, conversions))
 }
@@ -280,7 +320,9 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
     let mut checked = Vec::with_capacity(declared.len());
     for d in declared {
         let name = d.name.trim().to_lowercase();
-        let mut letters = name.chars();
+        // A channel of an input or an output played together, x.left or x.right.
+        let base = name.strip_suffix(".left").or_else(|| name.strip_suffix(".right")).unwrap_or(&name);
+        let mut letters = base.chars();
         if !letters.next().is_some_and(char::is_alphabetic) || !letters.all(|c| c.is_alphanumeric() || c == '_') {
             return refuse(format!(
                 "\"{}\" cannot be a name: a name is letters, digits, and _, beginning with a letter",
@@ -295,6 +337,20 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         }
         if d.kind == Kind::Input && d.ty == Type::Phase {
             return refuse(format!("{name} is an input, and only a state or an output can be a phase"));
+        }
+        if let Type::Array { length } = d.ty {
+            if d.kind != Kind::State {
+                return refuse(format!("{name} is an array, which only a state can be"));
+            }
+            if length == 0 || length > MOST_HISTORY {
+                return refuse(format!("{name} has from 1 to {MOST_HISTORY} places"));
+            }
+            if d.values.len() > length as usize {
+                return refuse(format!("{name} has {length} places, and {} values are given it", d.values.len()));
+            }
+            if d.watched {
+                return refuse(format!("{name} is an array, which the inspector does not watch yet"));
+            }
         }
         if d.history() > MOST_HISTORY {
             return refuse(format!("{name} keeps more than {MOST_HISTORY} samples"));
@@ -345,6 +401,27 @@ fn read(text: &str) -> Result<Vec<Statement>, CodeError> {
             let (name, rest) = name_at(statement)
                 .ok_or_else(|| err(format!("a statement is a name, =, and a value, and \"{statement}\" is not")))?;
             let rest = rest.trim_start();
+            // An array's place: what is in the brackets.
+            let (index, rest) = match rest.strip_prefix('[') {
+                Some(inside) => {
+                    let mut depth = 1;
+                    let end = inside
+                        .char_indices()
+                        .find(|&(_, c)| {
+                            depth += match c {
+                                '[' => 1,
+                                ']' => -1,
+                                _ => 0,
+                            };
+                            depth == 0
+                        })
+                        .map(|(at, _)| at)
+                        .ok_or_else(|| err(format!("the square bracket after {name} is not closed")))?;
+                    let index = code_expression(&inside[..end]).map_err(formula)?;
+                    (Some(index), inside[end + 1..].trim_start())
+                }
+                None => (None, rest),
+            };
             let (how, value) = [
                 ("+=", Some(Sign::Add)),
                 ("-=", Some(Sign::Subtract)),
@@ -356,7 +433,7 @@ fn read(text: &str) -> Result<Vec<Statement>, CodeError> {
             .or_else(|| rest.strip_prefix('=').filter(|value| !value.starts_with('=')).map(|value| (None, value)))
             .ok_or_else(|| err(format!("a statement is a name, =, and a value, and \"{statement}\" is not")))?;
             let value = code_expression(value).map_err(formula)?;
-            open.last_mut().unwrap().0.push(Statement::Assign { line: number, name: name.into(), how, value });
+            open.last_mut().unwrap().0.push(Statement::Assign { line: number, name: name.into(), index, how, value });
         }
     }
     if open.len() > 1 {
@@ -379,7 +456,15 @@ fn name_at(text: &str) -> Option<(&str, &str)> {
     if !text.starts_with(char::is_alphabetic) {
         return None;
     }
-    let end = text.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(text.len());
+    let mut end = text.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(text.len());
+    // A channel, x.left or x.right.
+    for side in [".left", ".right"] {
+        if let Some(rest) = text[end..].strip_prefix(side)
+            && !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            end += side.len();
+        }
+    }
     Some((&text[..end], &text[end..]))
 }
 
@@ -448,6 +533,8 @@ struct Lowering<'a> {
     repeats: usize,
     /// Each smoothed input's state of what it has glided to.
     smoothed: HashMap<String, u16>,
+    /// Each array, by its number.
+    arrays: HashMap<String, u16>,
     checks: Checks,
 }
 
@@ -501,10 +588,14 @@ impl Lowering<'_> {
     fn statements(&mut self, statements: &[Statement]) -> Result<(), CodeError> {
         for statement in statements {
             match statement {
-                Statement::Assign { line, name, how, value } => {
+                Statement::Assign { line, name, index, how, value } => {
                     self.line = *line;
                     self.checks.line = *line;
-                    self.assign(name, *how, value).map_err(|e| self.at_line(e))?;
+                    match index {
+                        Some(index) => self.assign_at(name, index, *how, value),
+                        None => self.assign(name, *how, value),
+                    }
+                    .map_err(|e| self.at_line(e))?;
                 }
                 Statement::For { line, name, from, to, body } => {
                     self.line = *line;
@@ -543,7 +634,41 @@ impl Lowering<'_> {
         Ok((whole(from, "first number")?, whole(to, "last number")?))
     }
 
+    /// An array's place given a value, `a[k] = v`, or `a[k] += v`.
+    fn assign_at(&mut self, name: &str, index: &Node, how: Option<Sign>, value: &Node) -> Result<(), FormulaError> {
+        let Some(&array) = self.arrays.get(name) else {
+            return Err(self.err(format!(
+                "{name} is not an array, and only an array's place is given a value in square brackets"
+            )));
+        };
+        let index = with_counts(index, &self.counts);
+        let value = with_counts(value, &self.counts);
+        let read = Node::Named(name.into(), Some(Box::new(index.clone())));
+        let value = match how {
+            Some(sign) => Node::Joined(sign, Box::new(read.clone()), Box::new(value)),
+            None => value,
+        };
+        // The place checked as a read of it is, and the value as a state of the array's unit.
+        let (read, _) = self.checks.check(&read)?;
+        let Node::Named(_, Some(index)) = read else { unreachable!("a place read") };
+        let (value, measure) = self.checks.check(&value)?;
+        let unit = self.declared(name).unit;
+        let value = self.checks.assigned(name, Some(unit), value, measure)?;
+        let place = emit(&index, self)?;
+        let value = emit(&value, self)?;
+        self.push(CodeOp::ArrayWrite(array, place, value))?;
+        Ok(())
+    }
+
     fn assign(&mut self, name: &str, how: Option<Sign>, value: &Node) -> Result<(), FormulaError> {
+        if self.states.contains_key(&format!("{name}.left")) {
+            return Err(
+                self.err(format!("{name} has two channels, played together: give {name}.left and {name}.right"))
+            );
+        }
+        if self.arrays.contains_key(name) {
+            return Err(self.err(format!("{name} is an array: give one of its places a value, {name}[k] = ...")));
+        }
         if self.inputs.contains_key(name) {
             return Err(self.err(format!("{name} is an input, and is read only")));
         }
@@ -582,6 +707,9 @@ impl Lowering<'_> {
         if let Some(&register) = self.now.get(name) {
             return Ok(register);
         }
+        if self.arrays.contains_key(name) {
+            return Err(self.err(format!("{name} is an array: read one of its places, {name}[k]")));
+        }
         if let Some(&input) = self.inputs.get(name) {
             let raw = self.leaf_op(Leaf::Input(input))?;
             let raw = self.from_given(name, raw)?;
@@ -604,6 +732,9 @@ impl Lowering<'_> {
         }
         if self.assigned.contains(name) {
             return Err(self.err(format!("{name} is read before anything assigns it")));
+        }
+        if self.inputs.contains_key(&format!("{name}.left")) {
+            return Err(self.err(format!("{name} has two channels, played together: read {name}.left or {name}.right")));
         }
         Err(self.err(format!("there is no {name}: nothing is declared or assigned by that name")))
     }
@@ -648,6 +779,11 @@ impl Emitter for Lowering<'_> {
         let Node::Named(name, back) = node else {
             unreachable!("code has names of its own, not a formula's variables");
         };
+        // An array read at a place: never kept, as a write may come between.
+        if let (Some(&array), Some(index)) = (self.arrays.get(name), back) {
+            let place = emit(index, self)?;
+            return self.push(CodeOp::ArrayRead(array, place));
+        }
         let delay = self.declared.iter().find(|d| &d.name == name).and_then(|d| match d.ty {
             Type::Delay { interpolation, .. } => Some(interpolation),
             _ => None,
@@ -757,7 +893,7 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
     let mut hears = vec![false; ops.len()];
     for at in 0..ops.len() {
         hears[at] = match ops[at] {
-            CodeOp::Past(..) | CodeOp::PastAt(..) => true,
+            CodeOp::Past(..) | CodeOp::PastAt(..) | CodeOp::ArrayRead(..) | CodeOp::ArrayWrite(..) => true,
             CodeOp::Number(_) | CodeOp::Rate | CodeOp::Input(_) | CodeOp::InputPast(..) => false,
             CodeOp::InputPastAt(_, a, _) => hears[usize::from(a)],
             CodeOp::One(_, a) => hears[usize::from(a)],
@@ -780,6 +916,8 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
             CodeOp::Choose(a, b, c) => CodeOp::Choose(m(a), m(b), m(c)),
             CodeOp::InputPastAt(input, a, how) => CodeOp::InputPastAt(input, m(a), how),
             CodeOp::PastAt(state, a, how) => CodeOp::PastAt(state, m(a), how),
+            CodeOp::ArrayRead(array, a) => CodeOp::ArrayRead(array, m(a)),
+            CodeOp::ArrayWrite(array, a, b) => CodeOp::ArrayWrite(array, m(a), m(b)),
             plain => plain,
         })
         .collect();
@@ -926,6 +1064,65 @@ mod tests {
         let code = compile("y = x[n-1.5]", &declared).unwrap();
         let ramp: Vec<f32> = (0..20).map(|k| k as f32).collect();
         assert_eq!(&run(&code, &ramp, 32)[4..], &(4..20).map(|k| k as f32 - 1.5).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn an_array_is_a_table_of_places_written_and_read_as_the_code_goes() {
+        // A FIR filter of four taps, its coefficients the array's values, and a delay of its own
+        // in a second array, written round and round.
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("h", Kind::State, Type::Array { length: 4 }).beginning(vec![0.5, 0.25, 0.125, 0.125]),
+            Declared::typed("line", Kind::State, Type::Array { length: 4 }),
+            Declared::new("at", Kind::State, 0),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let text = "at = at + 1\nline[at] = x\ny = 0\nfor k in 0..4\n  y += h[k] * line[at - k]\nend";
+        let code = compile(text, &d).unwrap();
+        let x = signal();
+        let at = |k: usize, back: usize| if k >= back { x[k - back] } else { 0.0 };
+        let expected: Vec<f32> = (0..x.len())
+            .map(|k| 0.0 + 0.5 * at(k, 0) + 0.25 * at(k, 1) + 0.125 * at(k, 2) + 0.125 * at(k, 3))
+            .collect();
+        for cut in [1, 5, 32] {
+            assert_eq!(run(&code, &x, cut), expected, "in pieces of {cut}");
+        }
+        let refused = |text: &str| compile(text, &d).map(drop).unwrap_err().to_string();
+        assert_eq!(refused("h = 1"), "line 1: h is an array: give one of its places a value, h[k] = ...");
+        assert_eq!(refused("y = h"), "line 1: h is an array: read one of its places, h[k]");
+        assert_eq!(
+            refused("y[0] = 1"),
+            "line 1: y is not an array, and only an array's place is given a value in square brackets"
+        );
+        let timed = [Declared::new("t", Kind::Input, 0).in_unit(Unit::Seconds), d[1].clone(), d[4].clone()];
+        assert_eq!(
+            compile("y = h[t]", &timed).map(drop).unwrap_err().to_string(),
+            "line 1: a place in h is counted in places, a plain number, and t is in seconds"
+        );
+        assert_eq!(
+            compile("y = 1", &[Declared::typed("a", Kind::Output, Type::Array { length: 2 })]).unwrap_err().to_string(),
+            "a is an array, which only a state can be"
+        );
+    }
+
+    #[test]
+    fn channels_together_are_read_and_given_by_their_names() {
+        let d = [
+            Declared::new("x.left", Kind::Input, 0),
+            Declared::new("x.right", Kind::Input, 0),
+            Declared::new("y.left", Kind::Output, 0),
+            Declared::new("y.right", Kind::Output, 0),
+        ];
+        // Each side crossed over: the left given the right.
+        let code = compile("y.left = x.right\ny.right = x.left", &d).unwrap();
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let (mut left, mut right) = ([0.0f32; 2], [0.0f32; 2]);
+        code.run(&[&[1.0, 2.0], &[3.0, 4.0]], &mut [&mut left, &mut right], 2, RATE, &mut memory, &mut registers);
+        assert_eq!((left, right), ([3.0, 4.0], [1.0, 2.0]));
+        let refused = |text: &str| compile(text, &d).map(drop).unwrap_err().to_string();
+        assert_eq!(refused("y.left = x"), "line 1: x has two channels, played together: read x.left or x.right");
+        assert_eq!(refused("y = 1"), "line 1: y has two channels, played together: give y.left and y.right");
     }
 
     #[test]

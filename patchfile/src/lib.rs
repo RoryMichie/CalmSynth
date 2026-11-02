@@ -1016,11 +1016,37 @@ pub fn compile_code(
                 }
                 VariableType::Phase => Type::Phase,
                 VariableType::Smoothed => Type::Smoothed { seconds: variable.seconds as f32 },
+                VariableType::Array => Type::Array { length: variable.length },
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
-            let declared = if variable.watched { declared.watched() } else { declared };
-            if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared }
+            let declared = if variable.watched && variable.ty != VariableType::Array { declared.watched() } else { declared };
+            let declared = if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared };
+            let declared = if variable.ty == VariableType::Array {
+                let values = variable
+                    .values
+                    .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+                    .filter(|value| !value.is_empty())
+                    .map(|value| {
+                        value.parse::<f32>().map_err(|_| format!("{}'s values: \"{value}\" is not a number", variable.name))
+                    })
+                    .collect::<Result<Vec<f32>, String>>()?;
+                declared.beginning(values)
+            } else {
+                declared
+            };
+            // Played together, an input or an output is two, its channels.
+            Ok(if source.together && kind != Kind::State {
+                vec![
+                    Declared { name: format!("{}.left", declared.name), ..declared.clone() },
+                    Declared { name: format!("{}.right", declared.name), ..declared },
+                ]
+            } else {
+                vec![declared]
+            })
         })
+        .collect::<Result<Vec<Vec<Declared>>, String>>()?
+        .into_iter()
+        .flatten()
         .collect();
     calmsynth_wavetables::code::compile_listing(text.unwrap_or(&source.text), &declared)
         .map(|(code, conversions)| calmsynth_engine::settings::CompiledCode {

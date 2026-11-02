@@ -11,7 +11,10 @@
 //! * a state so many samples back, 1 being what it was at the end of the sample before;
 //! * either at a place that moves, so many samples back as a register says, between whole
 //!   samples by an [`Interpolation`]: a delay line;
-//! * the sample rate.
+//! * the sample rate;
+//! * an array's place, whole and wrapping round its length, as a register says; and an
+//!   operation writes one, its register the value written. Arrays are read and written a sample
+//!   at a time, in the order the operations come, so a write is heard by every read after it.
 //!
 //! A state is written at the end of each sample from one register, and keeps as many samples
 //! of what it was as its history says, at least 1. An output is a state given out: what it was
@@ -87,6 +90,10 @@ pub enum Op {
     InputPastAt(u16, u16, Interpolation),
     /// A state as many samples back as the register says, held within 1 and its history.
     PastAt(u16, u16, Interpolation),
+    /// An array's place as the register says, wrapping round its length.
+    ArrayRead(u16, u16),
+    /// The second register's value written to an array's place as the first says.
+    ArrayWrite(u16, u16, u16),
     /// The sample rate, in hertz.
     Rate,
     One(One, u16),
@@ -116,6 +123,18 @@ pub struct Code {
     outputs: Box<[u16]>,
     /// The register of each value watched, read after a span is run ([`Code::watched`]).
     watches: Box<[u16]>,
+    /// Each array's values as it begins, and when it is forgotten.
+    arrays: Box<[Box<[f32]>]>,
+}
+
+/// Where an array of `len` is read or written at `place`: its whole part, wrapping round, and
+/// the first where it is not a number.
+#[inline(always)]
+fn array_place(place: f32, len: usize) -> usize {
+    if !place.is_finite() || len == 0 {
+        return 0;
+    }
+    (libm::floorf(place) as i64).rem_euclid(len as i64) as usize
 }
 
 /// Each of several values' last so many samples, newest last, in one piece of room.
@@ -169,20 +188,41 @@ impl Rings {
 pub struct Memory {
     inputs: Rings,
     states: Rings,
+    /// Every array's values, one after another, and where each begins.
+    arrays: Box<[f32]>,
+    starts: Box<[usize]>,
 }
 
 impl Memory {
     pub fn new(code: &Code) -> Self {
-        Self {
+        let mut starts = Vec::with_capacity(code.arrays.len());
+        let mut total = 0;
+        for array in code.arrays.iter() {
+            starts.push(total);
+            total += array.len();
+        }
+        let mut memory = Self {
             inputs: Rings::new(code.inputs.iter().map(|&h| h as usize)),
             states: Rings::new(code.states.iter().map(|s| s.history as usize)),
+            arrays: vec![0.0; total].into(),
+            starts: starts.into(),
+        };
+        memory.begin_arrays(code);
+        memory
+    }
+
+    fn begin_arrays(&mut self, code: &Code) {
+        for (array, &start) in code.arrays.iter().zip(self.starts.iter()) {
+            self.arrays[start..start + array.len()].copy_from_slice(array);
         }
     }
 
-    /// Forgets everything: every history and every state back to 0.
-    pub fn forget(&mut self) {
+    /// Forgets everything: every history and every state back to 0, and every array to its
+    /// values as it began.
+    pub fn forget(&mut self, code: &Code) {
         self.inputs.forget();
         self.states.forget();
+        self.begin_arrays(code);
     }
 
     /// Makes this the same as `other`, made for the same code, without allocating.
@@ -191,6 +231,13 @@ impl Memory {
         self.inputs.at.copy_from_slice(&other.inputs.at);
         self.states.values.copy_from_slice(&other.states.values);
         self.states.at.copy_from_slice(&other.states.at);
+        self.arrays.copy_from_slice(&other.arrays);
+    }
+
+    /// An array's values as they stand.
+    pub fn array(&self, code: &Code, array: usize) -> &[f32] {
+        let start = self.starts[array];
+        &self.arrays[start..start + code.arrays[array].len()]
     }
 
     /// How many bytes it allocates when it is made for `code`.
@@ -202,7 +249,11 @@ impl Memory {
             let index = if lens.is_empty() { 0 } else { 3 * lens.len() * size_of::<usize>() };
             values * size_of::<f32>() + index
         };
-        rings(&mut code.inputs.iter().map(|&h| h as usize)) + rings(&mut code.states.iter().map(|s| s.history as usize))
+        let arrays: usize = code.arrays.iter().map(|array| array.len()).sum();
+        let arrays = arrays * size_of::<f32>() + code.arrays.len() * size_of::<usize>();
+        rings(&mut code.inputs.iter().map(|&h| h as usize))
+            + rings(&mut code.states.iter().map(|s| s.history as usize))
+            + arrays
     }
 
     /// What a state was at the end of the last sample run.
@@ -217,7 +268,19 @@ impl Code {
     /// it, an input or a state there is not, or further back than its history, where one that
     /// hears no state comes after one that does, or where there are no operations or too many.
     pub fn new(ops: Vec<Op>, inputs: Vec<u32>, states: Vec<State>, outputs: Vec<u16>) -> Option<Self> {
-        if ops.is_empty() || ops.len() > usize::from(u16::MAX) {
+        Self::with_arrays(ops, inputs, states, outputs, Vec::new())
+    }
+
+    /// As [`Code::new`], with arrays, each by its values as it begins, at least one long; none
+    /// where an operation names one there is not.
+    pub fn with_arrays(
+        ops: Vec<Op>,
+        inputs: Vec<u32>,
+        states: Vec<State>,
+        outputs: Vec<u16>,
+        arrays: Vec<Vec<f32>>,
+    ) -> Option<Self> {
+        if ops.is_empty() || ops.len() > usize::from(u16::MAX) || arrays.iter().any(Vec::is_empty) {
             return None;
         }
         let mut hears = vec![false; ops.len()];
@@ -256,6 +319,23 @@ impl Code {
                     hears[at] = true;
                     std::slice::from_ref(back)
                 }
+                Op::ArrayRead(array, place) => {
+                    if usize::from(*array) >= arrays.len() {
+                        return None;
+                    }
+                    hears[at] = true;
+                    std::slice::from_ref(place)
+                }
+                Op::ArrayWrite(array, place, value) => {
+                    if usize::from(*array) >= arrays.len() {
+                        return None;
+                    }
+                    hears[at] = true;
+                    if usize::from(*place) >= at || usize::from(*value) >= at {
+                        return None;
+                    }
+                    &[]
+                }
                 Op::One(_, a) => &[*a],
                 Op::Two(_, a, b) => &[*a, *b],
                 Op::Choose(a, b, c) => &[*a, *b, *c],
@@ -283,6 +363,7 @@ impl Code {
             states: states.into(),
             outputs: outputs.into(),
             watches: Box::new([]),
+            arrays: arrays.into_iter().map(Vec::into_boxed_slice).collect(),
         })
     }
 
@@ -372,7 +453,7 @@ impl Code {
                         *value = interpolation.read(whole, t, |b| input_at(input, k, b.min(most)));
                     }
                 }
-                Op::Past(..) | Op::PastAt(..) => {
+                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) => {
                     unreachable!("an operation that hears a state is after those that do not")
                 }
                 Op::One(kind, a) => {
@@ -415,6 +496,17 @@ impl Code {
                         } else {
                             read(c)
                         }
+                    }
+                    Op::ArrayRead(array, place) => {
+                        let (array, start) = (usize::from(array), memory.starts[usize::from(array)]);
+                        memory.arrays[start + array_place(read(place), self.arrays[array].len())]
+                    }
+                    Op::ArrayWrite(array, place, value) => {
+                        let (array, start) = (usize::from(array), memory.starts[usize::from(array)]);
+                        let value = read(value);
+                        let value = if value.is_finite() { value } else { 0.0 };
+                        memory.arrays[start + array_place(read(place), self.arrays[array].len())] = value;
+                        value
                     }
                     Op::Number(_) | Op::Rate | Op::Input(_) | Op::InputPast(..) | Op::InputPastAt(..) => {
                         unreachable!("an operation that hears no state is before those that do")
@@ -521,7 +613,7 @@ mod tests {
         let mut out = [0.0; 3];
         code.run(&[&x], &mut [&mut out], 3, 48_000.0, &mut memory, &mut registers);
         assert_eq!(out, [0.5, 0.0, 0.5]);
-        memory.forget();
+        memory.forget(&code);
         assert_eq!(memory.state(0), 0.0);
     }
 
@@ -558,6 +650,34 @@ mod tests {
         .unwrap();
         let x: Vec<f32> = (0..10).map(|k| k as f32).collect();
         assert_eq!(run_in(&code, &x, 3)[9], 7.0);
+    }
+
+    #[test]
+    fn an_array_is_written_and_read_in_order_wrapping_round() {
+        // a[x] = a[x] + 1 counted at each place x names, of an array of 3 that begins 10, 20, 30;
+        // given out is what was read before the write.
+        let code = Code::with_arrays(
+            vec![Op::Input(0), Op::Number(1.0), Op::ArrayRead(0, 0), Op::Two(Two::Add, 2, 1), Op::ArrayWrite(0, 0, 3)],
+            vec![0],
+            vec![State { history: 1, from: 2 }],
+            vec![0],
+            vec![vec![10.0, 20.0, 30.0]],
+        )
+        .unwrap();
+        let x = [0.0, 4.0, -1.0, 0.5, f32::NAN];
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 5];
+        code.run(&[&x], &mut [&mut out], 5, 48_000.0, &mut memory, &mut registers);
+        // 0; 4 wraps to 1; -1 wraps to 2; 0.5 is 0, counted once already; not a number is 0.
+        assert_eq!(out, [10.0, 20.0, 30.0, 11.0, 12.0]);
+        assert_eq!(memory.array(&code, 0), [13.0, 21.0, 31.0]);
+        memory.forget(&code);
+        assert_eq!(memory.array(&code, 0), [10.0, 20.0, 30.0]);
+        assert!(
+            Code::with_arrays(vec![Op::Number(0.0), Op::ArrayRead(1, 0)], vec![], vec![], vec![], vec![vec![0.0]])
+                .is_none()
+        );
     }
 
     #[test]

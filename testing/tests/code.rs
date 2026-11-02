@@ -7,7 +7,7 @@
 //! conversion listed in the setting, and an output's range declared.
 
 use calmsynth_dsp::oversample::{Factor, Oversampler};
-use calmsynth_engine::modules::{Oscillator, Shape};
+use calmsynth_engine::modules::{Oscillator, Pan, Shape};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_protocol as protocol;
@@ -326,4 +326,49 @@ fn the_inspector_watches_a_square_and_forgets_it_when_reset() {
     assert!(seconds < 0.51, "{seconds}");
     // Without the reset, the whole second.
     assert!(latest["watch 2 time"][0] > 0.9);
+}
+
+#[test]
+fn an_array_begins_as_its_values_say_and_filters_as_written() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(300.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    // h the coefficients, line a delay of its own, at where it is.
+    whole(&mut document, module, "variables", 5);
+    choose(&mut document, module, "variable 3 type", 5);
+    whole(&mut document, module, "variable 3 length", 3);
+    set(&mut document, module, "variable 3 values", protocol::SettingChange::Text { text: "0.5, 0.25, 0.25".into() })
+        .unwrap();
+    choose(&mut document, module, "variable 4 type", 5);
+    whole(&mut document, module, "variable 4 length", 3);
+    code(&mut document, module, "v5 = v5 + 1; v4[v5] = x\ny = 0\nfor k in 0..3\n  y += v3[k] * v4[v5 - k]\nend")
+        .unwrap();
+    let x = heard(&document, square.port(0), 500);
+    let at = |k: usize, back: usize| if k >= back { x[k - back] } else { 0.0 };
+    let expected: Vec<f32> = (0..x.len()).map(|k| 0.0 + 0.5 * at(k, 0) + 0.25 * at(k, 1) + 0.25 * at(k, 2)).collect();
+    assert_same_bits(&heard(&document, module.port(0), 500), &expected);
+    // Values that are not numbers say so.
+    set(&mut document, module, "variable 3 values", protocol::SettingChange::Text { text: "0.5, half".into() })
+        .unwrap();
+    assert_eq!(code_setting(&document, module).1.as_deref(), Some("v3's values: \"half\" is not a number"));
+}
+
+#[test]
+fn channels_together_hear_both_sides_at_once() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(300.0).shaped(Shape::Square));
+    let pan = document.add(Pan { pan: -1.0 });
+    let module = add_code(&mut document);
+    document.connect(square.port(0), pan.port(Pan::AUDIO)).unwrap();
+    document.connect(pan.port(0), module.port(0)).unwrap();
+    choose(&mut document, module, "channels", 1);
+    assert!(code_setting(&document, module).1.is_some(), "y = x is two channels now");
+    // The sides crossed over: what came in on the left goes out on the right.
+    code(&mut document, module, "y.left = x.right\ny.right = x.left").unwrap();
+    let output = document.output();
+    document.connect(module.port(0), output.port(0)).unwrap();
+    let rendered = render(&document, CONFIG, &[256], &[]);
+    assert!(rendered.left.iter().all(|&s| s == 0.0));
+    assert!(rendered.right.iter().any(|&s| s != 0.0));
 }

@@ -571,6 +571,10 @@ static ABOUT: &[About] = &[
                 "Runs the code at 2, 4, or 8 times the sample rate, the inputs raised and the outputs brought back down by steep filters, so that what a nonlinear line makes above half the sample rate is taken away rather than folding back down as aliasing. sr is then the higher rate, and a history counts its samples. None by default.",
             ),
             (
+                "channels",
+                "Apart: the code runs once for each side, left and right, each with its own states, and reads an input as x. Together: it runs once for both, and reads and gives each input and output as two, x.left and x.right, its states shared, for mid and side, crossed feedback, and anything else that hears both sides at once.",
+            ),
+            (
                 "reset",
                 "When every state and history goes back to 0. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it. Never: the code rings on through every note, as a global effect's tail should.",
             ),
@@ -581,7 +585,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "variable # type",
-                "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve.",
+                "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve. Array: a state of so many places, read as a[k] and given as a[k] = value, for a filter's coefficients, a table, or a buffer of your own.",
             ),
             ("variable # history", "How many samples back a history or a delay line reaches, at the code's rate: 48000 is a second at 48 kHz."),
             (
@@ -600,6 +604,14 @@ static ABOUT: &[About] = &[
             (
                 "variable # key tracking",
                 "How far an input come in semitones and read in hz follows the note: at 1 it counts its semitones from the note the voice plays, so 0 is the note and 12 an octave above; at 0 from the A at 440 Hz.",
+            ),
+            (
+                "variable # length",
+                "How many places an array has, from 0: a[0] is its first, and a place past its last wraps round to its first, so a[k + 1] at the end is a[0].",
+            ),
+            (
+                "variable # values",
+                "What an array's places begin as, and go back to when it is reset: numbers separated by commas, such as 0.5, 0.25, 0.25 for a filter's coefficients. Places past the last are 0.",
             ),
             (
                 "variable # watch",

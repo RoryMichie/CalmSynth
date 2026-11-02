@@ -121,6 +121,7 @@ What a variable keeps:
 * **delay line,** of a longest length and an interpolation: read at a position that may move, for combs, chorus, and Karplus-Strong strings.
 * **phase:** kept within 0 to 1, wrapping, for oscillators.
 * **smoothed,** over a time: a one-pole filter built in, so what is assigned to it glides there.
+* **array,** of a length and values to begin with: a state read as `a[k]` and given as `a[k] = value`, its place wrapping round its length. Built.
 * **wavetable:** a table of frames, edited in the wavetable editor as any module's table is, read band-limited or raw, so the aliasing of a raw read is there to be heard.
 
 What it is measured in: **none, hz, seconds, samples, db, gain, semitones.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A number written in the code takes whatever unit it meets, and one written over a value, as 440 / sr, whatever unit it needs. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; every such conversion is listed by its line, read with the code in its editor, so none is hidden.
@@ -140,6 +141,8 @@ A variable may be shown outside the module as an input or as a further output.
 * An output's range type gives the ends it declares, -1 to 1 or 0 to 1, so a modulation made from it knows them (docs/engine/modulation.md). Units are the module's own: other modules declare none, so none is checked across a connection.
 
 The module's voicing follows its inputs (`Voicing::Follow`), with a setting to make it per voice or global.
+
+Its channels are apart or together, a setting of the module's: apart, the code runs once for each side, each with its own states; together, once for both, every input and output read and given as `x.left` and `x.right` and its states shared. Built.
 
 ### 3.5. The inspector
 

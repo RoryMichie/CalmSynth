@@ -26,7 +26,9 @@ fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
     use calmsynth_engine::settings::{SettingChange, SettingValue};
     let mut spec: std::sync::Arc<dyn ModuleSpec> = std::sync::Arc::new(calmsynth_engine::modules::CodeModule::default());
     for (name, change) in [
-        ("variables", SettingChange::Whole(4)),
+        ("variables", SettingChange::Whole(5)),
+        ("variable 5 type", SettingChange::Choice(5)),
+        ("variable 5 length", SettingChange::Whole(7)),
         ("variable 1 type", SettingChange::Choice(4)),
         ("variable 2 type", SettingChange::Choice(1)),
         ("variable 2 history", SettingChange::Whole(3)),
@@ -34,7 +36,7 @@ fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
         ("variable 3 history", SettingChange::Whole(500)),
         ("variable 4 kind", SettingChange::Choice(2)),
         ("oversampling", SettingChange::Choice(2)),
-        ("code", SettingChange::Code { text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x".into(), compiled: None }),
+        ("code", SettingChange::Code { text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x\nv5[x] = x".into(), compiled: None }),
     ] {
         spec = spec.with_setting(name, &change).unwrap();
     }

@@ -244,7 +244,8 @@ pub(crate) mod options {
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
     pub const CODE_KINDS: &[&str] = &["input", "state", "output"];
-    pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed"];
+    pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed", "array"];
+    pub const CODE_CHANNELS: &[&str] = &["apart", "together"];
     pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
     pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
     pub const CODE_UNITS: &[&str] = &["none", "hz", "seconds", "samples", "db", "gain", "semitones"];

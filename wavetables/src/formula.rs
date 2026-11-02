@@ -781,7 +781,20 @@ impl Reader {
             while self.text.get(self.at).is_some_and(|c| c.is_alphanumeric() || *c == '_') {
                 self.at += 1;
             }
-            let name: String = self.text[start..self.at].iter().collect();
+            let mut name: String = self.text[start..self.at].iter().collect();
+            // A channel of code's, x.left or x.right.
+            if self.about == About::Code {
+                for side in [".left", ".right"] {
+                    let letters: Vec<char> = side.chars().collect();
+                    let after = self.at + letters.len();
+                    if self.text[self.at..].starts_with(&letters)
+                        && !self.text.get(after).is_some_and(|c| c.is_alphanumeric() || *c == '_')
+                    {
+                        self.at = after;
+                        name.push_str(side);
+                    }
+                }
+            }
             return self.named(&name);
         }
         Err(FormulaError(format!("a value is wanted at \"{}\"", self.rest())))

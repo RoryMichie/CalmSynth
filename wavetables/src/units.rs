@@ -218,6 +218,8 @@ fn as_db(node: Node) -> Node {
 pub(crate) struct Checks {
     /// Each declared name's unit, and each name of the code's own once it is assigned.
     pub names: HashMap<String, Measure>,
+    /// The arrays, whose square brackets are a place among them.
+    pub arrays: std::collections::HashSet<String>,
     pub conversions: BTreeSet<(usize, String)>,
     pub line: usize,
 }
@@ -252,6 +254,18 @@ impl Checks {
         Ok(match node {
             Node::Number(_) => (node.clone(), Measure::Free),
             Node::Variable(_) => (node.clone(), Measure::Free),
+            Node::Named(name, Some(index)) if self.arrays.contains(name) => {
+                let (index, measure) = self.check(index)?;
+                if !measure.plain() {
+                    return Err(self.refuse(format!(
+                        "a place in {name} is counted in places, a plain number, and {} is {}",
+                        said(&index),
+                        measure.in_words()
+                    )));
+                }
+                let unit = self.names.get(name).copied().unwrap_or(Measure::Free);
+                (Node::Named(name.clone(), Some(Box::new(index))), unit)
+            }
             Node::Named(name, index) => {
                 if let Some(index) = index {
                     self.place(name, index)?;
