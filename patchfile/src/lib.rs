@@ -985,9 +985,20 @@ pub fn formula_change(text: &str, about: FormulaAbout, table: Vec<f32>) -> Setti
 pub fn compile_code(
     source: &calmsynth_engine::modules::CodeSource,
     text: Option<&str>,
-) -> Result<Arc<calmsynth_dsp::code::Code>, String> {
-    use calmsynth_engine::modules::{VariableKind, VariableType};
-    use calmsynth_wavetables::code::{Declared, Kind, Type};
+) -> Result<calmsynth_engine::settings::CompiledCode, String> {
+    use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
+    use calmsynth_wavetables::code::{Declared, Kind, Type, Unit};
+    let unit = |unit: CodeUnit| match unit {
+        CodeUnit::None => Unit::None,
+        CodeUnit::Hz => Unit::Hz,
+        CodeUnit::Seconds => Unit::Seconds,
+        CodeUnit::Samples => Unit::Samples,
+        CodeUnit::Db => Unit::Db,
+        CodeUnit::Gain => Unit::Gain,
+        CodeUnit::Semitones => Unit::Semitones,
+        CodeUnit::Milliseconds => Unit::Milliseconds,
+        CodeUnit::Octaves => Unit::Octaves,
+    };
     let declared: Vec<Declared> = source
         .variables
         .iter()
@@ -1006,11 +1017,15 @@ pub fn compile_code(
                 VariableType::Phase => Type::Phase,
                 VariableType::Smoothed => Type::Smoothed { seconds: variable.seconds as f32 },
             };
-            Declared::typed(&variable.name, kind, ty)
+            let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
+            if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared }
         })
         .collect();
-    calmsynth_wavetables::code::compile(text.unwrap_or(&source.text), &declared)
-        .map(Arc::new)
+    calmsynth_wavetables::code::compile_listing(text.unwrap_or(&source.text), &declared)
+        .map(|(code, conversions)| calmsynth_engine::settings::CompiledCode {
+            code: Arc::new(code),
+            conversions: conversions.into(),
+        })
         .map_err(|error| error.to_string())
 }
 

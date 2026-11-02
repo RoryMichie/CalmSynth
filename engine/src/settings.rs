@@ -49,9 +49,10 @@ pub enum SettingValue {
     Formula { text: String, about: FormulaAbout },
     /// Words of the player's: a flow's control's label, category, or description.
     Text { text: String },
-    /// The code module's code, as the player typed it, and why it does not compile with the
-    /// variables as they now stand, where it does not.
-    Code { text: String, problem: Option<String> },
+    /// The code module's code, as the player typed it; why it does not compile with the
+    /// variables as they now stand, where it does not; and every conversion of units compiling
+    /// made, by line, where it does.
+    Code { text: String, problem: Option<String>, conversions: Vec<String> },
 }
 
 /// What a formula setting is a formula of, which says what it may name and how many values
@@ -109,7 +110,15 @@ pub enum SettingChange {
     /// Code as it was typed, and what was made of it off the audio thread and outside the
     /// engine, which knows no languages: the code to run, or why there is none; or nothing yet,
     /// where it is still to be compiled, as a patch's code is until its variables are loaded.
-    Code { text: String, compiled: Option<Result<Arc<calmsynth_dsp::code::Code>, String>> },
+    Code { text: String, compiled: Option<Result<CompiledCode, String>> },
+}
+
+/// Code as it was compiled: what the audio thread runs, and every conversion of units made, by
+/// line, "line 2: level, in db, taken as its gain".
+#[derive(Clone, Debug)]
+pub struct CompiledCode {
+    pub code: Arc<calmsynth_dsp::code::Code>,
+    pub conversions: Arc<[String]>,
 }
 
 /// How the wavetable editor reads a module's table: as waves an oscillator plays, as filter
@@ -238,6 +247,8 @@ pub(crate) mod options {
     pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed"];
     pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
     pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
+    pub const CODE_UNITS: &[&str] = &["none", "hz", "seconds", "samples", "db", "gain", "semitones"];
+    pub const CODE_RANGES: &[&str] = &["-1 to 1", "0 to 1"];
     pub const SPLITS: &[&str] = &["exact", "Linkwitz-Riley", "linear phase"];
     /// What a supertap's taps read from, in the order of modules::Tape.
     pub const TAPES: &[&str] = &["separate", "one tape"];

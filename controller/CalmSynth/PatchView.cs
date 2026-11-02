@@ -1727,7 +1727,7 @@ internal sealed partial class PatchView(
             case CodeValue code:
                 // Code refused is kept, to be opened again as it was typed and put right.
                 var draft = _codeDraft is var (_, drafted, kept) && drafted == module.Id ? kept : code.Text;
-                AskCode(draft, code.Problem, text =>
+                AskCode(draft, code.Problem, code.Conversions ?? [], text =>
                 {
                     Change(new CodeChange(text));
                     _codeDraft = (_requests, module.Id, text);
@@ -3363,14 +3363,19 @@ internal sealed partial class PatchView(
     /// sent where they are unchanged. Where the words are a formula, its
     /// snippets are in a list beside the box.</summary>
     /// <summary>Code, of several lines: Enter is a new line, and OK, a tab
-    /// away, sends it. Why it does not compile, where it does not, is the
-    /// box's description.</summary>
-    private void AskCode(string current, string? problem, Action<string> done)
+    /// away, sends it. Why it does not compile, where it does not, and each
+    /// conversion of units compiling made, are the box's description.</summary>
+    private void AskCode(string current, string? problem, IReadOnlyList<string> conversions, Action<string> done)
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, "Code", current, multiline: true);
+        var described = new List<string>();
         if (problem is not null)
-            box.Description = $"Does not compile: {problem}";
+            described.Add($"Does not compile: {problem}.");
+        if (conversions.Count > 0)
+            described.Add($"Converted: {string.Join("; ", conversions)}.");
+        if (described.Count > 0)
+            box.Description = string.Join(" ", described);
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {

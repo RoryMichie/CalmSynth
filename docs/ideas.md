@@ -123,9 +123,9 @@ What a variable keeps:
 * **smoothed,** over a time: a one-pole filter built in, so what is assigned to it glides there.
 * **wavetable:** a table of frames, edited in the wavetable editor as any module's table is, read band-limited or raw, so the aliasing of a raw read is there to be heard.
 
-What it is measured in: **hz, seconds, samples, db, gain, semitones.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; the compile lists every such conversion on request, so none is hidden.
+What it is measured in: **none, hz, seconds, samples, db, gain, semitones.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A number written in the code takes whatever unit it meets, and one written over a value, as 440 / sr, whatever unit it needs. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; every such conversion is listed by its line, read with the code in its editor, so none is hidden.
 
-An input has a unit it is given in and a unit it is read as, the same unless chosen otherwise: semitones read as hz, so the note's pitch connects to it straight and a modulation moves it evenly in pitch, while the code reads a frequency, 440 * 2 ^ (p / 12) from the A at 440 Hz; db read as gain; milliseconds read as seconds; octaves read as a ratio of frequencies.
+An input has a unit it is given in and a unit it is read as, the same unless chosen otherwise: semitones read as hz, so a modulation moves it evenly in pitch, while the code reads a frequency, counted from the note by its key tracking of 1 and from the A at 440 Hz by one of 0, by the engine's pitch input; db read as gain, by its decibel input; milliseconds read as seconds; octaves and semitones read as a ratio of frequencies.
 
 What it may hold: **bipolar,** -1 to 1, and **unipolar,** 0 to 1. Going outside is counted (section 3.5), not clipped.
 
@@ -136,7 +136,7 @@ A variable may be oversampled with the whole module, 2, 4, or 8 times: its input
 A variable may be shown outside the module as an input or as a further output.
 
 * An input is read only in the program; its declared value is the input's rest, and modulation moves it from there.
-* Its unit chooses how a modulation moves it: hz in octaves, so an LFO is even on a pitch or a cutoff; seconds exponentially; db linearly, being logarithmic already.
+* What it is given in chooses how a modulation moves it: a frequency given in semitones moves evenly in pitch, so an LFO is even on a pitch or a cutoff; a gain given in db evenly in loudness; anything else in its own unit, in a straight line.
 * An output's range type gives the ends it declares, -1 to 1 or 0 to 1, so a modulation made from it knows them (docs/engine/modulation.md). Units are the module's own: other modules declare none, so none is checked across a connection.
 
 The module's voicing follows its inputs (`Voicing::Follow`), with a setting to make it per voice or global.
@@ -164,6 +164,6 @@ Asleep, the program does not run and the inspector keeps what it last showed, to
 
 1. The language: statements, variables, histories, unrolled loops, and `sr`. Built: the language in wavetables/src/code.rs, which says how it is written, and the code it compiles to in dsp/src/code.rs; tested in both, against difference equations written out by hand and in spans of any length.
 2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller. Built, with oversampling: engine/src/modules/logic/code.rs, which says how it is compiled and played; tested in testing/tests/code.rs. Ports moved by a setting carry their output connections too (`ModuleSpec::outputs_moved`).
-3. Units and ranges, and the compile's errors and list of conversions.
+3. Units and ranges, and the compile's errors and list of conversions. Built: the checks in wavetables/src/units.rs, which says the rules; an input's unit given in and read as in wavetables/src/code.rs and engine/src/modules/logic/code.rs; tested in both and in testing/tests/code.rs.
 4. The inspector.
 5. Sleeping while nothing sounds.

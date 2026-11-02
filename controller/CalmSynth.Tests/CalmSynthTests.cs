@@ -2456,10 +2456,23 @@ public sealed partial class PatchTreeTests
     }
 
     /// <summary>A code module: x in, y out, y = x.</summary>
-    private static Module CodeModule(string text = "y = x", string? problem = null) => new(7, "code1", "code", "", false, false, Voicing.Follow, false,
-        [Parameter("x", 0, "")],
-        [Out("y")],
-        [new Setting("code", new CodeValue(text, problem))]);
+    private static Module CodeModule(string text = "y = x", string? problem = null, IReadOnlyList<string>? conversions = null) =>
+        new(7, "code1", "code", "", false, false, Voicing.Follow, false,
+            [Parameter("x", 0, "")],
+            [Out("y")],
+            [new Setting("code", new CodeValue(text, problem, conversions))]);
+
+    [Fact]
+    public void TheCodeEditorSaysWhatCompilingConverted()
+    {
+        var (ui, _) = Start(CodeModule("y = x * level", conversions: ["line 1: level, in db, taken as its gain"]));
+        using var _ui = ui;
+        ui.Type("C");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("enter");
+        ui.Expect("Code edit multi line y = x * level Converted: line 1: level, in db, taken as its gain.");
+    }
 
     [Fact]
     public void CodeIsTypedOverSeveralLinesAndCodeRefusedOpensAgainAsItWasTyped()

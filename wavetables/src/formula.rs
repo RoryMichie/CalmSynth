@@ -290,6 +290,11 @@ const FUNCTIONS: &[(&str, Function, usize, usize)] = &[
     ("phase2", Function::Phase2, 1, 2),
 ];
 
+/// What a function is called.
+pub(crate) fn function_name(function: Function) -> &'static str {
+    FUNCTIONS.iter().find(|(_, f, ..)| *f == function).map_or("?", |(name, ..)| name)
+}
+
 /// Whether `name` is a function code may call: any but those that read a table, whose names
 /// code is free to use.
 pub(crate) fn is_code_function(name: &str) -> bool {

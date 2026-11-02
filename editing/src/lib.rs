@@ -339,7 +339,9 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
                 },
             },
             SettingValue::Text { text } => protocol::SettingValue::Text { text },
-            SettingValue::Code { text, problem } => protocol::SettingValue::Code { text, problem },
+            SettingValue::Code { text, problem, conversions } => {
+                protocol::SettingValue::Code { text, problem, conversions }
+            }
             SettingValue::Sample { name, missing, changed, absolute, relative } => {
                 protocol::SettingValue::Sample { name, missing, changed, absolute, relative }
             }

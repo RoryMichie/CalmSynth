@@ -27,6 +27,14 @@
 //!   the functions are a formula's, without `rand` or those that read a table.
 //!
 //! Names are of letters, digits, and `_`, beginning with a letter, and of either case.
+//!
+//! Every declared name has a unit, none by default, and every value's unit is checked as the
+//! code is compiled (units.rs): hz cannot be added to seconds, nor dB multiplied by dB, and
+//! where a level in dB meets a gain it is taken as one, each such conversion listed by its line
+//! ([`compile_listing`]). An input may come in one unit and be read as another: milliseconds
+//! as seconds, octaves or semitones as a ratio, converted here; semitones as hz and dB as a
+//! gain are converted by the module's inputs before the code hears them, and come as hz and
+//! as a gain.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -35,6 +43,8 @@ use calmsynth_dsp::code::{Code, Interpolation, Op as CodeOp, State};
 use calmsynth_dsp::program::{One, Op, Two};
 
 use crate::formula::{Emitter, FormulaError, Node, Sign, code_expression, constant, emit};
+use crate::units::Checks;
+pub use crate::units::Unit;
 
 /// What a declared name is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,15 +72,40 @@ pub enum Type {
     Smoothed { seconds: f32 },
 }
 
+/// How the code converts an input from the unit it comes in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Conversion {
+    Factor(f32),
+    /// 2 ^ (value / per octave).
+    Octave(f32),
+}
+
+/// The units an input read in `unit` may come in: its own first.
+pub fn given_options(unit: Unit) -> &'static [Unit] {
+    match unit {
+        Unit::Hz => &[Unit::Hz, Unit::Semitones],
+        Unit::Gain => &[Unit::Gain, Unit::Db, Unit::Octaves, Unit::Semitones],
+        Unit::Seconds => &[Unit::Seconds, Unit::Milliseconds],
+        Unit::None => &[Unit::None, Unit::Octaves, Unit::Semitones],
+        Unit::Samples => &[Unit::Samples],
+        Unit::Db => &[Unit::Db],
+        Unit::Semitones => &[Unit::Semitones],
+        Unit::Milliseconds | Unit::Octaves => &[],
+    }
+}
+
 /// The longest history or delay line, in samples: some 44 seconds at 48 kHz.
 pub const MOST_HISTORY: u32 = 1 << 21;
 
-/// A name the code may use: what it is, and its type.
+/// A name the code may use: what it is, its type, the unit the code reads it in, and, for an
+/// input, the unit it comes in.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Declared {
     pub name: String,
     pub kind: Kind,
     pub ty: Type,
+    pub unit: Unit,
+    pub given: Unit,
 }
 
 impl Declared {
@@ -83,7 +118,28 @@ impl Declared {
     }
 
     pub fn typed(name: &str, kind: Kind, ty: Type) -> Self {
-        Self { name: name.into(), kind, ty }
+        Self { name: name.into(), kind, ty, unit: Unit::None, given: Unit::None }
+    }
+
+    /// The same, read in `unit`, and come in it.
+    pub fn in_unit(self, unit: Unit) -> Self {
+        Self { unit, given: unit, ..self }
+    }
+
+    /// The same, an input come in `given`.
+    pub fn given(self, given: Unit) -> Self {
+        Self { given, ..self }
+    }
+
+    /// Whether the code converts it from what it comes in, and how: by a factor, or as a
+    /// ratio of so many units to the octave.
+    fn converted(&self) -> Option<Conversion> {
+        match (self.given, self.unit) {
+            (Unit::Milliseconds, Unit::Seconds) => Some(Conversion::Factor(0.001)),
+            (Unit::Octaves, Unit::None | Unit::Gain) => Some(Conversion::Octave(1.0)),
+            (Unit::Semitones, Unit::None | Unit::Gain) => Some(Conversion::Octave(12.0)),
+            _ => None,
+        }
     }
 
     /// How many samples back it may be read.
@@ -128,6 +184,12 @@ enum Statement {
 
 /// Compiles `text` with the names `declared`, or says in words why it cannot be.
 pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
+    compile_listing(text, declared).map(|(code, _)| code)
+}
+
+/// As [`compile`], with every conversion of units it made, by line: "line 2: level, in db,
+/// taken as its gain".
+pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<String>), CodeError> {
     let declared = check_declared(declared)?;
     let statements = read(&text.to_lowercase())?;
     let mut assigned = HashSet::new();
@@ -144,6 +206,11 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
         leaves: HashMap::new(),
         repeats: 0,
         smoothed: HashMap::new(),
+        checks: Checks {
+            names: declared.iter().map(|d| (d.name.clone(), d.unit.measure())).collect(),
+            conversions: Default::default(),
+            line: 0,
+        },
     };
     let (mut input_histories, mut states, mut outputs) = (Vec::new(), Vec::new(), Vec::new());
     for d in &declared {
@@ -178,14 +245,17 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
         let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(state)].from = register;
     }
+    let conversions: Vec<String> =
+        lowering.checks.conversions.iter().map(|(line, words)| format!("line {line}: {words}")).collect();
     let (ops, moved) = in_order(lowering.ops);
     for state in &mut states {
         state.from = moved[usize::from(state.from)];
     }
-    Code::new(ops, input_histories, states, outputs).ok_or_else(|| CodeError {
+    let code = Code::new(ops, input_histories, states, outputs).ok_or_else(|| CodeError {
         line: None,
         words: "the code is too long to play once its loops are unrolled".into(),
-    })
+    })?;
+    Ok((code, conversions))
 }
 
 /// The declarations, their names in lower case, or why they cannot be.
@@ -213,6 +283,15 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         }
         if d.history() > MOST_HISTORY {
             return refuse(format!("{name} keeps more than {MOST_HISTORY} samples"));
+        }
+        if matches!(d.unit, Unit::Milliseconds | Unit::Octaves) {
+            return refuse(format!(
+                "{name} cannot be read in {}: an input may come in it, and be read in seconds or as a ratio",
+                d.unit.words()
+            ));
+        }
+        if d.kind == Kind::Input && !given_options(d.unit).contains(&d.given) {
+            return refuse(format!("{name} is read in {}, and cannot come in {}", d.unit.words(), d.given.words()));
         }
         checked.push(Declared { name, ..d.clone() });
     }
@@ -354,6 +433,7 @@ struct Lowering<'a> {
     repeats: usize,
     /// Each smoothed input's state of what it has glided to.
     smoothed: HashMap<String, u16>,
+    checks: Checks,
 }
 
 impl Lowering<'_> {
@@ -363,6 +443,23 @@ impl Lowering<'_> {
 
     fn at_line(&self, e: FormulaError) -> CodeError {
         CodeError { line: (self.line > 0).then_some(self.line), words: e.0 }
+    }
+
+    /// An input's value in the unit the code reads it in, from the one it comes in.
+    fn from_given(&mut self, name: &str, register: u16) -> Result<u16, FormulaError> {
+        match self.declared(name).converted() {
+            None => Ok(register),
+            Some(Conversion::Factor(factor)) => {
+                let factor = self.put(Op::Number(factor))?;
+                self.put(Op::Two(Two::Multiply, register, factor))
+            }
+            Some(Conversion::Octave(per)) => {
+                let per = self.put(Op::Number(per))?;
+                let octaves = self.put(Op::Two(Two::Divide, register, per))?;
+                let two = self.put(Op::Number(2.0))?;
+                self.put(Op::Two(Two::Power, two, octaves))
+            }
+        }
     }
 
     fn declared(&self, name: &str) -> &Declared {
@@ -391,6 +488,7 @@ impl Lowering<'_> {
             match statement {
                 Statement::Assign { line, name, how, value } => {
                     self.line = *line;
+                    self.checks.line = *line;
                     self.assign(name, *how, value).map_err(|e| self.at_line(e))?;
                 }
                 Statement::For { line, name, from, to, body } => {
@@ -441,17 +539,15 @@ impl Lowering<'_> {
             return Err(self.err(format!("{name} is the language's own, and cannot be assigned")));
         }
         let value = with_counts(value, &self.counts);
+        // y += v is y + v, checked and worked out as one.
+        let value = match how {
+            Some(sign) => Node::Joined(sign, Box::new(Node::Named(name.into(), None)), Box::new(value)),
+            None => value,
+        };
+        let (value, measure) = self.checks.check(&value)?;
+        let unit = self.declared.iter().find(|d| d.name == name).map(|d| d.unit);
+        let value = self.checks.assigned(name, unit, value, measure)?;
         let mut register = emit(&value, self)?;
-        if let Some(sign) = how {
-            let before = self.read_now(name)?;
-            let kind = match sign {
-                Sign::Add => Two::Add,
-                Sign::Subtract => Two::Subtract,
-                Sign::Multiply => Two::Multiply,
-                _ => Two::Divide,
-            };
-            register = self.put(Op::Two(kind, before, register))?;
-        }
         if let Some(&state) = self.states.get(name) {
             match self.declared(name).ty {
                 Type::Phase => register = self.put(Op::One(One::Frac, register))?,
@@ -473,6 +569,7 @@ impl Lowering<'_> {
         }
         if let Some(&input) = self.inputs.get(name) {
             let raw = self.leaf_op(Leaf::Input(input))?;
+            let raw = self.from_given(name, raw)?;
             if let (Some(&state), Type::Smoothed { seconds }) = (self.smoothed.get(name), self.declared(name).ty) {
                 let prev = self.leaf_op(Leaf::Past(state, 1))?;
                 let glided = self.smooth(prev, raw, seconds)?;
@@ -582,12 +679,14 @@ impl Emitter for Lowering<'_> {
                             return Err(how());
                         };
                         let place = emit(place, self)?;
-                        let op = match (self.inputs.get(name), self.states.get(name)) {
-                            (Some(&input), _) => CodeOp::InputPastAt(input, place, interpolation),
-                            (_, Some(&state)) => CodeOp::PastAt(state, place, interpolation),
+                        return match (self.inputs.get(name), self.states.get(name)) {
+                            (Some(&input), _) => {
+                                let read = self.push(CodeOp::InputPastAt(input, place, interpolation))?;
+                                self.from_given(name, read)
+                            }
+                            (_, Some(&state)) => self.push(CodeOp::PastAt(state, place, interpolation)),
                             _ => unreachable!("a delay line is declared"),
                         };
-                        return self.push(op);
                     }
                 }
             }
@@ -610,7 +709,8 @@ impl Emitter for Lowering<'_> {
             if let Some(&state) = self.smoothed.get(name) {
                 return self.leaf_op(Leaf::Past(state, back));
             }
-            return self.leaf_op(Leaf::InputPast(input, back));
+            let read = self.leaf_op(Leaf::InputPast(input, back))?;
+            return self.from_given(name, read);
         }
         if let Some(&state) = self.states.get(name) {
             reach(self.declared(name).history())?;
@@ -844,6 +944,100 @@ mod tests {
             })
             .collect();
         assert_eq!(run(&code, &[1.0; 50], 7), expected);
+    }
+
+    #[test]
+    fn units_are_checked_as_physics_has_them() {
+        let d = [
+            Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
+            Declared::new("t", Kind::Input, 0).in_unit(Unit::Seconds),
+            Declared::new("level", Kind::Input, 0).in_unit(Unit::Db),
+            Declared::new("d", Kind::Input, 0).in_unit(Unit::None),
+            Declared::typed("line", Kind::State, Type::Delay { length: 100, interpolation: Interpolation::Linear }),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let compiles = |text: &str| compile(text, &d).map(drop).map_err(|e| e.to_string());
+        // Hz times seconds is cycles; a frequency over the sample rate the cycles in a sample.
+        assert_eq!(compiles("y = sin(tau * f * t)"), Ok(()));
+        assert_eq!(compiles("y = y + f / sr"), Ok(()));
+        assert_eq!(compiles("y = y + 440 / sr"), Ok(()));
+        assert_eq!(compiles("c = exp(-1 / (t * sr)); y = c"), Ok(()));
+        // A square root halves a power of time.
+        assert_eq!(compiles("y = sqrt(f ^ 2) / f"), Ok(()));
+        assert_eq!(
+            compiles("y = f + t"),
+            Err("line 1: t, in seconds, cannot be added to f, in hz; hz times seconds is a plain number, the cycles in that time".into())
+        );
+        assert_eq!(
+            compiles("y = y + f"),
+            Err("line 1: f, in hz, cannot be added to y, a plain number; a frequency over sr is a plain number, the cycles in a sample".into())
+        );
+        assert_eq!(
+            compiles("y = sin(tau * f)"),
+            Err("line 1: sin takes a plain number, and tau * f is in hz; tau * f * t, or tau * f / sr a sample, is an angle".into())
+        );
+        assert_eq!(
+            compiles("y = level * level"),
+            Err("line 1: level and level, in db and db, cannot be multiplied or divided: levels in db are added to make one louder, and intervals in semitones to make one wider".into())
+        );
+        assert_eq!(
+            compiles("line = d; y = line[n - t]"),
+            Err("line 1: the place line is read at is counted in samples, and t is in seconds; multiply it by sr"
+                .into())
+        );
+        assert_eq!(compiles("line = d; y = line[n - t * sr]"), Ok(()));
+        assert_eq!(compiles("a = f\na = t"), Err("line 2: a was given hz before, and t is in seconds".into()));
+        assert_eq!(compiles("y = f ^ 2 / f / f"), Ok(()));
+        assert_eq!(
+            compiles("y = f ^ 0.5"),
+            Err("line 1: f is in hz, which has a unit only to a whole power written in the code".into())
+        );
+        assert_eq!(compiles("y = level"), Err("line 1: y is a plain number, and level is in db".into()));
+    }
+
+    #[test]
+    fn db_meeting_a_gain_is_taken_as_one_and_each_conversion_is_listed() {
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::new("level", Kind::Input, 0).in_unit(Unit::Db),
+            Declared::new("g", Kind::State, 0).in_unit(Unit::Gain),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let (code, conversions) = compile_listing("y = x * (level + 6)\ng = level", &d).unwrap();
+        assert_eq!(
+            conversions,
+            ["line 1: level + 6, in db, taken as its gain", "line 2: level, in db, taken as its gain for g"]
+        );
+        // -6 dB in, and 6 dB added: a gain of 1, x as it comes.
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 4];
+        code.run(&[&[0.5; 4], &[-6.0; 4]], &mut [&mut out], 4, RATE, &mut memory, &mut registers);
+        assert_eq!(out, [0.5; 4]);
+    }
+
+    #[test]
+    fn an_input_comes_in_one_unit_and_is_read_in_another() {
+        let d = [
+            Declared::new("delay", Kind::Input, 2).in_unit(Unit::Seconds).given(Unit::Milliseconds),
+            Declared::new("ratio", Kind::Input, 0).given(Unit::Semitones),
+            Declared::new("y", Kind::Output, 0).in_unit(Unit::Seconds),
+            Declared::new("z", Kind::State, 0),
+        ];
+        let code = compile("y = delay + delay[n-1] * 0\nz = ratio", &d).unwrap();
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 3];
+        code.run(&[&[250.0; 3], &[12.0; 3]], &mut [&mut out], 3, RATE, &mut memory, &mut registers);
+        assert_eq!(out, [0.25; 3]);
+        // Twelve semitones up is twice the frequency.
+        assert_eq!(memory.state(1), 2.0);
+        assert_eq!(
+            compile("y = 1", &[Declared::new("x", Kind::Input, 0).in_unit(Unit::Hz).given(Unit::Db)])
+                .unwrap_err()
+                .to_string(),
+            "x is read in hz, and cannot come in db"
+        );
     }
 
     #[test]

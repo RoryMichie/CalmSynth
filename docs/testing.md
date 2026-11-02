@@ -47,7 +47,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * groups.rs: groups of voices (docs/ideas.md, section 2.6): a flow with voices of its own is a group, its modules its voices and a follower in it made per voice only by its own; each group playing by its own polyphony as it would alone, added, to the bit; groups the same in any blocks, as the reference has them, and split among shards, a per-voice LFO of the patch's own voices moving a group's pitch. The random patches add groups and put modules into them.
 * glide.rs: smart poly glide, and its glide bent.
 * glitch.rs: the buffer glitch against Buffr Glitch.
-* code.rs: the code module, compiled as it is added, code refused in its own words, filters and oscillators as their equations to the bit, variables renamed and moved carrying their connections and rests, saved and loaded, and oversampled as the oversampler is.
+* code.rs: the code module, compiled as it is added, code refused in its own words, filters and oscillators as their equations to the bit, variables renamed and moved carrying their connections and rests, saved and loaded, oversampled as the oversampler is; a pitch in semitones read in hz following the keys, a level in dB read as a gain, units refused and conversions listed, and an output's range.
 * flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).
 * randomize.rs: Randomize outside a flow, pins, the check, and undoing (docs/engine/randomize.md, section 8).
 * grafting.rs: inserting from another patch.

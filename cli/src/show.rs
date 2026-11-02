@@ -131,10 +131,11 @@ pub fn setting_value(value: &SettingValue) -> String {
         SettingValue::Key { value } => format!("{} (key {value})", calmsynth_dsp::pitch::key_name(*value)),
         SettingValue::Formula { text, .. } => format!("formula {text}"),
         SettingValue::Text { text } => format!("\"{text}\""),
-        SettingValue::Code { text, problem } => {
+        SettingValue::Code { text, problem, conversions } => {
             let lines: Vec<String> = text.lines().map(|line| format!("    {line}")).collect();
             let problem = problem.as_ref().map_or(String::new(), |problem| format!("\n    (does not compile: {problem})"));
-            format!("code:\n{}{problem}", lines.join("\n"))
+            let conversions: String = conversions.iter().map(|c| format!("\n    (converted, {c})")).collect();
+            format!("code:\n{}{problem}{conversions}", lines.join("\n"))
         }
         SettingValue::Sample { name, missing, .. } => {
             if *missing {

@@ -508,6 +508,10 @@ pub enum SettingValue {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<String>,
+        /// Every conversion of units compiling made, by line: "line 2: level, in db, taken as
+        /// its gain". Left out where there are none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        conversions: Vec<String>,
     },
 }
 

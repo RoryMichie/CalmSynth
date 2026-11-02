@@ -240,12 +240,14 @@ public sealed record Setting(string Name, SettingValue Value, string Description
 [JsonDerivedType(typeof(CodeValue), "code")]
 public abstract record SettingValue;
 
-/// <summary>The code module's code, of several lines, and why it does not
-/// compile with the variables as they now stand, null where it does; set by
-/// a CodeChange.</summary>
+/// <summary>The code module's code, of several lines; why it does not
+/// compile with the variables as they now stand, null where it does; and
+/// every conversion of units compiling made, by line, left out where there
+/// are none. Set by a CodeChange.</summary>
 public sealed record CodeValue(
     string Text,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem = null) : SettingValue;
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Problem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Conversions = null) : SettingValue;
 
 /// <summary>Words of the player's: a control's label, category, or
 /// description; set by a TextChange.</summary>

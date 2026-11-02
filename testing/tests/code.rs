@@ -2,12 +2,14 @@
 //! typed and refused in its own words, a one-pole low pass and an oscillator by `sr` heard as
 //! their equations to the bit, variables renamed leaving the code kept and silent until it is
 //! fixed, variables made inputs or outputs or not carrying their connections and rests, saved and
-//! loaded, and oversampled as the oversampler is.
+//! loaded, and oversampled as the oversampler is; and units: a pitch in semitones read in hz
+//! following the keys, a level in dB read as a gain, units refused in their own words and each
+//! conversion listed in the setting, and an output's range declared.
 
 use calmsynth_dsp::oversample::{Factor, Oversampler};
 use calmsynth_engine::modules::{Oscillator, Shape};
 use calmsynth_engine::settings::SettingValue;
-use calmsynth_engine::{Document, End, EngineConfig, ModuleId};
+use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_protocol as protocol;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
@@ -56,7 +58,7 @@ fn heard(document: &Document, from: End, samples: usize) -> Vec<f32> {
 fn code_setting(document: &Document, module: ModuleId) -> (String, Option<String>) {
     let setting = document.module(module).unwrap().settings().into_iter().find(|s| s.name == "code").unwrap();
     match setting.value {
-        SettingValue::Code { text, problem } => (text, problem),
+        SettingValue::Code { text, problem, .. } => (text, problem),
         _ => panic!("the code is code"),
     }
 }
@@ -204,4 +206,78 @@ fn oversampled_it_is_the_oversampler() {
     let mut oversampler = Oversampler::new();
     let expected: Vec<f32> = x.iter().map(|&x| oversampler.run(Factor::Four, x, |s| libm::tanhf(3.0 * s))).collect();
     assert_same_bits(&heard(&document, module.port(0), 1000), &expected);
+}
+
+fn number(document: &mut Document, module: ModuleId, setting: &str, value: f64) {
+    set(document, module, setting, protocol::SettingChange::Number { value }).unwrap();
+}
+
+#[test]
+fn a_pitch_in_semitones_read_in_hz_follows_the_keys() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    // x read in hz, come in semitones, its rest 0: the note itself.
+    choose(&mut document, module, "variable 1 unit", 1);
+    choose(&mut document, module, "variable 1 given in", 1);
+    // A frequency over the sample rate is a plain number: the cycles in a sample, 440 / 48000.
+    code(&mut document, module, "y = x / sr * 48").unwrap();
+    document.set_voicing(module, Voicing::PerVoice).unwrap();
+    let output = document.output();
+    document.connect(module.port(0), output.port(0)).unwrap();
+    let played = |document: &Document, key: u8| {
+        render(document, CONFIG, &[64], &[Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } }]).left[63]
+    };
+    assert!((played(&document, 69) - 0.44).abs() < 1e-5, "{}", played(&document, 69));
+    assert!((played(&document, 81) - 0.88).abs() < 1e-5, "{}", played(&document, 81));
+    // With no key tracking, from the A at 440 Hz whatever is played: 12 semitones up, 880.
+    number(&mut document, module, "variable 1 key tracking", 0.0);
+    document.set_rest(module.port(0), 12.0).unwrap();
+    assert!((played(&document, 60) - 0.88).abs() < 1e-5, "{}", played(&document, 60));
+}
+
+#[test]
+fn a_level_in_db_read_as_a_gain_and_each_conversion_is_listed() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    whole(&mut document, module, "variables", 4);
+    // v3 a gain come in dB; v4 an input in dB, met by a gain.
+    choose(&mut document, module, "variable 3 kind", 0);
+    choose(&mut document, module, "variable 3 unit", 5);
+    choose(&mut document, module, "variable 3 given in", 1);
+    choose(&mut document, module, "variable 4 kind", 0);
+    choose(&mut document, module, "variable 4 unit", 4);
+    code(&mut document, module, "y = x * v3 * v4").unwrap();
+    let conversions =
+        match document.module(module).unwrap().settings().into_iter().find(|s| s.name == "code").unwrap().value {
+            SettingValue::Code { conversions, .. } => conversions,
+            _ => unreachable!(),
+        };
+    assert_eq!(conversions, ["line 1: v4, in db, taken as its gain"]);
+    document.set_rest(module.port(0), 1.0).unwrap();
+    document.set_rest(module.port(1), -6.0).unwrap();
+    document.set_rest(module.port(2), 6.0).unwrap();
+    // -6 dB by the input and 6 dB by the code: 1, to within the rounding of each.
+    let heard = heard(&document, module.port(0), 16)[15];
+    assert!((heard - 1.0).abs() < 1e-5, "{heard}");
+}
+
+#[test]
+fn units_are_refused_in_their_own_words_and_an_output_declares_its_range() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    choose(&mut document, module, "variable 1 unit", 1);
+    assert_eq!(
+        code(&mut document, module, "y = sin(tau * x)"),
+        Err("line 1: sin takes a plain number, and tau * x is in hz; tau * f * t, or tau * f / sr a sample, is an angle".into())
+    );
+    assert_eq!(code(&mut document, module, "y = sin(tau * x / sr)"), Ok(()));
+    choose(&mut document, module, "variable 2 range", 1);
+    let output = &document.module(module).unwrap().outputs()[0];
+    assert_eq!((output.lowest, output.highest), (0.0, 1.0));
+    // A unit changed under the code breaks it, saying why, until it is put right.
+    choose(&mut document, module, "variable 1 unit", 2);
+    assert_eq!(
+        code_setting(&document, module).1.as_deref(),
+        Some("line 1: sin takes a plain number, and tau * x / sr is in seconds squared")
+    );
 }

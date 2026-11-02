@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod code;
+pub mod units;
 pub mod curve;
 pub mod formula;
 pub mod history;

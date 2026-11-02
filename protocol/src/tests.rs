@@ -215,6 +215,7 @@ fn sample_patch() -> Patch {
                         value: SettingValue::Code {
                             text: "y = x\nz = q".into(),
                             problem: Some("line 2: there is no q: nothing is declared or assigned by that name".into()),
+                            conversions: vec!["line 1: level, in db, taken as its gain".into()],
                         },
                         description: "The program.".into(),
                         randomized: false,

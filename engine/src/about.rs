@@ -584,6 +584,22 @@ static ABOUT: &[About] = &[
                 "How a delay line is read between its samples. None: the whole sample before, which steps as the place moves. Linear: a straight line between the two either side. Cubic: a curve through four, smoother still.",
             ),
             ("variable # time", "How long a smoothed value takes to glide 63 percent of the way to where it is going, in seconds."),
+            (
+                "variable # unit",
+                "What the code reads it in: none, a plain number; hz; seconds; samples; db; a gain; or semitones. Values are checked as the code is compiled, as physics has them: hz times seconds is a plain number, the cycles in that time, and hz cannot be added to seconds. A level in db meeting a gain is taken as the gain it is, and each such conversion is listed.",
+            ),
+            (
+                "variable # given in",
+                "What an input comes in, where it may come in another unit than the code reads it in. Semitones read in hz is a pitch, which a modulation moves evenly in pitch; db read as a gain is a level, which moves evenly in loudness; milliseconds are read as seconds, and octaves or semitones as a ratio of frequencies.",
+            ),
+            (
+                "variable # key tracking",
+                "How far an input come in semitones and read in hz follows the note: at 1 it counts its semitones from the note the voice plays, so 0 is the note and 12 an octave above; at 0 from the A at 440 Hz.",
+            ),
+            (
+                "variable # range",
+                "What an output declares it runs over, -1 to 1 or 0 to 1, so that a modulation made from it knows its ends. Nothing holds it there.",
+            ),
         ],
     },
     About {

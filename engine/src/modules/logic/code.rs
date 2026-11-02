@@ -34,7 +34,7 @@ use crate::module::{
     Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
     lasting,
 };
-use crate::settings::{Setting, SettingChange, SettingValue, options};
+use crate::settings::{CompiledCode, Setting, SettingChange, SettingValue, options};
 
 /// The most variables a code module has.
 pub const MOST_VARIABLES: usize = 32;
@@ -60,12 +60,92 @@ pub enum VariableType {
     Smoothed,
 }
 
+/// What a variable is measured in, as the code reads it; and what an input may come in, with
+/// milliseconds and octaves besides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeUnit {
+    None,
+    Hz,
+    Seconds,
+    Samples,
+    Db,
+    Gain,
+    Semitones,
+    Milliseconds,
+    Octaves,
+}
+
+impl CodeUnit {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Hz => "hz",
+            Self::Seconds => "seconds",
+            Self::Samples => "samples",
+            Self::Db => "db",
+            Self::Gain => "gain",
+            Self::Semitones => "semitones",
+            Self::Milliseconds => "milliseconds",
+            Self::Octaves => "octaves",
+        }
+    }
+
+    /// What an input read in this unit may come in, its own first, as calmsynth-wavetables'
+    /// code.rs allows: semitones as hz and dB as a gain by the input's own map, and the rest
+    /// converted by the code.
+    pub fn given_options(self) -> &'static [CodeUnit] {
+        match self {
+            Self::Hz => &[Self::Hz, Self::Semitones],
+            Self::Gain => &[Self::Gain, Self::Db, Self::Octaves, Self::Semitones],
+            Self::Seconds => &[Self::Seconds, Self::Milliseconds],
+            Self::None => &[Self::None, Self::Octaves, Self::Semitones],
+            other => match other {
+                Self::Samples => &[Self::Samples],
+                Self::Db => &[Self::Db],
+                _ => &[Self::Semitones],
+            },
+        }
+    }
+
+    /// The input's unit as the controller says it.
+    fn spoken(self) -> &'static str {
+        match self {
+            Self::None | Self::Gain => "",
+            Self::Hz => "Hz",
+            Self::Seconds => "seconds",
+            Self::Samples => "samples",
+            Self::Db => "dB",
+            Self::Semitones => "semitones",
+            Self::Milliseconds => "milliseconds",
+            Self::Octaves => "octaves",
+        }
+    }
+}
+
+const UNITS: [CodeUnit; 7] = [
+    CodeUnit::None,
+    CodeUnit::Hz,
+    CodeUnit::Seconds,
+    CodeUnit::Samples,
+    CodeUnit::Db,
+    CodeUnit::Gain,
+    CodeUnit::Semitones,
+];
+
 /// One of the module's variables, with every option of every type, kept whichever type it is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Variable {
     pub name: String,
     pub kind: VariableKind,
     pub ty: VariableType,
+    /// What the code reads it in, and what an input comes in.
+    pub unit: CodeUnit,
+    pub given: CodeUnit,
+    /// How far an input come in semitones and read in hz follows the note: 1 counts the
+    /// semitones from it, 0 from the A at 440 Hz.
+    pub tracking: f64,
+    /// Whether an output swings from -1 to 1, or runs from 0 to 1.
+    pub unipolar: bool,
     /// How many samples back a history or a delay line reaches.
     pub history: u32,
     pub interpolation: Interpolation,
@@ -85,7 +165,30 @@ impl Variable {
             interpolation: Interpolation::Linear,
             seconds: 0.01,
             rest: 0.0,
+            unit: CodeUnit::None,
+            given: CodeUnit::None,
+            tracking: 1.0,
+            unipolar: false,
         }
+    }
+
+    /// Its port, where it is an input: by what it comes in, through the input's own map where
+    /// it comes in semitones and is read in hz, or in dB and is read as a gain.
+    fn input(&self) -> Input {
+        let name = lasting(&self.name);
+        let input = match (self.given, self.unit) {
+            (CodeUnit::Semitones, CodeUnit::Hz) => Input::pitch(name, self.rest, self.tracking),
+            (CodeUnit::Db, CodeUnit::Gain) => {
+                Input { signal: crate::module::Signal::Stereo, ..Input::decibels(name, self.rest) }
+            }
+            (CodeUnit::Hz, _) => Input::frequency(name, self.rest),
+            (CodeUnit::None | CodeUnit::Gain | CodeUnit::Samples, _) => Input::straight(name, self.rest),
+            (given, _) => Input {
+                unit: given.spoken(),
+                ..Input::stereo_parameter(name, self.rest, crate::module::Combines::Adds)
+            },
+        };
+        Input { unit: if input.unit.is_empty() { self.given.spoken() } else { input.unit }, ..input }
     }
 }
 
@@ -118,7 +221,7 @@ pub struct CodeModule {
     pub reset: CodeReset,
     /// What the code compiled to with the variables as they stand: the code, or why there is
     /// none; nothing where it is still to be compiled.
-    pub compiled: Option<Result<Arc<Compiled>, String>>,
+    pub compiled: Option<Result<CompiledCode, String>>,
 }
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
@@ -204,6 +307,23 @@ impl CodeModule {
                 "interpolation" => {
                     variable.interpolation = INTERPOLATIONS[change.choice(options::CODE_INTERPOLATIONS)?]
                 }
+                "unit" => {
+                    variable.unit = UNITS[change.choice(options::CODE_UNITS)?];
+                    variable.given = variable.unit;
+                }
+                "given in" => {
+                    let given = variable.unit.given_options();
+                    let names: Vec<&str> = given.iter().map(|unit| unit.words()).collect();
+                    variable.given = given[change.choice(&names)?];
+                }
+                "key tracking" => {
+                    let tracking = change.number()?;
+                    if !(0.0..=1.0).contains(&tracking) {
+                        return Err(EditError::OutOfRange);
+                    }
+                    variable.tracking = tracking;
+                }
+                "range" => variable.unipolar = change.choice(options::CODE_RANGES)? == 1,
                 "time" => {
                     let seconds = change.number()?;
                     if !(0.0..=60.0).contains(&seconds) {
@@ -219,7 +339,7 @@ impl CodeModule {
     }
 
     fn runs(&self) -> Option<&Arc<Compiled>> {
-        self.compiled.as_ref()?.as_ref().ok()
+        self.compiled.as_ref()?.as_ref().ok().map(|compiled| &compiled.code)
     }
 }
 
@@ -234,11 +354,15 @@ impl ModuleSpec for CodeModule {
             None => Some("the code is not compiled yet".into()),
             Some(Ok(_)) => None,
         };
+        let conversions = match &self.compiled {
+            Some(Ok(compiled)) => compiled.conversions.to_vec(),
+            _ => Vec::new(),
+        };
         let mut settings = vec![
             Setting {
                 category: "",
                 name: Self::CODE,
-                value: SettingValue::Code { text: self.text.to_string(), problem },
+                value: SettingValue::Code { text: self.text.to_string(), problem, conversions },
             },
             Setting {
                 category: "",
@@ -299,6 +423,26 @@ impl ModuleSpec for CodeModule {
                 },
             );
             push("time", SettingValue::Number { value: variable.seconds, unit: "seconds" });
+            push(
+                "unit",
+                SettingValue::Choice {
+                    chosen: UNITS.iter().position(|&unit| unit == variable.unit).unwrap_or(0),
+                    options: options::CODE_UNITS,
+                },
+            );
+            let given = variable.unit.given_options();
+            push(
+                "given in",
+                SettingValue::Choice {
+                    chosen: given.iter().position(|&unit| unit == variable.given).unwrap_or(0),
+                    options: crate::module::lasting_options(given.iter().map(|unit| unit.words().to_string())),
+                },
+            );
+            push("key tracking", SettingValue::Number { value: variable.tracking, unit: "" });
+            push(
+                "range",
+                SettingValue::Choice { chosen: usize::from(variable.unipolar), options: options::CODE_RANGES },
+            );
         }
         settings
     }
@@ -317,12 +461,28 @@ impl ModuleSpec for CodeModule {
             if ty != VariableType::Smoothed {
                 unused.push(Self::setting_name(k, "time"));
             }
+            if variable.kind != VariableKind::Input || variable.unit.given_options().len() < 2 {
+                unused.push(Self::setting_name(k, "given in"));
+            }
+            if !(variable.kind == VariableKind::Input
+                && variable.given == CodeUnit::Semitones
+                && variable.unit == CodeUnit::Hz)
+            {
+                unused.push(Self::setting_name(k, "key tracking"));
+            }
+            if variable.kind != VariableKind::Output {
+                unused.push(Self::setting_name(k, "range"));
+            }
         }
         unused
     }
 
     fn setting_nudge(&self, name: &str) -> Option<f64> {
-        Self::variable_setting(name).filter(|(_, part)| *part == "time").map(|_| 0.001)
+        Self::variable_setting(name).and_then(|(_, part)| match part {
+            "time" => Some(0.001),
+            "key tracking" => Some(0.1),
+            _ => None,
+        })
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
@@ -381,17 +541,16 @@ impl ModuleSpec for CodeModule {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        self.of_kind(VariableKind::Input)
-            .map(|k| {
-                let variable = &self.variables[k];
-                Input::straight(lasting(&variable.name), variable.rest)
-            })
-            .collect()
+        self.of_kind(VariableKind::Input).map(|k| self.variables[k].input()).collect()
     }
 
     fn outputs(&self) -> Vec<Output> {
         self.of_kind(VariableKind::Output)
-            .map(|k| Output::stereo(lasting(&self.variables[k].name), -1.0, 1.0).sound())
+            .map(|k| {
+                let variable = &self.variables[k];
+                let lowest = if variable.unipolar { 0.0 } else { -1.0 };
+                Output::stereo(lasting(&variable.name), lowest, 1.0).sound()
+            })
             .collect()
     }
 
