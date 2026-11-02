@@ -76,6 +76,13 @@
 //!   also assign; nothing of the code that calls it. A variable of the module given to it by its
 //!   name alone is that variable, so `lowpass(s, x, 0.5)` may keep its memory in a state `s`.
 //!   The code outside every function is what runs each sample.
+//! * `#! use name` on a line of its own, or several names separated by commas, lends the code
+//!   the functions of a file in the module's library ([`compile_using`]), a .ccm file by its
+//!   name without the extension, through folders as `filters/ladder`, alike whatever its case;
+//!   and of the files that file uses in turn. A file used holds functions alone, which read
+//!   their values and their own names and nothing of the module's; what is wrong in one is said
+//!   by its name and its line there. Any other line beginning `#!` is a comment here, for the
+//!   .ccm file's say of the module (calmsynth_patchfile::ccm).
 //! * `sr` is the sample rate, in hertz, and `pi`, `tau`, and `e` the numbers, as in formulas;
 //!   the functions are a formula's, without those that read a table. `rand` is a number drawn
 //!   afresh from -1 to 1 each time it is worked out, the next of a sequence the module's seed
@@ -489,6 +496,76 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
 /// As [`compile`], with every conversion of units it made, by line: "line 2: level, in db,
 /// taken as its gain".
 pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<String>), CodeError> {
+    compile_using(text, declared, &[])
+}
+
+/// The lines a library file's are numbered from, the first file's from this, the second's from
+/// twice it, so that a line's number says which file it is of.
+const FILE_LINES: usize = 1_000_000;
+
+/// The files a text's `#! use` lines name, each with the line it is named on, from 1, in the
+/// order they are named: `#! use polyblep, filters` names two. A name is the file's within a
+/// library, without its .ccm, and may go through folders, `filters/ladder`; names are alike
+/// whatever their case.
+pub fn uses(text: &str) -> Vec<(usize, String)> {
+    let mut named = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let Some(pragma) = line.trim().strip_prefix("#!") else { continue };
+        let Some(rest) = word_after(pragma.trim(), "use") else { continue };
+        for name in rest.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            named.push((number + 1, name.replace('\\', "/").to_lowercase()));
+        }
+    }
+    named
+}
+
+/// The files `text` uses, and those they use in turn, each once, in the order they are first
+/// named; and, for a name `library` does not hold, the line of `text` it is named on and the
+/// name, or where a file names it, that file's name.
+pub fn used_files(text: &str, library: &[(String, String)]) -> Result<Vec<String>, (Option<usize>, String, Option<String>)> {
+    let mut found: Vec<String> = Vec::new();
+    let mut waiting: Vec<(Option<usize>, String, Option<String>)> =
+        uses(text).into_iter().map(|(line, name)| (Some(line), name, None)).collect();
+    waiting.reverse();
+    while let Some((line, name, by)) = waiting.pop() {
+        if found.contains(&name) {
+            continue;
+        }
+        let Some((_, held)) = library.iter().find(|(n, _)| n.to_lowercase() == name) else {
+            return Err((line, name, by));
+        };
+        found.push(name.clone());
+        let mut more: Vec<_> = uses(held).into_iter().map(|(_, n)| (None, n, Some(name.clone()))).collect();
+        more.reverse();
+        waiting.extend(more);
+    }
+    Ok(found)
+}
+
+/// As [`compile_listing`], with the files of functions it may use by `#! use`, each by its
+/// name, and those they use in turn. A file used holds functions alone, which read their values
+/// and their own names and nothing of the module's; an error in one says the file's name and
+/// its line there.
+pub fn compile_using(
+    text: &str,
+    declared: &[Declared],
+    library: &[(String, String)],
+) -> Result<(Code, Vec<String>), CodeError> {
+    compile_inner(text, declared, library).map_err(|error| match error.line {
+        Some(line) if line > FILE_LINES => {
+            let used = used_files(text, library).unwrap_or_default();
+            let file = used.get(line / FILE_LINES - 1).cloned().unwrap_or_default();
+            CodeError { line: None, words: format!("{file}, line {}: {}", line % FILE_LINES, error.words) }
+        }
+        _ => error,
+    })
+}
+
+fn compile_inner(
+    text: &str,
+    declared: &[Declared],
+    library: &[(String, String)],
+) -> Result<(Code, Vec<String>), CodeError> {
     let declared = check_declared(declared)?;
     // A complex state is two, its parts.
     let complex: HashSet<String> =
@@ -505,10 +582,43 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
             }
         })
         .collect();
-    let (statements, functions) = read(&text.to_lowercase())?;
+    let (statements, mut functions) = read(&text.to_lowercase(), 0)?;
     let mut names: HashSet<String> = declared.iter().map(|d| d.name.clone()).collect();
     names.extend(complex.iter().cloned());
     check_functions(&functions, &names)?;
+    // Each file used: its functions alone, which read nothing of the module's.
+    let used = used_files(text, library).map_err(|(line, name, by)| CodeError {
+        line,
+        words: match by {
+            None => format!("{name} is used, and the module's library has no file of that name"),
+            Some(by) => format!("{by} uses {name}, and the module's library has no file of that name"),
+        },
+    })?;
+    for (k, name) in used.iter().enumerate() {
+        let (_, held) = library.iter().find(|(n, _)| n.to_lowercase() == *name).expect("found above");
+        let first = (k + 1) * FILE_LINES;
+        let (statements, theirs) = read(&held.to_lowercase(), first)?;
+        if let Some(statement) = statements.first() {
+            let line = match statement {
+                Statement::Assign { line, .. } | Statement::For { line, .. } | Statement::Call { line, .. } => *line,
+                Statement::Forget(_) => first,
+            };
+            return Err(CodeError {
+                line: Some(line),
+                words: "a file used holds functions alone, and this is outside any function".into(),
+            });
+        }
+        check_functions(&theirs, &HashSet::new())?;
+        for (function, defined) in theirs {
+            if functions.contains_key(&function) || names.contains(&function) {
+                return Err(CodeError {
+                    line: Some(defined.line),
+                    words: format!("{function} is defined here and in the code that uses {name}, or another file it uses"),
+                });
+            }
+            functions.insert(function, defined);
+        }
+    }
     let statements = Inliner { functions: &functions, declared: &names, calls: 0, within: Vec::new() }
         .expand(&statements, &HashMap::new())?;
     let statements = Complexify::new(complex, &names).statements(&statements)?;
@@ -789,12 +899,13 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
 }
 
 /// Reads the text into statements, loops holding theirs, and the functions it defines.
-fn read(text: &str) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeError> {
+/// Lines are numbered from `first` + 1, a library file's past [`FILE_LINES`].
+fn read(text: &str, first: usize) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeError> {
     // The statements being gathered: the code's, and each open loop's or function's.
     let mut open: Vec<(Vec<Statement>, Open)> = vec![(Vec::new(), Open::Code)];
     let mut functions: HashMap<String, Defined> = HashMap::new();
     for (number, line) in text.lines().enumerate() {
-        let number = number + 1;
+        let number = first + number + 1;
         let err = |words: String| CodeError { line: Some(number), words };
         let formula = |e: FormulaError| err(e.0);
         let line = line.split('#').next().unwrap_or("");
@@ -3503,6 +3614,52 @@ mod tests {
         assert_eq!(
             refused("fn twice(v)\n return v + v\nend\ny = twice(pitch) + time", &declared),
             "line 4: time, in seconds, cannot be added to what twice gave, call 1, in hz; hz times seconds is cycles, the turns in that time"
+        );
+    }
+
+    #[test]
+    fn a_file_used_lends_its_functions_and_those_of_the_files_it_uses() {
+        let library = vec![
+            ("Shapes".to_string(), "#! use maths/square\nfn double_square(v)\n return 2 * square(v)\nend".to_string()),
+            ("maths/square".to_string(), "# a square\nfn square(v)\n return v * v\nend".to_string()),
+        ];
+        let text = "#! use shapes\ny = double_square(x) + square(1)";
+        let code = compile_using(text, &x_and_y(0, 1), &library).unwrap().0;
+        assert_eq!(run(&code, &[3.0], 32), [19.0]);
+        assert_eq!(uses("#!use a, b/c\n# not #! use d\n  #! use E"), [(1, "a".into()), (1, "b/c".into()), (3, "e".into())]);
+        assert_eq!(used_files(text, &library), Ok(vec!["shapes".to_string(), "maths/square".to_string()]));
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_file_used_is_said_by_its_name_and_line() {
+        let d = x_and_y(0, 1);
+        let refused_using = |text: &str, library: &[(&str, &str)]| {
+            let library: Vec<(String, String)> = library.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect();
+            compile_using(text, &d, &library).unwrap_err().to_string()
+        };
+        assert_eq!(
+            refused_using("y = x\n#! use nothing", &[]),
+            "line 2: nothing is used, and the module's library has no file of that name"
+        );
+        assert_eq!(
+            refused_using("#! use a\ny = x", &[("a", "#! use b")]),
+            "a uses b, and the module's library has no file of that name"
+        );
+        assert_eq!(
+            refused_using("#! use a\ny = f(x)", &[("a", "fn f(v)\n return v +\nend")]),
+            "a, line 2: the formula ends where a value is wanted"
+        );
+        assert_eq!(
+            refused_using("#! use a\ny = x", &[("a", "\nz = 1")]),
+            "a, line 2: a file used holds functions alone, and this is outside any function"
+        );
+        assert_eq!(
+            refused_using("#! use a\ny = f(x)", &[("a", "fn f(v)\n return v + x\nend")]),
+            "a, line 1: f reads x, which is neither one of its values, its own, nor a variable of the module; give it to f as a value"
+        );
+        assert_eq!(
+            refused_using("#! use a\nfn f(v)\n return v\nend\ny = f(x)", &[("a", "fn f(v)\n return v\nend")]),
+            "a, line 1: f is defined here and in the code that uses a, or another file it uses"
         );
     }
 
