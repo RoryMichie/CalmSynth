@@ -105,7 +105,7 @@ fn truth(holds: bool) -> f32 {
 }
 
 #[inline(always)]
-fn one(kind: One, a: f32) -> f32 {
+pub(crate) fn one(kind: One, a: f32) -> f32 {
     match kind {
         One::Negate => -a,
         One::Not => truth(a == 0.0),
@@ -142,7 +142,7 @@ fn one(kind: One, a: f32) -> f32 {
 }
 
 #[inline(always)]
-fn two(kind: Two, a: f32, b: f32) -> f32 {
+pub(crate) fn two(kind: Two, a: f32, b: f32) -> f32 {
     match kind {
         Two::Add => a + b,
         Two::Subtract => a - b,

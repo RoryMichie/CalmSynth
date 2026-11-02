@@ -55,6 +55,9 @@ pub enum About {
     Modes,
     /// A function module's formula of its input, x.
     Function,
+    /// An expression of the code module's (code.rs): its names are the code's own, and are
+    /// left for the code to make sense of.
+    Code,
 }
 
 impl About {
@@ -66,12 +69,13 @@ impl About {
             Self::Curve => "a curve formula",
             Self::Modes => "a formula about modes",
             Self::Function => "a function formula",
+            Self::Code => "code",
         }
     }
 
     /// Whether there is a table behind the formula, for `wave`, `amp`, and `phase` to read.
     fn has_table(self) -> bool {
-        !matches!(self, Self::Curve | Self::Modes | Self::Function)
+        !matches!(self, Self::Curve | Self::Modes | Self::Function | Self::Code)
     }
 
     fn names(self) -> &'static [(&'static str, Variable)] {
@@ -111,6 +115,7 @@ impl About {
             Self::Curve => &[("t", Variable::T)],
             Self::Modes => &[("n", Variable::N)],
             Self::Function => &[("x", Variable::X), ("m", Variable::M)],
+            Self::Code => &[],
         }
     }
 }
@@ -195,7 +200,7 @@ impl fmt::Display for FormulaError {
 impl std::error::Error for FormulaError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Function {
+pub(crate) enum Function {
     Sin,
     Cos,
     Tan,
@@ -285,8 +290,14 @@ const FUNCTIONS: &[(&str, Function, usize, usize)] = &[
     ("phase2", Function::Phase2, 1, 2),
 ];
 
+/// Whether `name` is a function code may call: any but those that read a table, whose names
+/// code is free to use.
+pub(crate) fn is_code_function(name: &str) -> bool {
+    FUNCTIONS.iter().any(|(n, function, ..)| *n == name && !function.reads_table())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Sign {
+pub(crate) enum Sign {
     Add,
     Subtract,
     Multiply,
@@ -304,9 +315,12 @@ enum Sign {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Node {
+pub(crate) enum Node {
     Number(f64),
     Variable(Variable),
+    /// A name of code's own, and the sample it is read at where it is read as `v[n-k]`: the
+    /// expression of `n` in the brackets, or none for `v` alone.
+    Named(String, Option<Box<Node>>),
     Negated(Box<Node>),
     Not(Box<Node>),
     Joined(Sign, Box<Node>, Box<Node>),
@@ -366,8 +380,9 @@ impl Formula {
     /// so that they are run a span at a time. `rand` cannot be in one: it is drawn afresh at
     /// every sample there, where a table draws it once for each place.
     pub fn program(&self) -> Result<Program, FormulaError> {
-        let mut ops = Vec::new();
-        emit(&self.root, &mut ops)?;
+        let mut made = FunctionOps(Vec::new());
+        emit(&self.root, &mut made)?;
+        let ops = made.0;
         // Those that hear the memory after those that do not, each kind in the order made.
         let mut hears = vec![false; ops.len()];
         for at in 0..ops.len() {
@@ -399,8 +414,24 @@ impl Formula {
     }
 }
 
+/// Reads one expression of code (code.rs), whose names are left as names.
+pub(crate) fn code_expression(text: &str) -> Result<Node, FormulaError> {
+    let mut reader =
+        Reader { text: text.chars().collect(), at: 0, about: About::Code, reads_wave: false, reads_second: false };
+    reader.spaces();
+    if reader.at == reader.text.len() {
+        return Err(FormulaError("a value is wanted and there is none".into()));
+    }
+    let node = reader.either()?;
+    reader.spaces();
+    if reader.at < reader.text.len() {
+        return Err(FormulaError(format!("this makes sense as far as \"{}\"", reader.rest())));
+    }
+    Ok(node)
+}
+
 /// What a node comes to where nothing in it varies: no variable, and nothing drawn or read.
-fn constant(node: &Node) -> Option<f64> {
+pub(crate) fn constant(node: &Node) -> Option<f64> {
     struct Nothing;
     impl Scope for Nothing {
         fn variable(&self, _: Variable) -> f64 {
@@ -422,7 +453,7 @@ fn constant(node: &Node) -> Option<f64> {
     fn varies(node: &Node) -> bool {
         match node {
             Node::Number(_) => false,
-            Node::Variable(_) => true,
+            Node::Variable(_) | Node::Named(..) => true,
             Node::Negated(inner) | Node::Not(inner) => varies(inner),
             Node::Joined(_, left, right) => varies(left) || varies(right),
             Node::Call(function, values) => {
@@ -433,23 +464,61 @@ fn constant(node: &Node) -> Option<f64> {
     (!varies(node)).then(|| value(node, &Nothing))
 }
 
-/// Adds the operations that work `node` out to `ops` and gives the register its value is in.
-fn emit(node: &Node, ops: &mut Vec<Op>) -> Result<u16, FormulaError> {
-    fn put(ops: &mut Vec<Op>, op: Op) -> Result<u16, FormulaError> {
-        if ops.len() >= usize::from(u16::MAX) {
+/// Whoever a formula's operations are made for: the function's program, or the code module's
+/// code, which has names of its own.
+pub(crate) trait Emitter {
+    /// Adds an operation of numbers, signs, and functions, and gives its register.
+    fn put(&mut self, op: Op) -> Result<u16, FormulaError>;
+    /// Adds the operations for a variable or a name, and gives the register of its value.
+    fn leaf(&mut self, node: &Node) -> Result<u16, FormulaError>;
+    /// Why `rand` cannot be here.
+    fn no_rand(&self) -> FormulaError;
+    /// Why a table cannot be read here.
+    fn no_table(&self) -> FormulaError;
+}
+
+/// The function's program, being made.
+struct FunctionOps(Vec<Op>);
+
+impl Emitter for FunctionOps {
+    fn put(&mut self, op: Op) -> Result<u16, FormulaError> {
+        if self.0.len() >= usize::from(u16::MAX) {
             return Err(FormulaError("the formula is too long to play as it is typed".into()));
         }
-        ops.push(op);
-        Ok((ops.len() - 1) as u16)
+        self.0.push(op);
+        Ok((self.0.len() - 1) as u16)
+    }
+
+    fn leaf(&mut self, node: &Node) -> Result<u16, FormulaError> {
+        match node {
+            Node::Variable(Variable::X) => self.put(Op::X),
+            Node::Variable(Variable::M) => self.put(Op::M),
+            _ => Err(FormulaError("a formula that is played as it is typed has x and m alone".into())),
+        }
+    }
+
+    fn no_rand(&self) -> FormulaError {
+        FormulaError(
+            "rand cannot be in a formula that has a memory or runs over any range: it would be drawn afresh at every sample".into(),
+        )
+    }
+
+    fn no_table(&self) -> FormulaError {
+        FormulaError("a function formula reads no table".into())
+    }
+}
+
+/// Adds the operations that work `node` out to `ops` and gives the register its value is in.
+pub(crate) fn emit<E: Emitter + ?Sized>(node: &Node, ops: &mut E) -> Result<u16, FormulaError> {
+    fn put<E: Emitter + ?Sized>(ops: &mut E, op: Op) -> Result<u16, FormulaError> {
+        ops.put(op)
     }
     if let Some(number) = constant(node) {
         return put(ops, Op::Number(number as f32));
     }
     match node {
         Node::Number(number) => put(ops, Op::Number(*number as f32)),
-        Node::Variable(Variable::X) => put(ops, Op::X),
-        Node::Variable(Variable::M) => put(ops, Op::M),
-        Node::Variable(_) => Err(FormulaError("a formula that is played as it is typed has x and m alone".into())),
+        Node::Variable(_) | Node::Named(..) => ops.leaf(node),
         Node::Negated(inner) => {
             let a = emit(inner, ops)?;
             put(ops, Op::One(One::Negate, a))
@@ -489,8 +558,8 @@ fn emit(node: &Node, ops: &mut Vec<Op>) -> Result<u16, FormulaError> {
                 registers.push(emit(value, ops)?);
             }
             let r = |n: usize| registers[n];
-            let one = |ops: &mut Vec<Op>, kind: One| put(ops, Op::One(kind, r(0)));
-            let two = |ops: &mut Vec<Op>, kind: Two| put(ops, Op::Two(kind, r(0), r(1)));
+            let one = |ops: &mut E, kind: One| put(ops, Op::One(kind, r(0)));
+            let two = |ops: &mut E, kind: Two| put(ops, Op::Two(kind, r(0), r(1)));
             match function {
                 Function::Sin => one(ops, One::Sin),
                 Function::Cos => one(ops, One::Cos),
@@ -534,12 +603,13 @@ fn emit(node: &Node, ops: &mut Vec<Op>) -> Result<u16, FormulaError> {
                 }
                 Function::If => put(ops, Op::Choose(r(0), r(1), r(2))),
                 Function::Db => one(ops, One::Db),
-                Function::Rand => Err(FormulaError(
-                    "rand cannot be in a formula that has a memory or runs over any range: it would be drawn afresh at every sample".into(),
-                )),
-                Function::Wave | Function::Amp | Function::Phase | Function::Wave2 | Function::Amp2 | Function::Phase2 => {
-                    Err(FormulaError("a function formula reads no table".into()))
-                }
+                Function::Rand => Err(ops.no_rand()),
+                Function::Wave
+                | Function::Amp
+                | Function::Phase
+                | Function::Wave2
+                | Function::Amp2
+                | Function::Phase2 => Err(ops.no_table()),
             }
         }
     }
@@ -755,6 +825,9 @@ impl Reader {
                 self.reads_second |= variable.is_second();
                 return Ok(Node::Variable(variable));
             }
+            if self.about == About::Code && !is_code_function(name) {
+                return self.code_name(name);
+            }
             if FUNCTIONS.iter().any(|(n, ..)| *n == name) {
                 return Err(FormulaError(format!("{name} wants its values in brackets after it")));
             }
@@ -774,6 +847,7 @@ impl Reader {
                     format!("there is no {name} in a formula about modes; it has n, the mode's number, from 1")
                 }
                 About::Function => format!("there is no {name} in a function formula; it has x, the input"),
+                About::Code => format!("there is no {name} in code yet: it reads no table"),
                 _ => format!("there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"),
             }));
         }
@@ -825,6 +899,21 @@ impl Reader {
     }
 }
 
+impl Reader {
+    /// A name of code's own, read now or at a sample in square brackets after it: `v`, or
+    /// `v[n-1]`, the bracket an expression of `n` that the code makes sense of.
+    fn code_name(&mut self, name: &str) -> Result<Node, FormulaError> {
+        if !self.takes("[") {
+            return Ok(Node::Named(name.into(), None));
+        }
+        let index = self.either()?;
+        if !self.takes("]") {
+            return Err(FormulaError(format!("the square bracket after {name} is not closed")));
+        }
+        Ok(Node::Named(name.into(), Some(Box::new(index))))
+    }
+}
+
 fn truth(holds: bool) -> f64 {
     if holds { 1.0 } else { 0.0 }
 }
@@ -833,6 +922,8 @@ fn value(node: &Node, scope: &dyn Scope) -> f64 {
     match node {
         Node::Number(number) => *number,
         Node::Variable(variable) => scope.variable(*variable),
+        // Code's names are made sense of by the code, and never worked out here.
+        Node::Named(..) => f64::NAN,
         Node::Negated(inner) => -value(inner, scope),
         Node::Not(inner) => truth(value(inner, scope) == 0.0),
         Node::Joined(sign, left, right) => {

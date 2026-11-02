@@ -98,13 +98,13 @@ A design agreed and not yet built: a module whose sound is a program typed into 
 
 ### 3.1. The language
 
-A program is statements, run in order once a sample, each assigning a variable; an output's last value at a sample is what it gives. It is compiled, off the audio thread, to the flat list of operations of `calmsynth_dsp::program` (dsp/src/program.rs), handed to the module as the function's program is (`SettingChange::Program`), and keeps that list's rules: no jumps and no stack, single precision and libm's functions so every machine gives the same samples, and a result that is not finite kept and given as 0. What hears no earlier sample runs an operation at a time over a span of 32; what hears one runs a sample at a time, as the function's memory does now.
+A program is statements, run in order once a sample, each assigning a variable; an output's last value at a sample is what it gives. It is compiled, off the audio thread, to a flat list of operations as the function's program is (`calmsynth_dsp::code`, dsp/src/code.rs, beside dsp/src/program.rs, whose operations it shares), handed to the module as the function's program is (`SettingChange::Program`), and keeps that list's rules: no jumps and no stack, single precision and libm's functions so every machine gives the same samples, and a result that is not finite kept and given as 0. What hears no earlier sample runs an operation at a time over a span of 32; what hears one runs a sample at a time, as the function's memory does now.
 
 * A variable's past is read as `v[n-1]`, `v[n-2]`, and so on, for an input, an output, or any variable that keeps a history (section 3.3), so a difference equation is typed as a textbook writes it: `y = b0*x + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]`.
 * A loop of a fixed count, `for k in 0..8`, is unrolled when compiled, so FIR filters, additive banks and filter banks need no jumps.
 * `sr`, the sample rate, is a constant, as are `pi` and `tau`, so coefficients are worked out as they are written.
 
-Cost, from the survey in dsp/src/program.rs: a table read is 3.0 ns a sample, `0.5 * x * x + 1` 4.0, `max(abs(x), m * 0.5)` with its memory 8.3; at 48 kHz, 8 ns a sample is some 0.04 percent of a core a voice. A program that is mostly feedback, as a filter or an oscillator is, runs nearly all of itself a sample at a time; a biquad is expected at some 20 to 40 ns a sample. A compiler to machine code (Cranelift) can sit behind the same list of operations if programs grow large enough to need one; the list is already close to the form it takes.
+Cost, from the survey in dsp/src/program.rs: a table read is 3.0 ns a sample, `0.5 * x * x + 1` 4.0, `max(abs(x), m * 0.5)` with its memory 8.3; at 48 kHz, 8 ns a sample is some 0.04 percent of a core a voice. A program that is mostly feedback, as a filter or an oscillator is, runs much of itself a sample at a time. Measured, from the survey in wavetables/src/code.rs: a one-pole low pass 11.0 ns a sample, a sine oscillator by a phase and `sr` 18.7, a biquad 27.8, some 0.13 percent of a core a voice, and a moving average of 16 by a loop 55.5, its 65 operations all a span at a time. A compiler to machine code (Cranelift) can sit behind the same list of operations if programs grow large enough to need one; the list is already close to the form it takes.
 
 ### 3.2. Variables
 
@@ -121,8 +121,11 @@ What a variable keeps:
 * **delay line,** of a longest length and an interpolation: read at a position that may move, for combs, chorus, and Karplus-Strong strings.
 * **phase:** kept within 0 to 1, wrapping, for oscillators.
 * **smoothed,** over a time: a one-pole filter built in, so what is assigned to it glides there.
+* **wavetable:** a table of frames, edited in the wavetable editor as any module's table is, read band-limited or raw, so the aliasing of a raw read is there to be heard.
 
-What it is measured in: **hz, seconds, samples, db, gain.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; the compile lists every such conversion on request, so none is hidden.
+What it is measured in: **hz, seconds, samples, db, gain, semitones.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; the compile lists every such conversion on request, so none is hidden.
+
+An input has a unit it is given in and a unit it is read as, the same unless chosen otherwise: semitones read as hz, so the note's pitch connects to it straight and a modulation moves it evenly in pitch, while the code reads a frequency, 440 * 2 ^ (p / 12) from the A at 440 Hz; db read as gain; milliseconds read as seconds; octaves read as a ratio of frequencies.
 
 What it may hold: **bipolar,** -1 to 1, and **unipolar,** 0 to 1. Going outside is counted (section 3.5), not clipped.
 
@@ -157,7 +160,7 @@ Asleep, the program does not run and the inspector keeps what it last showed, to
 
 ### 3.7. In order
 
-1. The language in calmsynth-wavetables' formula language and dsp/src/program.rs: statements, variables, histories, unrolled loops, and `sr`.
+1. The language: statements, variables, histories, unrolled loops, and `sr`. Built: the language in wavetables/src/code.rs, which says how it is written, and the code it compiles to in dsp/src/code.rs; tested in both, against difference equations written out by hand and in spans of any length.
 2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller.
 3. Units and ranges, and the compile's errors and list of conversions.
 4. The inspector.

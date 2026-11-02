@@ -19,6 +19,7 @@ pub mod analog;
 pub mod binaural;
 pub mod chamberlin;
 pub mod clouds;
+pub mod code;
 pub mod comb_reverb;
 pub mod convolve;
 pub mod crossover;
