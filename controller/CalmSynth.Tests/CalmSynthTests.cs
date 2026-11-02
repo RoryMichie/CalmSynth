@@ -2510,7 +2510,7 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void CodeIsTypedOverSeveralLinesAndCodeRefusedOpensAgainAsItWasTyped()
+    public void CodeRefusedLeavesThePlayerInTheBoxAndCodeTakenClosesIt()
     {
         var (ui, link) = Start(CodeModule());
         using var _ui = ui;
@@ -2529,13 +2529,20 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetSetting(7, "code", new CodeChange("y = x\nz = y")), Assert.Single(link.Sent));
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "line 2: there is no y", null)));
         ui.Wait(50);
-        // The tree says the code refused, as it is in the box, and why.
-        ui.Expect("Bass tree view code 2 lines, y = x, does not compile: line 2: there is no y");
-        // Opened again, it is as it was typed.
-        ui.Press("enter");
-        ui.Expect("Code edit multi line y = x");
+        // Why it was refused is said, and the player is still in the box, as it was typed.
+        ui.Expect("line 2: there is no y", "Code edit multi line z = y");
         ui.Press("ctrl+end");
-        ui.Expect("z = y");
+        ui.Expect("Bottom, z = y");
+        // Put right and taken, the box closes.
+        ui.Press("shift+home");
+        ui.Type("w = y");
+        ui.Press("tab");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(7, "code", new CodeChange("y = x\nw = y")), link.Sent[^1]);
+        Assert.Equal(2, link.Sent.Count);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 0, null, null)));
+        ui.Wait(50);
+        Assert.False(ui.Shell.Active!.App.HasOpenDialog);
     }
 
     [Fact]

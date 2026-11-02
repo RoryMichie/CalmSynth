@@ -265,10 +265,12 @@ internal sealed partial class PatchView(
     private (ulong Request, uint Module)? _opening;
     /// <summary>Code last sent, by its request and module: kept where it was
     /// refused, so the editor opens on it again; forgotten once it is taken.</summary>
-    /// <summary>Code typed and sent, kept until the plugin takes it: to be opened
-    /// again as it was typed, and, once refused, said in the tree in its place
-    /// with why it was refused.</summary>
-    private (ulong Request, uint Module, string Setting, string Text, string? Refused)? _codeDraft;
+    private (ulong Request, uint Module, string Setting, string Text)? _codeDraft;
+
+    /// <summary>The code editor waiting on the plugin's answer to the code
+    /// it sent: taken, it closes; refused, the refusal is said and the player
+    /// is back in the box.</summary>
+    private (ulong Request, Dialog Dialog, EditBox Box)? _codeWaiting;
 
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
@@ -626,19 +628,19 @@ internal sealed partial class PatchView(
             DoneReading();
             return;
         }
-        // Code refused is said by the tree, in place of the code kept, so not twice.
-        var codeRefused = false;
-        if (_codeDraft is var (drafting, draftModule, draftSetting, draftText, _) && reply.Id == drafting)
+        if (_codeDraft is var (drafting, _, _, _) && reply.Id == drafting && reply.Error is null)
+            _codeDraft = null;
+        if (_codeWaiting is var (waitingFor, waitingDialog, waitingBox) && reply.Id == waitingFor)
         {
-            if (reply.Error is null)
-                _codeDraft = null;
-            else
+            _codeWaiting = null;
+            // Refused, back in the box, after the refusal is said below.
+            if (reply.Error is not null)
             {
-                // The tree says what is in the box now, the code refused, and why.
-                _codeDraft = (drafting, draftModule, draftSetting, draftText, reply.Error);
-                codeRefused = true;
-                Build();
+                if (waitingDialog.IsOpen)
+                    waitingBox.Focus();
             }
+            else
+                waitingDialog.Close();
         }
         // A recent entry whose file or modules have gone is forgotten, and that is said.
         var forgotten = FlowReplied(reply);
@@ -680,8 +682,7 @@ internal sealed partial class PatchView(
             _nudged.Clear();
             _asking = null;
             Release();
-            if (!codeRefused)
-                app.Announce(forgotten ? $"{error.TrimEnd('.')}. Entry removed." : error);
+            app.Announce(forgotten ? $"{error.TrimEnd('.')}. Entry removed." : error);
         }
         else if (reply.Made is { } made)
         {
@@ -1168,7 +1169,7 @@ internal sealed partial class PatchView(
                 if (setting.Unused)
                     continue;
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{Within(setting.Category, setting.Name)} {Spoken(Drafted(module.Id, setting))}" + (setting.Pinned ? ", pinned" : ""));
+                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 Under(setting.Category).Add(node);
@@ -1374,15 +1375,6 @@ internal sealed partial class PatchView(
         CodeValue code => SpokenCode(code),
         _ => "",
     };
-
-    /// <summary>A setting's value as the tree says it: code the plugin refused
-    /// as it was typed, with why, in place of the code it kept.</summary>
-    private SettingValue Drafted(uint module, Setting setting) =>
-        setting.Value is CodeValue code
-        && _codeDraft is (_, var drafted, var which, var text, { } refused)
-        && drafted == module && which == setting.Name
-            ? code with { Text = text, Problem = refused }
-            : setting.Value;
 
     /// <summary>Code as the tree says it: a line as it is, several by how many
     /// and the first, and why it does not compile after.</summary>
@@ -1788,13 +1780,15 @@ internal sealed partial class PatchView(
                 break;
             case CodeValue code:
                 // Code refused is kept, to be opened again as it was typed and put right.
-                var draft = _codeDraft is var (_, drafted, which, kept, _) && drafted == module.Id && which == setting.Name
+                var draft = _codeDraft is var (_, drafted, which, kept) && drafted == module.Id && which == setting.Name
                     ? kept
                     : code.Text;
                 AskCode(setting.Name == "code" ? "Code" : "Spectrum", draft, code.Problem, code.Conversions ?? [], text =>
                 {
-                    Change(new CodeChange(text));
-                    _codeDraft = (_requests, module.Id, setting.Name, text, null);
+                    if (!SendAndGo(new SetSetting(module.Id, setting.Name, new CodeChange(text))))
+                        return null;
+                    _codeDraft = (_requests, module.Id, setting.Name, text);
+                    return _requests;
                 });
                 break;
             case SwitchValue @switch:
@@ -3428,8 +3422,10 @@ internal sealed partial class PatchView(
     /// snippets are in a list beside the box.</summary>
     /// <summary>Code, of several lines: Enter is a new line, and OK, a tab
     /// away, sends it. Why it does not compile, where it does not, and each
-    /// conversion of units compiling made, are the box's description.</summary>
-    private void AskCode(string name, string current, string? problem, IReadOnlyList<string> conversions, Action<string> done)
+    /// conversion of units compiling made, are the box's description. The
+    /// box stays open until the plugin answers: code refused leaves the
+    /// player in the box, with why (Rory, 3 November 2026).</summary>
+    private void AskCode(string name, string current, string? problem, IReadOnlyList<string> conversions, Func<string, ulong?> send)
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, name, current, multiline: true);
@@ -3443,10 +3439,16 @@ internal sealed partial class PatchView(
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
-            dialog.Close();
             var text = box.Text.Replace("\r\n", "\n").TrimEnd();
-            if (text != current.TrimEnd() || problem is not null)
-                done(text);
+            if (text == current.TrimEnd() && problem is null)
+            {
+                dialog.Close();
+                return;
+            }
+            if (send(text) is { } request)
+                _codeWaiting = (request, dialog, box);
+            else
+                dialog.Close();
         };
         app.SetPrimary(ok);
         box.Focus();
