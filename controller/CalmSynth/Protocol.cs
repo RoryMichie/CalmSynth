@@ -426,6 +426,8 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(EditTable), "edit_table")]
 [JsonDerivedType(typeof(ReadTable), "read_table")]
 [JsonDerivedType(typeof(SaveTable), "save_table")]
+[JsonDerivedType(typeof(LoadCode), "load_code")]
+[JsonDerivedType(typeof(SaveCode), "save_code")]
 [JsonDerivedType(typeof(LoadSample), "load_sample")]
 [JsonDerivedType(typeof(SupplySample), "supply_sample")]
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
@@ -606,7 +608,13 @@ public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 /// folder or null for none: the plugin lists the files in them for the host,
 /// as a parameter of each wavetable oscillator and sampler that chooses
 /// among them. Nothing in the patch changes.</summary>
-public sealed record SetFolders(string? Wavetables, string? Samples) : Command;
+/// <summary>Where wavetables, samples, and code's library are kept: the
+/// plugin reads the files code's <c>#! use</c> lines name from the code
+/// folder.</summary>
+public sealed record SetFolders(
+    string? Wavetables,
+    string? Samples,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null) : Command;
 public sealed record SetSetting(uint Module, string Setting, SettingChange Value) : Command;
 public sealed record LoadWavetable(uint Module, string Path) : Command;
 /// <summary>A wavetable read from a file into one of a module's table
@@ -624,6 +632,17 @@ public sealed record ReadTable(
 /// <summary>Writes a wavetable oscillator's table to a WAV file, as Serum
 /// writes one.</summary>
 public sealed record SaveTable(uint Module, string Path) : Command;
+
+/// <summary>Reads a .ccm file into a code module, its connections and
+/// rests following its variables by name; the library files it uses are
+/// read by the plugin from the code folder.</summary>
+public sealed record LoadCode(
+    uint Module,
+    string Path,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CodeFile>? Library = null) : Command;
+
+/// <summary>Writes a code module to a .ccm file.</summary>
+public sealed record SaveCode(uint Module, string Path) : Command;
 
 /// <summary>What a table formula gives: a wave, sample by sample, or the
 /// harmonics' amplitudes.</summary>

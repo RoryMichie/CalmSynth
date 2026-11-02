@@ -5,7 +5,8 @@ namespace Lightspeed.CalmSynth;
 
 /// <summary>Ctrl+V: the file on Lightspeed's file clipboard, copied in an
 /// explorer tab, put where the cursor is: a wavetable, a filter or shaper
-/// table, or a recording imported into one; a sample; a MIDI clip; and,
+/// table, or a recording imported into one; a sample; a MIDI clip; a .ccm
+/// file into a code module; and,
 /// anywhere, a flow; and on a core module, such as the voice sum, what
 /// replaces the whole patch: a patch, a Serum preset, or a DX7 voice, so that
 /// nothing pasted on a module throws the patch away (Rory). One thing to
@@ -107,6 +108,13 @@ internal sealed partial class PatchView
                                     _tree?.SelectNode(line);
                             });
                         }));
+            if (module.Kind == "code" && extension.Equals(".ccm", StringComparison.OrdinalIgnoreCase))
+                options.Add(("Code", () =>
+                {
+                    settings.CodeFolder = Path.GetDirectoryName(path);
+                    SendFolders();
+                    SendAndGo(new LoadCode(module.Id, path), node.Key);
+                }));
             if (module.Kind == "polyphonic sequencer" && IsMidi(extension))
                 options.Add(("MIDI clip", () =>
                 {

@@ -2546,6 +2546,34 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void ACcmFilePastedOnACodeModuleIsLoadedAndItsFolderIsTheCodeFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "calmsynth-ccm-paste");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "saw.ccm");
+        File.WriteAllText(file, "#! calmsynth code 1\n#! input x\n#! output y\ny = x\n");
+        var clipboard = Lightspeed.Files.FileClipboard.Shared;
+        try
+        {
+            clipboard.Clear();
+            var (ui, link) = Start(CodeModule());
+            using var _ui = ui;
+            ui.Type("C");
+            clipboard.SetCopy([file]);
+            ui.Press("ctrl+v");
+            ui.Wait(50);
+            // The code folder told first, for the files its #! use lines name; then the file.
+            Assert.Equal(new SetFolders(null, null, folder), link.Sent[^2]);
+            Assert.Equal(new LoadCode(7, file), link.Sent[^1]);
+        }
+        finally
+        {
+            clipboard.Clear();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void CodeOfSeveralLinesIsSaidByHowManyAndCodeThatDoesNotCompileSaysWhy()
     {
         var (ui, _) = Start(CodeModule("v = x\ny = v", "line 2: there is no v"));

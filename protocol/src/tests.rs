@@ -958,6 +958,18 @@ fn requests() {
         "request-set-folders",
         request(21, Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None, code: None }),
     );
+    check(
+        "request-set-folders-code",
+        request(
+            21,
+            Command::SetFolders { wavetables: None, samples: None, code: Some("C:\\Users\\Rory\\Code".into()) },
+        ),
+    );
+    check(
+        "request-load-code",
+        request(22, Command::LoadCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into(), library: Vec::new() }),
+    );
+    check("request-save-code", request(23, Command::SaveCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into() }));
 }
 
 /// What passes between the controller and a client, which the controller's tests read too.

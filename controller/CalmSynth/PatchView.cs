@@ -150,14 +150,65 @@ internal sealed partial class PatchView(
         return _tree;
     }
 
-    /// <summary>Tells the plugin where wavetables and samples are kept, for
-    /// the host's parameters that choose among them: at the start, and
-    /// whenever a folder changes; nothing where neither is known.</summary>
+    /// <summary>Tells the plugin where wavetables, samples, and code's
+    /// library are kept, for the host's parameters that choose among them and
+    /// for <c>#! use</c>: at the start, and whenever a folder changes;
+    /// nothing where none is known.</summary>
     private void SendFolders()
     {
-        if (settings.WavetableFolder is null && settings.SampleFolder is null)
+        if (settings.WavetableFolder is null && settings.SampleFolder is null && settings.CodeFolder is null)
             return;
-        send(new Request(++_requests, new SetFolders(settings.WavetableFolder, settings.SampleFolder)));
+        send(new Request(++_requests, new SetFolders(settings.WavetableFolder, settings.SampleFolder, settings.CodeFolder)));
+    }
+
+    /// <summary>The code module under the cursor, where it is on one.</summary>
+    private Module? CodeUnderCursor => Cursor is { } node && ModuleOf(node) is { Kind: "code" } module ? module : null;
+
+    /// <summary>A .ccm file read into the code module under the cursor.</summary>
+    private void LoadCodeFile()
+    {
+        if (CodeUnderCursor is not { } module)
+            return;
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushOpenFile(Folder(settings.CodeFolder), path =>
+        {
+            if (path is null)
+                return;
+            settings.CodeFolder = Path.GetDirectoryName(path);
+            SendFolders();
+            AfterClosing(() => SendAndGo(new LoadCode(module.Id, path)));
+        });
+    }
+
+    /// <summary>The request saving a .ccm file, and its name, said once it
+    /// is written.</summary>
+    private (ulong Request, string Name)? _codeSaving;
+
+    /// <summary>The code module under the cursor written to a .ccm file.</summary>
+    private void SaveCodeFile()
+    {
+        if (CodeUnderCursor is not { } module)
+            return;
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushSaveFile(Folder(settings.CodeFolder), module.Name + ".ccm", path =>
+        {
+            if (path is null)
+                return;
+            if (!path.EndsWith(".ccm", StringComparison.OrdinalIgnoreCase))
+                path += ".ccm";
+            settings.CodeFolder = Path.GetDirectoryName(path);
+            SendFolders();
+            if (Send(new SaveCode(module.Id, path)))
+                _codeSaving = (_requests, Path.GetFileName(path));
+        });
     }
 
     /// <summary>How the instance is running, as it last said.</summary>
@@ -693,6 +744,11 @@ internal sealed partial class PatchView(
         else if (reply.Id == _saving)
         {
             app.Announce("Saved.");
+        }
+        else if (_codeSaving is var (codeSaving, codeName) && reply.Id == codeSaving)
+        {
+            _codeSaving = null;
+            app.Announce($"Saved {codeName}.");
         }
         else if (_initPatch is var (initRequest, initSaid) && reply.Id == initRequest)
         {
@@ -2662,6 +2718,23 @@ internal sealed partial class PatchView(
             Execute = Edit,
             Enabled = () => Cursor is { } node && (HasTable(node) || IsKit(node) || IsCode(node)),
             Here = () => Cursor is { } node && (HasTable(node) || IsKit(node) || IsCode(node)),
+        });
+        // A code module as a .ccm file (docs/files/ccm.md): palette only, until the keys are chosen.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Load code",
+            Category = "Patch",
+            Execute = LoadCodeFile,
+            Enabled = () => CodeUnderCursor is not null,
+            Here = () => CodeUnderCursor is not null,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Save code",
+            Category = "Patch",
+            Execute = SaveCodeFile,
+            Enabled = () => CodeUnderCursor is not null,
+            Here = () => CodeUnderCursor is not null,
         });
         commands.Add(new Lightspeed.Core.Command
         {
