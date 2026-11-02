@@ -330,6 +330,9 @@ pub(crate) enum Node {
     Not(Box<Node>),
     Joined(Sign, Box<Node>, Box<Node>),
     Call(Function, Vec<Node>),
+    /// A call of a function the code defines itself, by its name, inlined before anything is
+    /// checked or worked out (code.rs).
+    Calls(String, Vec<Node>),
 }
 
 /// A formula, read and ready to be worked out.
@@ -464,6 +467,7 @@ pub(crate) fn constant(node: &Node) -> Option<f64> {
             Node::Call(function, values) => {
                 *function == Function::Rand || function.reads_table() || values.iter().any(varies)
             }
+            Node::Calls(..) => true,
         }
     }
     (!varies(node)).then(|| value(node, &Nothing))
@@ -528,6 +532,7 @@ pub(crate) fn emit<E: Emitter + ?Sized>(node: &Node, ops: &mut E) -> Result<u16,
     match node {
         Node::Number(number) => put(ops, Op::Number(*number as f32)),
         Node::Variable(_) | Node::Named(..) => ops.leaf(node),
+        Node::Calls(name, _) => Err(FormulaError(format!("{name} is called where it cannot be"))),
         Node::Negated(inner) => {
             let a = emit(inner, ops)?;
             put(ops, Op::One(One::Negate, a))
@@ -861,6 +866,9 @@ impl Reader {
             )));
         }
         let Some(&(_, function, fewest, most)) = FUNCTIONS.iter().find(|(n, ..)| *n == name) else {
+            if self.about == About::Code {
+                return self.code_call(name);
+            }
             return Err(FormulaError(format!("there is no function called {name}")));
         };
         if function.reads_table() && !self.about.has_table() {
@@ -922,6 +930,24 @@ impl Reader {
 }
 
 impl Reader {
+    /// A call of a function the code defines, `f(a, b)`, its values read as any are.
+    fn code_call(&mut self, name: &str) -> Result<Node, FormulaError> {
+        self.at += 1;
+        let mut values = Vec::new();
+        if !self.takes(")") {
+            loop {
+                values.push(self.either()?);
+                if self.takes(")") {
+                    break;
+                }
+                if !self.takes(",") {
+                    return Err(FormulaError(format!("the bracket after {name} is not closed")));
+                }
+            }
+        }
+        Ok(Node::Calls(name.into(), values))
+    }
+
     /// A name of code's own, read now or at a sample in square brackets after it: `v`, or
     /// `v[n-1]`, the bracket an expression of `n` that the code makes sense of.
     fn code_name(&mut self, name: &str) -> Result<Node, FormulaError> {
@@ -944,8 +970,8 @@ fn value(node: &Node, scope: &dyn Scope) -> f64 {
     match node {
         Node::Number(number) => *number,
         Node::Variable(variable) => scope.variable(*variable),
-        // Code's names are made sense of by the code, and never worked out here.
-        Node::Named(..) => f64::NAN,
+        // Code's names and calls are made sense of by the code, and never worked out here.
+        Node::Named(..) | Node::Calls(..) => f64::NAN,
         Node::Negated(inner) => -value(inner, scope),
         Node::Not(inner) => truth(value(inner, scope) == 0.0),
         Node::Joined(sign, left, right) => {

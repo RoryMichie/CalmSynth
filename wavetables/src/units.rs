@@ -195,6 +195,10 @@ pub(crate) fn said(node: &Node) -> String {
             let values: Vec<String> = values.iter().map(said).collect();
             format!("{}({})", function_name(*function), values.join(", "))
         }
+        Node::Calls(name, values) => {
+            let values: Vec<String> = values.iter().map(said).collect();
+            format!("{name}({})", values.join(", "))
+        }
     }
 }
 
@@ -286,6 +290,7 @@ impl Checks {
             }
             Node::Joined(sign, left, right) => self.joined(*sign, left, right)?,
             Node::Call(function, values) => self.call(*function, values)?,
+            Node::Calls(name, _) => return Err(self.refuse(format!("{name} is called where it cannot be"))),
         })
     }
 

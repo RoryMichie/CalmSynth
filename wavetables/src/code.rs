@@ -28,6 +28,15 @@
 //! * `for k in 0..8`, its statements, and `end` repeat the statements once for each whole
 //!   number from the first up to but not including the second, with k as that number. The
 //!   loop is unrolled as it is compiled, so the code has no jumps.
+//! * `fn name(a, b)`, its statements, and `end` define a function, by itself, outside any loop
+//!   or other function; its last line may be `return` and a value, which a call of it, `name(x,
+//!   y)`, is read as. A call alone on its line, `name(x, y)`, is for what it does. Every call is
+//!   put in place as it is compiled, as a loop is unrolled, so a function cannot call itself,
+//!   and each call is of the units its values are. A function reads its values, what it assigns,
+//!   which is its own and begins afresh at each call, and the module's variables, which it may
+//!   also assign; nothing of the code that calls it. A variable of the module given to it by its
+//!   name alone is that variable, so `lowpass(s, x, 0.5)` may keep its memory in a state `s`.
+//!   The code outside every function is what runs each sample.
 //! * `sr` is the sample rate, in hertz, and `pi`, `tau`, and `e` the numbers, as in formulas;
 //!   the functions are a formula's, without those that read a table. `rand` is a number drawn
 //!   afresh from -1 to 1 each time it is worked out, the next of a sequence the module's seed
@@ -203,7 +212,11 @@ impl fmt::Display for CodeError {
 impl std::error::Error for CodeError {}
 
 /// Names that cannot be declared or assigned, being the language's own.
-const RESERVED: &[&str] = &["pi", "tau", "e", "sr", "n", "rand", "for", "in", "end", "and", "or", "not"];
+const RESERVED: &[&str] =
+    &["pi", "tau", "e", "sr", "n", "rand", "for", "in", "end", "and", "or", "not", "fn", "return"];
+
+/// The deepest functions may call functions, each call within the one before.
+const MOST_DEPTH: usize = 64;
 
 /// The most times all of a piece of code's loops may repeat, together.
 const MOST_REPEATS: usize = 65_536;
@@ -224,6 +237,27 @@ enum Statement {
         to: Node,
         body: Vec<Statement>,
     },
+    /// A function the code defines called for what it does, its value, if any, let go.
+    Call { line: usize, name: String, values: Vec<Node> },
+    /// The names a call of a function had as its own, forgotten as it ends, so that the next
+    /// call begins afresh and may be of other units.
+    Forget(Vec<String>),
+}
+
+/// A function the code defines: `fn name(a, b)`, its statements, and `return` and the value it
+/// gives, where it gives one, its last line.
+struct Defined {
+    line: usize,
+    values: Vec<String>,
+    body: Vec<Statement>,
+    gives: Option<(usize, Node)>,
+}
+
+/// What `read` has open: the code itself, a loop, or a function being defined.
+enum Open {
+    Code,
+    Loop(usize, String, Node, Node),
+    Function(usize, String, Vec<String>, Option<(usize, Node)>),
 }
 
 /// Compiles `text` with the names `declared`, or says in words why it cannot be.
@@ -235,7 +269,11 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
 /// taken as its gain".
 pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<String>), CodeError> {
     let declared = check_declared(declared)?;
-    let statements = read(&text.to_lowercase())?;
+    let (statements, functions) = read(&text.to_lowercase())?;
+    let names: HashSet<String> = declared.iter().map(|d| d.name.clone()).collect();
+    check_functions(&functions, &names)?;
+    let statements = Inliner { functions: &functions, declared: &names, calls: 0, within: Vec::new() }
+        .expand(&statements, &HashMap::new())?;
     let mut assigned = HashSet::new();
     gather_assigned(&statements, &mut assigned);
     let mut lowering = Lowering {
@@ -392,23 +430,79 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
     Ok(checked)
 }
 
-/// Reads the text into statements, loops holding theirs.
-fn read(text: &str) -> Result<Vec<Statement>, CodeError> {
-    // The statements being gathered: the code's, and each open loop's with its beginning.
-    let mut open: Vec<(Vec<Statement>, Option<(usize, String, Node, Node)>)> = vec![(Vec::new(), None)];
+/// Reads the text into statements, loops holding theirs, and the functions it defines.
+fn read(text: &str) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeError> {
+    // The statements being gathered: the code's, and each open loop's or function's.
+    let mut open: Vec<(Vec<Statement>, Open)> = vec![(Vec::new(), Open::Code)];
+    let mut functions: HashMap<String, Defined> = HashMap::new();
     for (number, line) in text.lines().enumerate() {
         let number = number + 1;
         let err = |words: String| CodeError { line: Some(number), words };
         let formula = |e: FormulaError| err(e.0);
         let line = line.split('#').next().unwrap_or("");
         for statement in line.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            if let (_, Open::Function(_, name, _, Some(_))) = open.last().unwrap()
+                && statement != "end"
+            {
+                return Err(err(format!("nothing follows return in {name}: it is the function's last line")));
+            }
             if statement == "end" {
-                if open.len() == 1 {
-                    return Err(err("end has no loop to close".into()));
-                }
                 let (body, begun) = open.pop().unwrap();
-                let (line, name, from, to) = begun.unwrap();
-                open.last_mut().unwrap().0.push(Statement::For { line, name, from, to, body });
+                match begun {
+                    Open::Code => return Err(err("end has no loop or function to close".into())),
+                    Open::Loop(line, name, from, to) => {
+                        open.last_mut().unwrap().0.push(Statement::For { line, name, from, to, body })
+                    }
+                    Open::Function(line, name, values, gives) => {
+                        if functions.contains_key(&name) {
+                            return Err(CodeError { line: Some(line), words: format!("{name} is defined twice") });
+                        }
+                        functions.insert(name, Defined { line, values, body, gives });
+                    }
+                }
+                continue;
+            }
+            if let Some(rest) = word_after(statement, "fn") {
+                if open.len() > 1 {
+                    return Err(err(
+                        "a function is defined by itself, not within a loop or another function".into(),
+                    ));
+                }
+                let how = "a function is begun fn name(a, b), its values' names in brackets";
+                let (name, rest) = name_at(rest).ok_or_else(|| err(how.into()))?;
+                let inside = rest
+                    .trim()
+                    .strip_prefix('(')
+                    .and_then(|rest| rest.strip_suffix(')'))
+                    .ok_or_else(|| err(how.into()))?;
+                let mut values = Vec::new();
+                for value in inside.split(',').map(str::trim).filter(|v| !v.is_empty()) {
+                    match name_at(value) {
+                        Some((value, after)) if after.is_empty() && !value.contains('.') => {
+                            if values.iter().any(|v| v == value) {
+                                return Err(err(format!("{name} has two values called {value}")));
+                            }
+                            values.push(value.to_string());
+                        }
+                        _ => return Err(err(format!("\"{value}\" cannot be the name of one of {name}'s values"))),
+                    }
+                }
+                if name.contains('.') || RESERVED.contains(&name) || crate::formula::is_code_function(name) {
+                    return Err(err(format!("{name} cannot be a function's name: it is the language's own")));
+                }
+                open.push((Vec::new(), Open::Function(number, name.into(), values, None)));
+                continue;
+            }
+            if let Some(rest) = word_after(statement, "return") {
+                let gives = code_expression(rest).map_err(formula)?;
+                let in_function = open.iter().any(|(_, o)| matches!(o, Open::Function(..)));
+                match open.last_mut().unwrap() {
+                    (_, Open::Function(_, _, _, slot)) => *slot = Some((number, gives)),
+                    (_, Open::Loop(..)) if in_function => {
+                        return Err(err("return is a function's last line, not within a loop".into()));
+                    }
+                    _ => return Err(err("return is only in a function, as its last line".into())),
+                }
                 continue;
             }
             if let Some(rest) = word_after(statement, "for") {
@@ -418,12 +512,26 @@ fn read(text: &str) -> Result<Vec<Statement>, CodeError> {
                 let (from, to) = range.split_once("..").ok_or_else(|| err(how.into()))?;
                 let from = code_expression(from).map_err(formula)?;
                 let to = code_expression(to).map_err(formula)?;
-                open.push((Vec::new(), Some((number, name.into(), from, to))));
+                open.push((Vec::new(), Open::Loop(number, name.into(), from, to)));
                 continue;
             }
             let (name, rest) = name_at(statement)
                 .ok_or_else(|| err(format!("a statement is a name, =, and a value, and \"{statement}\" is not")))?;
             let rest = rest.trim_start();
+            // A function called for what it does: f(a, b) alone.
+            if rest.starts_with('(') {
+                match code_expression(statement).map_err(formula)? {
+                    Node::Calls(name, values) => {
+                        open.last_mut().unwrap().0.push(Statement::Call { line: number, name, values });
+                        continue;
+                    }
+                    _ => {
+                        return Err(err(format!(
+                            "{name} is the language's own function, and a statement is a name, =, and a value"
+                        )));
+                    }
+                }
+            }
             // An array's place: what is in the brackets.
             let (index, rest) = match rest.strip_prefix('[') {
                 Some(inside) => {
@@ -461,10 +569,262 @@ fn read(text: &str) -> Result<Vec<Statement>, CodeError> {
     }
     if open.len() > 1 {
         let (_, begun) = open.pop().unwrap();
-        let (line, name, ..) = begun.unwrap();
-        return Err(CodeError { line: Some(line), words: format!("the loop of {name} is not closed by end") });
+        let words = match begun {
+            Open::Loop(line, name, ..) => (line, format!("the loop of {name} is not closed by end")),
+            Open::Function(line, name, ..) => (line, format!("the function {name} is not closed by end")),
+            Open::Code => unreachable!("the code is never closed"),
+        };
+        return Err(CodeError { line: Some(words.0), words: words.1 });
     }
-    Ok(open.pop().unwrap().0)
+    Ok((open.pop().unwrap().0, functions))
+}
+
+/// Every name a node reads, into `into`.
+fn names_read(node: &Node, into: &mut HashSet<String>) {
+    match node {
+        Node::Named(name, back) => {
+            into.insert(name.clone());
+            if let Some(back) = back {
+                names_read(back, into);
+            }
+        }
+        Node::Number(_) | Node::Variable(_) => {}
+        Node::Negated(inner) | Node::Not(inner) => names_read(inner, into),
+        Node::Joined(_, left, right) => {
+            names_read(left, into);
+            names_read(right, into);
+        }
+        Node::Call(_, values) | Node::Calls(_, values) => values.iter().for_each(|v| names_read(v, into)),
+    }
+}
+
+/// Every name statements read, assign, or count a loop by.
+fn names_in(statements: &[Statement], read: &mut HashSet<String>, assigned: &mut HashSet<String>) {
+    for statement in statements {
+        match statement {
+            Statement::Assign { name, index, value, .. } => {
+                assigned.insert(name.clone());
+                if let Some(index) = index {
+                    names_read(index, read);
+                }
+                names_read(value, read);
+            }
+            Statement::For { name, from, to, body, .. } => {
+                assigned.insert(name.clone());
+                names_read(from, read);
+                names_read(to, read);
+                names_in(body, read, assigned);
+            }
+            Statement::Call { values, .. } => values.iter().for_each(|v| names_read(v, read)),
+            Statement::Forget(_) => {}
+        }
+    }
+}
+
+/// Each function's name and what it reads checked: a function reads its values, its own, and
+/// the module's variables, and nothing of the code that calls it.
+fn check_functions(functions: &HashMap<String, Defined>, declared: &HashSet<String>) -> Result<(), CodeError> {
+    let mut sorted: Vec<(&String, &Defined)> = functions.iter().collect();
+    sorted.sort_by_key(|(_, f)| f.line);
+    for (name, f) in sorted {
+        let err = |words: String| Err(CodeError { line: Some(f.line), words });
+        if declared.contains(name) {
+            return err(format!("{name} is a variable, and cannot also be a function"));
+        }
+        let (mut read, mut assigned) = (HashSet::new(), HashSet::new());
+        names_in(&f.body, &mut read, &mut assigned);
+        if let Some((_, gives)) = &f.gives {
+            names_read(gives, &mut read);
+        }
+        let mut strange: Vec<&String> = read
+            .iter()
+            .filter(|n| !(f.values.contains(n) || assigned.contains(*n) || declared.contains(*n)))
+            .filter(|n| !matches!(n.as_str(), "sr" | "n"))
+            .collect();
+        strange.sort();
+        if let Some(stranger) = strange.first() {
+            return err(format!(
+                "{name} reads {stranger}, which is neither one of its values, its own, nor a variable of the module; give it to {name} as a value"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A node with names given others, as a function's are within one call of it.
+fn renamed(node: &Node, names: &HashMap<String, String>) -> Node {
+    let again = |node: &Node| Box::new(renamed(node, names));
+    match node {
+        Node::Named(name, back) => {
+            Node::Named(names.get(name).cloned().unwrap_or_else(|| name.clone()), back.as_deref().map(again))
+        }
+        Node::Number(_) | Node::Variable(_) => node.clone(),
+        Node::Negated(inner) => Node::Negated(again(inner)),
+        Node::Not(inner) => Node::Not(again(inner)),
+        Node::Joined(sign, left, right) => Node::Joined(*sign, again(left), again(right)),
+        Node::Call(function, values) => Node::Call(*function, values.iter().map(|v| renamed(v, names)).collect()),
+        Node::Calls(function, values) => {
+            Node::Calls(function.clone(), values.iter().map(|v| renamed(v, names)).collect())
+        }
+    }
+}
+
+/// Puts every call of a function the code defines in place: its values given to names of its
+/// own, its statements, its value given to a name the call is then read as, and its own
+/// names forgotten. A variable of the module given by its name alone is the variable itself,
+/// so that a function may read its history and give it a value.
+struct Inliner<'a> {
+    functions: &'a HashMap<String, Defined>,
+    declared: &'a HashSet<String>,
+    calls: usize,
+    /// The functions being put in place, the outermost first.
+    within: Vec<String>,
+}
+
+impl Inliner<'_> {
+    fn expand(&mut self, statements: &[Statement], names: &HashMap<String, String>) -> Result<Vec<Statement>, CodeError> {
+        let mut out = Vec::new();
+        let name_of = |name: &String| names.get(name).cloned().unwrap_or_else(|| name.clone());
+        for statement in statements {
+            match statement {
+                Statement::Assign { line, name, index, how, value } => {
+                    let index = match index {
+                        Some(index) => Some(self.node(&renamed(index, names), &mut out, *line)?),
+                        None => None,
+                    };
+                    let value = self.node(&renamed(value, names), &mut out, *line)?;
+                    out.push(Statement::Assign { line: *line, name: name_of(name), index, how: *how, value });
+                }
+                Statement::For { line, name, from, to, body } => {
+                    let body = self.expand(body, names)?;
+                    out.push(Statement::For {
+                        line: *line,
+                        name: name_of(name),
+                        from: renamed(from, names),
+                        to: renamed(to, names),
+                        body,
+                    });
+                }
+                Statement::Call { line, name, values } => {
+                    let mut given = Vec::with_capacity(values.len());
+                    for value in values {
+                        given.push(self.node(&renamed(value, names), &mut out, *line)?);
+                    }
+                    self.inline(name, given, &mut out, *line, false)?;
+                }
+                Statement::Forget(names) => out.push(Statement::Forget(names.clone())),
+            }
+        }
+        Ok(out)
+    }
+
+    /// A node with every call in it put in place before it, in `out`.
+    fn node(&mut self, node: &Node, out: &mut Vec<Statement>, line: usize) -> Result<Node, CodeError> {
+        let mut again = |node: &Node, out: &mut Vec<Statement>| self.node(node, out, line).map(Box::new);
+        Ok(match node {
+            Node::Calls(name, values) => {
+                let mut given = Vec::with_capacity(values.len());
+                for value in values {
+                    given.push(self.node(value, out, line)?);
+                }
+                Node::Named(self.inline(name, given, out, line, true)?, None)
+            }
+            Node::Number(_) | Node::Variable(_) => node.clone(),
+            Node::Named(name, back) => Node::Named(
+                name.clone(),
+                match back {
+                    Some(back) => Some(again(back, out)?),
+                    None => None,
+                },
+            ),
+            Node::Negated(inner) => Node::Negated(again(inner, out)?),
+            Node::Not(inner) => Node::Not(again(inner, out)?),
+            Node::Joined(sign, left, right) => {
+                let left = again(left, out)?;
+                Node::Joined(*sign, left, again(right, out)?)
+            }
+            Node::Call(function, values) => {
+                let mut given = Vec::with_capacity(values.len());
+                for value in values {
+                    given.push(self.node(value, out, line)?);
+                }
+                Node::Call(*function, given)
+            }
+        })
+    }
+
+    /// A call of `name` with `values` put in place in `out`, and the name its value is given to.
+    fn inline(
+        &mut self,
+        name: &str,
+        values: Vec<Node>,
+        out: &mut Vec<Statement>,
+        line: usize,
+        wanted: bool,
+    ) -> Result<String, CodeError> {
+        let err = |words: String| CodeError { line: Some(line), words };
+        let functions = self.functions;
+        let Some(f) = functions.get(name) else {
+            return Err(err(format!("there is no function called {name}")));
+        };
+        if let Some(first) = self.within.iter().position(|w| w == name) {
+            let path = self.within[first..].join(", which calls ");
+            return Err(err(format!(
+                "{path}, which calls {name}: a function cannot call itself, as its calls are unrolled as it is compiled"
+            )));
+        }
+        if self.within.len() >= MOST_DEPTH {
+            return Err(err(format!("functions call functions more than {MOST_DEPTH} deep")));
+        }
+        if values.len() != f.values.len() {
+            let wanted = f.values.len();
+            return Err(err(format!(
+                "{name} takes {wanted} value{}, and {} {} given",
+                if wanted == 1 { "" } else { "s" },
+                values.len(),
+                if values.len() == 1 { "was" } else { "were" }
+            )));
+        }
+        if wanted && f.gives.is_none() {
+            return Err(err(format!("{name} gives no value: it has no return")));
+        }
+        self.calls += 1;
+        let own = |n: &str| format!("{name}'s {n}");
+        let mut names = HashMap::new();
+        let mut forget = Vec::new();
+        for (value_name, value) in f.values.iter().zip(values) {
+            match value {
+                // A variable of the module given by its name alone is the variable itself.
+                Node::Named(given, None) if self.declared.contains(&given) => {
+                    names.insert(value_name.clone(), given);
+                }
+                value => {
+                    names.insert(value_name.clone(), own(value_name));
+                    forget.push(own(value_name));
+                    out.push(Statement::Assign { line, name: own(value_name), index: None, how: None, value });
+                }
+            }
+        }
+        let (mut read, mut assigned) = (HashSet::new(), HashSet::new());
+        names_in(&f.body, &mut read, &mut assigned);
+        for n in assigned {
+            if !names.contains_key(&n) && !self.declared.contains(&n) {
+                names.insert(n.clone(), own(&n));
+                forget.push(own(&n));
+            }
+        }
+        self.within.push(name.to_string());
+        let body = self.expand(&f.body, &names)?;
+        out.extend(body);
+        let given = format!("what {name} gave, call {}", self.calls);
+        if let Some((gives_line, gives)) = &f.gives {
+            let value = self.node(&renamed(gives, &names), out, *gives_line)?;
+            out.push(Statement::Assign { line: *gives_line, name: given.clone(), index: None, how: None, value });
+        }
+        self.within.pop();
+        out.push(Statement::Forget(forget));
+        Ok(given)
+    }
 }
 
 /// What follows `word` at the start of `text`, where it is a whole word there.
@@ -498,6 +858,7 @@ fn gather_assigned(statements: &[Statement], into: &mut HashSet<String>) {
                 into.insert(name.clone());
             }
             Statement::For { body, .. } => gather_assigned(body, into),
+            Statement::Call { .. } | Statement::Forget(_) => {}
         }
     }
 }
@@ -516,6 +877,9 @@ fn with_counts(node: &Node, counts: &[(String, f64)]) -> Node {
         Node::Not(inner) => Node::Not(again(inner)),
         Node::Joined(sign, left, right) => Node::Joined(*sign, again(left), again(right)),
         Node::Call(function, values) => Node::Call(*function, values.iter().map(|v| with_counts(v, counts)).collect()),
+        Node::Calls(function, values) => {
+            Node::Calls(function.clone(), values.iter().map(|v| with_counts(v, counts)).collect())
+        }
     }
 }
 
@@ -535,7 +899,7 @@ fn names_n(node: &Node) -> bool {
         Node::Number(_) | Node::Variable(_) => false,
         Node::Negated(inner) | Node::Not(inner) => names_n(inner),
         Node::Joined(_, left, right) => names_n(left) || names_n(right),
-        Node::Call(_, values) => values.iter().any(names_n),
+        Node::Call(_, values) | Node::Calls(_, values) => values.iter().any(names_n),
     }
 }
 
@@ -638,6 +1002,13 @@ impl Lowering<'_> {
                         self.counts.pop();
                     }
                 }
+                Statement::Forget(names) => {
+                    for name in names {
+                        self.now.remove(name);
+                        self.checks.names.remove(name);
+                    }
+                }
+                Statement::Call { .. } => unreachable!("calls are put in place before the code is compiled"),
             }
         }
         Ok(())
@@ -1372,7 +1743,7 @@ mod tests {
             "line 1: n is the sample now, and is only written in square brackets, as in x[n-1]"
         );
         assert_eq!(refused("for k in 0..4\ny = k", &d), "line 1: the loop of k is not closed by end");
-        assert_eq!(refused("y = 1\nend", &d), "line 2: end has no loop to close");
+        assert_eq!(refused("y = 1\nend", &d), "line 2: end has no loop or function to close");
         assert_eq!(refused("y = 1\n\ny = 1 +", &d), "line 3: the formula ends where a value is wanted");
         assert_eq!(
             refused("for k in 0..x\ny = k\nend", &d),
@@ -1394,6 +1765,105 @@ mod tests {
         assert_eq!(
             refused("y = 1", &[Declared::typed("x", Kind::Input, Type::Phase)]),
             "x is an input, and only a state or an output can be a phase"
+        );
+    }
+
+    #[test]
+    fn a_function_is_put_in_place_where_it_is_called() {
+        // A one pole written once and called twice, its state given by name and so itself.
+        let text = "fn lowpass(s, input, c)\n\
+                    \x20 s = s + c * (input - s)\n\
+                    \x20 return s\n\
+                    end\n\
+                    y = lowpass(a, x, 0.5) + lowpass(b, x * 2, 0.25)";
+        let declared = vec![
+            Declared::new("x", Kind::Input, 0),
+            Declared::new("a", Kind::State, 1),
+            Declared::new("b", Kind::State, 1),
+            Declared::new("y", Kind::Output, 1),
+        ];
+        let code = compile(text, &declared).unwrap();
+        let by_hand = compile("a = a + 0.5 * (x - a)\nb = b + 0.25 * (x * 2 - b)\ny = a + b", &declared).unwrap();
+        let x = signal();
+        for cut in [1, 7, 32] {
+            assert_eq!(run(&code, &x, cut), run(&by_hand, &x, cut), "in pieces of {cut}");
+        }
+    }
+
+    #[test]
+    fn a_function_calls_others_runs_in_loops_and_may_give_nothing() {
+        let text = "fn square(v)\n return v * v\nend\n\
+                    fn sum_of_squares(p, q)\n return square(p) + square(q)\nend\n\
+                    fn bump(s)\n s += 1\nend\n\
+                    total = 0\n\
+                    for k in 1..4\n total += sum_of_squares(k, x)\n end\n\
+                    bump(c)\n\
+                    y = total + c";
+        let declared = vec![
+            Declared::new("x", Kind::Input, 0),
+            Declared::new("c", Kind::State, 1),
+            Declared::new("y", Kind::Output, 1),
+        ];
+        let code = compile(text, &declared).unwrap();
+        let x = signal();
+        let expected: Vec<f32> = x
+            .iter()
+            .enumerate()
+            .map(|(k, &x)| (1.0 + 4.0 + 9.0) + 3.0 * (x * x) + (k + 1) as f32)
+            .collect();
+        let got = run(&code, &x, 32);
+        for (got, expected) in got.iter().zip(&expected) {
+            assert!((got - expected).abs() < 1e-4, "{got} for {expected}");
+        }
+    }
+
+    #[test]
+    fn each_call_of_a_function_has_units_of_its_own() {
+        let text = "fn twice(v)\n w = v + v\n return w\nend\nf = twice(pitch)\nt = twice(time)\ny = f * t";
+        let declared = vec![
+            Declared::new("pitch", Kind::Input, 0).in_unit(Unit::Hz),
+            Declared::new("time", Kind::Input, 0).in_unit(Unit::Seconds),
+            Declared::new("y", Kind::Output, 1),
+        ];
+        compile(text, &declared).unwrap();
+        assert_eq!(
+            refused("fn twice(v)\n return v + v\nend\ny = twice(pitch) + time", &declared),
+            "line 4: time, in seconds, cannot be added to what twice gave, call 1, in hz; hz times seconds is a plain number, the cycles in that time"
+        );
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_function_is_said() {
+        let d = x_and_y(0, 1);
+        assert_eq!(
+            refused("fn f(v)\n return g(v)\nend\nfn g(v)\n return f(v)\nend\ny = f(x)", &d),
+            "line 5: f, which calls g, which calls f: a function cannot call itself, as its calls are unrolled as it is compiled"
+        );
+        assert_eq!(
+            refused("fn f(v)\n return v + t\nend\ny = f(x)", &d),
+            "line 1: f reads t, which is neither one of its values, its own, nor a variable of the module; give it to f as a value"
+        );
+        assert_eq!(refused("fn f(v, w)\n return v\nend\ny = f(x)", &d), "line 4: f takes 2 values, and 1 was given");
+        assert_eq!(refused("fn f(v)\n t = v\nend\ny = f(x)", &d), "line 4: f gives no value: it has no return");
+        assert_eq!(
+            refused("fn f(v)\n return v\n t = v\nend", &d),
+            "line 3: nothing follows return in f: it is the function's last line"
+        );
+        assert_eq!(refused("return x", &d), "line 1: return is only in a function, as its last line");
+        assert_eq!(
+            refused("fn f(v)\n for k in 0..2\n return v\n end\nend", &d),
+            "line 3: return is a function's last line, not within a loop"
+        );
+        assert_eq!(refused("fn f(v)\n return v", &d), "line 1: the function f is not closed by end");
+        assert_eq!(refused("y = g(x)", &d), "line 1: there is no function called g");
+        assert_eq!(refused("fn y(v)\n return v\nend", &d), "line 1: y is a variable, and cannot also be a function");
+        assert_eq!(
+            refused("fn sin(v)\n return v\nend", &d),
+            "line 1: sin cannot be a function's name: it is the language's own"
+        );
+        assert_eq!(
+            refused("for k in 0..2\nfn f(v)\nend\nend", &d),
+            "line 2: a function is defined by itself, not within a loop or another function"
         );
     }
 
