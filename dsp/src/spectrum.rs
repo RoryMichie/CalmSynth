@@ -133,7 +133,7 @@ impl Stream {
     /// A stream for `code`, whose inputs are the module's, then a bin's number, frequency, size,
     /// and phase, and whose outputs are its size and phase; its first two arrays are the sizes
     /// and phases of the window, as long as it has bins.
-    pub fn new(code: &Code, transforms: &Transforms) -> Self {
+    pub fn new(code: &Code, transforms: &Transforms, seed: u64) -> Self {
         let length = transforms.length;
         Self {
             heard: vec![0.0; length].into(),
@@ -147,7 +147,7 @@ impl Stream {
             elapsed: 0,
             lands: 0,
             held: vec![0.0; code.inputs().saturating_sub(4)].into(),
-            memory: Memory::new(code),
+            memory: Memory::new(code).seeded(seed),
             registers: vec![0.0; code.registers() * SPAN].into(),
             ins: vec![0.0; code.inputs() * SPAN].into(),
             outs: vec![0.0; 2 * SPAN].into(),
@@ -377,7 +377,7 @@ mod tests {
         for (bits, overlap) in [(8, 4), (9, 8), (10, 16)] {
             let transforms = Transforms::new(bits, overlap);
             let code = untouched(transforms.bins());
-            let mut stream = Stream::new(&code, &transforms);
+            let mut stream = Stream::new(&code, &transforms, 0);
             let x: Vec<f32> =
                 (0..6000).map(|k| libm::sinf(k as f32 * 0.05) * 0.7 + libm::sinf(k as f32 * 0.31) * 0.2).collect();
             let y: Vec<f32> = x.iter().map(|&x| stream.next(x, &code, &transforms, &[], 48_000.0)).collect();
@@ -405,7 +405,7 @@ mod tests {
         for (bits, overlap) in [(9, 4), (11, 4), (11, 16), (13, 4), (15, 4)] {
             let transforms = Transforms::new(bits, overlap);
             let code = untouched(transforms.bins());
-            let mut stream = Stream::new(&code, &transforms);
+            let mut stream = Stream::new(&code, &transforms, 0);
             let blocks = 4096;
             let mut sum = 0.0f32;
             let mut times = Vec::with_capacity(blocks);
@@ -443,7 +443,7 @@ mod tests {
             vec![vec![0.0; transforms.bins()], vec![0.0; transforms.bins()]],
         )
         .unwrap();
-        let mut stream = Stream::new(&code, &transforms);
+        let mut stream = Stream::new(&code, &transforms, 0);
         for k in 0..4096 {
             let x = 0.5 * libm::sinf(std::f32::consts::TAU * 64.0 * k as f32 / 1024.0);
             stream.next(x, &code, &transforms, &[], 48_000.0);

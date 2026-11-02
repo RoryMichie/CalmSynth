@@ -587,6 +587,10 @@ static ABOUT: &[About] = &[
                 "Apart: the code runs once for each side, left and right, each with its own states, and reads an input as x. Together: it runs once for both, and reads and gives each input and output as two, x.left and x.right, its states shared, for mid and side, crossed feedback, and anything else that hears both sides at once.",
             ),
             (
+                "seed",
+                "Where rand's numbers begin. rand gives a number from -1 to 1, drawn afresh each time the code works it out, the same sequence every time the patch plays from the same seed, and begun again when the code's memory resets. Each voice, each side, and each channel of the spectrum draws its own, so voices and sides differ; another seed, other numbers.",
+            ),
+            (
                 "reset",
                 "When every state and history goes back to 0. Each note: when a note begins on its voice. All notes released: when a note begins with no key held before it. Never: the code rings on through every note, as a global effect's tail should.",
             ),

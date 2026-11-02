@@ -478,6 +478,10 @@ pub(crate) trait Emitter {
     fn leaf(&mut self, node: &Node) -> Result<u16, FormulaError>;
     /// Why `rand` cannot be here.
     fn no_rand(&self) -> FormulaError;
+    /// A number drawn afresh, where it may be; why not, where not.
+    fn rand(&mut self) -> Result<u16, FormulaError> {
+        Err(self.no_rand())
+    }
     /// Why a table cannot be read here.
     fn no_table(&self) -> FormulaError;
 }
@@ -608,7 +612,7 @@ pub(crate) fn emit<E: Emitter + ?Sized>(node: &Node, ops: &mut E) -> Result<u16,
                 }
                 Function::If => put(ops, Op::Choose(r(0), r(1), r(2))),
                 Function::Db => one(ops, One::Db),
-                Function::Rand => Err(ops.no_rand()),
+                Function::Rand => ops.rand(),
                 Function::Wave
                 | Function::Amp
                 | Function::Phase

@@ -253,9 +253,17 @@ pub struct CodeModule {
     pub overlap: usize,
     pub oversampling: Factor,
     pub reset: CodeReset,
+    /// Where `rand`'s sequences begin: each voice, side, and spectrum's stream of its own from it.
+    pub seed: u32,
     /// What the code compiled to with the variables as they stand: the code, or why there is
     /// none; nothing where it is still to be compiled.
     pub compiled: Option<Result<CompiledCode, String>>,
+}
+
+/// Where one of `rand`'s sequences begins: of the module's seed, a voice, and a stream, 0 and 1
+/// the sides of the code and 2 on the spectrum's.
+fn seeded(seed: u32, voice: usize, stream: usize) -> u64 {
+    (u64::from(seed) << 32) ^ ((voice as u64) << 12) ^ stream as u64
 }
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
@@ -282,6 +290,7 @@ impl Default for CodeModule {
             overlap: 4,
             oversampling: Factor::One,
             reset: CodeReset::EachNote,
+            seed: 1,
             compiled: None,
         }
     }
@@ -495,6 +504,11 @@ impl ModuleSpec for CodeModule {
             },
             Setting {
                 category: "",
+                name: "seed",
+                value: SettingValue::Whole { value: i64::from(self.seed), least: 0, most: i64::from(i32::MAX) },
+            },
+            Setting {
+                category: "",
                 name: "reset",
                 value: SettingValue::Choice {
                     chosen: match self.reset {
@@ -626,6 +640,7 @@ impl ModuleSpec for CodeModule {
             }
             "overlap" => changed.overlap = 4 << change.choice(options::SPECTRUM_OVERLAPS)?,
             "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
+            "seed" => changed.seed = change.whole(0, i64::from(i32::MAX))? as u32,
             "channels" => {
                 changed.together = change.choice(options::CODE_CHANNELS)? == 1;
                 changed.compiled = None;
@@ -766,9 +781,10 @@ impl ModuleSpec for CodeModule {
         let mut voice = 0;
         Each::build(numbering.count, || CodeVoice {
             streams: match (&spectrum, &transforms) {
-                (Some(spectrum), Some(transforms)) => {
-                    (0..2 * ports).map(|_| Stream::new(spectrum, transforms)).collect::<Vec<_>>().into()
-                }
+                (Some(spectrum), Some(transforms)) => (0..2 * ports)
+                    .map(|stream| Stream::new(spectrum, transforms, seeded(self.seed, voice, 2 + stream)))
+                    .collect::<Vec<_>>()
+                    .into(),
                 _ => Box::new([]),
             },
             spectrum: spectrum.clone(),
@@ -785,7 +801,12 @@ impl ModuleSpec for CodeModule {
             next: 0,
             due: false,
             reset_seen: f32::NAN,
-            memory: code.as_ref().map(|code| [Memory::new(code), Memory::new(code)]),
+            memory: code.as_ref().map(|code| {
+                [
+                    Memory::new(code).seeded(seeded(self.seed, voice, 0)),
+                    Memory::new(code).seeded(seeded(self.seed, voice, 1)),
+                ]
+            }),
             registers: vec![0.0; code.as_ref().map_or(0, |code| code.registers() * SPAN)].into(),
             code: code.clone(),
             rate: config.sample_rate as f32,

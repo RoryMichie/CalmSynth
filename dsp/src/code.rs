@@ -92,6 +92,8 @@ pub enum Op {
     PastAt(u16, u16, Interpolation),
     /// An array's place as the register says, wrapping round its length.
     ArrayRead(u16, u16),
+    /// A number drawn afresh from -1 to 1, the next of the memory's sequence.
+    Rand,
     /// The second register's value written to an array's place as the first says.
     ArrayWrite(u16, u16, u16),
     /// The sample rate, in hertz.
@@ -191,6 +193,19 @@ pub struct Memory {
     /// Every array's values, one after another, and where each begins.
     arrays: Box<[f32]>,
     starts: Box<[usize]>,
+    /// Where the sequence `rand` draws from is, and where it begins again when forgotten.
+    drawn: u64,
+    seed: u64,
+}
+
+/// The next of a sequence of numbers, SplitMix64's.
+#[inline(always)]
+fn split_mix(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 impl Memory {
@@ -206,9 +221,18 @@ impl Memory {
             states: Rings::new(code.states.iter().map(|s| s.history as usize)),
             arrays: vec![0.0; total].into(),
             starts: starts.into(),
+            drawn: 0,
+            seed: 0,
         };
         memory.begin_arrays(code);
         memory
+    }
+
+    /// The same, `rand`'s sequence begun from `seed`: each stream of its own a seed of its own.
+    pub fn seeded(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self.drawn = seed;
+        self
     }
 
     fn begin_arrays(&mut self, code: &Code) {
@@ -223,6 +247,7 @@ impl Memory {
         self.inputs.forget();
         self.states.forget();
         self.begin_arrays(code);
+        self.drawn = self.seed;
     }
 
     /// Makes this the same as `other`, made for the same code, without allocating.
@@ -232,6 +257,7 @@ impl Memory {
         self.states.values.copy_from_slice(&other.states.values);
         self.states.at.copy_from_slice(&other.states.at);
         self.arrays.copy_from_slice(&other.arrays);
+        self.drawn = other.drawn;
     }
 
     /// An array's values as they stand.
@@ -332,6 +358,10 @@ impl Code {
                     }
                     hears[at] = true;
                     std::slice::from_ref(place)
+                }
+                Op::Rand => {
+                    hears[at] = true;
+                    &[]
                 }
                 Op::ArrayWrite(array, place, value) => {
                     if usize::from(*array) >= arrays.len() {
@@ -460,7 +490,7 @@ impl Code {
                         *value = interpolation.read(whole, t, |b| input_at(input, k, b.min(most)));
                     }
                 }
-                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) => {
+                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) | Op::Rand => {
                     unreachable!("an operation that hears a state is after those that do not")
                 }
                 Op::One(kind, a) => {
@@ -507,6 +537,11 @@ impl Code {
                     Op::ArrayRead(array, place) => {
                         let (array, start) = (usize::from(array), memory.starts[usize::from(array)]);
                         memory.arrays[start + array_place(read(place), self.arrays[array].len())]
+                    }
+                    Op::Rand => {
+                        let drawn = split_mix(&mut memory.drawn);
+                        // The top 24 bits, as many as a float holds exactly, from -1 up to 1.
+                        (drawn >> 40) as f32 / (1u32 << 23) as f32 - 1.0
                     }
                     Op::ArrayWrite(array, place, value) => {
                         let (array, start) = (usize::from(array), memory.starts[usize::from(array)]);

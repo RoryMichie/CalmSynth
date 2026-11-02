@@ -29,7 +29,9 @@
 //!   number from the first up to but not including the second, with k as that number. The
 //!   loop is unrolled as it is compiled, so the code has no jumps.
 //! * `sr` is the sample rate, in hertz, and `pi`, `tau`, and `e` the numbers, as in formulas;
-//!   the functions are a formula's, without `rand` or those that read a table.
+//!   the functions are a formula's, without those that read a table. `rand` is a number drawn
+//!   afresh from -1 to 1 each time it is worked out, the next of a sequence the module's seed
+//!   begins, and begins again when its memory is forgotten.
 //!
 //! Names are of letters, digits, and `_`, beginning with a letter, and of either case.
 //!
@@ -902,7 +904,11 @@ impl Emitter for Lowering<'_> {
     }
 
     fn no_rand(&self) -> FormulaError {
-        self.err("code has no rand: it would be drawn afresh at every sample, and differently every time".into())
+        self.err("rand cannot be here".into())
+    }
+
+    fn rand(&mut self) -> Result<u16, FormulaError> {
+        self.push(CodeOp::Rand)
     }
 
     fn no_table(&self) -> FormulaError {
@@ -916,7 +922,9 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
     let mut hears = vec![false; ops.len()];
     for at in 0..ops.len() {
         hears[at] = match ops[at] {
-            CodeOp::Past(..) | CodeOp::PastAt(..) | CodeOp::ArrayRead(..) | CodeOp::ArrayWrite(..) => true,
+            CodeOp::Past(..) | CodeOp::PastAt(..) | CodeOp::ArrayRead(..) | CodeOp::ArrayWrite(..) | CodeOp::Rand => {
+                true
+            }
             CodeOp::Number(_) | CodeOp::Rate | CodeOp::Input(_) | CodeOp::InputPast(..) => false,
             CodeOp::InputPastAt(_, a, _) => hears[usize::from(a)],
             CodeOp::One(_, a) => hears[usize::from(a)],
@@ -1169,6 +1177,35 @@ mod tests {
     }
 
     #[test]
+    fn rand_draws_afresh_each_time_from_a_seed_and_again_when_forgotten() {
+        let d = [Declared::new("y", Kind::Output, 0), Declared::new("z", Kind::State, 0)];
+        // Two draws a sample, each its own.
+        let code = compile("y = rand\nz = rand", &d).unwrap();
+        let draw = |seed: u64| {
+            let mut memory = Memory::new(&code).seeded(seed);
+            let mut registers = vec![0.0; code.registers() * SPAN];
+            let mut out = [0.0f32; 64];
+            code.run(&[], &mut [&mut out[..32]], 32, RATE, &mut memory, &mut registers);
+            let z = memory.state(1);
+            code.run(&[], &mut [&mut out[32..]], 32, RATE, &mut memory, &mut registers);
+            memory.forget(&code);
+            let mut again = [0.0f32; 32];
+            code.run(&[], &mut [&mut again], 32, RATE, &mut memory, &mut registers);
+            (out, z, again)
+        };
+        let (out, z, again) = draw(7);
+        assert!(out.iter().all(|v| (-1.0..1.0).contains(v)));
+        assert!(out.windows(2).all(|w| w[0] != w[1]));
+        assert_ne!(z, out[31]);
+        // Forgotten, it begins again; the same seed, the same draws; another, others.
+        assert_eq!(again, out[..32]);
+        assert_eq!(draw(7).0, out);
+        assert_ne!(draw(8).0, out);
+        let mean = out.iter().sum::<f32>() / 64.0;
+        assert!(mean.abs() < 0.3, "{mean}");
+    }
+
+    #[test]
     fn a_watched_value_is_read_as_the_code_has_it_not_a_number_and_all() {
         let d = [
             Declared::new("x", Kind::Input, 0).in_unit(Unit::Seconds).given(Unit::Milliseconds).watched(),
@@ -1337,10 +1374,6 @@ mod tests {
         assert_eq!(refused("for k in 0..4\ny = k", &d), "line 1: the loop of k is not closed by end");
         assert_eq!(refused("y = 1\nend", &d), "line 2: end has no loop to close");
         assert_eq!(refused("y = 1\n\ny = 1 +", &d), "line 3: the formula ends where a value is wanted");
-        assert_eq!(
-            refused("y = rand", &d),
-            "line 1: code has no rand: it would be drawn afresh at every sample, and differently every time"
-        );
         assert_eq!(
             refused("for k in 0..x\ny = k\nend", &d),
             "line 1: the loop's last number is not a constant whole number"

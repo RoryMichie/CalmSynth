@@ -496,3 +496,17 @@ fn a_spectrum_knows_which_channel_it_is_of() {
     assert!(rendered.left[6000..].iter().any(|&s| s.abs() > 0.1));
     assert!(rendered.right[6000..].iter().all(|&s| s.abs() < 1e-4));
 }
+
+#[test]
+fn rand_is_noise_the_same_every_time_from_its_seed() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    code(&mut document, module, "y = rand * 0.5").unwrap();
+    let first = heard(&document, module.port(0), 4800);
+    assert!(first.iter().all(|s| s.abs() <= 0.5) && first.iter().any(|&s| s > 0.2) && first.iter().any(|&s| s < -0.2));
+    let mean = first.iter().sum::<f32>() / first.len() as f32;
+    assert!(mean.abs() < 0.03, "{mean}");
+    assert_same_bits(&heard(&document, module.port(0), 4800), &first);
+    whole(&mut document, module, "seed", 2);
+    assert_ne!(heard(&document, module.port(0), 4800), first);
+}
