@@ -91,3 +91,74 @@ The decisions that shape the code, settled before it is written.
 2. Notes as cables: the MIDI input as a module, per input note, the group's note inputs and the tiers, and what is made for the notes heard by note in the voices, built (engine/src/modules/core/midi_notes.rs; docs/engine/voices.md, sections 2.2 and 2.3); an output declaring it gives note numbers, and an envelope hearing a new number as a new note, not yet.
 3. The stack, the two sequencers, and the transport. Agreed: the monophonic one is the "step sequencer", its steps a note, a rest, or a glide, each a category edited as an MSEG's points are; the polyphonic one, of notes placed in a loop with MIDI import beside it ("Import MIDI clip" in the palette), is the "polyphonic sequencer"; the joiner is the "stack"; the host's bars and beats the "transport". Steps are counted in beats; a sequence begins again when a key goes down with none held, with an option to follow the host's bar; its pitches count from the held key or a fixed root. Built: outputs giving note numbers and the inputs that hear them (section 2.2; `Output::numbers`, `Numbering::numbers`), sources of notes other than the keys (docs/engine/voices.md, section 2.4), the step sequencer (engine/src/modules/notes/step_sequencer.rs), and the polyphonic sequencer with Import MIDI clip (engine/src/modules/notes/polyphonic_sequencer.rs). the stack (engine/src/modules/notes/stack.rs), the arpeggiator of the keys held (engine/src/modules/notes/arpeggiator.rs), and the transport, with the sequencers keeping time with the host (engine/src/modules/notes/transport.rs).
 4. RMPx built again on them, a group a layer with its own arpeggiator.
+
+## 3. The code module
+
+A design agreed and not yet built: a module whose sound is a program typed into it, of several lines, with variables of its own, for learning DSP and trying ideas out. The function module stays as it is, a curve of one input played from a table where it can be (engine/src/modules/logic/function.rs); the code module has several inputs and outputs, state kept from sample to sample, a multi-line editor, and a compile that says what is wrong in words.
+
+### 3.1. The language
+
+A program is statements, run in order once a sample, each assigning a variable; an output's last value at a sample is what it gives. It is compiled, off the audio thread, to the flat list of operations of `calmsynth_dsp::program` (dsp/src/program.rs), handed to the module as the function's program is (`SettingChange::Program`), and keeps that list's rules: no jumps and no stack, single precision and libm's functions so every machine gives the same samples, and a result that is not finite kept and given as 0. What hears no earlier sample runs an operation at a time over a span of 32; what hears one runs a sample at a time, as the function's memory does now.
+
+* A variable's past is read as `v[n-1]`, `v[n-2]`, and so on, for an input, an output, or any variable that keeps a history (section 3.3), so a difference equation is typed as a textbook writes it: `y = b0*x + b1*x[n-1] + b2*x[n-2] - a1*y[n-1] - a2*y[n-2]`.
+* A loop of a fixed count, `for k in 0..8`, is unrolled when compiled, so FIR filters, additive banks and filter banks need no jumps.
+* `sr`, the sample rate, is a constant, as are `pi` and `tau`, so coefficients are worked out as they are written.
+
+Cost, from the survey in dsp/src/program.rs: a table read is 3.0 ns a sample, `0.5 * x * x + 1` 4.0, `max(abs(x), m * 0.5)` with its memory 8.3; at 48 kHz, 8 ns a sample is some 0.04 percent of a core a voice. A program that is mostly feedback, as a filter or an oscillator is, runs nearly all of itself a sample at a time; a biquad is expected at some 20 to 40 ns a sample. A compiler to machine code (Cranelift) can sit behind the same list of operations if programs grow large enough to need one; the list is already close to the form it takes.
+
+### 3.2. Variables
+
+Variables are the module's settings: their count, then each one's name, its type, and that type's options. All the room they need, registers, histories and delay lines, is known from them and made when the module is built; nothing is allocated on the audio thread.
+
+### 3.3. Types
+
+A type says what a variable keeps, what it is measured in, and what it may hold. Unit and range types are checked when the program is compiled and cost nothing as it runs; a type that does something, as `smoothed` or `db` does, compiles to the operations that would have been typed by hand, so the types need not be put away for finished work. Types are added as lessons call for them; the first are these.
+
+What a variable keeps:
+
+* **number:** nothing; worked out afresh each sample.
+* **history,** of k samples: its last k values, read as `v[n-1]` to `v[n-k]`.
+* **delay line,** of a longest length and an interpolation: read at a position that may move, for combs, chorus, and Karplus-Strong strings.
+* **phase:** kept within 0 to 1, wrapping, for oscillators.
+* **smoothed,** over a time: a one-pole filter built in, so what is assigned to it glides there.
+
+What it is measured in: **hz, seconds, samples, db, gain.** Units combine as in physics: hz times seconds is cycles; db plus db is gains multiplied; hz plus seconds, or db times db, is refused, the error naming what was combined and suggesting what was likely meant. A unit is converted for itself only at a boundary where nothing else is possible, as a `db` variable multiplying a sound is taken as its gain; the compile lists every such conversion on request, so none is hidden.
+
+What it may hold: **bipolar,** -1 to 1, and **unipolar,** 0 to 1. Going outside is counted (section 3.5), not clipped.
+
+### 3.4. Inputs and outputs
+
+A variable may be shown outside the module as an input or as a further output.
+
+* An input is read only in the program; its declared value is the input's rest, and modulation moves it from there.
+* Its unit chooses how a modulation moves it: hz in octaves, so an LFO is even on a pitch or a cutoff; seconds exponentially; db linearly, being logarithmic already.
+* An output's range type gives the ends it declares, -1 to 1 or 0 to 1, so a modulation made from it knows them (docs/engine/modulation.md). Units are the module's own: other modules declare none, so none is checked across a connection.
+
+The module's voicing follows its inputs (`Voicing::Follow`), with a setting to make it per voice or global.
+
+### 3.5. The inspector
+
+A list of the variables chosen to be watched. With one selected, tab moves to a list of what is known of it, and tab again to a reset button, which forgets what the watching has gathered for that variable and nothing else: the program's state carries on, so a filter's tail can be measured alone. Each number is shown in the variable's unit, a frequency with its note beside it and a gain in dB too.
+
+* Its value now, and the time since the last reset, in seconds and samples.
+* Its lowest and highest.
+* Its mean, a sound's DC offset, and its standard deviation.
+* Its RMS, also in dB; its peak in dB; and its crest factor, peak over RMS, some 3 dB for a sine.
+* Its zero crossings, and the frequency they suggest, half their count a second.
+* How many of its values were not a number, infinite, or subnormal, and, for a range type, outside the range.
+
+The mean and standard deviation are kept by Welford's method, which updates them a sample at a time without subtracting two large sums, in 64 bits as the probe keeps its sums; RMS squared is the mean squared plus the standard deviation squared, so the three agree. The statistics travel as a probe's readings do (docs/engine/reports.md), a few times a second for each watched variable; the controller keeps the latest of each and the inspector shows them. Per voice, they are of the note most lately pressed, as a probe's are by default.
+
+### 3.6. Sleeping while nothing sounds
+
+Whether a module's output still matters with no voice sounding cannot be known in general: a stable linear filter dies away, but a nonlinear feedback, a free-running phase, or a delay feeding itself has no practical test. So a setting says whether the module sleeps while no voice sounds, off by default, so that no tail is cut unless asked.
+
+Asleep, the program does not run and the inspector keeps what it last showed, to be read at leisure after a note ends. When a note next begins with none sounding, as the function's memory resets when all are released, the program's state and the inspector's statistics are forgotten together, so each phrase is measured afresh.
+
+### 3.7. In order
+
+1. The language in calmsynth-wavetables' formula language and dsp/src/program.rs: statements, variables, histories, unrolled loops, and `sr`.
+2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller.
+3. Units and ranges, and the compile's errors and list of conversions.
+4. The inspector.
+5. Sleeping while nothing sounds.
