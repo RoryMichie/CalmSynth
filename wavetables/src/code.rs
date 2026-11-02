@@ -46,8 +46,14 @@
 //!   bits so that it never drifts, the least and greatest at a step or so a sample however
 //!   many; or as a peak, the greatest size held and falling away over its time, as a meter's.
 //! * An array is read at a place, `a[k]`, and written, `a[k] = value`: the place's whole part,
-//!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Its places
-//!   begin as its values say, and 0 past them.
+//!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Read at a
+//!   place between two, it is read between them by its interpolation, a line or a cubic,
+//!   wrapping round, or at the whole place before where it has none. An array of rows and
+//!   columns is read and written `m[i, j]`, each wrapping within its own, between its places a
+//!   line each way, and `m[k]` is its place k counted along its rows one after another. Its
+//!   places begin as its values say, row by row, and 0 past them; and each is given a value as
+//!   its element gives one: as a number, or as a phase, clamped, wrapped, folded, saturated,
+//!   whole, smoothed, or slewed, each as a variable of that type is.
 //! * With the channels together, an input or an output is read and given as two, `x.left` and
 //!   `x.right`, and the code runs once for both; a state is one, shared.
 //! * `for k in 0..8`, its statements, and `end` repeat the statements once for each whole
@@ -112,9 +118,11 @@ pub enum Type {
     History(u32),
     /// Its last so many samples, read as a history is or at a place that moves.
     Delay { length: u32, interpolation: Interpolation },
-    /// A state of so many places, read and written at any of them, beginning as the
-    /// declaration's values say.
-    Array { length: u32 },
+    /// A state of so many rows of so many columns, read and written at any place, beginning
+    /// as the declaration's values say, row by row: one column for an array of one row, read
+    /// `a[k]`, and more for one of rows and columns, read `m[i, j]`. Read between its places
+    /// by its interpolation, and each place given a value as `element` gives one.
+    Array { length: u32, columns: u32, interpolation: Interpolation, element: Element },
     /// A state or an output kept within 0 to 1.
     Phase,
     /// What is assigned to it, or what comes in, glided to over a time, in seconds: rising
@@ -215,7 +223,52 @@ pub enum Rounding {
     TowardsZero,
 }
 
+/// What each place of an array is, as it is given a value: a number, or one of the types that
+/// act as they are assigned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Element {
+    Number,
+    Phase,
+    Clamped { low: f32, high: f32 },
+    Wrapped { low: f32, high: f32 },
+    Folded { low: f32, high: f32 },
+    Saturated { curve: Curve, limit: f32 },
+    Whole { rounding: Rounding, modulo: u32 },
+    Smoothed { seconds: f32, release: f32 },
+    Slewed { rise: f32, fall: f32 },
+}
+
+impl Element {
+    /// The type a value given to one of its places acts as.
+    fn as_type(self) -> Type {
+        match self {
+            Self::Number => Type::Number,
+            Self::Phase => Type::Phase,
+            Self::Clamped { low, high } => Type::Clamped { low, high },
+            Self::Wrapped { low, high } => Type::Wrapped { low, high },
+            Self::Folded { low, high } => Type::Folded { low, high },
+            Self::Saturated { curve, limit } => Type::Saturated { curve, limit },
+            Self::Whole { rounding, modulo } => Type::Whole { rounding, modulo },
+            Self::Smoothed { seconds, release } => Type::Smoothed { seconds, release },
+            Self::Slewed { rise, fall } => Type::Slewed { rise, fall },
+        }
+    }
+}
+
 impl Type {
+    /// An array of so many places, of numbers, read at whole places.
+    pub fn array(length: u32) -> Self {
+        Self::Array { length, columns: 1, interpolation: Interpolation::None, element: Element::Number }
+    }
+
+    /// An array's places, all its rows'.
+    fn places(self) -> u64 {
+        match self {
+            Self::Array { length, columns, .. } => u64::from(length) * u64::from(columns.max(1)),
+            _ => 0,
+        }
+    }
+
     /// Whether it is a shape a value is given as it is assigned or comes in, and nothing more.
     fn shapes(self) -> bool {
         matches!(
@@ -487,10 +540,9 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
                 states.push(State { history: 1, from: 0 });
             }
             Kind::State if matches!(d.ty, Type::Array { .. }) => {
-                let Type::Array { length } = d.ty else { unreachable!("an array") };
                 lowering.arrays.insert(d.name.clone(), arrays.len() as u16);
                 let mut values = d.values.clone();
-                values.resize(length as usize, 0.0);
+                values.resize(d.ty.places() as usize, 0.0);
                 arrays.push(values);
             }
             Kind::State | Kind::Output => {
@@ -655,15 +707,22 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
                 d.unit.words()
             ));
         }
-        if let Type::Array { length } = d.ty {
+        if let Type::Array { length, columns, element, .. } = d.ty {
+            let places = d.ty.places();
             if d.kind != Kind::State {
                 return refuse(format!("{name} is an array, which only a state can be"));
             }
-            if length == 0 || length > MOST_HISTORY {
-                return refuse(format!("{name} has from 1 to {MOST_HISTORY} places"));
+            if length == 0 || columns == 0 || places > u64::from(MOST_HISTORY) {
+                return refuse(format!("{name} has from 1 to {MOST_HISTORY} places, all its rows'"));
             }
-            if d.values.len() > length as usize {
-                return refuse(format!("{name} has {length} places, and {} values are given it", d.values.len()));
+            if d.values.len() as u64 > places {
+                return refuse(format!("{name} has {places} places, and {} values are given it", d.values.len()));
+            }
+            if let Element::Clamped { low, high } | Element::Wrapped { low, high } | Element::Folded { low, high } =
+                element
+                && !(low < high)
+            {
+                return refuse(format!("{name}'s places are kept from {low} to {high}, and its low is to be under its high"));
             }
             if d.watched {
                 return refuse(format!("{name} is an array, which the inspector does not watch yet"));
@@ -805,7 +864,24 @@ fn read(text: &str) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeEr
                         })
                         .map(|(at, _)| at)
                         .ok_or_else(|| err(format!("the square bracket after {name} is not closed")))?;
-                    let index = code_expression(&inside[..end]).map_err(formula)?;
+                    let inside_text = &inside[..end];
+                    // A row and a column, m[i, j] = ..., split at the comma outside any bracket.
+                    let mut depth = 0;
+                    let comma = inside_text.char_indices().find(|&(_, c)| {
+                        depth += match c {
+                            '(' | '[' => 1,
+                            ')' | ']' => -1,
+                            _ => 0,
+                        };
+                        c == ',' && depth == 0
+                    });
+                    let index = match comma {
+                        Some((at, _)) => Node::Places(
+                            Box::new(code_expression(&inside_text[..at]).map_err(formula)?),
+                            Box::new(code_expression(&inside_text[at + 1..]).map_err(formula)?),
+                        ),
+                        None => code_expression(inside_text).map_err(formula)?,
+                    };
                     (Some(index), inside[end + 1..].trim_start())
                 }
                 None => (None, rest),
@@ -852,6 +928,10 @@ fn names_read(node: &Node, into: &mut HashSet<String>) {
             names_read(right, into);
         }
         Node::Call(_, values) | Node::Calls(_, values) => values.iter().for_each(|v| names_read(v, into)),
+        Node::Places(row, column) => {
+            names_read(row, into);
+            names_read(column, into);
+        }
     }
 }
 
@@ -923,6 +1003,7 @@ fn renamed(node: &Node, names: &HashMap<String, String>) -> Node {
         Node::Calls(function, values) => {
             Node::Calls(function.clone(), values.iter().map(|v| renamed(v, names)).collect())
         }
+        Node::Places(row, column) => Node::Places(again(row), again(column)),
     }
 }
 
@@ -1010,6 +1091,10 @@ impl Inliner<'_> {
                     given.push(self.node(value, out, line)?);
                 }
                 Node::Call(*function, given)
+            }
+            Node::Places(row, column) => {
+                let row = again(row, out)?;
+                Node::Places(row, again(column, out)?)
             }
         })
     }
@@ -1141,6 +1226,7 @@ fn with_counts(node: &Node, counts: &[(String, f64)]) -> Node {
         Node::Calls(function, values) => {
             Node::Calls(function.clone(), values.iter().map(|v| with_counts(v, counts)).collect())
         }
+        Node::Places(row, column) => Node::Places(again(row), again(column)),
     }
 }
 
@@ -1161,6 +1247,7 @@ fn names_n(node: &Node) -> bool {
         Node::Negated(inner) | Node::Not(inner) => names_n(inner),
         Node::Joined(_, left, right) => names_n(left) || names_n(right),
         Node::Call(_, values) | Node::Calls(_, values) => values.iter().any(names_n),
+        Node::Places(row, column) => names_n(row) || names_n(column),
     }
 }
 
@@ -1420,10 +1507,127 @@ impl Lowering<'_> {
         let (value, measure) = self.checks.check(&value)?;
         let unit = self.declared(name).unit;
         let value = self.checks.assigned(name, Some(unit), value, measure)?;
-        let place = emit(&index, self)?;
-        let value = emit(&value, self)?;
+        let place = self.array_place(name, &index)?;
+        let mut value = emit(&value, self)?;
+        let Type::Array { element, .. } = self.declared(name).ty else { unreachable!("an array") };
+        match element {
+            Element::Number => {}
+            Element::Smoothed { seconds, release } => {
+                let before = self.push(CodeOp::ArrayRead(array, place))?;
+                value = self.smooth(before, value, seconds, release)?;
+            }
+            Element::Slewed { rise, fall } => {
+                let before = self.push(CodeOp::ArrayRead(array, place))?;
+                value = self.slew(before, value, rise, fall)?;
+            }
+            element => value = self.shaped(element.as_type(), value)?,
+        }
         self.push(CodeOp::ArrayWrite(array, place, value))?;
         Ok(())
+    }
+
+    /// The register of `index`'s whole place in the array `name`: of one row, its place as it
+    /// is, wrapped by the write; of rows and columns, its row's wrapped among the rows and its
+    /// column's among the columns.
+    fn array_place(&mut self, name: &str, index: &Node) -> Result<u16, FormulaError> {
+        let Type::Array { length, columns, .. } = self.declared(name).ty else { unreachable!("an array") };
+        match index {
+            Node::Places(row, column) => {
+                if columns <= 1 {
+                    return Err(self.err(format!("{name} is an array of one row: its place is one number, {name}[k]")));
+                }
+                let row = emit(row, self)?;
+                let column = emit(column, self)?;
+                self.flat_place(row, column, length, columns, 0, 0)
+            }
+            index => emit(index, self),
+        }
+    }
+
+    /// The register of row `row` + `down` and column `column` + `along` as one place, each
+    /// whole and wrapped within its own: row * columns + column.
+    fn flat_place(&mut self, row: u16, column: u16, rows: u32, columns: u32, down: u32, along: u32) -> Result<u16, FormulaError> {
+        let whole = |l: &mut Self, at: u16, by: u32, count: u32| -> Result<u16, FormulaError> {
+            let at = l.put(Op::One(One::Floor, at))?;
+            let at = if by > 0 {
+                let by = l.put(Op::Number(by as f32))?;
+                l.put(Op::Two(Two::Add, at, by))?
+            } else {
+                at
+            };
+            let count = l.put(Op::Number(count as f32))?;
+            l.put(Op::Two(Two::Modulo, at, count))
+        };
+        let row = whole(self, row, down, rows)?;
+        let column = whole(self, column, along, columns)?;
+        let width = self.put(Op::Number(columns as f32))?;
+        let start = self.put(Op::Two(Two::Multiply, row, width))?;
+        self.put(Op::Two(Two::Add, start, column))
+    }
+
+    /// The register of the array `name` read at `index`, between its places by its
+    /// interpolation: along its one row, or, of rows and columns, along both, a line each way.
+    fn array_read(&mut self, name: &str, index: &Node) -> Result<u16, FormulaError> {
+        let array = self.arrays[name];
+        let Type::Array { length, columns, interpolation, .. } = self.declared(name).ty else {
+            unreachable!("an array")
+        };
+        match index {
+            Node::Places(row, column) => {
+                if columns <= 1 {
+                    return Err(self.err(format!("{name} is an array of one row: its place is one number, {name}[k]")));
+                }
+                let whole = |node: &Node| constant(node).is_some_and(|v| v.fract() == 0.0);
+                let (row_node, column_node) = (row.as_ref(), column.as_ref());
+                let row = emit(row_node, self)?;
+                let column = emit(column_node, self)?;
+                if interpolation == Interpolation::None || (whole(row_node) && whole(column_node)) {
+                    let place = self.flat_place(row, column, length, columns, 0, 0)?;
+                    return self.push(CodeOp::ArrayRead(array, place));
+                }
+                // Bilinear: the four places about it, weighed by how far it is between them.
+                let row_t = self.put(Op::One(One::Frac, row))?;
+                let column_t = self.put(Op::One(One::Frac, column))?;
+                let mut lines = Vec::with_capacity(2);
+                for down in 0..2 {
+                    let mut ends = Vec::with_capacity(2);
+                    for along in 0..2 {
+                        let place = self.flat_place(row, column, length, columns, down, along)?;
+                        ends.push(self.push(CodeOp::ArrayRead(array, place))?);
+                    }
+                    let apart = self.put(Op::Two(Two::Subtract, ends[1], ends[0]))?;
+                    let moved = self.put(Op::Two(Two::Multiply, apart, column_t))?;
+                    lines.push(self.put(Op::Two(Two::Add, ends[0], moved))?);
+                }
+                let apart = self.put(Op::Two(Two::Subtract, lines[1], lines[0]))?;
+                let moved = self.put(Op::Two(Two::Multiply, apart, row_t))?;
+                self.put(Op::Two(Two::Add, lines[0], moved))
+            }
+            index => {
+                let whole = constant(index).is_some_and(|v| v.fract() == 0.0);
+                let place = emit(index, self)?;
+                if interpolation == Interpolation::None || whole {
+                    self.push(CodeOp::ArrayRead(array, place))
+                } else {
+                    self.push(CodeOp::ArrayReadAt(array, place, interpolation))
+                }
+            }
+        }
+    }
+
+    /// The register of `prev` moved towards `target` at most `rise` up and `fall` down a
+    /// second.
+    fn slew(&mut self, prev: u16, target: u16, rise: f32, fall: f32) -> Result<u16, FormulaError> {
+        // prev + clamp(target - prev, -fall / sr, rise / sr)
+        let rate = self.leaf_op(Leaf::Rate)?;
+        let apart = self.put(Op::Two(Two::Subtract, target, prev))?;
+        let rise = self.put(Op::Number(rise))?;
+        let up = self.put(Op::Two(Two::Divide, rise, rate))?;
+        let fall = self.put(Op::Number(-fall))?;
+        let down = self.put(Op::Two(Two::Divide, fall, rate))?;
+        let step = self.put(Op::Two(Two::Min, apart, up))?;
+        let step = self.put(Op::Two(Two::Max, step, down))?;
+        self.put(Op::Two(Two::Add, prev, step))
     }
 
     fn assign(&mut self, name: &str, how: Option<Sign>, value: &Node) -> Result<(), FormulaError> {
@@ -1487,17 +1691,8 @@ impl Lowering<'_> {
                     register = self.smooth(prev, register, seconds, release)?;
                 }
                 Type::Slewed { rise, fall } => {
-                    // prev + clamp(value - prev, -fall / sr, rise / sr)
                     let prev = self.leaf_op(Leaf::Past(state, 1))?;
-                    let rate = self.leaf_op(Leaf::Rate)?;
-                    let apart = self.put(Op::Two(Two::Subtract, register, prev))?;
-                    let rise = self.put(Op::Number(rise))?;
-                    let up = self.put(Op::Two(Two::Divide, rise, rate))?;
-                    let fall = self.put(Op::Number(-fall))?;
-                    let down = self.put(Op::Two(Two::Divide, fall, rate))?;
-                    let step = self.put(Op::Two(Two::Min, apart, up))?;
-                    let step = self.put(Op::Two(Two::Max, step, down))?;
-                    register = self.put(Op::Two(Two::Add, prev, step))?;
+                    register = self.slew(prev, register, rise, fall)?;
                 }
                 Type::Integrated { leak } => {
                     // prev kept as it leaks, and the rate's share of a sample added
@@ -1763,9 +1958,11 @@ impl Emitter for Lowering<'_> {
             unreachable!("code has names of its own, not a formula's variables");
         };
         // An array read at a place: never kept, as a write may come between.
-        if let (Some(&array), Some(index)) = (self.arrays.get(name), back) {
-            let place = emit(index, self)?;
-            return self.push(CodeOp::ArrayRead(array, place));
+        if let (true, Some(index)) = (self.arrays.contains_key(name), back) {
+            return self.array_read(name, index);
+        }
+        if let Some(Node::Places(..)) = back.as_deref() {
+            return Err(self.err(format!("{name} is not an array of rows and columns, and is read in brackets of one number")));
         }
         let delay = self.declared.iter().find(|d| &d.name == name).and_then(|d| match d.ty {
             Type::Delay { interpolation, .. } => Some(interpolation),
@@ -1883,6 +2080,7 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
             CodeOp::Past(..)
             | CodeOp::PastAt(..)
             | CodeOp::ArrayRead(..)
+            | CodeOp::ArrayReadAt(..)
             | CodeOp::ArrayWrite(..)
             | CodeOp::Rand
             | CodeOp::Window(..) => true,
@@ -1909,6 +2107,7 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
             CodeOp::InputPastAt(input, a, how) => CodeOp::InputPastAt(input, m(a), how),
             CodeOp::PastAt(state, a, how) => CodeOp::PastAt(state, m(a), how),
             CodeOp::ArrayRead(array, a) => CodeOp::ArrayRead(array, m(a)),
+            CodeOp::ArrayReadAt(array, a, how) => CodeOp::ArrayReadAt(array, m(a), how),
             CodeOp::ArrayWrite(array, a, b) => CodeOp::ArrayWrite(array, m(a), m(b)),
             CodeOp::Window(window, a) => CodeOp::Window(window, m(a)),
             plain => plain,
@@ -2065,8 +2264,8 @@ mod tests {
         // in a second array, written round and round.
         let d = [
             Declared::new("x", Kind::Input, 0),
-            Declared::typed("h", Kind::State, Type::Array { length: 4 }).beginning(vec![0.5, 0.25, 0.125, 0.125]),
-            Declared::typed("line", Kind::State, Type::Array { length: 4 }),
+            Declared::typed("h", Kind::State, Type::array(4)).beginning(vec![0.5, 0.25, 0.125, 0.125]),
+            Declared::typed("line", Kind::State, Type::array(4)),
             Declared::new("at", Kind::State, 0),
             Declared::new("y", Kind::Output, 0),
         ];
@@ -2093,9 +2292,64 @@ mod tests {
             "line 1: a place in h is counted in places, a plain number, and t is in seconds"
         );
         assert_eq!(
-            compile("y = 1", &[Declared::typed("a", Kind::Output, Type::Array { length: 2 })]).unwrap_err().to_string(),
+            compile("y = 1", &[Declared::typed("a", Kind::Output, Type::array(2))]).unwrap_err().to_string(),
             "a is an array, which only a state can be"
         );
+    }
+
+    #[test]
+    fn an_array_is_read_between_its_places_and_by_rows_and_columns() {
+        let ramp = Type::Array { length: 4, columns: 1, interpolation: Interpolation::Linear, element: Element::Number };
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("a", Kind::State, ramp).beginning(vec![0.0, 1.0, 4.0, 9.0]),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        // Between its places by a line, wrapping round from the last to the first.
+        let got = run(&compile("y = a[x]", &d).unwrap(), &[1.5, 3.5, -0.25, 2.0], 32);
+        close(&got, &[2.5, 4.5, 2.25, 4.0]);
+        // Of rows and columns: 2 rows of 3, each index wrapping within its own.
+        let grid = Type::Array { length: 2, columns: 3, interpolation: Interpolation::Linear, element: Element::Number };
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("m", Kind::State, grid).beginning(vec![1.0, 2.0, 3.0, 10.0, 20.0, 30.0]),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        close(&run(&compile("y = m[1, 2] + m[2, 4]", &d).unwrap(), &[0.0], 32), &[30.0 + 2.0]);
+        // Bilinear: half way down and a quarter along from the first; the last column wraps
+        // to the first along its own row.
+        close(&run(&compile("y = m[0.5, 0.25]", &d).unwrap(), &[0.0], 32), &[0.5 * 1.25 + 0.5 * 12.5]);
+        close(&run(&compile("y = m[0, 2.5]", &d).unwrap(), &[0.0], 32), &[2.0]);
+        // Written at a row and a column; the flat place reads the same.
+        let got = run(&compile("m[1, x] = 7\ny = m[4] + m[1, 1]", &d).unwrap(), &[1.0], 32);
+        assert_eq!(got, [14.0]);
+        assert_eq!(
+            refused("y = x[1, 2]", &d),
+            "line 1: x is not an array of rows and columns, and is read in brackets of one number"
+        );
+        let d1 = [Declared::typed("a", Kind::State, Type::array(4)), Declared::new("y", Kind::Output, 0)];
+        assert_eq!(refused("y = a[1, 2]", &d1), "line 1: a is an array of one row: its place is one number, a[k]");
+    }
+
+    #[test]
+    fn an_arrays_places_act_as_their_element_as_they_are_given_values() {
+        let of = |element: Element| {
+            let d = [
+                Declared::new("x", Kind::Input, 0),
+                Declared::typed("a", Kind::State, Type::Array { length: 2, columns: 1, interpolation: Interpolation::None, element }),
+                Declared::new("y", Kind::Output, 0),
+            ];
+            run(&compile("a[1] = x\ny = a[1]", &d).unwrap(), &[1.25, 1.25, -2.0], 32)
+        };
+        close(&of(Element::Phase), &[0.25, 0.25, 0.0]);
+        close(&of(Element::Clamped { low: -1.0, high: 1.0 }), &[1.0, 1.0, -1.0]);
+        close(&of(Element::Whole { rounding: Rounding::Down, modulo: 0 }), &[1.0, 1.0, -2.0]);
+        close(&of(Element::Slewed { rise: 48000.0, fall: 48000.0 }), &[1.0, 1.25, 0.25]);
+        let c = 1.0 - (-1.0f32).exp();
+        close(&of(Element::Smoothed { seconds: 1.0 / RATE, release: 1.0 / RATE }), &[1.25 * c, 1.25 * c + (1.25 - 1.25 * c) * c, {
+            let b = 1.25 * c + (1.25 - 1.25 * c) * c;
+            b + (-2.0 - b) * c
+        }]);
     }
 
     #[test]

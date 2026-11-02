@@ -270,6 +270,9 @@ pub(crate) mod options {
         "noise",
         "measured",
     ];
+    /// What a code array's places are, in the order of calmsynth-wavetables' code::Element.
+    pub const CODE_ELEMENTS: &[&str] =
+        &["number", "phase", "clamped", "wrapped", "folded", "saturated", "whole", "smoothed", "slewed"];
     /// What a measured code variable measures, in the order of calmsynth-wavetables'
     /// code::Measuring.
     pub const CODE_STATISTICS: &[&str] = &["mean", "rms", "minimum", "maximum", "peak"];

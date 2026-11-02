@@ -333,6 +333,8 @@ pub(crate) enum Node {
     /// A call of a function the code defines itself, by its name, inlined before anything is
     /// checked or worked out (code.rs).
     Calls(String, Vec<Node>),
+    /// A place of an array of rows and columns, its row and its column: what is in `m[i, j]`.
+    Places(Box<Node>, Box<Node>),
 }
 
 /// A formula, read and ready to be worked out.
@@ -467,7 +469,7 @@ pub(crate) fn constant(node: &Node) -> Option<f64> {
             Node::Call(function, values) => {
                 *function == Function::Rand || function.reads_table() || values.iter().any(varies)
             }
-            Node::Calls(..) => true,
+            Node::Calls(..) | Node::Places(..) => true,
         }
     }
     (!varies(node)).then(|| value(node, &Nothing))
@@ -533,6 +535,7 @@ pub(crate) fn emit<E: Emitter + ?Sized>(node: &Node, ops: &mut E) -> Result<u16,
         Node::Number(number) => put(ops, Op::Number(*number as f32)),
         Node::Variable(_) | Node::Named(..) => ops.leaf(node),
         Node::Calls(name, _) => Err(FormulaError(format!("{name} is called where it cannot be"))),
+        Node::Places(..) => Err(FormulaError("a row and a column are only an array's place".into())),
         Node::Negated(inner) => {
             let a = emit(inner, ops)?;
             put(ops, Op::One(One::Negate, a))
@@ -955,6 +958,8 @@ impl Reader {
             return Ok(Node::Named(name.into(), None));
         }
         let index = self.either()?;
+        // An array of rows and columns, m[i, j].
+        let index = if self.takes(",") { Node::Places(Box::new(index), Box::new(self.either()?)) } else { index };
         if !self.takes("]") {
             return Err(FormulaError(format!("the square bracket after {name} is not closed")));
         }
@@ -971,7 +976,7 @@ fn value(node: &Node, scope: &dyn Scope) -> f64 {
         Node::Number(number) => *number,
         Node::Variable(variable) => scope.variable(*variable),
         // Code's names and calls are made sense of by the code, and never worked out here.
-        Node::Named(..) | Node::Calls(..) => f64::NAN,
+        Node::Named(..) | Node::Calls(..) | Node::Places(..) => f64::NAN,
         Node::Negated(inner) => -value(inner, scope),
         Node::Not(inner) => truth(value(inner, scope) == 0.0),
         Node::Joined(sign, left, right) => {

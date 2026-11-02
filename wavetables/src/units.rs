@@ -361,6 +361,7 @@ pub(crate) fn said(node: &Node) -> String {
             let values: Vec<String> = values.iter().map(said).collect();
             format!("{name}({})", values.join(", "))
         }
+        Node::Places(row, column) => format!("{}, {}", said(row), said(column)),
     }
 }
 
@@ -421,14 +422,24 @@ impl Checks {
             Node::Number(_) => (node.clone(), Measure::Free),
             Node::Variable(_) => (node.clone(), Measure::Free),
             Node::Named(name, Some(index)) if self.arrays.contains(name) => {
-                let (index, measure) = self.check(index)?;
-                if !measure.plain() {
-                    return Err(self.refuse(format!(
-                        "a place in {name} is counted in places, a plain number, and {} is {}",
-                        said(&index),
-                        measure.in_words()
-                    )));
-                }
+                let place = |checks: &mut Self, index: &Node| -> Result<Node, FormulaError> {
+                    let (index, measure) = checks.check(index)?;
+                    if !measure.plain() {
+                        return Err(checks.refuse(format!(
+                            "a place in {name} is counted in places, a plain number, and {} is {}",
+                            said(&index),
+                            measure.in_words()
+                        )));
+                    }
+                    Ok(index)
+                };
+                let index = match index.as_ref() {
+                    Node::Places(row, column) => {
+                        let row = place(self, row)?;
+                        Node::Places(Box::new(row), Box::new(place(self, column)?))
+                    }
+                    index => place(self, index)?,
+                };
                 let unit = self.names.get(name).copied().unwrap_or(Measure::Free);
                 (Node::Named(name.clone(), Some(Box::new(index))), unit)
             }
@@ -453,6 +464,7 @@ impl Checks {
             Node::Joined(sign, left, right) => self.joined(*sign, left, right)?,
             Node::Call(function, values) => self.call(*function, values)?,
             Node::Calls(name, _) => return Err(self.refuse(format!("{name} is called where it cannot be"))),
+            Node::Places(..) => return Err(self.refuse("a row and a column are only an array's place".into())),
         })
     }
 

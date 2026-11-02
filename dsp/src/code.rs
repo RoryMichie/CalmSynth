@@ -96,6 +96,8 @@ pub enum Op {
     PastAt(u16, u16, Interpolation),
     /// An array's place as the register says, wrapping round its length.
     ArrayRead(u16, u16),
+    /// An array read between its places, as the register says, wrapping round its length.
+    ArrayReadAt(u16, u16, Interpolation),
     /// A number drawn afresh from -1 to 1, the next of the memory's sequence.
     Rand,
     /// The register's value added to a window of the last so many samples, and what the window
@@ -177,6 +179,34 @@ fn array_place(place: f32, len: usize) -> usize {
         return 0;
     }
     (libm::floorf(place) as i64).rem_euclid(len as i64) as usize
+}
+
+/// An array read between its places, wrapping round: `place`'s whole part and the share of
+/// the way to the next, by `interpolation`; the first place where it is not a number.
+#[inline(always)]
+fn array_between(values: &[f32], place: f32, interpolation: Interpolation) -> f32 {
+    let len = values.len() as i64;
+    if !place.is_finite() {
+        return values[0];
+    }
+    let whole = libm::floorf(place);
+    let t = place - whole;
+    let whole = whole as i64;
+    let at = |k: i64| values[(whole + k).rem_euclid(len) as usize];
+    match interpolation {
+        Interpolation::None => at(0),
+        Interpolation::Linear => {
+            let (a, b) = (at(0), at(1));
+            a + (b - a) * t
+        }
+        Interpolation::Cubic => {
+            let (p0, p1, p2, p3) = (at(-1), at(0), at(1), at(2));
+            let c1 = 0.5 * (p2 - p0);
+            let c2 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+            let c3 = 0.5 * (p3 - p0) + 1.5 * (p1 - p2);
+            ((c3 * t + c2) * t + c1) * t + p1
+        }
+    }
 }
 
 /// Each of several values' last so many samples, newest last, in one piece of room.
@@ -477,7 +507,7 @@ impl Code {
                     hears[at] = true;
                     std::slice::from_ref(back)
                 }
-                Op::ArrayRead(array, place) => {
+                Op::ArrayRead(array, place) | Op::ArrayReadAt(array, place, _) => {
                     if usize::from(*array) >= arrays.len() {
                         return None;
                     }
@@ -623,7 +653,13 @@ impl Code {
                         *value = interpolation.read(whole, t, |b| input_at(input, k, b.min(most)));
                     }
                 }
-                Op::Past(..) | Op::PastAt(..) | Op::ArrayRead(..) | Op::ArrayWrite(..) | Op::Rand | Op::Window(..) => {
+                Op::Past(..)
+                | Op::PastAt(..)
+                | Op::ArrayRead(..)
+                | Op::ArrayReadAt(..)
+                | Op::ArrayWrite(..)
+                | Op::Rand
+                | Op::Window(..) => {
                     unreachable!("an operation that hears a state is after those that do not")
                 }
                 Op::One(kind, a) => {
@@ -675,6 +711,11 @@ impl Code {
                         let drawn = split_mix(&mut memory.drawn);
                         // The top 24 bits, as many as a float holds exactly, from -1 up to 1.
                         (drawn >> 40) as f32 / (1u32 << 23) as f32 - 1.0
+                    }
+                    Op::ArrayReadAt(array, place, interpolation) => {
+                        let start = memory.starts[usize::from(array)];
+                        let values = &memory.arrays[start..start + self.arrays[usize::from(array)].len()];
+                        array_between(values, read(place), interpolation)
                     }
                     Op::Window(window, value) => {
                         let window = usize::from(window);
@@ -902,6 +943,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_array_is_read_between_its_places_wrapping_round() {
+        let values = [0.0, 1.0, 4.0, 9.0];
+        assert_eq!(array_between(&values, 1.5, Interpolation::None), 1.0);
+        assert_eq!(array_between(&values, 1.5, Interpolation::Linear), 2.5);
+        assert_eq!(array_between(&values, 3.5, Interpolation::Linear), 4.5);
+        assert_eq!(array_between(&values, -0.5, Interpolation::Linear), 4.5);
+        // A cubic passes through every place, and between them follows Catmull-Rom's curve.
+        for k in 0..4 {
+            assert_eq!(array_between(&values, k as f32, Interpolation::Cubic), values[k]);
+        }
+        assert_eq!(array_between(&values, 1.5, Interpolation::Cubic), 2.25);
+        assert_eq!(array_between(&values, f32::NAN, Interpolation::Cubic), 0.0);
     }
 
     #[test]

@@ -610,3 +610,22 @@ fn a_measured_value_is_the_rms_of_a_square() {
     let peak = heard(&document, square.port(0), 2000).iter().fold(0.0f32, |a, &b| a.max(b.abs()));
     assert!((rms - peak).abs() < 0.02 * peak, "{rms} for {peak}");
 }
+
+#[test]
+fn an_array_of_rows_and_columns_of_phases_is_set_and_read_between_its_places() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    whole(&mut document, module, "variables", 3);
+    // v3 an array of 2 rows of 2 columns, its places phases, read between them by a line.
+    choose(&mut document, module, "variable 3 type", 5);
+    whole(&mut document, module, "variable 3 length", 2);
+    whole(&mut document, module, "variable 3 columns", 2);
+    choose(&mut document, module, "variable 3 elements", 1);
+    set(&mut document, module, "variable 3 values", protocol::SettingChange::Text { text: "0, 0.5, 0.25, 0.75".into() })
+        .unwrap();
+    code(&mut document, module, "v3[1, 1] = 1.5\ny = v3[0.5, 0.5]").unwrap();
+    assert_eq!(code_setting(&document, module).1, None);
+    // 1.5 as a phase is 0.5: the four are 0, 0.5, 0.25, and 0.5, and half way among them 0.3125.
+    let read = heard(&document, module.port(0), 4)[3];
+    assert!((read - 0.3125).abs() < 1e-6, "{read}");
+}

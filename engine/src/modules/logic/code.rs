@@ -212,9 +212,14 @@ pub struct Variable {
     pub unipolar: bool,
     /// Whether the inspector watches it.
     pub watched: bool,
-    /// An array's places, and its values as it begins, as typed: numbers separated by commas.
+    /// An array's rows, each of `columns` places, and its values as it begins, row by row, as
+    /// typed: numbers separated by commas. Of one column, its rows are its places.
     pub length: u32,
+    pub columns: u32,
     pub values: String,
+    /// What an array's places are, by its place in options::CODE_ELEMENTS: a number, or a type
+    /// that acts as it is assigned, with that type's options.
+    pub element: usize,
     /// How many samples back a history or a delay line reaches.
     pub history: u32,
     pub interpolation: Interpolation,
@@ -280,7 +285,9 @@ impl Variable {
             unipolar: false,
             watched: false,
             length: 16,
+            columns: 1,
             values: String::new(),
+            element: 0,
         }
     }
 
@@ -389,6 +396,19 @@ const TYPES: [VariableType; 19] = [
 const WALK: usize = 4;
 /// A measured value's peak, by its place in options::CODE_STATISTICS.
 const PEAK: usize = 4;
+/// What an array's places may be, in the order of options::CODE_ELEMENTS, as the types they
+/// act as.
+const ELEMENTS: [VariableType; 9] = [
+    VariableType::Number,
+    VariableType::Phase,
+    VariableType::Clamped,
+    VariableType::Wrapped,
+    VariableType::Folded,
+    VariableType::Saturated,
+    VariableType::Whole,
+    VariableType::Smoothed,
+    VariableType::Slewed,
+];
 
 const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
 
@@ -516,6 +536,8 @@ impl CodeModule {
                 "range" => variable.unipolar = change.choice(options::CODE_RANGES)? == 1,
                 "watch" => variable.watched = change.switch()?,
                 "length" => variable.length = change.whole(1, MOST_HISTORY)? as u32,
+                "columns" => variable.columns = change.whole(1, MOST_HISTORY)? as u32,
+                "elements" => variable.element = change.choice(options::CODE_ELEMENTS)?,
                 "values" => variable.values = change.text()?.trim().to_string(),
                 "time" | "release" => {
                     let seconds = change.number()?;
@@ -751,79 +773,59 @@ impl ModuleSpec for CodeModule {
             );
             push("watch", SettingValue::Switch(variable.watched));
             push("length", SettingValue::Whole { value: i64::from(variable.length), least: 1, most: MOST_HISTORY });
+            push("columns", SettingValue::Whole { value: i64::from(variable.columns), least: 1, most: MOST_HISTORY });
+            push("elements", SettingValue::Choice { chosen: variable.element, options: options::CODE_ELEMENTS });
             push("values", SettingValue::Text { text: variable.values.clone() });
         }
         settings
     }
 
-    /// Each variable's options its type does not use.
+    /// Each variable's options its type does not use; an array's places are of their own type,
+    /// which shows its options.
     fn unused_settings(&self) -> Vec<&'static str> {
         let mut unused = Vec::new();
         for (k, variable) in self.variables.iter().enumerate() {
             let ty = variable.ty;
-            if !matches!(ty, VariableType::History | VariableType::DelayLine) {
-                unused.push(Self::setting_name(k, "history"));
-            }
-            if ty != VariableType::DelayLine {
-                unused.push(Self::setting_name(k, "interpolation"));
-            }
+            let array = ty == VariableType::Array;
+            // What its options are for: its own type, or its places'.
+            let acts = if array { ELEMENTS[variable.element.min(ELEMENTS.len() - 1)] } else { ty };
             let peak = ty == VariableType::Measured && variable.statistic == PEAK;
-            if !ty.timed() && !peak {
-                unused.push(Self::setting_name(k, "time"));
-            }
-            if ty != VariableType::Measured {
-                unused.push(Self::setting_name(k, "statistic"));
-            }
-            if ty != VariableType::Smoothed {
-                unused.push(Self::setting_name(k, "release"));
-            }
             let walks = ty == VariableType::Noise && variable.distribution == WALK;
-            if !ty.ranged() && !walks {
-                unused.push(Self::setting_name(k, "low"));
-                unused.push(Self::setting_name(k, "high"));
-            }
-            if !walks {
-                unused.push(Self::setting_name(k, "speed"));
-            }
-            if ty != VariableType::Trigger {
-                unused.push(Self::setting_name(k, "edge"));
-                unused.push(Self::setting_name(k, "threshold"));
-            }
-            if ty != VariableType::Noise {
-                unused.push(Self::setting_name(k, "distribution"));
-            }
-            if ty != VariableType::Saturated {
-                unused.push(Self::setting_name(k, "curve"));
-                unused.push(Self::setting_name(k, "limit"));
-            }
-            if ty != VariableType::Whole {
-                unused.push(Self::setting_name(k, "rounding"));
-                unused.push(Self::setting_name(k, "modulo"));
-            }
-            if ty != VariableType::Slewed {
-                unused.push(Self::setting_name(k, "rise"));
-                unused.push(Self::setting_name(k, "fall"));
-            }
-            if variable.kind != VariableKind::Input || variable.unit.given_options().len() < 2 {
-                unused.push(Self::setting_name(k, "given in"));
-            }
-            if !(variable.kind == VariableKind::Input
-                && variable.given == CodeUnit::Semitones
-                && variable.unit == CodeUnit::Hz)
-            {
-                unused.push(Self::setting_name(k, "key tracking"));
-            }
-            if variable.kind != VariableKind::Output {
-                unused.push(Self::setting_name(k, "range"));
-            }
-            if ty == VariableType::Array {
-                unused.push(Self::setting_name(k, "watch"));
-            } else {
-                if ty != VariableType::Measured || peak {
-                    unused.push(Self::setting_name(k, "length"));
+            let mut hide = |part: &str, shown: bool| {
+                if !shown {
+                    unused.push(Self::setting_name(k, part));
                 }
-                unused.push(Self::setting_name(k, "values"));
-            }
+            };
+            hide("history", matches!(ty, VariableType::History | VariableType::DelayLine));
+            hide("interpolation", matches!(ty, VariableType::DelayLine | VariableType::Array));
+            hide("time", acts.timed() || peak);
+            hide("release", acts == VariableType::Smoothed);
+            hide("low", acts.ranged() || walks);
+            hide("high", acts.ranged() || walks);
+            hide("speed", walks);
+            hide("curve", acts == VariableType::Saturated);
+            hide("limit", acts == VariableType::Saturated);
+            hide("rounding", acts == VariableType::Whole);
+            hide("modulo", acts == VariableType::Whole);
+            hide("rise", acts == VariableType::Slewed);
+            hide("fall", acts == VariableType::Slewed);
+            hide("edge", ty == VariableType::Trigger);
+            hide("threshold", ty == VariableType::Trigger);
+            hide("distribution", ty == VariableType::Noise);
+            hide("statistic", ty == VariableType::Measured);
+            hide("given in", variable.kind == VariableKind::Input && variable.unit.given_options().len() >= 2);
+            hide(
+                "key tracking",
+                variable.kind == VariableKind::Input
+                    && variable.given == CodeUnit::Semitones
+                    && variable.unit == CodeUnit::Hz,
+            );
+            hide("range", variable.kind == VariableKind::Output);
+            hide("watch", !array);
+            hide("length", array || (ty == VariableType::Measured && !peak));
+            hide("columns", array);
+            hide("elements", array);
+            hide("values", array);
         }
         unused
     }

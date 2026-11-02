@@ -988,7 +988,7 @@ pub fn compile_code(
     spectrum: Option<&str>,
 ) -> Result<calmsynth_engine::settings::CompiledCode, String> {
     use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
-    use calmsynth_wavetables::code::{Curve, Declared, Distribution, Edge, Kind, Measuring, Rounding, Type, Unit};
+    use calmsynth_wavetables::code::{Curve, Declared, Distribution, Edge, Element, Kind, Measuring, Rounding, Type, Unit};
     let unit = |unit: CodeUnit| match unit {
         CodeUnit::None => Unit::None,
         CodeUnit::Hz => Unit::Hz,
@@ -1008,6 +1008,9 @@ pub fn compile_code(
         CodeUnit::Centimetres => Unit::Centimetres,
         CodeUnit::Millimetres => Unit::Millimetres,
     };
+    let curve = |chosen: usize| [Curve::Tanh, Curve::Cubic, Curve::Sine, Curve::Hard][chosen.min(3)];
+    let rounding =
+        |chosen: usize| [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::TowardsZero][chosen.min(3)];
     let base: Vec<Declared> = source
         .variables
         .iter()
@@ -1028,19 +1031,35 @@ pub fn compile_code(
                     seconds: variable.seconds as f32,
                     release: variable.release.unwrap_or(variable.seconds) as f32,
                 },
-                VariableType::Array => Type::Array { length: variable.length },
+                VariableType::Array => Type::Array {
+                    length: variable.length,
+                    columns: variable.columns,
+                    interpolation: variable.interpolation,
+                    element: {
+                        let (low, high) = (variable.low as f32, variable.high as f32);
+                        match variable.element {
+                            1 => Element::Phase,
+                            2 => Element::Clamped { low, high },
+                            3 => Element::Wrapped { low, high },
+                            4 => Element::Folded { low, high },
+                            5 => Element::Saturated { curve: curve(variable.curve), limit: variable.limit as f32 },
+                            6 => Element::Whole { rounding: rounding(variable.rounding), modulo: variable.modulo },
+                            7 => Element::Smoothed {
+                                seconds: variable.seconds as f32,
+                                release: variable.release.unwrap_or(variable.seconds) as f32,
+                            },
+                            8 => Element::Slewed { rise: variable.rise as f32, fall: variable.fall as f32 },
+                            _ => Element::Number,
+                        }
+                    },
+                },
                 VariableType::Clamped => Type::Clamped { low: variable.low as f32, high: variable.high as f32 },
                 VariableType::Wrapped => Type::Wrapped { low: variable.low as f32, high: variable.high as f32 },
                 VariableType::Folded => Type::Folded { low: variable.low as f32, high: variable.high as f32 },
-                VariableType::Saturated => Type::Saturated {
-                    curve: [Curve::Tanh, Curve::Cubic, Curve::Sine, Curve::Hard][variable.curve.min(3)],
-                    limit: variable.limit as f32,
-                },
-                VariableType::Whole => Type::Whole {
-                    rounding: [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::TowardsZero]
-                        [variable.rounding.min(3)],
-                    modulo: variable.modulo,
-                },
+                VariableType::Saturated => {
+                    Type::Saturated { curve: curve(variable.curve), limit: variable.limit as f32 }
+                }
+                VariableType::Whole => Type::Whole { rounding: rounding(variable.rounding), modulo: variable.modulo },
                 VariableType::Slewed => Type::Slewed { rise: variable.rise as f32, fall: variable.fall as f32 },
                 VariableType::Decaying => Type::Decaying { seconds: variable.seconds as f32 },
                 VariableType::Timer => Type::Timer,
@@ -1124,8 +1143,8 @@ pub fn compile_code(
             return Err(format!("spectrum: {} is a name of the spectrum's own; give the variable another", taken.name));
         }
         let mut declared = vec![
-            Declared::typed("mags", Kind::State, Type::Array { length: sections }),
-            Declared::typed("phases", Kind::State, Type::Array { length: sections }),
+            Declared::typed("mags", Kind::State, Type::array(sections)),
+            Declared::typed("phases", Kind::State, Type::array(sections)),
         ];
         declared
             .extend(base.iter().filter(|d| d.kind == Kind::Input).map(|d| Declared { watched: false, ..d.clone() }));
