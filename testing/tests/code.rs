@@ -372,3 +372,62 @@ fn channels_together_hear_both_sides_at_once() {
     assert!(rendered.left.iter().all(|&s| s == 0.0));
     assert!(rendered.right.iter().any(|&s| s != 0.0));
 }
+
+fn spectrum(document: &mut Document, module: ModuleId, text: &str) -> Result<(), String> {
+    set(document, module, "spectrum", protocol::SettingChange::Code { text: text.into() })
+}
+
+#[test]
+fn a_spectrum_gives_the_sound_back_as_it_came_a_window_late_and_says_so() {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::hertz(220.0).shaped(Shape::Saw));
+    let module = add_code(&mut document);
+    document.connect(saw.port(0), module.port(0)).unwrap();
+    // 1024 samples a window.
+    choose(&mut document, module, "window", 2);
+    spectrum(&mut document, module, "mag = mag").unwrap();
+    assert_eq!(document.module(module).unwrap().latency(&CONFIG), 1024);
+    let x = heard(&document, saw.port(0), 8000);
+    let y = heard(&document, module.port(0), 8000);
+    // The output path is late by the window, which the patch compensates by delaying the
+    // oscillator heard alone not at all: so y is x 1024 samples on.
+    for k in 3000..8000 {
+        assert!((y[k] - x[k - 1024]).abs() < 1e-3, "at {k}: {} and {}", y[k], x[k - 1024]);
+    }
+}
+
+#[test]
+fn a_spectrum_that_keeps_what_is_below_a_frequency_is_a_steep_low_pass() {
+    let mut document = Document::new();
+    let low = document.add(Oscillator::hertz(300.0));
+    let high = document.add(Oscillator::hertz(6000.0));
+    let module = add_code(&mut document);
+    document.connect(low.port(0), module.port(0)).unwrap();
+    document.connect(high.port(0), module.port(0)).unwrap();
+    spectrum(&mut document, module, "mag = if(f < 2000, mag, 0)").unwrap();
+    let alone = heard(&document, low.port(0), 12_000);
+    let y = heard(&document, module.port(0), 12_000);
+    let late = 2048;
+    let error: f32 = (6000..12_000).map(|k| (y[k] - alone[k - late]).powi(2)).sum::<f32>() / 6000.0;
+    assert!(error.sqrt() < 0.01, "{}", error.sqrt());
+}
+
+#[test]
+fn a_spectrum_is_refused_in_its_own_words_and_its_names_are_its_own() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    assert_eq!(
+        spectrum(&mut document, module, "mag = f"),
+        Err("spectrum, line 1: mag is a plain number, and f is in hz".into())
+    );
+    // A bin's memory of the window before, in an array of the spectrum's own: a freeze.
+    whole(&mut document, module, "variables", 3);
+    choose(&mut document, module, "variable 3 type", 5);
+    whole(&mut document, module, "variable 3 length", 1025);
+    assert_eq!(spectrum(&mut document, module, "v3[bin] = if(v3[bin] > 0, v3[bin], mag)\nmag = v3[bin]"), Ok(()));
+    set(&mut document, module, "variable 3 name", protocol::SettingChange::Text { text: "mag".into() }).unwrap();
+    assert_eq!(
+        code_setting(&document, module).1.as_deref(),
+        Some("spectrum: mag is a name of the spectrum's own; give the variable another")
+    );
+}

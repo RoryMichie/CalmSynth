@@ -985,6 +985,7 @@ pub fn formula_change(text: &str, about: FormulaAbout, table: Vec<f32>) -> Setti
 pub fn compile_code(
     source: &calmsynth_engine::modules::CodeSource,
     text: Option<&str>,
+    spectrum: Option<&str>,
 ) -> Result<calmsynth_engine::settings::CompiledCode, String> {
     use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
     use calmsynth_wavetables::code::{Declared, Kind, Type, Unit};
@@ -999,7 +1000,7 @@ pub fn compile_code(
         CodeUnit::Milliseconds => Unit::Milliseconds,
         CodeUnit::Octaves => Unit::Octaves,
     };
-    let declared: Vec<Declared> = source
+    let base: Vec<Declared> = source
         .variables
         .iter()
         .map(|variable| {
@@ -1021,7 +1022,7 @@ pub fn compile_code(
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
             let declared = if variable.watched && variable.ty != VariableType::Array { declared.watched() } else { declared };
             let declared = if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared };
-            let declared = if variable.ty == VariableType::Array {
+            if variable.ty == VariableType::Array {
                 let values = variable
                     .values
                     .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
@@ -1030,30 +1031,58 @@ pub fn compile_code(
                         value.parse::<f32>().map_err(|_| format!("{}'s values: \"{value}\" is not a number", variable.name))
                     })
                     .collect::<Result<Vec<f32>, String>>()?;
-                declared.beginning(values)
+                Ok(declared.beginning(values))
             } else {
-                declared
-            };
-            // Played together, an input or an output is two, its channels.
-            Ok(if source.together && kind != Kind::State {
+                Ok(declared)
+            }
+        })
+        .collect::<Result<Vec<Declared>, String>>()?;
+    // Played together, an input or an output is two, its channels.
+    let declared: Vec<Declared> = base
+        .iter()
+        .flat_map(|declared| {
+            if source.together && declared.kind != Kind::State {
                 vec![
                     Declared { name: format!("{}.left", declared.name), ..declared.clone() },
-                    Declared { name: format!("{}.right", declared.name), ..declared },
+                    Declared { name: format!("{}.right", declared.name), ..declared.clone() },
                 ]
             } else {
-                vec![declared]
-            })
+                vec![declared.clone()]
+            }
         })
-        .collect::<Result<Vec<Vec<Declared>>, String>>()?
-        .into_iter()
-        .flatten()
         .collect();
-    calmsynth_wavetables::code::compile_listing(text.unwrap_or(&source.text), &declared)
-        .map(|(code, conversions)| calmsynth_engine::settings::CompiledCode {
-            code: Arc::new(code),
-            conversions: conversions.into(),
-        })
-        .map_err(|error| error.to_string())
+    let (code, mut conversions) = calmsynth_wavetables::code::compile_listing(text.unwrap_or(&source.text), &declared)
+        .map_err(|error| error.to_string())?;
+    let spectrum_text = spectrum.unwrap_or(&source.spectrum);
+    let spectrum = if spectrum_text.trim().is_empty() {
+        None
+    } else {
+        // A bin's own names and the window's arrays first, then the module's inputs, held for
+        // the window, and its states and arrays, the spectrum's own; its outputs are the sample
+        // code's.
+        let bins = calmsynth_dsp::spectrum::Transforms::new(source.window_bits, source.overlap).bins() as u32;
+        let own = ["bin", "f", "mag", "phase", "mags", "phases"];
+        if let Some(taken) = base.iter().find(|d| own.contains(&d.name.trim().to_lowercase().as_str())) {
+            return Err(format!("spectrum: {} is a name of the spectrum's own; give the variable another", taken.name));
+        }
+        let mut declared = vec![
+            Declared::typed("mags", Kind::State, Type::Array { length: bins }),
+            Declared::typed("phases", Kind::State, Type::Array { length: bins }),
+        ];
+        declared.extend(base.iter().filter(|d| d.kind == Kind::Input).map(|d| Declared { watched: false, ..d.clone() }));
+        declared.extend([
+            Declared::new("bin", Kind::Input, 0),
+            Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
+            Declared::new("mag", Kind::Through, 8),
+            Declared::new("phase", Kind::Through, 8),
+        ]);
+        declared.extend(base.iter().filter(|d| d.kind == Kind::State).map(|d| Declared { watched: false, ..d.clone() }));
+        let (spectrum, more) = calmsynth_wavetables::code::compile_listing(spectrum_text, &declared)
+            .map_err(|error| format!("spectrum, {error}"))?;
+        conversions.extend(more.into_iter().map(|c| format!("spectrum, {c}")));
+        Some(Arc::new(spectrum))
+    };
+    Ok(calmsynth_engine::settings::CompiledCode { code: Arc::new(code), conversions: conversions.into(), spectrum })
 }
 
 /// A module with its code compiled as its variables stand, where it has code still to be
@@ -1062,7 +1091,7 @@ pub fn compiled(spec: Arc<dyn ModuleSpec>) -> Arc<dyn ModuleSpec> {
     let Some(source) = spec.code_source().filter(|source| !source.compiled) else {
         return spec;
     };
-    let compiled = compile_code(&source, None);
+    let compiled = compile_code(&source, None, None);
     let change = SettingChange::Code { text: source.text, compiled: Some(compiled) };
     spec.with_setting(calmsynth_engine::modules::CodeModule::CODE, &change).unwrap_or(spec)
 }

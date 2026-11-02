@@ -240,6 +240,13 @@ impl Memory {
         &self.arrays[start..start + code.arrays[array].len()]
     }
 
+    /// An array's values, to be changed from outside the code, as a spectrum hands its code the
+    /// window's bins.
+    pub fn array_mut(&mut self, code: &Code, array: usize) -> &mut [f32] {
+        let start = self.starts[array];
+        &mut self.arrays[start..start + code.arrays[array].len()]
+    }
+
     /// How many bytes it allocates when it is made for `code`.
     pub fn bytes(code: &Code) -> usize {
         let rings = |lens: &mut dyn Iterator<Item = usize>| {

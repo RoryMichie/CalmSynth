@@ -36,6 +36,8 @@ fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
         ("variable 3 history", SettingChange::Whole(500)),
         ("variable 4 kind", SettingChange::Choice(2)),
         ("oversampling", SettingChange::Choice(2)),
+        ("window", SettingChange::Choice(0)),
+        ("spectrum", SettingChange::Code { text: "mag = mag * 0.5 + mags[bin + 1] * 0".into(), compiled: None }),
         ("code", SettingChange::Code { text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x\nv5[x] = x".into(), compiled: None }),
     ] {
         spec = spec.with_setting(name, &change).unwrap();

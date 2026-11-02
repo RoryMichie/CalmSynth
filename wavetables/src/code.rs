@@ -60,6 +60,9 @@ pub enum Kind {
     State,
     /// A state given out by the module.
     Output,
+    /// An input given out again: read as what comes in until it is given a value, and given
+    /// out as it then stands, a spectrum's bin's `mag` and `phase`. Its history is what came in.
+    Through,
 }
 
 /// What a declared name keeps, and how it is read and written.
@@ -125,8 +128,11 @@ impl Declared {
     /// A number, or a history of so many samples: 0 for none, and 1 for a state or an output,
     /// which is always what it was at the sample before.
     pub fn new(name: &str, kind: Kind, history: u32) -> Self {
-        let ty =
-            if history == 0 || (history == 1 && kind != Kind::Input) { Type::Number } else { Type::History(history) };
+        let ty = if history == 0 || (history == 1 && !matches!(kind, Kind::Input | Kind::Through)) {
+            Type::Number
+        } else {
+            Type::History(history)
+        };
         Self::typed(name, kind, ty)
     }
 
@@ -167,7 +173,7 @@ impl Declared {
 
     /// How many samples back it may be read.
     fn history(&self) -> u32 {
-        let least = u32::from(self.kind != Kind::Input);
+        let least = u32::from(!matches!(self.kind, Kind::Input | Kind::Through));
         match self.ty {
             Type::History(samples) | Type::Delay { length: samples, .. } => samples.max(least),
             Type::Number | Type::Phase | Type::Smoothed { .. } | Type::Array { .. } => least,
@@ -243,6 +249,7 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         repeats: 0,
         smoothed: HashMap::new(),
         arrays: HashMap::new(),
+        through: HashMap::new(),
         checks: Checks {
             names: declared.iter().map(|d| (d.name.clone(), d.unit.measure())).collect(),
             arrays: declared.iter().filter(|d| matches!(d.ty, Type::Array { .. })).map(|d| d.name.clone()).collect(),
@@ -257,6 +264,13 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
             Kind::Input => {
                 lowering.inputs.insert(d.name.clone(), input_histories.len() as u16);
                 input_histories.push(d.history());
+            }
+            Kind::Through => {
+                lowering.inputs.insert(d.name.clone(), input_histories.len() as u16);
+                input_histories.push(d.history());
+                lowering.through.insert(d.name.clone(), states.len() as u16);
+                outputs.push(states.len() as u16);
+                states.push(State { history: 1, from: 0 });
             }
             Kind::State if matches!(d.ty, Type::Array { .. }) => {
                 let Type::Array { length } = d.ty else { unreachable!("an array") };
@@ -283,9 +297,16 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     // Each state is written from what it was last assigned, or from itself where it was not;
     // a smoothed input's from what it has glided to.
     lowering.line = 0;
-    for d in declared.iter().filter(|d| d.kind != Kind::Input && !matches!(d.ty, Type::Array { .. })) {
+    for d in declared
+        .iter()
+        .filter(|d| !matches!(d.kind, Kind::Input | Kind::Through) && !matches!(d.ty, Type::Array { .. }))
+    {
         let register = lowering.read_now(&d.name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(lowering.states[&d.name])].from = register;
+    }
+    for (name, &state) in &lowering.through.clone() {
+        let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
+        states[usize::from(state)].from = register;
     }
     for (name, &state) in &lowering.smoothed.clone() {
         let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
@@ -535,6 +556,8 @@ struct Lowering<'a> {
     smoothed: HashMap<String, u16>,
     /// Each array, by its number.
     arrays: HashMap<String, u16>,
+    /// Each name read as an input and given out, by the state it is given out from.
+    through: HashMap<String, u16>,
     checks: Checks,
 }
 
@@ -669,7 +692,7 @@ impl Lowering<'_> {
         if self.arrays.contains_key(name) {
             return Err(self.err(format!("{name} is an array: give one of its places a value, {name}[k] = ...")));
         }
-        if self.inputs.contains_key(name) {
+        if self.inputs.contains_key(name) && !self.through.contains_key(name) {
             return Err(self.err(format!("{name} is an input, and is read only")));
         }
         if self.counts.iter().any(|(count, _)| count == name) {
@@ -1123,6 +1146,26 @@ mod tests {
         let refused = |text: &str| compile(text, &d).map(drop).unwrap_err().to_string();
         assert_eq!(refused("y.left = x"), "line 1: x has two channels, played together: read x.left or x.right");
         assert_eq!(refused("y = 1"), "line 1: y has two channels, played together: give y.left and y.right");
+    }
+
+    #[test]
+    fn a_name_through_is_read_as_it_comes_until_it_is_given_a_value() {
+        let d = [Declared::new("mag", Kind::Through, 1), Declared::new("phase", Kind::Through, 0)];
+        // mag halved, as the bin before it was; phase left as it came.
+        let code = compile("mag = mag[n-1] * 0.5", &d).unwrap();
+        assert_eq!(code.outputs(), 2);
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let (mut mag, mut phase) = ([0.0f32; 3], [0.0f32; 3]);
+        code.run(
+            &[&[2.0, 4.0, 6.0], &[0.1, 0.2, 0.3]],
+            &mut [&mut mag, &mut phase],
+            3,
+            RATE,
+            &mut memory,
+            &mut registers,
+        );
+        assert_eq!((mag, phase), ([0.0, 1.0, 2.0], [0.1, 0.2, 0.3]));
     }
 
     #[test]

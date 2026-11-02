@@ -565,6 +565,18 @@ static ABOUT: &[About] = &[
                 "code",
                 "The program, a statement to a line, or several separated by semicolons. A state or an output read before a line gives it a value is what it was the sample before, so phase = frac(phase + 440 / sr) turns. v[n-k] is v so many samples back, within its history; a delay line may also be read at a place that moves, d[n - t]. Code that does not compile is refused with the line and why; code that a change to the variables breaks is kept, says why here, and is silent until it is fixed.",
             ),
+            (
+                "spectrum",
+                "Code run on the sound's spectrum: every output of the code above is cut into windows, each transformed, and this runs once for each bin of each window, from the lowest. A bin is read as bin, its number; f, its frequency in hz; mag, its size, where a sine of amplitude 1 reads 1; and phase, in radians. Give mag and phase new values and the bin goes back changed: mag = if(f < 1000, mag, 0) is a steep low pass, mag = mags[bin] * 0 + mag the sound as it is. mags[k] and phases[k] are the whole window's, so a bin may hear those above it; mag[n-1] is the bin below. States and arrays here are the spectrum's own, kept from bin to bin and window to window, so prev[bin] is that bin as it was in the window before. The module's inputs are held for each window. Empty, there is no spectrum, and nothing is late.",
+            ),
+            (
+                "window",
+                "How many samples each window of the spectrum holds. Larger windows hear frequencies more finely, a bin every sr / window hertz, and smear what changes quickly, so attacks blur into atmosphere; smaller ones keep attacks sharp and hear frequency coarsely. The sound comes out a window late, 2048 samples being some 43 ms at 48 kHz.",
+            ),
+            (
+                "overlap",
+                "How many windows of the spectrum overlap: a new one every window over this many samples. More is smoother, above all where bins are changed a great deal, and costs as many times more.",
+            ),
             ("variables", "How many variables the code has. A new one is a state called v and its number; the last are taken away first."),
             (
                 "oversampling",

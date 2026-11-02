@@ -661,7 +661,11 @@ fn edit_waiting(
                         .module(module(id))
                         .and_then(|spec| spec.code_source())
                         .ok_or_else(|| words(calmsynth_engine::EditError::WrongKindOfValue))?;
-                    let compiled = calmsynth_patchfile::compile_code(&source, Some(&text))?;
+                    let compiled = if setting == "spectrum" {
+                        calmsynth_patchfile::compile_code(&source, None, Some(&text))?
+                    } else {
+                        calmsynth_patchfile::compile_code(&source, Some(&text), None)?
+                    };
                     SettingChange::Code { text, compiled: Some(Ok(compiled)) }
                 }
             };

@@ -39,6 +39,7 @@ use std::sync::Arc;
 use calmsynth_dsp::code::{Code as Compiled, Interpolation, Memory};
 use calmsynth_dsp::oversample::{Factor, Lowerer, Raiser};
 use calmsynth_dsp::program::SPAN;
+use calmsynth_dsp::spectrum::{Stream, Transforms};
 
 use crate::document::EditError;
 use crate::module::{
@@ -230,6 +231,10 @@ pub struct CodeSource {
     pub text: String,
     pub variables: Vec<Variable>,
     pub together: bool,
+    /// The spectrum's code, empty for none, and its window, as bits, and overlap.
+    pub spectrum: String,
+    pub window_bits: u32,
+    pub overlap: usize,
     pub compiled: bool,
 }
 
@@ -241,6 +246,11 @@ pub struct CodeModule {
     /// Whether the code runs once for both channels, its inputs and outputs read and given as
     /// `x.left` and `x.right`, or once for each side.
     pub together: bool,
+    /// Code run on every bin of every window of each output, empty for none; and the window,
+    /// as bits, and how many windows overlap.
+    pub spectrum: Arc<str>,
+    pub window_bits: u32,
+    pub overlap: usize,
     pub oversampling: Factor,
     pub reset: CodeReset,
     /// What the code compiled to with the variables as they stand: the code, or why there is
@@ -267,6 +277,9 @@ impl Default for CodeModule {
             text: Arc::from("y = x"),
             variables: vec![Variable::new("x", VariableKind::Input), Variable::new("y", VariableKind::Output)],
             together: false,
+            spectrum: Arc::from(""),
+            window_bits: 11,
+            overlap: 4,
             oversampling: Factor::One,
             reset: CodeReset::EachNote,
             compiled: None,
@@ -276,6 +289,7 @@ impl Default for CodeModule {
 
 impl CodeModule {
     pub const CODE: &'static str = "code";
+    pub const SPECTRUM: &'static str = "spectrum";
     /// The hidden input whose rest set anew forgets a watched variable's statistics.
     pub const INSPECTOR_RESET: &'static str = "inspector reset";
 
@@ -395,6 +409,16 @@ impl CodeModule {
     fn runs(&self) -> Option<&Arc<Compiled>> {
         self.compiled.as_ref()?.as_ref().ok().map(|compiled| &compiled.code)
     }
+
+    /// The spectrum's code, where it has some and it compiled.
+    fn spectrum_runs(&self) -> Option<&Arc<Compiled>> {
+        self.compiled.as_ref()?.as_ref().ok()?.spectrum.as_ref()
+    }
+
+    /// How many ports of output it has: one for each output variable.
+    fn output_ports(&self) -> usize {
+        self.of_kind(VariableKind::Output).count()
+    }
 }
 
 impl ModuleSpec for CodeModule {
@@ -416,7 +440,36 @@ impl ModuleSpec for CodeModule {
             Setting {
                 category: "",
                 name: Self::CODE,
-                value: SettingValue::Code { text: self.text.to_string(), problem, conversions },
+                value: SettingValue::Code {
+                    text: self.text.to_string(),
+                    problem: problem.clone(),
+                    conversions: conversions.clone(),
+                },
+            },
+            Setting {
+                category: "",
+                name: Self::SPECTRUM,
+                value: SettingValue::Code {
+                    text: self.spectrum.to_string(),
+                    problem: problem.clone(),
+                    conversions: conversions.clone(),
+                },
+            },
+            Setting {
+                category: "",
+                name: "window",
+                value: SettingValue::Choice {
+                    chosen: (self.window_bits.saturating_sub(8) as usize).min(options::SPECTRUM_WINDOWS.len() - 1),
+                    options: options::SPECTRUM_WINDOWS,
+                },
+            },
+            Setting {
+                category: "",
+                name: "overlap",
+                value: SettingValue::Choice {
+                    chosen: (self.overlap / 4).trailing_zeros() as usize,
+                    options: options::SPECTRUM_OVERLAPS,
+                },
             },
             Setting {
                 category: "",
@@ -556,13 +609,22 @@ impl ModuleSpec for CodeModule {
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
-            Self::CODE => match change {
+            Self::CODE | Self::SPECTRUM => match change {
                 SettingChange::Code { text, compiled } => {
-                    changed.text = Arc::from(text.as_str());
+                    if name == Self::CODE {
+                        changed.text = Arc::from(text.as_str());
+                    } else {
+                        changed.spectrum = Arc::from(text.as_str());
+                    }
                     changed.compiled = compiled.clone();
                 }
                 _ => return Err(EditError::WrongKindOfValue),
             },
+            "window" => {
+                changed.window_bits = 8 + change.choice(options::SPECTRUM_WINDOWS)? as u32;
+                changed.compiled = None;
+            }
+            "overlap" => changed.overlap = 4 << change.choice(options::SPECTRUM_OVERLAPS)?,
             "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
             "channels" => {
                 changed.together = change.choice(options::CODE_CHANNELS)? == 1;
@@ -611,6 +673,9 @@ impl ModuleSpec for CodeModule {
             text: self.text.to_string(),
             variables: self.variables.clone(),
             together: self.together,
+            spectrum: self.spectrum.to_string(),
+            window_bits: self.window_bits,
+            overlap: self.overlap,
             compiled: self.compiled.is_some(),
         })
     }
@@ -646,8 +711,9 @@ impl ModuleSpec for CodeModule {
         Voicing::Follow
     }
 
+    /// A window, where there is a spectrum.
     fn latency(&self, _: &EngineConfig) -> usize {
-        0
+        if self.spectrum_runs().is_some() { 1 << self.window_bits } else { 0 }
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
@@ -660,7 +726,15 @@ impl ModuleSpec for CodeModule {
             + inputs * size_of::<[Raiser; 2]>()
             + outputs * size_of::<[Lowerer; 2]>()
             + watches * (size_of::<[Watch; 2]>() + size_of::<Watched>());
-        Each::<CodeVoice>::memory(voices) + voices * each
+        // The spectrum's transforms, shared, and a stream for each channel of each output.
+        let (shared, streams) = match self.spectrum_runs() {
+            Some(spectrum) => (
+                size_of::<[usize; 2]>() + size_of::<Transforms>() + Transforms::bytes(self.window_bits),
+                2 * self.output_ports() * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits)),
+            ),
+            None => (0, 0),
+        };
+        Each::<CodeVoice>::memory(voices) + shared + voices * (each + streams)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -685,8 +759,19 @@ impl ModuleSpec for CodeModule {
             .collect();
         let watched = if code.as_ref().is_some_and(|code| code.watches() == watches) { watched } else { Vec::new() };
         let rate = config.sample_rate;
+        let spectrum = self.spectrum_runs().cloned();
+        let transforms = spectrum.as_ref().map(|_| Arc::new(Transforms::new(self.window_bits, self.overlap)));
+        let ports = self.output_ports();
         let mut voice = 0;
         Each::build(numbering.count, || CodeVoice {
+            streams: match (&spectrum, &transforms) {
+                (Some(spectrum), Some(transforms)) => {
+                    (0..2 * ports).map(|_| Stream::new(spectrum, transforms)).collect::<Vec<_>>().into()
+                }
+                _ => Box::new([]),
+            },
+            spectrum: spectrum.clone(),
+            transforms: transforms.clone(),
             number: {
                 voice += 1;
                 numbering.number(voice - 1)
@@ -846,6 +931,11 @@ impl Watch {
 struct CodeVoice {
     /// The patch's number for the voice.
     number: usize,
+    /// The spectrum's code and transforms, where there is a spectrum, and a stream for each
+    /// channel of each output, port after port.
+    spectrum: Option<Arc<Compiled>>,
+    transforms: Option<Arc<Transforms>>,
+    streams: Box<[Stream]>,
     /// Each watched variable's statistics, for each side, and what they are told as.
     stats: Box<[[Watch; 2]]>,
     watched: Box<[Watched]>,
@@ -879,6 +969,27 @@ struct CodeVoice {
 }
 
 impl CodeVoice {
+    /// Every channel of every output through the spectrum, where there is one, the module's
+    /// inputs held for each window as they are where it ends.
+    fn spectra(&mut self, inputs: &VoiceInputs<'_>, outputs: &mut VoiceOutputs<'_>) {
+        let (Some(spectrum), Some(transforms)) = (&self.spectrum, &self.transforms) else {
+            return;
+        };
+        let held_count = spectrum.inputs() - 4;
+        let rate = self.rate;
+        for (stream_at, stream) in self.streams.iter_mut().enumerate() {
+            let (port, channel) = (stream_at / 2, stream_at % 2);
+            let written = outputs.channel(port, channel);
+            for (j, sample) in written.iter_mut().enumerate() {
+                let mut held = [0.0f32; 2 * MOST_VARIABLES];
+                for (input, value) in held.iter_mut().enumerate().take(held_count) {
+                    *value = inputs.channel(input, channel)[j];
+                }
+                *sample = stream.next(*sample, spectrum, transforms, &held[..held_count], rate);
+            }
+        }
+    }
+
     /// One side over the span, into the outputs' channel `side`.
     fn run_side(&mut self, side: usize, inputs: &VoiceInputs<'_>, outputs: &mut VoiceOutputs<'_>) {
         let together = self.together;
@@ -1002,6 +1113,11 @@ impl Voice for CodeVoice {
             self.raisers.fill([Raiser::default(); 2]);
             self.lowerers.fill([Lowerer::default(); 2]);
             self.stats.fill([Watch::EMPTY; 2]);
+            if let Some(spectrum) = &self.spectrum {
+                for stream in self.streams.iter_mut() {
+                    stream.forget(spectrum);
+                }
+            }
             self.alike = true;
         }
         // The inspector's reset set anew forgets its variable's statistics, or all for 0.
@@ -1029,6 +1145,7 @@ impl Voice for CodeVoice {
         }
         if self.together {
             self.run_side(0, &inputs, &mut outputs);
+            self.spectra(&inputs, &mut outputs);
             return;
         }
         let alike_now = (0..code.inputs()).all(|input| {
@@ -1061,5 +1178,6 @@ impl Voice for CodeVoice {
             self.run_side(0, &inputs, &mut outputs);
             self.run_side(1, &inputs, &mut outputs);
         }
+        self.spectra(&inputs, &mut outputs);
     }
 }

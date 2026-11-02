@@ -265,7 +265,7 @@ internal sealed partial class PatchView(
     private (ulong Request, uint Module)? _opening;
     /// <summary>Code last sent, by its request and module: kept where it was
     /// refused, so the editor opens on it again; forgotten once it is taken.</summary>
-    private (ulong Request, uint Module, string Text)? _codeDraft;
+    private (ulong Request, uint Module, string Setting, string Text)? _codeDraft;
 
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
@@ -623,7 +623,7 @@ internal sealed partial class PatchView(
             DoneReading();
             return;
         }
-        if (_codeDraft is var (drafting, _, _) && reply.Id == drafting && reply.Error is null)
+        if (_codeDraft is var (drafting, _, _, _) && reply.Id == drafting && reply.Error is null)
             _codeDraft = null;
         // A recent entry whose file or modules have gone is forgotten, and that is said.
         var forgotten = FlowReplied(reply);
@@ -1763,11 +1763,13 @@ internal sealed partial class PatchView(
                 break;
             case CodeValue code:
                 // Code refused is kept, to be opened again as it was typed and put right.
-                var draft = _codeDraft is var (_, drafted, kept) && drafted == module.Id ? kept : code.Text;
-                AskCode(draft, code.Problem, code.Conversions ?? [], text =>
+                var draft = _codeDraft is var (_, drafted, which, kept) && drafted == module.Id && which == setting.Name
+                    ? kept
+                    : code.Text;
+                AskCode(setting.Name == "code" ? "Code" : "Spectrum", draft, code.Problem, code.Conversions ?? [], text =>
                 {
                     Change(new CodeChange(text));
-                    _codeDraft = (_requests, module.Id, text);
+                    _codeDraft = (_requests, module.Id, setting.Name, text);
                 });
                 break;
             case SwitchValue @switch:
@@ -3402,10 +3404,10 @@ internal sealed partial class PatchView(
     /// <summary>Code, of several lines: Enter is a new line, and OK, a tab
     /// away, sends it. Why it does not compile, where it does not, and each
     /// conversion of units compiling made, are the box's description.</summary>
-    private void AskCode(string current, string? problem, IReadOnlyList<string> conversions, Action<string> done)
+    private void AskCode(string name, string current, string? problem, IReadOnlyList<string> conversions, Action<string> done)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, "Code", current, multiline: true);
+        var box = new EditBox(dialog, name, current, multiline: true);
         var described = new List<string>();
         if (problem is not null)
             described.Add($"Does not compile: {problem}.");

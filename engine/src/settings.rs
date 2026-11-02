@@ -119,6 +119,8 @@ pub enum SettingChange {
 pub struct CompiledCode {
     pub code: Arc<calmsynth_dsp::code::Code>,
     pub conversions: Arc<[String]>,
+    /// The spectrum's code, run on every window's bins, where there is any.
+    pub spectrum: Option<Arc<calmsynth_dsp::code::Code>>,
 }
 
 /// How the wavetable editor reads a module's table: as waves an oscillator plays, as filter
@@ -246,6 +248,8 @@ pub(crate) mod options {
     pub const CODE_KINDS: &[&str] = &["input", "state", "output"];
     pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed", "array"];
     pub const CODE_CHANNELS: &[&str] = &["apart", "together"];
+    pub const SPECTRUM_WINDOWS: &[&str] = &["256", "512", "1024", "2048", "4096", "8192", "16384", "32768"];
+    pub const SPECTRUM_OVERLAPS: &[&str] = &["4", "8", "16"];
     pub const CODE_INTERPOLATIONS: &[&str] = &["none", "linear", "cubic"];
     pub const CODE_RESETS: &[&str] = &["each note", "all notes released", "never"];
     pub const CODE_UNITS: &[&str] = &["none", "hz", "seconds", "samples", "db", "gain", "semitones"];

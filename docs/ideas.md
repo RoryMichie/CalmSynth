@@ -163,10 +163,17 @@ Whether a module's output still matters with no voice sounding cannot be known i
 
 Asleep, the program does not run and the inspector keeps what it last showed, to be read at leisure after a note ends. When a note next begins with none sounding, as the function's memory resets when all are released, the program's state and the inspector's statistics are forgotten together, so each phrase is measured afresh.
 
-### 3.7. In order
+### 3.7. The spectrum
+
+A second piece of code, the spectrum, runs on every output's spectrum, each channel apart: the sound is cut into windows of 256 to 32768 samples, overlapping 4, 8, or 16 times, each weighed by a periodic Hann window and transformed, and the code runs once for each bin from the lowest, its samples the bins (dsp/src/spectrum.rs). A bin is read as `bin`, its number; `f`, its frequency in hz; and `mag` and `phase`, read as the bin comes and given out as they then stand, a sine of amplitude A reading A. `mags[k]` and `phases[k]` are the whole window's; `mag[n-1]` is the bin below. States and arrays are the spectrum's own, kept from bin to bin and window to window, so that a bin's memory of the windows before is an array by `bin`; the module's inputs are held for the window. Empty, there is none. With nothing changed the sound comes out as it went in, a window late, which the module declares as its latency.
+
+A window's work is done in the sample its hop ends. Measured, one channel giving every bin back, release, from the survey in dsp/src/spectrum.rs: some 200 ns a sample at an overlap of 4, whatever the window, and 645 at 16; the sample a window is done in took 0.5 ms at 2048 and 2.0 ms at 32768. Spread over the hop, as the spectral compressor spreads its own, a large window would not ask so much of one host block.
+
+### 3.8. In order
 
 1. The language: statements, variables, histories, unrolled loops, and `sr`. Built: the language in wavetables/src/code.rs, which says how it is written, and the code it compiles to in dsp/src/code.rs; tested in both, against difference equations written out by hand and in spans of any length.
 2. The module: its variables as settings, the storage types, its inputs and outputs, the multi-line editor in the controller. Built, with oversampling: engine/src/modules/logic/code.rs, which says how it is compiled and played; tested in testing/tests/code.rs. Ports moved by a setting carry their output connections too (`ModuleSpec::outputs_moved`).
 3. Units and ranges, and the compile's errors and list of conversions. Built: the checks in wavetables/src/units.rs, which says the rules; an input's unit given in and read as in wavetables/src/code.rs and engine/src/modules/logic/code.rs; tested in both and in testing/tests/code.rs.
 4. The inspector. Built: a variable's watch setting; its statistics kept on the audio thread and told as readings, one watched variable at a time in turn (engine/src/modules/logic/code.rs); reset by the hidden input "inspector reset", whose rest set anew forgets a variable's; and the controller's inspector, Alt+E on the module (controller/CalmSynth/Inspector.cs). The statistics are of each side, said once where the sides are alike; a frequency is said with its note, and a gain and a level with their dB.
 5. Sleeping while nothing sounds.
+6. The spectrum, built (section 3.7): engine/src/modules/logic/code.rs and dsp/src/spectrum.rs, compiled in calmsynth_patchfile::compile_code; tested in dsp/src/spectrum.rs and testing/tests/code.rs.
