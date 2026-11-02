@@ -537,3 +537,35 @@ fn a_spectrum_on_bands_runs_once_a_band_and_does_it_to_every_bin_within() {
     whole(&mut document, module, "variable 3 length", 10);
     assert_eq!(spectrum(&mut document, module, "v3[band] = mag; mag = mags[band]"), Ok(()));
 }
+
+#[test]
+fn a_type_that_acts_as_it_is_assigned_is_set_saved_and_loaded() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    document.set_rest(module.port(0), 0.4).unwrap();
+    // y folded within -0.5 to 0.5: 1.2 comes back to -0.2.
+    choose(&mut document, module, "variable 2 type", 8);
+    number(&mut document, module, "variable 2 low", -0.5);
+    number(&mut document, module, "variable 2 high", 0.5);
+    code(&mut document, module, "y = x * 3").unwrap();
+    assert_eq!(code_setting(&document, module).1, None);
+    let folded = heard(&document, module.port(0), 16)[15];
+    assert!((folded + 0.2).abs() < 1e-6, "{folded}");
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "code").unwrap().0;
+    assert_eq!(heard(&loaded, module_loaded.port(0), 16)[15], folded);
+    // Slewed at 4800 a second, it climbs 0.1 a sample towards 1.2.
+    choose(&mut document, module, "variable 2 type", 11);
+    number(&mut document, module, "variable 2 rise", 4800.0);
+    let slewed = heard(&document, module.port(0), 16);
+    assert!((slewed[2] - 0.3).abs() < 1e-6 && (slewed[15] - 1.2).abs() < 1e-6, "{slewed:?}");
+    // A smoothed release left alone follows its time, saved and loaded.
+    choose(&mut document, module, "variable 2 type", 4);
+    number(&mut document, module, "variable 2 time", 0.5);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "code").unwrap().0;
+    let mut loaded = loaded;
+    number(&mut loaded, module_loaded, "variable 2 time", 0.25);
+    let release = loaded.module(module_loaded).unwrap().settings().into_iter().find(|s| s.name == "variable 2 release");
+    assert!(matches!(release.unwrap().value, SettingValue::Number { value, .. } if value == 0.25));
+}

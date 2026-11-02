@@ -6,8 +6,9 @@
 //! `calmsynth_dsp::code`.
 //!
 //! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
-//! or an output), its type (a number, a history, a delay line, a phase, or smoothed), and that
-//! type's options. Each input is an input of the module, taken straight, and each output an
+//! or an output), its type (a number, a history, a delay line, a phase, smoothed, an array,
+//! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated, or
+//! differentiated), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
 //! output, in the order the variables are listed; a variable made an input or an output, or no
 //! longer one, carries its connections and rests with it (`ModuleSpec::with_setting_moving`,
 //! `ModuleSpec::outputs_moved`). Code that does not compile is refused as it is typed; code that
@@ -71,6 +72,28 @@ pub enum VariableType {
     Phase,
     Smoothed,
     Array,
+    Clamped,
+    Wrapped,
+    Folded,
+    Saturated,
+    Whole,
+    Slewed,
+    Decaying,
+    Timer,
+    Integrated,
+    Differentiated,
+}
+
+impl VariableType {
+    /// Whether it is kept between a low and a high.
+    fn ranged(self) -> bool {
+        matches!(self, Self::Clamped | Self::Wrapped | Self::Folded)
+    }
+
+    /// Whether it takes a time: to glide, to fall away, or to leak.
+    fn timed(self) -> bool {
+        matches!(self, Self::Smoothed | Self::Decaying | Self::Integrated)
+    }
 }
 
 /// What a variable is measured in, as the code reads it; and what an input may come in, with
@@ -192,8 +215,24 @@ pub struct Variable {
     /// How many samples back a history or a delay line reaches.
     pub history: u32,
     pub interpolation: Interpolation,
-    /// How long a smoothed value takes to glide 63 percent of the way.
+    /// How long a smoothed value takes to glide 63 percent of the way, rising; a decaying one
+    /// to fall away; an integrated one to leak, 0 for never.
     pub seconds: f64,
+    /// How long a smoothed value takes falling, where it is not as long as rising.
+    pub release: Option<f64>,
+    /// The ends a clamped, wrapped, or folded value is kept within.
+    pub low: f64,
+    pub high: f64,
+    /// A saturated value's curve, by its place in options::CODE_CURVES, and its limit.
+    pub curve: usize,
+    pub limit: f64,
+    /// A whole number's rounding, by its place in options::CODE_ROUNDINGS, and what it wraps
+    /// at, 0 for nothing.
+    pub rounding: usize,
+    pub modulo: u32,
+    /// How fast a slewed value may rise and fall, in its unit a second.
+    pub rise: f64,
+    pub fall: f64,
     /// Where it rests as an input, carried as its port moves.
     pub rest: f32,
 }
@@ -207,6 +246,15 @@ impl Variable {
             history: 1,
             interpolation: Interpolation::Linear,
             seconds: 0.01,
+            release: None,
+            low: -1.0,
+            high: 1.0,
+            curve: 0,
+            limit: 1.0,
+            rounding: 0,
+            modulo: 0,
+            rise: 1.0,
+            fall: 1.0,
             rest: 0.0,
             unit: CodeUnit::None,
             given: CodeUnit::None,
@@ -298,13 +346,23 @@ fn seeded(seed: u32, voice: usize, stream: usize) -> u64 {
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
-const TYPES: [VariableType; 6] = [
+const TYPES: [VariableType; 16] = [
     VariableType::Number,
     VariableType::History,
     VariableType::DelayLine,
     VariableType::Phase,
     VariableType::Smoothed,
     VariableType::Array,
+    VariableType::Clamped,
+    VariableType::Wrapped,
+    VariableType::Folded,
+    VariableType::Saturated,
+    VariableType::Whole,
+    VariableType::Slewed,
+    VariableType::Decaying,
+    VariableType::Timer,
+    VariableType::Integrated,
+    VariableType::Differentiated,
 ];
 const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
 
@@ -433,13 +491,35 @@ impl CodeModule {
                 "watch" => variable.watched = change.switch()?,
                 "length" => variable.length = change.whole(1, MOST_HISTORY)? as u32,
                 "values" => variable.values = change.text()?.trim().to_string(),
-                "time" => {
+                "time" | "release" => {
                     let seconds = change.number()?;
                     if !(0.0..=60.0).contains(&seconds) {
                         return Err(EditError::OutOfRange);
                     }
-                    variable.seconds = seconds;
+                    if part == "time" {
+                        variable.seconds = seconds;
+                    } else {
+                        // A release as long as the time follows it, as one never set does.
+                        variable.release = (seconds != variable.seconds).then_some(seconds);
+                    }
                 }
+                "low" | "high" | "limit" | "rise" | "fall" => {
+                    let value = change.number()?;
+                    let least = if part == "limit" { f64::MIN_POSITIVE } else if matches!(part, "rise" | "fall") { 0.0 } else { f64::MIN };
+                    if !value.is_finite() || value < least {
+                        return Err(EditError::OutOfRange);
+                    }
+                    match part {
+                        "low" => variable.low = value,
+                        "high" => variable.high = value,
+                        "limit" => variable.limit = value,
+                        "rise" => variable.rise = value,
+                        _ => variable.fall = value,
+                    }
+                }
+                "curve" => variable.curve = change.choice(options::CODE_CURVES)?,
+                "rounding" => variable.rounding = change.choice(options::CODE_ROUNDINGS)?,
+                "modulo" => variable.modulo = change.whole(0, 1 << 24)? as u32,
                 _ => return Err(EditError::NoSuchSetting),
             }
         }
@@ -597,6 +677,15 @@ impl ModuleSpec for CodeModule {
                 },
             );
             push("time", SettingValue::Number { value: variable.seconds, unit: "seconds" });
+            push("release", SettingValue::Number { value: variable.release.unwrap_or(variable.seconds), unit: "seconds" });
+            push("low", SettingValue::Number { value: variable.low, unit: "" });
+            push("high", SettingValue::Number { value: variable.high, unit: "" });
+            push("curve", SettingValue::Choice { chosen: variable.curve, options: options::CODE_CURVES });
+            push("limit", SettingValue::Number { value: variable.limit, unit: "" });
+            push("rounding", SettingValue::Choice { chosen: variable.rounding, options: options::CODE_ROUNDINGS });
+            push("modulo", SettingValue::Whole { value: i64::from(variable.modulo), least: 0, most: 1 << 24 });
+            push("rise", SettingValue::Number { value: variable.rise, unit: "a second" });
+            push("fall", SettingValue::Number { value: variable.fall, unit: "a second" });
             push(
                 "unit",
                 SettingValue::Choice {
@@ -635,8 +724,27 @@ impl ModuleSpec for CodeModule {
             if ty != VariableType::DelayLine {
                 unused.push(Self::setting_name(k, "interpolation"));
             }
-            if ty != VariableType::Smoothed {
+            if !ty.timed() {
                 unused.push(Self::setting_name(k, "time"));
+            }
+            if ty != VariableType::Smoothed {
+                unused.push(Self::setting_name(k, "release"));
+            }
+            if !ty.ranged() {
+                unused.push(Self::setting_name(k, "low"));
+                unused.push(Self::setting_name(k, "high"));
+            }
+            if ty != VariableType::Saturated {
+                unused.push(Self::setting_name(k, "curve"));
+                unused.push(Self::setting_name(k, "limit"));
+            }
+            if ty != VariableType::Whole {
+                unused.push(Self::setting_name(k, "rounding"));
+                unused.push(Self::setting_name(k, "modulo"));
+            }
+            if ty != VariableType::Slewed {
+                unused.push(Self::setting_name(k, "rise"));
+                unused.push(Self::setting_name(k, "fall"));
             }
             if variable.kind != VariableKind::Input || variable.unit.given_options().len() < 2 {
                 unused.push(Self::setting_name(k, "given in"));
@@ -662,8 +770,9 @@ impl ModuleSpec for CodeModule {
 
     fn setting_nudge(&self, name: &str) -> Option<f64> {
         Self::variable_setting(name).and_then(|(_, part)| match part {
-            "time" => Some(0.001),
-            "key tracking" => Some(0.1),
+            "time" | "release" => Some(0.001),
+            "key tracking" | "low" | "high" | "limit" => Some(0.1),
+            "rise" | "fall" => Some(1.0),
             _ => None,
         })
     }

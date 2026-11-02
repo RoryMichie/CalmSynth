@@ -728,6 +728,41 @@ impl Checks {
         node: Node,
         measure: Measure,
     ) -> Result<Node, FormulaError> {
+        self.assigned_per(name, declared, node, measure, 0)
+    }
+
+    /// As [`Checks::assigned`], the value wanted in the name's unit times seconds to the power
+    /// `per_second`: -1 for the rate an integrated value adds up, 1 for what a differentiated
+    /// value is the rate of.
+    pub fn assigned_per(
+        &mut self,
+        name: &str,
+        declared: Option<Unit>,
+        node: Node,
+        measure: Measure,
+        per_second: i8,
+    ) -> Result<Node, FormulaError> {
+        // Of no unit, it is not checked: a sound added up is still a sound to most code.
+        if per_second != 0 && declared == Some(Unit::None) {
+            return Ok(node);
+        }
+        if per_second != 0
+            && let Some(unit) = declared
+            && let Measure::Linear(dims) = unit.measure()
+        {
+            let wanted = Measure::Linear(Dims { time: dims.time + per_second, ..dims });
+            if Measure::alike(wanted, measure).is_some() {
+                return Ok(node);
+            }
+            return Err(self.refuse(format!(
+                "{name} is {} in {}, so it is given a value {}, and {} is {}",
+                if per_second < 0 { "integrated" } else { "differentiated" },
+                unit.measure().words(),
+                wanted.in_words(),
+                said(&node),
+                measure.in_words()
+            )));
+        }
         let Some(unit) = declared else {
             let had = self.names.get(name).copied().unwrap_or(Measure::Free);
             let now = Measure::alike(had, measure).ok_or_else(|| {

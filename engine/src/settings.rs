@@ -249,7 +249,28 @@ pub(crate) mod options {
     pub const DIODE_RESPONSES: &[&str] = &["6 dB", "12 dB", "18 dB", "24 dB"];
     pub const OVERSAMPLING: &[&str] = &["none", "2 times", "4 times", "8 times"];
     pub const CODE_KINDS: &[&str] = &["input", "state", "output"];
-    pub const CODE_TYPES: &[&str] = &["number", "history", "delay line", "phase", "smoothed", "array"];
+    pub const CODE_TYPES: &[&str] = &[
+        "number",
+        "history",
+        "delay line",
+        "phase",
+        "smoothed",
+        "array",
+        "clamped",
+        "wrapped",
+        "folded",
+        "saturated",
+        "whole",
+        "slewed",
+        "decaying",
+        "timer",
+        "integrated",
+        "differentiated",
+    ];
+    /// A saturated code variable's curves, in the order of calmsynth-wavetables' code::Curve.
+    pub const CODE_CURVES: &[&str] = &["tanh", "cubic", "sine", "hard"];
+    /// A whole code variable's roundings, in the order of calmsynth-wavetables' code::Rounding.
+    pub const CODE_ROUNDINGS: &[&str] = &["nearest", "down", "up", "towards zero"];
     pub const CODE_CHANNELS: &[&str] = &["apart", "together"];
     pub const SPECTRUM_WINDOWS: &[&str] = &["256", "512", "1024", "2048", "4096", "8192", "16384", "32768"];
     pub const SPECTRUM_OVERLAPS: &[&str] = &["4", "8", "16"];

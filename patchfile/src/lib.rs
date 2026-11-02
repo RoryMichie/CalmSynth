@@ -988,7 +988,7 @@ pub fn compile_code(
     spectrum: Option<&str>,
 ) -> Result<calmsynth_engine::settings::CompiledCode, String> {
     use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
-    use calmsynth_wavetables::code::{Declared, Kind, Type, Unit};
+    use calmsynth_wavetables::code::{Curve, Declared, Kind, Rounding, Type, Unit};
     let unit = |unit: CodeUnit| match unit {
         CodeUnit::None => Unit::None,
         CodeUnit::Hz => Unit::Hz,
@@ -1024,8 +1024,28 @@ pub fn compile_code(
                     Type::Delay { length: variable.history, interpolation: variable.interpolation }
                 }
                 VariableType::Phase => Type::Phase,
-                VariableType::Smoothed => Type::Smoothed { seconds: variable.seconds as f32 },
+                VariableType::Smoothed => Type::Smoothed {
+                    seconds: variable.seconds as f32,
+                    release: variable.release.unwrap_or(variable.seconds) as f32,
+                },
                 VariableType::Array => Type::Array { length: variable.length },
+                VariableType::Clamped => Type::Clamped { low: variable.low as f32, high: variable.high as f32 },
+                VariableType::Wrapped => Type::Wrapped { low: variable.low as f32, high: variable.high as f32 },
+                VariableType::Folded => Type::Folded { low: variable.low as f32, high: variable.high as f32 },
+                VariableType::Saturated => Type::Saturated {
+                    curve: [Curve::Tanh, Curve::Cubic, Curve::Sine, Curve::Hard][variable.curve.min(3)],
+                    limit: variable.limit as f32,
+                },
+                VariableType::Whole => Type::Whole {
+                    rounding: [Rounding::Nearest, Rounding::Down, Rounding::Up, Rounding::TowardsZero]
+                        [variable.rounding.min(3)],
+                    modulo: variable.modulo,
+                },
+                VariableType::Slewed => Type::Slewed { rise: variable.rise as f32, fall: variable.fall as f32 },
+                VariableType::Decaying => Type::Decaying { seconds: variable.seconds as f32 },
+                VariableType::Timer => Type::Timer,
+                VariableType::Integrated => Type::Integrated { leak: variable.seconds as f32 },
+                VariableType::Differentiated => Type::Differentiated,
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
             let declared =

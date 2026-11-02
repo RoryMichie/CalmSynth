@@ -20,6 +20,22 @@
 //! * A phase is kept within 0 to 1, wrapped as it is assigned; a smoothed value glides to what
 //!   is assigned to it, by a one-pole filter of its time, as does a smoothed input to what comes
 //!   in. The glide reaches 63 percent of the way in the time.
+//! * Some types act on what is assigned, or on what comes in, as `phase` and `smoothed` do. A
+//!   clamped value is held within its low and high, a wrapped one wraps round from one to the
+//!   other, and a folded one folds back from them, so that `y = 3 * x` folds by itself; a
+//!   saturated value bends towards its limit by a curve, tanh, a cubic, a sine, or held hard;
+//!   a whole one is rounded, to the nearest, down, up, or towards 0, and wrapped from 0 to its
+//!   modulo where it has one. A smoothed value may fall over a time of its own, its release,
+//!   as an envelope follower does: `env = abs(x)`.
+//! * Others, of a state or an output, move by themselves. A slewed value moves towards what is
+//!   assigned at most so much a second up and down; a decaying one falls away towards 0, 63
+//!   percent in its time, from whatever is assigned, so `env = max(env, gate)` is struck by a
+//!   gate; a timer counts up, in seconds, or samples where that is its unit, and assigning it 0
+//!   begins it again. An integrated value is assigned a rate, and read as all of it so far,
+//!   leaking away over its time where that is not 0: assigned hz, it is read in cycles. A
+//!   differentiated value is assigned a value, and read as how fast it changes a second. Each
+//!   is read, before anything assigns it at a sample, as it has moved by itself; and the last
+//!   two are checked in their unit a second, or times seconds, where they have one.
 //! * An array is read at a place, `a[k]`, and written, `a[k] = value`: the place's whole part,
 //!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Its places
 //!   begin as its values say, and 0 past them.
@@ -92,8 +108,67 @@ pub enum Type {
     Array { length: u32 },
     /// A state or an output kept within 0 to 1.
     Phase,
-    /// What is assigned to it, or what comes in, glided to over a time, in seconds.
-    Smoothed { seconds: f32 },
+    /// What is assigned to it, or what comes in, glided to over a time, in seconds: rising
+    /// over `seconds` and falling over `release`.
+    Smoothed { seconds: f32, release: f32 },
+    /// Kept within `low` to `high` as it is assigned, or as it comes in: held at the ends,
+    /// wrapping round from one to the other, or folded back from them.
+    Clamped { low: f32, high: f32 },
+    Wrapped { low: f32, high: f32 },
+    Folded { low: f32, high: f32 },
+    /// Bent smoothly towards `limit` and its negative, by a curve.
+    Saturated { curve: Curve, limit: f32 },
+    /// A whole number, rounded as it is assigned, and wrapped from 0 to `modulo` where that is
+    /// not 0.
+    Whole { rounding: Rounding, modulo: u32 },
+    /// Moving towards what is assigned to it at most `rise` up and `fall` down a second, in
+    /// its own unit.
+    Slewed { rise: f32, fall: f32 },
+    /// Falling away towards 0 by itself, 63 percent of the way in `seconds`, from whatever is
+    /// assigned to it.
+    Decaying { seconds: f32 },
+    /// Counting up by itself, in seconds, or in samples where that is its unit; assigning it 0
+    /// begins it again.
+    Timer,
+    /// Assigned a rate, and read as all of it so far: what is assigned, so much a second,
+    /// added up a sample at a time, leaking away 63 percent in `leak` seconds where that is
+    /// not 0.
+    Integrated { leak: f32 },
+    /// Assigned a value, and read as how fast it changes, a second, from one sample to the
+    /// next.
+    Differentiated,
+}
+
+/// The curve a saturated value bends by, from a gain of 1 at 0 to its limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Curve {
+    /// tanh: the gentlest, never quite at the limit.
+    Tanh,
+    /// 1.5 x - 0.5 x^3, reaching the limit at the limit and flat beyond.
+    Cubic,
+    /// sin(pi / 2 * x): the same, rounder.
+    Sine,
+    /// Held at the limit: a hard clip.
+    Hard,
+}
+
+/// How a whole number is rounded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rounding {
+    Nearest,
+    Down,
+    Up,
+    TowardsZero,
+}
+
+impl Type {
+    /// Whether it is a shape a value is given as it is assigned or comes in, and nothing more.
+    fn shapes(self) -> bool {
+        matches!(
+            self,
+            Self::Clamped { .. } | Self::Wrapped { .. } | Self::Folded { .. } | Self::Saturated { .. } | Self::Whole { .. }
+        )
+    }
 }
 
 /// How the code converts an input from the unit it comes in.
@@ -200,7 +275,7 @@ impl Declared {
         let least = u32::from(!matches!(self.kind, Kind::Input | Kind::Through));
         match self.ty {
             Type::History(samples) | Type::Delay { length: samples, .. } => samples.max(least),
-            Type::Number | Type::Phase | Type::Smoothed { .. } | Type::Array { .. } => least,
+            _ => least,
         }
     }
 }
@@ -305,6 +380,8 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         leaves: HashMap::new(),
         repeats: 0,
         smoothed: HashMap::new(),
+        raw: HashMap::new(),
+        raw_now: HashMap::new(),
         arrays: HashMap::new(),
         through: HashMap::new(),
         checks: Checks {
@@ -354,6 +431,11 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         lowering.smoothed.insert(d.name.clone(), states.len() as u16);
         states.push(State { history: 1, from: 0 });
     }
+    // A differentiated value keeps what it was last assigned.
+    for d in declared.iter().filter(|d| d.ty == Type::Differentiated) {
+        lowering.raw.insert(d.name.clone(), states.len() as u16);
+        states.push(State { history: 1, from: 0 });
+    }
     lowering.statements(&statements)?;
     // Each state is written from what it was last assigned, or from itself where it was not;
     // a smoothed input's from what it has glided to.
@@ -371,6 +453,13 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
     }
     for (name, &state) in &lowering.smoothed.clone() {
         let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
+        states[usize::from(state)].from = register;
+    }
+    for (name, &state) in &lowering.raw.clone() {
+        let register = match lowering.raw_now.get(name) {
+            Some(&register) => register,
+            None => lowering.leaf_op(Leaf::Past(state, 1)).map_err(|e| lowering.at_line(e))?,
+        };
         states[usize::from(state)].from = register;
     }
     // Each watched value's register: a state's as it is written, an input's as it is read.
@@ -419,6 +508,44 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         }
         if d.kind == Kind::Input && d.ty == Type::Phase {
             return refuse(format!("{name} is an input, and only a state or an output can be a phase"));
+        }
+        let only_kept = match d.ty {
+            Type::Slewed { .. } => Some("slewed"),
+            Type::Decaying { .. } => Some("decaying"),
+            Type::Timer => Some("a timer"),
+            Type::Integrated { .. } => Some("integrated"),
+            Type::Differentiated => Some("differentiated"),
+            _ => None,
+        };
+        if let Some(what) = only_kept
+            && matches!(d.kind, Kind::Input | Kind::Through)
+        {
+            return refuse(format!("{name} is an input, and only a state or an output can be {what}"));
+        }
+        if let Type::Clamped { low, high } | Type::Wrapped { low, high } | Type::Folded { low, high } = d.ty
+            && !(low < high)
+        {
+            return refuse(format!("{name} is kept from {low} to {high}, and its low is to be under its high"));
+        }
+        if let Type::Saturated { limit, .. } = d.ty
+            && !(limit > 0.0)
+        {
+            return refuse(format!("{name} is saturated towards {limit}, and its limit is to be over 0"));
+        }
+        if let Type::Slewed { rise, fall } = d.ty
+            && !(rise >= 0.0 && fall >= 0.0)
+        {
+            return refuse(format!("{name} is slewed, and its rise and fall are to be 0 or more"));
+        }
+        if d.ty == Type::Timer && !matches!(d.unit, Unit::None | Unit::Seconds | Unit::Samples) {
+            return refuse(format!("{name} is a timer, which counts seconds or samples, and cannot be in {}", d.unit.words()));
+        }
+        if matches!(d.ty, Type::Integrated { .. } | Type::Differentiated) && matches!(d.unit, Unit::Db | Unit::Semitones) {
+            return refuse(format!(
+                "{name} is {}, which only a linear value can be, and cannot be in {}",
+                if d.ty == Type::Differentiated { "differentiated" } else { "integrated" },
+                d.unit.words()
+            ));
         }
         if let Type::Array { length } = d.ty {
             if d.kind != Kind::State {
@@ -946,6 +1073,10 @@ struct Lowering<'a> {
     repeats: usize,
     /// Each smoothed input's state of what it has glided to.
     smoothed: HashMap<String, u16>,
+    /// Each differentiated value's state of what it was last assigned, and the register of
+    /// what it is assigned at this sample, where it has been.
+    raw: HashMap<String, u16>,
+    raw_now: HashMap<String, u16>,
     /// Each array, by its number.
     arrays: HashMap<String, u16>,
     /// Each name read as an input and given out, by the state it is given out from.
@@ -983,21 +1114,123 @@ impl Lowering<'_> {
         self.declared.iter().find(|d| d.name == name).expect("a declared name")
     }
 
-    /// The register of `prev` glided towards `target` for a sample, over `seconds`.
-    fn smooth(&mut self, prev: u16, target: u16, seconds: f32) -> Result<u16, FormulaError> {
+    /// The register of what falls away 63 percent of the way in `seconds` keeps of itself each
+    /// sample: exp(-1 / (seconds * sr)), or nothing where `seconds` is 0.
+    fn kept(&mut self, seconds: f32) -> Result<u16, FormulaError> {
         if seconds <= 0.0 {
-            return Ok(target);
+            return self.put(Op::Number(0.0));
         }
-        // c = 1 - exp(-1 / (seconds * sr))
         let rate = self.leaf_op(Leaf::Rate)?;
         let over = self.put(Op::Number(-1.0 / seconds))?;
         let power = self.put(Op::Two(Two::Divide, over, rate))?;
-        let fallen = self.put(Op::One(One::Exp, power))?;
+        self.put(Op::One(One::Exp, power))
+    }
+
+    /// The register of `prev` glided towards `target` for a sample, over `seconds` rising and
+    /// `release` falling.
+    fn smooth(&mut self, prev: u16, target: u16, seconds: f32, release: f32) -> Result<u16, FormulaError> {
+        if seconds <= 0.0 && release <= 0.0 {
+            return Ok(target);
+        }
+        // prev + (1 - kept) * (target - prev), kept chosen by the way it goes.
+        let kept = if seconds == release {
+            self.kept(seconds)?
+        } else {
+            let rising = self.kept(seconds)?;
+            let falling = self.kept(release)?;
+            let up = self.put(Op::Two(Two::Greater, target, prev))?;
+            self.put(Op::Choose(up, rising, falling))?
+        };
         let one = self.put(Op::Number(1.0))?;
-        let c = self.put(Op::Two(Two::Subtract, one, fallen))?;
+        let c = self.put(Op::Two(Two::Subtract, one, kept))?;
         let apart = self.put(Op::Two(Two::Subtract, target, prev))?;
         let moved = self.put(Op::Two(Two::Multiply, c, apart))?;
         self.put(Op::Two(Two::Add, prev, moved))
+    }
+
+    /// The register of `value` given a shape its type gives as it is assigned or comes in, or
+    /// itself where its type gives none.
+    fn shaped(&mut self, ty: Type, value: u16) -> Result<u16, FormulaError> {
+        let number = |l: &mut Self, n: f32| l.put(Op::Number(n));
+        Ok(match ty {
+            Type::Phase => self.put(Op::One(One::Frac, value))?,
+            Type::Clamped { low, high } => {
+                let (low, high) = (number(self, low)?, number(self, high)?);
+                let above = self.put(Op::Two(Two::Max, value, low))?;
+                self.put(Op::Two(Two::Min, above, high))?
+            }
+            Type::Wrapped { low, high } => {
+                // low + mod(value - low, high - low)
+                let (from, span) = (number(self, low)?, number(self, high - low)?);
+                let past = self.put(Op::Two(Two::Subtract, value, from))?;
+                let within = self.put(Op::Two(Two::Modulo, past, span))?;
+                self.put(Op::Two(Two::Add, from, within))?
+            }
+            Type::Folded { low, high } => {
+                // low + span - |mod(value - low, 2 span) - span|
+                let span = high - low;
+                let from = number(self, low)?;
+                let twice = number(self, 2.0 * span)?;
+                let past = self.put(Op::Two(Two::Subtract, value, from))?;
+                let within = self.put(Op::Two(Two::Modulo, past, twice))?;
+                let span = number(self, span)?;
+                let off = self.put(Op::Two(Two::Subtract, within, span))?;
+                let off = self.put(Op::One(One::Abs, off))?;
+                let top = number(self, high)?;
+                self.put(Op::Two(Two::Subtract, top, off))?
+            }
+            Type::Saturated { curve, limit } => {
+                let limit = number(self, limit)?;
+                let x = self.put(Op::Two(Two::Divide, value, limit))?;
+                let bent = match curve {
+                    Curve::Tanh => self.put(Op::One(One::Tanh, x))?,
+                    Curve::Hard | Curve::Cubic | Curve::Sine => {
+                        let (lowest, highest) = (number(self, -1.0)?, number(self, 1.0)?);
+                        let x = self.put(Op::Two(Two::Max, x, lowest))?;
+                        let x = self.put(Op::Two(Two::Min, x, highest))?;
+                        match curve {
+                            Curve::Hard => x,
+                            Curve::Cubic => {
+                                // x * (1.5 - 0.5 x^2)
+                                let square = self.put(Op::Two(Two::Multiply, x, x))?;
+                                let half = number(self, -0.5)?;
+                                let part = self.put(Op::Two(Two::Multiply, square, half))?;
+                                let more = number(self, 1.5)?;
+                                let part = self.put(Op::Two(Two::Add, part, more))?;
+                                self.put(Op::Two(Two::Multiply, x, part))?
+                            }
+                            _ => {
+                                let quarter = number(self, std::f32::consts::FRAC_PI_2)?;
+                                let angle = self.put(Op::Two(Two::Multiply, x, quarter))?;
+                                self.put(Op::One(One::Sin, angle))?
+                            }
+                        }
+                    }
+                };
+                self.put(Op::Two(Two::Multiply, bent, limit))?
+            }
+            Type::Whole { rounding, modulo } => {
+                let whole = match rounding {
+                    Rounding::Nearest => self.put(Op::One(One::Round, value))?,
+                    Rounding::Down => self.put(Op::One(One::Floor, value))?,
+                    Rounding::Up => self.put(Op::One(One::Ceil, value))?,
+                    Rounding::TowardsZero => {
+                        // floor of its size, its sign given back
+                        let size = self.put(Op::One(One::Abs, value))?;
+                        let size = self.put(Op::One(One::Floor, size))?;
+                        let sign = self.put(Op::One(One::Sign, value))?;
+                        self.put(Op::Two(Two::Multiply, size, sign))?
+                    }
+                };
+                if modulo > 0 {
+                    let modulo = number(self, modulo as f32)?;
+                    self.put(Op::Two(Two::Modulo, whole, modulo))?
+                } else {
+                    whole
+                }
+            }
+            _ => value,
+        })
     }
 
     fn statements(&mut self, statements: &[Statement]) -> Result<(), CodeError> {
@@ -1106,22 +1339,82 @@ impl Lowering<'_> {
             Some(sign) => Node::Joined(sign, Box::new(Node::Named(name.into(), None)), Box::new(value)),
             None => value,
         };
+        let ty = self.declared.iter().find(|d| d.name == name).map(|d| d.ty);
+        if how.is_some() && matches!(ty, Some(Type::Integrated { .. } | Type::Differentiated)) {
+            return Err(self.err(format!(
+                "{name} is {}: it is given a value with = alone, as {}",
+                if ty == Some(Type::Differentiated) { "differentiated" } else { "integrated" },
+                if ty == Some(Type::Differentiated) {
+                    "what it is read as the rate of"
+                } else {
+                    "the rate it is read as the sum of"
+                }
+            )));
+        }
         let (value, measure) = self.checks.check(&value)?;
         let unit = self.declared.iter().find(|d| d.name == name).map(|d| d.unit);
-        let value = self.checks.assigned(name, unit, value, measure)?;
+        // An integrated value is assigned its unit a second; a differentiated one its unit
+        // times seconds.
+        let per_second = match ty {
+            Some(Type::Integrated { .. }) => -1,
+            Some(Type::Differentiated) => 1,
+            _ => 0,
+        };
+        let value = self.checks.assigned_per(name, unit, value, measure, per_second)?;
         let mut register = emit(&value, self)?;
         if let Some(&state) = self.states.get(name) {
-            match self.declared(name).ty {
-                Type::Phase => register = self.put(Op::One(One::Frac, register))?,
-                Type::Smoothed { seconds } => {
+            let ty = self.declared(name).ty;
+            match ty {
+                Type::Smoothed { seconds, release } => {
                     let prev = self.leaf_op(Leaf::Past(state, 1))?;
-                    register = self.smooth(prev, register, seconds)?;
+                    register = self.smooth(prev, register, seconds, release)?;
                 }
-                _ => {}
+                Type::Slewed { rise, fall } => {
+                    // prev + clamp(value - prev, -fall / sr, rise / sr)
+                    let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                    let rate = self.leaf_op(Leaf::Rate)?;
+                    let apart = self.put(Op::Two(Two::Subtract, register, prev))?;
+                    let rise = self.put(Op::Number(rise))?;
+                    let up = self.put(Op::Two(Two::Divide, rise, rate))?;
+                    let fall = self.put(Op::Number(-fall))?;
+                    let down = self.put(Op::Two(Two::Divide, fall, rate))?;
+                    let step = self.put(Op::Two(Two::Min, apart, up))?;
+                    let step = self.put(Op::Two(Two::Max, step, down))?;
+                    register = self.put(Op::Two(Two::Add, prev, step))?;
+                }
+                Type::Integrated { leak } => {
+                    // prev kept as it leaks, and the rate's share of a sample added
+                    let prev = self.leaked(name, state, leak)?;
+                    let rate = self.leaf_op(Leaf::Rate)?;
+                    let share = self.put(Op::Two(Two::Divide, register, rate))?;
+                    register = self.put(Op::Two(Two::Add, prev, share))?;
+                }
+                Type::Differentiated => {
+                    // (value - what it was last assigned) * sr
+                    let before = match self.raw_now.get(name) {
+                        Some(&before) => before,
+                        None => self.leaf_op(Leaf::Past(self.raw[name], 1))?,
+                    };
+                    self.raw_now.insert(name.into(), register);
+                    let rate = self.leaf_op(Leaf::Rate)?;
+                    let apart = self.put(Op::Two(Two::Subtract, register, before))?;
+                    register = self.put(Op::Two(Two::Multiply, apart, rate))?;
+                }
+                ty => register = self.shaped(ty, register)?,
             }
         }
         self.now.insert(name.into(), register);
         Ok(())
+    }
+
+    /// The register of an integrated value as it was, leaked for a sample.
+    fn leaked(&mut self, _name: &str, state: u16, leak: f32) -> Result<u16, FormulaError> {
+        let prev = self.leaf_op(Leaf::Past(state, 1))?;
+        if leak <= 0.0 {
+            return Ok(prev);
+        }
+        let kept = self.kept(leak)?;
+        self.put(Op::Two(Two::Multiply, prev, kept))
     }
 
     /// The register of a name's value now.
@@ -1135,16 +1428,46 @@ impl Lowering<'_> {
         if let Some(&input) = self.inputs.get(name) {
             let raw = self.leaf_op(Leaf::Input(input))?;
             let raw = self.from_given(name, raw)?;
-            if let (Some(&state), Type::Smoothed { seconds }) = (self.smoothed.get(name), self.declared(name).ty) {
+            let ty = self.declared(name).ty;
+            if let (Some(&state), Type::Smoothed { seconds, release }) = (self.smoothed.get(name), ty) {
                 let prev = self.leaf_op(Leaf::Past(state, 1))?;
-                let glided = self.smooth(prev, raw, seconds)?;
+                let glided = self.smooth(prev, raw, seconds, release)?;
                 self.now.insert(name.into(), glided);
                 return Ok(glided);
+            }
+            if ty.shapes() {
+                let shaped = self.shaped(ty, raw)?;
+                self.now.insert(name.into(), shaped);
+                return Ok(shaped);
             }
             return Ok(raw);
         }
         if let Some(&state) = self.states.get(name) {
-            return self.leaf_op(Leaf::Past(state, 1));
+            // What a state is now, before anything assigns it at this sample: what it was, but
+            // for a type that moves by itself.
+            let now = match self.declared(name).ty {
+                Type::Decaying { seconds } => {
+                    let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                    let kept = self.kept(seconds)?;
+                    self.put(Op::Two(Two::Multiply, prev, kept))?
+                }
+                Type::Timer => {
+                    let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                    let step = if self.declared(name).unit == Unit::Samples {
+                        self.put(Op::Number(1.0))?
+                    } else {
+                        let one = self.put(Op::Number(1.0))?;
+                        let rate = self.leaf_op(Leaf::Rate)?;
+                        self.put(Op::Two(Two::Divide, one, rate))?
+                    };
+                    self.put(Op::Two(Two::Add, prev, step))?
+                }
+                Type::Integrated { leak } => self.leaked(name, state, leak)?,
+                Type::Differentiated => self.put(Op::Number(0.0))?,
+                _ => return self.leaf_op(Leaf::Past(state, 1)),
+            };
+            self.now.insert(name.into(), now);
+            return Ok(now);
         }
         if name == "sr" {
             return self.leaf_op(Leaf::Rate);
@@ -1626,7 +1949,7 @@ mod tests {
         let declared = [
             Declared::new("x", Kind::Input, 0),
             Declared::typed("p", Kind::State, Type::Phase),
-            Declared::typed("s", Kind::Output, Type::Smoothed { seconds: 0.001 }),
+            Declared::typed("s", Kind::Output, Type::Smoothed { seconds: 0.001, release: 0.001 }),
         ];
         let code = compile("p = p + 0.3\ns = p", &declared).unwrap();
         let c = 1.0 - libm::expf(-1.0 / 0.001 / RATE);
@@ -1642,7 +1965,7 @@ mod tests {
         assert_eq!(run(&code, &[0.0; 50], 32), expected);
         // A smoothed input glides to what comes in.
         let declared =
-            [Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001 }), Declared::new("y", Kind::Output, 0)];
+            [Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001, release: 0.001 }), Declared::new("y", Kind::Output, 0)];
         let code = compile("y = x", &declared).unwrap();
         let mut s = 0.0f32;
         let expected: Vec<f32> = (0..50)
@@ -1652,6 +1975,132 @@ mod tests {
             })
             .collect();
         assert_eq!(run(&code, &[1.0; 50], 7), expected);
+    }
+
+    /// Runs code of no inputs and one output for `n` samples, at the test's rate.
+    fn played(text: &str, declared: &[Declared], n: usize) -> Vec<f32> {
+        let code = compile(text, declared).unwrap();
+        run(&code, &vec![0.0; n], 32)
+    }
+
+    fn close(got: &[f32], expected: &[f32]) {
+        assert_eq!(got.len(), expected.len());
+        for (k, (g, e)) in got.iter().zip(expected).enumerate() {
+            assert!((g - e).abs() < 1e-4 * e.abs().max(1.0), "sample {k}: {g} for {e}");
+        }
+    }
+
+    #[test]
+    fn a_value_kept_within_its_ends_is_clamped_wrapped_or_folded() {
+        let ramp = |ty: Type| {
+            let d = [Declared::new("x", Kind::Input, 0), Declared::typed("y", Kind::Output, ty)];
+            let code = compile("y = x", &d).unwrap();
+            run(&code, &[-1.5, -0.5, 0.25, 1.0, 1.75, 2.5, 3.25], 32)
+        };
+        close(&ramp(Type::Clamped { low: -1.0, high: 1.0 }), &[-1.0, -0.5, 0.25, 1.0, 1.0, 1.0, 1.0]);
+        close(&ramp(Type::Wrapped { low: -1.0, high: 1.0 }), &[0.5, -0.5, 0.25, -1.0, -0.25, 0.5, -0.75]);
+        close(&ramp(Type::Folded { low: -1.0, high: 1.0 }), &[-0.5, -0.5, 0.25, 1.0, 0.25, -0.5, -0.75]);
+        close(
+            &ramp(Type::Whole { rounding: Rounding::Nearest, modulo: 0 }),
+            &[-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0],
+        );
+        close(
+            &ramp(Type::Whole { rounding: Rounding::TowardsZero, modulo: 3 }),
+            &[2.0, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0],
+        );
+        close(
+            &ramp(Type::Saturated { curve: Curve::Hard, limit: 0.5 }),
+            &[-0.5, -0.5, 0.25, 0.5, 0.5, 0.5, 0.5],
+        );
+        let cubic = ramp(Type::Saturated { curve: Curve::Cubic, limit: 1.0 });
+        close(&cubic, &[-1.0, -0.6875, 0.3671875, 1.0, 1.0, 1.0, 1.0]);
+        let tanh = ramp(Type::Saturated { curve: Curve::Tanh, limit: 2.0 });
+        assert!((tanh[2] - 2.0 * (0.125f32).tanh()).abs() < 1e-6);
+        // An input is given its shape as it comes in.
+        let d = [Declared::typed("x", Kind::Input, Type::Clamped { low: 0.0, high: 0.5 }), Declared::new("y", Kind::Output, 0)];
+        assert_eq!(run(&compile("y = x * 2", &d).unwrap(), &[0.75, -1.0], 32), [1.0, 0.0]);
+    }
+
+    #[test]
+    fn a_value_slews_glides_decays_counts_adds_up_and_is_differentiated() {
+        let one = |ty: Type, text: &str, n: usize| {
+            played(text, &[Declared::typed("y", Kind::Output, ty)], n)
+        };
+        // A slew of 4800 a second rises 0.1 a sample at 48 kHz, and falls 0.05 at 2400.
+        let up = one(Type::Slewed { rise: 4800.0, fall: 2400.0 }, "y = 1", 12);
+        close(&up[..3], &[0.1, 0.2, 0.3]);
+        assert_eq!(up[11], 1.0);
+        let d = [Declared::new("x", Kind::Input, 0), Declared::typed("y", Kind::Output, Type::Slewed { rise: 4800.0, fall: 2400.0 })];
+        close(&run(&compile("y = x", &d).unwrap(), &[1.0, 1.0, -1.0, -1.0], 32), &[0.1, 0.2, 0.15, 0.1]);
+        // Smoothed rising over one time and falling over another.
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("y", Kind::Output, Type::Smoothed { seconds: 1.0 / RATE, release: 2.0 / RATE }),
+        ];
+        let (rise, fall) = (1.0 - (-1.0f32).exp(), 1.0 - (-0.5f32).exp());
+        let got = run(&compile("y = x", &d).unwrap(), &[1.0, 0.0], 32);
+        close(&got, &[rise, rise - fall * rise]);
+        // Decaying from 1, 63 percent of the way to 0 in a hundred samples.
+        let decay = played(
+            "y = max(y, if(t == 0, 1, 0)); t = 1",
+            &[Declared::typed("y", Kind::Output, Type::Decaying { seconds: 100.0 / RATE }), Declared::new("t", Kind::State, 1)],
+            101,
+        );
+        assert!((decay[100] - (-1.0f32).exp()).abs() < 1e-4, "{}", decay[100]);
+        // A timer in seconds and one in samples, begun again by assigning it 0.
+        let timer = one(Type::Timer, "y = y", 3);
+        close(&timer, &[1.0 / RATE, 2.0 / RATE, 3.0 / RATE]);
+        let samples = played(
+            "y = if(y >= 3, 0, y)",
+            &[Declared::typed("y", Kind::Output, Type::Timer).in_unit(Unit::Samples)],
+            7,
+        );
+        assert_eq!(samples, [1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0]);
+        // Integrated: a rate of 48000 a second adds 1 a sample; leaking, it settles.
+        close(&one(Type::Integrated { leak: 0.0 }, "y = 48000", 3), &[1.0, 2.0, 3.0]);
+        let leaky = one(Type::Integrated { leak: 10.0 / RATE }, "y = 48000", 2000);
+        let settled = 1.0 / (1.0 - (-0.1f32).exp());
+        assert!((leaky[1999] - settled).abs() < 1e-2, "{} for {settled}", leaky[1999]);
+        // Differentiated: a ramp of 1 a sample changes 48000 a second.
+        let d = [Declared::new("x", Kind::Input, 0), Declared::typed("y", Kind::Output, Type::Differentiated)];
+        close(&run(&compile("y = x", &d).unwrap(), &[1.0, 2.0, 3.0, 3.0], 32), &[48000.0, 48000.0, 48000.0, 0.0]);
+    }
+
+    #[test]
+    fn integrated_and_differentiated_values_are_of_their_units_a_second() {
+        let d = [
+            Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
+            Declared::new("t", Kind::Input, 0).in_unit(Unit::Seconds),
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("turns", Kind::State, Type::Integrated { leak: 0.0 }).in_unit(Unit::Cycles),
+            Declared::typed("rate", Kind::State, Type::Differentiated).in_unit(Unit::Hz),
+            Declared::typed("plain", Kind::State, Type::Integrated { leak: 0.0 }),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let compiles = |text: &str| compile(text, &d).map(drop).map_err(|e| e.to_string());
+        // A frequency added up is the cycles turned; a time's rate of change is a plain number.
+        assert_eq!(compiles("turns = f; y = sin(tau * turns)"), Ok(()));
+        assert_eq!(compiles("rate = x; plain = x; y = rate / sr + plain"), Ok(()));
+        assert_eq!(
+            compiles("turns = t"),
+            Err("line 1: turns is integrated in cycles, so it is given a value in hz, and t is in seconds".into())
+        );
+        assert_eq!(
+            compiles("turns += f"),
+            Err("line 1: turns is integrated: it is given a value with = alone, as the rate it is read as the sum of".into())
+        );
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("x", Kind::Input, Type::Timer)]),
+            "x is an input, and only a state or an output can be a timer"
+        );
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("w", Kind::State, Type::Wrapped { low: 1.0, high: 1.0 })]),
+            "w is kept from 1 to 1, and its low is to be under its high"
+        );
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("w", Kind::State, Type::Timer).in_unit(Unit::Hz)]),
+            "w is a timer, which counts seconds or samples, and cannot be in hz"
+        );
     }
 
     #[test]
