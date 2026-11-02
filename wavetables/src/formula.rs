@@ -796,7 +796,7 @@ impl Reader {
             let mut name: String = self.text[start..self.at].iter().collect();
             // A channel of code's, x.left or x.right.
             if self.about == About::Code {
-                for side in [".left", ".right"] {
+                for side in [".left", ".right", ".re", ".im"] {
                     let letters: Vec<char> = side.chars().collect();
                     let after = self.at + letters.len();
                     if self.text[self.at..].starts_with(&letters)

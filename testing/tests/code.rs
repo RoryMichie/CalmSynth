@@ -629,3 +629,23 @@ fn an_array_of_rows_and_columns_of_phases_is_set_and_read_between_its_places() {
     let read = heard(&document, module.port(0), 4)[3];
     assert!((read - 0.3125).abs() < 1e-6, "{read}");
 }
+
+#[test]
+fn a_complex_state_rings_as_a_resonator() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    whole(&mut document, module, "variables", 3);
+    // v3 complex, struck once by x's first sample and ringing at a 48th of the rate, 1 kHz.
+    choose(&mut document, module, "variable 3 type", 19);
+    document.set_rest(module.port(0), 1.0).unwrap();
+    code(&mut document, module, "v3 = v3 * polar(0.999, tau * 1000 / sr) + x * (x[n-1] == 0)\ny = v3.re").unwrap_err();
+    choose(&mut document, module, "variable 1 type", 1);
+    whole(&mut document, module, "variable 1 history", 1);
+    code(&mut document, module, "v3 = v3 * polar(0.999, tau * 1000 / sr) + x * (x[n-1] == 0)\ny = v3.re").unwrap();
+    let rung = heard(&document, module.port(0), 96);
+    // Twice round in 96 samples, falling 0.999 a sample: cos of its turn times its decay.
+    for (k, &got) in rung.iter().enumerate() {
+        let expected = 0.999f32.powi(k as i32) * (std::f32::consts::TAU * k as f32 / 48.0).cos();
+        assert!((got - expected).abs() < 1e-4, "sample {k}: {got} for {expected}");
+    }
+}

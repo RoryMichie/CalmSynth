@@ -269,6 +269,7 @@ pub(crate) mod options {
         "trigger",
         "noise",
         "measured",
+        "complex",
     ];
     /// What a code array's places are, in the order of calmsynth-wavetables' code::Element.
     pub const CODE_ELEMENTS: &[&str] =

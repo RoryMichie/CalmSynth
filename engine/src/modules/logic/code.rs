@@ -8,7 +8,7 @@
 //! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
 //! or an output), its type (a number, a history, a delay line, a phase, smoothed, an array,
 //! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated,
-//! differentiated, a trigger, noise, or measured), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
+//! differentiated, a trigger, noise, measured, or complex), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
 //! output, in the order the variables are listed; a variable made an input or an output, or no
 //! longer one, carries its connections and rests with it (`ModuleSpec::with_setting_moving`,
 //! `ModuleSpec::outputs_moved`). Code that does not compile is refused as it is typed; code that
@@ -85,9 +85,15 @@ pub enum VariableType {
     Trigger,
     Noise,
     Measured,
+    Complex,
 }
 
 impl VariableType {
+    /// Whether the inspector cannot watch it: an array, or a complex value, being many.
+    pub fn unwatched(self) -> bool {
+        matches!(self, Self::Array | Self::Complex)
+    }
+
     /// Whether it is kept between a low and a high.
     fn ranged(self) -> bool {
         matches!(self, Self::Clamped | Self::Wrapped | Self::Folded)
@@ -371,7 +377,7 @@ fn seeded(seed: u32, voice: usize, stream: usize) -> u64 {
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
-const TYPES: [VariableType; 19] = [
+const TYPES: [VariableType; 20] = [
     VariableType::Number,
     VariableType::History,
     VariableType::DelayLine,
@@ -391,6 +397,7 @@ const TYPES: [VariableType; 19] = [
     VariableType::Trigger,
     VariableType::Noise,
     VariableType::Measured,
+    VariableType::Complex,
 ];
 /// Noise's walk, by its place in options::CODE_DISTRIBUTIONS.
 const WALK: usize = 4;
@@ -444,7 +451,7 @@ impl CodeModule {
         self.variables
             .iter()
             .enumerate()
-            .filter(|(_, variable)| variable.watched && variable.ty != VariableType::Array)
+            .filter(|(_, variable)| variable.watched && !variable.ty.unwatched())
             .map(|(k, variable)| {
                 let range = (variable.kind == VariableKind::Output).then_some(if variable.unipolar {
                     (0.0, 1.0)
@@ -821,7 +828,7 @@ impl ModuleSpec for CodeModule {
                     && variable.unit == CodeUnit::Hz,
             );
             hide("range", variable.kind == VariableKind::Output);
-            hide("watch", !array);
+            hide("watch", !ty.unwatched());
             hide("length", array || (ty == VariableType::Measured && !peak));
             hide("columns", array);
             hide("elements", array);

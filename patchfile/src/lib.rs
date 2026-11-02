@@ -1071,6 +1071,7 @@ pub fn compile_code(
                     length: variable.length,
                     seconds: variable.seconds as f32,
                 },
+                VariableType::Complex => Type::Complex,
                 VariableType::Trigger => Type::Trigger {
                     edge: [Edge::Rising, Edge::Falling, Edge::Either][variable.edge.min(2)],
                     threshold: variable.threshold as f32,
@@ -1090,7 +1091,7 @@ pub fn compile_code(
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
             let declared =
-                if variable.watched && variable.ty != VariableType::Array { declared.watched() } else { declared };
+                if variable.watched && !variable.ty.unwatched() { declared.watched() } else { declared };
             let declared = if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared };
             if variable.ty == VariableType::Array {
                 let values = variable

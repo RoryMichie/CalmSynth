@@ -54,6 +54,14 @@
 //!   places begin as its values say, row by row, and 0 past them; and each is given a value as
 //!   its element gives one: as a number, or as a phase, clamped, wrapped, folded, saturated,
 //!   whole, smoothed, or slewed, each as a variable of that type is.
+//! * A complex state is two, its real part `z.re` and its imaginary part `z.im`, and is read
+//!   and given as one, `z`; one of the code's own given a complex value is complex. They add,
+//!   take away, multiply, divide, and are raised to whole powers as complex numbers do;
+//!   `cis(theta)` is cos theta + i sin theta, `polar(r, theta)` r times that, `complex(a, b)`
+//!   a + bi, `conj(z)` its conjugate, and `exp(z)` e to it; `re(z)`, `im(z)`, `abs(z)`, and
+//!   `arg(z)` are real numbers again. So `z = z * polar(0.999, tau * f / sr) + x` rings. Each is
+//!   made a pair of real statements before anything is checked, each step given a name of its
+//!   own, so each part is checked in its units as a real value is.
 //! * With the channels together, an input or an output is read and given as two, `x.left` and
 //!   `x.right`, and the code runs once for both; a state is one, shared.
 //! * `for k in 0..8`, its statements, and `end` repeat the statements once for each whole
@@ -160,6 +168,9 @@ pub enum Type {
     /// A state or an output of noise, drawn afresh each sample, read only; a walk wanders
     /// within its low and high at most `speed` a second.
     Noise { distribution: Distribution, low: f32, high: f32, speed: f32 },
+    /// A state of two parts, read and given as a complex number: `z`, and its parts `z.re` and
+    /// `z.im`, each a state of its own.
+    Complex,
     /// A state or an output assigned once a sample, and read as what it measures of what it
     /// has been assigned: of the last `length` samples, or a peak falling away 63 percent in
     /// `seconds`.
@@ -417,6 +428,10 @@ impl std::error::Error for CodeError {}
 const RESERVED: &[&str] =
     &["pi", "tau", "e", "sr", "n", "rand", "for", "in", "end", "and", "or", "not", "fn", "return"];
 
+/// The functions of complex numbers, which code may not define: what makes one, and what is
+/// had of one.
+const COMPLEX_FUNCTIONS: &[&str] = &["cis", "polar", "complex", "conj", "re", "im", "arg"];
+
 /// The deepest functions may call functions, each call within the one before.
 const MOST_DEPTH: usize = 64;
 
@@ -475,11 +490,28 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
 /// taken as its gain".
 pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<String>), CodeError> {
     let declared = check_declared(declared)?;
+    // A complex state is two, its parts.
+    let complex: HashSet<String> =
+        declared.iter().filter(|d| d.ty == Type::Complex).map(|d| d.name.clone()).collect();
+    let declared: Vec<Declared> = declared
+        .into_iter()
+        .flat_map(|d| {
+            if d.ty == Type::Complex {
+                ["re", "im"]
+                    .map(|part| Declared { name: format!("{}.{part}", d.name), ty: Type::Number, ..d.clone() })
+                    .to_vec()
+            } else {
+                vec![d]
+            }
+        })
+        .collect();
     let (statements, functions) = read(&text.to_lowercase())?;
-    let names: HashSet<String> = declared.iter().map(|d| d.name.clone()).collect();
+    let mut names: HashSet<String> = declared.iter().map(|d| d.name.clone()).collect();
+    names.extend(complex.iter().cloned());
     check_functions(&functions, &names)?;
     let statements = Inliner { functions: &functions, declared: &names, calls: 0, within: Vec::new() }
         .expand(&statements, &HashMap::new())?;
+    let statements = Complexify::new(complex, &names).statements(&statements)?;
     let mut assigned = HashSet::new();
     gather_assigned(&statements, &mut assigned);
     let mut lowering = Lowering {
@@ -648,6 +680,14 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         if d.kind == Kind::Input && d.ty == Type::Phase {
             return refuse(format!("{name} is an input, and only a state or an output can be a phase"));
         }
+        if d.ty == Type::Complex {
+            if d.kind != Kind::State {
+                return refuse(format!("{name} is complex, which only a state can be; give its parts to outputs, as y = {name}.re"));
+            }
+            if d.watched {
+                return refuse(format!("{name} is complex, which the inspector does not watch yet"));
+            }
+        }
         if matches!(d.ty, Type::Trigger { .. }) && d.kind != Kind::Input {
             return refuse(format!("{name} is a trigger, which only an input can be"));
         }
@@ -803,7 +843,11 @@ fn read(text: &str) -> Result<(Vec<Statement>, HashMap<String, Defined>), CodeEr
                         _ => return Err(err(format!("\"{value}\" cannot be the name of one of {name}'s values"))),
                     }
                 }
-                if name.contains('.') || RESERVED.contains(&name) || crate::formula::is_code_function(name) {
+                if name.contains('.')
+                    || RESERVED.contains(&name)
+                    || COMPLEX_FUNCTIONS.contains(&name)
+                    || crate::formula::is_code_function(name)
+                {
                     return Err(err(format!("{name} cannot be a function's name: it is the language's own")));
                 }
                 open.push((Vec::new(), Open::Function(number, name.into(), values, None)));
@@ -975,7 +1019,11 @@ fn check_functions(functions: &HashMap<String, Defined>, declared: &HashSet<Stri
         }
         let mut strange: Vec<&String> = read
             .iter()
-            .filter(|n| !(f.values.contains(n) || assigned.contains(*n) || declared.contains(*n)))
+            .filter(|n| {
+                let base = n.strip_suffix(".re").or_else(|| n.strip_suffix(".im")).unwrap_or(n);
+                let known = |n: &str| f.values.iter().any(|v| v == n) || assigned.contains(n) || declared.contains(n);
+                !(known(n) || known(base))
+            })
             .filter(|n| !matches!(n.as_str(), "sr" | "n"))
             .collect();
         strange.sort();
@@ -992,9 +1040,7 @@ fn check_functions(functions: &HashMap<String, Defined>, declared: &HashSet<Stri
 fn renamed(node: &Node, names: &HashMap<String, String>) -> Node {
     let again = |node: &Node| Box::new(renamed(node, names));
     match node {
-        Node::Named(name, back) => {
-            Node::Named(names.get(name).cloned().unwrap_or_else(|| name.clone()), back.as_deref().map(again))
-        }
+        Node::Named(name, back) => Node::Named(renamed_name(name, names), back.as_deref().map(again)),
         Node::Number(_) | Node::Variable(_) => node.clone(),
         Node::Negated(inner) => Node::Negated(again(inner)),
         Node::Not(inner) => Node::Not(again(inner)),
@@ -1005,6 +1051,22 @@ fn renamed(node: &Node, names: &HashMap<String, String>) -> Node {
         }
         Node::Places(row, column) => Node::Places(again(row), again(column)),
     }
+}
+
+/// A name given another, as a function's are within one call of it: a complex one's parts,
+/// `z.re` and `z.im`, with it.
+fn renamed_name(name: &str, names: &HashMap<String, String>) -> String {
+    if let Some(to) = names.get(name) {
+        return to.clone();
+    }
+    for part in [".re", ".im"] {
+        if let Some(base) = name.strip_suffix(part)
+            && let Some(to) = names.get(base)
+        {
+            return format!("{to}{part}");
+        }
+    }
+    name.to_string()
 }
 
 /// Puts every call of a function the code defines in place: its values given to names of its
@@ -1026,7 +1088,7 @@ impl Inliner<'_> {
         names: &HashMap<String, String>,
     ) -> Result<Vec<Statement>, CodeError> {
         let mut out = Vec::new();
-        let name_of = |name: &String| names.get(name).cloned().unwrap_or_else(|| name.clone());
+        let name_of = |name: &String| renamed_name(name, names);
         for statement in statements {
             match statement {
                 Statement::Assign { line, name, index, how, value } => {
@@ -1068,6 +1130,9 @@ impl Inliner<'_> {
                 let mut given = Vec::with_capacity(values.len());
                 for value in values {
                     given.push(self.node(value, out, line)?);
+                }
+                if COMPLEX_FUNCTIONS.contains(&name.as_str()) {
+                    return Ok(Node::Calls(name.clone(), given));
                 }
                 Node::Named(self.inline(name, given, out, line, true)?, None)
             }
@@ -1187,7 +1252,7 @@ fn name_at(text: &str) -> Option<(&str, &str)> {
     }
     let mut end = text.find(|c: char| !(c.is_alphanumeric() || c == '_')).unwrap_or(text.len());
     // A channel, x.left or x.right.
-    for side in [".left", ".right"] {
+    for side in [".left", ".right", ".re", ".im"] {
         if let Some(rest) = text[end..].strip_prefix(side)
             && !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_')
         {
@@ -1205,6 +1270,400 @@ fn gather_assigned(statements: &[Statement], into: &mut HashSet<String>) {
             }
             Statement::For { body, .. } => gather_assigned(body, into),
             Statement::Call { .. } | Statement::Forget(_) => {}
+        }
+    }
+}
+
+/// Complex numbers made pairs of real ones, before anything is checked or compiled: each
+/// complex value its real part, `.re`, and its imaginary part, `.im`, and each step of working
+/// one out given to names of its own, so that no part is worked out twice.
+struct Complexify<'a> {
+    /// The names that are complex: the states declared so, and the code's own given a complex
+    /// value.
+    complex: HashSet<String>,
+    declared: &'a HashSet<String>,
+    /// How many steps have been given names, for the next's.
+    steps: usize,
+}
+
+/// A node that is a name or a number, worked out once whatever reads it.
+fn simple(node: &Node) -> bool {
+    matches!(node, Node::Number(_) | Node::Named(..))
+}
+
+fn zero(node: &Node) -> bool {
+    matches!(node, Node::Number(n) if *n == 0.0)
+}
+
+fn joined(sign: Sign, a: Node, b: Node) -> Node {
+    match sign {
+        Sign::Add if zero(&a) => b,
+        Sign::Add | Sign::Subtract if zero(&b) => a,
+        Sign::Subtract if zero(&a) => Node::Negated(Box::new(b)),
+        Sign::Multiply if zero(&a) || zero(&b) => Node::Number(0.0),
+        _ => Node::Joined(sign, Box::new(a), Box::new(b)),
+    }
+}
+
+fn call(function: crate::formula::Function, values: Vec<Node>) -> Node {
+    Node::Call(function, values)
+}
+
+impl<'a> Complexify<'a> {
+    fn new(complex: HashSet<String>, declared: &'a HashSet<String>) -> Self {
+        Self { complex, declared, steps: 0 }
+    }
+
+    /// Whether a node is a complex value.
+    fn is_complex(&self, node: &Node) -> bool {
+        use crate::formula::Function;
+        match node {
+            Node::Named(name, _) => self.complex.contains(name),
+            Node::Number(_) | Node::Variable(_) | Node::Not(_) | Node::Places(..) => false,
+            Node::Negated(inner) => self.is_complex(inner),
+            Node::Joined(sign, left, right) => {
+                matches!(sign, Sign::Add | Sign::Subtract | Sign::Multiply | Sign::Divide | Sign::Power)
+                    && (self.is_complex(left) || self.is_complex(right))
+            }
+            Node::Call(Function::Exp, values) => self.is_complex(&values[0]),
+            Node::Call(Function::If, values) => self.is_complex(&values[1]) || self.is_complex(&values[2]),
+            Node::Call(..) => false,
+            Node::Calls(name, _) => matches!(name.as_str(), "cis" | "polar" | "complex" | "conj"),
+        }
+    }
+
+    /// Whether anything complex is anywhere in a node.
+    fn holds_complex(&self, node: &Node) -> bool {
+        match node {
+            Node::Named(name, back) => self.complex.contains(name) || back.as_deref().is_some_and(|b| self.holds_complex(b)),
+            Node::Number(_) | Node::Variable(_) => false,
+            Node::Negated(inner) | Node::Not(inner) => self.holds_complex(inner),
+            Node::Joined(_, left, right) | Node::Places(left, right) => {
+                self.holds_complex(left) || self.holds_complex(right)
+            }
+            Node::Call(_, values) => values.iter().any(|v| self.holds_complex(v)),
+            Node::Calls(name, values) => {
+                COMPLEX_FUNCTIONS.contains(&name.as_str()) || values.iter().any(|v| self.holds_complex(v))
+            }
+        }
+    }
+
+    /// The code's own names given a complex value, found until no more are.
+    fn find(&mut self, statements: &[Statement]) {
+        loop {
+            let before = self.complex.len();
+            self.find_in(statements);
+            if self.complex.len() == before {
+                return;
+            }
+        }
+    }
+
+    fn find_in(&mut self, statements: &[Statement]) {
+        for statement in statements {
+            match statement {
+                Statement::Assign { name, index: None, how, value, .. } => {
+                    let read_complex = how.is_some() && self.complex.contains(name);
+                    if !self.declared.contains(name) && (read_complex || self.is_complex(value)) {
+                        self.complex.insert(name.clone());
+                    }
+                }
+                Statement::For { body, .. } => self.find_in(body),
+                _ => {}
+            }
+        }
+    }
+
+    fn statements(mut self, statements: &[Statement]) -> Result<Vec<Statement>, CodeError> {
+        self.find(statements);
+        if self.complex.is_empty() && !statements.iter().any(|s| self.statement_holds(s)) {
+            return Ok(statements.iter().map(Statement::copied).collect());
+        }
+        self.each(statements)
+    }
+
+    fn statement_holds(&self, statement: &Statement) -> bool {
+        match statement {
+            Statement::Assign { index, value, .. } => {
+                self.holds_complex(value) || index.as_ref().is_some_and(|i| self.holds_complex(i))
+            }
+            Statement::For { body, .. } => body.iter().any(|s| self.statement_holds(s)),
+            _ => false,
+        }
+    }
+
+    fn each(&mut self, statements: &[Statement]) -> Result<Vec<Statement>, CodeError> {
+        let mut out = Vec::new();
+        for statement in statements {
+            match statement {
+                Statement::Assign { line, name, index, how, value } => {
+                    let line = *line;
+                    let err = |words: String| CodeError { line: Some(line), words };
+                    if index.is_none() && self.complex.contains(name) {
+                        let value = match how {
+                            Some(sign) => Node::Joined(*sign, Box::new(Node::Named(name.clone(), None)), Box::new(value.clone())),
+                            None => value.clone(),
+                        };
+                        let (re, im) = self.pair(&value, &mut out, line)?;
+                        // Both parts worked out, to names of their own, before either is given,
+                        // as each may read the other: z = complex(z.im, z.re).
+                        let re = self.fresh(re, &mut out, line);
+                        let im = self.fresh(im, &mut out, line);
+                        out.push(Statement::Assign { line, name: format!("{name}.re"), index: None, how: None, value: re });
+                        out.push(Statement::Assign { line, name: format!("{name}.im"), index: None, how: None, value: im });
+                        continue;
+                    }
+                    if self.is_complex(value) {
+                        return Err(err(format!(
+                            "{name} is a real number, and {} is complex; give {name} its re, im, abs, or arg",
+                            crate::units::said(value)
+                        )));
+                    }
+                    let index = match index {
+                        Some(index) => Some(self.real(index, &mut out, line)?),
+                        None => None,
+                    };
+                    let value = self.real(value, &mut out, line)?;
+                    out.push(Statement::Assign { line, name: name.clone(), index, how: *how, value });
+                }
+                Statement::For { line, name, from, to, body } => {
+                    let body = self.each(body)?;
+                    out.push(Statement::For { line: *line, name: name.clone(), from: from.clone(), to: to.clone(), body });
+                }
+                Statement::Forget(names) => {
+                    let mut all = names.clone();
+                    for name in names.iter().filter(|n| self.complex.contains(*n)) {
+                        all.push(format!("{name}.re"));
+                        all.push(format!("{name}.im"));
+                    }
+                    out.push(Statement::Forget(all));
+                }
+                Statement::Call { .. } => unreachable!("calls are put in place first"),
+            }
+        }
+        Ok(out)
+    }
+
+    /// A node given to a name of its own, but for a number.
+    fn fresh(&mut self, node: Node, out: &mut Vec<Statement>, line: usize) -> Node {
+        if matches!(node, Node::Number(_)) {
+            return node;
+        }
+        self.steps += 1;
+        let name = format!("complex step {}", self.steps);
+        out.push(Statement::Assign { line, name: name.clone(), index: None, how: None, value: node });
+        Node::Named(name, None)
+    }
+
+    /// A node as a name of its own, given its value before, where it is not simple already.
+    fn step(&mut self, node: Node, out: &mut Vec<Statement>, line: usize) -> Node {
+        if simple(&node) {
+            return node;
+        }
+        self.steps += 1;
+        let name = format!("complex step {}", self.steps);
+        out.push(Statement::Assign { line, name: name.clone(), index: None, how: None, value: node });
+        Node::Named(name, None)
+    }
+
+    /// A real node with every complex value in it made real by what is had of it.
+    fn real(&mut self, node: &Node, out: &mut Vec<Statement>, line: usize) -> Result<Node, CodeError> {
+        use crate::formula::Function;
+        if !self.holds_complex(node) {
+            return Ok(node.clone());
+        }
+        let err = |words: String| CodeError { line: Some(line), words };
+        Ok(match node {
+            Node::Named(name, back) if self.complex.contains(name) => {
+                let _ = back;
+                return Err(err(format!("{name} is complex: read {name}.re, {name}.im, abs({name}), or arg({name})")));
+            }
+            Node::Named(name, Some(back)) => Node::Named(name.clone(), Some(Box::new(self.real(back, out, line)?))),
+            Node::Calls(name, values) if matches!(name.as_str(), "re" | "im" | "arg") => {
+                if values.len() != 1 {
+                    return Err(err(format!("{name} takes 1 value, and {} were given", values.len())));
+                }
+                let (re, im) = self.pair(&values[0], out, line)?;
+                match name.as_str() {
+                    "re" => re,
+                    "im" => im,
+                    _ => call(Function::Atan2, vec![im, re]),
+                }
+            }
+            Node::Call(Function::Abs, values) if self.is_complex(&values[0]) => {
+                let (re, im) = self.pair(&values[0], out, line)?;
+                let squares = joined(
+                    Sign::Add,
+                    joined(Sign::Multiply, re.clone(), re),
+                    joined(Sign::Multiply, im.clone(), im),
+                );
+                call(Function::Sqrt, vec![squares])
+            }
+            node if self.is_complex(node) => {
+                return Err(err(format!(
+                    "{} is complex where a real number is wanted; take its re, im, abs, or arg",
+                    crate::units::said(node)
+                )));
+            }
+            Node::Negated(inner) => Node::Negated(Box::new(self.real(inner, out, line)?)),
+            Node::Not(inner) => Node::Not(Box::new(self.real(inner, out, line)?)),
+            Node::Joined(sign, left, right) => {
+                let left = self.real(left, out, line)?;
+                Node::Joined(*sign, Box::new(left), Box::new(self.real(right, out, line)?))
+            }
+            Node::Places(row, column) => {
+                let row = self.real(row, out, line)?;
+                Node::Places(Box::new(row), Box::new(self.real(column, out, line)?))
+            }
+            Node::Call(function, values) => {
+                let mut given = Vec::with_capacity(values.len());
+                for value in values {
+                    given.push(self.real(value, out, line)?);
+                }
+                Node::Call(*function, given)
+            }
+            Node::Calls(name, _) => return Err(err(format!("{name} gives a complex number, where a real one is wanted"))),
+            other => other.clone(),
+        })
+    }
+
+    /// A complex node's real and imaginary parts, each a name or a number.
+    fn pair(&mut self, node: &Node, out: &mut Vec<Statement>, line: usize) -> Result<(Node, Node), CodeError> {
+        use crate::formula::Function;
+        let err = |words: String| CodeError { line: Some(line), words };
+        if !self.is_complex(node) {
+            let real = self.real(node, out, line)?;
+            return Ok((self.step(real, out, line), Node::Number(0.0)));
+        }
+        let (re, im) = match node {
+            Node::Named(name, back) => {
+                let back = match back {
+                    Some(back) => Some(Box::new(self.real(back, out, line)?)),
+                    None => None,
+                };
+                (Node::Named(format!("{name}.re"), back.clone()), Node::Named(format!("{name}.im"), back))
+            }
+            Node::Negated(inner) => {
+                let (re, im) = self.pair(inner, out, line)?;
+                (Node::Negated(Box::new(re)), Node::Negated(Box::new(im)))
+            }
+            Node::Joined(sign @ (Sign::Add | Sign::Subtract), left, right) => {
+                let (a, b) = self.pair(left, out, line)?;
+                let (c, d) = self.pair(right, out, line)?;
+                (joined(*sign, a, c), joined(*sign, b, d))
+            }
+            Node::Joined(Sign::Multiply, left, right) => {
+                let (a, b) = self.pair(left, out, line)?;
+                let (c, d) = self.pair(right, out, line)?;
+                self.times((a, b), (c, d))
+            }
+            Node::Joined(Sign::Divide, left, right) => {
+                // (a + bi) / (c + di) = ((ac + bd) + (bc - ad) i) / (c^2 + d^2)
+                let (a, b) = self.pair(left, out, line)?;
+                let (c, d) = self.pair(right, out, line)?;
+                let size = joined(
+                    Sign::Add,
+                    joined(Sign::Multiply, c.clone(), c.clone()),
+                    joined(Sign::Multiply, d.clone(), d.clone()),
+                );
+                let size = self.step(size, out, line);
+                let re = joined(Sign::Add, joined(Sign::Multiply, a.clone(), c.clone()), joined(Sign::Multiply, b.clone(), d.clone()));
+                let im = joined(Sign::Subtract, joined(Sign::Multiply, b, c), joined(Sign::Multiply, a, d));
+                (joined(Sign::Divide, re, size.clone()), joined(Sign::Divide, im, size))
+            }
+            Node::Joined(Sign::Power, base, exponent) => {
+                let times = constant(exponent)
+                    .filter(|e| e.fract() == 0.0 && (1.0..=16.0).contains(e))
+                    .ok_or_else(|| err("a complex number is raised only to a whole power from 1 to 16 written in the code".into()))?;
+                let base = self.pair(base, out, line)?;
+                let mut power = base.clone();
+                for _ in 1..times as usize {
+                    let (re, im) = self.times(power, base.clone());
+                    power = (self.step(re, out, line), self.step(im, out, line));
+                }
+                power
+            }
+            Node::Call(Function::Exp, values) => {
+                // e^(a + bi) = e^a (cos b + i sin b)
+                let (a, b) = self.pair(&values[0], out, line)?;
+                let size = self.step(call(Function::Exp, vec![a]), out, line);
+                (
+                    joined(Sign::Multiply, size.clone(), call(Function::Cos, vec![b.clone()])),
+                    joined(Sign::Multiply, size, call(Function::Sin, vec![b])),
+                )
+            }
+            Node::Call(Function::If, values) => {
+                let condition = self.real(&values[0], out, line)?;
+                let condition = self.step(condition, out, line);
+                let (a, b) = self.pair(&values[1], out, line)?;
+                let (c, d) = self.pair(&values[2], out, line)?;
+                (call(Function::If, vec![condition.clone(), a, c]), call(Function::If, vec![condition, b, d]))
+            }
+            Node::Calls(name, values) => {
+                let wanted = match name.as_str() {
+                    "cis" | "conj" => 1,
+                    _ => 2,
+                };
+                if values.len() != wanted {
+                    return Err(err(format!(
+                        "{name} takes {wanted} value{}, and {} {} given",
+                        if wanted == 1 { "" } else { "s" },
+                        values.len(),
+                        if values.len() == 1 { "was" } else { "were" }
+                    )));
+                }
+                match name.as_str() {
+                    "conj" => {
+                        let (re, im) = self.pair(&values[0], out, line)?;
+                        (re, Node::Negated(Box::new(im)))
+                    }
+                    "complex" => (self.real(&values[0], out, line)?, self.real(&values[1], out, line)?),
+                    "cis" | "polar" => {
+                        let angle = self.real(values.last().unwrap(), out, line)?;
+                        let angle = self.step(angle, out, line);
+                        let (cos, sin) = (call(Function::Cos, vec![angle.clone()]), call(Function::Sin, vec![angle]));
+                        if name == "cis" {
+                            (cos, sin)
+                        } else {
+                            let size = self.real(&values[0], out, line)?;
+                            let size = self.step(size, out, line);
+                            (joined(Sign::Multiply, size.clone(), cos), joined(Sign::Multiply, size, sin))
+                        }
+                    }
+                    _ => unreachable!("a function of complex numbers that makes one"),
+                }
+            }
+            other => {
+                return Err(err(format!("{} cannot be worked out of complex numbers", crate::units::said(other))));
+            }
+        };
+        Ok((self.step(re, out, line), self.step(im, out, line)))
+    }
+
+    /// (a + bi)(c + di) = (ac - bd) + (ad + bc) i, of parts that are names or numbers.
+    fn times(&self, (a, b): (Node, Node), (c, d): (Node, Node)) -> (Node, Node) {
+        let re = joined(Sign::Subtract, joined(Sign::Multiply, a.clone(), c.clone()), joined(Sign::Multiply, b.clone(), d.clone()));
+        let im = joined(Sign::Add, joined(Sign::Multiply, a, d), joined(Sign::Multiply, b, c));
+        (re, im)
+    }
+}
+
+impl Statement {
+    /// The same statement, made anew.
+    fn copied(&self) -> Self {
+        match self {
+            Self::Assign { line, name, index, how, value } => {
+                Self::Assign { line: *line, name: name.clone(), index: index.clone(), how: *how, value: value.clone() }
+            }
+            Self::For { line, name, from, to, body } => Self::For {
+                line: *line,
+                name: name.clone(),
+                from: from.clone(),
+                to: to.clone(),
+                body: body.iter().map(Self::copied).collect(),
+            },
+            Self::Call { line, name, values } => Self::Call { line: *line, name: name.clone(), values: values.clone() },
+            Self::Forget(names) => Self::Forget(names.clone()),
         }
     }
 }
@@ -2350,6 +2809,88 @@ mod tests {
             let b = 1.25 * c + (1.25 - 1.25 * c) * c;
             b + (-2.0 - b) * c
         }]);
+    }
+
+    #[test]
+    fn a_complex_resonator_turns_as_its_equation_does() {
+        // z = z * r e^(i w) + x: a resonator of one pole, its real part given out.
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("z", Kind::State, Type::Complex),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let code = compile("z = z * polar(0.99, 0.3) + x\ny = z.re", &d).unwrap();
+        let x = signal();
+        let (mut re, mut im) = (0.0f32, 0.0f32);
+        let (c, s) = (0.99 * 0.3f32.cos(), 0.99 * 0.3f32.sin());
+        let expected: Vec<f32> = x
+            .iter()
+            .map(|&x| {
+                (re, im) = (re * c - im * s + x, re * s + im * c);
+                re
+            })
+            .collect();
+        for cut in [1, 7, 32] {
+            close(&run(&code, &x, cut), &expected);
+        }
+        // The same written by cis and exp, and its history read as z[n-1].
+        let by_exp = compile("w = exp(complex(0, 0.3)) * 0.99\nz = z[n-1] * w + x\ny = z.re", &d).unwrap();
+        close(&run(&by_exp, &x, 32), &expected);
+    }
+
+    #[test]
+    fn complex_numbers_divide_conjugate_and_give_their_size_and_angle() {
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("z", Kind::State, Type::Complex),
+            Declared::new("a", Kind::State, 0),
+            Declared::new("b", Kind::State, 0),
+            Declared::new("c", Kind::State, 0),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let text = "p = complex(3, 4)\nq = complex(1, -2)\n\
+                    a = abs(p)\nb = arg(conj(q))\nc = re(p / q) + im(p / q) * 10\n\
+                    z = complex(z.im, z.re + 1)\ny = re(p ^ 2)";
+        let code = compile(text, &d).unwrap();
+        let mut memory = Memory::new(&code);
+        let mut registers = vec![0.0; code.registers() * SPAN];
+        let mut out = [0.0f32; 2];
+        code.run(&[&[0.0, 0.0]], &mut [&mut out], 2, RATE, &mut memory, &mut registers);
+        // |3 + 4i| = 5; arg(1 + 2i); (3 + 4i) / (1 - 2i) = -1 + 2i; (3 + 4i)^2 = -7 + 24i.
+        let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-5, "{a} for {b}");
+        near(memory.state(2), 5.0);
+        near(memory.state(3), 2f32.atan2(1.0));
+        near(memory.state(4), -1.0 + 20.0);
+        assert_eq!(out, [-7.0, -7.0]);
+        // Its parts swapped, each read as it was: (0, 1), then (1, 1).
+        assert_eq!((memory.state(0), memory.state(1)), (1.0, 1.0));
+    }
+
+    #[test]
+    fn what_is_wrong_with_complex_numbers_is_said() {
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("z", Kind::State, Type::Complex),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        assert_eq!(refused("y = z", &d), "line 1: y is a real number, and z is complex; give y its re, im, abs, or arg");
+        assert_eq!(refused("y = sin(z) + 1", &d), "line 1: z is complex: read z.re, z.im, abs(z), or arg(z)");
+        assert_eq!(
+            refused("y = sin(z * 2) + 1", &d),
+            "line 1: z * 2 is complex where a real number is wanted; take its re, im, abs, or arg"
+        );
+        assert_eq!(
+            refused("z = z ^ 0.5", &d),
+            "line 1: a complex number is raised only to a whole power from 1 to 16 written in the code"
+        );
+        assert_eq!(refused("z = cis(1, 2)", &d), "line 1: cis takes 1 value, and 2 were given");
+        assert_eq!(refused("fn cis(a)\n return a\nend", &d), "line 1: cis cannot be a function's name: it is the language's own");
+        // A function may make and take complex numbers.
+        assert!(compile("fn turn(v, w)\n return v * cis(w)\nend\nz = turn(z, 0.1) + x\ny = abs(turn(z, 1))", &d).is_ok());
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("z", Kind::Output, Type::Complex)]),
+            "z is complex, which only a state can be; give its parts to outputs, as y = z.re"
+        );
     }
 
     #[test]
