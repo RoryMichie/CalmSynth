@@ -36,6 +36,11 @@
 //!   differentiated value is assigned a value, and read as how fast it changes a second. Each
 //!   is read, before anything assigns it at a sample, as it has moved by itself; and the last
 //!   two are checked in their unit a second, or times seconds, where they have one.
+//! * A trigger is an input read as 1 at the sample it crosses its threshold, going up, down,
+//!   or either, and 0 otherwise, so that `held = if(t, x, held)` samples and holds, and
+//!   `count += t` counts. Noise is a state or an output drawn afresh each sample, read only:
+//!   uniform, as `rand` is; Gaussian; pink, by Paul Kellet's filter; brown; each about as loud
+//!   as `rand`; or a walk within a low and a high, at most so fast a second.
 //! * An array is read at a place, `a[k]`, and written, `a[k] = value`: the place's whole part,
 //!   from 0, wrapping round its length, so that `a[k + 1]` at its end is its first. Its places
 //!   begin as its values say, and 0 past them.
@@ -137,6 +142,36 @@ pub enum Type {
     /// Assigned a value, and read as how fast it changes, a second, from one sample to the
     /// next.
     Differentiated,
+    /// An input read as 1 at the sample it crosses its threshold, going up, down, or either,
+    /// and 0 otherwise.
+    Trigger { edge: Edge, threshold: f32 },
+    /// A state or an output of noise, drawn afresh each sample, read only; a walk wanders
+    /// within its low and high at most `speed` a second.
+    Noise { distribution: Distribution, low: f32, high: f32, speed: f32 },
+}
+
+/// Which way a trigger fires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Rising,
+    Falling,
+    Either,
+}
+
+/// What noise is drawn from. Each but the walk is about as loud as `rand`, its RMS 1 / sqrt(3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distribution {
+    /// Every value from -1 to 1 alike: `rand`.
+    Uniform,
+    /// The bell curve, Box and Muller's, beyond 1 now and then.
+    Gaussian,
+    /// Falling 3 dB an octave, by Paul Kellet's filter of seven poles.
+    Pink,
+    /// Falling 6 dB an octave: white noise added up, leaking, so that it is flat again below
+    /// some 150 Hz at 48 kHz.
+    Brown,
+    /// A walk of steps drawn from -1 to 1, folded back at its ends.
+    Walk,
 }
 
 /// The curve a saturated value bends by, from a gain of 1 at 0 to its limit.
@@ -196,6 +231,11 @@ pub fn given_options(unit: Unit) -> &'static [Unit] {
         Unit::Milliseconds | Unit::Octaves | Unit::Cents | Unit::Degrees | Unit::Centimetres | Unit::Millimetres => &[],
     }
 }
+
+/// What pink and brown noise are scaled by, to be as loud as `rand`: measured over ten million
+/// samples, by the survey `survey_noise_loudness`.
+const PINK_SCALE: f32 = 0.328727;
+const BROWN_SCALE: f32 = 10.090222;
 
 /// The longest history or delay line, in samples: some 44 seconds at 48 kHz.
 pub const MOST_HISTORY: u32 = 1 << 21;
@@ -275,6 +315,8 @@ impl Declared {
         let least = u32::from(!matches!(self.kind, Kind::Input | Kind::Through));
         match self.ty {
             Type::History(samples) | Type::Delay { length: samples, .. } => samples.max(least),
+            // A trigger hears the sample before.
+            Type::Trigger { .. } => 1,
             _ => least,
         }
     }
@@ -380,8 +422,8 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         leaves: HashMap::new(),
         repeats: 0,
         smoothed: HashMap::new(),
-        raw: HashMap::new(),
-        raw_now: HashMap::new(),
+        hidden: HashMap::new(),
+        hidden_now: HashMap::new(),
         arrays: HashMap::new(),
         through: HashMap::new(),
         checks: Checks {
@@ -431,10 +473,19 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         lowering.smoothed.insert(d.name.clone(), states.len() as u16);
         states.push(State { history: 1, from: 0 });
     }
-    // A differentiated value keeps what it was last assigned.
-    for d in declared.iter().filter(|d| d.ty == Type::Differentiated) {
-        lowering.raw.insert(d.name.clone(), states.len() as u16);
-        states.push(State { history: 1, from: 0 });
+    // A differentiated value keeps what it was last assigned, and noise its filters.
+    for d in &declared {
+        let count = match d.ty {
+            Type::Differentiated => 1,
+            Type::Noise { distribution: Distribution::Pink, .. } => 7,
+            Type::Noise { distribution: Distribution::Brown, .. } => 1,
+            _ => 0,
+        };
+        let kept: Vec<u16> = (0..count).map(|k| (states.len() + k) as u16).collect();
+        states.extend((0..count).map(|_| State { history: 1, from: 0 }));
+        if count > 0 {
+            lowering.hidden.insert(d.name.clone(), kept);
+        }
     }
     lowering.statements(&statements)?;
     // Each state is written from what it was last assigned, or from itself where it was not;
@@ -455,12 +506,14 @@ pub fn compile_listing(text: &str, declared: &[Declared]) -> Result<(Code, Vec<S
         let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(state)].from = register;
     }
-    for (name, &state) in &lowering.raw.clone() {
-        let register = match lowering.raw_now.get(name) {
-            Some(&register) => register,
-            None => lowering.leaf_op(Leaf::Past(state, 1)).map_err(|e| lowering.at_line(e))?,
-        };
-        states[usize::from(state)].from = register;
+    for (name, kept) in &lowering.hidden.clone() {
+        for (k, &state) in kept.iter().enumerate() {
+            let register = match lowering.hidden_now.get(name) {
+                Some(now) => now[k],
+                None => lowering.leaf_op(Leaf::Past(state, 1)).map_err(|e| lowering.at_line(e))?,
+            };
+            states[usize::from(state)].from = register;
+        }
     }
     // Each watched value's register: a state's as it is written, an input's as it is read.
     let mut watches = Vec::new();
@@ -508,6 +561,19 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         }
         if d.kind == Kind::Input && d.ty == Type::Phase {
             return refuse(format!("{name} is an input, and only a state or an output can be a phase"));
+        }
+        if matches!(d.ty, Type::Trigger { .. }) && d.kind != Kind::Input {
+            return refuse(format!("{name} is a trigger, which only an input can be"));
+        }
+        if let Type::Noise { distribution, low, high, speed } = d.ty {
+            if matches!(d.kind, Kind::Input | Kind::Through) {
+                return refuse(format!("{name} is an input, and only a state or an output can be noise"));
+            }
+            if distribution == Distribution::Walk && !(low < high && speed >= 0.0) {
+                return refuse(format!(
+                    "{name} walks from {low} to {high} at {speed} a second, and its low is to be under its high"
+                ));
+            }
         }
         let only_kept = match d.ty {
             Type::Slewed { .. } => Some("slewed"),
@@ -1073,10 +1139,11 @@ struct Lowering<'a> {
     repeats: usize,
     /// Each smoothed input's state of what it has glided to.
     smoothed: HashMap<String, u16>,
-    /// Each differentiated value's state of what it was last assigned, and the register of
-    /// what it is assigned at this sample, where it has been.
-    raw: HashMap<String, u16>,
-    raw_now: HashMap<String, u16>,
+    /// The states a value keeps besides itself, as a differentiated value keeps what it was
+    /// last assigned and pink noise its filters'; and the registers they are written from at
+    /// this sample, where they have been worked out.
+    hidden: HashMap<String, Vec<u16>>,
+    hidden_now: HashMap<String, Vec<u16>>,
     /// Each array, by its number.
     arrays: HashMap<String, u16>,
     /// Each name read as an input and given out, by the state it is given out from.
@@ -1340,6 +1407,9 @@ impl Lowering<'_> {
             None => value,
         };
         let ty = self.declared.iter().find(|d| d.name == name).map(|d| d.ty);
+        if matches!(ty, Some(Type::Noise { .. })) {
+            return Err(self.err(format!("{name} is noise, drawn afresh each sample, and is read only")));
+        }
         if how.is_some() && matches!(ty, Some(Type::Integrated { .. } | Type::Differentiated)) {
             return Err(self.err(format!(
                 "{name} is {}: it is given a value with = alone, as {}",
@@ -1391,11 +1461,11 @@ impl Lowering<'_> {
                 }
                 Type::Differentiated => {
                     // (value - what it was last assigned) * sr
-                    let before = match self.raw_now.get(name) {
-                        Some(&before) => before,
-                        None => self.leaf_op(Leaf::Past(self.raw[name], 1))?,
+                    let before = match self.hidden_now.get(name) {
+                        Some(now) => now[0],
+                        None => self.leaf_op(Leaf::Past(self.hidden[name][0], 1))?,
                     };
-                    self.raw_now.insert(name.into(), register);
+                    self.hidden_now.insert(name.into(), vec![register]);
                     let rate = self.leaf_op(Leaf::Rate)?;
                     let apart = self.put(Op::Two(Two::Subtract, register, before))?;
                     register = self.put(Op::Two(Two::Multiply, apart, rate))?;
@@ -1405,6 +1475,99 @@ impl Lowering<'_> {
         }
         self.now.insert(name.into(), register);
         Ok(())
+    }
+
+    /// The register of noise drawn for this sample, its filters' states worked out beside it.
+    fn noise(
+        &mut self,
+        name: &str,
+        state: u16,
+        distribution: Distribution,
+        low: f32,
+        high: f32,
+        speed: f32,
+    ) -> Result<u16, FormulaError> {
+        let number = |l: &mut Self, n: f32| l.put(Op::Number(n));
+        let white = self.push(CodeOp::Rand)?;
+        Ok(match distribution {
+            Distribution::Uniform => white,
+            Distribution::Gaussian => {
+                // sqrt(-2 ln u) cos(tau v), u from 0 up to 1 and never 0, scaled to rand's RMS.
+                let other = self.push(CodeOp::Rand)?;
+                let half = number(self, 0.5)?;
+                let u = self.put(Op::Two(Two::Multiply, white, half))?;
+                let u = self.put(Op::Two(Two::Subtract, half, u))?;
+                let ln = self.put(Op::One(One::Ln, u))?;
+                let minus_two = number(self, -2.0)?;
+                let size = self.put(Op::Two(Two::Multiply, ln, minus_two))?;
+                let size = self.put(Op::One(One::Sqrt, size))?;
+                let pi = number(self, std::f32::consts::PI)?;
+                let angle = self.put(Op::Two(Two::Multiply, other, pi))?;
+                let turn = self.put(Op::One(One::Cos, angle))?;
+                let normal = self.put(Op::Two(Two::Multiply, size, turn))?;
+                let scale = number(self, 1.0 / 3f32.sqrt())?;
+                self.put(Op::Two(Two::Multiply, normal, scale))?
+            }
+            Distribution::Pink => {
+                // Paul Kellet's: six poles and the white sample before, each b = a b + c white.
+                const POLES: [(f32, f32); 6] = [
+                    (0.99886, 0.0555179),
+                    (0.99332, 0.0750759),
+                    (0.96900, 0.1538520),
+                    (0.86650, 0.3104856),
+                    (0.55000, 0.5329522),
+                    (-0.7616, -0.0168980),
+                ];
+                let kept = self.hidden[name].clone();
+                let mut now = Vec::with_capacity(7);
+                let mut sum = {
+                    let c = number(self, 0.5362)?;
+                    self.put(Op::Two(Two::Multiply, white, c))?
+                };
+                for (k, &(a, c)) in POLES.iter().enumerate() {
+                    let before = self.leaf_op(Leaf::Past(kept[k], 1))?;
+                    let a = number(self, a)?;
+                    let c = number(self, c)?;
+                    let held = self.put(Op::Two(Two::Multiply, before, a))?;
+                    let added = self.put(Op::Two(Two::Multiply, white, c))?;
+                    let b = self.put(Op::Two(Two::Add, held, added))?;
+                    sum = self.put(Op::Two(Two::Add, sum, b))?;
+                    now.push(b);
+                }
+                // The seventh: the white sample before, times 0.115926.
+                let before = self.leaf_op(Leaf::Past(kept[6], 1))?;
+                let c = number(self, 0.115926)?;
+                let last = self.put(Op::Two(Two::Multiply, before, c))?;
+                sum = self.put(Op::Two(Two::Add, sum, last))?;
+                now.push(white);
+                self.hidden_now.insert(name.into(), now);
+                let scale = number(self, PINK_SCALE)?;
+                self.put(Op::Two(Two::Multiply, sum, scale))?
+            }
+            Distribution::Brown => {
+                // b = (b + 0.02 white) / 1.02
+                let kept = self.hidden[name][0];
+                let before = self.leaf_op(Leaf::Past(kept, 1))?;
+                let c = number(self, 0.02)?;
+                let step = self.put(Op::Two(Two::Multiply, white, c))?;
+                let sum = self.put(Op::Two(Two::Add, before, step))?;
+                let over = number(self, 1.02)?;
+                let b = self.put(Op::Two(Two::Divide, sum, over))?;
+                self.hidden_now.insert(name.into(), vec![b]);
+                let scale = number(self, BROWN_SCALE)?;
+                self.put(Op::Two(Two::Multiply, b, scale))?
+            }
+            Distribution::Walk => {
+                // a step of at most speed / sr from where it was, folded back within its ends
+                let before = self.leaf_op(Leaf::Past(state, 1))?;
+                let rate = self.leaf_op(Leaf::Rate)?;
+                let speed = number(self, speed)?;
+                let most = self.put(Op::Two(Two::Divide, speed, rate))?;
+                let step = self.put(Op::Two(Two::Multiply, white, most))?;
+                let walked = self.put(Op::Two(Two::Add, before, step))?;
+                self.shaped(Type::Folded { low, high }, walked)?
+            }
+        })
     }
 
     /// The register of an integrated value as it was, leaked for a sample.
@@ -1440,6 +1603,20 @@ impl Lowering<'_> {
                 self.now.insert(name.into(), shaped);
                 return Ok(shaped);
             }
+            if let Type::Trigger { edge, threshold } = ty {
+                let before = self.leaf_op(Leaf::InputPast(input, 1))?;
+                let before = self.from_given(name, before)?;
+                let threshold = self.put(Op::Number(threshold))?;
+                let over = self.put(Op::Two(Two::Greater, raw, threshold))?;
+                let was_over = self.put(Op::Two(Two::Greater, before, threshold))?;
+                let fired = match edge {
+                    Edge::Rising => self.put(Op::Two(Two::Greater, over, was_over))?,
+                    Edge::Falling => self.put(Op::Two(Two::Less, over, was_over))?,
+                    Edge::Either => self.put(Op::Two(Two::NotEqual, over, was_over))?,
+                };
+                self.now.insert(name.into(), fired);
+                return Ok(fired);
+            }
             return Ok(raw);
         }
         if let Some(&state) = self.states.get(name) {
@@ -1464,6 +1641,9 @@ impl Lowering<'_> {
                 }
                 Type::Integrated { leak } => self.leaked(name, state, leak)?,
                 Type::Differentiated => self.put(Op::Number(0.0))?,
+                Type::Noise { distribution, low, high, speed } => {
+                    self.noise(name, state, distribution, low, high, speed)?
+                }
                 _ => return self.leaf_op(Leaf::Past(state, 1)),
             };
             self.now.insert(name.into(), now);
@@ -2067,6 +2247,61 @@ mod tests {
     }
 
     #[test]
+    fn a_trigger_fires_at_the_sample_its_input_crosses() {
+        let fired = |edge: Edge| {
+            let d = [
+                Declared::typed("g", Kind::Input, Type::Trigger { edge, threshold: 0.5 }),
+                Declared::new("y", Kind::Output, 0),
+            ];
+            run(&compile("y = g", &d).unwrap(), &[0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.2], 32)
+        };
+        assert_eq!(fired(Edge::Rising), [0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        assert_eq!(fired(Edge::Falling), [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(fired(Edge::Either), [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0]);
+        // A count of the rising edges, kept in a state.
+        let d = [
+            Declared::typed("g", Kind::Input, Type::Trigger { edge: Edge::Rising, threshold: 0.5 }),
+            Declared::new("y", Kind::Output, 1),
+        ];
+        let counted = run(&compile("y += g", &d).unwrap(), &[0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0], 3);
+        assert_eq!(counted, [0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 3.0]);
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("t", Kind::State, Type::Trigger { edge: Edge::Rising, threshold: 0.5 })]),
+            "t is a trigger, which only an input can be"
+        );
+    }
+
+    #[test]
+    fn noise_is_as_loud_as_rand_and_pink_and_brown_are_duller() {
+        let noise = |distribution: Distribution| {
+            let d = [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -0.5, high: 0.5, speed: 4800.0 })];
+            played("z = 0", &d, 200_000)
+        };
+        let rms = |v: &[f32]| (v.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+        // How much it moves from sample to sample, for its size: white sqrt(2), the duller less.
+        let rough = |v: &[f32]| rms(&v.windows(2).map(|w| w[1] - w[0]).collect::<Vec<f32>>()) / rms(v);
+        let (white, gauss, pink, brown) =
+            (noise(Distribution::Uniform), noise(Distribution::Gaussian), noise(Distribution::Pink), noise(Distribution::Brown));
+        for (name, v) in [("white", &white), ("gaussian", &gauss), ("pink", &pink), ("brown", &brown)] {
+            assert!((rms(v) - 0.57735).abs() < 0.03, "{name}: RMS {}", rms(v));
+        }
+        assert!((rough(&white) - 2f64.sqrt()).abs() < 0.02, "{}", rough(&white));
+        assert!((rough(&gauss) - 2f64.sqrt()).abs() < 0.02, "{}", rough(&gauss));
+        assert!(rough(&pink) < 1.0 && rough(&brown) < rough(&pink) / 3.0, "{} {}", rough(&pink), rough(&brown));
+        // A Gaussian is beyond 1 now and then, about 8 percent of the time at this size.
+        let beyond = gauss.iter().filter(|v| v.abs() > 1.0).count() as f64 / gauss.len() as f64;
+        assert!((beyond - 0.083).abs() < 0.01, "{beyond}");
+        // A walk keeps within its ends, stepping at most 0.1 a sample.
+        let walk = noise(Distribution::Walk);
+        assert!(walk.iter().all(|v| (-0.5..=0.5).contains(v)));
+        assert!(walk.windows(2).all(|w| (w[1] - w[0]).abs() <= 0.1 + 1e-6));
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("y", Kind::Output, Type::Noise { distribution: Distribution::Pink, low: 0.0, high: 1.0, speed: 1.0 })]),
+            "line 1: y is noise, drawn afresh each sample, and is read only"
+        );
+    }
+
+    #[test]
     fn integrated_and_differentiated_values_are_of_their_units_a_second() {
         let d = [
             Declared::new("f", Kind::Input, 0).in_unit(Unit::Hz),
@@ -2423,6 +2658,19 @@ mod tests {
             refused("for k in 0..2\nfn f(v)\nend\nend", &d),
             "line 2: a function is defined by itself, not within a loop or another function"
         );
+    }
+
+    /// A survey: each noise's RMS over ten million samples, unscaled where its scale is 1.
+    /// `cargo test -p calmsynth-wavetables --release survey_noise -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn survey_noise_loudness() {
+        for distribution in [Distribution::Uniform, Distribution::Gaussian, Distribution::Pink, Distribution::Brown] {
+            let d = [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -1.0, high: 1.0, speed: 1.0 })];
+            let out = played("z = 0", &d, 10_000_000);
+            let rms = (out.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / out.len() as f64).sqrt();
+            println!("{distribution:?}: RMS {rms:.6}, scale to rand's {:.6}", (1.0 / 3f64.sqrt()) / rms);
+        }
     }
 
     /// A survey: what a sample costs through compiled code.

@@ -7,8 +7,8 @@
 //!
 //! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
 //! or an output), its type (a number, a history, a delay line, a phase, smoothed, an array,
-//! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated, or
-//! differentiated), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
+//! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated,
+//! differentiated, a trigger, or noise), and that type's options; the options of other types are kept, and hidden. Each input is an input of the module, taken straight, and each output an
 //! output, in the order the variables are listed; a variable made an input or an output, or no
 //! longer one, carries its connections and rests with it (`ModuleSpec::with_setting_moving`,
 //! `ModuleSpec::outputs_moved`). Code that does not compile is refused as it is typed; code that
@@ -82,6 +82,8 @@ pub enum VariableType {
     Timer,
     Integrated,
     Differentiated,
+    Trigger,
+    Noise,
 }
 
 impl VariableType {
@@ -233,6 +235,13 @@ pub struct Variable {
     /// How fast a slewed value may rise and fall, in its unit a second.
     pub rise: f64,
     pub fall: f64,
+    /// Which way a trigger fires, by its place in options::CODE_EDGES, and what it crosses.
+    pub edge: usize,
+    pub threshold: f64,
+    /// What noise is drawn from, by its place in options::CODE_DISTRIBUTIONS, and how fast a
+    /// walk may go, a second.
+    pub distribution: usize,
+    pub speed: f64,
     /// Where it rests as an input, carried as its port moves.
     pub rest: f32,
 }
@@ -255,6 +264,10 @@ impl Variable {
             modulo: 0,
             rise: 1.0,
             fall: 1.0,
+            edge: 0,
+            threshold: 0.5,
+            distribution: 0,
+            speed: 1.0,
             rest: 0.0,
             unit: CodeUnit::None,
             given: CodeUnit::None,
@@ -346,7 +359,7 @@ fn seeded(seed: u32, voice: usize, stream: usize) -> u64 {
 
 const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 const KINDS: [VariableKind; 3] = [VariableKind::Input, VariableKind::State, VariableKind::Output];
-const TYPES: [VariableType; 16] = [
+const TYPES: [VariableType; 18] = [
     VariableType::Number,
     VariableType::History,
     VariableType::DelayLine,
@@ -363,7 +376,12 @@ const TYPES: [VariableType; 16] = [
     VariableType::Timer,
     VariableType::Integrated,
     VariableType::Differentiated,
+    VariableType::Trigger,
+    VariableType::Noise,
 ];
+/// Noise's walk, by its place in options::CODE_DISTRIBUTIONS.
+const WALK: usize = 4;
+
 const INTERPOLATIONS: [Interpolation; 3] = [Interpolation::None, Interpolation::Linear, Interpolation::Cubic];
 
 impl Default for CodeModule {
@@ -503,9 +521,13 @@ impl CodeModule {
                         variable.release = (seconds != variable.seconds).then_some(seconds);
                     }
                 }
-                "low" | "high" | "limit" | "rise" | "fall" => {
+                "low" | "high" | "limit" | "rise" | "fall" | "threshold" | "speed" => {
                     let value = change.number()?;
-                    let least = if part == "limit" { f64::MIN_POSITIVE } else if matches!(part, "rise" | "fall") { 0.0 } else { f64::MIN };
+                    let least = match part {
+                        "limit" => f64::MIN_POSITIVE,
+                        "rise" | "fall" | "speed" => 0.0,
+                        _ => f64::MIN,
+                    };
                     if !value.is_finite() || value < least {
                         return Err(EditError::OutOfRange);
                     }
@@ -514,9 +536,13 @@ impl CodeModule {
                         "high" => variable.high = value,
                         "limit" => variable.limit = value,
                         "rise" => variable.rise = value,
-                        _ => variable.fall = value,
+                        "fall" => variable.fall = value,
+                        "threshold" => variable.threshold = value,
+                        _ => variable.speed = value,
                     }
                 }
+                "edge" => variable.edge = change.choice(options::CODE_EDGES)?,
+                "distribution" => variable.distribution = change.choice(options::CODE_DISTRIBUTIONS)?,
                 "curve" => variable.curve = change.choice(options::CODE_CURVES)?,
                 "rounding" => variable.rounding = change.choice(options::CODE_ROUNDINGS)?,
                 "modulo" => variable.modulo = change.whole(0, 1 << 24)? as u32,
@@ -686,6 +712,13 @@ impl ModuleSpec for CodeModule {
             push("modulo", SettingValue::Whole { value: i64::from(variable.modulo), least: 0, most: 1 << 24 });
             push("rise", SettingValue::Number { value: variable.rise, unit: "a second" });
             push("fall", SettingValue::Number { value: variable.fall, unit: "a second" });
+            push("edge", SettingValue::Choice { chosen: variable.edge, options: options::CODE_EDGES });
+            push("threshold", SettingValue::Number { value: variable.threshold, unit: "" });
+            push(
+                "distribution",
+                SettingValue::Choice { chosen: variable.distribution, options: options::CODE_DISTRIBUTIONS },
+            );
+            push("speed", SettingValue::Number { value: variable.speed, unit: "a second" });
             push(
                 "unit",
                 SettingValue::Choice {
@@ -730,9 +763,20 @@ impl ModuleSpec for CodeModule {
             if ty != VariableType::Smoothed {
                 unused.push(Self::setting_name(k, "release"));
             }
-            if !ty.ranged() {
+            let walks = ty == VariableType::Noise && variable.distribution == WALK;
+            if !ty.ranged() && !walks {
                 unused.push(Self::setting_name(k, "low"));
                 unused.push(Self::setting_name(k, "high"));
+            }
+            if !walks {
+                unused.push(Self::setting_name(k, "speed"));
+            }
+            if ty != VariableType::Trigger {
+                unused.push(Self::setting_name(k, "edge"));
+                unused.push(Self::setting_name(k, "threshold"));
+            }
+            if ty != VariableType::Noise {
+                unused.push(Self::setting_name(k, "distribution"));
             }
             if ty != VariableType::Saturated {
                 unused.push(Self::setting_name(k, "curve"));
@@ -772,7 +816,8 @@ impl ModuleSpec for CodeModule {
         Self::variable_setting(name).and_then(|(_, part)| match part {
             "time" | "release" => Some(0.001),
             "key tracking" | "low" | "high" | "limit" => Some(0.1),
-            "rise" | "fall" => Some(1.0),
+            "rise" | "fall" | "speed" => Some(1.0),
+            "threshold" => Some(0.1),
             _ => None,
         })
     }

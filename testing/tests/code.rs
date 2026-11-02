@@ -569,3 +569,28 @@ fn a_type_that_acts_as_it_is_assigned_is_set_saved_and_loaded() {
     let release = loaded.module(module_loaded).unwrap().settings().into_iter().find(|s| s.name == "variable 2 release");
     assert!(matches!(release.unwrap().value, SettingValue::Number { value, .. } if value == 0.25));
 }
+
+#[test]
+fn a_trigger_counts_a_square_and_noise_plays_from_its_seed() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(1000.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    // x a trigger, rising past 0.5: a thousand a second, ten in 10 ms.
+    choose(&mut document, module, "variable 1 type", 16);
+    code(&mut document, module, "y += x").unwrap();
+    assert_eq!(code_setting(&document, module).1, None);
+    let counted = heard(&document, module.port(0), 480)[479];
+    assert!((9.0..=10.0).contains(&counted), "{counted}");
+    // y pink noise: read only, the same every time.
+    choose(&mut document, module, "variable 2 type", 17);
+    choose(&mut document, module, "variable 2 distribution", 2);
+    assert_eq!(
+        code(&mut document, module, "y = x").unwrap_err(),
+        "line 1: y is noise, drawn afresh each sample, and is read only"
+    );
+    code(&mut document, module, "z = x").unwrap();
+    let noise = heard(&document, module.port(0), 4800);
+    assert!(noise.iter().any(|&v| v != 0.0));
+    assert_same_bits(&heard(&document, module.port(0), 4800), &noise);
+}

@@ -266,7 +266,13 @@ pub(crate) mod options {
         "timer",
         "integrated",
         "differentiated",
+        "trigger",
+        "noise",
     ];
+    /// Which way a trigger fires, in the order of calmsynth-wavetables' code::Edge.
+    pub const CODE_EDGES: &[&str] = &["rising", "falling", "either"];
+    /// What noise is drawn from, in the order of calmsynth-wavetables' code::Distribution.
+    pub const CODE_DISTRIBUTIONS: &[&str] = &["uniform", "gaussian", "pink", "brown", "walk"];
     /// A saturated code variable's curves, in the order of calmsynth-wavetables' code::Curve.
     pub const CODE_CURVES: &[&str] = &["tanh", "cubic", "sine", "hard"];
     /// A whole code variable's roundings, in the order of calmsynth-wavetables' code::Rounding.
