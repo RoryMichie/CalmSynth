@@ -1,0 +1,19 @@
+{
+  "type": "request",
+  "id": 8,
+  "command": {
+    "kind": "set_setting",
+    "module": 1,
+    "setting": "shape",
+    "value": {
+      "kind": "code",
+      "text": "#! use twice\ny = twice(x)",
+      "library": [
+        {
+          "name": "twice",
+          "text": "fn twice(v)\n  return v + v\nend"
+        }
+      ]
+    }
+  }
+}

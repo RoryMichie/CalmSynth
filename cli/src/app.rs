@@ -2513,9 +2513,28 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
         SettingValue::Sample { .. } => Err("a sample is loaded with `sample`".into()),
         SettingValue::Formula { .. } => Ok(SettingChange::Formula { text: text.to_string() }),
         SettingValue::Text { .. } => Ok(SettingChange::Text { text: text.to_string() }),
-        // Lines are separated by semicolons, or by \n written out.
-        SettingValue::Code { .. } => Ok(SettingChange::Code { text: text.replace("\\n", "\n") }),
+        // Lines are separated by semicolons, or by \n written out; the files its `#! use`
+        // lines name are read from CALMSYNTH_CODE_FOLDER, where it is set.
+        SettingValue::Code { .. } => {
+            let text = text.replace("\\n", "\n");
+            Ok(SettingChange::Code { library: code_library(&text), text })
+        }
     }
+}
+
+/// The folder `#! use` reads library files from: CALMSYNTH_CODE_FOLDER, where it is set.
+pub(crate) fn code_folder() -> Option<std::path::PathBuf> {
+    std::env::var_os("CALMSYNTH_CODE_FOLDER").map(std::path::PathBuf::from)
+}
+
+/// The library files code uses, read from [`code_folder`]; none where it is not set.
+pub(crate) fn code_library(text: &str) -> Vec<calmsynth_protocol::CodeFile> {
+    code_folder().map_or_else(Vec::new, |folder| {
+        calmsynth_patchfile::read_library(text, &folder)
+            .into_iter()
+            .map(|(name, text)| calmsynth_protocol::CodeFile { name, text })
+            .collect()
+    })
 }
 
 /// Whether a kind in the category `path` is among those `category` asks for: all where none.

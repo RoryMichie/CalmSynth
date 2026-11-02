@@ -25,7 +25,7 @@ fn set(document: &mut Document, module: ModuleId, setting: &str, value: protocol
 }
 
 fn code(document: &mut Document, module: ModuleId, text: &str) -> Result<(), String> {
-    set(document, module, "code", protocol::SettingChange::Code { text: text.into() })
+    set(document, module, "code", protocol::SettingChange::Code { text: text.into(), library: Vec::new() })
 }
 
 fn choose(document: &mut Document, module: ModuleId, setting: &str, chosen: u32) {
@@ -374,7 +374,7 @@ fn channels_together_hear_both_sides_at_once() {
 }
 
 fn spectrum(document: &mut Document, module: ModuleId, text: &str) -> Result<(), String> {
-    set(document, module, "spectrum", protocol::SettingChange::Code { text: text.into() })
+    set(document, module, "spectrum", protocol::SettingChange::Code { text: text.into(), library: Vec::new() })
 }
 
 #[test]
@@ -648,4 +648,43 @@ fn a_complex_state_rings_as_a_resonator() {
         let expected = 0.999f32.powi(k as i32) * (std::f32::consts::TAU * k as f32 / 48.0).cos();
         assert!((got - expected).abs() < 1e-4, "sample {k}: {got} for {expected}");
     }
+}
+
+fn code_using(document: &mut Document, module: ModuleId, text: &str, files: &[(&str, &str)]) -> Result<(), String> {
+    let library = files.iter().map(|(name, text)| protocol::CodeFile { name: (*name).into(), text: (*text).into() });
+    set(document, module, "code", protocol::SettingChange::Code { text: text.into(), library: library.collect() })
+}
+
+fn library_of(document: &Document, module: ModuleId) -> Vec<(String, String)> {
+    let setting = document.module(module).unwrap().settings().into_iter().find(|s| s.name == "library").unwrap();
+    match setting.value {
+        SettingValue::Text { text } => calmsynth_engine::modules::library_from(&text),
+        _ => panic!("the library is text"),
+    }
+}
+
+#[test]
+fn a_library_sent_with_code_is_kept_saved_and_loaded_and_what_is_not_used_let_go() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    document.set_rest(module.port(0), 0.5).unwrap();
+    let files = [("twice", "#! use add\nfn twice(v)\n return add(v, v)\nend"), ("add", "fn add(a, b)\n return a + b\nend"), ("spare", "")];
+    code_using(&mut document, module, "#! use twice\ny = twice(x)", &files).unwrap();
+    let names: Vec<String> = library_of(&document, module).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["twice", "add"]);
+    assert_eq!(heard(&document, module.port(0), 4)[3], 1.0);
+    // Saved and loaded, it plays from the copy it keeps, and code sent again without the files
+    // still finds them there.
+    let mut loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "code").unwrap().0;
+    assert_eq!(heard(&loaded, module_loaded.port(0), 4)[3], 1.0);
+    code(&mut loaded, module_loaded, "#! use twice\ny = twice(twice(x))").unwrap();
+    assert_eq!(heard(&loaded, module_loaded.port(0), 4)[3], 2.0);
+    // Used no more, they are let go; and a file the module has not is said.
+    code(&mut loaded, module_loaded, "y = x").unwrap();
+    assert!(library_of(&loaded, module_loaded).is_empty());
+    assert_eq!(
+        code(&mut loaded, module_loaded, "#! use twice\ny = twice(x)").unwrap_err(),
+        "line 1: twice is used, and the module's library has no file of that name"
+    );
 }

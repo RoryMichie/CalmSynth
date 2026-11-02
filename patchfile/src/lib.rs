@@ -1124,7 +1124,7 @@ pub fn compile_code(
             }
         })
         .collect();
-    let (code, mut conversions) = calmsynth_wavetables::code::compile_listing(text.unwrap_or(&source.text), &declared)
+    let (code, mut conversions) = calmsynth_wavetables::code::compile_using(text.unwrap_or(&source.text), &declared, &source.library)
         .map_err(|error| error.to_string())?;
     let spectrum_text = spectrum.unwrap_or(&source.spectrum);
     let spectrum = if spectrum_text.trim().is_empty() {
@@ -1159,12 +1159,34 @@ pub fn compile_code(
         ]);
         declared
             .extend(base.iter().filter(|d| d.kind == Kind::State).map(|d| Declared { watched: false, ..d.clone() }));
-        let (spectrum, more) = calmsynth_wavetables::code::compile_listing(spectrum_text, &declared)
+        let (spectrum, more) = calmsynth_wavetables::code::compile_using(spectrum_text, &declared, &source.library)
             .map_err(|error| format!("spectrum, {error}"))?;
         conversions.extend(more.into_iter().map(|c| format!("spectrum, {c}")));
         Some(Arc::new(spectrum))
     };
     Ok(calmsynth_engine::settings::CompiledCode { code: Arc::new(code), conversions: conversions.into(), spectrum })
+}
+
+/// The library files `text`'s `#! use` lines name in `folder`, each `<name>.ccm` there, and
+/// those they name in turn, each by its name and its text, in the order first named. A name
+/// with no file is left out, for the module's own copy, if it has one, to stand in.
+pub fn read_library(text: &str, folder: &std::path::Path) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut missing: Vec<(String, String)> = Vec::new();
+    loop {
+        let mut all = found.clone();
+        all.extend(missing.iter().cloned());
+        match calmsynth_wavetables::code::used_files(text, &all) {
+            Ok(_) => return found,
+            Err((_, name, _)) => {
+                let path = folder.join(format!("{name}.ccm"));
+                match std::fs::read_to_string(&path) {
+                    Ok(held) => found.push((name, held)),
+                    Err(_) => missing.push((name, String::new())),
+                }
+            }
+        }
+    }
 }
 
 /// A module with its code compiled as its variables stand, where it has code still to be

@@ -656,16 +656,29 @@ fn edit_waiting(
                 }
                 // Code is compiled here with the module's variables, and refused in its own
                 // words where it does not compile.
-                protocol::SettingChange::Code { text } => {
-                    let source = document
+                // With the library files it was sent, merged into the module's own first.
+                protocol::SettingChange::Code { text, library } => {
+                    let mut source = document
                         .module(module(id))
                         .and_then(|spec| spec.code_source())
                         .ok_or_else(|| words(calmsynth_engine::EditError::WrongKindOfValue))?;
+                    let other = if setting == "spectrum" { source.text.clone() } else { source.spectrum.clone() };
+                    let merged = merged_library(&source.library, &library, &text, &other);
+                    let changes_library = merged != source.library;
+                    source.library = merged;
                     let compiled = if setting == "spectrum" {
                         calmsynth_patchfile::compile_code(&source, None, Some(&text))?
                     } else {
                         calmsynth_patchfile::compile_code(&source, Some(&text), None)?
                     };
+                    if changes_library {
+                        change_setting(
+                            document,
+                            module(id),
+                            calmsynth_engine::modules::CodeModule::LIBRARY,
+                            &SettingChange::Text(calmsynth_engine::modules::library_text(&source.library)),
+                        )?;
+                    }
                     SettingChange::Code { text, compiled: Some(Ok(compiled)) }
                 }
             };
@@ -848,4 +861,40 @@ fn compile_waiting(document: &mut Document) -> Result<(), String> {
         recompile(document, module)?;
     }
     Ok(())
+}
+
+
+/// A code module's library once code is sent with `sent`: each file sent, over the module's of
+/// that name, and the module's others; of them, those `text` or `other`, the module's other
+/// code, uses, and those they use in turn, in the order first named.
+pub fn merged_library(
+    held: &[(String, String)],
+    sent: &[protocol::CodeFile],
+    text: &str,
+    other: &str,
+) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = sent.iter().map(|file| (file.name.to_lowercase(), file.text.clone())).collect();
+    for (name, held) in held {
+        if !all.iter().any(|(n, _)| n == &name.to_lowercase()) {
+            all.push((name.to_lowercase(), held.clone()));
+        }
+    }
+    let used = |code: &str| {
+        // Every name found, though one be missing: the compile says so.
+        let mut found = Vec::new();
+        let mut library = all.clone();
+        loop {
+            match calmsynth_wavetables::code::used_files(code, &library) {
+                Ok(names) => {
+                    found.extend(names);
+                    break;
+                }
+                Err((_, missing, _)) => library.push((missing, String::new())),
+            }
+        }
+        found
+    };
+    let mut wanted = used(text);
+    wanted.extend(used(other));
+    all.into_iter().filter(|(name, _)| wanted.contains(name)).collect()
 }

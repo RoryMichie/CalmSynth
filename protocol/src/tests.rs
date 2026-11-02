@@ -790,7 +790,17 @@ fn requests() {
         ("switch", SettingChange::Switch { on: true }),
         ("formula", SettingChange::Formula { text: "t^2".into() }),
         ("text", SettingChange::Text { text: "Cutoff, from 0 to 10.".into() }),
-        ("code", SettingChange::Code { text: "phase = frac(phase + 440 / sr)\ny = sin(tau * phase)".into() }),
+        (
+            "code",
+            SettingChange::Code { text: "phase = frac(phase + 440 / sr)\ny = sin(tau * phase)".into(), library: Vec::new() },
+        ),
+        (
+            "code-using",
+            SettingChange::Code {
+                text: "#! use twice\ny = twice(x)".into(),
+                library: vec![CodeFile { name: "twice".into(), text: "fn twice(v)\n  return v + v\nend".into() }],
+            },
+        ),
     ] {
         check(
             &format!("request-set-setting-{name}"),

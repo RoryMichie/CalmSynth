@@ -341,6 +341,8 @@ pub struct CodeSource {
     pub overlap: usize,
     /// So many bands to an octave, where the spectrum's code runs on bands; none for bins.
     pub bands: Option<u32>,
+    /// The files of functions the code and the spectrum may use by `#! use`, by name.
+    pub library: Vec<(String, String)>,
     pub compiled: bool,
 }
 
@@ -367,6 +369,34 @@ pub struct CodeModule {
     /// What the code compiled to with the variables as they stand: the code, or why there is
     /// none; nothing where it is still to be compiled.
     pub compiled: Option<Result<CompiledCode, String>>,
+    /// The files of functions its code may use by `#! use`, each by its name, as they were when
+    /// the code was last given them: kept with the patch, so that it plays where the files are
+    /// not.
+    pub library: Arc<[(String, String)]>,
+}
+
+/// A module's library as its hidden setting holds it: each file a line `#! file name`, and its
+/// text after.
+pub fn library_text(library: &[(String, String)]) -> String {
+    let mut text = String::new();
+    for (name, held) in library {
+        text.push_str(&format!("#! file {name}\n{}\n", held.trim_end()));
+    }
+    text
+}
+
+/// A library from its hidden setting's text.
+pub fn library_from(text: &str) -> Vec<(String, String)> {
+    let mut library: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("#! file ") {
+            library.push((name.trim().to_string(), String::new()));
+        } else if let Some((_, held)) = library.last_mut() {
+            held.push_str(line);
+            held.push('\n');
+        }
+    }
+    library
 }
 
 /// Where one of `rand`'s sequences begins: of the module's seed, a voice, and a stream, 0 and 1
@@ -435,6 +465,7 @@ impl Default for CodeModule {
             reset: CodeReset::EachNote,
             seed: 1,
             compiled: None,
+            library: Arc::from(Vec::new()),
         }
     }
 }
@@ -444,6 +475,8 @@ impl CodeModule {
     pub const SPECTRUM: &'static str = "spectrum";
     /// The hidden input whose rest set anew forgets a watched variable's statistics.
     pub const INSPECTOR_RESET: &'static str = "inspector reset";
+    /// The hidden setting that keeps its library.
+    pub const LIBRARY: &'static str = "library";
 
     /// Each watched variable, by its place among all of them, the range it is outside of, where
     /// it is an output, and whether the code watches it as two, its channels played together.
@@ -711,6 +744,7 @@ impl ModuleSpec for CodeModule {
                     options: options::CODE_RESETS,
                 },
             },
+            Setting { category: "", name: Self::LIBRARY, value: SettingValue::Text { text: library_text(&self.library) } },
         ];
         for (k, variable) in self.variables.iter().enumerate() {
             let category = Self::category(k);
@@ -790,7 +824,8 @@ impl ModuleSpec for CodeModule {
     /// Each variable's options its type does not use; an array's places are of their own type,
     /// which shows its options.
     fn unused_settings(&self) -> Vec<&'static str> {
-        let mut unused = Vec::new();
+        // The library is never shown: it is what `#! use` reads.
+        let mut unused = vec![Self::LIBRARY];
         for (k, variable) in self.variables.iter().enumerate() {
             let ty = variable.ty;
             let array = ty == VariableType::Array;
@@ -881,6 +916,10 @@ impl ModuleSpec for CodeModule {
                 changed.together = change.choice(options::CODE_CHANNELS)? == 1;
                 changed.compiled = None;
             }
+            Self::LIBRARY => {
+                changed.library = Arc::from(library_from(change.text()?));
+                changed.compiled = None;
+            }
             "reset" => {
                 changed.reset = match change.choice(options::CODE_RESETS)? {
                     0 => CodeReset::EachNote,
@@ -928,6 +967,7 @@ impl ModuleSpec for CodeModule {
             window_bits: self.window_bits,
             overlap: self.overlap,
             bands: self.banded.then_some(self.bands_per_octave),
+            library: self.library.to_vec(),
             compiled: self.compiled.is_some(),
         })
     }

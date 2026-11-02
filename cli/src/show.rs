@@ -254,6 +254,17 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             lines.push(line);
         }
         for setting in &module.settings {
+            // A code module's library is said by its files' names, which `#! use` reads.
+            if module.kind == "code" && setting.name == "library" {
+                if let SettingValue::Text { text } = &setting.value {
+                    let names: Vec<String> =
+                        calmsynth_engine::modules::library_from(text).into_iter().map(|(name, _)| name).collect();
+                    if !names.is_empty() {
+                        lines.push(format!("\"{name}\" library: {}", names.join(", ")));
+                    }
+                }
+                continue;
+            }
             lines.push(format!(
                 "\"{name}\" setting {}: {}{}",
                 setting.name,

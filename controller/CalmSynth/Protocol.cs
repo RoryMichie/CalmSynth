@@ -306,7 +306,16 @@ public abstract record SettingChange;
 
 /// <summary>Code; code that does not compile is refused in the words of why,
 /// its line first.</summary>
-public sealed record CodeChange(string Text) : SettingChange;
+/// <summary>Code, and the library files its <c>#! use</c> lines name, and
+/// those they name, as the controller found them: left out where there are
+/// none, the module keeping its own copies.</summary>
+public sealed record CodeChange(
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CodeFile>? Library = null) : SettingChange;
+
+/// <summary>A file of functions code may use, by the name <c>#! use</c>
+/// gives it.</summary>
+public sealed record CodeFile(string Name, string Text);
 
 public sealed record TextChange(string Text) : SettingChange;
 
@@ -773,7 +782,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 50;
+    public const uint Version = 51;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

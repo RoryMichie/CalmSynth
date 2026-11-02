@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 50;
+pub const PROTOCOL: u32 = 51;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -563,10 +563,21 @@ pub enum SettingChange {
     Text {
         text: String,
     },
-    /// Code; code that does not compile is refused in the words of why, its line first.
+    /// Code; code that does not compile is refused in the words of why, its line first. With it,
+    /// the library files its `#! use` lines name, and those they name, as the sender found them:
+    /// the module keeps a copy of each it uses, and of those it uses still that were not sent.
     Code {
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        library: Vec<CodeFile>,
     },
+}
+
+/// A file of functions code may use by `#! use`: its name, as `#! use` names it, and its text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CodeFile {
+    pub name: String,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

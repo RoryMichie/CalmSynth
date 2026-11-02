@@ -13,7 +13,10 @@ mod map;
 mod math;
 mod probability_gate;
 
-pub use code::{CodeModule, CodeUnit, CodeReset, CodeSource, MOST_VARIABLES, Variable, VariableKind, VariableType};
+pub use code::{
+    CodeModule, CodeReset, CodeSource, CodeUnit, MOST_VARIABLES, Variable, VariableKind, VariableType, library_from,
+    library_text,
+};
 pub use comparator::Comparator;
 pub use counter::Counter;
 pub use flip_flop::FlipFlop;
