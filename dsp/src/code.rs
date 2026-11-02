@@ -9,6 +9,8 @@
 //!
 //! * an input at this sample, and an input so many samples back, from a history of its own;
 //! * a state so many samples back, 1 being what it was at the end of the sample before;
+//! * either at a place that moves, so many samples back as a register says, between whole
+//!   samples by an [`Interpolation`]: a delay line;
 //! * the sample rate.
 //!
 //! A state is written at the end of each sample from one register, and keeps as many samples
@@ -25,6 +27,51 @@
 
 use crate::program::{One, SPAN, Two, one, two};
 
+/// How a delay line is read between whole samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Interpolation {
+    /// The whole sample at or before the place: steps, and the zipper of a moving delay.
+    None,
+    /// A straight line between the two samples either side.
+    Linear,
+    /// A cubic through the four samples about the place, Catmull-Rom's: smoother, and less
+    /// dull than a straight line at high frequencies.
+    Cubic,
+}
+
+impl Interpolation {
+    /// The value `t` of the way from the sample `back` whole samples ago towards the one after
+    /// it, `at(k)` giving the sample k back.
+    #[inline(always)]
+    fn read(self, back: usize, t: f32, at: impl Fn(usize) -> f32) -> f32 {
+        match self {
+            Self::None => at(back),
+            // Towards the newer sample: back - 1.
+            Self::Linear => {
+                let (a, b) = (at(back), at(back.saturating_sub(1)));
+                a + (b - a) * t
+            }
+            Self::Cubic => {
+                let (p0, p1, p2, p3) = (at(back + 1), at(back), at(back.saturating_sub(1)), at(back.saturating_sub(2)));
+                let c1 = 0.5 * (p2 - p0);
+                let c2 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
+                let c3 = 0.5 * (p3 - p0) + 1.5 * (p1 - p2);
+                ((c3 * t + c2) * t + c1) * t + p1
+            }
+        }
+    }
+
+    /// The whole samples back and the share of the way to the newer one, of a place `back`
+    /// samples back held within `least` to `most`.
+    #[inline(always)]
+    fn place(back: f32, least: usize, most: usize) -> (usize, f32) {
+        let back = if back.is_finite() { back.clamp(least as f32, most as f32) } else { least as f32 };
+        let whole = libm::ceilf(back);
+        // `whole` samples back, and towards the newer by what it is over the place.
+        (whole as usize, whole - back)
+    }
+}
+
 /// One operation of code. The numbers are registers, the places of earlier operations, or
 /// inputs and states by their numbers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,9 +80,13 @@ pub enum Op {
     /// An input at this sample.
     Input(u16),
     /// An input so many samples back, 1 or more, within its history.
-    InputPast(u16, u16),
+    InputPast(u16, u32),
     /// A state so many samples back, 1 or more, within its history.
-    Past(u16, u16),
+    Past(u16, u32),
+    /// An input as many samples back as the register says, held within its history: 0 is now.
+    InputPastAt(u16, u16, Interpolation),
+    /// A state as many samples back as the register says, held within 1 and its history.
+    PastAt(u16, u16, Interpolation),
     /// The sample rate, in hertz.
     Rate,
     One(One, u16),
@@ -48,7 +99,7 @@ pub enum Op {
 /// end of every sample.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
-    pub history: u16,
+    pub history: u32,
     pub from: u16,
 }
 
@@ -59,7 +110,7 @@ pub struct Code {
     /// The first operation that hears a state, or the count where none does.
     hears_from: usize,
     /// Each input's history, 0 for none.
-    inputs: Box<[u16]>,
+    inputs: Box<[u32]>,
     states: Box<[State]>,
     /// The state each output gives.
     outputs: Box<[u16]>,
@@ -87,11 +138,12 @@ impl Rings {
         Self { values: vec![0.0; total].into(), start: start.into(), at: vec![0; len.len()].into(), len }
     }
 
-    /// The value `back` samples ago, 1 being the newest.
+    /// The value `back` samples ago, 1 being the newest, within its length.
     #[inline(always)]
     fn back(&self, which: usize, back: usize) -> f32 {
         let len = self.len[which];
-        self.values[self.start[which] + (self.at[which] + len - (back - 1)) % len]
+        let at = self.at[which] + len - (back - 1);
+        self.values[self.start[which] + if at >= len { at - len } else { at }]
     }
 
     #[inline(always)]
@@ -120,8 +172,8 @@ pub struct Memory {
 impl Memory {
     pub fn new(code: &Code) -> Self {
         Self {
-            inputs: Rings::new(code.inputs.iter().map(|&h| usize::from(h))),
-            states: Rings::new(code.states.iter().map(|s| usize::from(s.history))),
+            inputs: Rings::new(code.inputs.iter().map(|&h| h as usize)),
+            states: Rings::new(code.states.iter().map(|s| s.history as usize)),
         }
     }
 
@@ -142,7 +194,7 @@ impl Code {
     /// `outputs` the state each output gives; or none where an operation reads one not before
     /// it, an input or a state there is not, or further back than its history, where one that
     /// hears no state comes after one that does, or where there are no operations or too many.
-    pub fn new(ops: Vec<Op>, inputs: Vec<u16>, states: Vec<State>, outputs: Vec<u16>) -> Option<Self> {
+    pub fn new(ops: Vec<Op>, inputs: Vec<u32>, states: Vec<State>, outputs: Vec<u16>) -> Option<Self> {
         if ops.is_empty() || ops.len() > usize::from(u16::MAX) {
             return None;
         }
@@ -168,6 +220,19 @@ impl Code {
                     }
                     hears[at] = true;
                     &[]
+                }
+                Op::InputPastAt(input, back, _) => {
+                    if usize::from(*input) >= inputs.len() {
+                        return None;
+                    }
+                    std::slice::from_ref(back)
+                }
+                Op::PastAt(state, back, _) => {
+                    if usize::from(*state) >= states.len() {
+                        return None;
+                    }
+                    hears[at] = true;
+                    std::slice::from_ref(back)
                 }
                 Op::One(_, a) => &[*a],
                 Op::Two(_, a, b) => &[*a, *b],
@@ -242,18 +307,33 @@ impl Code {
             let (before, rest) = registers.split_at_mut(at * SPAN);
             let made = &mut rest[..n];
             let read = |register: u16| &before[usize::from(register) * SPAN..usize::from(register) * SPAN + n];
+            // An input's sample `back` before the span's sample `k`: within the span where it can
+            // be, and from before it where not.
+            let input_at = |input: usize, k: usize, back: usize| {
+                if k >= back { inputs[input][k - back] } else { memory.inputs.back(input, back - k) }
+            };
             match *op {
                 Op::Number(number) => made.fill(number),
                 Op::Rate => made.fill(rate),
                 Op::Input(input) => made.copy_from_slice(&inputs[usize::from(input)][..n]),
                 Op::InputPast(input, back) => {
-                    let (input, back) = (usize::from(input), usize::from(back));
+                    let (input, back) = (usize::from(input), back as usize);
                     for (k, value) in made.iter_mut().enumerate() {
-                        // Within the span where it can be, and from before it where not.
-                        *value = if k >= back { inputs[input][k - back] } else { memory.inputs.back(input, back - k) };
+                        *value = input_at(input, k, back);
                     }
                 }
-                Op::Past(..) => unreachable!("an operation that hears a state is after those that do not"),
+                Op::InputPastAt(input, back, interpolation) => {
+                    let input = usize::from(input);
+                    let most = self.inputs[input] as usize;
+                    let backs = read(back);
+                    for (k, value) in made.iter_mut().enumerate() {
+                        let (whole, t) = Interpolation::place(backs[k], 0, most);
+                        *value = interpolation.read(whole, t, |b| input_at(input, k, b.min(most)));
+                    }
+                }
+                Op::Past(..) | Op::PastAt(..) => {
+                    unreachable!("an operation that hears a state is after those that do not")
+                }
                 Op::One(kind, a) => {
                     let a = read(a);
                     for k in 0..n {
@@ -279,7 +359,13 @@ impl Code {
             for at in self.hears_from..count {
                 let read = |register: u16| registers[usize::from(register) * SPAN + k];
                 let value = match self.ops[at] {
-                    Op::Past(state, back) => memory.states.back(usize::from(state), usize::from(back)),
+                    Op::Past(state, back) => memory.states.back(usize::from(state), back as usize),
+                    Op::PastAt(state, back, interpolation) => {
+                        let state = usize::from(state);
+                        let most = self.states[state].history as usize;
+                        let (whole, t) = Interpolation::place(read(back), 1, most);
+                        interpolation.read(whole, t, |b| memory.states.back(state, b.clamp(1, most)))
+                    }
                     Op::One(kind, a) => one(kind, read(a)),
                     Op::Two(kind, a, b) => two(kind, read(a), read(b)),
                     Op::Choose(a, b, c) => {
@@ -289,7 +375,7 @@ impl Code {
                             read(c)
                         }
                     }
-                    Op::Number(_) | Op::Rate | Op::Input(_) | Op::InputPast(..) => {
+                    Op::Number(_) | Op::Rate | Op::Input(_) | Op::InputPast(..) | Op::InputPastAt(..) => {
                         unreachable!("an operation that hears no state is before those that do")
                     }
                 };
@@ -396,6 +482,41 @@ mod tests {
         assert_eq!(out, [0.5, 0.0, 0.5]);
         memory.forget();
         assert_eq!(memory.state(0), 0.0);
+    }
+
+    #[test]
+    fn a_delay_line_is_read_between_its_samples() {
+        // x read 2.25 samples back, and a state read 1.5 back.
+        for interpolation in [Interpolation::None, Interpolation::Linear, Interpolation::Cubic] {
+            let code = Code::new(
+                vec![Op::Input(0), Op::Number(2.25), Op::InputPastAt(0, 1, interpolation)],
+                vec![4],
+                vec![State { history: 1, from: 2 }],
+                vec![0],
+            )
+            .unwrap();
+            let x: Vec<f32> = (0..40).map(|k| k as f32).collect();
+            let out = run_in(&code, &x, 7);
+            // A ramp is a ramp between its samples, read by a line or a cubic; by none, the
+            // whole sample 3 back.
+            let expected: Vec<f32> = (0..40)
+                .map(|k| match interpolation {
+                    Interpolation::None => (k as f32 - 3.0).max(0.0),
+                    _ => k as f32 - 2.25,
+                })
+                .collect();
+            assert_eq!(&out[6..], &expected[6..], "{interpolation:?}");
+        }
+        // A place outside the line is held to its ends.
+        let code = Code::new(
+            vec![Op::Number(100.0), Op::InputPastAt(0, 0, Interpolation::Linear)],
+            vec![2],
+            vec![State { history: 1, from: 1 }],
+            vec![0],
+        )
+        .unwrap();
+        let x: Vec<f32> = (0..10).map(|k| k as f32).collect();
+        assert_eq!(run_in(&code, &x, 3)[9], 7.0);
     }
 
     #[test]

@@ -15,6 +15,11 @@
 //! * `v[n-k]` is v so many samples back, within its history, for an input, a state, or an
 //!   output; `v[n]` is v now. k may be any constant whole number: `y[n-2]`, `x[n-k-1]` in a
 //!   loop.
+//! * A delay line may also be read at a place that moves, `d[n - t]`, t samples back however
+//!   it is worked out, between whole samples by the line's interpolation.
+//! * A phase is kept within 0 to 1, wrapped as it is assigned; a smoothed value glides to what
+//!   is assigned to it, by a one-pole filter of its time, as does a smoothed input to what comes
+//!   in. The glide reaches 63 percent of the way in the time.
 //! * `for k in 0..8`, its statements, and `end` repeat the statements once for each whole
 //!   number from the first up to but not including the second, with k as that number. The
 //!   loop is unrolled as it is compiled, so the code has no jumps.
@@ -26,8 +31,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use calmsynth_dsp::code::{Code, Op as CodeOp, State};
-use calmsynth_dsp::program::Op;
+use calmsynth_dsp::code::{Code, Interpolation, Op as CodeOp, State};
+use calmsynth_dsp::program::{One, Op, Two};
 
 use crate::formula::{Emitter, FormulaError, Node, Sign, code_expression, constant, emit};
 
@@ -42,18 +47,51 @@ pub enum Kind {
     Output,
 }
 
-/// A name the code may use, and how many samples back it may be read: 0 for none, which a
-/// state or an output takes as 1, since it is always what it was at the sample before.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What a declared name keeps, and how it is read and written.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Type {
+    /// Itself: an input now, and a state or an output as it was at the sample before.
+    Number,
+    /// Its last so many samples, read as `v[n-k]`.
+    History(u32),
+    /// Its last so many samples, read as a history is or at a place that moves.
+    Delay { length: u32, interpolation: Interpolation },
+    /// A state or an output kept within 0 to 1.
+    Phase,
+    /// What is assigned to it, or what comes in, glided to over a time, in seconds.
+    Smoothed { seconds: f32 },
+}
+
+/// The longest history or delay line, in samples: some 44 seconds at 48 kHz.
+pub const MOST_HISTORY: u32 = 1 << 21;
+
+/// A name the code may use: what it is, and its type.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Declared {
     pub name: String,
     pub kind: Kind,
-    pub history: u16,
+    pub ty: Type,
 }
 
 impl Declared {
-    pub fn new(name: &str, kind: Kind, history: u16) -> Self {
-        Self { name: name.into(), kind, history }
+    /// A number, or a history of so many samples: 0 for none, and 1 for a state or an output,
+    /// which is always what it was at the sample before.
+    pub fn new(name: &str, kind: Kind, history: u32) -> Self {
+        let ty = if history == 0 || (history == 1 && kind != Kind::Input) { Type::Number } else { Type::History(history) };
+        Self::typed(name, kind, ty)
+    }
+
+    pub fn typed(name: &str, kind: Kind, ty: Type) -> Self {
+        Self { name: name.into(), kind, ty }
+    }
+
+    /// How many samples back it may be read.
+    fn history(&self) -> u32 {
+        let least = u32::from(self.kind != Kind::Input);
+        match self.ty {
+            Type::History(samples) | Type::Delay { length: samples, .. } => samples.max(least),
+            Type::Number | Type::Phase | Type::Smoothed { .. } => least,
+        }
     }
 }
 
@@ -104,29 +142,40 @@ pub fn compile(text: &str, declared: &[Declared]) -> Result<Code, CodeError> {
         line: 0,
         leaves: HashMap::new(),
         repeats: 0,
+        smoothed: HashMap::new(),
     };
     let (mut input_histories, mut states, mut outputs) = (Vec::new(), Vec::new(), Vec::new());
     for d in &declared {
         match d.kind {
             Kind::Input => {
                 lowering.inputs.insert(d.name.clone(), input_histories.len() as u16);
-                input_histories.push(d.history);
+                input_histories.push(d.history());
             }
             Kind::State | Kind::Output => {
                 if d.kind == Kind::Output {
                     outputs.push(states.len() as u16);
                 }
                 lowering.states.insert(d.name.clone(), states.len() as u16);
-                states.push(State { history: d.history.max(1), from: 0 });
+                states.push(State { history: d.history(), from: 0 });
             }
         }
     }
+    // A smoothed input keeps what it has glided to as a state of its own, after the declared.
+    for d in declared.iter().filter(|d| d.kind == Kind::Input && matches!(d.ty, Type::Smoothed { .. })) {
+        lowering.smoothed.insert(d.name.clone(), states.len() as u16);
+        states.push(State { history: 1, from: 0 });
+    }
     lowering.statements(&statements)?;
-    // Each state is written from what it was last assigned, or from itself where it was not.
+    // Each state is written from what it was last assigned, or from itself where it was not;
+    // a smoothed input's from what it has glided to.
     lowering.line = 0;
     for d in declared.iter().filter(|d| d.kind != Kind::Input) {
         let register = lowering.read_now(&d.name).map_err(|e| lowering.at_line(e))?;
         states[usize::from(lowering.states[&d.name])].from = register;
+    }
+    for (name, &state) in &lowering.smoothed.clone() {
+        let register = lowering.read_now(name).map_err(|e| lowering.at_line(e))?;
+        states[usize::from(state)].from = register;
     }
     let (ops, moved) = in_order(lowering.ops);
     for state in &mut states {
@@ -158,7 +207,13 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         if !seen.insert(name.clone()) {
             return refuse(format!("{name} is declared twice"));
         }
-        checked.push(Declared { name, kind: d.kind, history: d.history });
+        if d.kind == Kind::Input && d.ty == Type::Phase {
+            return refuse(format!("{name} is an input, and only a state or an output can be a phase"));
+        }
+        if d.history() > MOST_HISTORY {
+            return refuse(format!("{name} keeps more than {MOST_HISTORY} samples"));
+        }
+        checked.push(Declared { name, ..d.clone() });
     }
     Ok(checked)
 }
@@ -266,8 +321,19 @@ fn with_counts(node: &Node, counts: &[(String, f64)]) -> Node {
 enum Leaf {
     Rate,
     Input(u16),
-    InputPast(u16, u16),
-    Past(u16, u16),
+    InputPast(u16, u32),
+    Past(u16, u32),
+}
+
+/// Whether `node` names `n` anywhere.
+fn names_n(node: &Node) -> bool {
+    match node {
+        Node::Named(name, back) => name == "n" || back.as_deref().is_some_and(names_n),
+        Node::Number(_) | Node::Variable(_) => false,
+        Node::Negated(inner) | Node::Not(inner) => names_n(inner),
+        Node::Joined(_, left, right) => names_n(left) || names_n(right),
+        Node::Call(_, values) => values.iter().any(names_n),
+    }
 }
 
 struct Lowering<'a> {
@@ -285,6 +351,8 @@ struct Lowering<'a> {
     line: usize,
     leaves: HashMap<Leaf, u16>,
     repeats: usize,
+    /// Each smoothed input's state of what it has glided to.
+    smoothed: HashMap<String, u16>,
 }
 
 impl Lowering<'_> {
@@ -296,9 +364,25 @@ impl Lowering<'_> {
         CodeError { line: (self.line > 0).then_some(self.line), words: e.0 }
     }
 
-    fn history(&self, name: &str) -> u16 {
-        let d = self.declared.iter().find(|d| d.name == name).unwrap();
-        if d.kind == Kind::Input { d.history } else { d.history.max(1) }
+    fn declared(&self, name: &str) -> &Declared {
+        self.declared.iter().find(|d| d.name == name).expect("a declared name")
+    }
+
+    /// The register of `prev` glided towards `target` for a sample, over `seconds`.
+    fn smooth(&mut self, prev: u16, target: u16, seconds: f32) -> Result<u16, FormulaError> {
+        if seconds <= 0.0 {
+            return Ok(target);
+        }
+        // c = 1 - exp(-1 / (seconds * sr))
+        let rate = self.leaf_op(Leaf::Rate)?;
+        let over = self.put(Op::Number(-1.0 / seconds))?;
+        let power = self.put(Op::Two(Two::Divide, over, rate))?;
+        let fallen = self.put(Op::One(One::Exp, power))?;
+        let one = self.put(Op::Number(1.0))?;
+        let c = self.put(Op::Two(Two::Subtract, one, fallen))?;
+        let apart = self.put(Op::Two(Two::Subtract, target, prev))?;
+        let moved = self.put(Op::Two(Two::Multiply, c, apart))?;
+        self.put(Op::Two(Two::Add, prev, moved))
     }
 
     fn statements(&mut self, statements: &[Statement]) -> Result<(), CodeError> {
@@ -360,12 +444,22 @@ impl Lowering<'_> {
         if let Some(sign) = how {
             let before = self.read_now(name)?;
             let kind = match sign {
-                Sign::Add => calmsynth_dsp::program::Two::Add,
-                Sign::Subtract => calmsynth_dsp::program::Two::Subtract,
-                Sign::Multiply => calmsynth_dsp::program::Two::Multiply,
-                _ => calmsynth_dsp::program::Two::Divide,
+                Sign::Add => Two::Add,
+                Sign::Subtract => Two::Subtract,
+                Sign::Multiply => Two::Multiply,
+                _ => Two::Divide,
             };
             register = self.put(Op::Two(kind, before, register))?;
+        }
+        if let Some(&state) = self.states.get(name) {
+            match self.declared(name).ty {
+                Type::Phase => register = self.put(Op::One(One::Frac, register))?,
+                Type::Smoothed { seconds } => {
+                    let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                    register = self.smooth(prev, register, seconds)?;
+                }
+                _ => {}
+            }
         }
         self.now.insert(name.into(), register);
         Ok(())
@@ -377,7 +471,14 @@ impl Lowering<'_> {
             return Ok(register);
         }
         if let Some(&input) = self.inputs.get(name) {
-            return self.leaf_op(Leaf::Input(input));
+            let raw = self.leaf_op(Leaf::Input(input))?;
+            if let (Some(&state), Type::Smoothed { seconds }) = (self.smoothed.get(name), self.declared(name).ty) {
+                let prev = self.leaf_op(Leaf::Past(state, 1))?;
+                let glided = self.smooth(prev, raw, seconds)?;
+                self.now.insert(name.into(), glided);
+                return Ok(glided);
+            }
+            return Ok(raw);
         }
         if let Some(&state) = self.states.get(name) {
             return self.leaf_op(Leaf::Past(state, 1));
@@ -434,6 +535,10 @@ impl Emitter for Lowering<'_> {
         let Node::Named(name, back) = node else {
             unreachable!("code has names of its own, not a formula's variables");
         };
+        let delay = self.declared.iter().find(|d| &d.name == name).and_then(|d| match d.ty {
+            Type::Delay { interpolation, .. } => Some(interpolation),
+            _ => None,
+        });
         let back = match back {
             None => 0,
             Some(index) => {
@@ -441,25 +546,51 @@ impl Emitter for Lowering<'_> {
                 let at = |n: f64| constant(&with_counts(index, &[("n".into(), n)]));
                 let how = || {
                     self.err(format!(
-                        "the sample {name} is read at is n less a constant whole number, as in {name}[n-1]"
+                        "the sample {name} is read at is n less a constant whole number, as in {name}[n-1]{}",
+                        if delay.is_some() { format!(", or n less a place that moves, {name}[n - t]") } else { String::new() }
                     ))
                 };
-                let (Some(at0), Some(at1)) = (at(0.0), at(1.0)) else {
-                    return Err(how());
-                };
-                if at1 - at0 != 1.0 || at0.fract() != 0.0 || at0 < -f64::from(u16::MAX) {
-                    return Err(how());
+                match (at(0.0), at(1.0)) {
+                    (Some(at0), Some(at1)) if at1 - at0 == 1.0 && at0.fract() == 0.0 => {
+                        if at0 > 0.0 {
+                            return Err(self.err(format!("{name}[n+{at0}] is in the future, which cannot be read")));
+                        }
+                        if -at0 > f64::from(MOST_HISTORY) {
+                            return Err(self.err(format!("{name}[n{at0}] reaches further back than anything keeps")));
+                        }
+                        (-at0) as u32
+                    }
+                    _ => {
+                        // A place that moves, or between samples, n - t: a delay line's alone.
+                        let Node::Joined(Sign::Subtract, now, place) = index.as_ref() else {
+                            return Err(how());
+                        };
+                        if !matches!(now.as_ref(), Node::Named(n, None) if n == "n") || names_n(place) {
+                            return Err(how());
+                        }
+                        let Some(interpolation) = delay else {
+                            if self.inputs.contains_key(name) || self.states.contains_key(name) {
+                                return Err(self.err(format!(
+                                    "{name} is read only a whole number of samples back, as in {name}[n-1]; a delay line can be read at a place that moves"
+                                )));
+                            }
+                            return Err(how());
+                        };
+                        let place = emit(place, self)?;
+                        let op = match (self.inputs.get(name), self.states.get(name)) {
+                            (Some(&input), _) => CodeOp::InputPastAt(input, place, interpolation),
+                            (_, Some(&state)) => CodeOp::PastAt(state, place, interpolation),
+                            _ => unreachable!("a delay line is declared"),
+                        };
+                        return self.push(op);
+                    }
                 }
-                if at0 > 0.0 {
-                    return Err(self.err(format!("{name}[n+{at0}] is in the future, which cannot be read")));
-                }
-                (-at0) as u16
             }
         };
         if back == 0 {
             return self.read_now(name);
         }
-        let reach = |history: u16| {
+        let reach = |history: u32| {
             if back > history {
                 Err(self.err(format!(
                     "{name} keeps {history} sample{} of history, and {name}[n-{back}] reaches further back",
@@ -470,11 +601,14 @@ impl Emitter for Lowering<'_> {
             }
         };
         if let Some(&input) = self.inputs.get(name) {
-            reach(self.history(name))?;
+            reach(self.declared(name).history())?;
+            if let Some(&state) = self.smoothed.get(name) {
+                return self.leaf_op(Leaf::Past(state, back));
+            }
             return self.leaf_op(Leaf::InputPast(input, back));
         }
         if let Some(&state) = self.states.get(name) {
-            reach(self.history(name))?;
+            reach(self.declared(name).history())?;
             return self.leaf_op(Leaf::Past(state, back));
         }
         if name == "sr" {
@@ -503,8 +637,9 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
     let mut hears = vec![false; ops.len()];
     for at in 0..ops.len() {
         hears[at] = match ops[at] {
-            CodeOp::Past(..) => true,
+            CodeOp::Past(..) | CodeOp::PastAt(..) => true,
             CodeOp::Number(_) | CodeOp::Rate | CodeOp::Input(_) | CodeOp::InputPast(..) => false,
+            CodeOp::InputPastAt(_, a, _) => hears[usize::from(a)],
             CodeOp::One(_, a) => hears[usize::from(a)],
             CodeOp::Two(_, a, b) => hears[usize::from(a)] || hears[usize::from(b)],
             CodeOp::Choose(a, b, c) => hears[usize::from(a)] || hears[usize::from(b)] || hears[usize::from(c)],
@@ -523,6 +658,8 @@ fn in_order(ops: Vec<CodeOp>) -> (Vec<CodeOp>, Vec<u16>) {
             CodeOp::One(kind, a) => CodeOp::One(kind, m(a)),
             CodeOp::Two(kind, a, b) => CodeOp::Two(kind, m(a), m(b)),
             CodeOp::Choose(a, b, c) => CodeOp::Choose(m(a), m(b), m(c)),
+            CodeOp::InputPastAt(input, a, how) => CodeOp::InputPastAt(input, m(a), how),
+            CodeOp::PastAt(state, a, how) => CodeOp::PastAt(state, m(a), how),
             plain => plain,
         })
         .collect();
@@ -560,7 +697,7 @@ mod tests {
         compile(text, declared).unwrap_err().to_string()
     }
 
-    fn x_and_y(x_history: u16, y_history: u16) -> Vec<Declared> {
+    fn x_and_y(x_history: u32, y_history: u32) -> Vec<Declared> {
         vec![Declared::new("x", Kind::Input, x_history), Declared::new("y", Kind::Output, y_history)]
     }
 
@@ -639,6 +776,74 @@ mod tests {
     }
 
     #[test]
+    fn a_delay_line_is_read_at_a_place_that_moves() {
+        // A comb filter: y = x + 0.5 * y[n - 3.5], its place worked out.
+        let declared = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("y", Kind::Output, Type::Delay { length: 8, interpolation: Interpolation::Linear }),
+        ];
+        let code = compile("t = 3 + 0.5\ny = x + 0.5 * y[n - t]", &declared).unwrap();
+        let x = signal();
+        let mut kept = vec![0.0f32; 8];
+        let expected: Vec<f32> = x
+            .iter()
+            .map(|&x| {
+                // 3.5 back: halfway from 4 back to 3 back.
+                let (a, b) = (kept[kept.len() - 4], kept[kept.len() - 3]);
+                let y = x + 0.5 * (a + (b - a) * 0.5);
+                kept.push(y);
+                y
+            })
+            .collect();
+        for cut in [1, 5, 32] {
+            assert_eq!(run(&code, &x, cut), expected, "in pieces of {cut}");
+        }
+        // An input's delay line, read at a constant place between samples.
+        let declared = [
+            Declared::typed("x", Kind::Input, Type::Delay { length: 4, interpolation: Interpolation::Linear }),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let code = compile("y = x[n-1.5]", &declared).unwrap();
+        let ramp: Vec<f32> = (0..20).map(|k| k as f32).collect();
+        assert_eq!(&run(&code, &ramp, 32)[4..], &(4..20).map(|k| k as f32 - 1.5).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn a_phase_wraps_and_a_smoothed_value_glides() {
+        let declared = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("p", Kind::State, Type::Phase),
+            Declared::typed("s", Kind::Output, Type::Smoothed { seconds: 0.001 }),
+        ];
+        let code = compile("p = p + 0.3\ns = p", &declared).unwrap();
+        let c = 1.0 - libm::expf(-1.0 / 0.001 / RATE);
+        let (mut p, mut s) = (0.0f32, 0.0f32);
+        let expected: Vec<f32> = (0..50)
+            .map(|_| {
+                let turned = p + 0.3;
+                p = turned - libm::floorf(turned);
+                s = s + c * (p - s);
+                s
+            })
+            .collect();
+        assert_eq!(run(&code, &[0.0; 50], 32), expected);
+        // A smoothed input glides to what comes in.
+        let declared = [
+            Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001 }),
+            Declared::new("y", Kind::Output, 0),
+        ];
+        let code = compile("y = x", &declared).unwrap();
+        let mut s = 0.0f32;
+        let expected: Vec<f32> = (0..50)
+            .map(|_| {
+                s = s + c * (1.0 - s);
+                s
+            })
+            .collect();
+        assert_eq!(run(&code, &[1.0; 50], 7), expected);
+    }
+
+    #[test]
     fn what_cannot_be_compiled_says_why_and_where() {
         let d = x_and_y(2, 2);
         assert_eq!(refused("x = 1", &d), "line 1: x is an input, and is read only");
@@ -677,6 +882,14 @@ mod tests {
         assert_eq!(
             refused("y = 1", &[Declared::new("y", Kind::State, 1), Declared::new("Y", Kind::Output, 1)]),
             "y is declared twice"
+        );
+        assert_eq!(
+            refused("y = y[n - x]", &d),
+            "line 1: y is read only a whole number of samples back, as in y[n-1]; a delay line can be read at a place that moves"
+        );
+        assert_eq!(
+            refused("y = 1", &[Declared::typed("x", Kind::Input, Type::Phase)]),
+            "x is an input, and only a state or an output can be a phase"
         );
     }
 

@@ -137,6 +137,56 @@ impl Oversampler {
     }
 }
 
+/// One channel raised alone, for work of several inputs and outputs, each its own: what an
+/// [`Oversampler`] does on the way up.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Raiser {
+    ups: [Halfband; 3],
+}
+
+impl Raiser {
+    /// The samples at `factor` times the rate made of one, into `high`, which is at least
+    /// `factor` long.
+    #[inline]
+    pub fn raise(&mut self, factor: Factor, x: f32, high: &mut [f32]) {
+        let stages = factor.stages();
+        high[0] = x;
+        let mut count = 1;
+        for stage in 0..stages {
+            let mut lower = [0.0f32; 8];
+            lower[..count].copy_from_slice(&high[..count]);
+            for k in 0..count {
+                let [a, b] = self.ups[stage].up(lower[k]);
+                high[2 * k] = a;
+                high[2 * k + 1] = b;
+            }
+            count *= 2;
+        }
+    }
+}
+
+/// One channel brought back down alone: what an [`Oversampler`] does on the way down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lowerer {
+    downs: [Halfband; 3],
+}
+
+impl Lowerer {
+    /// One sample at the host's rate of `factor` at the higher, from `high`, which they are
+    /// worked in.
+    #[inline]
+    pub fn lower(&mut self, factor: Factor, high: &mut [f32]) -> f32 {
+        let mut count = factor.times();
+        for stage in (0..factor.stages()).rev() {
+            count /= 2;
+            for k in 0..count {
+                high[k] = self.downs[stage].down([high[2 * k], high[2 * k + 1]]);
+            }
+        }
+        high[0]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +207,24 @@ mod tests {
             im += f64::from(s) * w.sin();
         }
         20.0 * (2.0 * (re * re + im * im).sqrt() / half.len() as f64).log10()
+    }
+
+    #[test]
+    fn raised_and_lowered_apart_is_the_oversampler_to_the_bit() {
+        let x = sine(3700.0, 48_000.0, 500);
+        for factor in [Factor::One, Factor::Two, Factor::Four, Factor::Eight] {
+            let mut whole = Oversampler::new();
+            let (mut up, mut down) = (Raiser::default(), Lowerer::default());
+            let mut high = [0.0f32; 8];
+            for &sample in &x {
+                let together = whole.run(factor, sample, |s| libm::tanhf(3.0 * s));
+                up.raise(factor, sample, &mut high);
+                for s in &mut high[..factor.times()] {
+                    *s = libm::tanhf(3.0 * *s);
+                }
+                assert_eq!(down.lower(factor, &mut high).to_bits(), together.to_bits(), "{factor:?}");
+            }
+        }
     }
 
     #[test]
