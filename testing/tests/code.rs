@@ -378,7 +378,7 @@ fn spectrum(document: &mut Document, module: ModuleId, text: &str) -> Result<(),
 }
 
 #[test]
-fn a_spectrum_gives_the_sound_back_as_it_came_a_window_late_and_says_so() {
+fn a_spectrum_gives_the_sound_back_as_it_came_a_window_and_a_hop_late_and_says_so() {
     let mut document = Document::new();
     let saw = document.add(Oscillator::hertz(220.0).shaped(Shape::Saw));
     let module = add_code(&mut document);
@@ -386,13 +386,14 @@ fn a_spectrum_gives_the_sound_back_as_it_came_a_window_late_and_says_so() {
     // 1024 samples a window.
     choose(&mut document, module, "window", 2);
     spectrum(&mut document, module, "mag = mag").unwrap();
-    assert_eq!(document.module(module).unwrap().latency(&CONFIG), 1024);
+    // A window and a hop: 1024 and 256.
+    let late = 1280;
+    assert_eq!(document.module(module).unwrap().latency(&CONFIG), late);
     let x = heard(&document, saw.port(0), 8000);
     let y = heard(&document, module.port(0), 8000);
-    // The output path is late by the window, which the patch compensates by delaying the
-    // oscillator heard alone not at all: so y is x 1024 samples on.
+    // Heard alone, the oscillator is not late: so y is x a window and a hop on.
     for k in 3000..8000 {
-        assert!((y[k] - x[k - 1024]).abs() < 1e-3, "at {k}: {} and {}", y[k], x[k - 1024]);
+        assert!((y[k] - x[k - late]).abs() < 1e-3, "at {k}: {} and {}", y[k], x[k - late]);
     }
 }
 
@@ -407,7 +408,7 @@ fn a_spectrum_that_keeps_what_is_below_a_frequency_is_a_steep_low_pass() {
     spectrum(&mut document, module, "mag = if(f < 2000, mag, 0)").unwrap();
     let alone = heard(&document, low.port(0), 12_000);
     let y = heard(&document, module.port(0), 12_000);
-    let late = 2048;
+    let late = 2048 + 512;
     let error: f32 = (6000..12_000).map(|k| (y[k] - alone[k - late]).powi(2)).sum::<f32>() / 6000.0;
     assert!(error.sqrt() < 0.01, "{}", error.sqrt());
 }
@@ -430,4 +431,53 @@ fn a_spectrum_is_refused_in_its_own_words_and_its_names_are_its_own() {
         code_setting(&document, module).1.as_deref(),
         Some("spectrum: mag is a name of the spectrum's own; give the variable another")
     );
+}
+
+/// A spectral chorus: every bin's frequency moved a little, up and down, by a slow wave of its
+/// own, the phase each bin is moved by kept in an array from window to window. It compiles as
+/// written for the player, and gives a sound about as loud as the one that came in, but not it.
+#[test]
+fn a_spectral_chorus_moves_every_bin_its_own_way() {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::hertz(220.0).shaped(Shape::Saw));
+    let module = add_code(&mut document);
+    document.connect(saw.port(0), module.port(0)).unwrap();
+    // depth and rate, inputs in hz; t, a state; turned, an array of a place for each bin.
+    whole(&mut document, module, "variables", 5);
+    let name = |document: &mut Document, k: usize, name: &str| {
+        set(document, module, &format!("variable {k} name"), protocol::SettingChange::Text { text: name.into() })
+            .unwrap();
+    };
+    name(&mut document, 3, "depth");
+    name(&mut document, 4, "rate");
+    name(&mut document, 5, "turned");
+    for k in [3, 4] {
+        choose(&mut document, module, &format!("variable {k} kind"), 0);
+        choose(&mut document, module, &format!("variable {k} unit"), 1);
+    }
+    choose(&mut document, module, "variable 5 type", 5);
+    whole(&mut document, module, "variable 5 length", 1025);
+    whole(&mut document, module, "variables", 6);
+    name(&mut document, 6, "t");
+    document.set_rest(module.port(1), 3.0).unwrap();
+    document.set_rest(module.port(2), 0.3).unwrap();
+    let chorus = "# t counts windows: a 1025th of one a bin\n\
+                  t = t + 1 / 1025\n\
+                  seed = frac(sin(bin * 12.9898) * 43758.5453)\n\
+                  # each bin's own wave, of up to depth hz\n\
+                  moved = depth * sin(tau * (rate * t * 512 / sr + seed))\n\
+                  # the cycles it turns by in a hop of 512, kept\n\
+                  turned[bin] = frac(turned[bin] + moved * 512 / sr)\n\
+                  phase = phase + tau * turned[bin]";
+    spectrum(&mut document, module, chorus).unwrap();
+    let x = heard(&document, saw.port(0), 24_000);
+    let y = heard(&document, module.port(0), 24_000);
+    let rms = |s: &[f32]| (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt();
+    let late = 2048 + 512;
+    let (x, y) = (&x[8000 - late..24_000 - late], &y[8000..]);
+    // Some 2 dB quieter: a sine is heard in three or four neighbouring bins, and each moved its
+    // own way, they partly cancel as the windows are added up.
+    assert!((rms(y) / rms(x) - 1.0).abs() < 0.3, "{} and {}", rms(y), rms(x));
+    let apart: Vec<f32> = x.iter().zip(y).map(|(a, b)| a - b).collect();
+    assert!(rms(&apart) > 0.05 * rms(x), "{}", rms(&apart));
 }

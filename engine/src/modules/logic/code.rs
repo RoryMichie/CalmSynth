@@ -711,9 +711,9 @@ impl ModuleSpec for CodeModule {
         Voicing::Follow
     }
 
-    /// A window, where there is a spectrum.
+    /// A window and a hop, where there is a spectrum.
     fn latency(&self, _: &EngineConfig) -> usize {
-        if self.spectrum_runs().is_some() { 1 << self.window_bits } else { 0 }
+        if self.spectrum_runs().is_some() { Transforms::latency_of(self.window_bits, self.overlap) } else { 0 }
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
@@ -730,7 +730,7 @@ impl ModuleSpec for CodeModule {
         let (shared, streams) = match self.spectrum_runs() {
             Some(spectrum) => (
                 size_of::<[usize; 2]>() + size_of::<Transforms>() + Transforms::bytes(self.window_bits),
-                2 * self.output_ports() * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits)),
+                2 * self.output_ports() * (size_of::<Stream>() + Stream::bytes(spectrum, self.window_bits, self.overlap)),
             ),
             None => (0, 0),
         };
