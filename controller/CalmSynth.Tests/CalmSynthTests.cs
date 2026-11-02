@@ -2529,7 +2529,8 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetSetting(7, "code", new CodeChange("y = x\nz = y")), Assert.Single(link.Sent));
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "line 2: there is no y", null)));
         ui.Wait(50);
-        ui.Expect("line 2: there is no y", "Bass tree view code y = x");
+        // The tree says the code refused, as it is in the box, and why.
+        ui.Expect("Bass tree view code 2 lines, y = x, does not compile: line 2: there is no y");
         // Opened again, it is as it was typed.
         ui.Press("enter");
         ui.Expect("Code edit multi line y = x");

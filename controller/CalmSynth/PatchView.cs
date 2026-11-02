@@ -265,7 +265,10 @@ internal sealed partial class PatchView(
     private (ulong Request, uint Module)? _opening;
     /// <summary>Code last sent, by its request and module: kept where it was
     /// refused, so the editor opens on it again; forgotten once it is taken.</summary>
-    private (ulong Request, uint Module, string Setting, string Text)? _codeDraft;
+    /// <summary>Code typed and sent, kept until the plugin takes it: to be opened
+    /// again as it was typed, and, once refused, said in the tree in its place
+    /// with why it was refused.</summary>
+    private (ulong Request, uint Module, string Setting, string Text, string? Refused)? _codeDraft;
 
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
@@ -623,8 +626,20 @@ internal sealed partial class PatchView(
             DoneReading();
             return;
         }
-        if (_codeDraft is var (drafting, _, _, _) && reply.Id == drafting && reply.Error is null)
-            _codeDraft = null;
+        // Code refused is said by the tree, in place of the code kept, so not twice.
+        var codeRefused = false;
+        if (_codeDraft is var (drafting, draftModule, draftSetting, draftText, _) && reply.Id == drafting)
+        {
+            if (reply.Error is null)
+                _codeDraft = null;
+            else
+            {
+                // The tree says what is in the box now, the code refused, and why.
+                _codeDraft = (drafting, draftModule, draftSetting, draftText, reply.Error);
+                codeRefused = true;
+                Build();
+            }
+        }
         // A recent entry whose file or modules have gone is forgotten, and that is said.
         var forgotten = FlowReplied(reply);
         if (_grafting is var (grafting, from, names, recent) && reply.Id == grafting)
@@ -665,7 +680,8 @@ internal sealed partial class PatchView(
             _nudged.Clear();
             _asking = null;
             Release();
-            app.Announce(forgotten ? $"{error.TrimEnd('.')}. Entry removed." : error);
+            if (!codeRefused)
+                app.Announce(forgotten ? $"{error.TrimEnd('.')}. Entry removed." : error);
         }
         else if (reply.Made is { } made)
         {
@@ -1152,7 +1168,7 @@ internal sealed partial class PatchView(
                 if (setting.Unused)
                     continue;
                 var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
+                    $"{Within(setting.Category, setting.Name)} {Spoken(Drafted(module.Id, setting))}" + (setting.Pinned ? ", pinned" : ""));
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 Under(setting.Category).Add(node);
@@ -1358,6 +1374,15 @@ internal sealed partial class PatchView(
         CodeValue code => SpokenCode(code),
         _ => "",
     };
+
+    /// <summary>A setting's value as the tree says it: code the plugin refused
+    /// as it was typed, with why, in place of the code it kept.</summary>
+    private SettingValue Drafted(uint module, Setting setting) =>
+        setting.Value is CodeValue code
+        && _codeDraft is (_, var drafted, var which, var text, { } refused)
+        && drafted == module && which == setting.Name
+            ? code with { Text = text, Problem = refused }
+            : setting.Value;
 
     /// <summary>Code as the tree says it: a line as it is, several by how many
     /// and the first, and why it does not compile after.</summary>
@@ -1763,13 +1788,13 @@ internal sealed partial class PatchView(
                 break;
             case CodeValue code:
                 // Code refused is kept, to be opened again as it was typed and put right.
-                var draft = _codeDraft is var (_, drafted, which, kept) && drafted == module.Id && which == setting.Name
+                var draft = _codeDraft is var (_, drafted, which, kept, _) && drafted == module.Id && which == setting.Name
                     ? kept
                     : code.Text;
                 AskCode(setting.Name == "code" ? "Code" : "Spectrum", draft, code.Problem, code.Conversions ?? [], text =>
                 {
                     Change(new CodeChange(text));
-                    _codeDraft = (_requests, module.Id, setting.Name, text);
+                    _codeDraft = (_requests, module.Id, setting.Name, text, null);
                 });
                 break;
             case SwitchValue @switch:
