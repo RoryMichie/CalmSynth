@@ -65,6 +65,9 @@ pub struct Editing {
     pub tables_before: TablesBefore,
     /// What the last randomize moved, for Undo randomize; empty where there is nothing to undo.
     pub last_roll: Vec<calmsynth_editing::randomize::Change>,
+    /// Where the controller keeps code's library: the .ccm files `#! use` names, read for code
+    /// sent without them.
+    pub code_folder: Option<std::path::PathBuf>,
 }
 
 /// A module's tables before their changes, each with its name, the latest last.
@@ -213,7 +216,28 @@ impl Editing {
     }
 
     /// Carries out a request, and says what became of it.
-    pub fn apply(&mut self, request: protocol::Request) -> protocol::Reply {
+    pub fn apply(&mut self, mut request: protocol::Request) -> protocol::Reply {
+        // Code sent without its library has the files it uses read from the code folder.
+        if let Some(folder) = &self.code_folder {
+            let read = |text: &str| -> Vec<protocol::CodeFile> {
+                calmsynth_patchfile::read_library(text, folder)
+                    .into_iter()
+                    .map(|(name, text)| protocol::CodeFile { name, text })
+                    .collect()
+            };
+            match &mut request.command {
+                protocol::Command::SetSetting {
+                    value: protocol::SettingChange::Code { text, library }, ..
+                } if library.is_empty() => *library = read(text),
+                protocol::Command::LoadCode { path, library, .. } if library.is_empty() => {
+                    if let Ok(text) = std::fs::read_to_string(&*path) {
+                        let ccm = calmsynth_patchfile::ccm::parse(&text).unwrap_or_default();
+                        *library = read(&format!("{}\n{}", ccm.code, ccm.spectrum));
+                    }
+                }
+                _ => {}
+            }
+        }
         // A Serum preset is imported into a patch file beside the import's others, which is then
         // loaded as any is; the import's report is in the file, as its description.
         if let protocol::Command::ImportSerum { path } = &request.command {
@@ -303,6 +327,18 @@ impl Editing {
                 table: None,
                 said: Vec::new(),
                 read,
+            };
+        }
+        if let protocol::Command::SaveCode { module, path } = &request.command {
+            let error = calmsynth_editing::save_code(&self.document, ModuleId::from_number(*module), path).err();
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
             };
         }
         if let protocol::Command::SaveTable { module, path } = &request.command {
@@ -459,7 +495,8 @@ impl Editing {
             };
         }
         // The controller's folders change nothing in the patch: the host's parameters follow.
-        if let protocol::Command::SetFolders { wavetables, samples } = &request.command {
+        if let protocol::Command::SetFolders { wavetables, samples, code } = &request.command {
+            self.code_folder = code.as_ref().map(std::path::PathBuf::from);
             self.params.set_folders(wavetables.as_deref(), samples.as_deref());
             self.params.reconcile(&self.document);
             return protocol::Reply {
@@ -840,6 +877,7 @@ mod tests {
             moved: Vec::new(),
             tables_before: TablesBefore::new(),
             last_roll: Vec::new(),
+            code_folder: None,
         };
         editing.params.reconcile(&editing.document);
         (editing, plans)

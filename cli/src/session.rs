@@ -170,8 +170,10 @@ impl Session for FileSession {
     }
 
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
-        if !matches!(command, Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. })
-        {
+        if !matches!(
+            command,
+            Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. } | Command::LoadCode { .. }
+        ) {
             return self.apply(command).map(|made| (made, Vec::new()));
         }
         let mut edited = self.document.clone();
@@ -205,6 +207,10 @@ impl Session for FileSession {
             }
             Command::SaveTable { module, path } => {
                 calmsynth_editing::save_table(&self.document, calmsynth_engine::ModuleId::from_number(module), &path)?;
+                return Ok(None);
+            }
+            Command::SaveCode { module, path } => {
+                calmsynth_editing::save_code(&self.document, calmsynth_engine::ModuleId::from_number(module), &path)?;
                 return Ok(None);
             }
             command @ Command::LoadPatch { .. } => {

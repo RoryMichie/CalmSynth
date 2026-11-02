@@ -956,7 +956,7 @@ fn requests() {
     check("request-set-macro", request(21, Command::SetMacro { number: 2, value: 0.75 }));
     check(
         "request-set-folders",
-        request(21, Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None }),
+        request(21, Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None, code: None }),
     );
 }
 

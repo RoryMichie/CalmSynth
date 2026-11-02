@@ -1171,6 +1171,24 @@ pub enum Command {
         wavetables: Option<String>,
         #[serde(default)]
         samples: Option<String>,
+        /// Where code's library is: the .ccm files `#! use` names. Code sent with no files has
+        /// those it uses read from here, and a .ccm file loaded likewise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+    },
+    /// Reads a .ccm file into a code module: its variables, settings, and code as the file says
+    /// (calmsynth_patchfile::ccm), its connections and rests following its variables by name,
+    /// and the library files its code uses, as `SettingChange::Code` carries them.
+    LoadCode {
+        module: u32,
+        path: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        library: Vec<CodeFile>,
+    },
+    /// Writes a code module to a .ccm file; nothing in the patch changes.
+    SaveCode {
+        module: u32,
+        path: String,
     },
     SetSetting {
         module: u32,

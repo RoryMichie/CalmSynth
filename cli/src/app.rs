@@ -50,6 +50,14 @@ pub(crate) struct Line {
 }
 
 #[derive(Subcommand)]
+pub(crate) enum CodeArg {
+    /// Writes a code module to a .ccm file.
+    Save { module: String, file: PathBuf },
+    /// Reads a .ccm file into a code module.
+    Load { module: String, file: PathBuf },
+}
+
+#[derive(Subcommand)]
 pub(crate) enum Action {
     /// Makes a new patch file: the default patch, a wavetable sine straight into the voice sum;
     /// not the player's init patch, so that what is built here is built the same everywhere.
@@ -318,6 +326,14 @@ pub(crate) enum Action {
     },
     /// Loads a sample into a sampler from a WAV file, its root key and loop from the file.
     Sample { module: String, file: PathBuf },
+    /// Saves a code module to a .ccm file, or loads one into it: its variables, settings, and
+    /// code, said at the top in lines beginning #! (docs/files/ccm.md). Loaded, its connections
+    /// and rests follow the variables by name, and the files its #! use lines name are read
+    /// from CALMSYNTH_CODE_FOLDER, or the .ccm file's own folder where that is not set.
+    Code {
+        #[command(subcommand)]
+        what: CodeArg,
+    },
     /// Fills a polyphonic sequencer with the notes of a MIDI file, every track and channel, from
     /// a fixed root of middle C, its loop the whole bars that hold them; says what it took.
     Clip { module: String, file: PathBuf },
@@ -990,6 +1006,32 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             table::show(session, &module, frame, harmonics.as_deref(), hertz)
         }
         Action::Table { what: table::TableArg::Save { module, file } } => table::save(session, &module, &file),
+        Action::Code { what: CodeArg::Save { module, file } } => {
+            let id = show::find_module(&session.patch(), &module)?.id;
+            session.apply(Command::SaveCode { module: id, path: absolute(&file) })?;
+            println!("Saved {}.", file.display());
+            Ok(())
+        }
+        Action::Code { what: CodeArg::Load { module, file } } => {
+            let id = show::find_module(&session.patch(), &module)?.id;
+            let text = std::fs::read_to_string(&file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+            let ccm = calmsynth_patchfile::ccm::parse(&text)?;
+            let folder = code_folder()
+                .or_else(|| std::fs::canonicalize(&file).ok()?.parent().map(std::path::Path::to_path_buf))
+                .unwrap_or_default();
+            let library = calmsynth_patchfile::read_library(&format!("{}\n{}", ccm.code, ccm.spectrum), &folder)
+                .into_iter()
+                .map(|(name, text)| calmsynth_protocol::CodeFile { name, text })
+                .collect();
+            let before = show::lines(&session.patch(), None);
+            let (_, said) = session.apply_saying(Command::LoadCode { module: id, path: absolute(&file), library })?;
+            session.finish()?;
+            print_changes(&before, &show::lines(&session.patch(), None), true);
+            for line in said {
+                println!("{line}");
+            }
+            Ok(())
+        }
         Action::Table { what: table::TableArg::History { module, file, frames, against, json } } => table::history(
             Some(session),
             module.as_deref(),

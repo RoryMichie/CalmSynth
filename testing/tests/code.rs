@@ -688,3 +688,70 @@ fn a_library_sent_with_code_is_kept_saved_and_loaded_and_what_is_not_used_let_go
         "line 1: twice is used, and the module's library has no file of that name"
     );
 }
+
+#[test]
+fn a_code_module_saved_as_a_ccm_file_and_loaded_is_the_same_and_its_wiring_follows_its_names() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(220.0).shaped(Shape::Square));
+    let module = add_code(&mut document);
+    document.connect(square.port(0), module.port(0)).unwrap();
+    whole(&mut document, module, "variables", 5);
+    // x in, y out; cutoff an input in hz resting at 900; an array of phases; a measured output.
+    set(&mut document, module, "variable 3 name", protocol::SettingChange::Text { text: "cutoff".into() }).unwrap();
+    choose(&mut document, module, "variable 3 kind", 0);
+    choose(&mut document, module, "variable 3 unit", 1);
+    document.set_rest(module.port(1), 900.0).unwrap();
+    set(&mut document, module, "variable 4 name", protocol::SettingChange::Text { text: "bank".into() }).unwrap();
+    choose(&mut document, module, "variable 4 type", 5);
+    whole(&mut document, module, "variable 4 length", 4);
+    choose(&mut document, module, "variable 4 elements", 1);
+    set(&mut document, module, "variable 4 values", protocol::SettingChange::Text { text: "0.1, 0.2".into() }).unwrap();
+    set(&mut document, module, "variable 5 name", protocol::SettingChange::Text { text: "level".into() }).unwrap();
+    choose(&mut document, module, "variable 5 kind", 2);
+    choose(&mut document, module, "variable 5 type", 18);
+    choose(&mut document, module, "variable 5 statistic", 1);
+    choose(&mut document, module, "oversampling", 1);
+    code(&mut document, module, "bank[0] = bank[0] + cutoff / sr\ny = x * sin(tau * bank[0])\nlevel = y").unwrap();
+    let text = calmsynth_editing::code_file(&document, module).unwrap();
+    assert_eq!(
+        text,
+        "#! calmsynth code 1\n#! oversampling 2 times\n#! input x\n#! output y\n#! input cutoff: hz, rest 900\n\
+         #! state bank: array, length 4, elements phase, values 0.1, 0.2\n\
+         #! output level: measured, statistic rms\n\
+         bank[0] = bank[0] + cutoff / sr\ny = x * sin(tau * bank[0])\nlevel = y\n"
+    );
+    let before = heard(&document, module.port(0), 2000);
+    // Loaded into a new module whose variables are in another order: x is its second input.
+    let mut other = Document::new();
+    let square = other.add(Oscillator::hertz(220.0).shaped(Shape::Square));
+    let fresh = add_code(&mut other);
+    other.connect(square.port(0), fresh.port(0)).unwrap();
+    let reordered = text.replace("#! input x\n#! output y\n#! input cutoff: hz, rest 900\n", "#! input cutoff: hz, rest 900\n#! output y\n#! input x\n");
+    let path = std::env::temp_dir().join("calmsynth-reordered.ccm");
+    std::fs::write(&path, &reordered).unwrap();
+    calmsynth_editing::edit(
+        &mut other,
+        protocol::Command::LoadCode { module: fresh.number(), path: path.to_string_lossy().into(), library: Vec::new() },
+    )
+    .unwrap();
+    // The square goes to x, wherever it is now, and cutoff rests where the file says.
+    let into: Vec<usize> = other.connections().filter(|(_, c)| c.to.module == fresh).map(|(_, c)| c.to.port).collect();
+    assert_eq!(into, [1]);
+    assert_eq!(other.rest(fresh.port(0)), Some(900.0));
+    assert_same_bits(&heard(&other, fresh.port(0), 2000), &before);
+    assert_eq!(calmsynth_editing::code_file(&other, fresh).unwrap(), reordered);
+}
+
+#[test]
+fn what_is_wrong_with_a_ccm_file_is_said_by_its_line() {
+    let refused = |text: &str| calmsynth_patchfile::ccm::parse(text).and_then(|ccm| calmsynth_patchfile::ccm::build(&ccm).map(drop)).unwrap_err();
+    assert_eq!(refused("#! calmsynth code 2"), "line 1: this is a file of version 2, newer than this CalmSynth reads");
+    assert_eq!(refused("y = x\n#! wobble 3"), "line 2: \"#! wobble 3\" is not a variable, a setting of the module, spectrum, or use");
+    assert_eq!(refused("#! input x: spicy"), "line 1: \"spicy\" is not a type, a unit, rest, or a variable's setting and a value");
+    assert_eq!(refused("#! state s: rest 3"), "line 1: s is not an input, and rests nowhere");
+    assert_eq!(refused("#! input x: time soon"), "line 1: time: \"soon\" is not a number");
+    assert_eq!(refused("#! oversampling 3 times"), "line 1: oversampling: \"3 times\" is not one of none, 2 times, 4 times, 8 times");
+    // The spectrum follows its line, and #! use stays with the code it is in.
+    let ccm = calmsynth_patchfile::ccm::parse("#! use a\ny = x\n#! spectrum\n#! use b\nmag = mag").unwrap();
+    assert_eq!((ccm.code.as_str(), ccm.spectrum.as_str()), ("#! use a\ny = x", "#! use b\nmag = mag"));
+}

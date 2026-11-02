@@ -616,6 +616,7 @@ mod tests {
                 moved: Vec::new(),
                 tables_before: Default::default(),
                 last_roll: Vec::new(),
+                code_folder: None,
             })),
             stopping: AtomicBool::new(false),
             instance: "test".into(),

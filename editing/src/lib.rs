@@ -419,6 +419,13 @@ fn edit_saying_waiting(
             let grafted = insert_from(document, command)?;
             Ok(Edited { made: grafted.made.first().copied(), said: grafted.said, about: None, macros: Vec::new() })
         }
+        Command::LoadCode { module, path, library } => {
+            let text = std::fs::read_to_string(&path).map_err(|error| format!("could not read the file: {error}"))?;
+            let mut trial = document.clone();
+            let said = load_code(&mut trial, ModuleId::from_number(module), &text, &library)?;
+            *document = trial;
+            Ok(Edited { said: said.into_iter().collect(), ..Edited::default() })
+        }
         Command::LoadPatch { path } => {
             let saved = read_saved(&path)?;
             *document = calmsynth_patchfile::load(&saved)?;
@@ -705,6 +712,15 @@ fn edit_waiting(
         }
         Command::ReadTable { .. } => Err("a table is read, not changed".into()),
         Command::SaveTable { .. } => Err("a table is saved elsewhere".into()),
+        Command::SaveCode { .. } => Err("code is saved elsewhere".into()),
+        // Loaded where what it says is not wanted; edit_saying says it.
+        Command::LoadCode { module: id, path, library } => {
+            let text = std::fs::read_to_string(&path).map_err(|error| format!("could not read the file: {error}"))?;
+            let mut trial = document.clone();
+            load_code(&mut trial, module(id), &text, &library)?;
+            *document = trial;
+            Ok(None)
+        }
         Command::LoadSample { module: id, path } => {
             let bytes = std::fs::read(&path).map_err(|error| format!("could not read the file: {error}"))?;
             let wav = calmsynth_dsp::files::read_wav_sample(&bytes).map_err(|error| error.to_string())?;
@@ -897,4 +913,114 @@ pub fn merged_library(
     let mut wanted = used(text);
     wanted.extend(used(other));
     all.into_iter().filter(|(name, _)| wanted.contains(name)).collect()
+}
+
+
+/// Writes a code module to a .ccm file, where each of its inputs rests as the patch has it.
+pub fn save_code(document: &Document, module: ModuleId, path: &str) -> Result<(), String> {
+    let text = code_file(document, module)?;
+    std::fs::write(path, text).map_err(|error| format!("could not write the file: {error}"))
+}
+
+/// A code module as a .ccm file says it.
+pub fn code_file(document: &Document, module: ModuleId) -> Result<String, String> {
+    let spec = document.module(module).ok_or("there is no such module")?;
+    let inputs = spec.inputs();
+    calmsynth_patchfile::ccm::write(&*spec, |name| {
+        let port = inputs.iter().position(|input| input.name == name)?;
+        document.rest(module.port(port))
+    })
+}
+
+/// A .ccm file's code module put in `module`'s place: its connections and rests following the
+/// variables by their names, a rest the file says over the one the patch had, and the library
+/// files sent over the module's own. What it says: where its code does not compile, why, and
+/// each connection that found no port of its name.
+pub fn load_code(
+    document: &mut Document,
+    module: ModuleId,
+    text: &str,
+    library: &[protocol::CodeFile],
+) -> Result<Option<String>, String> {
+    let old = document.module(module).ok_or("there is no such module")?;
+    let held = old.code_source().ok_or("only a code module loads a .ccm file")?.library;
+    let ccm = calmsynth_patchfile::ccm::parse(text)?;
+    let built = calmsynth_patchfile::ccm::build(&ccm)?;
+    let merged = merged_library(&held, library, &ccm.code, &ccm.spectrum);
+    let spec = built
+        .spec
+        .with_setting(
+            calmsynth_engine::modules::CodeModule::LIBRARY,
+            &SettingChange::Text(calmsynth_engine::modules::library_text(&merged)),
+        )
+        .map_err(|error| error.to_string())?;
+    let spec = calmsynth_patchfile::compiled(spec);
+    // What touched it, and where its inputs rested, by their names.
+    let (old_inputs, old_outputs) = (old.inputs(), old.outputs());
+    let rested: Vec<(&str, f32)> = old_inputs
+        .iter()
+        .enumerate()
+        .filter_map(|(port, input)| Some((input.name, document.rest_set(module.port(port))?)))
+        .collect();
+    let touching: Vec<(ConnectionId, calmsynth_engine::Connection)> =
+        document.connections().filter(|(_, c)| c.to.module == module || c.from.module == module).collect();
+    for &(id, _) in &touching {
+        document.disconnect(id).map_err(|error| error.to_string())?;
+    }
+    let (new_inputs, new_outputs) = (spec.inputs(), spec.outputs());
+    for port in 0..old_inputs.len() {
+        document.forget_rest(module.port(port));
+    }
+    document.replace(module, Arc::clone(&spec)).map_err(|error| error.to_string())?;
+    let input_port = |name: &str| new_inputs.iter().position(|input| input.name == name);
+    for (name, rest) in rested {
+        if let Some(port) = input_port(name) {
+            document.set_rest(module.port(port), rest).map_err(|error| error.to_string())?;
+        }
+    }
+    for (name, rest) in &built.rests {
+        if let Some(port) = input_port(name) {
+            document.set_rest(module.port(port), *rest).map_err(|error| error.to_string())?;
+        }
+    }
+    let mut lost = Vec::new();
+    for (_, connection) in touching {
+        let mut moved = connection;
+        if connection.to.module == module {
+            let name = old_inputs[connection.to.port].name;
+            match input_port(name) {
+                Some(port) => moved.to.port = port,
+                None => {
+                    lost.push(name.to_string());
+                    continue;
+                }
+            }
+        }
+        if connection.from.module == module {
+            let name = old_outputs[connection.from.port].name;
+            match new_outputs.iter().position(|output| output.name == name) {
+                Some(port) => moved.from.port = port,
+                None => {
+                    lost.push(name.to_string());
+                    continue;
+                }
+            }
+        }
+        let made = document.connect_side(moved.from, moved.to, moved.side).map_err(|error| error.to_string())?;
+        document.set_combines(made.id, moved.combines).map_err(|error| error.to_string())?;
+        if moved.delayed && !made.delayed {
+            document.set_delayed(made.id, true).map_err(|error| error.to_string())?;
+        }
+    }
+    let mut said = Vec::new();
+    if let Some(SettingValue::Code { problem: Some(problem), .. }) =
+        spec.settings().into_iter().find(|s| s.name == "code").map(|s| s.value)
+    {
+        said.push(format!("The code does not compile: {problem}."));
+    }
+    if !lost.is_empty() {
+        lost.dedup();
+        said.push(format!("No port now for the connections of {}.", lost.join(", ")));
+    }
+    Ok((!said.is_empty()).then(|| said.join(" ")))
 }

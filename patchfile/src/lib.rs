@@ -38,6 +38,7 @@ fn usual_fade() -> f64 {
     FADE_TIME
 }
 
+pub mod ccm;
 mod migrate;
 
 pub use migrate::{input_now, migrated, module_now};

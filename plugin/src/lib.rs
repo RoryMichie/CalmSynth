@@ -500,6 +500,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             moved: Vec::new(),
             tables_before,
             last_roll: Vec::new(),
+            code_folder: None,
         });
         drop(editing);
         shared.tell_host_of_params();
