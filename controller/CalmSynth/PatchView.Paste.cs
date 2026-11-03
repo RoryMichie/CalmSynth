@@ -112,7 +112,6 @@ internal sealed partial class PatchView
                 options.Add(("Code", () =>
                 {
                     settings.CodeFolder = Path.GetDirectoryName(path);
-                    SendFolders();
                     SendAndGo(new LoadCode(module.Id, path), node.Key);
                 }));
             if (module.Kind == "polyphonic sequencer" && IsMidi(extension))

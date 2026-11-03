@@ -329,7 +329,7 @@ pub(crate) enum Action {
     /// Saves a code module to a .ccm file, or loads one into it: its variables, settings, and
     /// code, said at the top in lines beginning #! (docs/files/ccm.md). Loaded, its connections
     /// and rests follow the variables by name, and the files its #! use lines name are read
-    /// from CALMSYNTH_CODE_FOLDER, or the .ccm file's own folder where that is not set.
+    /// from the .ccm file's own folder, or else the library folder, CALMSYNTH_CODE_FOLDER.
     Code {
         #[command(subcommand)]
         what: CodeArg,
@@ -1016,10 +1016,10 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
             let id = show::find_module(&session.patch(), &module)?.id;
             let text = std::fs::read_to_string(&file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
             let ccm = calmsynth_patchfile::ccm::parse(&text)?;
-            let folder = code_folder()
-                .or_else(|| std::fs::canonicalize(&file).ok()?.parent().map(std::path::Path::to_path_buf))
-                .unwrap_or_default();
-            let library = calmsynth_patchfile::read_library(&format!("{}\n{}", ccm.code, ccm.spectrum), &folder)
+            let beside = std::fs::canonicalize(&file).ok().and_then(|f| f.parent().map(std::path::Path::to_path_buf));
+            let library_folder = code_folder();
+            let folders: Vec<&std::path::Path> = beside.iter().chain(library_folder.iter()).map(std::path::PathBuf::as_path).collect();
+            let library = calmsynth_patchfile::read_library(&format!("{}\n{}", ccm.code, ccm.spectrum), &folders)
                 .into_iter()
                 .map(|(name, text)| calmsynth_protocol::CodeFile { name, text })
                 .collect();
@@ -2556,7 +2556,7 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
         SettingValue::Formula { .. } => Ok(SettingChange::Formula { text: text.to_string() }),
         SettingValue::Text { .. } => Ok(SettingChange::Text { text: text.to_string() }),
         // Lines are separated by semicolons, or by \n written out; the files its `#! use`
-        // lines name are read from CALMSYNTH_CODE_FOLDER, where it is set.
+        // lines name are read from the library folder, CALMSYNTH_CODE_FOLDER, where it is set.
         SettingValue::Code { .. } => {
             let text = text.replace("\\n", "\n");
             Ok(SettingChange::Code { library: code_library(&text), text })
@@ -2564,7 +2564,8 @@ fn setting_change(value: &SettingValue, text: &str) -> Result<SettingChange, Str
     }
 }
 
-/// The folder `#! use` reads library files from: CALMSYNTH_CODE_FOLDER, where it is set.
+/// The library folder, which `#! use` reads files from after a .ccm file's own folder:
+/// CALMSYNTH_CODE_FOLDER, where it is set.
 pub(crate) fn code_folder() -> Option<std::path::PathBuf> {
     std::env::var_os("CALMSYNTH_CODE_FOLDER").map(std::path::PathBuf::from)
 }
@@ -2572,7 +2573,7 @@ pub(crate) fn code_folder() -> Option<std::path::PathBuf> {
 /// The library files code uses, read from [`code_folder`]; none where it is not set.
 pub(crate) fn code_library(text: &str) -> Vec<calmsynth_protocol::CodeFile> {
     code_folder().map_or_else(Vec::new, |folder| {
-        calmsynth_patchfile::read_library(text, &folder)
+        calmsynth_patchfile::read_library(text, &[&folder])
             .into_iter()
             .map(|(name, text)| calmsynth_protocol::CodeFile { name, text })
             .collect()

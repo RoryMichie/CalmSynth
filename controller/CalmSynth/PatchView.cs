@@ -156,9 +156,9 @@ internal sealed partial class PatchView(
     /// nothing where none is known.</summary>
     private void SendFolders()
     {
-        if (settings.WavetableFolder is null && settings.SampleFolder is null && settings.CodeFolder is null)
+        if (settings.WavetableFolder is null && settings.SampleFolder is null && settings.LibraryFolder is null)
             return;
-        send(new Request(++_requests, new SetFolders(settings.WavetableFolder, settings.SampleFolder, settings.CodeFolder)));
+        send(new Request(++_requests, new SetFolders(settings.WavetableFolder, settings.SampleFolder, settings.LibraryFolder)));
     }
 
     /// <summary>The code module under the cursor, where it is on one.</summary>
@@ -179,7 +179,6 @@ internal sealed partial class PatchView(
             if (path is null)
                 return;
             settings.CodeFolder = Path.GetDirectoryName(path);
-            SendFolders();
             AfterClosing(() => SendAndGo(new LoadCode(module.Id, path)));
         });
     }
@@ -205,7 +204,6 @@ internal sealed partial class PatchView(
             if (!path.EndsWith(".ccm", StringComparison.OrdinalIgnoreCase))
                 path += ".ccm";
             settings.CodeFolder = Path.GetDirectoryName(path);
-            SendFolders();
             if (Send(new SaveCode(module.Id, path)))
                 _codeSaving = (_requests, Path.GetFileName(path));
         });
@@ -1991,6 +1989,25 @@ internal sealed partial class PatchView(
             }
     }
 
+    /// <summary>The library folder chosen, which the plugin reads the files
+    /// code's <c>#! use</c> lines name from.</summary>
+    private void ChooseLibraryFolder()
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        files.PushPickFolder(Folder(settings.LibraryFolder ?? settings.CodeFolder), folder =>
+        {
+            if (folder is not null)
+            {
+                settings.LibraryFolder = folder;
+                SendFolders();
+            }
+        });
+    }
+
     private void ChooseSampleFolder()
     {
         if (files is null)
@@ -2897,6 +2914,12 @@ internal sealed partial class PatchView(
             Name = "Choose sample folder",
             Category = "Patch",
             Execute = ChooseSampleFolder,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Choose library folder",
+            Category = "Patch",
+            Execute = ChooseLibraryFolder,
         });
         commands.Add(new Lightspeed.Core.Command
         {

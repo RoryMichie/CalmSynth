@@ -757,17 +757,28 @@ fn what_is_wrong_with_a_ccm_file_is_said_by_its_line() {
 }
 
 #[test]
-fn a_library_file_is_found_in_the_folder_or_the_nearest_above_it() {
-    let top = std::env::temp_dir().join("calmsynth-library-above");
-    let inner = top.join("oscillators");
-    std::fs::create_dir_all(&inner).unwrap();
-    std::fs::write(top.join("shared.ccm"), "fn one()\n return 1\nend").unwrap();
-    std::fs::write(top.join("near.ccm"), "fn near()\n return 0\nend").unwrap();
-    std::fs::write(inner.join("near.ccm"), "#! use shared\nfn near()\n return one()\nend").unwrap();
-    let found = calmsynth_patchfile::read_library("#! use near, missing", &inner);
+fn a_library_file_is_found_beside_the_code_then_in_the_library_and_never_above() {
+    let top = std::env::temp_dir().join("calmsynth-library-places");
+    let beside = top.join("patches");
+    let library = top.join("library");
+    std::fs::create_dir_all(beside.join("filters")).unwrap();
+    std::fs::create_dir_all(&library).unwrap();
+    // Above both: never looked in (Rory, 4 November 2026).
+    std::fs::write(top.join("above.ccm"), "fn above()\n return 0\nend").unwrap();
+    // In both: the one beside the code is taken.
+    std::fs::write(beside.join("near.ccm"), "#! use shared\nfn near()\n return one()\nend").unwrap();
+    std::fs::write(library.join("near.ccm"), "fn near()\n return 0\nend").unwrap();
+    // In the library alone, used by a file found beside the code.
+    std::fs::write(library.join("shared.ccm"), "fn one()\n return 1\nend").unwrap();
+    // Through a folder of the place it is in.
+    std::fs::write(beside.join("filters").join("ladder.ccm"), "fn ladder()\n return 2\nend").unwrap();
+    let found =
+        calmsynth_patchfile::read_library("#! use near, filters/ladder, above", &[beside.as_path(), library.as_path()]);
     let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
-    // The nearest near, the shared file it uses from above, and the missing left out.
-    assert_eq!(names, ["near", "shared"]);
+    assert_eq!(names, ["near", "shared", "filters/ladder"]);
     assert!(found[0].1.contains("one()"));
+    // A library file is not found from a folder below it.
+    let below = calmsynth_patchfile::read_library("#! use above", &[beside.as_path()]);
+    assert!(below.is_empty());
     std::fs::remove_dir_all(&top).unwrap();
 }

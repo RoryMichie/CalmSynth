@@ -438,10 +438,14 @@ public sealed class CalmSynthSettings
     /// <summary>Where a wavetable was last opened.</summary>
     public string? WavetableFolder { get; set; }
 
-    /// <summary>The code folder: where .ccm files were last opened or saved,
-    /// and the library the plugin reads the files code's <c>#! use</c> lines
-    /// name from.</summary>
+    /// <summary>The code folder: where .ccm files were last opened or
+    /// saved; not the library folder (Rory, 4 November 2026).</summary>
     public string? CodeFolder { get; set; }
+
+    /// <summary>The library folder: where the plugin reads the files code's
+    /// <c>#! use</c> lines name from, after a loaded .ccm file's own
+    /// folder.</summary>
+    public string? LibraryFolder { get; set; }
 
     /// <summary>Where a filter table's and a shaper table's tables were last
     /// opened or saved in the editor, apart from the oscillators'; the

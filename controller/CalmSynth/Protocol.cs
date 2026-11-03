@@ -609,8 +609,8 @@ public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 /// as a parameter of each wavetable oscillator and sampler that chooses
 /// among them. Nothing in the patch changes.</summary>
 /// <summary>Where wavetables, samples, and code's library are kept: the
-/// plugin reads the files code's <c>#! use</c> lines name from the code
-/// folder.</summary>
+/// plugin reads the files code's <c>#! use</c> lines name from a loaded .ccm
+/// file's own folder and then the library folder, Code.</summary>
 public sealed record SetFolders(
     string? Wavetables,
     string? Samples,
@@ -635,7 +635,8 @@ public sealed record SaveTable(uint Module, string Path) : Command;
 
 /// <summary>Reads a .ccm file into a code module, its connections and
 /// rests following its variables by name; the library files it uses are
-/// read by the plugin from the code folder.</summary>
+/// read by the plugin from the file's own folder and then the library
+/// folder.</summary>
 public sealed record LoadCode(
     uint Module,
     string Path,

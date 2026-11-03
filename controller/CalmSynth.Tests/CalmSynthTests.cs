@@ -2546,7 +2546,7 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void ACcmFilePastedOnACodeModuleIsLoadedAndItsFolderIsTheCodeFolder()
+    public void ACcmFilePastedOnACodeModuleIsLoadedAndItsFolderIsNotTheLibrary()
     {
         var folder = Path.Combine(Path.GetTempPath(), "calmsynth-ccm-paste");
         Directory.CreateDirectory(folder);
@@ -2562,9 +2562,10 @@ public sealed partial class PatchTreeTests
             clipboard.SetCopy([file]);
             ui.Press("ctrl+v");
             ui.Wait(50);
-            // The code folder told first, for the files its #! use lines name; then the file.
-            Assert.Equal(new SetFolders(null, null, folder), link.Sent[^2]);
+            // The file alone: the plugin reads its #! use files from beside it itself, and
+            // the library folder is chosen apart (Rory, 4 November 2026).
             Assert.Equal(new LoadCode(7, file), link.Sent[^1]);
+            Assert.DoesNotContain(link.Sent, sent => sent is SetFolders);
         }
         finally
         {

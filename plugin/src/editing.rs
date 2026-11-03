@@ -65,8 +65,8 @@ pub struct Editing {
     pub tables_before: TablesBefore,
     /// What the last randomize moved, for Undo randomize; empty where there is nothing to undo.
     pub last_roll: Vec<calmsynth_editing::randomize::Change>,
-    /// Where the controller keeps code's library: the .ccm files `#! use` names, read for code
-    /// sent without them.
+    /// The controller's library folder: where the .ccm files `#! use` names are read from, for
+    /// code sent without them, after a loaded .ccm file's own folder.
     pub code_folder: Option<std::path::PathBuf>,
 }
 
@@ -217,26 +217,28 @@ impl Editing {
 
     /// Carries out a request, and says what became of it.
     pub fn apply(&mut self, mut request: protocol::Request) -> protocol::Reply {
-        // Code sent without its library has the files it uses read from the code folder.
-        if let Some(folder) = &self.code_folder {
-            let read = |text: &str| -> Vec<protocol::CodeFile> {
-                calmsynth_patchfile::read_library(text, folder)
-                    .into_iter()
-                    .map(|(name, text)| protocol::CodeFile { name, text })
-                    .collect()
-            };
-            match &mut request.command {
-                protocol::Command::SetSetting {
-                    value: protocol::SettingChange::Code { text, library }, ..
-                } if library.is_empty() => *library = read(text),
-                protocol::Command::LoadCode { path, library, .. } if library.is_empty() => {
-                    if let Ok(text) = std::fs::read_to_string(&*path) {
-                        let ccm = calmsynth_patchfile::ccm::parse(&text).unwrap_or_default();
-                        *library = read(&format!("{}\n{}", ccm.code, ccm.spectrum));
-                    }
-                }
-                _ => {}
+        // Code sent without its library has the files it uses read from the .ccm file's own
+        // folder, where it comes from one, and then the library folder.
+        let read = |text: &str, beside: Option<&std::path::Path>| -> Vec<protocol::CodeFile> {
+            let folders: Vec<&std::path::Path> = beside.into_iter().chain(self.code_folder.as_deref()).collect();
+            calmsynth_patchfile::read_library(text, &folders)
+                .into_iter()
+                .map(|(name, text)| protocol::CodeFile { name, text })
+                .collect()
+        };
+        match &mut request.command {
+            protocol::Command::SetSetting { value: protocol::SettingChange::Code { text, library }, .. }
+                if library.is_empty() =>
+            {
+                *library = read(text, None);
             }
+            protocol::Command::LoadCode { path, library, .. } if library.is_empty() => {
+                if let Ok(text) = std::fs::read_to_string(&*path) {
+                    let ccm = calmsynth_patchfile::ccm::parse(&text).unwrap_or_default();
+                    *library = read(&format!("{}\n{}", ccm.code, ccm.spectrum), std::path::Path::new(&*path).parent());
+                }
+            }
+            _ => {}
         }
         // A Serum preset is imported into a patch file beside the import's others, which is then
         // loaded as any is; the import's report is in the file, as its description.

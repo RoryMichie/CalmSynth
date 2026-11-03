@@ -557,7 +557,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "code",
-        text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment. fn name(a, b), its lines, return and a value, and end define a function, which name(x, y) then calls, so a filter written once may be used many times; #! use and a name lends the code the functions of a .ccm file in the code folder. A code module is saved as a .ccm file and loaded from one, its variables and settings said above its code in lines beginning #!.",
+        text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment. fn name(a, b), its lines, return and a value, and end define a function, which name(x, y) then calls, so a filter written once may be used many times; #! use and a name lends the code the functions of a .ccm file beside the code's own file or in the library folder. A code module is saved as a .ccm file and loaded from one, its variables and settings said above its code in lines beginning #!.",
         inputs: &[],
         outputs: &[],
         settings: &[
@@ -604,7 +604,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "library",
-                "The files of functions the code uses by #! use, kept with the patch so that it plays where the files are not. Not shown: it is made as code is sent, from the code folder.",
+                "The files of functions the code uses by #! use, kept with the patch so that it plays where the files are not. Not shown: it is made as code is sent, from the code's own folder and the library folder.",
             ),
             ("variable # name", "What the code calls it: letters, digits, and _, beginning with a letter. As an input or an output, it is also the port's name."),
             (
