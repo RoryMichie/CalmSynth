@@ -273,6 +273,9 @@ pub struct Input {
     /// What each of its values is called, from 0, where it is a choice rather than a number: a
     /// minimixer's auto gain is off, measured, or static. Empty for a number.
     pub options: &'static [&'static str],
+    /// Whether, being in hertz, it is a pitch rather than a time, and so not moved by tempo sync:
+    /// the filter wheel's frequency, synced for its rate.
+    pub pitched: bool,
 }
 
 /// Where Randomize draws an input's rest from (docs/engine/randomize.md, section 3): from
@@ -312,6 +315,7 @@ impl Input {
             steps: false,
             random: None,
             options: &[],
+            pitched: false,
         }
     }
 
@@ -347,6 +351,7 @@ impl Input {
             steps: false,
             random: None,
             options: &[],
+            pitched: false,
         }
     }
 
@@ -511,11 +516,17 @@ impl Input {
     /// How the input follows the host's tempo where its module is synced to it, by its units.
     pub fn pace(&self) -> Pace {
         match self.unit {
+            _ if self.pitched => Pace::Free,
             "Hz" => Pace::Rate,
             "seconds" | "milliseconds" => Pace::Duration,
             "beats" => Pace::Beats,
             _ => Pace::Free,
         }
+    }
+
+    /// The same input, in hertz but a pitch rather than a time, not moved by tempo sync.
+    pub const fn pitched(self) -> Self {
+        Self { pitched: true, ..self }
     }
 
     /// The same input in other units.

@@ -83,7 +83,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * stereo.rs: the binaural pan's time and shadow between the ears and its drift, and the imager's mono sum.
 * silence.rs: muting and soloing.
 * snippets.rs: the controller's formula snippets, read from controller/CalmSynth/snippets.json.
-* specials.rs: Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade; the filter wheel's weights summing to 1, its wraps unheard, every kind finite.
+* specials.rs: Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade; the filter wheel's weights summing to 1, its wraps unheard, every kind finite, its rate spread and stereo offset, and tempo sync taking its rates and not its frequency.
 * spectral.rs: the spectral compressor.
 * splitter.rs: the band splitter; an ignored `cost` of the linear-phase bands.
 * filter_table.rs: the filter table: the default low pass at, under, and over its cutoff and with key tracking; a flat table in linear phase the sound exactly its latency late, wet and half mixed; each phase mode's latency; auto gain.
