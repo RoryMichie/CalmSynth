@@ -773,14 +773,20 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "worst interpolator",
-        text: "The worst interpolator ever, one of Rory's Specials. It plays one sample of sound a, then one of sound b, then a again, back and forth, with nothing in between. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. Use it for glitch, crunch, and the joy of doing it wrong.",
+        text: "The worst interpolator ever, one of Rory's Specials. It plays one sample of sound a, then one of sound b, then a again, back and forth, with nothing in between. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. A level follower inside it listens to a and can turn b up and down with it, so b only speaks as loud as a does. Smoothing softens each handover, taking out the aliasing and the clicks of long holds while leaving the chop, at the cost of one sample of delay. Use it for glitch, crunch, and the joy of doing it wrong.",
         inputs: &[
             ("a", "The first sound."),
             ("b", "The second sound."),
             ("hold", "How many samples each sound plays before the other takes over, a whole number from 1."),
+            ("follow", "How far b follows the level of a: at 0, b plays as it is; at 1, b is as loud as a is."),
+            ("attack", "How fast the follower rises when a gets louder, in seconds to go 60 dB of the way."),
+            ("release", "How fast the follower falls when a gets quieter, in seconds to go 60 dB of the way."),
         ],
         outputs: &[("audio", "Samples of a and b, taken in turn.")],
-        settings: &[],
+        settings: &[(
+            "smoothing",
+            "Whether each handover is smoothed by polyBLEP, against aliasing and clicks, one sample late.",
+        )],
     },
     About {
         name: "probe",
