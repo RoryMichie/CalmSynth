@@ -23,6 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
+    WorstInterpolator,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -56,12 +57,14 @@ const FLOWS: &str = "flows";
 /// Sources of notes and what works on notes before they are voices: engine/src/modules/notes/.
 const NOTES: &str = "notes";
 const DEBUGGING: &str = "debugging";
+/// Rory's Specials: modules made for the fun of them, engine/src/modules/specials/.
+const SPECIALS: &str = "rory's specials";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, DEBUGGING];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, DEBUGGING, SPECIALS];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -922,6 +925,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: DEBUGGING,
             make: || Arc::new(Probe::default()),
+        },
+        Kind {
+            key: "worst",
+            name: "worst interpolator",
+            title: "worst interpolator",
+            insertable: true,
+            category: SPECIALS,
+            make: || Arc::new(WorstInterpolator::default()),
         },
         Kind {
             key: "step sequencer",

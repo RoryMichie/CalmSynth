@@ -40,6 +40,7 @@ CATEGORIES = [
     ("notes", "Notes"),
     ("flows", "Flows"),
     ("debugging", "Debugging"),
+    ("rory's specials", "Rory's Specials"),
 ]
 
 # The tutorial folders, in the order of the factory library chapter.

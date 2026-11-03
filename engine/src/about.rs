@@ -772,6 +772,17 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "worst interpolator",
+        text: "The worst interpolator ever, one of Rory's Specials. It plays one sample of sound a, then one of sound b, then a again, back and forth, with nothing in between. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. Use it for glitch, crunch, and the joy of doing it wrong.",
+        inputs: &[
+            ("a", "The first sound."),
+            ("b", "The second sound."),
+            ("hold", "How many samples each sound plays before the other takes over, a whole number from 1."),
+        ],
+        outputs: &[("audio", "Samples of a and b, taken in turn.")],
+        settings: &[],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

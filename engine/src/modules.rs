@@ -43,6 +43,7 @@ pub use logic::{
     CodeModule, CodeUnit, CodeReset, CodeSource, MOST_VARIABLES, library_from, library_text, Variable, VariableKind, VariableType, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
+pub use specials::WorstInterpolator;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
@@ -75,6 +76,7 @@ mod modulators;
 mod notes;
 mod oscillators;
 mod random;
+mod specials;
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
