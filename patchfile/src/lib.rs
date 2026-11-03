@@ -374,6 +374,8 @@ pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
         "oscillator" => "VA oscillator",
         // Called "follower" until 30 September 2026.
         "follower" => "level follower",
+        // Called "worst interpolator" until 3 November 2026.
+        "worst interpolator" => "sample interleaver",
         kind => kind,
     };
     calmsynth_engine::kinds::by_name(kind).map(|kind| (kind.make)())
@@ -943,6 +945,12 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
             other => other,
         };
         return (now.to_string(), value.clone());
+    }
+    // The worst interpolator's smoothing was a switch, polyBLEP on or off, until it became the
+    // sample interleaver on 3 November 2026 and its smoothing a choice, with fade.
+    if kind == "worst interpolator" && name == "smoothing" {
+        let on = value.as_bool().unwrap_or(false);
+        return (name.to_string(), Value::from(if on { "polyBLEP" } else { "off" }));
     }
     match (name, value) {
         ("runs free", Value::Bool(free)) => {

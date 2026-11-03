@@ -342,6 +342,8 @@ pub(crate) mod options {
     /// The FM kit's laws: its own, or the DX7's.
     pub const FM_LAWS: &[&str] = &["free", "DX7"];
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
+    /// The sample interleaver's smoothing of its turns.
+    pub const INTERLEAVER_SMOOTHING: &[&str] = &["off", "polyBLEP", "fade"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] =
         &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];

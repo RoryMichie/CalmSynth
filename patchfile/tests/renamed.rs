@@ -82,3 +82,15 @@ fn a_sampler_with_its_key_tracking_off_loads() {
     let now = save(&document, None);
     assert_eq!(save(&load(&now).unwrap(), None), now);
 }
+
+#[test]
+fn a_worst_interpolator_is_read_as_a_sample_interleaver_its_smoothing_polyblep() {
+    use calmsynth_engine::modules::{InterleaverSmoothing, SampleInterleaver};
+    let mut document = Document::new();
+    document.add(SampleInterleaver { smoothing: InterleaverSmoothing::PolyBlep, ..SampleInterleaver::default() });
+    let now = save(&document, None);
+    let mut then = now.clone();
+    then.modules[1].kind = "worst interpolator".into();
+    then.modules[1].settings.insert("smoothing".into(), Value::Bool(true));
+    assert_eq!(save(&load(&then).unwrap(), None), now);
+}

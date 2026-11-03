@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    WorstInterpolator,
+    SampleInterleaver,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -927,12 +927,12 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Probe::default()),
         },
         Kind {
-            key: "worst",
-            name: "worst interpolator",
-            title: "worst interpolator",
+            key: "interleaver",
+            name: "sample interleaver",
+            title: "sample interleaver",
             insertable: true,
             category: SPECIALS,
-            make: || Arc::new(WorstInterpolator::default()),
+            make: || Arc::new(SampleInterleaver::default()),
         },
         Kind {
             key: "step sequencer",

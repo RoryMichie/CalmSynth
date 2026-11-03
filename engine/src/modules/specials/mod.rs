@@ -1,5 +1,5 @@
-//! Rory's Specials: modules made for the fun of them rather than the sound design.
+//! Rory's Specials: modules made for the fun of them, some of which turned out to be serious tools.
 
-mod worst_interpolator;
+mod sample_interleaver;
 
-pub use worst_interpolator::WorstInterpolator;
+pub use sample_interleaver::{InterleaverSmoothing, SampleInterleaver};

@@ -772,8 +772,8 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "worst interpolator",
-        text: "The worst interpolator ever, one of Rory's Specials. It plays one sample of sound a, then one of sound b, then a again, back and forth, with nothing in between. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. A level follower inside it listens to a and can turn b up and down with it, so b only speaks as loud as a does. Smoothing softens each handover, taking out the aliasing and the clicks of long holds while leaving the chop, at the cost of one sample of delay. Use it for glitch, crunch, and the joy of doing it wrong.",
+        name: "sample interleaver",
+        text: "A sample interleaver, one of Rory's Specials, which began as the worst interpolator ever. It plays one sample of sound a, then one of sound b, then a again, back and forth. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. A level follower inside it listens to a and can turn b up and down with it, so b only speaks as loud as a does. Smoothing softens each handover: polyBLEP takes out the aliasing and the clicks of long holds while leaving the chop, at the cost of one sample of delay; fade crossfades instead, as long as fade says, from a hard chop at 0 to a smooth sine-shaped swing between the two at 1.",
         inputs: &[
             ("a", "The first sound."),
             ("b", "The second sound."),
@@ -781,11 +781,15 @@ static ABOUT: &[About] = &[
             ("follow", "How far b follows the level of a: at 0, b plays as it is; at 1, b is as loud as a is."),
             ("attack", "How fast the follower rises when a gets louder, in seconds to go 60 dB of the way."),
             ("release", "How fast the follower falls when a gets quieter, in seconds to go 60 dB of the way."),
+            (
+                "fade",
+                "When smoothing is fade, how much of each hold the crossfade to the other sound takes, from 0 to 1: at 0 the handover is hard, at 1 one fade runs straight into the next and the swing between the sounds is a sine. It is a share of the hold, so the chop keeps its shape as the hold changes.",
+            ),
         ],
         outputs: &[("audio", "Samples of a and b, taken in turn.")],
         settings: &[(
             "smoothing",
-            "Whether each handover is smoothed by polyBLEP, against aliasing and clicks, one sample late.",
+            "How each handover is smoothed. Off: hard, on time. PolyBLEP: against aliasing and clicks, keeping the chop, one sample late. Fade: a crossfade as long as fade says, on time.",
         )],
     },
     About {
