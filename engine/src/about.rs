@@ -772,6 +772,24 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "filter wheel",
+        text: "A filter wheel, one of Rory's Specials: filters of one kind spaced evenly around a wheel, turning together, each fading in as it starts and out as it ends, so the sweep rises or falls for ever without a jump, the way a Shepard tone climbs. A filter that reaches the end of its span wraps to the start only while it is silent, so you never hear the wrap. Low passes, band passes, combs, vowels: anything that sweeps can spin. Two filters are the least it needs; more make the wheel smoother and the pulse of the fading less heard.",
+        inputs: &[
+            ("audio", "The sound to filter."),
+            ("frequency", "The frequency in the middle of the span, in hertz. For vowels, it chooses the vowel there, as the vowel filter's does."),
+            ("span", "How many octaves each filter travels before it wraps round, half above the frequency and half below. Vowels want five or more to pass through many."),
+            ("speed", "How fast the wheel turns, in octaves a second: rising above 0, falling below it, still at 0."),
+            ("position", "Turns added to the wheel's own, 0 to 1 being once round: turn it by hand, or by a modulator with the speed at 0."),
+            ("resonance", "From 0 to 1, as the kind has it: the state-variable filters' Q from 0.71 to 25, the combs' feedback up to 0.99, or the vowels' resonance."),
+        ],
+        outputs: &[("audio", "The sound through the wheel.")],
+        settings: &[
+            ("kind", "The kind of filter the wheel is made of: low pass, band pass, high pass, notch, peak, a comb, a comb with its feedback negative, or vowels."),
+            ("filters", "How many filters go round, 2 to 8. More make a smoother wheel at more cost."),
+            ("key tracking", "How far the frequency follows the keyboard: at 1, an octave up doubles it."),
+        ],
+    },
+    About {
         name: "sample interleaver",
         text: "A sample interleaver, one of Rory's Specials, which began as the worst interpolator ever. It plays one sample of sound a, then one of sound b, then a again, back and forth. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. A level follower inside it listens to a and can turn b up and down with it, so b only speaks as loud as a does. Smoothing softens each handover: polyBLEP takes out the aliasing and the clicks of long holds while leaving the chop, at the cost of one sample of delay; fade crossfades instead, as long as fade says, from a hard chop at 0 to a smooth sine-shaped swing between the two at 1.",
         inputs: &[

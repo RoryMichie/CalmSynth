@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver,
+    SampleInterleaver, FilterWheel,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -925,6 +925,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: DEBUGGING,
             make: || Arc::new(Probe::default()),
+        },
+        Kind {
+            key: "wheel",
+            name: "filter wheel",
+            title: "filter wheel",
+            insertable: true,
+            category: SPECIALS,
+            make: || Arc::new(FilterWheel::default()),
         },
         Kind {
             key: "interleaver",

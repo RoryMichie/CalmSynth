@@ -64,7 +64,7 @@ pub use vowel_filter::VowelFilter;
 
 /// The key-tracking scale of a cutoff: 1 with none, and (note / 440) ^ tracking otherwise, so that
 /// the cutoff is where it rests for the A at 440 Hz and at a tracking of 1 an octave up doubles it.
-fn tracked(note: &Note, tracking: f64) -> f32 {
+pub(crate) fn tracked(note: &Note, tracking: f64) -> f32 {
     if tracking == 0.0 { 1.0 } else { (note.frequency / 440.0).powf(tracking) as f32 }
 }
 
@@ -79,6 +79,6 @@ fn analog_inputs(cutoff: f32, resonance: f32) -> Vec<Input> {
 }
 
 /// The key tracking setting, a number: how far the cutoff follows the keyboard, by `tracked`.
-fn tracking_setting(tracking: f64) -> Setting {
+pub(crate) fn tracking_setting(tracking: f64) -> Setting {
     Setting { category: "", name: "key tracking", value: SettingValue::Number { value: tracking, unit: "" } }
 }

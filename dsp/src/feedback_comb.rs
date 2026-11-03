@@ -141,6 +141,19 @@ impl FeedbackComb {
         ((2.0 * sample_rate / f64::from(LOWEST)) as usize + 8).next_power_of_two()
     }
 
+    /// Silent again, as new, its line kept and emptied: nothing is allocated.
+    pub fn clear(&mut self) {
+        self.line.fill(0.0);
+        self.at = 0;
+        self.delay = 0.0;
+        self.started = false;
+        self.blocker = Pole::default();
+        self.high = Pole::default();
+        self.low = Pole::default();
+        self.before = 0.0;
+        self.phase = [0.0; 3];
+    }
+
     /// The bytes [`FeedbackComb::new`] takes at `sample_rate`.
     pub fn bytes(sample_rate: f64) -> usize {
         Self::length(sample_rate) * size_of::<f32>()

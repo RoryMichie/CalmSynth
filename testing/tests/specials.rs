@@ -1,7 +1,8 @@
-//! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade.
+//! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade;
+//! the filter wheel's weights and its silent wraps.
 
-use calmsynth_engine::modules::{Constant, InterleaverSmoothing, SampleInterleaver};
-use calmsynth_engine::{Document, EngineConfig};
+use calmsynth_engine::modules::{Constant, FilterWheel, InterleaverSmoothing, Noise, NoiseColour, SampleInterleaver, WheelKind};
+use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::render;
 
 const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
@@ -76,4 +77,55 @@ fn the_sample_interleavers_fade_is_a_raised_cosine_begun_at_the_turn() {
     }
     // The same sound on both sides passes unchanged.
     assert!(interleaved(0.7, 0.7, fade(0.6)).iter().all(|&s| (s - 0.7).abs() < 1e-6));
+}
+
+/// Noise through a filter wheel, the left channel of a second of the A at 440 Hz.
+fn wheeled(wheel: FilterWheel) -> Vec<f32> {
+    let mut patch = Document::new();
+    let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+    let filters = patch.add(wheel);
+    let output = patch.output();
+    patch.connect(noise.port(0), filters.port(FilterWheel::AUDIO)).unwrap();
+    patch.connect(filters.port(0), output.port(0)).unwrap();
+    let played = [Event { at: 0, played: Played::Pressed { key: 69, velocity: 1.0 } }];
+    let out = render(&patch, CONFIG, &[48_000], &played).left;
+    assert!(out.iter().any(|&s| s != 0.0), "silent");
+    out
+}
+
+#[test]
+fn the_filter_wheels_weights_sum_to_one_so_a_wheel_of_notches_at_nothing_passes_the_sound() {
+    // Notches at 0 Hz are nothing but the sound: any wheel of them, turning, gives it back, the
+    // weights summing to 1 at every place.
+    let still = wheeled(FilterWheel { kind: WheelKind::Notch, frequency: 0.0, speed: 0.0, ..FilterWheel::default() });
+    for filters in 2..=FilterWheel::MOST_FILTERS {
+        let wheel = FilterWheel { kind: WheelKind::Notch, frequency: 0.0, filters, speed: 3.0, ..FilterWheel::default() };
+        let turning = wheeled(wheel);
+        let most = still.iter().zip(&turning).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(most < 1e-5, "{filters} filters: {most}");
+    }
+}
+
+#[test]
+fn the_filter_wheel_wraps_without_a_click() {
+    // A wheel of resonant low passes turning fast: no sample steps further from the one before
+    // than the sound through the same wheel held still does, every filter wrapping some 24 times.
+    let wheel = FilterWheel { kind: WheelKind::LowPass, frequency: 300.0, span: 2.0, resonance: 0.8, ..FilterWheel::default() };
+    let steps = |out: &[f32]| out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
+    let still = steps(&wheeled(FilterWheel { speed: 0.0, ..wheel }));
+    let turning = steps(&wheeled(FilterWheel { speed: 48.0, ..wheel }));
+    assert!(turning < 1.5 * still, "turning {turning} against still {still}");
+}
+
+#[test]
+fn every_kind_of_filter_wheel_turns_finite_and_heard() {
+    use WheelKind::*;
+    for kind in [LowPass, BandPass, HighPass, Notch, Peak, Comb, NegativeComb, Vowel] {
+        for filters in [2, FilterWheel::MOST_FILTERS] {
+            let span = if kind == Vowel { 8.0 } else { 4.0 };
+            let out = wheeled(FilterWheel { kind, filters, span, speed: -3.0, resonance: 1.0, ..FilterWheel::default() });
+            let rms = (out.iter().map(|&x| x * x).sum::<f32>() / out.len() as f32).sqrt();
+            assert!(out.iter().all(|s| s.is_finite()) && rms > 0.01 && rms < 10.0, "{kind:?} {filters}: {rms}");
+        }
+    }
 }

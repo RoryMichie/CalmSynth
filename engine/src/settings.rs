@@ -343,6 +343,9 @@ pub(crate) mod options {
     pub const FM_LAWS: &[&str] = &["free", "DX7"];
     pub const PROBE_VOICES: &[&str] = &["latest note", "every voice"];
     /// The sample interleaver's smoothing of its turns.
+    /// The filter wheel's kinds of filter, in the order of modules::WheelKind.
+    pub const WHEEL_KINDS: &[&str] =
+        &["low pass", "band pass", "high pass", "notch", "peak", "comb", "negative comb", "vowel"];
     pub const INTERLEAVER_SMOOTHING: &[&str] = &["off", "polyBLEP", "fade"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
     pub const RESPONSES: &[&str] =
