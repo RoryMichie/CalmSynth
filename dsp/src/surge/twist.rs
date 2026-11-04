@@ -126,7 +126,6 @@ pub struct Twist {
     character_on: bool,
     char_x: [f32; 2],
     char_y: [f32; 2],
-    char_started: bool,
     out: [[f32; BLOCK_OS]; 2],
     at: usize,
     random: Random,
@@ -167,7 +166,6 @@ impl Twist {
             character_on: setup.character != Character::Neutral,
             char_x: [0.0; 2],
             char_y: [0.0; 2],
-            char_started: false,
             out: [[0.0; BLOCK_OS]; 2],
             at: 0,
             random,
@@ -194,8 +192,11 @@ impl Twist {
             *lag = Lag::new(0.004);
         }
         self.drift_lfo.init(true, &mut self.random);
-        self.char_started = false;
         self.fm_pending = [0.0; BLOCK_OS];
+        // The character filter begins from nothing, as sst's CharacterFilter does (its `starting`
+        // is never set).
+        self.char_x = Default::default();
+        self.char_y = Default::default();
 
         let tpitch = pitch.max(-24.0);
         let dphase = f64::from(super::NOTE_ZERO_HERTZ as f32 * super::note_to_pitch(tpitch)) / self.rate_os;
@@ -342,11 +343,6 @@ impl Twist {
             for i in 0..BLOCK_OS {
                 for side in 0..2 {
                     let x = self.out[side][i];
-                    if !self.char_started {
-                        self.char_x = [self.out[0][i], self.out[1][i]];
-                        self.char_y = self.char_x;
-                        self.char_started = true;
-                    }
                     let y = a1 * self.char_y[side] + b0 * x + b1 * self.char_x[side];
                     self.char_y[side] = y;
                     self.char_x[side] = x;

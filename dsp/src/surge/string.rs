@@ -333,7 +333,6 @@ pub struct SxtString {
     character_on: bool,
     char_x: f32,
     char_y: f32,
-    char_started: bool,
     at: usize,
     random: Random,
 }
@@ -369,7 +368,6 @@ impl SxtString {
             character_on: setup.character != Character::Neutral,
             char_x: 0.0,
             char_y: 0.0,
-            char_started: false,
             at: 0,
             random: Random::new(seed),
         }
@@ -472,8 +470,11 @@ impl SxtString {
         self.hp = SurgeBiquad::default();
         self.noise_lp = SurgeBiquad::default();
         self.halfband = Halfband6::default();
-        self.char_started = false;
         self.dust = [[0.0; 2 * BLOCK_OS]; 2];
+        // The character filter begins from nothing, as sst's CharacterFilter does (its `starting`
+        // is never set).
+        self.char_x = Default::default();
+        self.char_y = Default::default();
 
         let pm1 = self.period(pitch.min(148.0), 1.0);
         let (pm2, _) = self.second(pitch, 0.0, c.detune);
@@ -707,11 +708,6 @@ impl SxtString {
         };
         if self.character_on {
             let (b0, b1, a1) = self.character;
-            if !self.char_started {
-                self.char_x = out;
-                self.char_y = out;
-                self.char_started = true;
-            }
             let y = a1 * self.char_y + b0 * out + b1 * self.char_x;
             self.char_y = y;
             self.char_x = out;

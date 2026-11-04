@@ -336,7 +336,6 @@ pub struct Sine {
     /// The character filter's last input and output, each side, and whether it has begun.
     char_x: [f32; 2],
     char_y: [f32; 2],
-    char_started: bool,
 
     path: Path,
     /// Where in the block the next sample is.
@@ -387,7 +386,6 @@ impl Sine {
             character_on: setup.character != Character::Neutral,
             char_x: [0.0; 2],
             char_y: [0.0; 2],
-            char_started: false,
             path: Path::Modern,
             at: 0,
             random: Random::new(seed),
@@ -419,7 +417,8 @@ impl Sine {
         self.fm_depth = LagF64::default();
         self.fb = LagF64::default();
         self.cuts.init(controls.low_cut, controls.high_cut);
-        self.char_started = false;
+        // The character filter begins from nothing, as sst's CharacterFilter does (its `starting`
+        // is never set, so it never takes its first sample as its past).
         self.char_x = [0.0; 2];
         self.char_y = [0.0; 2];
         self.at = 0;
@@ -565,11 +564,6 @@ impl Sine {
         let (mut l, mut r) = self.cuts.process(l, r);
         if self.character_on {
             let (b0, b1, a1) = self.character;
-            if !self.char_started {
-                self.char_x = [l, r];
-                self.char_y = [l, r];
-                self.char_started = true;
-            }
             let yl = a1 * self.char_y[0] + b0 * l + b1 * self.char_x[0];
             self.char_y[0] = yl;
             self.char_x[0] = l;
