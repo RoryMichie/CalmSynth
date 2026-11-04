@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-surge"
+description = "Reads Surge XT presets, and hosts Surge XT to measure them."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+clap-sys = "0.5"
+hound = "3"
+libloading = "0.8"

@@ -221,6 +221,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "calmsynth-surge"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
+ "hound",
+ "libloading",
+]
+
+[[package]]
 name = "calmsynth-testing"
 version = "0.1.0"
 dependencies = [
