@@ -58,6 +58,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
 * The legacy ladder, at its four slopes, as the legacy ladder (4 November 2026).
 * The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the SXT filter (4 November 2026).
+* The EQ and Graphic EQ, as the SXT EQ and SXT graphic EQ (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -70,3 +71,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The S&H noise's economy setting is off for patches older than revision 31.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
+* The EQ's and Graphic EQ's deactivated bands are their band switch settings off; frequencies are hertz, 440 * 2^(v / 12).

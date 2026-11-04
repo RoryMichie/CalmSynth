@@ -339,6 +339,19 @@ impl SurgeBiquad {
             }
         }
     }
+
+    /// Surge's set_coef from a0, a1, a2 and b0, b1, b2, for designs made elsewhere (the EQ and
+    /// tone effects' fx.rs): the first taken at once, later ones glided to.
+    pub fn set_coefficients(&mut self, a: [f64; 3], b: [f64; 3]) {
+        self.set_coef(a[0], a[1], a[2], b[0], b[1], b[2]);
+    }
+
+    /// Surge's coeff_instantize: every coefficient at its target at once.
+    pub fn instantize(&mut self) {
+        for g in [&mut self.a1, &mut self.a2, &mut self.b0, &mut self.b1, &mut self.b2] {
+            g.v = g.target;
+        }
+    }
 }
 
 /// The low and high cuts of Surge's Sine and S&H noise: a high pass and an LP2B low pass at a Q

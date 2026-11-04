@@ -135,6 +135,12 @@ const RESONANCE: &str = "How strongly the filter rings at its cutoff, from 0 to 
 const MIX: &str = "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect.";
 const PROCESSED: &str = "The sound to be processed.";
 const PROCESSED_OUT: &str = "The processed sound.";
+// Surge XT's EQ and tone effects.
+const SXT_EQ_GAIN: &str = "How much the band lifts or cuts, in dB, at its frequency: 0 leaves the sound flat.";
+const SXT_EQ_FREQUENCY: &str = "Where the band is centred, in hertz.";
+const SXT_EQ_BANDWIDTH: &str = "How wide the band is, in octaves, from 0 to 5: at its edges it lifts or cuts by half its gain in dB. Narrow is a sharp, resonant peak; wide a gentle tilt.";
+const SXT_EQ_SWITCH: &str = "Whether the band is on. Off, it passes the sound untouched, as Surge's deactivated band does.";
+const SXT_GRAPHIC_BAND: &str = "How much this band lifts or cuts, in dB, from -24 to 24: 0 leaves it flat.";
 const LOWEST_NOTE: &str = "The lowest frequency it can play, in hertz. It sets how much memory is reserved, and changing it rebuilds the module, cutting off anything ringing.";
 
 const LONGEST: &str = "The longest time it can hold, in seconds. It sets how much memory is reserved, and changing it rebuilds the module, cutting off anything it holds.";
@@ -283,6 +289,64 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[("key tracking", SXT_TRACKING)],
+    },
+    // Surge XT's EQ and tone effects.
+    About {
+        name: "SXT EQ",
+        text: "Surge XT's EQ: three bell-shaped bands, each lifting or cutting the sound around its own frequency, one after the other, then a gain and a mix. Each band can be switched off. Use it to shape a tone, carve room for other parts, or with a narrow band and a big boost for resonant, nasal colour.",
+        inputs: &[
+            ("audio", "The sound to be equalised."),
+            ("gain 1", SXT_EQ_GAIN),
+            ("frequency 1", SXT_EQ_FREQUENCY),
+            ("bandwidth 1", SXT_EQ_BANDWIDTH),
+            ("gain 2", SXT_EQ_GAIN),
+            ("frequency 2", SXT_EQ_FREQUENCY),
+            ("bandwidth 2", SXT_EQ_BANDWIDTH),
+            ("gain 3", SXT_EQ_GAIN),
+            ("frequency 3", SXT_EQ_FREQUENCY),
+            ("bandwidth 3", SXT_EQ_BANDWIDTH),
+            ("gain", "The level after the bands, in dB: 0 leaves it as it is."),
+            ("mix", "How much of the EQ you hear, from -1 to 1: 1 is only the EQ, 0 only the dry sound. Below 0 the EQ is taken away from the sound, turning a boost into a cut."),
+        ],
+        outputs: &[("audio", "The equalised sound.")],
+        settings: &[
+            ("band 1", SXT_EQ_SWITCH),
+            ("band 2", SXT_EQ_SWITCH),
+            ("band 3", SXT_EQ_SWITCH),
+        ],
+    },
+    About {
+        name: "SXT graphic EQ",
+        text: "Surge XT's Graphic EQ: eleven bands at fixed frequencies from 30 Hz to 16 kHz, each half an octave wide, lifting or cutting the sound around its frequency, then a gain. Each band can be switched off. Use it for broad tone shaping, like the sliders of a hi-fi EQ.",
+        inputs: &[
+            ("audio", "The sound to be equalised."),
+            ("30 Hz", SXT_GRAPHIC_BAND),
+            ("60 Hz", SXT_GRAPHIC_BAND),
+            ("120 Hz", SXT_GRAPHIC_BAND),
+            ("250 Hz", SXT_GRAPHIC_BAND),
+            ("500 Hz", SXT_GRAPHIC_BAND),
+            ("1 kHz", SXT_GRAPHIC_BAND),
+            ("2 kHz", SXT_GRAPHIC_BAND),
+            ("4 kHz", SXT_GRAPHIC_BAND),
+            ("8 kHz", SXT_GRAPHIC_BAND),
+            ("12 kHz", SXT_GRAPHIC_BAND),
+            ("16 kHz", SXT_GRAPHIC_BAND),
+            ("gain", "The level after the bands, in dB: 0 leaves it as it is."),
+        ],
+        outputs: &[("audio", "The equalised sound.")],
+        settings: &[
+            ("30 Hz", SXT_EQ_SWITCH),
+            ("60 Hz", SXT_EQ_SWITCH),
+            ("120 Hz", SXT_EQ_SWITCH),
+            ("250 Hz", SXT_EQ_SWITCH),
+            ("500 Hz", SXT_EQ_SWITCH),
+            ("1 kHz", SXT_EQ_SWITCH),
+            ("2 kHz", SXT_EQ_SWITCH),
+            ("4 kHz", SXT_EQ_SWITCH),
+            ("8 kHz", SXT_EQ_SWITCH),
+            ("12 kHz", SXT_EQ_SWITCH),
+            ("16 kHz", SXT_EQ_SWITCH),
+        ],
     },
     About {
         name: "gain",

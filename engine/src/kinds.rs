@@ -30,6 +30,8 @@ use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
 use crate::modules::SurgeSampleAndHold;
+// Surge XT's EQ and tone effects.
+use crate::modules::{SurgeEq, SurgeGraphicEq};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -1052,6 +1054,23 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(SurgeFilter::default()),
+        },
+        // Surge XT's EQ and tone effects.
+        Kind {
+            key: "sxt eq",
+            name: "SXT EQ",
+            title: "SXT EQ",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeEq::default()),
+        },
+        Kind {
+            key: "sxt graphic eq",
+            name: "SXT graphic EQ",
+            title: "SXT graphic EQ",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeGraphicEq::default()),
         },
         Kind {
             key: "step sequencer",
