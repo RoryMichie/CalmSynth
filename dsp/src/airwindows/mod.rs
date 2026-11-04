@@ -72,6 +72,8 @@ pub mod apicolypse;
 pub mod bass_drive;
 pub mod cojones;
 pub mod focus;
+pub mod fracture;
+pub mod hard_vacuum;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -294,6 +296,8 @@ pub static EFFECTS: &[Info] = &[
     bass_drive::INFO,
     cojones::INFO,
     focus::INFO,
+    fracture::INFO,
+    hard_vacuum::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
