@@ -304,7 +304,8 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
     };
     let macros = (0..8)
         .map(|m| (m + 1, host(m), patch.macros[m].label.clone()))
-        .filter(|(_, v, _)| *v != 0.0)
+        // A bipolar macro left unset sits in the middle, 0.5, so even one at 0 is set.
+        .filter(|(m, v, _)| *v != 0.0 || patch.macros[m - 1].bipolar)
         .collect();
     let batch = b.steps.iter().map(Step::line).collect();
     Import { batch, steps: b.steps, report: b.report, macros }
