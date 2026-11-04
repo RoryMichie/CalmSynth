@@ -21,6 +21,8 @@ mod chow;
 mod tape;
 mod resonator;
 mod combulator;
+mod vocoder;
+mod convolution;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -37,6 +39,8 @@ pub use chow::SurgeChow;
 pub use tape::SurgeTape;
 pub use resonator::SurgeResonator;
 pub use combulator::SurgeCombulator;
+pub use vocoder::SurgeVocoder;
+pub use convolution::SurgeConvolution;
 
 use calmsynth_dsp::surge::common::Character;
 

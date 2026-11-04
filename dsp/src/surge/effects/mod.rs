@@ -12,3 +12,6 @@ pub mod chowdsp;
 pub mod tape;
 pub mod resonator;
 pub mod combulator;
+
+pub mod vocoder;
+pub mod convolution;

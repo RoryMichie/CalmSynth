@@ -48,6 +48,8 @@ pub use logic::{
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
+pub use surge::SurgeVocoder;
+pub use surge::SurgeConvolution;
 pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
 pub use surge::{
     SurgeChow, SurgeTape, SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,

@@ -69,6 +69,8 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * Tape, Jatin Chowdhury's, with its hysteresis, loss, and degrade, as the SXT tape; and CHOW as the SXT chow, from Surge's chowdsp effects (4 November 2026).
 * The Resonator effect, from ResonatorEffect.cpp, as the SXT resonator in the Surge XT category (4 November 2026).
 * The Combulator effect, from CombulatorEffect.cpp, as the SXT combulator in the Surge XT category (4 November 2026).
+* The Vocoder, as the SXT vocoder, its modulator an audio input of the module where Surge takes its own audio input (4 November 2026).
+* The Convolution, as the SXT convolution, its response loaded as the convolver's is and convolved by CalmSynth's own convolver (4 November 2026).
 
 ## 5. Notes for the import
 
