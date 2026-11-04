@@ -25,6 +25,7 @@ use crate::modules::{
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
     SampleInterleaver, FilterWheel, SurgeClassic,
 };
+use crate::modules::{ObxdFilter, ObxdPoles};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -711,6 +712,30 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(DiodeLadder { poles: 4, cutoff: 1000.0, resonance: 0.3, tracking: 0.0 }),
+        },
+        Kind {
+            key: "ob-xd 12 db",
+            name: "OB-Xd 12 dB filter",
+            title: "OB-Xd 12 dB filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter::new(ObxdPoles::Twelve)),
+        },
+        Kind {
+            key: "ob-xd 24 db",
+            name: "OB-Xd 24 dB filter",
+            title: "OB-Xd 24 dB filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter { mode: 3, ..ObxdFilter::new(ObxdPoles::TwentyFour) }),
+        },
+        Kind {
+            key: "xpander",
+            name: "Xpander filter",
+            title: "Xpander filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter::new(ObxdPoles::Xpander)),
         },
         Kind {
             key: "comb",

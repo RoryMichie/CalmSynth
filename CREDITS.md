@@ -18,6 +18,8 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/files.rs`: reading wavetables from WAV and .wt files, following Surge's reader (src/common/WAVFileSupport.cpp and SurgeStorage::load_wt_wt).
 * `dsp/src/surge/`: what Surge's oscillators share: the windowed sinc of sst-basic-blocks' SurgeSincTableProvider (tables.rs); its lag and lipol smoothers, drift, unison spread and pans, and character filter (Lag.h, BlockInterpolators.h, OscillatorDriftUnisonCharacter.h; common.rs); and its pitch in notes (SurgeStorage::note_to_pitch; mod.rs). Ported 4 November 2026.
 * `dsp/src/surge/classic.rs`: the Classic oscillator, from src/common/dsp/oscillators/ClassicOscillator.cpp: its four-impulse cycle, its convolution of each impulse into the buffer ahead, its random start, sync, unison, and leaky integrator. `engine/src/modules/surge/classic.rs` runs it as the SXT classic oscillator. Ported 4 November 2026.
+* `dsp/src/surge/filter_unit.rs`: what Surge's filter units share: the coefficients made once a block and slid across it (FilterCoefficientMaker_Impl.h's FromDirect), and sst-basic-blocks' rational sine, cosine, tangent, tanh, and exp and its soft clip (FastMath.h, Clippers.h). `engine/src/modules/filters/surge_unit.rs` plays a unit as a voice. Ported 4 November 2026.
+* `dsp/src/surge/obxd.rs`: the OB-Xd 2-pole and 4-pole, from sst-filters' OBXDFilter.h, which adapted them from Vadim Filatov's OB-Xd: the diode-pair damping, the 4-pole's soft limit, and the Xpander's mixes. `engine/src/modules/filters/obxd.rs` runs them as the OB-Xd 12 dB, OB-Xd 24 dB, and Xpander filters. Ported 4 November 2026.
 
 # 2. Vital
 

@@ -2311,6 +2311,47 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "OB-Xd 12 dB filter",
+        text: "The 2-pole filter of the Oberheim SEM and OB-X, as OB-Xd and Surge XT have it: a state variable filter that is smooth and open, its resonance gently pulled by a diode pair, so it rounds off rather than whistles. Use it for warm pads, brass, and polysynth sounds. It runs at twice the sample rate, as in Surge.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", CUTOFF),
+            ("resonance", RESONANCE),
+            ("multimode", "With the response at morph, from 0 to 1: low pass at 0, a notch at the middle, and high pass at 1, sliding smoothly between them."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which frequencies pass: low pass, band pass, high pass, or notch, each 12 dB an octave; or morph, which slides from low pass through notch to high pass by the multimode input."),
+            ("pushed", "Pushes the resonance a little past where it would stop, so that at full resonance the filter sings on by itself as a sine at its cutoff. Surge's Pushed subtype."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
+        name: "OB-Xd 24 dB filter",
+        text: "The 4-pole filter of OB-Xd, as Surge XT has it: four stages in a loop like a ladder, the first softly limited, so that its resonance is full and round. Use it for fat basses, sweeps, and classic polysynth leads. It runs at twice the sample rate, as in Surge.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", CUTOFF),
+            ("resonance", RESONANCE),
+            ("pole morph", "With the slope at morph, from 0 to 1: 6 dB an octave at 0, 12 at a third, 18 at two thirds, and 24 at 1, sliding smoothly between them."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("slope", "How steeply the filter falls above its cutoff: 6, 12, 18, or 24 dB an octave. 24 dB legacy is the slope Surge 1 had, a mix of the last two stages. Morph slides between the slopes by the pole morph input."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
+        name: "Xpander filter",
+        text: "The OB-Xd 4-pole filter read as the Oberheim Xpander reads its own: the input and its four stages mixed in fifteen ways, so that one filter is a low pass, high pass, band pass, notch, or phaser, each with the same resonance. Use it to find a voice for a sound that a low pass alone does not give. It runs at twice the sample rate, as in Surge XT.",
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("mode", "How the stages are mixed. Low pass of 6 to 24 dB an octave; high pass of 6 to 18 dB; band pass of 12 or 24 dB; a notch; a phaser, which shifts the phase and passes everything, and with resonance makes a peak; and high pass, notch, or phaser with a gentle low pass after them, to take the edge off the top."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "EQ band",
         text: "One band of a parametric EQ: a bell, a low shelf, or a high shelf. It is clean and transparent, and leaves the sound untouched at 0 gain. Use it to shape tone, cut a harsh frequency, or add weight or air; several in a row make a full equalizer.",
         inputs: &[

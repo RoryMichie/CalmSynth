@@ -84,3 +84,44 @@ fn the_classic_oscillators_fm_input_is_heard() {
     assert!(difference > 100.0, "{difference}");
 }
 
+
+/// A saw from the classic oscillator through `filter` into the output; the filter's id.
+fn through(filter: impl ModuleSpec + 'static) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(filter);
+    let output = patch.output();
+    patch.connect(saw.port(0), id.port(0)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+/// A Surge filter port, played with its cutoff and resonance moved as it plays, and with them at
+/// their extremes, is the same whatever the blocks, finite, and heard.
+fn a_filter_plays_alike(filter: impl ModuleSpec + Clone + 'static) {
+    let (patch, id) = through(filter);
+    plays_alike(
+        &patch,
+        &[
+            pressed(0, 48),
+            moved(4_000, id, 1, 3_000.0),
+            moved(9_001, id, 2, 0.9),
+            pressed(14_000, 60),
+            moved(20_000, id, 1, 60_000.0),
+            moved(26_000, id, 2, 1.0),
+            moved(30_000, id, 1, 200.0),
+            released(36_000, 48),
+        ],
+    );
+}
+
+#[test]
+fn the_obxd_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::{ObxdFilter, ObxdPoles};
+    for (poles, modes) in [(ObxdPoles::Twelve, 5), (ObxdPoles::TwentyFour, 6), (ObxdPoles::Xpander, 15)] {
+        for mode in 0..modes {
+            a_filter_plays_alike(ObxdFilter { mode, morph: 0.4, ..ObxdFilter::new(poles) });
+        }
+    }
+    a_filter_plays_alike(ObxdFilter { pushed: true, ..ObxdFilter::new(ObxdPoles::Twelve) });
+}

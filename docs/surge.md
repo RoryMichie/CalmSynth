@@ -47,3 +47,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 
 * The Surge XT category, and what the oscillators share (dsp/src/surge/: the sinc table, smoothers, drift, unison, character, pitch).
 * The Classic oscillator, as the SXT classic oscillator (4 November 2026).
+* The OB-Xd 12 dB, OB-Xd 24 dB, and Xpander filters, from sst-filters' OBXDFilter.h, in the filter category (4 November 2026).

@@ -12,6 +12,8 @@
 
 pub mod classic;
 pub mod common;
+pub mod filter_unit;
+pub mod obxd;
 pub mod tables;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.

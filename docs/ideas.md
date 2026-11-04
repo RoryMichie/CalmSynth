@@ -12,7 +12,6 @@ Allen and Berkley's image sources: the room's size and where the sound and the l
 
 ### 1.2. Filters
 
-* OB-Xd's 2-pole filter, low pass, notch, and high pass on one morph; and its 4-pole with a slope from 6 to 24 dB an octave continuously, as Surge has them.
 * Surge's tri-pole.
 * A spectral filter whose gain is a formula over frequency or harmonic, by the spectral compressor's transform and the wavetables' formula language (docs/files/wavetables.md, section 3), which would also give freeze, blur, and shift.
 * Beyond the filter table and the shaper table (built 19 October 2026: engine/src/modules/filters/filter_table.rs, engine/src/modules/distortion/shaper_table.rs; docs/files/wavetables.md, section 1.1), what the same idea leaves. Below.
