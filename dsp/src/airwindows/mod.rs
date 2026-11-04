@@ -70,6 +70,8 @@ pub mod density;
 pub mod air;
 pub mod apicolypse;
 pub mod bass_drive;
+pub mod cojones;
+pub mod focus;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -290,6 +292,8 @@ pub static EFFECTS: &[Info] = &[
     air::INFO,
     apicolypse::INFO,
     bass_drive::INFO,
+    cojones::INFO,
+    focus::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
