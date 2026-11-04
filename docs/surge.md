@@ -53,14 +53,22 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Sine oscillator, as the SXT sine oscillator (4 November 2026).
 * The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
 * The S&H Noise oscillator, as the SXT S&H noise oscillator (4 November 2026).
+* The String oscillator, as the SXT string oscillator, every exciter but Scene A (4 November 2026).
+* The sample and hold, as the SXT sample and hold (4 November 2026).
+* Comb + and comb -, half and all wet, as the SXT comb (4 November 2026).
+* The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
+* The legacy ladder, at its four slopes, as the legacy ladder (4 November 2026).
+* The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the SXT filter (4 November 2026).
 
 ## 5. Notes for the import
 
 Each port's header says how its ports map to Surge's parameter units; these are what the ports found that the import must also know:
 
+* Surge's extended ranges are not modelled (Rory, 4 November 2026: ranges are irritating and not useful in CalmSynth): each port's input takes the whole natural value, and the import multiplies a stored value by the parameter's extension. An oscillator's pitch, for one, is 7 semitones either way, 84 extended.
 * A parameter's extend flag (extend_range in the XML) changes its mapping: Surge's Init patch has the sine's feedback and FM3's ratios extended, so a stored 0.1 shows as 40 percent. Read every parameter's extend and absolute flags, not only its value.
 * FM3's ratios, extended: above 16, ratio = (v - 16) 31 / 16 + 1; below, 1 / ((16 - v) 31 / 16 + 1). Absolute: hertz = 8.1758 2^(n / 12), n = 69 + 69 (v - 16) / 16.
 * FM2's ratios are settings in the port, as Surge never modulates them.
 * The S&H noise's economy setting is off for patches older than revision 31.
+* The String oscillator's decays: a stored v is v where not extended and 2 v - 1 where extended. Its string 2 detune is cents (100 v, 1200 v extended), or hertz where absolute (16 v, 192 v extended). Its oversampling and interpolation are the deform bits of Exciter Level (os_onex 2, os_twox 4; interp_zoh 8, lin 16, sinc 32), and its stiffness filter those of Stiffness (fixed 64, key track 128, compensate 256); patches of revision 18 and before are 1x sinc with a fixed filter, and their decays never extended. Its Scene A exciter (15) has nothing to map to.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.

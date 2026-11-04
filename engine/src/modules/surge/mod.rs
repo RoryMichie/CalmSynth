@@ -14,6 +14,7 @@ mod ports;
 mod sample_hold;
 mod sine;
 mod twist;
+mod string;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
@@ -24,6 +25,7 @@ pub use fm3::SurgeFm3;
 pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
 pub use twist::SurgeTwist;
+pub use string::SurgeString;
 
 use calmsynth_dsp::surge::common::Character;
 

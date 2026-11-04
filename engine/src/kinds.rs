@@ -26,6 +26,12 @@ use crate::modules::{
     SampleInterleaver, FilterWheel, SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
     SurgeTwist,
 };
+use crate::modules::SurgeFilter;
+use crate::modules::LegacyLadder;
+use crate::modules::VintageLadder;
+use crate::modules::SurgeComb;
+use crate::modules::SurgeString;
+use crate::modules::SurgeSampleAndHold;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -1016,6 +1022,54 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeTwist::default()),
+        },
+        Kind {
+            key: "sxt string",
+            name: "SXT string oscillator",
+            title: "SXT string oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeString::default()),
+        },
+        Kind {
+            key: "sxt sample and hold",
+            name: "SXT sample and hold",
+            title: "SXT sample and hold",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeSampleAndHold::default()),
+        },
+        Kind {
+            key: "sxt comb",
+            name: "SXT comb",
+            title: "SXT comb",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeComb::default()),
+        },
+        Kind {
+            key: "vintage ladder",
+            name: "vintage ladder",
+            title: "vintage ladder",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(VintageLadder::default()),
+        },
+        Kind {
+            key: "legacy ladder",
+            name: "legacy ladder",
+            title: "legacy ladder",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(LegacyLadder::default()),
+        },
+        Kind {
+            key: "sxt filter",
+            name: "SXT filter",
+            title: "SXT filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeFilter::default()),
         },
         Kind {
             key: "step sequencer",

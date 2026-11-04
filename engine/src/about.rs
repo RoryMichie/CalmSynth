@@ -127,6 +127,10 @@ const FILTERED: &str = "The sound to be filtered.";
 const FILTERED_OUT: &str = "The filtered sound.";
 const CUTOFF: &str = "The cutoff frequency, in hertz. A connection that adds moves it by a fixed number of hertz, so an envelope opens it by a set amount. A connection that multiplies moves it by a musical interval wherever it starts.";
 const FILTER_TRACKING: &str = "How far the cutoff follows the note, from 0 to 1. The cutoff you set is where it sits for the A at 440 Hz. At 1 it doubles with every octave up, so the filter keeps the same tone across the keyboard; at 0 it stays put.";
+/// A Surge filter's cutoff, a pitch.
+const SXT_CUTOFF: &str = "The cutoff, in semitones from the A at 440 Hz, as Surge sets it: 0 is 440 Hz, 12 an octave up, -60 about 14 Hz and 70 about 25 kHz. What is connected adds semitones, so an envelope sweeps it by a musical interval wherever it starts, as Surge's filter envelope does.";
+/// A Surge filter's key tracking.
+const SXT_TRACKING: &str = "How far the cutoff follows the note, from -1 to 1, Surge's keytrack: the cutoff you set is where it sits for the A at 440 Hz, and at 1 it rises an octave with every octave up. 0 to begin with.";
 const RESONANCE: &str = "How strongly the filter rings at its cutoff, from 0 to 1. Low is smooth; high sings and whistles, ringing on after the sound that set it off.";
 const MIX: &str = "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect.";
 const PROCESSED: &str = "The sound to be processed.";
@@ -208,6 +212,77 @@ static ABOUT: &[About] = &[
                 "Timed reaches silence in exactly its time, along the curve release halfway sets, keeping the time it began with. Exponential dies away smoothly, its time a fall of 60 dB, so it sounds shorter than its time. Timed from full is timed, but its time is a fall from full, so a release from half the level lasts half its time, as on an analog envelope.",
             ),
         ],
+    },
+    About {
+        name: "SXT filter",
+        text: "Surge XT's standard filters, as Surge plays them: low pass, high pass, and band pass at 12 or 24 dB an octave, notch at 12 or 24, and the allpass, each type with Surge's subtypes. It runs at twice the sample rate as Surge's filters do, and works out its cutoff and resonance every 32 samples, easing between them as Surge does. Use it for any Surge-style subtractive sound: the standard subtype is smooth and musical, driven grits up as it is pushed and rings of itself at high resonance, and clean is the plain textbook filter.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the filter rings at its cutoff, from 0 to 1, Surge's 0 to 100%. For driven low and high passes, past about 0.7 it rings of itself, held by its saturation; for notch and allpass it narrows the notch or the turn of phase."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("type", "Which filter: low pass, high pass, or band pass, 12 or 24 dB an octave; notch, 12 or 24; or allpass, which passes every frequency at the same level and only turns their phase, most at the cutoff."),
+            ("subtype", "Surge's subtype. For the passes: standard, a state variable filter, smooth and quieter as it resonates; driven, which saturates as it is pushed, harder at higher cutoffs; clean, which barely saturates at all. Band pass 12 dB also has driven and clean (legacy), as older Surge patches have them: band pass 24 dB's response run at 12 dB. For the notches: standard, or mild, a narrower notch at the same resonance."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
+        name: "legacy ladder",
+        text: "Surge XT's Legacy Ladder, the Moog-style low pass Surge has had from the start: four stages in a row, the first saturating, fed back from the last for resonance, heard after the first, second, third, or fourth stage for 6 to 24 dB an octave. It runs at twice the sample rate as Surge's filters do. Use it for warm, round basses and leads with a thick, slightly gritty resonance.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. As it rises the bass thins, and near the top it rings of itself."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("slope", "How steeply it falls above the cutoff: 6, 12, 18, or 24 dB an octave, Surge's subtype. The resonance is the loop's, so it rings at every slope."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
+        name: "vintage ladder",
+        text: "Surge XT's Vintage Ladder: three models of the Moog transistor ladder, a 24 dB an octave low pass that saturates in every stage, its resonance singing and taking the bass away as it rises. It runs at twice the sample rate as Surge's filters do. Use it for classic analog basses, leads, and sweeps; type 1 is the roundest, types 2 and 3 the more detailed models of the circuit.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. Types 1 and 3 ring of themselves near the top; type 2 is held just short of it."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("model", "Which model, Surge's types: type 1 solves the ladder's equations step by step, four times a sample, soft and round; type 2 is Huovilainen's 2004 model, with a tanh in every stage; type 3 is his 2010 model, brighter and more driven."),
+            ("gain compensation", "Whether the bass the resonance takes away is given back, by feeding part of the input into the resonance loop, as Surge's Compensated subtypes do."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
+        name: "SXT comb",
+        text: "Surge XT's comb filters, Comb + and Comb -: a short delay a period of the cutoff long, fed back into itself, which rings at a pitch and gives a sound a metallic, tuned resonance. It runs at twice the sample rate as Surge's filters do. Use it with key tracking at 1 to pitch noise or a pluck to the note, or swept for flanging and resonant effects.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", "The comb's pitch, in semitones from the A at 440 Hz, as Surge sets its cutoff: the delay is one period of it. Its lowest is about 24 Hz at 48 kHz, where the delay line ends. What is connected adds semitones."),
+            ("resonance", "How much is fed back, from 0 to 1, Surge's 0 to 100%: the higher, the longer and more sharply it rings."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("feedback", "Positive, Surge's Comb +, rings at the pitch and its harmonics. Negative, Surge's Comb -, rings an octave lower, at its odd harmonics only, hollow like a clarinet."),
+            ("mix", "50% wet mixes the comb half and half with the input; 100% wet is the comb alone. Surge's subtypes."),
+            ("legacy tuning", "Whether it is tuned as Surge before version 1.8 tuned its combs, a little sharp: six samples short of the period. Older Surge patches play this way."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
+        name: "SXT sample and hold",
+        text: "Surge XT's Sample & Hold filter: it takes a sample of the sound at a rate set by its cutoff and holds it until the next, a sample-rate reducer whose steps can follow the note. It runs at twice the sample rate as Surge's filters do. Use it for crunchy, aliased, lo-fi tones, or with key tracking so the grit stays in tune across the keyboard.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", "How often it takes a sample, in semitones from the A at 440 Hz, as Surge sets its cutoff: 0 is 440 samples a second, 12 is 880. What is connected adds semitones."),
+            ("resonance", "How much of what it holds is taken away from each new sample, from 0 to 1, Surge's 0 to 100%: higher is harsher and more buzzing."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("key tracking", SXT_TRACKING)],
     },
     About {
         name: "gain",
@@ -938,6 +1013,35 @@ static ABOUT: &[About] = &[
             ("FM routed", "Whether FM reaches the oscillator, as Surge's FM routing sending another oscillator into this one. On, Plaits runs a sample at a time, which changes its envelopes' timing a little, as it does in Surge."),
             ("retrigger", "Whether each note starts Plaits after exactly a cycle or so of running; off, after a random length between one and two cycles, so that notes begin at different places."),
             ("character", "Surge's character, the patch's filter over its oscillators: warm, a gentle low pass; neutral, none; bright, a gentle lift of the highs."),
+            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+        ],
+    },
+    About {
+        name: "SXT string oscillator",
+        text: "Surge XT's String oscillator, as Surge plays it: two plucked strings, each a delay line as long as one cycle of its pitch, filled at the start of the note by a burst of noise or a wave and then fed back on itself, so that it rings and dies away like a plucked string. The constant exciters keep exciting the strings all through the note, for bowed and blown sounds, and audio in lets another sound drive them. The second string is detuned from the first for chorus and beating, and stiffness darkens or thins the tone each time round. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
+            ("exciter level", "From 0 to 1: how loud the strings are with a burst exciter, or how strongly a constant exciter or the audio in drives them."),
+            ("string 1 decay", "How long the first string rings, from 0, a short pluck, to 1, ringing on for ever. Below 0 the feedback is inverted, which drops the string an octave and leaves only its odd harmonics, hollow like a clarinet: -1 rings as long as 1. Surge's String 1 Decay, its extended range below 0."),
+            ("string 2 decay", "How long the second string rings, as string 1 decay."),
+            ("string 2 detune", "How far the second string is tuned from the first, in cents, up to an octave either way; or in hertz with detune in hertz on, the same beating at every pitch. 10 cents to begin with."),
+            ("string balance", "From -1 to 1: how much of each string you hear, -1 only the first, 1 only the second, 0 both alike."),
+            ("stiffness", "From -1 to 1: below 0 a low pass in each string darkens it more every time round, like a soft, dull string; above 0 a high pass thins it, like a stiff, wiry one. At the extremes the pitch is pulled a little; tuning compensation pulls it back."),
+            ("drift", "How much the first string's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1. The second string does not drift, as in Surge."),
+            ("FM", "A sound that modulates both strings' lengths, as Surge's FM routing sends one oscillator into another: their pitch bends by the sound times the FM depth."),
+            ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1, -24 dB about 0.06."),
+            ("audio in", "The sound the audio in exciter feeds into the strings, so that they ring in sympathy with it. Heard only with that exciter."),
+        ],
+        outputs: &[("audio", "The oscillator's sound, the same on both sides.")],
+        settings: &[
+            ("exciter", "What sets the strings going: a burst of noise, pink noise, or a wave (sine, triangle, ramp, square, or a sweep) at the start of the note only, or the same kept up all through it; or the audio in. Surge's Exciter."),
+            ("oversampling", "1x, or 2x to run the strings at twice the rate again, cleaner at high pitches and with high stiffness."),
+            ("interpolation", "How the strings are read between samples, which sets how finely they tune: sinc, smooth and exact; linear, which dulls the highs a little; zero-order hold, rough and slightly out of tune, for a lo-fi edge."),
+            ("stiffness filter", "Fixed, the stiffness filter at the same frequency whatever the note; or key track, following the note, so that every key sounds alike."),
+            ("tuning compensation", "Whether the pitch is corrected for the pull of the stiffness filter, by the amounts Surge measured with a tuner."),
+            ("detune in hertz", "Whether string 2 detune is in hertz rather than cents. Surge's Absolute."),
+            ("character", "Surge's character filter over the sound: warm rolls off the highs a little, bright lifts them, neutral leaves it alone."),
+            ("retrigger", "Whether each note starts the exciter's wave at its beginning, the same attack every time; off, each string's wave starts at a random place."),
             ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
         ],
     },
