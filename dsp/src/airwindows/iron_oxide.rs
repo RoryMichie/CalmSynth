@@ -111,12 +111,12 @@ pub const INFO: Info = Info {
 
 /// Windows' `rand()`: the state from 1, and each number its bits 16 to 30 after a step.
 #[derive(Clone, Copy)]
-struct WindowsRand(u32);
+pub(super) struct WindowsRand(pub(super) u32);
 
 impl WindowsRand {
-    const MAX: f64 = 32767.0;
+    pub(super) const MAX: f64 = 32767.0;
 
-    fn next(&mut self) -> i32 {
+    pub(super) fn next(&mut self) -> i32 {
         self.0 = self.0.wrapping_mul(214013).wrapping_add(2531011);
         ((self.0 >> 16) & 0x7fff) as i32
     }

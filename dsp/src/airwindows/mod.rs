@@ -67,6 +67,9 @@ pub mod derez;
 pub mod iron_oxide;
 pub mod bit_glitter;
 pub mod density;
+pub mod air;
+pub mod apicolypse;
+pub mod bass_drive;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -281,6 +284,9 @@ pub static EFFECTS: &[Info] = &[
     iron_oxide::INFO,
     bit_glitter::INFO,
     density::INFO,
+    air::INFO,
+    apicolypse::INFO,
+    bass_drive::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
