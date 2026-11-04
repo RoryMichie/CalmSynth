@@ -13,6 +13,7 @@
 pub mod classic;
 pub mod common;
 pub mod envelope;
+pub mod modern;
 pub mod scene_waveshaper;
 pub mod table;
 pub mod tables;

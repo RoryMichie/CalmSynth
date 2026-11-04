@@ -132,6 +132,30 @@ fn the_window_oscillator_is_the_same_whatever_the_blocks() {
     assert_ne!(left, right);
 }
 
+#[test]
+fn the_modern_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::modern::Multitype;
+    use calmsynth_engine::modules::SurgeModern;
+    type M = SurgeModern;
+    for (sub, multitype) in [(false, Multitype::Triangle), (true, Multitype::Sine)] {
+        let (patch, module) = alone(M { wide: true, voices: 4, retrigger: true, sub, multitype, ..M::default() });
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, M::PULSE, 0.7),
+                moved(7_001, module, M::SYNC, 19.0),
+                moved(11_000, module, M::THIRD, 0.4),
+                moved(15_000, module, M::DETUNE, 60.0),
+                pressed(20_000, 67),
+                released(30_000, 60),
+                moved(33_000, module, M::WIDTH, 0.1),
+            ],
+        );
+        assert_ne!(left, right);
+    }
+}
+
 /// The envelope on a classic oscillator's sound, as Surge's amp envelope is: the same whatever the
 /// blocks, silent before the key and after its release, and letting the voice ring through the
 /// release.

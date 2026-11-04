@@ -985,6 +985,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeWindow::new(sine_table(), "sine")),
         },
         Kind {
+            key: "sxt modern",
+            name: "SXT modern oscillator",
+            title: "SXT modern oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeModern::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",
