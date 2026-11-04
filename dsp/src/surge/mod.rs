@@ -10,6 +10,7 @@
 //! * its windowed sinc (tables.rs), its smoothers (common.rs), and its drift, unison, and
 //!   character filter (common.rs).
 
+pub mod alias;
 pub mod classic;
 pub mod common;
 pub mod envelope;

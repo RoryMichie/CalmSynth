@@ -993,6 +993,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeModern::default()),
         },
         Kind {
+            key: "sxt alias",
+            name: "SXT alias oscillator",
+            title: "SXT alias oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeAlias::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

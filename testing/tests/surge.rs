@@ -156,6 +156,46 @@ fn the_modern_oscillator_is_the_same_whatever_the_blocks() {
     }
 }
 
+#[test]
+fn the_alias_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::alias::Wave;
+    use calmsynth_engine::modules::SurgeAlias;
+    type A = SurgeAlias;
+    for wave in [Wave::Ramp, Wave::Noise, Wave::AliasMem, Wave::Additive, Wave::Tx4] {
+        let (patch, module) = alone(A { wide: true, voices: 3, retrigger: true, wave, ..A::default() });
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, A::WRAP, 0.3),
+                moved(7_001, module, A::MASK, 0.4),
+                moved(11_000, module, A::THRESHOLD, 0.2),
+                moved(15_000, module, A::BITCRUSH, 4.5),
+                pressed(20_000, 67),
+                released(30_000, 60),
+                moved(33_000, module, A::DETUNE, 60.0),
+            ],
+        );
+        assert_ne!(left, right, "{wave:?}");
+    }
+}
+
+/// The Audio In shape plays its audio in input: silent in, a constant out; a sound in, a sound.
+#[test]
+fn the_alias_oscillators_audio_in_is_heard() {
+    use calmsynth_dsp::surge::alias::Wave;
+    use calmsynth_engine::modules::SurgeAlias;
+    let played = [pressed(0, 57)];
+    let (mut patch, module) = alone(SurgeAlias { retrigger: true, wave: Wave::AudioIn, ..SurgeAlias::default() });
+    let quiet = render(&patch, CONFIG, &[24_000], &played).left;
+    let source = patch.add(Oscillator::ratio(1.37));
+    patch.connect(source.port(0), module.port(SurgeAlias::AUDIO_IN)).unwrap();
+    let fed = render(&patch, CONFIG, &[24_000], &played).left;
+    let spread = |x: &[f32]| x[12_000..].iter().fold(f32::MIN, |a, &b| a.max(b)) - x[12_000..].iter().fold(f32::MAX, |a, &b| a.min(b));
+    assert!(spread(&quiet) < 1e-3, "{}", spread(&quiet));
+    assert!(spread(&fed) > 0.1, "{}", spread(&fed));
+}
+
 /// The envelope on a classic oscillator's sound, as Surge's amp envelope is: the same whatever the
 /// blocks, silent before the key and after its release, and letting the voice ring through the
 /// release.

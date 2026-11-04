@@ -52,3 +52,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).
 * The Window oscillator, as the SXT window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
 * The Modern oscillator, as the SXT modern oscillator (4 November 2026).
+* The Alias oscillator, as the SXT alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).

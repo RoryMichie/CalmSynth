@@ -10,6 +10,7 @@ mod waveshaper;
 mod wavetable;
 mod window;
 mod modern;
+mod alias;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
@@ -17,6 +18,7 @@ pub use waveshaper::SurgeWaveshaper;
 pub use wavetable::SurgeWavetable;
 pub use window::SurgeWindow;
 pub use modern::SurgeModern;
+pub use alias::SurgeAlias;
 
 use calmsynth_dsp::surge::common::Character;
 
