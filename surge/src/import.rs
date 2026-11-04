@@ -387,9 +387,9 @@ impl Builder<'_> {
         self.add("flow", &flow, None);
         self.setting(&flow, "voicing", "its own voices");
         let note = format!("Scene {letter} note");
-        // The note a flow given voices of its own makes is the first free "noteN".
-        let made = if self.scenes[0].is_some() { "note2" } else { "note1" };
-        self.step(Step::Rename { module: made.into(), name: note.clone() });
+        // The note a flow given voices of its own makes is the first free "noteN": "note1", as
+        // the last scene's was renamed.
+        self.step(Step::Rename { module: "note1".into(), name: note.clone() });
         self.names.insert(note.to_lowercase());
         let voice = format!("Scene {letter} voice");
         self.add("flow", &voice, Some(&flow));
