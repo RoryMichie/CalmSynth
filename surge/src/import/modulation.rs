@@ -10,7 +10,9 @@
 //! times Surge's value of the source at the ends the CalmSynth source declares; one whose
 //! conversion bends multiplies the input by a function of the source, the conversion's ratio
 //! `natural(v + u) / natural(v)`, which for 2^, hertz, and decibels is exact however many
-//! routings there are, and for a cube exact with one. Every source's declared ends are its
+//! routings there are. A cube (a level) is not a product of its routings' ratios, so every
+//! routing onto one level goes into one function that sums them as Surge does and then cubes
+//! (`cubed`). Every source's declared ends are its
 //! CalmSynth module's, and Surge's value at them is worked out per source (`Source`).
 
 use super::{Builder, Conv, SceneMade, index, number};
@@ -42,6 +44,7 @@ impl Source {
 pub(super) fn routings(b: &mut Builder) {
     let patch = b.patch;
     let mut unmade: Vec<String> = Vec::new();
+    let mut cubes: Vec<Cubed> = Vec::new();
     // The sources first, over and over until no more targets come of them: an LFO made for one
     // routing may be the target of another.
     loop {
@@ -84,6 +87,19 @@ pub(super) fn routings(b: &mut Builder) {
             // nowhere: what such a routing adds is left out.
             if !matches!(t.conv, Conv::Line(..)) && !rest_of(&t).is_finite() {
                 b.say(format!("Routing {label}: its target rests at no number, left out."));
+                continue;
+            }
+            if t.conv == Conv::Cube {
+                // Kept until every routing onto it is known (see `cubes`).
+                let key = (t.module.clone(), t.input.clone());
+                let at = match cubes.iter().position(|c: &Cubed| c.key == key) {
+                    Some(at) => at,
+                    None => {
+                        cubes.push(Cubed { key, rest: rest_of(&t), ins: Vec::new() });
+                        cubes.len() - 1
+                    }
+                };
+                cubes[at].ins.push((source.clone(), d));
                 continue;
             }
             let name = b.fresh(&format!("{} to {} {}", source.label, t.module, t.input));
@@ -131,9 +147,53 @@ pub(super) fn routings(b: &mut Builder) {
             }
         }
     }
+    for c in cubes {
+        cubed(b, c);
+    }
     if !unmade.is_empty() {
         b.say(format!("Routings onto parts not made left out: {}.", unmade.join(", ")));
     }
+}
+
+/// The routings onto one cubed input (a level), and Surge's value it rests at.
+struct Cubed {
+    key: (String, String),
+    rest: f64,
+    ins: Vec<(Source, f64)>,
+}
+
+/// Surge sums every routing onto a level before it cubes it, so one function per cubed input
+/// takes them all: its x, 0 to 1, spans Surge's level from the lowest the routings together reach
+/// to the highest, rests where Surge's does, and each routing adds to it as it adds to Surge's;
+/// what it gives out, the level cubed less the rest's cube, is added to the input, which rests at
+/// the rest's cube. One routing's own curve, made as a ratio, was exact alone but multiplied
+/// with another's where Surge adds them (Journey To The Center Of The Surge, a macro and an LFO
+/// on one oscillator's level, the sweep of 5 November 2026).
+fn cubed(b: &mut Builder, c: Cubed) {
+    let (module, input) = c.key;
+    let swing = |(s, d): &(Source, f64)| (d * s.surge_lo, d * s.surge_hi);
+    let lo = c.rest + c.ins.iter().map(|i| swing(i).0.min(swing(i).1)).sum::<f64>();
+    let hi = c.rest + c.ins.iter().map(|i| swing(i).0.max(swing(i).1)).sum::<f64>();
+    let span = hi - lo;
+    if !(span > 1e-12) || !span.is_finite() {
+        return;
+    }
+    let labels: Vec<&str> = c.ins.iter().map(|(s, _)| s.label.as_str()).collect();
+    let name = b.fresh(&format!("{} to {module} {input}", labels.join(" and ")));
+    let f = b.fresh(&format!("{name} curve"));
+    let rest3 = Conv::Cube.natural(c.rest);
+    let formula = format!("max({} + {} * x, 0) ^ 3 - {}", number(lo), number(span), number(rest3));
+    let flow = flow_of(b, &module, &c.ins[0].0.module);
+    b.function(&f, &formula, flow.as_deref());
+    b.set(&f, "x", (c.rest - lo) / span);
+    for (s, d) in &c.ins {
+        let into = b.fresh(&format!("{} to {name} in", s.label));
+        b.modulate(&s.module, &s.output, &f, "x", d * s.surge_lo / span, d * s.surge_hi / span, &into);
+        b.step(Step::Combines { modulation: into, multiplies: false });
+    }
+    let (f0, f1) = (Conv::Cube.natural(lo) - rest3, Conv::Cube.natural(hi) - rest3);
+    b.modulate(&f, "out", &module, &input, f0, f1, &name);
+    b.step(Step::Combines { modulation: name, multiplies: false });
 }
 
 /// Surge's value at rest where the conversion bends.
