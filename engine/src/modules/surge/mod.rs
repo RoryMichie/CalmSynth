@@ -15,6 +15,7 @@ mod sample_hold;
 mod sine;
 // Surge XT's EQ and tone effects.
 mod eq;
+mod distortion;
 mod conditioner;
 
 pub use classic::SurgeClassic;
@@ -26,6 +27,7 @@ pub use fm3::SurgeFm3;
 pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
 pub use eq::{SurgeEq, SurgeGraphicEq};
+pub use distortion::SurgeDistortion;
 pub use conditioner::SurgeConditioner;
 
 use calmsynth_dsp::surge::common::Character;

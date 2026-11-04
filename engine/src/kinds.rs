@@ -31,7 +31,7 @@ use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
 use crate::modules::SurgeSampleAndHold;
 // Surge XT's EQ and tone effects.
-use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner};
+use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -1079,6 +1079,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeConditioner::default()),
+        },
+        Kind {
+            key: "sxt distortion",
+            name: "SXT distortion",
+            title: "SXT distortion",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeDistortion::default()),
         },
         // End of Surge XT's EQ and tone effects.
         Kind {

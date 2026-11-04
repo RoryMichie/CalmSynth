@@ -370,6 +370,30 @@ static ABOUT: &[About] = &[
             ("side low cut", "Whether the low cut on the side is on. Off to begin with, as in Surge."),
         ],
     },
+    About {
+        name: "SXT distortion",
+        text: "Surge XT's Distortion: an EQ band to shape what goes in, a choice of eight waveshapers driven hard with feedback, high cuts either side of the shaper to tame its fizz, and an EQ band to shape what comes out. It runs four times oversampled. Use it for warm saturation at low drive, fuzz and grit at high, or with feedback for snarling, unstable tones.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("pre gain", "How much the band before the shaper lifts or cuts, in dB: lifting a band makes it distort first."),
+            ("pre frequency", "Where the band before the shaper is centred, in hertz."),
+            ("pre bandwidth", SXT_EQ_BANDWIDTH),
+            ("pre high cut", "A low pass before the shaper, in hertz, so the top is not distorted. Used when the pre high cut is on."),
+            ("drive", "How hard the sound is driven into the shaper, in dB: 0 is as it is, 24 heavily distorted."),
+            ("feedback", "How much of the shaper's output goes back into it, from -1 to 1: towards either end it growls, rings, and turns unstable."),
+            ("post gain", "How much the band after the shaper lifts or cuts, in dB."),
+            ("post frequency", "Where the band after the shaper is centred, in hertz."),
+            ("post bandwidth", SXT_EQ_BANDWIDTH),
+            ("post high cut", "A low pass after the shaper, in hertz, to smooth its harshness. Used when the post high cut is on."),
+            ("gain", "The level after the shaper, in dB."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("model", "The waveshaper: soft, a smooth tanh; hard, a firm clip; asymmetric, which adds even harmonics; sine, which folds over when driven; digital, a coarse quantiser; OJD, a pedal-like clip; full wave, a rectifier an octave up; fuzz soft clip, a noisy fuzz."),
+            ("pre high cut", "Whether the low pass before the shaper is on."),
+            ("post high cut", "Whether the low pass after the shaper is on."),
+        ],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",

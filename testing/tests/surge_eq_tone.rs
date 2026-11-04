@@ -3,7 +3,7 @@
 //! as it plays, heard, and finite; and what each does to the sound that its dsp tests do not hold
 //! (calmsynth_dsp::surge).
 
-use calmsynth_engine::modules::{SurgeClassic, SurgeConditioner, SurgeEq, SurgeGraphicEq};
+use calmsynth_engine::modules::{SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeGraphicEq};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -121,4 +121,24 @@ fn the_conditioner_is_the_same_whatever_the_blocks() {
             (27_000, m, C::GAIN, -6.0),
         ]),
     );
+}
+
+#[test]
+fn the_distortion_is_the_same_whatever_the_blocks() {
+    type D = SurgeDistortion;
+    for model in 0..8 {
+        let (patch, m) = through(SurgeDistortion { model, post_cut: model % 2 == 0, ..SurgeDistortion::default() });
+        plays_alike(
+            &patch,
+            &played(&[
+                (5_000, m, D::DRIVE, 18.0),
+                (9_001, m, D::FEEDBACK, 0.5),
+                (13_000, m, D::PRE_GAIN, 9.0),
+                (17_000, m, D::PRE_HIGH_CUT, 1_000.0),
+                (21_000, m, D::POST_FREQUENCY, 2_000.0),
+                (25_000, m, D::GAIN, -6.0),
+                (27_000, m, D::FEEDBACK, -0.7),
+            ]),
+        );
+    }
 }

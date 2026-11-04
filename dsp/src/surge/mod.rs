@@ -30,6 +30,7 @@ pub mod wavetable;
 pub mod fx;
 pub mod parametric_eq;
 pub mod conditioner;
+pub mod distortion;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

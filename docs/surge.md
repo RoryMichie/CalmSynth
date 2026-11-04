@@ -60,6 +60,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the SXT filter (4 November 2026).
 * The EQ and Graphic EQ, as the SXT EQ and SXT graphic EQ (4 November 2026).
 * The Conditioner, as the SXT conditioner (4 November 2026).
+* The Distortion, every model, as the SXT distortion (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -74,3 +75,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
 * The EQ's and Graphic EQ's deactivated bands are their band switch settings off; frequencies are hertz, 440 * 2^(v / 12).
 * Surge's effects come with the values of their Init snapshots in resources/surge-shared/configuration.xml, not their parameters' own defaults (the conditioner's width is 100%, its threshold -6 dB); the ports rest there. A stored effect has every value, so the import reads them.
+* surge-host's render-init, setting an effect's type by CLAP, leaves the effect's other parameters at 0 rather than its Init snapshot (a Distortion's high cuts at 440 Hz): set every parameter that matters when comparing.
