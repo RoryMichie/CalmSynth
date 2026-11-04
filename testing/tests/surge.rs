@@ -290,3 +290,34 @@ fn the_waveshaper_is_heard() {
     assert!(hard > plain * 1.4, "{hard} against {plain}");
     assert!(hard < 1.05, "{hard}");
 }
+
+/// The twist oscillator, every engine: the same whatever the blocks with its controls moved, heard,
+/// and finite; with the LPG and FM, and panned apart in stereo.
+#[test]
+fn the_twist_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeTwist as T;
+    for engine in 0..7 {
+        let (patch, module) = alone(T { engine, retrigger: true, ..T::default() });
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, T::HARMONICS, 0.2),
+                moved(7_001, module, T::TIMBRE, 0.8),
+                moved(11_000, module, T::MORPH, 0.3),
+                moved(13_000, module, T::AUX_MIX, 0.5),
+                pressed(20_000, 67),
+                released(30_000, 60),
+            ],
+        );
+    }
+    let (patch, module) = alone(T { engine: 4, lpg: true, lpg_decay: 0.7, pan: true, retrigger: true, ..T::default() });
+    let (left, right) = plays_alike(
+        &patch,
+        &[pressed(0, 60), moved(5_000, module, T::LPG_DECAY, 0.8), moved(9_000, module, T::AUX_MIX, 0.9)],
+    );
+    assert_ne!(left, right);
+    let plain = render(&alone(T { retrigger: true, ..T::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    let bent = with_fm(T { retrigger: true, fm: true, fm_depth: 0.3, ..T::default() }, T::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}

@@ -916,6 +916,32 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT twist oscillator",
+        text: "Surge XT's Twist oscillator, which is Mutable Instruments' Plaits: sixteen engines, each a whole little instrument played by three controls, harmonics, timbre and morph, whose meaning changes with the engine. Each engine has a second output, AUX, a variation on the main one, and aux mix blends between them. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it. With the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. The engines, by the names Surge gives them and what harmonics, timbre and morph do in each: Waveforms, two classic oscillators detuned by harmonics, timbre the square's width and sync, morph the saw's shape; Waveshaper, a triangle through a waveshaper chosen by harmonics and a wavefolder by timbre, morph its symmetry; 2-Operator FM, harmonics the ratio, timbre the amount, morph the feedback; Formant/PD, formants whose ratio is harmonics, frequency timbre and shape morph, AUX phase distortion; Harmonic, 24 harmonics peaking at timbre, morph the peak's width, harmonics its bumps, AUX drawbar-organ harmonics; Wavetable, harmonics the bank, timbre and morph moving across it, AUX at 5 bits; Chords, harmonics the chord, timbre its inversion, morph from string-machine waves into wavetables, AUX the root alone; Vowels/Speech, harmonics from formant vowels to SAM to spoken words, timbre the species, morph the vowel or word; Granular Cloud, a swarm of eight saws, harmonics their pitch spread, timbre their density, morph their length, AUX sines; Filtered Noise, harmonics from low pass to high pass, timbre the clock and filter frequency, morph the resonance, AUX two band passes; Particle Noise, dust through resonant filters, harmonics their spread, timbre the density, morph the filter type, AUX the raw dust; Inharmonic String, a modelled string, harmonics its inharmonicity, timbre the brightness, morph the decay; Modal Resonator, a struck modal body, harmonics its material, timbre the brightness, morph the decay; Analog Kick, Analog Snare and Analog Hi-Hat, the drums of the 808 and 909, harmonics, timbre and morph their tone, brightness and decay, AUX a second model. The drums, string and resonator are struck by each note; the other engines play while the note is held.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
+            ("harmonics", "From 0 to 1: the engine's first control, Surge's Harmonics. What it does is in the description above."),
+            ("timbre", "From 0 to 1: the engine's second control, Surge's Timbre. With the LPG on it also follows Plaits' decay envelope, as Plaits' own does when it is struck."),
+            ("morph", "From 0 to 1: the engine's third control, Surge's Morph."),
+            ("aux mix", "From 0 to 1: with aux mode on mix, how much of the sound is AUX rather than the main output, 0 all main and 1 all AUX. With aux mode on pan, the main output and AUX are panned apart: at 0 AUX is on the left and the main output on the right, at 1 the other way round, at a half both in the middle."),
+            ("LPG response", "From 0 to 1, with the LPG on: how much the gate lets the highs through as it opens, from a dull, vactrol-like low pass at 0 to a brighter gate at 1. It also lengthens the decay a little."),
+            ("LPG decay", "From 0 to 1, with the LPG on: how long the gate takes to close, and how long the internal decay envelope lasts, from short at 0 to long at 1."),
+            ("drift", "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
+            ("FM", "A sound that modulates the pitch, as Surge's FM routing sends one oscillator into another, heard only with FM routed on: Plaits' note moves by the sound times 137 semitones, scaled by the FM depth."),
+            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06. Plaits takes it on a decibel scale of its own, so even small depths are heard."),
+        ],
+        outputs: &[("audio", "The oscillator's sound; stereo with aux mode on pan, else the same on both sides.")],
+        settings: &[
+            ("engine", "Which of Plaits' sixteen engines plays, by Surge's names for them."),
+            ("LPG", "Whether the low pass gate is on: each note strikes it and it closes over the LPG decay, however long the key is held. Off, the sound is not gated at all, and the struck engines ring as they will. Surge's LPG Response switched on or off. As in Surge, the gate's timing runs faster than on Plaits itself."),
+            ("aux mode", "Mix: aux mix blends the main output into AUX. Pan: aux mix pans the two apart, the sound in stereo. Surge's Aux Mix with its extended range off or on."),
+            ("FM routed", "Whether FM reaches the oscillator, as Surge's FM routing sending another oscillator into this one. On, Plaits runs a sample at a time, which changes its envelopes' timing a little, as it does in Surge."),
+            ("retrigger", "Whether each note starts Plaits after exactly a cycle or so of running; off, after a random length between one and two cycles, so that notes begin at different places."),
+            ("character", "Surge's character, the patch's filter over its oscillators: warm, a gentle low pass; neutral, none; bright, a gentle lift of the highs."),
+            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+        ],
+    },
+    About {
         name: "SXT S&H noise oscillator",
         text: "Surge XT's S&H Noise oscillator, as Surge plays it: random levels, each held for a while, two to a cycle at the pitch, a pitched, stepped noise, from a rough buzz to a bitcrushed hiss as the pitch rises. Correlation makes neighbouring levels alike or opposite, width moves where the second step of each cycle falls, and hard sync restarts the cycle at the note's own rate. Up to 16 unison copies, and a low and a high cut. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[

@@ -50,6 +50,7 @@ pub mod mseg;
 pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
+pub mod plaits;
 pub mod plate;
 pub mod program;
 pub mod quad_chorus;

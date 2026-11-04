@@ -46,6 +46,7 @@ pub use logic::{
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
 pub use surge::{
     SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
+    SurgeTwist,
 };
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
