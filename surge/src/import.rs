@@ -553,7 +553,11 @@ impl Builder<'_> {
             // Surge counts the key tracking from its root, the block from 440 Hz.
             self.target_from(&n(&format!("filter{}_cutoff", f + 1)), block, &cutoff, Conv::Line(1.0, 0.0), 0.0);
             if keytrack != 0.0 {
-                let shift = keytrack * (69.0 - root);
+                // Surge's key is the scene's pitch: the note with the scene's pitch and octave.
+                let sp = sv.param("pitch");
+                let scene_shift = sp.value.f() as f64 * if sp.extend_range { 12.0 } else { 1.0 }
+                    + 12.0 * sv.param("octave").value.i() as f64;
+                let shift = keytrack * (69.0 - root + scene_shift);
                 let v = fv.param("cutoff").value.f() as f64;
                 self.set(block, &cutoff, v + shift);
                 if let Some(t) = self.targets.get_mut(&index(&n(&format!("filter{}_cutoff", f + 1)))) {
