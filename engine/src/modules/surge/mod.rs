@@ -5,10 +5,14 @@
 //! calmsynth_dsp::surge.
 
 mod classic;
+mod fm2;
+mod fm3;
 mod ports;
 mod sine;
 
 pub use classic::SurgeClassic;
+pub use fm2::SurgeFm2;
+pub use fm3::SurgeFm3;
 pub use sine::SurgeSine;
 
 use calmsynth_dsp::surge::common::Character;

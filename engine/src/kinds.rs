@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, SurgeClassic, SurgeSine,
+    SampleInterleaver, FilterWheel, SurgeClassic, SurgeSine, SurgeFm2, SurgeFm3,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -959,6 +959,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeSine::default()),
+        },
+        Kind {
+            key: "sxt fm2",
+            name: "SXT FM2 oscillator",
+            title: "SXT FM2 oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeFm2::default()),
+        },
+        Kind {
+            key: "sxt fm3",
+            name: "SXT FM3 oscillator",
+            title: "SXT FM3 oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeFm3::default()),
         },
         Kind {
             key: "step sequencer",

@@ -126,3 +126,46 @@ fn the_sine_oscillators_fm_input_is_heard() {
     assert!(difference(&bent, &plain) > 100.0);
 }
 
+#[test]
+fn the_fm2_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeFm2 as F;
+    let (patch, module) = alone(F { retrigger: true, m1_ratio: 3, m2_ratio: 5, m1_amount: 0.3, ..F::default() });
+    plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, F::M2_AMOUNT, 0.4),
+            moved(7_001, module, F::OFFSET, 5.0),
+            moved(11_000, module, F::FEEDBACK, -0.5),
+            moved(15_000, module, F::PHASE, 0.25),
+            pressed(20_000, 67),
+            released(30_000, 60),
+        ],
+    );
+    let plain = render(&alone(F { retrigger: true, ..F::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    let bent = with_fm(F { retrigger: true, fm_depth: 0.3, ..F::default() }, F::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
+#[test]
+fn the_fm3_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeFm3 as F;
+    let (patch, module) = alone(F { retrigger: true, m2_absolute: true, m1_amount: 0.2, ..F::default() });
+    plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, F::M1_RATIO, 1.5),
+            moved(7_001, module, F::M2_AMOUNT, 0.3),
+            moved(9_000, module, F::M2_FREQUENCY, 900.0),
+            moved(11_000, module, F::M3_AMOUNT, 0.2),
+            moved(13_000, module, F::FEEDBACK, 0.5),
+            pressed(20_000, 67),
+            released(30_000, 60),
+        ],
+    );
+    let plain = render(&alone(F { retrigger: true, ..F::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    let bent = with_fm(F { retrigger: true, fm_depth: 0.3, ..F::default() }, F::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
