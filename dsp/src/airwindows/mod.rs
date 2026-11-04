@@ -74,6 +74,7 @@ pub mod deck_wrecka;
 pub mod dust_bunny;
 pub mod noise;
 pub mod voice_of_the_starship;
+pub mod buss_colors;
 
 // Batch 6.
 pub mod glitch_shifter;
@@ -265,6 +266,7 @@ pub static EFFECTS: &[Info] = &[
     dust_bunny::INFO,
     noise::INFO,
     voice_of_the_starship::INFO,
+    buss_colors::INFO,
 
     // Batch 6.
     glitch_shifter::INFO,
