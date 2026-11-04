@@ -148,6 +148,32 @@ fn the_fm2_oscillator_is_the_same_whatever_the_blocks() {
 }
 
 #[test]
+fn the_sample_and_hold_noise_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeSampleHold as N;
+    let (patch, module) =
+        alone(N { wide: true, voices: 3, retrigger: true, low_cut_on: true, high_cut_on: true, ..N::default() });
+    let (left, right) = plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, N::CORRELATION, 0.6),
+            moved(7_001, module, N::SYNC, 19.0),
+            moved(11_000, module, N::WIDTH, 0.2),
+            moved(13_000, module, N::HIGH_CUT, 3_000.0),
+            moved(15_000, module, N::DETUNE, 60.0),
+            pressed(20_000, 67),
+            released(30_000, 60),
+        ],
+    );
+    assert_ne!(left, right);
+    // Its FM takes each sample's steps at that sample, and is the same whatever the blocks too.
+    let (mut patch, id) = alone(N { retrigger: true, fm_depth: 0.5, ..N::default() });
+    let modulator = patch.add(Oscillator::ratio(1.37));
+    patch.connect(modulator.port(0), id.port(N::FM)).unwrap();
+    plays_alike(&patch, &[pressed(0, 57), moved(9_000, id, N::SYNC, 7.0)]);
+}
+
+#[test]
 fn the_fm3_oscillator_is_the_same_whatever_the_blocks() {
     use calmsynth_engine::modules::SurgeFm3 as F;
     let (patch, module) = alone(F { retrigger: true, m2_absolute: true, m1_amount: 0.2, ..F::default() });

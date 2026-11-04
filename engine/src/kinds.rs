@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, SurgeClassic, SurgeSine, SurgeFm2, SurgeFm3,
+    SampleInterleaver, FilterWheel, SurgeClassic, SurgeSine, SurgeFm2, SurgeFm3, SurgeSampleHold,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -975,6 +975,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeFm3::default()),
+        },
+        Kind {
+            key: "sxt s&h noise",
+            name: "SXT S&H noise oscillator",
+            title: "SXT S&H noise oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeSampleHold::default()),
         },
         Kind {
             key: "step sequencer",

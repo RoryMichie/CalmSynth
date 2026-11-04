@@ -916,6 +916,33 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT S&H noise oscillator",
+        text: "Surge XT's S&H Noise oscillator, as Surge plays it: random levels, each held for a while, two to a cycle at the pitch, a pitched, stepped noise, from a rough buzz to a bitcrushed hiss as the pitch rises. Correlation makes neighbouring levels alike or opposite, width moves where the second step of each cycle falls, and hard sync restarts the cycle at the note's own rate. Up to 16 unison copies, and a low and a high cut. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
+            ("correlation", "From -1 to 1: below 0 each new level leans toward the last, smoother and darker; above 0 it leans away, the levels flipping side to side, brighter and more pitched. Surge's Correlation."),
+            ("width", "From 0 to 1: how much of each cycle the first hold takes. Half to begin with."),
+            ("low cut", "A high pass at this frequency, 12 dB an octave, when low cut on is on."),
+            ("high cut", "A low pass at this frequency, 12 dB an octave, when high cut on is on."),
+            ("sync", "Hard sync, in semitones: the holds are sped up by so many semitones and the cycle restarted at the note's own rate. 0 is no sync."),
+            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
+            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
+            ("FM", "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9."),
+            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06."),
+        ],
+        outputs: &[("audio", "The oscillator's sound.")],
+        settings: &[
+            ("low cut on", "Whether the low cut is on. Off by default, as Surge's is."),
+            ("high cut on", "Whether the high cut is on. Off by default, as Surge's is."),
+            ("economy", "Surge's Economy Mode: no copy steps more than four times a sample, a faster one made quieter instead, as the extra steps would have made it. On by default, as for a new oscillator in Surge; off for presets from before it."),
+            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
+            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
+            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
+            ("retrigger", "Whether each note starts the cycle at its beginning from silence; off, each note and each copy starts partway through a hold at a random level."),
+            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

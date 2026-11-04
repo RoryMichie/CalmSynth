@@ -49,3 +49,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Classic oscillator, as the SXT classic oscillator (4 November 2026).
 * The Sine oscillator, as the SXT sine oscillator (4 November 2026).
 * The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
+* The S&H Noise oscillator, as the SXT S&H noise oscillator (4 November 2026).

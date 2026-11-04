@@ -21,6 +21,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/blocks.rs`: what Surge's sine-based oscillators and S&H noise share: sst-basic-blocks' fastsin, fastcos, and phase wrap (FastMath.h), its quadrature oscillators plain and ramped (QuadratureOscillators.h), and its lag in double precision (Lag.h); and sst-filters' biquad with its gliding coefficients, high pass, and LP2B low pass (BiquadFilter.h), as the oscillators' low and high cuts. Ported 4 November 2026.
 * `dsp/src/surge/sine.rs`: the Sine oscillator, from src/common/dsp/oscillators/SineOscillator.cpp: its 32 shapes, feedback of both types, low and high cuts, unison, FM, and its legacy behaviour. `engine/src/modules/surge/sine.rs` runs it as the SXT sine oscillator. Ported 4 November 2026.
 * `dsp/src/surge/fm2.rs` and `fm3.rs`: the FM2 and FM3 oscillators, from src/common/dsp/oscillators/FM2Oscillator.cpp and FM3Oscillator.cpp: a sine carrier, its modulators at ratios or fixed frequencies, offset, phase, and feedback of both types. `engine/src/modules/surge/fm2.rs` and `fm3.rs` run them as the SXT FM2 and FM3 oscillators. Ported 4 November 2026.
+* `dsp/src/surge/sample_hold.rs`: the S&H Noise oscillator, from src/common/dsp/oscillators/SampleAndHoldOscillator.cpp: its correlated random holds laid in as windowed sinc steps and integrated, width, sync, Economy Mode, unison, FM, and its low and high cuts. `engine/src/modules/surge/sample_hold.rs` runs it as the SXT S&H noise oscillator. Ported 4 November 2026.
 
 # 2. Vital
 
