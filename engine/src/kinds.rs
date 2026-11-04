@@ -27,6 +27,7 @@ use crate::modules::{
 };
 use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
+use crate::modules::VintageLadder;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -953,6 +954,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeClassic::default()),
+        },
+        Kind {
+            key: "vintage ladder",
+            name: "vintage ladder",
+            title: "vintage ladder",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(VintageLadder::default()),
         },
         Kind {
             key: "legacy ladder",

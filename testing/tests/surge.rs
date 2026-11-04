@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::VintageLadder;
 use calmsynth_engine::modules::LegacyLadder;
 use calmsynth_engine::modules::SurgeFilter;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
@@ -136,5 +137,19 @@ fn the_legacy_ladder_is_the_same_whatever_the_blocks() {
     for subtype in 0..4 {
         let (patch, module) = through(LegacyLadder { subtype, cutoff: 10.0, resonance: 0.3, ..LegacyLadder::default() });
         plays_alike(&patch, &filter_moves(module, LegacyLadder::CUTOFF, LegacyLadder::RESONANCE));
+    }
+}
+
+/// The vintage ladder's every model, with and without compensation, plays the same whatever the
+/// blocks, its cutoff and resonance moved as it plays.
+#[test]
+fn the_vintage_ladder_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::ladders::Vintage;
+    for model in [Vintage::RungeKutta, Vintage::Huovilainen, Vintage::Huovilainen2010] {
+        for compensated in [false, true] {
+            let ladder = VintageLadder { model, compensated, cutoff: 10.0, resonance: 0.3, ..VintageLadder::default() };
+            let (patch, module) = through(ladder);
+            plays_alike(&patch, &filter_moves(module, VintageLadder::CUTOFF, VintageLadder::RESONANCE));
+        }
     }
 }

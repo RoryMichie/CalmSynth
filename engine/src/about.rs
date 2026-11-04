@@ -871,6 +871,21 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "vintage ladder",
+        text: "Surge XT's Vintage Ladder: three models of the Moog transistor ladder, a 24 dB an octave low pass that saturates in every stage, its resonance singing and taking the bass away as it rises. It runs at twice the sample rate as Surge's filters do. Use it for classic analog basses, leads, and sweeps; type 1 is the roundest, types 2 and 3 the more detailed models of the circuit.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. Types 1 and 3 ring of themselves near the top; type 2 is held just short of it."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("model", "Which model, Surge's types: type 1 solves the ladder's equations step by step, four times a sample, soft and round; type 2 is Huovilainen's 2004 model, with a tanh in every stage; type 3 is his 2010 model, brighter and more driven."),
+            ("gain compensation", "Whether the bass the resonance takes away is given back, by feeding part of the input into the resonance loop, as Surge's Compensated subtypes do."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
