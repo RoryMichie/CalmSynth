@@ -49,6 +49,7 @@ mod bonsai;
 mod combinator;
 mod scene_noise;
 mod low_cut;
+mod hard_clip;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -108,3 +109,4 @@ pub(crate) fn character_choice(character: Character) -> usize {
 pub use combinator::SurgeCombinator;
 pub use scene_noise::SurgeNoise;
 pub use low_cut::SurgeLowCut;
+pub use hard_clip::SurgeHardClip;

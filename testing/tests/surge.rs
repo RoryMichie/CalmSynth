@@ -798,3 +798,22 @@ fn the_low_cut_cuts_the_lows() {
     patch.connect(id.port(0), output.port(0)).unwrap();
     plays_alike(&patch, &[pressed(0, 40), moved(7_001, id, L::FREQUENCY, 800.0), released(20_000, 40)]);
 }
+
+/// The SXT hard clip holds a sound within 8, or 1, and leaves what is within alone.
+#[test]
+fn the_hard_clip_holds_the_limit() {
+    use calmsynth_engine::modules::{Gain, SurgeHardClip as H};
+    for (zero_dbfs, limit) in [(false, 8.0f32), (true, 1.0)] {
+        let mut patch = Document::new();
+        let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+        let gain = patch.add(Gain { amplitude: 100.0 });
+        let id = patch.add(H { zero_dbfs });
+        let output = patch.output();
+        patch.connect(saw.port(0), gain.port(0)).unwrap();
+        patch.connect(gain.port(0), id.port(H::AUDIO)).unwrap();
+        patch.connect(id.port(0), output.port(0)).unwrap();
+        let out = render(&patch, CONFIG, &[12_000], &[pressed(0, 45)]).left;
+        let peak = out.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+        assert_eq!(peak, limit);
+    }
+}

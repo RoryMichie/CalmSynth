@@ -1407,6 +1407,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeLowCut::default()),
         },
         Kind {
+            key: "sxt hard clip",
+            name: "SXT hard clip",
+            title: "SXT hard clip",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeHardClip::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

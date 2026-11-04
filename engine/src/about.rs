@@ -5357,4 +5357,11 @@ static ABOUT: &[About] = &[
         outputs: &[("audio", "The sound without its lows.")],
         settings: &[("slope", "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.")],
     },
+    About {
+        name: "SXT hard clip",
+        text: "Surge XT's hard clip, at the end of a scene and of the whole synth: every sample is held within a limit, and nothing else is done to the sound. At +18 dBFS it only catches what has gone far too loud; at 0 dBFS it clips anything above full level flat. Use it to recreate a Surge patch's clipping, or as a plain safety clip.",
+        inputs: &[("audio", "The sound to be held within the limit.")],
+        outputs: &[("audio", "The sound, clipped.")],
+        settings: &[("level", "Where it clips: +18 dBFS, a level of 8, as Surge's scenes and master do by default, or 0 dBFS, a level of 1.")],
+    },
 ];

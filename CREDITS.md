@@ -71,6 +71,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/combinator.rs`: the scene's combinators, ring 1x2 and 2x3, from src/common/dsp/SurgeVoice.cpp (`all_ring_modes_block`) and src/common/dsp/CXOR.h: ring modulation and every continuous XOR and scale-invariant mode, with the level's lipol. `engine/src/modules/surge/combinator.rs` runs it as the SXT combinator. Ported 4 November 2026.
 * `dsp/src/surge/noise.rs`: the scene's noise, from src/common/dsp/SurgeVoice.cpp (`generate_legacy_noise`, `generate_tilt_noise`) and src/common/dsp/TiltNoiseAdapter.cpp, with sst-basic-blocks' CorrelatedNoise.h, sst-effects' TiltNoise.h and WidthProvider.h, and sst-filters' FastTiltNoiseFilter.h: the legacy correlated noise and the tilt noise's eleven SVF shelves, mono and stereo. `engine/src/modules/surge/scene_noise.rs` runs it as the SXT noise. Ported 4 November 2026.
 * `dsp/src/surge/low_cut.rs`: the scene's low cut, from src/common/SurgeSynthesizer.cpp (`hpA`, `hpB`): one to four of sst-filters' coeff_HP biquads at Q 0.4. `engine/src/modules/surge/low_cut.rs` runs it as the SXT low cut. Ported 4 November 2026.
+* `engine/src/modules/surge/hard_clip.rs`: the scene and master hard clips, sst-basic-blocks' `hardclip_block8` and `hardclip_block` (Clippers.h) as src/common/SurgeSynthesizer.cpp calls them, as the SXT hard clip. Ported 4 November 2026.
 
 # 2. Vital
 
