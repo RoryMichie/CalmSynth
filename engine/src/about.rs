@@ -1784,6 +1784,28 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "SXT waveshaper",
+        text: "Surge XT's scene waveshaper, as a Surge voice runs it between its two filters, with every one of its shapes: saturators, harmonic and additive shapers, rectifiers, wavefolders, fuzzes, and trigonometric curves. It runs at twice the sample rate and is brought down as Surge brings its scenes down, so a shape sounds as it does in Surge. Use it to recreate a Surge patch, or for any of its many characters of distortion.",
+        inputs: &[
+            ("audio", "The sound to be shaped."),
+            (
+                "drive",
+                "How hard the sound is pushed into the shape, in dB, from -48 to 48: Surge's Waveshaper Drive, whose slider runs from -24 to 24 and twice that extended. At 0 a sound at full level just reaches most shapes' edges. Modulation here adds in dB.",
+            ),
+        ],
+        outputs: &[("audio", "The shaped sound.")],
+        settings: &[
+            (
+                "type",
+                "The shape, by Surge's names and in its order. Soft rounds the peaks off smoothly, hard clips them flat, asymmetric bends the two halves differently, medium and OJD are saturations between. Sine bends the sound through a sine, sine fold round and round it, and digital steps it coarsely. The soft harmonics add the 2nd to 5th harmonic, and the additive shapes a fixed mix of harmonics. The rectifiers fold the bottom half up, or cut a half away. The folds fold the peaks back down as the drive rises, west coast fold as a Buchla does. The fuzzes add a rough, fixed grain. The sine shapes add wobbles of 2 to 10 cycles across the curve. Off leaves the sound alone.",
+            ),
+            (
+                "smoothing",
+                "Whether each sample is averaged with the one before it before the shape, softening the very top, as Surge does in its serial, parallel, and ring filter configurations. Off, as in its stereo and wide configurations, the sound is shaped as it comes. On to begin with.",
+            ),
+        ],
+    },
+    About {
         name: "frequency shifter",
         text: "A frequency shifter: it moves every frequency in the sound up or down by the same number of hertz. Unlike a pitch shifter, this breaks the harmonic relationships, so tones turn clangorous and bell-like; small shifts, a few hertz different on each side, make a slow, swirling phasing. Use it for metallic and alien sounds, barber-pole effects, or subtle stereo movement.",
         inputs: &[

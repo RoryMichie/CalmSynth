@@ -6,10 +6,12 @@
 
 mod classic;
 mod envelope;
+mod waveshaper;
 mod wavetable;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
+pub use waveshaper::SurgeWaveshaper;
 pub use wavetable::SurgeWavetable;
 
 use calmsynth_dsp::surge::common::Character;

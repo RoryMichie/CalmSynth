@@ -21,6 +21,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/table.rs`: a wavetable as Surge keeps it, from src/common/dsp/Wavetable.cpp (`BuildWT`, `MipMapWT`, and its halfband `hrfilter`). Ported 4 November 2026.
 * `dsp/src/surge/wavetable.rs`: the Wavetable oscillator, from src/common/dsp/oscillators/WavetableOscillator.cpp: its steps, mipmap choice, continuous and legacy morph, skews, saturation, formant, unison, and leaky integrator. `engine/src/modules/surge/wavetable.rs` runs it as the SXT wavetable oscillator. Ported 4 November 2026.
 * `dsp/src/surge/envelope.rs`: the envelope, from src/common/dsp/modulators/ADSRModulationSource.h: its digital stages and curves, its analog mode, and its frozen release. `engine/src/modules/surge/envelope.rs` runs it as the SXT envelope. Ported 4 November 2026.
+* `dsp/src/surge/waveshapers.rs`: every waveshaper of the Surge Synth Team's sst-waveshapers (include/sst/waveshapers/: Saturators.h, Effects.h, Harmonics.h, Rectifiers.h, Wavefolders.h, Fuzzes.h, Trigonometrics.h, ADAA.h, DCBlocker.h, WaveshaperLUT.h, WaveshaperTables.h): the 45 shapes from Off to Sine Fold, their tables, antiderivative steps, and DC blockers. `dsp/src/surge/scene_waveshaper.rs`: the scene waveshaper as a voice runs it, from src/common/dsp/QuadFilterChain.cpp and SurgeVoice.cpp (its smoothing, the drive's slide across a block, init at each block). `engine/src/modules/surge/waveshaper.rs` runs it as the SXT waveshaper. Ported 4 November 2026.
 
 # 2. Vital
 

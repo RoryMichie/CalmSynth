@@ -13,8 +13,10 @@
 pub mod classic;
 pub mod common;
 pub mod envelope;
+pub mod scene_waveshaper;
 pub mod table;
 pub mod tables;
+pub mod waveshapers;
 pub mod wavetable;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
