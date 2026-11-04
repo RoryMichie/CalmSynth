@@ -36,6 +36,14 @@ mod vocoder;
 mod convolution;
 mod twist;
 mod string;
+// Surge XT's EQ and tone effects.
+mod eq;
+mod treemonster;
+mod neuron;
+mod exciter;
+mod waveshaper_effect;
+mod distortion;
+mod conditioner;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -67,6 +75,13 @@ pub use vocoder::SurgeVocoder;
 pub use convolution::SurgeConvolution;
 pub use twist::SurgeTwist;
 pub use string::SurgeString;
+pub use eq::{SurgeEq, SurgeGraphicEq};
+pub use treemonster::SurgeTreemonster;
+pub use neuron::SurgeNeuron;
+pub use exciter::SurgeExciter;
+pub use waveshaper_effect::SurgeWaveshaperEffect;
+pub use distortion::SurgeDistortion;
+pub use conditioner::SurgeConditioner;
 
 use calmsynth_dsp::surge::common::Character;
 

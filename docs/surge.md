@@ -84,6 +84,13 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The rotary speaker, as the SXT rotary speaker (4 November 2026).
 * The Floaty Delay, as the SXT floaty delay (4 November 2026).
 * The Ensemble, as the SXT ensemble, on chowdsp's bucket-brigade model (4 November 2026).
+* The EQ and Graphic EQ, as the SXT EQ and SXT graphic EQ (4 November 2026).
+* The Conditioner, as the SXT conditioner (4 November 2026).
+* The Distortion, every model, as the SXT distortion (4 November 2026).
+* The WaveShaper effect, every shape, as the SXT waveshaper effect (4 November 2026).
+* The Exciter, as the SXT exciter (4 November 2026).
+* The Neuron, as the SXT neuron (4 November 2026).
+* The Treemonster, as the SXT treemonster (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -99,3 +106,12 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
 * The SXT classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.
+* The EQ's and Graphic EQ's deactivated bands are their band switch settings off; frequencies are hertz, 440 * 2^(v / 12).
+* Surge's effects come with the values of their Init snapshots in resources/surge-shared/configuration.xml, not their parameters' own defaults (the conditioner's width is 100%, its threshold -6 dB); the ports rest there. A stored effect has every value, so the import reads them.
+* surge-host's render-init, setting an effect's type by CLAP, leaves the effect's other parameters at 0 rather than its Init snapshot (a Distortion's high cuts at 440 Hz): set every parameter that matters when comparing.
+* The WaveShaper effect's drive and gain are in its own dB: drive 2^(3 v / 18), gain 2^(v / 18); the ports take Surge's number as it is.
+* The Exciter's attack is 2^(log2(100) v) ms and its release 10 times that of its v; the ports take seconds.
+* The Neuron's rate is 2^v Hz; deactivated, the LFO stands at the phase (v + 8) / 18 (the LFO runs setting off). Its drive acts only from 0 to 1 dB, as in Surge.
+* The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.
+* Bonsai (sst-effects Bonsai.h, 8 slots) is not yet ported: the EQ and tone batch stopped before it (4 November 2026).
+* A global effect put between a per-voice oscillator and the voice sum showed faint arcs below the fundamental where the same effect after the voice sum did not, its DSP measuring clean alone (the EQ and tone port, 4 November 2026): to be looked at in the engine.

@@ -36,6 +36,8 @@ use crate::modules::{ObxdFilter, ObxdPoles};
 use crate::modules::WarpFilter;
 use crate::modules::TriPoleFilter;
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
+// Surge XT's EQ and tone effects.
+use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -97,6 +99,72 @@ pub fn kinds() -> &'static [Kind] {
             category: OSCILLATORS,
             make: || Arc::new(Oscillator::ratio(1.0)),
         },
+        // Surge XT's EQ and tone effects.
+        Kind {
+            key: "sxt eq",
+            name: "SXT EQ",
+            title: "SXT EQ",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeEq::default()),
+        },
+        Kind {
+            key: "sxt graphic eq",
+            name: "SXT graphic EQ",
+            title: "SXT graphic EQ",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeGraphicEq::default()),
+        },
+        Kind {
+            key: "sxt conditioner",
+            name: "SXT conditioner",
+            title: "SXT conditioner",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeConditioner::default()),
+        },
+        Kind {
+            key: "sxt distortion",
+            name: "SXT distortion",
+            title: "SXT distortion",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeDistortion::default()),
+        },
+        Kind {
+            key: "sxt waveshaper effect",
+            name: "SXT waveshaper effect",
+            title: "SXT waveshaper effect",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeWaveshaperEffect::default()),
+        },
+        Kind {
+            key: "sxt exciter",
+            name: "SXT exciter",
+            title: "SXT exciter",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeExciter::default()),
+        },
+        Kind {
+            key: "sxt neuron",
+            name: "SXT neuron",
+            title: "SXT neuron",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeNeuron::default()),
+        },
+        Kind {
+            key: "sxt treemonster",
+            name: "SXT treemonster",
+            title: "SXT treemonster",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeTreemonster::default()),
+        },
+        // End of Surge XT's EQ and tone effects.
         Kind {
             key: "classic fm",
             name: "classic FM kit",
