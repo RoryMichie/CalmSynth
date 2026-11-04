@@ -62,6 +62,13 @@ pub use surge::SurgeFrequencyShifter;
 pub use surge::SurgeRingModulator;
 pub use surge::SurgeResonator;
 pub use surge::SurgeCombulator;
+pub use surge::SurgeDelay;
+pub use surge::SurgeEnsemble;
+pub use surge::SurgeFloatyDelay;
+pub use surge::SurgeRotary;
+pub use surge::SurgePhaser;
+pub use surge::SurgeFlanger;
+pub use surge::SurgeChorus;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,

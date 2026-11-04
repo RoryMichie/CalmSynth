@@ -75,6 +75,13 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Combulator effect, from CombulatorEffect.cpp, as the SXT combulator in the Surge XT category (4 November 2026).
 * The Vocoder, as the SXT vocoder, its modulator an audio input of the module where Surge takes its own audio input (4 November 2026).
 * The Convolution, as the SXT convolution, its response loaded as the convolver's is and convolved by CalmSynth's own convolver (4 November 2026).
+* The Dual Delay, as the SXT delay, with what Surge's effects share (dsp/src/surge/fx_modulated.rs) (4 November 2026).
+* The chorus, as the SXT chorus (4 November 2026).
+* The flanger, as the SXT flanger (4 November 2026).
+* The phaser, as the SXT phaser (4 November 2026).
+* The rotary speaker, as the SXT rotary speaker (4 November 2026).
+* The Floaty Delay, as the SXT floaty delay (4 November 2026).
+* The Ensemble, as the SXT ensemble, on chowdsp's bucket-brigade model (4 November 2026).
 
 ## 5. Notes for the import
 

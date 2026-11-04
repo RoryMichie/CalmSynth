@@ -5,6 +5,13 @@
 //! calmsynth_dsp::surge.
 
 mod classic;
+mod delay;
+mod ensemble;
+mod floaty_delay;
+mod rotary;
+mod phaser;
+mod flanger;
+mod chorus;
 mod envelope;
 mod waveshaper;
 mod lfo;
@@ -32,6 +39,13 @@ pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
 pub use ring_modulator::SurgeRingModulator;
 pub use classic::SurgeClassic;
+pub use delay::SurgeDelay;
+pub use ensemble::SurgeEnsemble;
+pub use floaty_delay::SurgeFloatyDelay;
+pub use rotary::SurgeRotary;
+pub use phaser::SurgePhaser;
+pub use flanger::SurgeFlanger;
+pub use chorus::SurgeChorus;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
 pub use lfo::SurgeLfo;
