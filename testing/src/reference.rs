@@ -73,9 +73,13 @@ struct Placed {
     /// Whether it is where the voices are summed.
     sums: bool,
     voices: usize,
-    /// For each port, how many channels it has.
+    /// For each port, how many channels it has; and how many of them are one phase, all of them
+    /// but within an oversampled flow (docs/engine/flows.md, section 9), where each of the
+    /// host's samples carries the zone's, phase by phase.
     inputs: Vec<usize>,
     outputs: Vec<usize>,
+    input_bases: Vec<usize>,
+    output_bases: Vec<usize>,
     /// Where each input rests, moving where a rest was set while playing.
     rests: Vec<Rest>,
     /// Whether each input hears a rest set at once.
@@ -88,6 +92,9 @@ struct Placed {
     /// The spec of a body of the module's minimixer, which it is played by in place of the
     /// module's.
     mixer: Option<std::sync::Arc<dyn ModuleSpec>>,
+    /// How many times the host's rate it is built at, and its ports so laid out.
+    factor: usize,
+    ports: calmsynth_engine::HalfPorts,
 }
 
 impl Placed {
@@ -106,6 +113,10 @@ pub fn render_one_sample_at_a_time(
     played: &[Event],
 ) -> [Vec<f32>; 2] {
     let up_at_presses = up_at_presses(played);
+    // Oversampled flows: a crossing between every two modules at two rates, as the planner has
+    // them, and every body within a flow laid out and built at its rate.
+    let zoned = document.with_zones();
+    let document = zoned.as_ref().unwrap_or(document);
     let ids: Vec<_> = document.modules().map(|(id, _)| id).collect();
     let specs: Vec<_> = document.modules().map(|(_, spec)| spec).collect();
     let settled = document.voice_groups();
@@ -166,8 +177,10 @@ pub fn render_one_sample_at_a_time(
             let spec = mixer.as_ref().expect("the minimixer").spec(Half::MixerOut);
             bodies.push((Half::MixerOut, voiced_at(specs[module].outputs()[port].half), Some(spec)));
         }
+        let factor = document.zone_factor(*id);
         for (half, per_voice, mixer_spec) in bodies {
-            let ports = body_ports(*spec, half, mixer.as_ref());
+            let mut ports = body_ports(*spec, half, mixer.as_ref());
+            calmsynth_engine::zones::widen(&mut ports, factor);
             let voices = if per_voice { channels(group) } else { 1 };
             let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
             let outputs: Vec<usize> = ports.outputs.iter().map(|output| output.signal.channels()).collect();
@@ -202,6 +215,10 @@ pub fn render_one_sample_at_a_time(
                     .collect(),
                 input_firsts: Layout::firsts(inputs.iter().copied(), voices),
                 output_firsts: Layout::firsts(outputs.iter().copied(), voices),
+                input_bases: ports.inputs.iter().map(|input| input.signal.base()).collect(),
+                output_bases: ports.outputs.iter().map(|output| output.signal.base()).collect(),
+                factor,
+                ports: ports.clone(),
                 inputs,
                 outputs,
                 document_ports: ports.input_index,
@@ -328,10 +345,8 @@ pub fn render_one_sample_at_a_time(
             wires.push(made);
         }
     }
-    let latency_of = |body: usize| match placed[body].half {
-        Half::Voice => specs[placed[body].module].latency(&config),
-        Half::Whole => specs[placed[body].module].whole_latency(&config),
-        Half::MixerIn | Half::MixerOut => 0,
+    let latency_of = |body: usize| {
+        calmsynth_engine::zones::latency(specs[placed[body].module], placed[body].half, &config, placed[body].factor).0
     };
 
     // The order: repeatedly, the oldest module that waits on nothing still to come.
@@ -475,12 +490,18 @@ pub fn render_one_sample_at_a_time(
         .map(|here| {
             // Built from what the planner builds from.
             let spec = calmsynth_engine::spec_to_build(document, ids[here.module], specs[here.module]);
-            match (here.half, &here.mixer) {
-                (_, Some(mixer)) => mixer.build(&config, Numbering::all(here.voices)),
-                (Half::Whole, None) => spec.build_whole(&config),
-                _ => spec.build(
+            let (half, factor, ports) = (here.half, here.factor, &here.ports);
+            match &here.mixer {
+                Some(mixer) => {
+                    calmsynth_engine::zones::build(&**mixer, half, &config, factor, Numbering::all(here.voices), ports)
+                }
+                None => calmsynth_engine::zones::build(
+                    &*spec,
+                    half,
                     &config,
+                    factor,
                     Numbering::all(here.voices).hearing(document.numbered_inputs(ids[here.module], &settled)),
+                    ports,
                 ),
             }
         })
@@ -1491,7 +1512,9 @@ pub fn render_one_sample_at_a_time(
                                 }
                             }
                             let arriving = wires.iter_mut().filter(|wire| {
-                                wire.to == (module, port) && wire.combines == combines && wire.side.reaches(channel)
+                                wire.to == (module, port)
+                                    && wire.combines == combines
+                                    && wire.side.reaches(channel % here.input_bases[port])
                             });
                             for wire in arriving {
                                 let from = &placed[wire.from.0];
@@ -1612,7 +1635,8 @@ pub fn render_one_sample_at_a_time(
                         continue;
                     }
                     let channels = placed[wire.to.0].inputs[wire.to.1];
-                    for channel in (0..channels).filter(|&channel| wire.side.reaches(channel)) {
+                    let base = placed[wire.to.0].input_bases[wire.to.1];
+                    for channel in (0..channels).filter(|&channel| wire.side.reaches(channel % base)) {
                         let of = (channel, channels);
                         if wire.early {
                         } else if wire.by_note {
@@ -1682,8 +1706,14 @@ fn output_at(placed: &[Placed], module: usize, port: usize) -> Option<(usize, us
 /// What one voice of an output port brings to one channel of an input. `channels` is the
 /// channel of the input and how many it has.
 fn one_voice(from: &Placed, made: &[Buffer], port: usize, channels: (usize, usize), voice: usize) -> f32 {
-    let of = |channel: usize| made[from.output_firsts[port] + channel * from.voices + voice][0];
-    match (from.outputs[port], channels) {
+    // Within an oversampled flow, phase by phase: each phase of the input hears the same phase
+    // of the output, as a port of one phase hears another.
+    let phases = from.outputs[port] / from.output_bases[port];
+    let (channel, heard) = channels;
+    let (phase, channel, heard) = (channel / (heard / phases), channel % (heard / phases), heard / phases);
+    let base = from.output_bases[port];
+    let of = |channel: usize| made[from.output_firsts[port] + (phase * base + channel) * from.voices + voice][0];
+    match (base, (channel, heard)) {
         (1, _) => of(0),
         (_, (channel, 2)) => of(channel),
         (made, (channel, heard)) if made == heard => of(channel),

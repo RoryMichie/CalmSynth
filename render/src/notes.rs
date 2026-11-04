@@ -100,7 +100,7 @@ pub fn render(
     // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md).
     engine.set_safety(true);
     engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
-    let mut planner = Planner::new(EngineConfig { sample_rate: f64::from(rate) });
+    let mut planner = Planner::new(EngineConfig::at(f64::from(rate)));
     engine.install(planner.plan(document));
     let (mut left, mut right) = (Vec::new(), Vec::new());
     let mut readings = Vec::new();

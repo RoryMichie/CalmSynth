@@ -268,7 +268,7 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
+const CONFIG: EngineConfig = EngineConfig::at(RATE);
 
 /// A voice of my own making that reaches most of the laws: algorithm 5, its three pairs with
 /// feedback, velocity sensitivity, level scaling of every curve, rate scaling, detune, a ratio

@@ -13,7 +13,7 @@ use calmsynth_testing::assert_same_bits;
 
 const RATE: f64 = 48_000.0;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
+const CONFIG: EngineConfig = EngineConfig::at(RATE);
 
 fn pressed(at: usize, key: u8, velocity: f32) -> Event {
     Event { at, played: Played::Pressed { key, velocity } }

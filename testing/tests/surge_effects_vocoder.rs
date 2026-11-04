@@ -13,7 +13,7 @@ use calmsynth_engine::samples::{SampleAudio, SampleReference};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn pressed(at: usize) -> Event {
     Event { at, played: Played::Pressed { key: 69, velocity: 1.0 } }

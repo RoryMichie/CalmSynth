@@ -8,7 +8,7 @@ use calmsynth_engine::{
     Buffer, CHUNK, EngineConfig, Inputs, Layout, MACROS, Module, ModuleSpec, Note, Numbering, Outputs, Voices,
 };
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// A module of one voice, with buffers for its ports: sound into its sound inputs, a rough
 /// noise from a counter so that it is the same every time, and every other input at rest.

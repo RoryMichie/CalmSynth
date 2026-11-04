@@ -66,7 +66,7 @@ struct Times {
 
 /// Plays the patch with every voice held, on keys from 36 up a semitone at a time.
 fn measure(patch: &Document) -> Times {
-    let config = EngineConfig { sample_rate: RATE };
+    let config = EngineConfig::at(RATE);
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
@@ -125,7 +125,7 @@ fn main() {
     }
     println!("And the memory of the whole patch, every voice's:");
     for modes in [8, 24, 64, 1024] {
-        let config = EngineConfig { sample_rate: RATE };
+        let config = EngineConfig::at(RATE);
         let plan = Planner::new(config).plan(&fed(bar(modes), false).0);
         let without = Planner::new(config).plan(&voice().0);
         println!(

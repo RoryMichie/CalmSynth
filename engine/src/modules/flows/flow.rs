@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
+use crate::modules::Oversampling;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A flow: modules held as one, which the patch shows as one module whose ports are its
@@ -32,10 +33,21 @@ pub struct Flow {
     /// (`editing::change_setting`), what is per voice within it per voice of its own voices, what
     /// comes in reaching every one of them, and what goes out summed.
     pub own_voices: bool,
+    /// How many times the host's rate everything within it is built and run at, unless a flow
+    /// within says otherwise (docs/engine/flows.md, section 9): none for as the flow around it,
+    /// which at the top of the patch is the host's rate.
+    pub oversampling: Option<Oversampling>,
 }
 
 /// A flow's voicing, as its "voicing" setting offers it.
 const FLOW_VOICINGS: &[&str] = &["as its modules", "all voices", "its own voices"];
+
+/// A flow's oversampling, as its "oversampling" setting offers it.
+const FLOW_OVERSAMPLINGS: &[&str] = &["as the flow around it", "off", "2x", "4x", "8x"];
+
+/// The oversampling each option of [`FLOW_OVERSAMPLINGS`] is, in order.
+const OVERSAMPLINGS: [Option<Oversampling>; 5] =
+    [None, Some(Oversampling::One), Some(Oversampling::Two), Some(Oversampling::Four), Some(Oversampling::Eight)];
 
 /// The most a flow's version may be.
 pub const MOST_VERSION: i64 = 1_000_000;
@@ -72,6 +84,14 @@ impl ModuleSpec for Flow {
                     options: FLOW_VOICINGS,
                 },
             },
+            Setting {
+                category: "",
+                name: "oversampling",
+                value: SettingValue::Choice {
+                    chosen: OVERSAMPLINGS.iter().position(|&option| option == self.oversampling).unwrap_or(0),
+                    options: FLOW_OVERSAMPLINGS,
+                },
+            },
         ]
     }
 
@@ -86,6 +106,7 @@ impl ModuleSpec for Flow {
                 changed.for_all_voices = chosen == 1;
                 changed.own_voices = chosen == 2;
             }
+            "oversampling" => changed.oversampling = OVERSAMPLINGS[change.choice(FLOW_OVERSAMPLINGS)?],
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -109,6 +130,10 @@ impl ModuleSpec for Flow {
 
     fn plays_within_for_all_voices(&self) -> bool {
         self.for_all_voices
+    }
+
+    fn oversamples_within(&self) -> Option<Oversampling> {
+        self.oversampling
     }
 
     fn owns_voices(&self) -> bool {

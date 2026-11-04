@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     const EACH: usize = 3 * SAMPLE_RATE;
 
     let saw = Arc::new(Wavetable::from_harmonics(1, |_, harmonic| 2.0 / (std::f32::consts::PI * harmonic as f32)));
-    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
+    let config = EngineConfig::at(SAMPLE_RATE as f64);
     let held = [Event { at: 0, played: Played::Pressed { key: 57, velocity: 0.8 } }];
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for warp in [

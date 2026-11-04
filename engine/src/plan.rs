@@ -117,6 +117,9 @@ struct Slot {
     feeds: Range<usize>,
     /// Whether its spec says it is pure ([`ModuleSpec::pure`]): where all its inputs stand
     /// still, a span of it is its first sample.
+    /// How many of its own samples each of the host's carries: 1, or its oversampled flow's
+    /// factor (docs/engine/flows.md, section 9).
+    phases: usize,
     pure: bool,
     /// Whether, pure, it may keep its outputs from the span before where it hears nothing new:
     /// none of its inputs follows the pitch or the tempo, which move unseen.
@@ -132,6 +135,8 @@ struct Port {
     /// The first of its buffers, among all the input buffers of the module's side.
     first: usize,
     channels: usize,
+    /// The channels of each of its phases: all of them, but within an oversampled flow.
+    base: usize,
     rest: f32,
     /// Whether a rest set while playing is heard at once ([`Input::steps`](crate::module::Input::steps)).
     steps: bool,
@@ -300,6 +305,10 @@ struct Tap {
     /// The first of the port's buffers, among all the output buffers of the module's side.
     first: usize,
     channels: usize,
+    /// How many of the host's samples each of its own is: 1, or within an oversampled flow its
+    /// factor, its channels phase by phase (`Signal::Phased`, docs/engine/flows.md, section 9).
+    /// A connection joins ports of one factor alone, a crossing standing between any others.
+    phases: usize,
     /// How many voices the module has: in each shard, if it is per voice; and their group.
     voices: usize,
     group: usize,
@@ -316,12 +325,21 @@ struct Source {
     ring: Option<usize>,
     across: Across,
     combines: Combines,
-    /// Which channels of the input hear it.
+    /// Which channels of the input hear it, of each phase of `base` channels.
     side: Side,
+    base: usize,
     /// By note: what each voice hears, and what it last heard.
     by_note: Option<ByNote>,
     /// Into a stack's block: which block, and what each of the stack's channels hears.
     block: Option<StackBlock>,
+}
+
+impl Source {
+    /// Whether the input's channel `channel` hears it.
+    #[inline]
+    fn reaches(&self, channel: usize) -> bool {
+        self.side.reaches(channel % self.base)
+    }
 }
 
 /// A connection into a stack's block of inputs (`Across::Block`): the block, the stack's group
@@ -365,9 +383,19 @@ struct Feed {
     /// the rest are neither written nor read.
     channels: usize,
     side: Side,
+    /// The channels of each of its phases.
+    base: usize,
     ring: usize,
     across: Across,
     by_note: Option<ByNote>,
+}
+
+impl Feed {
+    /// Whether the input's channel `channel` hears it.
+    #[inline]
+    fn reaches(&self, channel: usize) -> bool {
+        self.side.reaches(channel % self.base)
+    }
 }
 
 /// A level that may silence sound for a whole chunk (docs/engine/planning.md, section 9): an
@@ -909,13 +937,15 @@ impl Handover {
             let (first, channels) = if input {
                 let at = slot.document_ports.iter().position(|&index| index == Some(end.port))?;
                 let port = &self.plan.ports[slot.ports.start + at];
-                (port.first, port.channels)
+                (port.first, port.base)
             } else {
                 let at = slot.document_outputs.iter().position(|&index| index == Some(end.port))?;
                 let firsts = &self.plan.firsts[slot.output_firsts.clone()];
                 let next = firsts.get(at + 1).copied().unwrap_or(slot.outputs.len());
-                (slot.outputs.start + firsts[at], (next - firsts[at]) / slot.voices)
+                (slot.outputs.start + firsts[at], (next - firsts[at]) / slot.voices / slot.phases)
             };
+            // Within an oversampled flow, a tap hears the first of the zone's samples within each
+            // of the host's: its first phase.
             Some(TapPlace { per_voice: slot.per_voice, group: slot.group, input, first, channels, voices: slot.voices })
         })
     }
@@ -1460,7 +1490,7 @@ fn prepare(
                 // Each of the stack's channels carrying a note of this block hears the source's
                 // channel it carries; every other, nothing.
                 let voices = &playing.groups[block.group];
-                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                for channel in (0..port.channels).filter(|&channel| source.reaches(channel)) {
                     for &voice in voices.sounding {
                         let at = block.prepared + channel * block.running + voice;
                         let ready = &mut prepared[at][from..to];
@@ -1480,7 +1510,7 @@ fn prepare(
             }
             if let Some(by_note) = source.by_note {
                 let voices = &playing.groups[by_note.group];
-                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                for channel in (0..port.channels).filter(|&channel| source.reaches(channel)) {
                     for &voice in voices.sounding {
                         let at = by_note.at(channel, voice);
                         let ready = &mut prepared[by_note.prepared + at][from..to];
@@ -1528,7 +1558,7 @@ fn prepare(
                 continue;
             }
             let at = port.sources.start + index;
-            for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+            for channel in (0..port.channels).filter(|&channel| source.reaches(channel)) {
                 let ready = &mut prepared[2 * at + channel][from..to];
                 let channels = (channel, port.channels);
                 let now = match (source.ring, source.across) {
@@ -1593,7 +1623,7 @@ fn finish(plan: &Plan, slot: usize, from: usize, to: usize, main: &mut Main, sha
                 continue;
             }
             let voices = &playing.groups[by_note.group];
-            for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+            for channel in (0..feed.channels).filter(|&channel| feed.reaches(channel)) {
                 for &voice in voices.sounding {
                     let at = by_note.at(channel, voice);
                     let last = &mut held[by_note.held + at];
@@ -1613,7 +1643,7 @@ fn finish(plan: &Plan, slot: usize, from: usize, to: usize, main: &mut Main, sha
             }
             continue;
         }
-        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+        for channel in (0..feed.channels).filter(|&channel| feed.reaches(channel)) {
             let channels = (channel, feed.channels);
             let voices = feed.across.voices(playing, feed.tap.group);
             feed.tap.sum_across(brought, one, shards, channels, playing, voices, from);
@@ -1827,7 +1857,7 @@ fn take_input(
             take_map(port, &mut value, heard, note);
             mapped = true;
         }
-        if !source.side.reaches(channel) {
+        if !source.reaches(channel) {
             continue;
         }
         let arriving = Arriving::of(plan, source, at, channel, voice, number, voices);
@@ -1883,7 +1913,7 @@ fn standing(
         let port = &plan.ports[live];
         for channel in 0..port.channels {
             for (index, source) in plan.sources[port.sources.clone()].iter().enumerate() {
-                if !source.side.reaches(channel) {
+                if !source.reaches(channel) {
                     continue;
                 }
                 let (still, same) = match Arriving::of(
@@ -1984,7 +2014,7 @@ fn take_ports(
                     port.take_through_map(inputs, first, voices, notes, from..to, rest);
                     mapped = true;
                 }
-                if !source.side.reaches(channel) {
+                if !source.reaches(channel) {
                     continue;
                 }
                 if let Some(by_note) = source.by_note {
@@ -2278,7 +2308,7 @@ fn step_voices(
         if feed.across != Across::Level {
             continue;
         }
-        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+        for channel in (0..feed.channels).filter(|&channel| feed.reaches(channel)) {
             for &voice in sounding {
                 feed.tap.voice(brought, made.buffers, (channel, feed.channels), voice, from);
                 let ring = feed.ring + channel * place.voices + voice;
@@ -2372,7 +2402,7 @@ fn step_global(
                         port.take_through_map(inputs, first, sounding, notes, from..to, rest);
                         mapped = true;
                     }
-                    if !source.side.reaches(channel) {
+                    if !source.reaches(channel) {
                         continue;
                     }
                     let channels = (channel, port.channels);
@@ -2483,7 +2513,7 @@ fn feed_global(
 ) {
     let made = Made { buffers: outputs, steady, changed };
     for feed in &plan.feeds[place.feeds.clone()] {
-        for channel in (0..feed.channels).filter(|&channel| feed.side.reaches(channel)) {
+        for channel in (0..feed.channels).filter(|&channel| feed.reaches(channel)) {
             let channels = (channel, feed.channels);
             match feed.across {
                 Across::Level | Across::Spread => {
@@ -2504,7 +2534,7 @@ fn standing_here(plan: &Plan, place: &Slot, made: Made<'_>) -> (bool, bool) {
         let port = &plan.ports[live];
         for channel in 0..port.channels {
             for source in &plan.sources[port.sources.clone()] {
-                if !source.side.reaches(channel) {
+                if !source.reaches(channel) {
                     continue;
                 }
                 if source.ring.is_some() || source.across != Across::Level {
@@ -2549,7 +2579,7 @@ fn take_global_input(
             take_map(port, &mut value, heard, &notes[0]);
             mapped = true;
         }
-        if !source.side.reaches(channel) {
+        if !source.reaches(channel) {
             continue;
         }
         let channels = (channel, port.channels);
@@ -2722,7 +2752,7 @@ fn ready_sums(
                 }
                 let at = port.sources.start + index;
                 let voices = source.across.voices(playing, source.tap.group);
-                for channel in (0..port.channels).filter(|&channel| source.side.reaches(channel)) {
+                for channel in (0..port.channels).filter(|&channel| source.reaches(channel)) {
                     let ready = &mut prepared[2 * at + channel][from..to];
                     source.tap.sum_across(ready, one, shards, (channel, port.channels), playing, voices, from);
                 }
@@ -2811,7 +2841,7 @@ fn program_member(
                     }
                     mapped = true;
                 }
-                if !source.side.reaches(channel) {
+                if !source.reaches(channel) {
                     continue;
                 }
                 let combines = source.combines;
@@ -2849,7 +2879,7 @@ fn program_member(
     }
     ticks.push(Tick::Advance { slot, inputs: into, places: (start as u32, places.len() as u32) });
     for feed in &feeds[place.feeds.clone()] {
-        let reaches = (0..feed.channels).filter(|&channel| feed.side.reaches(channel));
+        let reaches = (0..feed.channels).filter(|&channel| feed.reaches(channel));
         match (feed.across, place.per_voice) {
             // From a voice into another's, or into the voices added: after the span, as ever.
             (across, true) if across != Across::Level => continue,
@@ -2885,11 +2915,27 @@ impl Tap {
     #[inline]
     fn bringing(&self, channels: (usize, usize), voice: usize) -> (usize, Option<usize>) {
         let of = |channel: usize| self.first + channel * self.voices + voice;
-        match (self.channels, channels) {
-            (1, _) => (of(0), None),
-            (_, (channel, 2)) => (of(channel), None),
-            (from, (channel, to)) if from == to => (of(channel), None),
-            _ => (of(0), Some(of(1))),
+        let (one, other) = self.reach(channels);
+        (of(one), other.map(of))
+    }
+
+    /// The channels of the port that bring to one channel of an input, as [`Tap::bringing`]:
+    /// the same channel where both have as many, its one where it has one, its two halved where
+    /// the input has one; phase by phase within an oversampled flow, where both ends have the
+    /// same factor.
+    #[inline]
+    fn reach(&self, (channel, count): (usize, usize)) -> (usize, Option<usize>) {
+        let (base, to) = if self.phases == 1 {
+            (self.channels, count)
+        } else {
+            (self.channels / self.phases, count / self.phases)
+        };
+        let (at, channel) = if self.phases == 1 { (0, channel) } else { (channel / to * base, channel % to) };
+        match (base, to) {
+            (1, _) => (at, None),
+            (_, 2) => (at + channel, None),
+            (from, to) if from == to => (at + channel, None),
+            _ => (at, Some(at + 1)),
         }
     }
 
@@ -2938,12 +2984,10 @@ impl Tap {
     fn voice(&self, brought: &mut [f32], outputs: &[Buffer], channels: (usize, usize), voice: usize, from: usize) {
         let to = from + brought.len();
         let of = |channel: usize| &outputs[self.first + channel * self.voices + voice][from..to];
-        match (self.channels, channels) {
-            (1, _) => brought.copy_from_slice(of(0)),
-            (_, (channel, 2)) => brought.copy_from_slice(of(channel)),
-            (from, (channel, to)) if from == to => brought.copy_from_slice(of(channel)),
-            _ => {
-                let both = of(0).iter().zip(of(1));
+        match self.reach(channels) {
+            (one, None) => brought.copy_from_slice(of(one)),
+            (left, Some(right)) => {
+                let both = of(left).iter().zip(of(right));
                 for (brought, (&left, &right)) in brought.iter_mut().zip(both) {
                     *brought = (left + right) * 0.5;
                 }
@@ -2969,21 +3013,15 @@ impl Tap {
             Combines::Adds => *heard += brought,
             Combines::Multiplies => *heard *= brought,
         };
-        match (self.channels, channels) {
-            (1, _) | (_, (_, 2)) => {
-                let channel = if self.channels == 1 { 0 } else { channels.0 };
-                for (heard, &brought) in heard.iter_mut().zip(of(channel)) {
+        match self.reach(channels) {
+            // Channel for channel too, as Tap::voice: an oscillator's copies into copy FM.
+            (one, None) => {
+                for (heard, &brought) in heard.iter_mut().zip(of(one)) {
                     take(heard, brought);
                 }
             }
-            // Channel for channel, as Tap::voice: an oscillator's copies into copy FM.
-            (from, (channel, to)) if from == to => {
-                for (heard, &brought) in heard.iter_mut().zip(of(channel)) {
-                    take(heard, brought);
-                }
-            }
-            _ => {
-                let both = of(0).iter().zip(of(1));
+            (left, Some(right)) => {
+                let both = of(left).iter().zip(of(right));
                 for (heard, (&left, &right)) in heard.iter_mut().zip(both) {
                     take(heard, (left + right) * 0.5);
                 }
@@ -3161,6 +3199,8 @@ struct SlotBefore {
     patch_voices: usize,
     /// How many times the module's spec had been replaced.
     generation: u32,
+    /// How many times the host's rate it was built at.
+    factor: usize,
 }
 
 /// What a connection with rings is known by from plan to plan: the document's connection, or the
@@ -3271,6 +3311,10 @@ impl Planner {
     }
 
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
+        // Oversampled flows (docs/engine/flows.md, section 9): a crossing between every two
+        // modules at two rates, and every body within a flow so laid out at its rate.
+        let zoned = document.with_zones();
+        let document = zoned.as_ref().unwrap_or(document);
         // A patch that is not the one last planned, nor a copy of it edited, is built whole:
         // its modules are numbered from nothing as the last one's were, and a number in common
         // is no sign of a module in common. Carried by number, a patch loaded over another took
@@ -3323,6 +3367,7 @@ impl Planner {
         }
         let mixers: Vec<Option<crate::minimixer::Shape>> =
             ids.iter().map(|&id| document.minimixer_in_use(id)).collect();
+        let factors: Vec<usize> = ids.iter().map(|&id| document.zone_factor(id)).collect();
         let mut bodies: Vec<Body> = Vec::new();
         let mut body_of: Vec<[Option<usize>; 4]> = vec![[None; 4]; ids.len()];
         for (module, spec) in specs.iter().enumerate() {
@@ -3334,14 +3379,9 @@ impl Planner {
             let voiced_at = |half: Half| if two { half == Half::Voice } else { per_voice[module] };
             let mut add = |half: Half, voiced: bool, mixer_spec: Option<Arc<dyn crate::ModuleSpec>>| {
                 body_of[module][half as usize] = Some(bodies.len());
-                bodies.push(Body {
-                    module,
-                    half,
-                    per_voice: voiced,
-                    group: module_group[module],
-                    ports: body_ports(*spec, half, mixer),
-                    mixer: mixer_spec,
-                });
+                let mut ports = body_ports(*spec, half, mixer);
+                crate::zones::widen(&mut ports, factors[module]);
+                bodies.push(Body { module, half, per_voice: voiced, group: module_group[module], ports, mixer: mixer_spec });
             };
             if let Some(mixer) = mixer.filter(|mixer| mixer.before()) {
                 let (port, _) = mixer.input.expect("before only with an input for sound");
@@ -3642,11 +3682,8 @@ impl Planner {
         for &body in &order {
             arrival[body] = from_undelayed[body].iter().map(|&from| departure[from]).max().unwrap_or(0);
             let placed = &bodies[body];
-            let late = match placed.half {
-                Half::Voice => specs[placed.module].latency(&self.config),
-                Half::Whole => specs[placed.module].whole_latency(&self.config),
-                Half::MixerIn | Half::MixerOut => 0,
-            };
+            let (late, _) =
+                crate::zones::latency(specs[placed.module], placed.half, &self.config, factors[placed.module]);
             departure[body] = arrival[body] + late;
         }
 
@@ -3681,6 +3718,9 @@ impl Planner {
             // A module whose number of voices has changed, or whose spec has been replaced, is a
             // new module.
             let generation = document.generation(ids[module]).expect("the document's own module");
+            // Within an oversampled flow, built at its rate: a module whose rate has changed is a
+            // new module.
+            let factor = factors[module];
             let before = self.slots.get(&(ids[module], placed.half));
             let numbers = document.numbered_inputs(ids[module], &settled);
             let carried_from = before.and_then(|before| {
@@ -3691,6 +3731,7 @@ impl Planner {
                     && before.shards == shards
                     && (before.per_voice == voiced || shards == 1)
                     && before.generation == generation
+                    && before.factor == factor
                     && !self.renewing.contains(&ids[module]))
                 .then_some(before.slot)
             });
@@ -3707,30 +3748,26 @@ impl Planner {
                     patch_voices,
                     generation,
                     numbers,
+                    factor,
                 },
             );
             let new = carried_from.is_none();
+            let (config, half, laid) = (&self.config, placed.half, &placed.ports);
             if voiced {
                 main_modules.push(None);
                 for (number, modules) in shard_modules.iter_mut().enumerate() {
                     let numbering =
                         Numbering { count: voices, first: number, stride: shards, patch: patch_voices, numbers };
-                    modules.push(new.then(|| spec.build(&self.config, numbering)));
+                    modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 }
-                memory += shards * spec.memory(&self.config, voices);
+                memory += shards * crate::zones::memory(spec, half, config, factor, voices, laid);
             } else {
-                let whole = placed.half == Half::Whole;
-                main_modules.push(new.then(|| {
-                    if whole {
-                        spec.build_whole(&self.config)
-                    } else {
-                        spec.build(&self.config, Numbering::all(1).hearing(numbers))
-                    }
-                }));
+                let numbering = Numbering::all(1).hearing(numbers);
+                main_modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 for modules in &mut shard_modules {
                     modules.push(None);
                 }
-                memory += if whole { spec.whole_memory(&self.config) } else { spec.memory(&self.config, 1) };
+                memory += crate::zones::memory(spec, half, config, factor, 1, laid);
             }
             carried_modules.push(carried_from);
 
@@ -3749,6 +3786,7 @@ impl Planner {
                     .map(|(output, &first)| Tap {
                         first: *output_count + first,
                         channels: output.signal.channels(),
+                        phases: output.signal.factor(),
                         voices,
                         group: placed.group,
                     })
@@ -3772,15 +3810,19 @@ impl Planner {
                 inputs: *input_count..inputs_end,
                 outputs: *output_count..outputs_end,
                 feeds: 0..0,
+                phases: factor,
                 pure: spec.pure() && placed.half != Half::Whole,
                 settles: false,
                 watched: false,
-                ticks: spec.ticks() && placed.half != Half::Whole,
+                // A module within an oversampled flow advances its zone's samples a whole sample
+                // of the host's at a time, never on a cycle's program.
+                ticks: spec.ticks() && placed.half != Half::Whole && factor == 1,
             });
             for (index, (input, &first)) in inputs.iter().zip(&input_firsts).enumerate() {
                 ports.push(Port {
                     first: *input_count + first,
                     channels: input.signal.channels(),
+                    base: input.signal.base(),
                     rest: match placed.ports.input_index[index] {
                         Some(own) => document.rest_set(ids[module].port(own)).unwrap_or(input.rest),
                         None => 0.0,
@@ -3913,7 +3955,8 @@ impl Planner {
                     voiced_rings.push(VoicedRings { first, channels, voices, group: source.group });
                 }
                 rings_now.insert(connection.key, now);
-                fed_by[slot_of[from]].push(Feed { tap, channels, side: connection.side, ring: first, across, by_note });
+                let base = ports[port].base;
+                fed_by[slot_of[from]].push(Feed { tap, channels, side: connection.side, base, ring: first, across, by_note });
                 first
             });
             if let Some(by_note) = by_note {
@@ -3926,6 +3969,7 @@ impl Planner {
                 across,
                 combines: connection.combines,
                 side: connection.side,
+                base: ports[port].base,
                 by_note,
                 block,
             });

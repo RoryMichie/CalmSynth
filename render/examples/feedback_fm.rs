@@ -22,7 +22,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     patch.connect(oscillator.port(0), half.port(Gain::AUDIO))?;
     patch.connect(half.port(0), output.port(0))?;
 
-    let config = EngineConfig { sample_rate: f64::from(SAMPLE_RATE) };
+    let config = EngineConfig::at(f64::from(SAMPLE_RATE));
     let rendered = render(&patch, config, &[3 * SAMPLE_RATE as usize], &[]);
     let path = Path::new("feedback_fm.wav");
     wav::write(path, SAMPLE_RATE, &rendered.left, &rendered.right)?;

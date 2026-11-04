@@ -205,7 +205,7 @@ mod ticks {
     /// over spans of one sample, over inputs that wander and leap, with its state carried on.
     fn ticks_as_it_processes(spec: &dyn ModuleSpec) {
         assert!(spec.ticks(), "{}", spec.name());
-        let config = EngineConfig { sample_rate: 48_000.0 };
+        let config = EngineConfig::at(48_000.0);
         let (inputs, outputs) = (spec.inputs(), spec.outputs());
         let in_channels: Vec<usize> = inputs.iter().map(|input| input.signal.channels()).collect();
         let out_channels: Vec<usize> = outputs.iter().map(|output| output.signal.channels()).collect();

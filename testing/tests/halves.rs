@@ -10,7 +10,7 @@ use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{TestOnlyHalves, Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn pressed(at: usize, key: u8) -> Event {
     Event { at, played: Played::Pressed { key, velocity: 0.8 } }

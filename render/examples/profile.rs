@@ -47,7 +47,7 @@ fn main() {
         &Serial
     };
     let mut engine = Engine::new();
-    engine.install(Planner::with_tasks(EngineConfig { sample_rate: 48_000.0 }, tasks).plan(&patch));
+    engine.install(Planner::with_tasks(EngineConfig::at(48_000.0), tasks).plan(&patch));
     let (mut left, mut right) = (vec![0.0f32; 64], vec![0.0f32; 64]);
     let chord: Vec<Event> = (0..patch.voices() as u8)
         .map(|n| Event { at: 0, played: Played::Pressed { key: 24 + n, velocity: 0.8 } })

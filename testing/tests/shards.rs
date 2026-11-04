@@ -8,7 +8,7 @@ use calmsynth_testing::patches;
 use calmsynth_testing::{Threads, assert_same_bits};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 const SAMPLES: usize = 1500;
 

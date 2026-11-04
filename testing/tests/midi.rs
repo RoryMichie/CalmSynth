@@ -8,7 +8,7 @@ use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Pla
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn at(at: usize, played: Played) -> Event {
     Event { at, played }

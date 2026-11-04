@@ -19,7 +19,9 @@ public sealed partial class PatchTreeTests
     [
         new Module(20, "Mini", "flow", "A flow.", false, false, Voicing.Global, true, [], [],
             [new Setting("description", new TextValue("A small synthesizer."), "What the flow is."),
-                new Setting("voicing", new ChoiceValue(1, ["as its modules", "all voices"]), "Who plays it.")]),
+                new Setting("voicing", new ChoiceValue(1, ["as its modules", "all voices"]), "Who plays it."),
+                new Setting("oversampling", new ChoiceValue(2, ["as the flow around it", "off", "2x", "4x", "8x"]),
+                    "How many times the host's rate.")]),
         new Module(21, "control1", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("value", 5)], [Out("value", audio: false)], [],
             Flow: 20, Face: new Face("filter cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
@@ -354,7 +356,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void FlowInformationSaysTheFlowUnderTheCursorOrTheFlowOpened()
     {
-        var (ui, _) = Start(Mini());
+        var (ui, link) = Start(Mini());
         using var _ui = ui;
         // Off a flow, outside one, it says why.
         ui.Press("ctrl+shift+p");
@@ -372,6 +374,8 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Press("down");
         ui.Expect("voicing all voices");
+        ui.Press("down");
+        ui.Expect("oversampling 2x");
         ui.Press("escape");
         // Opened, the flow's settings are lines after what it holds, and the command finds it.
         ui.Press("ctrl+shift+p");
@@ -379,6 +383,8 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Wait(50);
         ui.Press("end");
+        ui.Expect("oversampling 2x");
+        ui.Press("up");
         ui.Expect("voicing all voices");
         ui.Press("up");
         ui.Expect("description A small synthesizer.");
@@ -386,6 +392,14 @@ public sealed partial class PatchTreeTests
         ui.Type("flow information");
         ui.Press("enter");
         ui.Expect("Flow information list Mini");
+        // The oversampling is chosen as any choice is.
+        ui.Press("escape");
+        ui.Press("end");
+        ui.Expect("oversampling 2x");
+        ui.Press("enter");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new SetSetting(20, "oversampling", new ChoiceChange(3)), link.Sent[^1]);
     }
 }
 

@@ -58,8 +58,39 @@ pub type Buffer = [f32; CHUNK];
 /// What the engine is running at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EngineConfig {
-    /// Samples per second, as the host gives it.
+    /// Samples per second: the host's, or, for a module within an oversampled flow, the host's
+    /// times the flow's oversampling (docs/engine/flows.md, section 9).
     pub sample_rate: f64,
+    /// The oversampling the module is built under: one at the host's rate, and the flow's factor
+    /// within an oversampled flow, so that a module that oversamples itself may leave to the flow
+    /// what the flow already does ([`EngineConfig::beyond`]).
+    pub oversampled: calmsynth_dsp::oversample::Factor,
+}
+
+impl EngineConfig {
+    /// At the host's rate, `sample_rate`.
+    pub const fn at(sample_rate: f64) -> Self {
+        Self { sample_rate, oversampled: calmsynth_dsp::oversample::Factor::One }
+    }
+
+    /// The same, built within a flow oversampled by `factor` of the host's rate.
+    pub fn within(self, factor: calmsynth_dsp::oversample::Factor) -> Self {
+        Self { sample_rate: self.host_rate() * factor.times() as f64, oversampled: factor }
+    }
+
+    /// The host's own rate, whatever the module is built under.
+    pub fn host_rate(&self) -> f64 {
+        self.sample_rate / self.oversampled.times() as f64
+    }
+
+    /// What is left for a module to do of the oversampling `wanted` of the host's rate, given
+    /// what it is built under: `wanted` at the host's rate, and within a flow oversampled by as
+    /// much or more, one, its own raising and lowering then passing the sound straight through
+    /// (`Factor::beyond`). A module whose own rate is the host's times `wanted` runs at
+    /// `sample_rate` times what this gives either way, and so counts the same time.
+    pub fn beyond(&self, wanted: calmsynth_dsp::oversample::Factor) -> calmsynth_dsp::oversample::Factor {
+        wanted.beyond(self.oversampled)
+    }
 }
 
 /// How many channels a port has. Every port carries a stream of numbers at the same rate, and
@@ -77,6 +108,13 @@ pub enum Signal {
     /// never a port the patch sees, and a connection copies channel for channel between two
     /// ports of the same number.
     Many(usize),
+    /// A port of so many channels within a flow oversampled by so much (docs/engine/flows.md,
+    /// section 10): never a port the patch sees, but how the planner lays out a body in an
+    /// oversampled flow. Each of the host's samples carries the flow's samples within it, the
+    /// earliest first, each with every channel: channel `phase * channels + channel` of so many
+    /// channels times the factor. A connection between two such ports of the same factor joins
+    /// them phase by phase as two ports of one phase are joined.
+    Phased(usize, usize),
 }
 
 impl Signal {
@@ -85,6 +123,33 @@ impl Signal {
             Self::Stereo => 2,
             Self::Mono => 1,
             Self::Many(channels) => channels,
+            Self::Phased(channels, factor) => channels * factor,
+        }
+    }
+
+    /// The channels of one phase: all of them, but within an oversampled flow.
+    pub const fn base(self) -> usize {
+        match self {
+            Self::Phased(channels, _) => channels,
+            other => other.channels(),
+        }
+    }
+
+    /// How many samples each of the host's carries: one, but within an oversampled flow.
+    pub const fn factor(self) -> usize {
+        match self {
+            Self::Phased(_, factor) => factor,
+            _ => 1,
+        }
+    }
+
+    /// A signal of `channels` channels, `factor` samples to each of the host's.
+    pub const fn of(channels: usize, factor: usize) -> Self {
+        match (channels, factor) {
+            (1, 0 | 1) => Self::Mono,
+            (2, 0 | 1) => Self::Stereo,
+            (_, 0 | 1) => Self::Many(channels),
+            _ => Self::Phased(channels, factor),
         }
     }
 }
@@ -988,6 +1053,7 @@ impl Numbering {
 }
 
 /// The voices a module is to advance, and what each is playing; and the macros as they are.
+#[derive(Clone, Copy)]
 pub struct Voices<'a> {
     sounding: &'a [usize],
     notes: &'a [Note],
@@ -2231,6 +2297,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// notes become voices as the note within it says.
     fn owns_voices(&self) -> bool {
         false
+    }
+
+    /// Where this is a flow that says how many times the host's rate everything within it runs
+    /// at (docs/engine/flows.md, section 9), that oversampling; nothing for one that leaves it to
+    /// the flow around it, and for every other kind.
+    fn oversamples_within(&self) -> Option<calmsynth_dsp::oversample::Factor> {
+        None
     }
 
     /// Whether this is where the voices are summed: a module that is per voice within, and

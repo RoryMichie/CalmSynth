@@ -4,7 +4,7 @@
 use calmsynth_engine::modules::{Filter, Gain, Oscillator, Shape};
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleId, Planner, Played, UNSOUND, Voicing};
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 const BLOCK: usize = 480;
 

@@ -25,7 +25,7 @@ fn share(time: Duration) -> f64 {
 }
 
 fn measure(patch: &calmsynth_engine::Document, tasks: usize, pool: &Pool) -> (f64, f64, f64) {
-    let config = EngineConfig { sample_rate: RATE };
+    let config = EngineConfig::at(RATE);
     let mut engine = Engine::new();
     engine.install(Planner::with_tasks(config, tasks).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
