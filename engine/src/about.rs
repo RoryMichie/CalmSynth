@@ -1065,6 +1065,28 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT vocoder",
+        text: "Surge XT's vocoder: the sound it is on, the carrier, split into up to 20 bands, each band as loud as the same band of a second sound, the modulator. Talk or sing into the modulator and play a bright pad or saw through the audio input, and the pad speaks. Each band is a narrow band pass; the bands are spread evenly in pitch from the min frequency to the max. CalmSynth's own vocoder is another design; this one is Surge's, as Surge's patches have it.",
+        inputs: &[
+            ("audio", "The carrier: the sound to be shaped, best bright and steady, a saw or a noisy pad."),
+            ("modulator", "The modulator, whose loudness in each band shapes the carrier: a voice, drums, anything with a changing spectrum. With nothing here the vocoder is silent at a mix of 1."),
+            ("gain", "How much the modulator is raised or lowered before it is measured, in dB."),
+            ("gate", "How quiet a band of the modulator must be before it is taken as silence, in dB below the gain; -96 lets everything through. Raise it to keep background hiss from opening the bands."),
+            ("env follow", "How fast each band follows the modulator, from 0, smooth and slow, to 1, quick and crisp."),
+            ("Q", "How narrow the bands are, from -1, wider and smoother, to 1, narrower and more resonant."),
+            ("min frequency", "The lowest band's frequency, in hertz. 180 Hz to begin with."),
+            ("max frequency", "The highest band's frequency, in hertz. 7.5 kHz to begin with."),
+            ("range", "How much wider (up to 1) or narrower (down to -1) the modulator's bands are spread than the carrier's: away from 0, the modulator's spectrum is stretched or squeezed onto the carrier, shifting the voice's formants."),
+            ("center", "Moves the modulator's bands up (towards 1) or down (towards -1) against the carrier's, shifting the voice's formants."),
+            ("mix", "How much is vocoded, from 0 for only the carrier to 1 for only the vocoded sound."),
+        ],
+        outputs: &[("audio", "The vocoded sound.")],
+        settings: &[
+            ("bands", "How many bands, from 4 to 20, used in fours: fewer is cruder and more robotic, more is clearer."),
+            ("modulator input", "Which of the modulator's sides is measured: mono sums both, left or right takes one, and stereo measures each side for its own side of the carrier."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

@@ -3,3 +3,5 @@
 //! own in engine/src/modules/surge/. What they share is in [`fx`](super::fx). Each runs at the
 //! host's rate in Surge's blocks of 32, counted inside itself so that it is the same whatever
 //! blocks the host uses, with its controls worked out at each block's start.
+
+pub mod vocoder;
