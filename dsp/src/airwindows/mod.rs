@@ -51,6 +51,7 @@ pub mod butter_comp;
 pub mod pressure;
 pub mod ad_clip;
 pub mod block_party;
+pub mod pye_wacket;
 
 // Batch 2.
 pub mod to_tape;
@@ -249,6 +250,7 @@ pub static EFFECTS: &[Info] = &[
     pressure::INFO,
     ad_clip::INFO,
     block_party::INFO,
+    pye_wacket::INFO,
 
     // Batch 2.
     to_tape::INFO,
