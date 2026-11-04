@@ -62,6 +62,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Conditioner, as the SXT conditioner (4 November 2026).
 * The Distortion, every model, as the SXT distortion (4 November 2026).
 * The WaveShaper effect, every shape, as the SXT waveshaper effect (4 November 2026).
+* The Exciter, as the SXT exciter (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -78,3 +79,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * Surge's effects come with the values of their Init snapshots in resources/surge-shared/configuration.xml, not their parameters' own defaults (the conditioner's width is 100%, its threshold -6 dB); the ports rest there. A stored effect has every value, so the import reads them.
 * surge-host's render-init, setting an effect's type by CLAP, leaves the effect's other parameters at 0 rather than its Init snapshot (a Distortion's high cuts at 440 Hz): set every parameter that matters when comparing.
 * The WaveShaper effect's drive and gain are in its own dB: drive 2^(3 v / 18), gain 2^(v / 18); the ports take Surge's number as it is.
+* The Exciter's attack is 2^(log2(100) v) ms and its release 10 times that of its v; the ports take seconds.

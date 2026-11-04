@@ -417,6 +417,20 @@ static ABOUT: &[About] = &[
             ("post high cut", "Whether the low pass after the shaper is on."),
         ],
     },
+    About {
+        name: "SXT exciter",
+        text: "Surge XT's Exciter, by Jatin Chowdhury, after the Aphex Aural Exciter: it takes the top of the sound, saturates it, shapes it by its own loudness, and adds it back, for presence and sparkle without simply turning up the treble. It runs twice oversampled. Use it to bring a dull pad or vocal forward, or to add bite to a bass's upper harmonics.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("drive", "How much excitement is made, from 0 to 1."),
+            ("tone", "Where the top of the sound begins, from 0 for 500 Hz to 1 for 10 kHz: lower is fuller, higher airier."),
+            ("attack", "How quickly the added sound follows a rise in level, in seconds, from 2.5 to 40 ms."),
+            ("release", "How quickly it follows a fall, in seconds, from 25 to 400 ms."),
+            ("mix", "How much of the excitement is added to the sound, from 0 to 1. The sound itself is always heard whole."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",

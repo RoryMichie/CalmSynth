@@ -4,7 +4,7 @@
 //! (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{
-    SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeGraphicEq, SurgeWaveshaperEffect,
+    SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeWaveshaperEffect,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -163,4 +163,20 @@ fn the_waveshaper_effect_is_the_same_whatever_the_blocks() {
             ]),
         );
     }
+}
+
+#[test]
+fn the_exciter_is_the_same_whatever_the_blocks() {
+    type E = SurgeExciter;
+    let (patch, m) = through(SurgeExciter::default());
+    plays_alike(
+        &patch,
+        &played(&[
+            (5_000, m, E::DRIVE, 1.0),
+            (9_001, m, E::TONE, 0.1),
+            (13_000, m, E::ATTACK, 0.003),
+            (17_000, m, E::RELEASE, 0.3),
+            (25_000, m, E::MIX, 1.0),
+        ]),
+    );
 }
