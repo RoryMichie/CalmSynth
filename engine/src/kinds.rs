@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, SurgeClassic, SurgeWavetable,
+    SampleInterleaver, FilterWheel, SurgeClassic, SurgeLfo, SurgeWavetable,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -959,6 +959,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeWavetable::new(sine_table(), "sine")),
+        },
+        Kind {
+            key: "sxt lfo",
+            name: "SXT LFO",
+            title: "SXT LFO",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeLfo::default()),
         },
         Kind {
             key: "step sequencer",

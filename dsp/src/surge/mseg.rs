@@ -209,6 +209,10 @@ pub struct Mseg {
     segment_end: Vec<f32>,
     duration_to_loop_end: f32,
     duration_loop_start_to_loop_end: f32,
+    /// How long it was, and where it ended, when last in envelope mode: Surge's
+    /// `envelopeModeDuration` and `envelopeModeNV1`, which a return from LFO mode restores.
+    envelope_duration: f32,
+    envelope_nv1: f32,
 }
 
 /// What an MSEG remembers as it plays, Surge's `EvaluatorState`.
@@ -275,6 +279,8 @@ impl Mseg {
             segment_end: vec![0.0; n],
             duration_to_loop_end: 0.0,
             duration_loop_start_to_loop_end: 0.0,
+            envelope_duration: -1.0,
+            envelope_nv1: -2.0,
         };
         mseg.rebuild_cache();
         mseg
@@ -363,6 +369,10 @@ impl Mseg {
             }
         }
         self.total_duration = total;
+        if self.edit == EditMode::Envelope {
+            self.envelope_duration = total;
+            self.envelope_nv1 = self.segments[n - 1].nv1;
+        }
         if self.edit == EditMode::Lfo && total != 1.0 {
             self.total_duration = 1.0;
             self.segment_end[n - 1] = 1.0;
@@ -641,14 +651,23 @@ impl Mseg {
     }
 
     /// Surge's `modifyEditMode`: to LFO mode the durations are scaled to one cycle; back to
-    /// envelope mode, to one cycle a segment's worth as Surge does without the envelope it
-    /// remembered.
+    /// envelope mode, to the length it had when it was last in envelope mode, and its end level
+    /// as it was.
     pub fn with_edit_mode(&self, edit: EditMode) -> Self {
         let mut changed = self.clone();
         if edit == self.edit {
             return changed;
         }
-        let target = 1.0f32;
+        let mut target = 1.0f32;
+        if self.edit == EditMode::Lfo && edit == EditMode::Envelope {
+            if self.envelope_duration > 0.0 {
+                target = self.envelope_duration;
+            }
+            if self.envelope_nv1 >= -1.0 {
+                let last = changed.segments.len() - 1;
+                changed.segments[last].nv1 = self.envelope_nv1;
+            }
+        }
         let ratio = if self.total_duration > 0.0 { target / self.total_duration } else { 1.0 };
         changed.segments.iter_mut().for_each(|s| s.duration *= ratio);
         changed.edit = edit;

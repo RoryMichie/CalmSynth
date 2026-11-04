@@ -20,6 +20,8 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/classic.rs`: the Classic oscillator, from src/common/dsp/oscillators/ClassicOscillator.cpp: its four-impulse cycle, its convolution of each impulse into the buffer ahead, its random start, sync, unison, and leaky integrator. `engine/src/modules/surge/classic.rs` runs it as the SXT classic oscillator. Ported 4 November 2026.
 * `dsp/src/surge/table.rs`: a wavetable as Surge keeps it, from src/common/dsp/Wavetable.cpp (`BuildWT`, `MipMapWT`, and its halfband `hrfilter`). Ported 4 November 2026.
 * `dsp/src/surge/wavetable.rs`: the Wavetable oscillator, from src/common/dsp/oscillators/WavetableOscillator.cpp: its steps, mipmap choice, continuous and legacy morph, skews, saturation, formant, unison, and leaky integrator. `engine/src/modules/surge/wavetable.rs` runs it as the SXT wavetable oscillator. Ported 4 November 2026.
+* `dsp/src/surge/lfo.rs`: the LFO, from src/common/dsp/modulators/LFOModulationSource.cpp and .h: its ten shapes and their deforms, its trigger modes, its DAHDSR envelope through SurgeStorage's envelope rate table, its step sequencer, and its three outputs; with sst-basic-blocks' correlated noise and interpolators (CorrelatedNoise.h, Interpolators.h) and sst-waveshapers' sine table (WaveshaperTables.h). `engine/src/modules/surge/lfo.rs` runs it as the SXT LFO. Ported 4 November 2026.
+* `dsp/src/surge/mseg.rs`: the MSEG, from src/common/dsp/modulators/MSEGModulationHelper.cpp and SurgeStorage.h's MSEGStorage: every segment type, the loop points and modes, the edit modes, and the splitting and joining of segments. Ported 4 November 2026.
 
 # 2. Vital
 
