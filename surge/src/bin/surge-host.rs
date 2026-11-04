@@ -30,7 +30,9 @@
 //! * `ranges <out.tsv>`: each effect parameter's value type and range as Surge's loadFx holds it,
 //!   and each oscillator parameter's value type, for surge/src/patch/ranges.tsv.
 //!
-//! A preset is loaded as its chunk, and checked by the state Surge saves after: the preset's name
+//! A preset is loaded as its chunk, read as a preset opened from a file is (`as_preset`: no
+//! modwheel, no FX bypass, and below revision 17 no global volume), and checked by the state
+//! Surge saves after: the preset's name
 //! and scene A oscillator 1's type must come back. The patch Surge starts with is Init Saw from
 //! its own data folder; 1.3.0 left its volume at 0 dB, where the preset has -2.03 dB, and the
 //! 1.4.0 nightly starts with the preset exactly. The note begins 2,048 samples after loading or
@@ -108,9 +110,40 @@ fn play(plugin: &mut Plugin, path: &str, (key, velocity, held, tail): (u8, u8, f
 
 /// Loads a preset, and checks that Surge took it: the state it saves after holds the preset's
 /// name and scene A oscillator 1's type, and that type's parameter reads back the same.
+/// A preset's chunk as Surge reads a preset opened from a file, not a state: its load_xml with
+/// is_preset passes over the modwheel, and takes out fx_bypass and, below revision 17, the
+/// global volume, each keeping what Surge held. The CLAP state load reads a state, so these are
+/// blanked to spaces of their length, the chunk's sizes unchanged; the import reads every preset
+/// as a preset, and a render of the state had Voice Soprano 2's modwheel at 0.33 where ours was
+/// at 0 (the sweep, 5 November 2026).
+fn as_preset(chunk: &[u8]) -> Vec<u8> {
+    let mut out = chunk.to_vec();
+    let Some(xml) = chunk_xml(chunk) else { return out };
+    let revision: u32 = xml_attribute(xml, "patch", "revision").and_then(|r| r.parse().ok()).unwrap_or(0);
+    let mut tags = vec!["modwheel", "fx_bypass"];
+    if revision < 17 {
+        tags.push("volume");
+    }
+    for tag in tags {
+        let Some(start) = xml.find(&format!("<{tag} ")).or_else(|| xml.find(&format!("<{tag}>"))) else { continue };
+        let Some(close) = xml[start..].find('>').map(|i| start + i) else { continue };
+        let end = if xml[..close].ends_with('/') {
+            close + 1
+        } else {
+            match xml[close..].find(&format!("</{tag}>")) {
+                Some(i) => close + i + tag.len() + 3,
+                None => continue,
+            }
+        };
+        out[32 + start..32 + end].fill(b' ');
+    }
+    out
+}
+
 fn load_preset(plugin: &mut Plugin, params: &[ParamInfo], path: &str) {
     let file = std::fs::read(path).unwrap_or_else(|e| fail(format!("{path}: {e}")));
     let chunk = fxp_chunk(&file).unwrap_or_else(|| fail(format!("{path} is no Surge preset")));
+    let chunk = &as_preset(chunk)[..];
     if !plugin.load_state(chunk) {
         fail(format!("Surge refused the state of {path}"));
     }
