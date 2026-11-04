@@ -295,8 +295,15 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
         fm_capable: BTreeSet::new(),
     };
     b.build();
+    // Surge keeps a bipolar macro's value as what it gives out, -1 to 1 (it saves the target and
+    // loads by `init`, not `set_target01`); ours is the host's 0 to 1, given out as 2 v - 1.
+    // Read as the host's, Hat Open's Pananorama at 0.0016 was -1, its conditioner hard left.
+    let host = |m: usize| {
+        let v = patch.macros[m].value;
+        if patch.macros[m].bipolar { (v + 1.0) / 2.0 } else { v }
+    };
     let macros = (0..8)
-        .map(|m| (m + 1, patch.macros[m].value, patch.macros[m].label.clone()))
+        .map(|m| (m + 1, host(m), patch.macros[m].label.clone()))
         .filter(|(_, v, _)| *v != 0.0)
         .collect();
     let batch = b.steps.iter().map(Step::line).collect();
