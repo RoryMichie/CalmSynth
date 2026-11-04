@@ -83,6 +83,7 @@ pub mod mack_eq;
 
 // Batch 6.
 pub mod glitch_shifter;
+pub mod cabs;
 
 // Batch 7.
 
@@ -280,6 +281,7 @@ pub static EFFECTS: &[Info] = &[
 
     // Batch 6.
     glitch_shifter::INFO,
+    cabs::INFO,
 
     // Batch 7.
 
