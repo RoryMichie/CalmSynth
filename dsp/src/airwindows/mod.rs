@@ -23,9 +23,10 @@
 //! ```
 //!
 //! so each parameter moves by steps every 4 samples and glides, a one-pole lag with a time
-//! constant of about 250 sub-blocks (23 ms at 44.1 kHz); and its lag starts at 0, as Surge's does
-//! when the effect is made, so that a parameter glides up from 0 to where it is set over the
-//! first few tens of milliseconds. An integral parameter (a choice, such as Pocket Verbs' type)
+//! constant of 62.5 sub-blocks (250 samples, 5.7 ms at 44.1 kHz). Its lag starts at 0, as Surge's
+//! does when the effect is made, so that its parameters glide up from 0 to where they are set in
+//! the first few milliseconds; Surge runs an effect from when its patch loads, on silence, so by
+//! the time a note is played they are there. An integral parameter (a choice, such as Pocket Verbs' type)
 //! is taken at once, as `0.005 + 0.99 * choice / most`, Surge's `get_value_f01` of an integer.
 //! Surge flushes any input sample of 2e-15 or less to 0 first for DeRez alone (its #4900);
 //! [`Info::flush_denormals`] says which.
@@ -355,6 +356,96 @@ mod tests {
             }
             fresh.clear();
             assert_eq!(run(&mut runner), run(&mut fresh), "{}", info.key);
+        }
+    }
+
+    /// Not a check of its own but a tool for checking a port against Surge: renders the WAV file
+    /// AW_IN (Surge's own render with its effect off, say) through the effect AW_KEY, its
+    /// parameters AW_VALUES (comma-separated, from 0 to 1, as Surge hands them the plugin; a
+    /// choice's as `0.005 + 0.99 * choice / most`; the rest where one is left empty or the list
+    /// is not set), into AW_OUT,
+    /// 32-bit floats, after the phases of silence AW_PHASES (as Surge's render host runs the
+    /// effect before its note; scratchpad aw_compare.py works them out); and where AW_AGAINST
+    /// names a WAV file (Surge's render with the effect on),
+    /// prints how far the two are apart.
+    /// `cargo test --release -p calmsynth-dsp --lib airwindows::tests::render -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn render() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
+        let info = EFFECTS.iter().find(|info| info.key == var("AW_KEY")).expect("AW_KEY names an effect");
+        let input = crate::files::read_wav_sample(&std::fs::read(var("AW_IN")).unwrap()).unwrap();
+        let rest = |p: &Parameter| match p.unit {
+            Unit::Choice(options) => Parameter::choice_value(options, p.rest_choice()),
+            _ => p.rest,
+        };
+        let given = std::env::var("AW_VALUES").unwrap_or_default();
+        let given: Vec<&str> = given.split(',').map(str::trim).collect();
+        let values: Vec<f32> = info
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(i, p)| match given.get(i) {
+                Some(value) if !value.is_empty() => value.parse().unwrap(),
+                _ => rest(p),
+            })
+            .collect();
+        let left = &input.channels[0];
+        let right = input.channels.get(1).unwrap_or(left);
+        let mut runner = Runner::new(info, input.rate);
+        // Surge's render host runs the effect on silence before the note: each phase of
+        // AW_PHASES, "samples:values;samples:values", is so many samples of silence with those
+        // values (empty ones the rests).
+        for phase in std::env::var("AW_PHASES").unwrap_or_default().split(';').filter(|p| !p.is_empty()) {
+            let (samples, given) = phase.split_once(':').unwrap();
+            let given: Vec<&str> = given.split(',').map(str::trim).collect();
+            let phase_values: Vec<f32> = (0..info.parameters.len())
+                .map(|i| match given.get(i) {
+                    Some(value) if !value.is_empty() => value.parse().unwrap(),
+                    _ => rest(&info.parameters[i]),
+                })
+                .collect();
+            for _ in 0..samples.parse::<usize>().unwrap() {
+                runner.next([0.0, 0.0], &phase_values);
+            }
+        }
+        let out: Vec<[f32; 2]> = left.iter().zip(right).map(|(&l, &r)| runner.next([l, r], &values)).collect();
+        // A WAV of 32-bit floats, two channels.
+        let mut bytes = Vec::new();
+        let data = (out.len() * 8) as u32;
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + data).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&3u16.to_le_bytes());
+        bytes.extend_from_slice(&2u16.to_le_bytes());
+        bytes.extend_from_slice(&(input.rate as u32).to_le_bytes());
+        bytes.extend_from_slice(&(input.rate as u32 * 8).to_le_bytes());
+        bytes.extend_from_slice(&8u16.to_le_bytes());
+        bytes.extend_from_slice(&32u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data.to_le_bytes());
+        for frame in &out {
+            bytes.extend_from_slice(&frame[0].to_le_bytes());
+            bytes.extend_from_slice(&frame[1].to_le_bytes());
+        }
+        std::fs::write(var("AW_OUT"), bytes).unwrap();
+        if let Ok(against) = std::env::var("AW_AGAINST") {
+            let surge = crate::files::read_wav_sample(&std::fs::read(against).unwrap()).unwrap();
+            for (c, theirs) in surge.channels.iter().enumerate().take(2) {
+                let n = theirs.len().min(out.len());
+                let (mut diff, mut level, mut most) = (0.0f64, 0.0f64, 0.0f64);
+                for t in 0..n {
+                    let d = f64::from(out[t][c] - theirs[t]);
+                    diff += d * d;
+                    level += f64::from(theirs[t]).powi(2);
+                    most = most.max(d.abs());
+                }
+                println!(
+                    "channel {c}: the difference is {:.1} dB below Surge's level; the largest {most:.3e}",
+                    10.0 * (level / diff.max(1e-300)).log10()
+                );
+            }
         }
     }
 }
