@@ -40,6 +40,7 @@ CATEGORIES = [
     ("notes", "Notes"),
     ("flows", "Flows"),
     ("surge xt", "Surge XT"),
+    ("airwindows", "Airwindows"),
     ("debugging", "Debugging"),
     ("rory's specials", "Rory's Specials"),
 ]
@@ -57,6 +58,10 @@ TUTORIALS = [
     ("modern 808s", "Modern 808s"),
     ("dubstep essentials", "Dubstep essentials"),
 ]
+
+# A branch within a category, where its title is not its key with a capital: a category whose
+# kinds are in branches ("airwindows/lo-fi") has a section for each branch, in the order first met.
+BRANCH_TITLES = {"lo-fi": "Lo-Fi"}
 
 # A kind whose own title says too little where its shortcuts are listed under it.
 KIND_HEADINGS = {"filter": "State variable filter", "logic": "Logic gates", "math": "Math"}
@@ -171,10 +176,11 @@ def setting_line(part):
     return line
 
 
-def module_section(group):
+def module_section(group, depth=2):
+    """A kind's section, its heading `depth` deep: 2 in a chapter, 3 in a branch's section."""
     first = group[0]
     title = KIND_HEADINGS.get(first["kind_title"], first["kind_title"])
-    lines = [f"## {title[0].upper() + title[1:]}", ""]
+    lines = [f"{'#' * depth} {title[0].upper() + title[1:]}", ""]
     if first["shortcut_of"]:
         lines += [f"Inserted as {spoken_list([e['key'] for e in group])}.", ""]
     else:
@@ -197,10 +203,19 @@ def module_section(group):
     ):
         parts = [p for p in merged_parts(group, which) if p.get("category") != "minimixer"]
         if parts:
-            lines += [f"### {title[0].upper() + title[1:]}: {heading.lower()}", ""]
+            lines += [f"{'#' * (depth + 1)} {title[0].upper() + title[1:]}: {heading.lower()}", ""]
             lines += [line(part) for part in parts]
             lines.append("")
     return "\n".join(lines)
+
+
+def branch_of(group):
+    """The branch of its category a kind is in, "lo-fi" of "airwindows/lo-fi", or "" for none.
+    Only a kind's own category has one: a shortcut's branch ("filters/ladder") names its kind,
+    which the kind's section already is."""
+    first = group[0]
+    steps = first["category"].split("/")
+    return steps[1] if len(steps) > 1 and not first["shortcut_of"] else ""
 
 
 def module_pages(entries):
@@ -216,7 +231,17 @@ def module_pages(entries):
             f"inserted under {len(mine)} {'name' if len(mine) == 1 else 'names'}."
         )
         body.append("")
-        body += [module_section(group) for group in groups]
+        branches = collections.OrderedDict()
+        for group in groups:
+            branches.setdefault(branch_of(group), []).append(group)
+        if list(branches) == [""]:
+            body += [module_section(group) for group in groups]
+        else:
+            # A section for each branch, in the order first met; kinds in none are outside them.
+            for branch, its in branches.items():
+                if branch:
+                    body += [f"## {BRANCH_TITLES.get(branch, branch[0].upper() + branch[1:])}", ""]
+                body += [module_section(group, 3 if branch else 2) for group in its]
         path = f"modules/{slug(title)}.md"
         write(os.path.join(SRC, path), "\n".join(body))
         pages.append((title, path))

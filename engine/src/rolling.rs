@@ -45,7 +45,7 @@ const NEVER_DRAWN: &[&str] = &["formula"];
 /// one of its controls, a modulation (rolled with the input it modulates), a probe, or code,
 /// whose variables are the player's program.
 pub fn module_rolls(spec: &dyn ModuleSpec) -> bool {
-    let category = crate::kinds::by_name(spec.name()).map_or("", |kind| kind.category);
+    let category = crate::kinds::by_name(spec.name()).map_or("", |kind| kind.top());
     !spec.is_core()
         && !spec.is_modulation()
         && spec.code_source().is_none()
