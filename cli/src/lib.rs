@@ -28,6 +28,6 @@ mod tap;
 mod tutorial;
 
 pub(crate) use app::{absolute, fit_choice};
-pub use app::{import_dx7_quietly, import_serum_quietly, main as run};
+pub use app::{import_dx7_quietly, import_serum_quietly, import_surge_quietly, is_surge_preset, main as run};
 /// The DX7 crate, for the plugin's tests to make sysex.
 pub use calmsynth_dx7 as dx7;

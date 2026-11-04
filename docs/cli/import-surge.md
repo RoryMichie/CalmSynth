@@ -1,6 +1,6 @@
 # Importing Surge XT presets
 
-`calmsynth import` for Surge XT presets, as for Serum's (docs/cli/import.md) and the DX7's (import-dx7.md). It is built in two stages: reading a preset into what Surge holds once it has loaded it (section 1, done), and mapping that onto CalmSynth's ports of Surge's modules (docs/surge.md), to come.
+`calmsynth import` for Surge XT presets, as for Serum's (docs/cli/import.md) and the DX7's (import-dx7.md): `calmsynth import <preset.fxp> -o <file>` knows a Surge preset by its FXP plugin id, `cjs3`, and the controller's Import Serum or Surge preset takes either (docs/controller/dialogs.md, section 7). It is built in two stages: reading a preset into what Surge holds once it has loaded it (section 1), and mapping that onto CalmSynth's ports of Surge's modules (docs/surge.md; section 2), checked against Surge itself (section 3). Code: surge/src/patch.rs for the first; surge/src/import.rs (the scenes, the filter block, the envelopes, the sends and master), import/oscillators.rs, import/lfo.rs, import/effects.rs, and import/modulation.rs (the routings) for the second; cli/src/app.rs, `import_surge_quietly`, which the plugin calls.
 
 ## 1. What is read
 
@@ -43,3 +43,48 @@ What the check cannot see: the upgrades only patches before revision 4 need, as 
 * An effect's parameters are its effect's, held to their ranges; an Airwindows slot's are its chosen effect's (`fx1_p0`), and an integral one of its holds a float's bits as an integer, as Surge leaves it on its first block.
 * The step sequence's trigger mask is kept for scene LFOs, though Surge saves it only for voice LFOs.
 * A Wavetable or Window oscillator with no wavetable of its own plays the one Surge had; the import must choose one (Surge's first factory table, as a fresh Surge does).
+
+## 2. What is made
+
+The import gives the steps that make the patch (calmsynth_steps::Step, shared with the Serum and DX7 imports), each one of the command line's own edits; the command line carries them out on the saw patch (`build`), writes them as a batch beside the patch, and the report is printed and is the patch's description. Modules are named for Surge's parts: "A Osc 1", "A Filter block", "A Amp EG", "B LFO 2", "A S-LFO 1", "A Insert 1 Delay", "Return 1", "Master volume".
+
+### 2.1. The scenes
+
+* **Which:** Single plays the active scene; Key Split, Dual, and Channel Split play both. A scene whose Volume is deactivated (Surge's scene mute) is left out.
+* **Each scene** is a flow, "Scene A", with voices of its own (docs/engine/voices.md, section 2.1), so each scene has its own polyphony and glide as Surge's do; its note, renamed "Scene A note", holds them. Within it a flow, "Scene A voice", runs at twice the host's rate (docs/engine/flows.md, section 9): the oscillators, the ring modulators, the noise, the mixer's gains, and the SXT filter block, as Surge runs them, each Surge module skipping its own oversampling there and the scene's sound lowered once where it leaves. The envelopes and LFOs are in the scene's flow outside the voice flow, their modulations into it held.
+* **Play mode:** Poly at the patch's Polyphony Limit (Surge's for both scenes together, here each scene's); Mono as mono retriggering, Mono ST as mono with glide (a legato note keeps the voice and its envelopes), Mono FP and Mono ST+FP as mono with glide (said for FP), Latch as poly (said). Portamento above its least (2^v seconds) is the note's glide by time, gliding always as Surge glides after a gap; in poly mode it is smart glide from the last note. Constant rate and a curved portamento are said and made straight in time.
+* **Key Split:** each scene's note plays MIDI notes' keys by its cables, a comparator on each key's pitch letting its gate through below the split key (scene A) or from it up (scene B). Channel Split plays every channel in both.
+* **Pitch bend range:** the up range, as the note's bend range; where the down range differs it is said.
+* **The patch's own note** is made global: the wheel, the pitch bend, channel aftertouch, and the pedal come from it, for the scenes' voices and the effects alike.
+
+### 2.2. A voice
+
+* **Oscillators:** the SXT oscillator of each slot's type (import/oscillators.rs), made only where heard: unmuted (or soloed, where any source is soloed), or needed by a ring modulator or as an FM modulator. Its pitch input rests at the scene's pitch and octave, the oscillator's octave, and its own pitch (7 semitones either way, 84 extended), from the note, or from 440 Hz where its keytrack is off, Surge's root then being key 60 (SurgeVoice's override); a routing onto the scene's pitch reaches every oscillator's. Retrigger and the patch's character are the oscillator's settings; the scene's drift its drift. Each type's parameters as its module's header says.
+* **FM:** 2 > 1, 3 > 2 > 1, and 2 and 3 > 1 as connections into the carrier's FM input, the scene's FM Depth (dB) as the carrier's FM depth gain; only where oscillator 1 is heard.
+* **Ring modulation 1x2 and 2x3:** the SXT combinator of the two oscillators' own outputs, its mode the level's deform type, its level the amplitude cubed.
+* **Noise:** the SXT noise, its generator and stereo from Noise Color's deform type (stereo only in Wide), its colour and level.
+* **The mixer:** each source through a per-voice gain, "A Osc 1 level", the level cubed (Surge's amp_to_linear) and the pre-filter gain in dB, into the filter block's "to filter 1", "to filter 2", or both by its route, "both" being filter 1 alone in Serial 1 to 3 as Surge's routefilter has it.
+* **The SXT filter block:** the configuration; each filter's type at Surge's menu place and its subtype, off where deactivated; cutoff in semitones from 440 Hz, key tracking as the setting with keytrack times (69 - Keytrack Root Key) on the rest; resonance (filter 2's linked where Link Resonance is on); FEG Mod Amount as a modulation from the filter envelope of that many semitones; filter 2's offset mode; the waveshaper's type and drive (twice extended); balance, feedback (four times extended), volume (cubed), pan, and width; the legacy comb tuning where the patch has it. The gain rests at VCA Gain as a gain, multiplied by the amp envelope, and, where Velocity > VCA Gain is not 0, by a function of the velocity, 10^(velsense (1 - velocity) / 20).
+* **Envelopes:** the amp envelope always, the filter envelope where a filter's envelope amount or a routing uses it, each as the SXT envelope: digital or analog, its three shapes, times 2^v seconds, sustain as it is.
+
+### 2.3. After the voices
+
+* The voices summed into the scene's SXT low cut (where Highpass is not deactivated: hertz 440 x 2^(v / 12), its slope the deform type), then the SXT hard clip at the scene's Hard Clip mode (+18 or 0 dBFS; none where bypassed; once, where Surge clips three times), then the scene's four insert effects in Surge's order (A: fx1, fx2, fx9, fx10).
+* "Mix" sums the scenes. Each send slot with an effect is fed by a gain from each scene whose send level is above 0 or routed, its level cubed, and comes back through "Return n", Surge's FX return cubed, into "FX sum" beside the mix; then the global effects; then "Master volume" in dB and the master hard clip.
+* FX bypass: All FX makes everything, No Sends leaves the sends out, Scene FX Only leaves out the sends and the global effects, and No FX every effect. A slot disabled in fx_disable is left out and said.
+* **Effects:** each as the SXT effect or Airwindows module of its type (import/effects.rs), every parameter as its module's header says.
+
+### 2.4. Modulation
+
+Surge adds `depth x source` to a parameter's value in the parameter's own units once a block (SurgeVoice::applyModulationToLocalcopy, and SurgeSynthesizer's scene and global equivalents); the depth is stored in those units (Parameter::set_modulation_f01 only scales the editor's fraction of the range into them). So:
+
+* Every parameter an input stands for is a target: the module, the input, and the conversion from Surge's value to the input's (a line, as an extension or a cents scale; 2^v; hertz from semitones; a cube; decibels to a gain).
+* A routing onto a target whose conversion is a line is a modulation from the source, its minimum and maximum the line's slope times the depth times Surge's value of the source at the source's two declared ends: an LFO -1 to 1 (0 to 1 unipolar), an envelope 0 to 1, velocity 0 to 1, keytrack the note's pitch -69 to 58 as Surge's (pitch + scene pitch - root) / 12 octaves.
+* A routing onto a target whose conversion bends multiplies the input by a function of the source, `natural(v + u) / natural(v)`, u the depth times the source: exact for 2^v, hertz, and decibels however many routings there are, and for a cube with one. A cube at rest at 0 takes the routing's u cubed, added.
+* Sources: the scene's note for velocity, keytrack, poly aftertouch, and random (bipolar and unipolar from its "random"); the patch's note for channel aftertouch, pitch bend, the mod wheel, and the sustain pedal; the SXT envelopes; each LFO used as the SXT LFO (import/lfo.rs), a voice LFO per voice and a scene LFO global within its scene, its outputs the LFO, raw wave, and envelope; a macro module for each of Surge's macros used, labelled as Surge's, bipolar where Surge's is, its value in the patch file; MIDI controllers for breath (2), expression (11), and timbre (74); an alternator for Alternate. Release velocity and lowest, highest, and latest key are left out and said.
+* A muted routing is left out and said; a routing onto a part not made (an effect or a filter off, an oscillator unheard) is left out, the parameters listed in one line.
+* LFOs: the shape, deform type, trigger mode, unipolar, rate (2^v Hz; rate off where deactivated), phase (shuffle for the step sequencer, 2v - 1 extended), amplitude, deform, the envelope (off where Delay is deactivated; times 2^v seconds, -8 none; a release at its greatest, Forever, as envelope releases off), tempo sync where Surge's rate or times are synced (for the whole LFO, said where Surge syncs some), the step sequence's steps, loop, and triggers (said: nothing retriggers the envelopes by them yet), the MSEG's segments and modes. A Formula LFO plays silent, said.
+
+### 2.5. Said and left out
+
+The tuning (scale and mapping), MPE's per-note bend and timbre, Audio Input oscillators and effects, Formula LFOs, release velocity and the key sources, the step sequencer's envelope triggers, an oscillator's absolute pitch (taken as semitones), and what each module's header says it cannot be.

@@ -343,6 +343,12 @@ impl Builder<'_> {
         // Surge's scene-level sources are, heard by the scenes' voices and the effects alike.
         self.voicing("note", false);
 
+        if patch.tuning.as_ref().is_some_and(|t| !t.scale.trim().is_empty() || !t.mapping.trim().is_empty()) {
+            self.say("Tuning: the patch's scale and keyboard mapping are left out; it plays in equal temperament.");
+        }
+        if patch.daw.mpe_enabled {
+            self.say("MPE: on in Surge; each note's own bend and timbre are not made, the channel's being heard.");
+        }
         let mode = self.p("scenemode").value.i();
         match mode {
             3 =>self.say("Scene mode Channel Split: both scenes play every channel."),

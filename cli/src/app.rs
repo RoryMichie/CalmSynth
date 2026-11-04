@@ -74,7 +74,9 @@ pub(crate) enum Action {
     /// batch that builds it is kept beside the patch; a report of what was stood in for or left
     /// out is printed and is the patch's description; the macros' values in the preset are said.
     /// From DX7 sysex (.syx), the DX7 flow set to the voice: one voice makes the file `--out`
-    /// names, and a bank or several voices a patch for each in the folder it names.
+    /// names, and a bank or several voices a patch for each in the folder it names. From a Surge
+    /// XT preset (an .fxp of Surge's), its scenes, effects, and routings on the ports of Surge's
+    /// modules (docs/cli/import-surge.md).
     Import {
         preset: PathBuf,
         /// The patch file to make.

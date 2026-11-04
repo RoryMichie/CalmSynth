@@ -2865,7 +2865,7 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
-            Name = "Import Serum preset",
+            Name = "Import Serum or Surge preset",
             Category = "Patch",
             Execute = ImportSerumPreset,
         });

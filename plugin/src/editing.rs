@@ -252,9 +252,18 @@ impl Editing {
                     let out = folder.join(format!("{stem}.calmsynth"));
                     // A preset made wrongly must not take the host down with it: whatever the
                     // import trips on is a refusal.
-                    std::panic::catch_unwind(|| calmsynth_cli::import_serum_quietly(preset, &out))
-                        .unwrap_or_else(|_| Err(format!("{} could not be read as a Serum preset", preset.display())))
-                        .map(|_| out)
+                    // A Surge XT preset, told by its plugin id, comes the same way.
+                    std::panic::catch_unwind(|| {
+                        if calmsynth_cli::is_surge_preset(preset) {
+                            calmsynth_cli::import_surge_quietly(preset, &out)
+                        } else {
+                            calmsynth_cli::import_serum_quietly(preset, &out)
+                        }
+                    })
+                    .unwrap_or_else(|_| {
+                        Err(format!("{} could not be read as a Serum or Surge XT preset", preset.display()))
+                    })
+                    .map(|_| out)
                 });
             return match made {
                 Ok(out) => self.apply(protocol::Request {
