@@ -19,6 +19,7 @@
 //!   controls), these read its last entry.
 
 pub mod engines;
+pub mod fx;
 pub mod oscillators;
 pub mod resources;
 pub mod stmlib;
@@ -53,6 +54,20 @@ pub enum Trigger {
     RisingEdge,
     Unpatched,
     UnpatchedAutotrigged,
+}
+
+impl Trigger {
+    /// `trigger & TRIGGER_UNPATCHED`.
+    #[inline]
+    pub fn unpatched(self) -> bool {
+        matches!(self, Self::Unpatched | Self::UnpatchedAutotrigged)
+    }
+
+    /// `trigger & TRIGGER_RISING_EDGE`.
+    #[inline]
+    pub fn rising(self) -> bool {
+        matches!(self, Self::RisingEdge | Self::UnpatchedAutotrigged)
+    }
 }
 
 /// EngineParameters.
