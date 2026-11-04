@@ -50,6 +50,7 @@ pub mod point;
 pub mod butter_comp;
 pub mod pressure;
 pub mod ad_clip;
+pub mod block_party;
 
 // Batch 2.
 pub mod to_tape;
@@ -246,6 +247,7 @@ pub static EFFECTS: &[Info] = &[
     butter_comp::INFO,
     pressure::INFO,
     ad_clip::INFO,
+    block_party::INFO,
 
     // Batch 2.
     to_tape::INFO,
