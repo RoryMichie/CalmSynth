@@ -1186,7 +1186,7 @@ static ABOUT: &[About] = &[
         name: "SXT filter block",
         text: "Surge XT's whole filter section, as each Surge voice has it: two filters and a waveshaper wired in one of Surge's eight configurations, with a feedback loop around them and the amp's gain inside the loop, then the scene's pan and width. It runs at twice the sample rate, a sample at a time, as Surge's does, so its feedback rings and screams as Surge's does. Use it to rebuild a Surge patch, or as a pair of Surge's filters with feedback between them. Connect your oscillators to its two inputs and an envelope to its gain.",
         inputs: &[
-            ("to filter 1", "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs. In Wide only its left side is heard."),
+            ("to filter 1", "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs, except in Serial 1 to 3, where it goes to this one alone, as filter 2 hears filter 1 there anyway. In Wide only its left side is heard."),
             ("to filter 2", "The sound sent to filter 2. In Serial 1 to 3 it joins filter 1's sound on its way into filter 2; in Wide only its right side is heard, as the right side of the whole block."),
             ("cutoff 1", "Filter 1's cutoff, in semitones from the A at 440 Hz: 0 is 440 Hz, 12 an octave up. Surge's cutoff is the same number. Connect the filter envelope here for Surge's envelope amount."),
             ("resonance 1", "Filter 1's resonance, from 0 to 1: higher rings more at the cutoff."),

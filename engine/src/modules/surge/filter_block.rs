@@ -11,7 +11,9 @@
 //! across the block as Surge's are, so it is the same whatever the host's blocks.
 //!
 //! Its two sounds are Surge's DL and DR, what the oscillator mixer routes to filter 1 and to
-//! filter 2 (a source routed to both goes to both inputs). Each input is a stereo sound; in every
+//! filter 2. A source routed to both goes to both inputs, but in Serial 1 to 3, where Surge's
+//! routefilter sends it to filter 1 alone (filter 2 hears filter 1's output there anyway; feeding
+//! it the source too makes it heard unfiltered). Each input is a stereo sound; in every
 //! configuration but Wide the block hears the average of its two sides (Surge's oscillators are
 //! mono there, so this is their sound exactly), and in Wide filter 1's input gives its left and
 //! filter 2's its right, as Surge's wide oscillators give DL their left and DR their right.
@@ -50,7 +52,13 @@
 //! Each voice begins afresh, as each of Surge's voices begins its filter block.
 //!
 //! Tested in calmsynth_dsp::surge::filter_block (each configuration's flow) and filter_types.rs,
-//! and in testing/tests/surge.rs.
+//! and in testing/tests/surge.rs. Checked against Surge XT itself (4 November 2026): Init Saw in
+//! each of the eight configurations, with feedback, both filters set (standard, driven, and clean
+//! passes, notch, comb, K35, diode ladder, vintage ladder, OB-Xd, tri-pole) and a waveshaper,
+//! against the SXT classic oscillator into this block, its gain from an SXT envelope as Init's
+//! amp envelope; the spectrograms side by side were alike in every harmonic and in the feedback's
+//! undertones, Surge showing a little more at the very top (its oscillators' content above the
+//! host's half rate reaching the shapers) and its scene's low cut, which is not the block's.
 
 use std::sync::Arc;
 
