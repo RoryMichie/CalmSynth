@@ -32,6 +32,7 @@ pub use filters::{
 pub use filters::{FilterTable, default_filter_table};
 pub use filters::{ObxdFilter, ObxdPoles};
 pub use filters::WarpFilter;
+pub use filters::TriPoleFilter;
 pub use flows::{
     CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph,
     MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential,

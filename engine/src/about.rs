@@ -2376,6 +2376,17 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "tri-pole filter",
+        text: "Surge XT's tri-pole, after Ian Fritz's Threeler: three simple filter stages, each low or high pass, with a loop of resonance around them that saturates as an analog circuit does. It is wild and unstable at high resonance, screaming and chirping, and gritty when driven. It runs at twice the sample rate, as in Surge.",
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("mode", "Whether each of the three stages is a low pass or a high pass, in order: low low low is a dark low pass, high high high a thin high pass, and the two mixed are band passes of different characters."),
+            ("output", "Which stage the sound is taken from: the first is the gentlest slope, 6 dB an octave, and the third the steepest, 18."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "EQ band",
         text: "One band of a parametric EQ: a bell, a low shelf, or a high shelf. It is clean and transparent, and leaves the sound untouched at 0 gain. Use it to shape tone, cut a harsh frequency, or add weight or air; several in a row make a full equalizer.",
         inputs: &[

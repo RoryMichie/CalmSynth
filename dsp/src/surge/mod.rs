@@ -14,6 +14,7 @@ pub mod classic;
 pub mod common;
 pub mod filter_unit;
 pub mod obxd;
+pub mod tripole;
 pub mod warp;
 pub mod tables;
 

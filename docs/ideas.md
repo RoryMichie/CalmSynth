@@ -12,7 +12,6 @@ Allen and Berkley's image sources: the room's size and where the sound and the l
 
 ### 1.2. Filters
 
-* Surge's tri-pole.
 * A spectral filter whose gain is a formula over frequency or harmonic, by the spectral compressor's transform and the wavetables' formula language (docs/files/wavetables.md, section 3), which would also give freeze, blur, and shift.
 * Beyond the filter table and the shaper table (built 19 October 2026: engine/src/modules/filters/filter_table.rs, engine/src/modules/distortion/shaper_table.rs; docs/files/wavetables.md, section 1.1), what the same idea leaves. Below.
 

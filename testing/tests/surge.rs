@@ -138,3 +138,13 @@ fn the_warp_filters_are_the_same_whatever_the_blocks() {
         }
     }
 }
+
+#[test]
+fn the_tri_pole_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::TriPoleFilter;
+    for mode in 0..4 {
+        for output in 0..3 {
+            a_filter_plays_alike(TriPoleFilter { mode, output, ..TriPoleFilter::default() });
+        }
+    }
+}

@@ -27,6 +27,7 @@ use crate::modules::{
 };
 use crate::modules::{ObxdFilter, ObxdPoles};
 use crate::modules::WarpFilter;
+use crate::modules::TriPoleFilter;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -753,6 +754,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(WarpFilter::new(calmsynth_dsp::surge::warp::Warp::Resonance)),
+        },
+        Kind {
+            key: "tri-pole",
+            name: "tri-pole filter",
+            title: "tri-pole filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(TriPoleFilter::default()),
         },
         Kind {
             key: "comb",
