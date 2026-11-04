@@ -108,6 +108,30 @@ fn the_wavetable_oscillator_is_the_same_whatever_the_blocks() {
     assert_ne!(left, right);
 }
 
+#[test]
+fn the_window_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeWindow;
+    type W = SurgeWindow;
+    let table = calmsynth_dsp::wavetable::Wavetable::from_harmonics(4, |frame, h| 1.0 / (h as f32 + frame as f32));
+    let mut made = W::new(std::sync::Arc::new(table), "made");
+    (made.voices, made.wide, made.retrigger, made.low_cut_on, made.high_cut_on) = (3, true, true, true, true);
+    let (patch, module) = alone(made);
+    let (left, right) = plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, W::MORPH, 0.7),
+            moved(7_001, module, W::FORMANT, 7.0),
+            moved(11_000, module, W::LOW_CUT, 300.0),
+            moved(15_000, module, W::HIGH_CUT, 3000.0),
+            pressed(20_000, 67),
+            released(30_000, 60),
+            moved(33_000, module, W::DETUNE, 40.0),
+        ],
+    );
+    assert_ne!(left, right);
+}
+
 /// The envelope on a classic oscillator's sound, as Surge's amp envelope is: the same whatever the
 /// blocks, silent before the key and after its release, and letting the voice ring through the
 /// release.

@@ -18,6 +18,7 @@ pub mod table;
 pub mod tables;
 pub mod waveshapers;
 pub mod wavetable;
+pub mod window;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

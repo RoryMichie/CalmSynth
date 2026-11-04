@@ -8,11 +8,13 @@ mod classic;
 mod envelope;
 mod waveshaper;
 mod wavetable;
+mod window;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
 pub use wavetable::SurgeWavetable;
+pub use window::SurgeWindow;
 
 use calmsynth_dsp::surge::common::Character;
 
