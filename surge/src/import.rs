@@ -568,12 +568,17 @@ impl Builder<'_> {
             if f == 0 || !sv.param("f2_link_resonance").value.b() {
                 self.target(&n(&format!("filter{}_resonance", f + 1)), block, &format!("resonance {}", f + 1), Conv::Line(1.0, 0.0));
             }
+            // FEG Mod Amount: the filter envelope into the cutoff by so many semitones; a routing
+            // onto the amount moves the modulation's maximum, Surge's envmod times the envelope.
+            let envmod_param = n(&format!("filter{}_envmod", f + 1));
             let envmod = fv.param("envmod").value.f() as f64;
-            if envmod != 0.0 {
+            let routed = patch.routings.iter().any(|r| r.target == index(&envmod_param) && !r.muted);
+            if envmod != 0.0 || routed {
                 let env = made.name("Filter EG");
                 self.envelope(s, made, 1, &env);
                 let name = self.fresh(&format!("{} FEG to cutoff {}", made.letter, f + 1));
                 self.modulate(&env, "level", block, &cutoff, 0.0, envmod, &name);
+                self.mark(&envmod_param, &name, "maximum", Conv::Line(1.0, 0.0), 0.0);
             }
         }
         self.setting(block, "filter 2 offset", if sv.param("f2_cf_is_offset").value.b() { "on" } else { "off" });
