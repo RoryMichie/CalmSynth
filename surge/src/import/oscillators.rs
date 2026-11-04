@@ -461,8 +461,10 @@ fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     b.target(&p(4), name, "string 2 detune", Conv::Line(detune_scale(detune), 0.0));
     b.target(&p(5), name, "string balance", SAME);
     let stiffness = b.p(&p(6));
-    // filter_fixed 64, filter_keytrack 128, filter_compensate 256.
-    let keytracked = stiffness.deform_type & 64 == 0 && stiffness.deform_type & 128 != 0;
+    // filter_fixed 64, filter_keytrack 128, filter_compensate 256. Surge tests only the fixed
+    // bit (configureLpAndHpFromTone): without it the filter follows the note, keytrack bit or not,
+    // so Upright Bass's 256 alone tracks, which made fixed rang its highs too long.
+    let keytracked = stiffness.deform_type & 64 == 0;
     b.setting(name, "stiffness filter", &option("string oscillator", &[], "stiffness filter", usize::from(keytracked)));
     b.setting(name, "tuning compensation", if stiffness.deform_type & 256 != 0 { "on" } else { "off" });
     b.target(&p(6), name, "stiffness", SAME);
