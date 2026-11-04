@@ -48,6 +48,7 @@ mod bonsai;
 // Surge XT's scene: its combinators, noise, low cut, and hard clip.
 mod combinator;
 mod scene_noise;
+mod low_cut;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -106,3 +107,4 @@ pub(crate) fn character_choice(character: Character) -> usize {
 }
 pub use combinator::SurgeCombinator;
 pub use scene_noise::SurgeNoise;
+pub use low_cut::SurgeLowCut;

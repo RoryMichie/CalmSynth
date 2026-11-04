@@ -770,3 +770,31 @@ fn the_noise_is_the_same_whatever_the_blocks() {
         }
     }
 }
+
+/// The SXT low cut takes a low sine away and leaves a high one, more so at a steeper slope, and is
+/// the same whatever the host's blocks with its frequency moved.
+#[test]
+fn the_low_cut_cuts_the_lows() {
+    use calmsynth_engine::modules::SurgeLowCut as L;
+    let through = |slope: usize, ratio: f64| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::ratio(ratio));
+        let id = patch.add(L { slope, frequency: 400.0 });
+        let output = patch.output();
+        patch.connect(sine.port(0), id.port(L::AUDIO)).unwrap();
+        patch.connect(id.port(0), output.port(0)).unwrap();
+        rms(&render(&patch, CONFIG, &[24_000], &[pressed(0, 45)]).left[12_000..])
+    };
+    // The note is 110 Hz, nearly two octaves below the corner: one stage takes it to about 0.066,
+    // four to 2e-5; at 32 times the note nothing is taken.
+    let plain = through(0, 32.0);
+    assert!(through(0, 1.0) < 0.12 * plain, "{} against {plain}", through(0, 1.0));
+    assert!(through(3, 1.0) < 0.001 * plain, "{} against {plain}", through(3, 1.0));
+    let mut patch = Document::new();
+    let source = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(L { slope: 2, frequency: 200.0 });
+    let output = patch.output();
+    patch.connect(source.port(0), id.port(L::AUDIO)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    plays_alike(&patch, &[pressed(0, 40), moved(7_001, id, L::FREQUENCY, 800.0), released(20_000, 40)]);
+}

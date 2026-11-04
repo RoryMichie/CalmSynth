@@ -5347,4 +5347,14 @@ static ABOUT: &[About] = &[
             ("stereo", "On, each side is a noise of its own, as Surge's stereo noise in its Wide filter configuration; off, both sides are the same. In stereo the tilt noise fades in over the first hundredth of a second, as Surge's does. Off to begin with."),
         ],
     },
+    About {
+        name: "SXT low cut",
+        text: "Surge XT's scene high pass, the low cut on a scene's output after its voices are summed: one to four gentle high passes, one after another, which take away rumble and mud below the frequency. Use it to recreate a Surge patch's Highpass, or as a simple low cut of 12 to 48 dB an octave.",
+        inputs: &[
+            ("audio", "The sound to be cut."),
+            ("frequency", "Where the cut begins, in hertz, from 6.88 to 1046.5 as Surge's Highpass. Each high pass is 8 dB down there."),
+        ],
+        outputs: &[("audio", "The sound without its lows.")],
+        settings: &[("slope", "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.")],
+    },
 ];
