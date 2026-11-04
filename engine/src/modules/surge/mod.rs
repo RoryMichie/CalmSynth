@@ -6,6 +6,7 @@
 
 mod classic;
 mod delay;
+mod ensemble;
 mod floaty_delay;
 mod rotary;
 mod phaser;
@@ -17,6 +18,7 @@ mod wavetable;
 
 pub use classic::SurgeClassic;
 pub use delay::SurgeDelay;
+pub use ensemble::SurgeEnsemble;
 pub use floaty_delay::SurgeFloatyDelay;
 pub use rotary::SurgeRotary;
 pub use phaser::SurgePhaser;

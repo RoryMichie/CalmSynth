@@ -3,7 +3,7 @@
 //! blocks with its inputs moved as it plays, heard, and finite.
 
 use calmsynth_engine::modules::{
-    SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgeFloatyDelay, SurgePhaser, SurgeRotary,
+    SurgeChorus, SurgeClassic, SurgeDelay, SurgeEnsemble, SurgeFlanger, SurgeFloatyDelay, SurgePhaser, SurgeRotary,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -219,6 +219,29 @@ fn the_floaty_delay_is_the_same_whatever_the_blocks() {
             ],
         );
         assert!(rms(&left[40_500..43_000]) > 1e-4, "the echoes ring after the note");
+        assert_ne!(left, right);
+    }
+}
+
+#[test]
+fn the_ensemble_is_the_same_whatever_the_blocks() {
+    type E = SurgeEnsemble;
+    for kind in [0, 1, 2, 6] {
+        let (patch, module) = through(E { kind, ..E::default() });
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(5_001, module, E::RATE2, 8.0),
+                moved(9_000, module, E::FEEDBACK, 0.7),
+                moved(15_000, module, E::CLOCK, 12.0),
+                moved(20_000, module, E::SATURATION, 0.8),
+                moved(24_000, module, E::INPUT_FILTER, 3_000.0),
+                moved(30_000, module, E::OUTPUT_FILTER, 30_000.0),
+                moved(33_000, module, E::WIDTH, 0.5),
+                released(40_000, 57),
+            ],
+        );
         assert_ne!(left, right);
     }
 }

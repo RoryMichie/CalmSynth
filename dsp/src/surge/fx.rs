@@ -264,6 +264,13 @@ impl Biquad {
         [self.run(0, f64::from(x[0])) as f32, self.run(1, f64::from(x[1])) as f32]
     }
 
+    /// One sample of both channels at the coefficients as they stand: Surge's
+    /// `process_sample_nolag`.
+    #[inline(always)]
+    pub fn process_nolag(&mut self, x: [f32; 2]) -> [f32; 2] {
+        [self.run(0, f64::from(x[0])) as f32, self.run(1, f64::from(x[1])) as f32]
+    }
+
     /// One sample of the left channel alone: a sample of Surge's mono `process_block`.
     #[inline(always)]
     pub fn process_mono(&mut self, x: f32) -> f32 {

@@ -18,6 +18,7 @@ pub mod flanger;
 pub mod phaser;
 pub mod rotary;
 pub mod floaty_delay;
+pub mod ensemble;
 pub mod envelope;
 pub mod fx;
 pub mod scene_waveshaper;

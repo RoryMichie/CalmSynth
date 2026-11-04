@@ -1012,6 +1012,28 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "SXT ensemble",
+        text: "Surge XT's Ensemble, the lush, shimmering chorus of the string machines of the 1970s: three short delays, shared between left and right, each swept by a slow and a fast wobble, built on a model of the bucket-brigade chips those machines used, with their gritty saturation and dark filtering. Use it to turn a plain saw into a classic string ensemble, or for a warm, wide, vintage chorus on pads and keys.",
+        inputs: &[
+            ("audio", "The sound to be thickened."),
+            ("anti-alias filter", "How bright the sound going into the delays is, in hertz; it opens and closes with the clock, as a real bucket brigade's does. 6 kHz to begin with."),
+            ("rate 1", "How fast the slow wobble sweeps the delays, in hertz."),
+            ("depth 1", "How far the slow wobble sweeps them, from 0 to 1."),
+            ("rate 2", "How fast the fast wobble sweeps the delays, in hertz."),
+            ("depth 2", "How far the fast wobble sweeps them, from 0 to 1."),
+            ("clock", "The bucket brigade's clock, in kHz, from 1.5 to 100: lower is a longer delay, darker and grittier; higher is shorter and cleaner."),
+            ("saturation", "How much of the bucket brigade's saturation is heard, from 0 to 1."),
+            ("feedback", "How much of the delays is fed back, from 0 to 1, for a more resonant, flanging sound."),
+            ("width", "How wide the ensemble is, from -1, swapped, through 0, mono, to 1, as it is."),
+            ("mix", "How much of the ensemble is heard, from 0 for only the dry sound to 1, where it begins, for only the ensemble."),
+            ("reconstruction filter", "A low pass on what comes out of the delays, in hertz, as on the real chips' outputs. 6 kHz to begin with; past half the sample rate, none."),
+        ],
+        outputs: &[("audio", "The thickened sound.")],
+        settings: &[
+            ("type", "Which delay: a clean digital delay, or a bucket brigade of 128 to 4096 stages, the more stages the longer and darker the delay at a given clock."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
