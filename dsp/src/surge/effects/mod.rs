@@ -5,3 +5,4 @@
 //! blocks the host uses, with its controls worked out at each block's start.
 
 pub mod vocoder;
+pub mod convolution;

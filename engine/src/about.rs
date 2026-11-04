@@ -1087,6 +1087,31 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT convolution",
+        text: "Surge XT's convolution: the sound played through an impulse response, a WAV file of a room, a hall, a cabinet, or anything struck once, so that it takes on that space or body. The response can be stretched or squeezed, trimmed from the front, or turned back to front for a swelling, reversed reverb, then tilted brighter or darker and cut low and high. With no response loaded, the sound passes as it is. CalmSynth's convolver is the plainer cousin; this one is Surge's, as Surge's patches have it.",
+        inputs: &[
+            ("audio", "The sound to be convolved."),
+            ("pre-delay", "How long, in seconds, before the response begins, up to 1. Once a pre-delay has been set, the convolved sound is a little darker, above about 11 kHz, as Surge's is."),
+            ("tilt center", "Where the tilt pivots, in hertz: below it is lowered and above it raised, or the other way round. Heard only with the tilt setting on."),
+            ("tilt slope", "How far the tilt goes, in dB, from -12 to 12: at 6, the top is 6 dB louder and the bottom 6 dB quieter; negative darkens."),
+            ("low cut", "A high pass on the convolved sound, in hertz. Heard only with the low cut on setting on."),
+            ("high cut", "A low pass on the convolved sound, in hertz. Heard only with the high cut on setting on."),
+            ("mix", "How much is convolved, from 0 for only the dry sound to 1 for only the convolved."),
+        ],
+        outputs: &[("audio", "The sound, convolved.")],
+        settings: &[
+            ("sample", "The impulse response, a WAV file. One channel is heard on both sides; of two, each side its own."),
+            ("embedded", "Whether the response is saved inside the patch, so the patch carries it wherever it goes."),
+            ("size", "How far the response is stretched, from 0.5, half as long and higher, to 2, twice as long and lower. 1 leaves it as it was."),
+            ("start", "How much of the response is cut from its front, from 0 to 0.9 of it; with reverse on, from its end instead."),
+            ("reverse", "Whether the response is turned back to front from the reverse point on, so the tail swells up rather than dying away."),
+            ("reverse from", "Where the turning back begins, from 0, the whole response reversed, to 0.5, the second half."),
+            ("tilt", "Whether the tilt is heard."),
+            ("low cut on", "Whether the low cut is heard."),
+            ("high cut on", "Whether the high cut is heard."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
