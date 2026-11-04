@@ -19,6 +19,8 @@ mod frequency_shifter;
 mod ring_modulator;
 mod chow;
 mod tape;
+mod resonator;
+mod combulator;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -33,6 +35,8 @@ pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
 pub use chow::SurgeChow;
 pub use tape::SurgeTape;
+pub use resonator::SurgeResonator;
+pub use combulator::SurgeCombulator;
 
 use calmsynth_dsp::surge::common::Character;
 

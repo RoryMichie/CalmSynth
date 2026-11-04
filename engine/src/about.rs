@@ -1168,6 +1168,41 @@ static ABOUT: &[About] = &[
         settings: &[("flip", "Whether it squashes the negative side of the wave instead of the positive.")],
     },
     About {
+        name: "SXT resonator",
+        text: "Surge XT's Resonator: three resonant filters side by side, a low, a middle, and a high band, each ringing at its own frequency, after a waveshaper that bends the sound a little more on one side than the other, as the Polymoog's power supply did. It gives a sound the hollow, vocal ring of a body or a formant: on drums and plucks it makes three pitched tones sing out, and swept it talks. It runs at twice the rate inside. Based on Surge XT's Resonator effect.",
+        inputs: &[
+            ("audio", "The sound to be rung."),
+            ("frequency #", "Where the band rings, in hertz, from 60 Hz to 7.5 kHz. Band 1 begins at 150 Hz, band 2 at 700 Hz, band 3 at 3.5 kHz."),
+            ("resonance #", "How sharply the band rings, from 0 to 1. The mode keeps it from ringing on by itself."),
+            ("gain #", "How loud the band is, as a multiplier: 0.5, where it begins, is -6 dB, and 0 silences it."),
+            ("gain", "The level of the rung sound, in dB."),
+            ("mix", "How much of the rung sound is heard, from 0 for only the sound put in to 1 for only the bands."),
+        ],
+        outputs: &[("audio", "The sound with its bands rung.")],
+        settings: &[("mode", "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with.")],
+    },
+    About {
+        name: "SXT combulator",
+        text: "Surge XT's Combulator: three comb filters side by side, each a short echo fed back into itself so that it rings at its frequency and every harmonic of it, the second and third tuned around the first and panned apart. It turns any sound, even a drum or a burst of noise, into a pitched, metallic or plucked chord, from a gentle shimmer to a buzzing drone; with extra noise, the combs are excited by noise that rises and falls with the sound. It runs at twice the rate inside. Based on Surge XT's Combulator effect.",
+        inputs: &[
+            ("audio", "The sound to be rung."),
+            ("extra noise", "How much noise is mixed into the combs, from 0 to 1, as loud as the sound put in and following it, so that it rings only while the sound plays."),
+            ("frequency 1", "Where the first comb rings, in hertz; C4 to begin with. Surge's Center."),
+            ("offset #", "How far the comb rings from the first, in semitones, a quarter above and below to begin with, for a slow beating chorus."),
+            ("frequency #", "Where the comb rings, in hertz, when it is set absolute."),
+            ("feedback", "How long and loud the combs ring, from -1 to 1. Negative rings an octave lower and hollower, on the odd harmonics only."),
+            ("tone", "Darker below 0, a low pass coming down, and brighter above, a high pass going up. 0 leaves it open."),
+            ("gain #", "How loud the comb is, as a multiplier: 0.5, where each begins, is -6 dB."),
+            ("pan #", "Where the comb sits, from -1 left to 1 right. The first comb is in the middle."),
+            ("mix", "How much of the combs is heard, from 0 for only the sound put in to 1 for only the combs."),
+        ],
+        outputs: &[("audio", "The sound with its combs rung.")],
+        settings: &[
+            ("comb # absolute", "Whether the comb has its own frequency in hertz rather than an offset from the first comb. Surge's extended range for Offset 2 and 3."),
+            ("tone filter", "Whether the tone control is on; off, its filters are left out altogether, as Surge's Tone switched off."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

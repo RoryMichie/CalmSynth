@@ -10,3 +10,5 @@ pub mod ring_modulator;
 pub mod chow;
 pub mod chowdsp;
 pub mod tape;
+pub mod resonator;
+pub mod combulator;

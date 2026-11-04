@@ -1104,6 +1104,8 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(crate::modules::SurgeRingModulator::default()),
+        },
+        Kind {
             key: "sxt tape",
             name: "SXT tape",
             title: "SXT tape",
@@ -1118,6 +1120,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(crate::modules::SurgeChow::default()),
+        },
+        Kind {
+            key: "sxt resonator",
+            name: "SXT resonator",
+            title: "SXT resonator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeResonator::default()),
+        },
+        Kind {
+            key: "sxt combulator",
+            name: "SXT combulator",
+            title: "SXT combulator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeCombulator::default()),
         },
         Kind {
             key: "sxt sample and hold",
