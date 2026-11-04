@@ -66,6 +66,7 @@ pub mod deck_wrecka;
 // Batch 7.
 
 // Batch 8.
+pub mod triple_spread;
 
 use crate::surge::common::Lag;
 
@@ -238,6 +239,7 @@ pub static EFFECTS: &[Info] = &[
     // Batch 7.
 
     // Batch 8.
+    triple_spread::INFO,
 ];
 
 /// The effects in the order of Surge's menu: by group, then by its display order within one.
