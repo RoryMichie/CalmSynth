@@ -1,0 +1,257 @@
+//! Surge's modulation routings made as CalmSynth modulations.
+//!
+//! Surge adds `depth * source` to the parameter's value in its own units, once a block
+//! (SurgeVoice::applyModulationToLocalcopy for a voice's, SurgeSynthesizer's for the scene's and
+//! the global ones), the depth stored in those units already (Parameter::set_modulation_f01 only
+//! scales a fraction of the range into them for the editor), and the module then reads the sum
+//! through the parameter's own mapping: an extension, log2 seconds, semitones from 440 Hz, a
+//! cube, decibels. So a routing onto an input whose conversion is a straight line is a
+//! modulation from the source, its minimum and maximum the conversion's slope times the depth
+//! times Surge's value of the source at the ends the CalmSynth source declares; one whose
+//! conversion bends multiplies the input by a function of the source, the conversion's ratio
+//! `natural(v + u) / natural(v)`, which for 2^, hertz, and decibels is exact however many
+//! routings there are, and for a cube exact with one. Every source's declared ends are its
+//! CalmSynth module's, and Surge's value at them is worked out per source (`Source`).
+
+use super::{Builder, Conv, SceneMade, index, number};
+use crate::patch::{MOD_SOURCES, Routing, RoutingList, specs};
+use calmsynth_steps::Step;
+
+/// A source as made: its module and output, the ends it declares, and Surge's source's value at
+/// each.
+#[derive(Clone, Debug)]
+pub(super) struct Source {
+    pub module: String,
+    pub output: String,
+    pub lo: f64,
+    pub hi: f64,
+    pub surge_lo: f64,
+    pub surge_hi: f64,
+    pub label: String,
+}
+
+impl Source {
+    fn plain(module: &str, output: &str, lo: f64, hi: f64, label: &str) -> Source {
+        Source { module: module.into(), output: output.into(), lo, hi, surge_lo: lo, surge_hi: hi, label: label.into() }
+    }
+}
+
+pub(super) fn routings(b: &mut Builder) {
+    let patch = b.patch;
+    let mut unmade: Vec<String> = Vec::new();
+    for r in &patch.routings {
+        let spec = &specs()[r.target];
+        let label = format!("{} to {}", MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"), spec.name);
+        let Some(targets) = b.targets.get(&r.target).cloned() else {
+            // A parameter of a part not made: an effect off, a filter off, an oscillator unheard.
+            if !unmade.contains(&spec.name) {
+                unmade.push(spec.name.clone());
+            }
+            continue;
+        };
+        if r.muted {
+            b.say(format!("Routing {label}: muted in Surge, left out."));
+            continue;
+        }
+        let Some(source) = source(b, r) else {
+            b.say(format!("Routing {label}: its source is not made, left out."));
+            continue;
+        };
+        let rest_of = |t: &super::Target| patch.params[r.target].value.f() as f64 + t.base;
+        for t in targets {
+            let d = r.depth as f64;
+            let name = b.fresh(&format!("{} to {} {}", source.label, t.module, t.input));
+            match t.conv {
+                Conv::Line(scale, _) => {
+                    b.modulate(
+                        &source.module,
+                        &source.output,
+                        &t.module,
+                        &t.input,
+                        scale * d * source.surge_lo,
+                        scale * d * source.surge_hi,
+                        &name,
+                    );
+                    // A multiplying input (a cutoff in hertz, a level) takes what it is given as
+                    // a factor: an added routing is added.
+                    b.step(Step::Combines { modulation: name, multiplies: false });
+                }
+                conv => {
+                    let rest = conv_rest(conv, rest_of(&t));
+                    let (formula, multiplies) = match conv.ratio_formula(rest) {
+                        Some(f) => (f, true),
+                        // A cube resting at 0: what the routing adds, cubed, added.
+                        None => ("max(u, 0) ^ 3".to_string(), false),
+                    };
+                    let (a, c) = (d * source.surge_lo, d * (source.surge_hi - source.surge_lo));
+                    let formula = formula.replace('u', &format!("({} + {} * x)", number(a), number(c)));
+                    let f = b.fresh(&format!("{} curve", name));
+                    let flow = flow_of(b, &t.module, &source.module);
+                    b.function(&f, &formula, flow.as_deref());
+                    let into = b.fresh(&format!("{name} in"));
+                    b.modulate(&source.module, &source.output, &f, "x", 0.0, 1.0, &into);
+                    let at = |x: f64| {
+                        let u = a + c * x;
+                        if multiplies { conv.ratio(rest, u) } else { u.max(0.0).powi(3) }
+                    };
+                    let (lo, hi) = (at(0.0).min(at(1.0)), at(0.0).max(at(1.0)));
+                    b.modulate(&f, "out", &t.module, &t.input, lo, hi, &name);
+                    b.step(Step::Combines { modulation: name, multiplies });
+                }
+            }
+        }
+    }
+    if !unmade.is_empty() {
+        b.say(format!("Routings onto parts not made left out: {}.", unmade.join(", ")));
+    }
+}
+
+/// Surge's value at rest where the conversion bends.
+fn conv_rest(_conv: Conv, v: f64) -> f64 {
+    v
+}
+
+/// The flow a function between a source and a target goes in: the scene's of whichever is a
+/// scene's.
+fn flow_of(b: &Builder, target: &str, source: &str) -> Option<String> {
+    for made in b.scenes.iter().flatten() {
+        let prefix = format!("{} ", made.letter);
+        if target.starts_with(&prefix) || source.starts_with(&prefix) || source == made.note {
+            return Some(made.flow.clone());
+        }
+    }
+    None
+}
+
+/// The scene a routing's source belongs to.
+fn scene_of(r: &Routing) -> usize {
+    match r.list {
+        RoutingList::Scene(s) | RoutingList::Voice(s) => s,
+        RoutingList::Global => r.source_scene.clamp(0, 1) as usize,
+    }
+}
+
+/// The source of a routing, made where it is not yet.
+fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
+    let s = scene_of(r);
+    let made: Option<SceneMade> = b.scenes[s].clone().or_else(|| b.scenes.iter().flatten().next().cloned());
+    let patch = b.patch;
+    let core = |output: &str, lo: f64, hi: f64, label: &str| Some(Source::plain("note", output, lo, hi, label));
+    match r.source {
+        1 => made.map(|m| Source::plain(&m.note, "velocity", 0.0, 1.0, &format!("{} velocity", m.letter))),
+        2 => {
+            let m = made?;
+            let sv = patch.scene(s);
+            let sp = sv.param("pitch");
+            let shift = sp.value.f() as f64 * if sp.extend_range { 12.0 } else { 1.0 } + 12.0 * sv.param("octave").value.i() as f64;
+            let root = sv.param("ktrkroot").value.i() as f64;
+            let at = |p: f64| (p + 69.0 + shift - root) / 12.0;
+            Some(Source {
+                module: m.note.clone(),
+                output: "pitch".into(),
+                lo: -69.0,
+                hi: 58.0,
+                surge_lo: at(-69.0),
+                surge_hi: at(58.0),
+                label: format!("{} keytrack", m.letter),
+            })
+        }
+        3 => made.map(|m| Source::plain(&m.note, "pressure", 0.0, 1.0, &format!("{} poly aftertouch", m.letter))),
+        4 => core("aftertouch", 0.0, 1.0, "Aftertouch"),
+        5 => core("pitch bend", -1.0, 1.0, "Pitch bend"),
+        6 => core("mod wheel", 0.0, 1.0, "Mod wheel"),
+        7..=14 => {
+            let m = (r.source - 7) as usize;
+            let key = format!("macro {m}");
+            let bipolar = patch.macros[m].bipolar;
+            let name = match b.sources.get(&key) {
+                Some((name, _)) => name.clone(),
+                None => {
+                    let label = patch.macros[m].label.trim();
+                    let stem = if label.is_empty() || label == "-" { format!("Macro {}", m + 1) } else { label.to_string() };
+                    let name = b.fresh(&stem);
+                    b.add("macro", &name, None);
+                    b.setting(&name, "macro", &(m + 1).to_string());
+                    b.setting(&name, "range", if bipolar { "-1 to 1" } else { "0 to 1" });
+                    b.sources.insert(key, (name.clone(), "value".into()));
+                    name
+                }
+            };
+            let lo = if bipolar { -1.0 } else { 0.0 };
+            Some(Source::plain(&name, "value", lo, 1.0, &name))
+        }
+        15 | 16 => {
+            let m = made?;
+            let which = (r.source - 15) as usize;
+            let name = m.name(if which == 0 { "Amp EG" } else { "Filter EG" });
+            b.envelope(s, &m, which, &name);
+            Some(Source::plain(&name, "level", 0.0, 1.0, &name))
+        }
+        17..=28 => {
+            let m = made?;
+            let lfo = (r.source - 17) as usize;
+            let name = super::lfo_source(b, s, &m, lfo)?;
+            let unipolar = patch.scene(s).lfo(lfo).param("unipolar").value.b();
+            let (output, lo) = match r.source_index {
+                2 => ("envelope", 0.0),
+                1 => ("raw wave", if unipolar { 0.0 } else { -1.0 }),
+                _ => ("LFO", if unipolar { 0.0 } else { -1.0 }),
+            };
+            Some(Source::plain(&name, output, lo, 1.0, &name))
+        }
+        29 => Some(controller(b, 74, "Timbre")),
+        31 | 32 => {
+            let m = made?;
+            let (surge_lo, label) = if r.source == 31 { (-1.0, "random") } else { (0.0, "random unipolar") };
+            Some(Source {
+                module: m.note.clone(),
+                output: "random".into(),
+                lo: -1.0,
+                hi: 1.0,
+                surge_lo,
+                surge_hi: 1.0,
+                label: format!("{} {label}", m.letter),
+            })
+        }
+        33 | 34 => {
+            let m = made?;
+            let key = format!("alternate {s}");
+            let name = match b.sources.get(&key) {
+                Some((name, _)) => name.clone(),
+                None => {
+                    let name = m.name("Alternate");
+                    b.add("alternator", &name, Some(&m.flow));
+                    b.sources.insert(key, (name.clone(), "step".into()));
+                    name
+                }
+            };
+            let surge_lo = if r.source == 33 { -1.0 } else { 0.0 };
+            Some(Source { module: name.clone(), output: "step".into(), lo: 0.0, hi: 1.0, surge_lo, surge_hi: 1.0, label: name })
+        }
+        35 => Some(controller(b, 2, "Breath")),
+        36 => Some(controller(b, 11, "Expression")),
+        37 => core("pedal", 0.0, 1.0, "Sustain"),
+        _ => None,
+    }
+}
+
+/// A MIDI controller module, once for each controller.
+fn controller(b: &mut Builder, cc: u32, label: &str) -> Source {
+    let key = format!("cc {cc}");
+    let name = match b.sources.get(&key) {
+        Some((name, _)) => name.clone(),
+        None => {
+            let name = b.fresh(label);
+            b.add("midi controller", &name, None);
+            b.setting(&name, "controller", &cc.to_string());
+            b.sources.insert(key, (name.clone(), "value".into()));
+            name
+        }
+    };
+    Source::plain(&name, "value", 0.0, 1.0, &name)
+}
+
+#[allow(dead_code)]
+fn _index(name: &str) -> usize {
+    index(name)
+}

@@ -513,7 +513,8 @@ pub struct Patch {
     pub arbitrary_block: Vec<u8>,
 }
 
-fn param_index(name: &str) -> Option<usize> {
+/// A parameter's place in `Patch::params`, by streaming name.
+pub fn param_index(name: &str) -> Option<usize> {
     params::index().get(name).copied()
 }
 

@@ -907,6 +907,8 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Import { preset, out, force } => {
             if preset.extension().is_some_and(|e| e.eq_ignore_ascii_case("syx")) {
                 import_dx7(&preset, &out, force)
+            } else if is_surge_preset(&preset) {
+                import_surge(&preset, &out, force)
             } else {
                 import_serum(&preset, &out, force)
             }
@@ -1292,6 +1294,48 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     describe_with(&mut session, &made.report)?;
     session.finish()?;
     // The tables and noise written for it are in the patch now; left, they gathered gigabytes.
+    let _ = std::fs::remove_dir_all(&places.scratch);
+    Ok((batch, made.report))
+}
+
+/// Whether a file is a Surge XT preset: an FXP whose plugin is 'cjs3'.
+pub fn is_surge_preset(preset: &Path) -> bool {
+    std::fs::read(preset).is_ok_and(|file| file.len() >= 20 && &file[0..4] == b"CcnK" && &file[16..20] == b"cjs3")
+}
+
+/// Makes a patch from a Surge XT preset, as `import_serum` does from a Serum one.
+fn import_surge(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
+    if out.exists() && !force {
+        return Err(format!("{} is there already; --force writes over it", out.display()));
+    }
+    let (batch, report) = import_surge_quietly(preset, out)?;
+    println!("Made {} from {}, by the batch in {}.", out.display(), preset.display(), batch.display());
+    for line in &report {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// Makes the patch file `out` from the Surge XT preset at `preset` (docs/cli/import-surge.md),
+/// writing over what is there, with the batch beside it and the report its description; gives
+/// the batch's path and the report's lines. The plugin's import is this.
+pub fn import_surge_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<String>), String> {
+    let file = std::fs::read(preset).map_err(|error| format!("could not read {}: {error}", preset.display()))?;
+    let patch = calmsynth_surge::patch::Patch::read(&file, true)?;
+    let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let scratch = std::env::temp_dir().join("calmsynth-import").join(format!("surge {stem}"));
+    let places = calmsynth_surge::import::Places::usual(scratch);
+    let made = calmsynth_surge::import::import(&patch, &places);
+    let mut beside = out.as_os_str().to_owned();
+    beside.push(".batch.txt");
+    let batch = PathBuf::from(beside);
+    std::fs::write(&batch, made.batch.join("\n") + "\n")
+        .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
+    let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
+    session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
+    build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
+    describe_with(&mut session, &made.report)?;
+    session.finish()?;
     let _ = std::fs::remove_dir_all(&places.scratch);
     Ok((batch, made.report))
 }

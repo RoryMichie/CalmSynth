@@ -231,6 +231,8 @@ version = "0.1.0"
 name = "calmsynth-surge"
 version = "0.1.0"
 dependencies = [
+ "calmsynth-dsp",
+ "calmsynth-engine",
  "calmsynth-steps",
  "clap-sys",
  "hound",

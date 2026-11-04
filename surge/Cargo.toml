@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 calmsynth-steps = { path = "../steps" }
+calmsynth-dsp.workspace = true
+calmsynth-engine.workspace = true
 clap-sys = "0.5"
 hound = "3"
 libloading = "0.8"

@@ -1,9 +1,10 @@
 //! Surge XT, read and measured: a Surge patch read into what Surge holds once it has loaded it,
 //! with its upgrades of older revisions (patch), a CLAP host that plays Surge XT offline (clap),
-//! and the little about its preset files that both need (fxp_chunk, chunk_xml). Turning a patch
-//! into CalmSynth's comes later.
+//! and the little about its preset files that both need (fxp_chunk, chunk_xml); and the import,
+//! which makes a CalmSynth patch of one (import).
 
 pub mod clap;
+pub mod import;
 pub mod patch;
 
 /// The chunk of a Surge .fxp preset: the bytes after its 60-byte FXP header ('CcnK', a size
