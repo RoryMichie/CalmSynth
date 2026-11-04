@@ -63,6 +63,9 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
 * The LFO, as the SXT LFO: its ten shapes (the formula shape silent, Lua not being ported), deforms, trigger modes, envelope, step sequencer, and Surge's own MSEG, as a voice or scene LFO (4 November 2026).
+* The Window oscillator, as the SXT window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
+* The Modern oscillator, as the SXT modern oscillator (4 November 2026).
+* The Alias oscillator, as the SXT alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).
 
 ## 5. Notes for the import
 

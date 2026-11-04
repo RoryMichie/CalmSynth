@@ -15,6 +15,17 @@
 //! ones up to three, as Surge's is, which its legacy morph reads past the end into.
 //!
 //! Surge's samples (wavetables flagged as one-shots, played through once) are not here.
+//!
+//! Beside the floats, Surge keeps every table as 15-bit integers for its Window oscillator, which
+//! reads them with integer arithmetic: each sample `(int)(x * 16384)` held from -16384 to 16383
+//! (`float2i15_block`), its mipmaps made from the level above by the halfband in integers
+//! (`HRFilterI16`, summing to 65536, the sum shifted down 16 bits), and each frame padded with
+//! its last four samples before it and its first four after, so that an 8-tap kernel reads round
+//! its end without wrapping:
+//!
+//! ```text
+//! padded = [x[n-4] .. x[n-1], x[0] .. x[n-1], x[0] .. x[3]]
+//! ```
 
 use crate::fft::RealInverse;
 use crate::wavetable::{FRAME, FRAME_BITS, Wavetable};
@@ -86,6 +97,25 @@ const HRFILTER: [f32; 63] = [
     -9.637663112e-008,
 ];
 
+/// The halfband in integers, Surge's `HRFilterI16`. Surge sums only its first 63 taps, centred on
+/// the 32nd, so its integer mipmaps sit half a sample from its float ones.
+const HRFILTER_I16: [i64; 64] = [
+    1, 33, -8, -48, 31, 72, -74, -92, 143, 95, -240, -66, 364, -14, -505, 168, 642, -416, -748, 779, 782, -1279, -687,
+    1951, 375, -2874, 331, 4293, -1957, -7315, 7773, 31275, 31275, 7773, -7315, -1957, 4293, 331, -2874, 375, 1951,
+    -687, -1279, 782, 779, -748, -416, 642, 168, -505, -14, 364, -66, -240, 95, 143, -92, -74, 72, 31, -48, -8, 33, 1,
+];
+
+/// Taps of the integer kernel Surge's Window oscillator reads with, `FIRipolI16_N`, and where a
+/// frame's own samples begin in its padded copy, `FIRoffsetI16`.
+pub const I16_TAPS: usize = 8;
+pub const I16_OFFSET: usize = I16_TAPS / 2;
+
+/// A float as Surge keeps it in 15 bits, `float2i15_block`.
+#[inline]
+pub fn float_to_i15(x: f32) -> i16 {
+    ((x * 16384.0) as i32).clamp(-16384, 16383) as i16
+}
+
 /// The most mipmap levels, Surge's.
 pub const MOST_LEVELS: usize = 16;
 /// The fewest frames a table is kept with, silent ones added: Surge's `min_F32_tables`.
@@ -108,11 +138,27 @@ pub struct SurgeTable {
     /// Where each level begins in `data`.
     offsets: [usize; MOST_LEVELS],
     data: Vec<f32>,
+    /// The same in 15-bit integers, each frame padded by [`I16_TAPS`], and where each level begins.
+    offsets_i16: [usize; MOST_LEVELS],
+    data_i16: Vec<i16>,
 }
 
 impl SurgeTable {
     /// A table of `frames`, each the same power-of-two length, at least 2.
     pub fn from_frames(frames: &[Vec<f32>]) -> Self {
+        let i15: Vec<Vec<i16>> = frames.iter().map(|f| f.iter().map(|&x| float_to_i15(x)).collect()).collect();
+        Self::build(frames, &i15)
+    }
+
+    /// A table of frames of 15-bit integers, as a .wt of 16-bit samples not flagged as full 16
+    /// bits holds them: each float is the integer over 16384 (`i152float_block`).
+    pub fn from_i15_frames(frames: &[Vec<i16>]) -> Self {
+        let floats: Vec<Vec<f32>> =
+            frames.iter().map(|f| f.iter().map(|&x| x as f32 * (1.0 / 16384.0)).collect()).collect();
+        Self::build(&floats, frames)
+    }
+
+    fn build(frames: &[Vec<f32>], i15: &[Vec<i16>]) -> Self {
         assert!(!frames.is_empty());
         let size = frames[0].len();
         assert!(size.is_power_of_two() && size >= 2 && frames.iter().all(|f| f.len() == size));
@@ -144,7 +190,60 @@ impl SurgeTable {
                 }
             }
         }
-        Self { size, dt: 1.0 / size as f32, frames: frames.len(), kept, levels, offsets, data }
+        let (offsets_i16, data_i16) = Self::build_i16(size, kept, levels, i15);
+        Self { size, dt: 1.0 / size as f32, frames: frames.len(), kept, levels, offsets, data, offsets_i16, data_i16 }
+    }
+
+    /// The integer copies and their mipmaps, as `BuildWT` and `MipMapWT` make them.
+    fn build_i16(size: usize, kept: usize, levels: usize, i15: &[Vec<i16>]) -> ([usize; MOST_LEVELS], Vec<i16>) {
+        let mut offsets = [0; MOST_LEVELS];
+        let mut total = 0;
+        for (l, offset) in offsets.iter_mut().enumerate().take(levels) {
+            *offset = total;
+            total += kept * ((size >> l) + I16_TAPS);
+        }
+        let mut data = vec![0i16; total];
+        let frame_at = |l: usize, t: usize| offsets[l] + t * ((size >> l) + I16_TAPS);
+        let pad = |data: &mut [i16], at: usize, length: usize| {
+            let copy = I16_OFFSET.min(length);
+            data.copy_within(at + I16_OFFSET..at + I16_OFFSET + copy, at + length + I16_OFFSET);
+            data.copy_within(at + length..at + length + copy, at);
+        };
+        for (t, frame) in i15.iter().enumerate() {
+            let at = frame_at(0, t);
+            data[at + I16_OFFSET..at + I16_OFFSET + size].copy_from_slice(frame);
+            pad(&mut data, at, size);
+        }
+        for l in 1..levels {
+            let (psize, lsize) = (size >> (l - 1), size >> l);
+            for t in 0..kept {
+                let (from, to) = (frame_at(l - 1, t), frame_at(l, t));
+                for i in 0..lsize {
+                    let mut sum = 0i64;
+                    for (a, &h) in HRFILTER_I16.iter().take(63).enumerate() {
+                        let at = ((2 * i + a) as isize - 31).rem_euclid(psize as isize) as usize;
+                        sum += h * data[from + at + I16_OFFSET] as i64;
+                    }
+                    data[to + i + I16_OFFSET] = (sum >> 16).clamp(-32768, 32767) as i16;
+                }
+                pad(&mut data, to, lsize);
+            }
+        }
+        (offsets, data)
+    }
+
+    /// Frame `table` at mipmap `level` in 15-bit integers, padded: its sample `i` is at
+    /// `i + I16_OFFSET`, and [`I16_TAPS`] more past its end read round to its start.
+    #[inline(always)]
+    pub fn frame_i16(&self, level: usize, table: usize) -> &[i16] {
+        let length = (self.size >> level) + I16_TAPS;
+        let at = self.offsets_i16[level] + table.min(self.kept - 1) * length;
+        &self.data_i16[at..at + length]
+    }
+
+    /// log2 of the frame's length, Surge's `size_po2`.
+    pub fn size_po2(&self) -> usize {
+        self.size.trailing_zeros() as usize
     }
 
     /// A CalmSynth wavetable read as frames of `size` samples, or where none is given, of the length
@@ -181,7 +280,7 @@ impl SurgeTable {
 
     /// Bytes it holds.
     pub fn memory(&self) -> usize {
-        self.data.len() * size_of::<f32>()
+        self.data.len() * size_of::<f32>() + self.data_i16.len() * size_of::<i16>()
     }
 }
 
@@ -280,5 +379,29 @@ mod tests {
         }
         // The silent frames added read nothing.
         assert_eq!(table.at(0, 2, 5), 0.0);
+    }
+
+    /// The integer copies are the floats in 15 bits, padded round, and their mipmaps keep what is
+    /// low as the float ones do, each level a quarter of its own sample ahead of the one above.
+    #[test]
+    fn the_integer_copies_are_padded_and_mipmapped() {
+        let size = 256;
+        let frame: Vec<f32> = (0..size).map(|i| (std::f32::consts::TAU * 2.0 * i as f32 / size as f32).sin()).collect();
+        let table = SurgeTable::from_frames(&[frame.clone()]);
+        let top = table.frame_i16(0, 0);
+        assert_eq!(top.len(), size + I16_TAPS);
+        for i in 0..size {
+            assert_eq!(top[i + I16_OFFSET], float_to_i15(frame[i]));
+        }
+        assert_eq!(&top[..I16_OFFSET], &top[size..size + I16_OFFSET]);
+        assert_eq!(&top[size + I16_OFFSET..], &top[I16_OFFSET..2 * I16_OFFSET]);
+        // At level 2, 64 samples, still two cycles of a sine at about full scale, 0.25 + 0.125
+        // of a sample ahead.
+        let low = table.frame_i16(2, 0);
+        for i in 0..64 {
+            let expected = 16384.0 * (std::f32::consts::TAU * 2.0 * (i as f32 + 0.375) / 64.0).sin();
+            let got = low[i + I16_OFFSET] as f32;
+            assert!((got - expected).abs() < 200.0, "{i}: {got} against {expected}");
+        }
     }
 }

@@ -52,6 +52,9 @@ pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, Vint
 pub use surge::{
     SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
 };
+pub use surge::SurgeWindow;
+pub use surge::SurgeModern;
+pub use surge::SurgeAlias;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
