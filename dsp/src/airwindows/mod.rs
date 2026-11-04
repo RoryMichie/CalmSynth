@@ -43,6 +43,8 @@ pub mod mojo;
 
 // Batch 1.
 pub mod logical;
+pub mod compresaturator;
+pub mod pop;
 
 // Batch 2.
 pub mod to_tape;
@@ -216,6 +218,8 @@ pub static EFFECTS: &[Info] = &[
     mojo::INFO,
     // Batch 1.
     logical::INFO,
+    compresaturator::INFO,
+    pop::INFO,
 
     // Batch 2.
     to_tape::INFO,
