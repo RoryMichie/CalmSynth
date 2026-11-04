@@ -993,6 +993,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeChorus::default()),
         },
         Kind {
+            key: "sxt flanger",
+            name: "SXT flanger",
+            title: "SXT flanger",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeFlanger::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

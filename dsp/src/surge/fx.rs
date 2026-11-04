@@ -86,6 +86,44 @@ impl Fader {
     }
 }
 
+/// sst-basic-blocks' scalar `lipol<float, 32, true>`: a control moved in a line across a block,
+/// from its last target to its new one, read before each step, so that the block's first sample
+/// hears the last target and the next block's first the new one. Its first target is taken at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ramp {
+    pub v: f32,
+    pub new_v: f32,
+    dv: f32,
+    started: bool,
+}
+
+impl Ramp {
+    /// Surge's `newValue`.
+    #[inline]
+    pub fn new_value(&mut self, f: f32) {
+        self.v = self.new_v;
+        self.new_v = f;
+        if !self.started {
+            self.v = f;
+            self.started = true;
+        }
+        self.dv = (self.new_v - self.v) * (1.0 / BLOCK as f32);
+    }
+
+    /// Surge's `instantize`.
+    #[inline]
+    pub fn instantize(&mut self) {
+        self.v = self.new_v;
+        self.dv = 0.0;
+    }
+
+    /// One sample's step, Surge's `process`.
+    #[inline(always)]
+    pub fn process(&mut self) {
+        self.v += self.dv;
+    }
+}
+
 /// sst-filters' BiquadFilter, in two channels.
 #[derive(Clone, Copy, Debug)]
 pub struct Biquad {

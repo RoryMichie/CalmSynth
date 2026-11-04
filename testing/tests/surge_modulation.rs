@@ -2,7 +2,7 @@
 //! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
-use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay};
+use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -99,4 +99,34 @@ fn the_chorus_is_the_same_whatever_the_blocks() {
         ],
     );
     assert_ne!(left, right);
+}
+
+#[test]
+fn the_flanger_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::flanger::{Mode, Wave};
+    type F = SurgeFlanger;
+    for (mode, wave) in [
+        (Mode::Classic, Wave::Sine),
+        (Mode::Doppler, Wave::Triangle),
+        (Mode::ArpMix, Wave::Noise),
+        (Mode::ArpSolo, Wave::Square),
+        (Mode::Classic, Wave::SampleAndHold),
+        (Mode::Doppler, Wave::Saw),
+    ] {
+        let (patch, module) = through(F { mode, wave, ..F::default() });
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(5_001, module, F::RATE, 4.0),
+                moved(9_000, module, F::FEEDBACK, 0.8),
+                moved(15_000, module, F::VOICES, 2.5),
+                moved(20_000, module, F::SPACING, 7.0),
+                moved(24_000, module, F::BASE_PITCH, 600.0),
+                moved(30_000, module, F::MIX, -0.6),
+                moved(36_000, module, F::WIDTH, 6.0),
+                released(40_000, 57),
+            ],
+        );
+    }
 }

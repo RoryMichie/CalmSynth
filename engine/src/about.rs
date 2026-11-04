@@ -927,6 +927,27 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "SXT flanger",
+        text: "Surge XT's flanger: up to four combs tuned to a pitch, each swept by an LFO, for jet-plane whooshes, metallic, pitched swirls, and with feedback, ringing, resonant chords. In its arpeggiated modes the combs take turns, stepping through a chord at the rate. Use it on drums, pads, and synth lines, or with the combs alone and the spacing up for strange pitched echoes.",
+        inputs: &[
+            ("audio", "The sound to be flanged."),
+            ("rate", "How fast the combs sweep, in hertz; in the arpeggiated modes, how fast they take turns."),
+            ("depth", "How far the combs sweep, from 0 to 1."),
+            ("voices", "How many combs sound, from 1 to 4; between whole numbers the last is part heard. Not used in the arpeggiated modes, where all four take turns."),
+            ("base pitch", "The first comb's pitch, in hertz: the note the flanging rings at. Middle C to begin with."),
+            ("spacing", "How far apart the combs are tuned, in semitones: 0 all on the base pitch, 7 a stack of fifths."),
+            ("feedback", "How much the combs ring, from 0 to 1."),
+            ("damping", "How much the feedback is damped, from 0 to 1."),
+            ("width", "How wide the sound is, in dB on its side."),
+            ("mix", "How loud the combs are, from -1 to 1; below 0 they are inverted, a hollower flange. 0.8 to begin with."),
+        ],
+        outputs: &[("audio", "The flanged sound.")],
+        settings: &[
+            ("mode", "Dry and combs, the classic flanger; combs only, a vibrato; or either with the combs arpeggiated, taking turns."),
+            ("wave", "The shape of the sweep: sine, triangle, sawtooth, a wandering noise, sample and hold, or square."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
