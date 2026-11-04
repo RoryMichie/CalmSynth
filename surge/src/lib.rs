@@ -1,8 +1,10 @@
-//! Surge XT, measured: a CLAP host that plays Surge XT offline (clap), and the little about its
-//! preset files that loading one needs (fxp_chunk). Reading presets into CalmSynth patches comes
-//! later; this much is what checking the ports of Surge's modules against Surge itself needs.
+//! Surge XT, read and measured: a Surge patch read into what Surge holds once it has loaded it,
+//! with its upgrades of older revisions (patch), a CLAP host that plays Surge XT offline (clap),
+//! and the little about its preset files that both need (fxp_chunk, chunk_xml). Turning a patch
+//! into CalmSynth's comes later.
 
 pub mod clap;
+pub mod patch;
 
 /// The chunk of a Surge .fxp preset: the bytes after its 60-byte FXP header ('CcnK', a size
 /// Surge leaves 0, 'FPCh', version 1, plugin id 'cjs3', plugin version 1, one program, a 28-byte
