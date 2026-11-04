@@ -45,6 +45,8 @@ pub mod mojo;
 pub mod logical;
 
 // Batch 2.
+pub mod to_tape;
+pub mod capacitor;
 
 // Batch 3.
 
@@ -208,6 +210,8 @@ pub static EFFECTS: &[Info] = &[
     logical::INFO,
 
     // Batch 2.
+    to_tape::INFO,
+    capacitor::INFO,
 
     // Batch 3.
 
