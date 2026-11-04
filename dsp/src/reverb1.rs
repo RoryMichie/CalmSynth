@@ -10,25 +10,32 @@
 //! ```
 //!
 //! so that each falls 60 dB in the decay whatever its length. Four room shapes are four sets of
-//! lengths, Surge's own, in 256ths of a sample at 44.1 kHz, scaled by the size. The lines are
+//! lengths, Surge's own, in 256ths of a sample at 48 kHz (the rate Surge is heard at here, its
+//! own lengths being samples at whatever the rate is), scaled by the size. The lines are
 //! panned evenly from left to right and summed; the wet sound then passes a low cut, a peaking
 //! band two octaves wide (Orfanidis's design, as Surge's peakEQ), and a high cut, each a biquad,
 //! and its side is scaled by the width.
 //!
 //! Surge works out its control values once a block of 32; so does this, at its own count of
-//! samples, so that it is the same whatever the host's blocks. Its filters' coefficients move in
-//! a line over the block, as Surge's do.
+//! samples, so that it is the same whatever the host's blocks. The EQ's filters are aimed only
+//! every 32nd block, and their coefficients glide there by a one-pole lag of 0.004 a sample, as
+//! Surge's BiquadFilter's do; a cut switched off neither runs nor glides.
 
 use crate::line::Line;
 
 /// The lines.
 const TAPS: usize = 16;
-/// The rate the shapes' lengths are counted at.
-const DESIGN_RATE: f64 = 44_100.0;
+/// The rate the shapes' lengths are counted at: Surge counts them in samples at whatever its
+/// rate is, so they are its own at 48 kHz.
+const DESIGN_RATE: f64 = 48_000.0;
 /// Samples between control values, as Surge's block.
 pub const CONTROL: usize = 32;
+/// Control steps between aims of the EQ's filters: Surge's `b`, counting blocks to 32.
+const FILTER_STEPS: usize = 32;
+/// How far a filter's coefficients move towards their aim each sample, Surge's `d_lp`.
+const GLIDE: f64 = 0.004;
 
-/// Each shape's lengths, in 256ths of a sample at 44.1 kHz and a size of 1, Surge's own.
+/// Each shape's lengths, in 256ths of a sample at 48 kHz and a size of 1, Surge's own.
 const SHAPES: [[u32; TAPS]; 4] = [
     [
         1339934, 962710, 1004427, 1103966, 1198575, 1743348, 1033425, 933313, 949407, 1402754, 1379894, 1225304,
@@ -79,38 +86,32 @@ pub struct Settings {
 }
 
 /// A biquad in Surge's form, transposed direct form II in double precision, its coefficients
-/// moved in a line over each control step.
+/// gliding to their aim by a one-pole lag, as Surge's BiquadFilter's `vlag`.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Biquad {
-    /// b0, b1, b2, a1, a2 now, and how far each moves each sample.
+    /// b0, b1, b2, a1, a2 now, and where they go.
     now: [f64; 5],
-    step: [f64; 5],
+    target: [f64; 5],
     started: bool,
     registers: [[f64; 2]; 2],
 }
 
 impl Biquad {
-    /// Sets where the coefficients go over the next `samples`, from a0, a1, a2, b0, b1, b2;
-    /// the first time, at once.
-    pub(crate) fn aim(&mut self, a: [f64; 3], b: [f64; 3], samples: usize) {
+    /// Sets where the coefficients go, from a0, a1, a2, b0, b1, b2; the first time, at once.
+    pub(crate) fn aim(&mut self, a: [f64; 3], b: [f64; 3]) {
         let inverse = 1.0 / a[0];
-        let target = [b[0] * inverse, b[1] * inverse, b[2] * inverse, a[1] * inverse, a[2] * inverse];
+        self.target = [b[0] * inverse, b[1] * inverse, b[2] * inverse, a[1] * inverse, a[2] * inverse];
         if !self.started {
-            self.now = target;
-            self.step = [0.0; 5];
+            self.now = self.target;
             self.started = true;
-            return;
-        }
-        for i in 0..5 {
-            self.step[i] = (target[i] - self.now[i]) / samples as f64;
         }
     }
 
-    /// The coefficients a step on.
+    /// The coefficients a sample on: Surge's `v = v (1 - 0.004) + target 0.004`.
     #[inline(always)]
     pub(crate) fn advance(&mut self) {
         for i in 0..5 {
-            self.now[i] += self.step[i];
+            self.now[i] = self.now[i] * (1.0 - GLIDE) + self.target[i] * GLIDE;
         }
     }
 
@@ -221,8 +222,9 @@ pub struct Reverb1 {
     high_cut: Biquad,
     cutting: (bool, bool),
     rate: f64,
-    /// Samples until the next control step.
+    /// Samples until the next control step, and control steps until the filters are aimed.
     countdown: usize,
+    filter_countdown: usize,
     heard_decay: f32,
     pre_samples: usize,
     damping: f32,
@@ -232,8 +234,11 @@ pub struct Reverb1 {
 impl Reverb1 {
     /// How long each line is, in 256ths of a sample, for `shape` and `size` at `rate`.
     fn lengths(shape: usize, size: f64, rate: f64) -> [u32; TAPS] {
-        let size = size.clamp(LEAST_SIZE, MOST_SIZE);
-        SHAPES[shape.min(SHAPE_COUNT - 1)].map(|t| (f64::from(t) * size * rate / DESIGN_RATE) as u32)
+        // In single precision, as Surge's (int)((float)(2 * size) * delay_time), so that at 48 kHz
+        // each length is Surge's to the 256th of a sample.
+        let size = size.clamp(LEAST_SIZE, MOST_SIZE) as f32;
+        let scale = (rate / DESIGN_RATE) as f32;
+        SHAPES[shape.min(SHAPE_COUNT - 1)].map(|t| (size * t as f32 * scale) as u32)
     }
 
     fn pre_longest(rate: f64) -> usize {
@@ -267,6 +272,7 @@ impl Reverb1 {
             cutting: (false, false),
             rate,
             countdown: 0,
+            filter_countdown: 0,
             heard_decay: f32::NAN,
             pre_samples: 0,
             damping: 0.5,
@@ -286,6 +292,7 @@ impl Reverb1 {
         self.high_cut = Biquad::default();
         self.cutting = (false, false);
         self.countdown = 0;
+        self.filter_countdown = 0;
         self.heard_decay = f32::NAN;
         self.pre_samples = 0;
         self.damping = 0.5;
@@ -306,18 +313,23 @@ impl Reverb1 {
         self.pre_samples = (pre * self.rate) as usize;
         self.damping = pole(s.damping, self.rate);
         self.width = if s.width.is_finite() { s.width } else { 1.0 };
-        let omega = |hertz: f32| std::f64::consts::TAU * f64::from(hertz) / self.rate;
         let finite = |x: f32, or: f32| if x.is_finite() { x } else { or };
-        let low = finite(s.low_cut, 0.0);
-        self.cutting.0 = low > 0.0;
+        let (low, high) = (finite(s.low_cut, 0.0), finite(s.high_cut, f32::INFINITY));
+        let omega = |hertz: f32| std::f64::consts::TAU * f64::from(hertz) / self.rate;
+        // Whether a cut is switched off is read every block, as Surge's isDeactivated; where
+        // they are, every 32nd.
+        self.cutting = (low > 0.0, omega(high) <= std::f64::consts::PI);
+        if self.filter_countdown > 0 {
+            self.filter_countdown -= 1;
+            return;
+        }
+        self.filter_countdown = FILTER_STEPS - 1;
         let (a, b) = high_pass(omega(low.max(1.0)), 0.5);
-        self.low_cut.aim(a, b, CONTROL);
+        self.low_cut.aim(a, b);
         let (a, b) = peak(omega(finite(s.peak_frequency, 440.0).max(1.0)), 2.0, f64::from(finite(s.peak_gain, 0.0)));
-        self.band.aim(a, b, CONTROL);
-        let high = finite(s.high_cut, f32::INFINITY);
-        self.cutting.1 = omega(high) <= std::f64::consts::PI;
+        self.band.aim(a, b);
         let (a, b) = low_pass_2b(omega(high.min(1e9)), 0.5);
-        self.high_cut.aim(a, b, CONTROL);
+        self.high_cut.aim(a, b);
     }
 
     /// One sample of the reverb alone, left and right, of one sample of sound; `settings` is
@@ -345,9 +357,13 @@ impl Reverb1 {
             wet[0] += tap * self.pans[0][t];
             wet[1] += tap * self.pans[1][t];
         }
-        self.low_cut.advance();
+        if self.cutting.0 {
+            self.low_cut.advance();
+        }
         self.band.advance();
-        self.high_cut.advance();
+        if self.cutting.1 {
+            self.high_cut.advance();
+        }
         for side in 0..2 {
             if self.cutting.0 {
                 wet[side] = self.low_cut.run(side, wet[side]);

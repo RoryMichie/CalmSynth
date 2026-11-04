@@ -9,7 +9,12 @@
 //! Surge's defaults sound. Where it differs from Surge:
 //!
 //! * Surge's lengths are samples at whatever the rate is, so its rooms grow smaller at higher
-//!   rates; here they are taken as samples at 44.1 kHz and scaled to the rate.
+//!   rates; here they are taken as samples at 48 kHz, where they are Surge's to the 256th of a
+//!   sample, and scaled to other rates. (They were taken at 44.1 kHz until 5 November 2026, which
+//!   at 48 kHz made every line 8.8 percent longer than Surge's and moved every room's resonances;
+//!   a small room with a long decay, as Bell Tower's, rang at other partials than Surge's.)
+//! * Surge's pre-delay line is 32,768 samples, so that at 48 kHz a pre-delay past 0.68 s reads
+//!   it round again; here it reaches a second.
 //! * Every control is in natural units: decays and pre-delays in seconds, not Surge's powers of
 //!   two; the damping's coefficient c as the frequency f with c = exp(-2 pi f / rate); filters in
 //!   hertz, not semitones from 440; the width a multiplier of the side, Surge's 0 dB being 1.
