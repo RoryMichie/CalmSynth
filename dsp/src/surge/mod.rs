@@ -12,6 +12,8 @@
 
 pub mod classic;
 pub mod common;
+pub mod lfo;
+pub mod mseg;
 pub mod table;
 pub mod tables;
 pub mod wavetable;
