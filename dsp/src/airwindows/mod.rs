@@ -66,6 +66,9 @@ pub mod to_vinyl;
 pub mod crunchy_groove_wear;
 pub mod groove_wear;
 pub mod deck_wrecka;
+pub mod dust_bunny;
+pub mod noise;
+pub mod voice_of_the_starship;
 
 // Batch 6.
 
@@ -245,6 +248,9 @@ pub static EFFECTS: &[Info] = &[
     crunchy_groove_wear::INFO,
     groove_wear::INFO,
     deck_wrecka::INFO,
+    dust_bunny::INFO,
+    noise::INFO,
+    voice_of_the_starship::INFO,
 
     // Batch 6.
 
