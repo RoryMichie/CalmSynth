@@ -455,6 +455,26 @@ static ABOUT: &[About] = &[
             ("LFO runs", "On, the LFO moves at its rate; off, it stands at its phase, as Surge's does when its rate is switched off."),
         ],
     },
+    About {
+        name: "SXT treemonster",
+        text: "Surge XT's Treemonster: it listens for the pitch of the sound by counting the time between its rising zero crossings, and plays a sine at that pitch, either shaped by the sound's loudness or ring-modulating the sound. Use it to add a tracking sub or octave to a monophonic line, or for robotic, metallic ring modulation that follows the notes.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("threshold", "How loud the sound must be just after a zero crossing for the crossing to count, in dB: a quiet or low sound needs it low."),
+            ("speed", "How quickly the tracked pitch follows the sound, from 0 to 1: slow glides, fast jumps."),
+            ("low cut", "A high pass on what is listened to, not what is heard, in hertz: it keeps rumble from confusing the tracker. Used when the low cut is on."),
+            ("high cut", "A low pass on what is listened to, in hertz: it keeps the harmonics from making extra crossings. Used when the high cut is on."),
+            ("pitch", "How far the sine is from the pitch heard, in semitones: -12 is an octave down."),
+            ("ring modulation", "From 0 for the sine alone, shaped by the sound's loudness, to 1 for the sine ring-modulating the sound."),
+            ("width", "Surge's width, from -1 to 1, which in Surge's Treemonster moves the stereo side by only 1 dB either way."),
+            ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("low cut", "Whether the high pass on what is listened to is on."),
+            ("high cut", "Whether the low pass on what is listened to is on."),
+        ],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",

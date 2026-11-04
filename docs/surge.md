@@ -64,6 +64,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The WaveShaper effect, every shape, as the SXT waveshaper effect (4 November 2026).
 * The Exciter, as the SXT exciter (4 November 2026).
 * The Neuron, as the SXT neuron (4 November 2026).
+* The Treemonster, as the SXT treemonster (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -82,3 +83,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The WaveShaper effect's drive and gain are in its own dB: drive 2^(3 v / 18), gain 2^(v / 18); the ports take Surge's number as it is.
 * The Exciter's attack is 2^(log2(100) v) ms and its release 10 times that of its v; the ports take seconds.
 * The Neuron's rate is 2^v Hz; deactivated, the LFO stands at the phase (v + 8) / 18 (the LFO runs setting off). Its drive acts only from 0 to 1 dB, as in Surge.
+* The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.

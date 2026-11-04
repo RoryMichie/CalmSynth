@@ -15,6 +15,7 @@ mod sample_hold;
 mod sine;
 // Surge XT's EQ and tone effects.
 mod eq;
+mod treemonster;
 mod neuron;
 mod exciter;
 mod waveshaper_effect;
@@ -30,6 +31,7 @@ pub use fm3::SurgeFm3;
 pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
 pub use eq::{SurgeEq, SurgeGraphicEq};
+pub use treemonster::SurgeTreemonster;
 pub use neuron::SurgeNeuron;
 pub use exciter::SurgeExciter;
 pub use waveshaper_effect::SurgeWaveshaperEffect;

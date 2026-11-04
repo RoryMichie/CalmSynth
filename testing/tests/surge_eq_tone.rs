@@ -5,7 +5,7 @@
 
 use calmsynth_engine::modules::{
     SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeNeuron,
-    SurgeWaveshaperEffect,
+    SurgeTreemonster, SurgeWaveshaperEffect,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -201,6 +201,26 @@ fn the_neuron_is_the_same_whatever_the_blocks() {
                 (21_000, m, N::LFO_PHASE, 0.6),
                 (25_000, m, N::WIDTH, 6.0),
                 (27_000, m, N::GAIN, -6.0),
+            ]),
+        );
+    }
+}
+
+#[test]
+fn the_treemonster_is_the_same_whatever_the_blocks() {
+    type T = SurgeTreemonster;
+    for (low_cut_on, high_cut_on) in [(true, true), (false, false)] {
+        let (patch, m) = through(SurgeTreemonster { low_cut_on, high_cut_on, ..SurgeTreemonster::default() });
+        plays_alike(
+            &patch,
+            &played(&[
+                (1_000, m, T::THRESHOLD, -60.0),
+                (5_000, m, T::PITCH, -12.0),
+                (9_001, m, T::RING, 0.1),
+                (13_000, m, T::SPEED, 0.9),
+                (17_000, m, T::HIGH_CUT, 2_000.0),
+                (21_000, m, T::WIDTH, -1.0),
+                (25_000, m, T::MIX, 0.5),
             ]),
         );
     }
