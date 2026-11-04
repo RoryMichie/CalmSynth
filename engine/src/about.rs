@@ -127,6 +127,10 @@ const FILTERED: &str = "The sound to be filtered.";
 const FILTERED_OUT: &str = "The filtered sound.";
 const CUTOFF: &str = "The cutoff frequency, in hertz. A connection that adds moves it by a fixed number of hertz, so an envelope opens it by a set amount. A connection that multiplies moves it by a musical interval wherever it starts.";
 const FILTER_TRACKING: &str = "How far the cutoff follows the note, from 0 to 1. The cutoff you set is where it sits for the A at 440 Hz. At 1 it doubles with every octave up, so the filter keeps the same tone across the keyboard; at 0 it stays put.";
+/// A Surge filter's cutoff, a pitch.
+const SXT_CUTOFF: &str = "The cutoff, in semitones from the A at 440 Hz, as Surge sets it: 0 is 440 Hz, 12 an octave up, -60 about 14 Hz and 70 about 25 kHz. What is connected adds semitones, so an envelope sweeps it by a musical interval wherever it starts, as Surge's filter envelope does.";
+/// A Surge filter's key tracking.
+const SXT_TRACKING: &str = "How far the cutoff follows the note, from -1 to 1, Surge's keytrack: the cutoff you set is where it sits for the A at 440 Hz, and at 1 it rises an octave with every octave up. 0 to begin with.";
 const RESONANCE: &str = "How strongly the filter rings at its cutoff, from 0 to 1. Low is smooth; high sings and whistles, ringing on after the sound that set it off.";
 const MIX: &str = "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect.";
 const PROCESSED: &str = "The sound to be processed.";
@@ -835,6 +839,21 @@ static ABOUT: &[About] = &[
             ("character", "Surge's Character: warm rolls off the top gently, neutral leaves it, bright lifts it."),
             ("retrigger", "Whether each note starts the wave at its beginning, the same attack every time; off, each note and each copy starts at a random place in it."),
             ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+        ],
+    },
+    About {
+        name: "SXT filter",
+        text: "Surge XT's standard filters, as Surge plays them: low pass, high pass, and band pass at 12 or 24 dB an octave, notch at 12 or 24, and the allpass, each type with Surge's subtypes. It runs at twice the sample rate as Surge's filters do, and works out its cutoff and resonance every 32 samples, easing between them as Surge does. Use it for any Surge-style subtractive sound: the standard subtype is smooth and musical, driven grits up as it is pushed and rings of itself at high resonance, and clean is the plain textbook filter.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the filter rings at its cutoff, from 0 to 1, Surge's 0 to 100%. For driven low and high passes, past about 0.7 it rings of itself, held by its saturation; for notch and allpass it narrows the notch or the turn of phase."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("type", "Which filter: low pass, high pass, or band pass, 12 or 24 dB an octave; notch, 12 or 24; or allpass, which passes every frequency at the same level and only turns their phase, most at the cutoff."),
+            ("subtype", "Surge's subtype. For the passes: standard, a state variable filter, smooth and quieter as it resonates; driven, which saturates as it is pushed, harder at higher cutoffs; clean, which barely saturates at all. Band pass 12 dB also has driven and clean (legacy), as older Surge patches have them: band pass 24 dB's response run at 12 dB. For the notches: standard, or mild, a narrower notch at the same resonance."),
+            ("key tracking", SXT_TRACKING),
         ],
     },
     About {

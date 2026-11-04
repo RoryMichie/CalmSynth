@@ -25,6 +25,7 @@ use crate::modules::{
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
     SampleInterleaver, FilterWheel, SurgeClassic,
 };
+use crate::modules::SurgeFilter;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -951,6 +952,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeClassic::default()),
+        },
+        Kind {
+            key: "sxt filter",
+            name: "SXT filter",
+            title: "SXT filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeFilter::default()),
         },
         Kind {
             key: "step sequencer",

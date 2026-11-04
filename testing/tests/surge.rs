@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::SurgeFilter;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -84,3 +85,45 @@ fn the_classic_oscillators_fm_input_is_heard() {
     assert!(difference > 100.0, "{difference}");
 }
 
+/// A Surge filter after the SXT classic oscillator's saw; the patch, and the filter's id.
+fn through(filter: impl ModuleSpec + 'static) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(filter);
+    let output = patch.output();
+    patch.connect(saw.port(0), id.port(0)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+/// The moves every Surge filter is played through: its cutoff down and up, its resonance up, a
+/// second note, a release.
+fn filter_moves(module: ModuleId, cutoff: usize, resonance: usize) -> Vec<Event> {
+    vec![
+        pressed(0, 48),
+        moved(5_000, module, cutoff, -20.0),
+        moved(9_001, module, resonance, 0.9),
+        pressed(20_000, 55),
+        moved(25_000, module, cutoff, 30.0),
+        released(30_000, 48),
+    ]
+}
+
+/// Every type and subtype of the SXT filter plays the same whatever the blocks, its cutoff and
+/// resonance moved as it plays; a low pass taken down is quieter.
+#[test]
+fn the_sxt_filter_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::filter::Standard;
+    for kind in Standard::ALL {
+        for subtype in 0..kind.subtypes() {
+            let filter = SurgeFilter { kind, subtype, cutoff: 10.0, resonance: 0.3, ..SurgeFilter::default() };
+            let (patch, module) = through(filter);
+            plays_alike(&patch, &filter_moves(module, SurgeFilter::CUTOFF, SurgeFilter::RESONANCE));
+        }
+    }
+    let level = |cutoff| {
+        let (patch, _) = through(SurgeFilter { cutoff, ..SurgeFilter::default() });
+        rms(&render(&patch, CONFIG, &[24_000], &[pressed(0, 48)]).left)
+    };
+    assert!(level(-30.0) < 0.5 * level(30.0), "{} {}", level(-30.0), level(30.0));
+}

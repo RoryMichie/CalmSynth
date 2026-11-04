@@ -32,6 +32,7 @@ mod stage_phaser;
 mod static_phaser;
 mod string;
 mod superfilter;
+mod sxt_filter;
 mod tube;
 mod vowel_filter;
 
@@ -59,6 +60,7 @@ pub use stage_phaser::StagePhaserFilter;
 pub use static_phaser::StaticPhaser;
 pub use string::{MOST_STRINGS, StringResonator};
 pub use superfilter::{Band as SuperfilterBand, Superfilter};
+pub use sxt_filter::SurgeFilter;
 pub use tube::Tube;
 pub use vowel_filter::VowelFilter;
 
