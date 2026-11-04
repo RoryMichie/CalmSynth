@@ -187,9 +187,12 @@ impl ModuleSpec for SurgeFm2 {
             vintage: self.vintage,
             retrigger: self.retrigger,
         };
-        let mut voice = 0u64;
+        // Each voice seeded by the patch's number for it, so a patch split among shards seeds
+        // its voices as one that is not (docs/engine/planning.md, section 7).
+        let mut own = 0;
         Each::build(numbering.count, || {
-            voice += 1;
+            let voice = numbering.number(own) as u64 + 1;
+            own += 1;
             Fm2Voice {
                 osc: Fm2::new(setup, rate, voice),
                 factor,

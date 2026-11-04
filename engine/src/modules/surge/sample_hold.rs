@@ -206,9 +206,12 @@ impl ModuleSpec for SurgeSampleHold {
             low_cut: self.low_cut_on,
             high_cut: self.high_cut_on,
         };
-        let mut voice = 0u64;
+        // Each voice seeded by the patch's number for it, so a patch split among shards seeds
+        // its voices as one that is not (docs/engine/planning.md, section 7).
+        let mut own = 0;
         Each::build(numbering.count, || {
-            voice += 1;
+            let voice = numbering.number(own) as u64 + 1;
+            own += 1;
             SampleHoldVoice {
                 osc: SampleHold::new(setup, rate, voice),
                 factor,

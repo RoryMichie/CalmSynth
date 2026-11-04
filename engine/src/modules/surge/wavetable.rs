@@ -244,9 +244,12 @@ impl ModuleSpec for SurgeWavetable {
             continuous: self.continuous,
             legacy: self.legacy,
         };
-        let mut voice = 0u64;
+        // Each voice seeded by the patch's number for it, so a patch split among shards seeds
+        // its voices as one that is not (docs/engine/planning.md, section 7).
+        let mut own = 0;
         Each::build(numbering.count, || {
-            voice += 1;
+            let voice = numbering.number(own) as u64 + 1;
+            own += 1;
             WavetableVoice {
                 osc: Oscillator::new(setup, rate, voice),
                 factor,

@@ -383,6 +383,8 @@ fn alone(spec: std::sync::Arc<dyn calmsynth_engine::ModuleSpec>, zoned: Option<&
     }
     let played = [pressed(0, 45), pressed(1500, 52), released(5000, 45)];
     let both = render(&document, CONFIG, &[7000], &played).both();
+    // The second note's voice another shard's, seeded as it is whole.
+    assert_same_bits(&render_split(&document, CONFIG, &[7000], &played, 2, &Serial).both(), &both);
     (document, both)
 }
 
@@ -478,10 +480,11 @@ fn a_surge_oscillator_into_an_sxt_filter_within_a_zone_plays_once_at_twice_the_r
         let (a, z) = (level(&outside[..9000], harmonic), level(&within[..9000], harmonic));
         assert!((a - z).abs() < 0.1, "{harmonic} Hz: {a} dB outside, {z} dB within");
     }
-    // The same bits in any blocks, and as the reference.
+    // The same bits in any blocks, among shards, and as the reference.
     for block in [1, 7, 32, 33, 4096] {
         let blocks: Vec<usize> = (0..samples.div_ceil(block)).map(|n| block.min(samples - n * block)).collect();
         assert_same_bits(&render(&document, CONFIG, &blocks, &played).both(), &whole);
+        assert_same_bits(&render_split(&document, CONFIG, &blocks, &played, 3, &Serial).both(), &whole);
     }
     let [left, right] = render_one_sample_at_a_time(&document, CONFIG, samples, &played);
     assert_same_bits(&whole, &[left, right].concat());
