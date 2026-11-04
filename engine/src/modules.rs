@@ -48,13 +48,20 @@ pub use logic::{
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
+pub use surge::SurgeVocoder;
+pub use surge::SurgeConvolution;
 pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
 pub use surge::{
-    SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
+    SurgeChow, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeTape, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
 };
 pub use surge::SurgeWindow;
 pub use surge::SurgeModern;
 pub use surge::SurgeAlias;
+pub use surge::SurgeMsTool;
+pub use surge::SurgeFrequencyShifter;
+pub use surge::SurgeRingModulator;
+pub use surge::SurgeResonator;
+pub use surge::SurgeCombulator;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,

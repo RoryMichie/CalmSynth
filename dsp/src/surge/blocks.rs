@@ -258,7 +258,7 @@ impl Default for SurgeBiquad {
 }
 
 impl SurgeBiquad {
-    fn set_coef(&mut self, a0: f64, a1: f64, a2: f64, b0: f64, b1: f64, b2: f64) {
+    pub fn set_coef(&mut self, a0: f64, a1: f64, a2: f64, b0: f64, b1: f64, b2: f64) {
         let inv = 1.0 / a0;
         let (b0, b1, b2, a1, a2) = (b0 * inv, b1 * inv, b2 * inv, a1 * inv, a2 * inv);
         if self.first {
@@ -328,6 +328,13 @@ impl SurgeBiquad {
         self.reg0[side] = input * self.b1.v - self.a1.v * op + self.reg1[side];
         self.reg1[side] = input * self.b2.v - self.a2.v * op;
         op as f32
+    }
+
+    /// The coefficients at their targets at once, Surge's coeff_instantize.
+    pub fn instantize(&mut self) {
+        for glide in [&mut self.a1, &mut self.a2, &mut self.b0, &mut self.b1, &mut self.b2] {
+            glide.v = glide.target;
+        }
     }
 
     /// What is left of a sound too small to matter set to nothing, as Surge does at the end of

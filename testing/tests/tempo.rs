@@ -146,10 +146,14 @@ fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
     assert_eq!(setting(&patch, gain), None);
     assert_eq!(patch.tempo_synced(gain), None);
     assert_eq!(patch.set_tempo_synced(gain, true), Err(EditError::NoSuchSetting));
-    // Every kind with an input in hertz, seconds, or milliseconds offers it.
+    // Every kind with an input in hertz, seconds, or milliseconds offers it, an input in hertz
+    // that is a pitch rather than a time (`Input::pitched`) not counting.
     for kind in kinds() {
         let spec = (kind.make)();
-        let timed = spec.inputs().iter().any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds"));
+        let timed = spec
+            .inputs()
+            .iter()
+            .any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds") && !input.pitched);
         assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.name);
     }
 }

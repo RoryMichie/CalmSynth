@@ -66,6 +66,15 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Window oscillator, as the SXT window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
 * The Modern oscillator, as the SXT modern oscillator (4 November 2026).
 * The Alias oscillator, as the SXT alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).
+* The MS Tool, as the SXT mid-side tool (4 November 2026).
+* The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
+* The Ring Modulator, as the SXT ring modulator, its Audio In carrier a carrier input on the module (4 November 2026).
+* Not ported: the Audio Input effect, which brings the host's sidechain into the effect chain; a sidechain is another design in CalmSynth.
+* Tape, Jatin Chowdhury's, with its hysteresis, loss, and degrade, as the SXT tape; and CHOW as the SXT chow, from Surge's chowdsp effects (4 November 2026).
+* The Resonator effect, from ResonatorEffect.cpp, as the SXT resonator in the Surge XT category (4 November 2026).
+* The Combulator effect, from CombulatorEffect.cpp, as the SXT combulator in the Surge XT category (4 November 2026).
+* The Vocoder, as the SXT vocoder, its modulator an audio input of the module where Surge takes its own audio input (4 November 2026).
+* The Convolution, as the SXT convolution, its response loaded as the convolver's is and convolved by CalmSynth's own convolver (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -78,3 +87,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The S&H noise's economy setting is off for patches older than revision 31.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
+* The SXT classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.

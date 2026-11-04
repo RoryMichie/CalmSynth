@@ -17,7 +17,20 @@ mod sine;
 mod window;
 mod modern;
 mod alias;
+mod fx_ports;
+mod ms_tool;
+mod frequency_shifter;
+mod ring_modulator;
+mod chow;
+mod tape;
+mod resonator;
+mod combulator;
+mod vocoder;
+mod convolution;
 
+pub use ms_tool::SurgeMsTool;
+pub use frequency_shifter::SurgeFrequencyShifter;
+pub use ring_modulator::SurgeRingModulator;
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
@@ -30,6 +43,12 @@ pub use sine::SurgeSine;
 pub use window::SurgeWindow;
 pub use modern::SurgeModern;
 pub use alias::SurgeAlias;
+pub use chow::SurgeChow;
+pub use tape::SurgeTape;
+pub use resonator::SurgeResonator;
+pub use combulator::SurgeCombulator;
+pub use vocoder::SurgeVocoder;
+pub use convolution::SurgeConvolution;
 
 use calmsynth_dsp::surge::common::Character;
 

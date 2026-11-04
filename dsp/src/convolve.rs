@@ -410,7 +410,7 @@ const PER_CROSSING: usize = 512;
 /// as they are where the rates are the same. The kernel is tabled at [`PER_CROSSING`] points a
 /// crossing and read between them in a straight line, within 5e-6 of itself, so that ten
 /// seconds take a fraction of one.
-fn resampled(samples: &[f32], from: f64, to: f64) -> Vec<f32> {
+pub fn resampled(samples: &[f32], from: f64, to: f64) -> Vec<f32> {
     if (from - to).abs() < 1e-9 || samples.is_empty() {
         return samples.to_vec();
     }
