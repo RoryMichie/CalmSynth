@@ -85,6 +85,7 @@ pub mod infinity;
 pub mod verbity;
 pub mod hombre;
 pub mod de_bess;
+pub mod nonlinear_space;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -309,6 +310,7 @@ pub static EFFECTS: &[Info] = &[
     verbity::INFO,
     hombre::INFO,
     de_bess::INFO,
+    nonlinear_space::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
