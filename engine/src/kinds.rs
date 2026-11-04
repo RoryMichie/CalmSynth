@@ -1082,6 +1082,22 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(SurgeSampleHold::default()),
         },
         Kind {
+            key: "sxt tape",
+            name: "SXT tape",
+            title: "SXT tape",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeTape::default()),
+        },
+        Kind {
+            key: "sxt chow",
+            name: "SXT chow",
+            title: "SXT chow",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeChow::default()),
+        },
+        Kind {
             key: "sxt sample and hold",
             name: "SXT sample and hold",
             title: "SXT sample and hold",
