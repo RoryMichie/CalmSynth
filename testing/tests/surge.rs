@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::LegacyLadder;
 use calmsynth_engine::modules::SurgeFilter;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -126,4 +127,14 @@ fn the_sxt_filter_is_the_same_whatever_the_blocks() {
         rms(&render(&patch, CONFIG, &[24_000], &[pressed(0, 48)]).left)
     };
     assert!(level(-30.0) < 0.5 * level(30.0), "{} {}", level(-30.0), level(30.0));
+}
+
+/// The legacy ladder at every slope plays the same whatever the blocks, its cutoff and resonance
+/// moved as it plays.
+#[test]
+fn the_legacy_ladder_is_the_same_whatever_the_blocks() {
+    for subtype in 0..4 {
+        let (patch, module) = through(LegacyLadder { subtype, cutoff: 10.0, resonance: 0.3, ..LegacyLadder::default() });
+        plays_alike(&patch, &filter_moves(module, LegacyLadder::CUTOFF, LegacyLadder::RESONANCE));
+    }
 }

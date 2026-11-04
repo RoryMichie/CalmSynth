@@ -857,6 +857,20 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "legacy ladder",
+        text: "Surge XT's Legacy Ladder, the Moog-style low pass Surge has had from the start: four stages in a row, the first saturating, fed back from the last for resonance, heard after the first, second, third, or fourth stage for 6 to 24 dB an octave. It runs at twice the sample rate as Surge's filters do. Use it for warm, round basses and leads with a thick, slightly gritty resonance.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", SXT_CUTOFF),
+            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. As it rises the bass thins, and near the top it rings of itself."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("slope", "How steeply it falls above the cutoff: 6, 12, 18, or 24 dB an octave, Surge's subtype. The resonance is the loop's, so it rings at every slope."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
