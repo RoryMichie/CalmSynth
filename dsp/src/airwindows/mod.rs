@@ -86,6 +86,9 @@ pub mod voice_of_the_starship;
 pub mod buss_colors;
 pub mod mackity;
 pub mod mack_eq;
+pub mod tape_dust;
+pub mod chrome_oxide;
+pub mod power_sag;
 
 // Batch 6.
 pub mod glitch_shifter;
@@ -293,6 +296,9 @@ pub static EFFECTS: &[Info] = &[
     buss_colors::INFO,
     mackity::INFO,
     mack_eq::INFO,
+    tape_dust::INFO,
+    chrome_oxide::INFO,
+    power_sag::INFO,
 
     // Batch 6.
     glitch_shifter::INFO,
