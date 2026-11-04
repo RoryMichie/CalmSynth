@@ -9,8 +9,8 @@
 //! * shift: hertz, Surge's Left value v times 10, or times 1000 where its range is extended
 //!   (Surge shows v times 10 and 1000 then too); -10,000 to 10,000 here, the extended range.
 //! * right: Surge's Right, -100 to 100 percent as -1 to 1; at exactly 1 the sides are locked.
-//! * delay: seconds, 2^v of Surge's Time v (-8 to 5). Tempo sync is not ported: the importer
-//!   works a synced time out at the patch's tempo.
+//! * delay: seconds, 2^v of Surge's Time v (-8 to 5). Surge's tempo sync of it is
+//!   CalmSynth's own tempo sync setting, which every module with a time in seconds offers.
 //! * feedback, mix: Surge's percent as 0 to 1.
 //!
 //! Tested in calmsynth_dsp and testing/tests/surge_effects.rs.

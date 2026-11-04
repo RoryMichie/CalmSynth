@@ -21,7 +21,7 @@
 //! hundredth of the way to the left's each block, so that the two stay locked in phase.
 //!
 //! Where it differs from Surge: the delay is in seconds rather than Surge's powers of two, the
-//! shift in hertz; not ported, tempo sync of the delay, and Surge's stopping the effect once its
+//! shift in hertz (tempo sync is the engine's, on the module's seconds); not ported, Surge's stopping the effect once its
 //! tail has rung out (here it runs on, its tail falling below hearing). The line is Surge's
 //! length, 2^18 samples, so its longest delay is 5.46 s at 48 kHz, as Surge's is.
 //!
