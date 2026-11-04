@@ -63,6 +63,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Distortion, every model, as the SXT distortion (4 November 2026).
 * The WaveShaper effect, every shape, as the SXT waveshaper effect (4 November 2026).
 * The Exciter, as the SXT exciter (4 November 2026).
+* The Neuron, as the SXT neuron (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -80,3 +81,4 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * surge-host's render-init, setting an effect's type by CLAP, leaves the effect's other parameters at 0 rather than its Init snapshot (a Distortion's high cuts at 440 Hz): set every parameter that matters when comparing.
 * The WaveShaper effect's drive and gain are in its own dB: drive 2^(3 v / 18), gain 2^(v / 18); the ports take Surge's number as it is.
 * The Exciter's attack is 2^(log2(100) v) ms and its release 10 times that of its v; the ports take seconds.
+* The Neuron's rate is 2^v Hz; deactivated, the LFO stands at the phase (v + 8) / 18 (the LFO runs setting off). Its drive acts only from 0 to 1 dB, as in Surge.

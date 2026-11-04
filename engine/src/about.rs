@@ -431,6 +431,30 @@ static ABOUT: &[About] = &[
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[],
     },
+    About {
+        name: "SXT neuron",
+        text: "Surge XT's Neuron, by Jatin Chowdhury: a distortion built from the gated recurrent unit of a neural network, whose memory of its last output is a short delay, so that besides saturating it rings like a comb filter. An LFO can sweep the comb. It runs four times oversampled. Use it for strange, vocal, metallic distortion, from gentle grit to resonant howling.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("drive", "How hard the sound is driven, in dB. As in Surge, only the range from 0 to 1 dB makes a difference."),
+            ("squash", "How strongly the gate opens and closes with the sound, from 0 to 1: higher is more squashed and gated."),
+            ("stab", "How much the gate listens to its own memory, from 0 to 1: higher rings and sustains more."),
+            ("asymmetry", "How much the memory feeds into the distortion, from 0 to 1, which makes it lopsided and richer."),
+            ("bias", "Holds the gate more open or shut, from 0 to 1, and raises the level as it nears 1."),
+            ("comb", "The pitch the comb rings at, in hertz, for the left channel."),
+            ("separation", "How far above the left's pitch the right's comb rings, in semitones; 0 is the same."),
+            ("LFO rate", "How fast the LFO sweeps the comb, in hertz. Used while the LFO runs."),
+            ("LFO phase", "Where the LFO stands in its cycle, from 0 to 1, while it does not run."),
+            ("LFO depth", "How far the LFO sweeps the comb's delay, from 0 to 2."),
+            ("width", "What the stereo side is multiplied by, in dB: 0 as it is, lower narrower, higher wider."),
+            ("gain", "The level at the end, in dB."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("LFO wave", "The LFO's shape: sine, triangle, saw, ramp, square, noise (a smooth random wander), or sample and hold (random steps)."),
+            ("LFO runs", "On, the LFO moves at its rate; off, it stands at its phase, as Surge's does when its rate is switched off."),
+        ],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",

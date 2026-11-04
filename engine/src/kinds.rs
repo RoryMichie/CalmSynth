@@ -31,7 +31,7 @@ use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
 use crate::modules::SurgeSampleAndHold;
 // Surge XT's EQ and tone effects.
-use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter};
+use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -1103,6 +1103,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeExciter::default()),
+        },
+        Kind {
+            key: "sxt neuron",
+            name: "SXT neuron",
+            title: "SXT neuron",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeNeuron::default()),
         },
         // End of Surge XT's EQ and tone effects.
         Kind {

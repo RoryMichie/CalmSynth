@@ -4,7 +4,8 @@
 //! (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{
-    SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeWaveshaperEffect,
+    SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeNeuron,
+    SurgeWaveshaperEffect,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
@@ -179,4 +180,28 @@ fn the_exciter_is_the_same_whatever_the_blocks() {
             (25_000, m, E::MIX, 1.0),
         ]),
     );
+}
+
+#[test]
+fn the_neuron_is_the_same_whatever_the_blocks() {
+    type N = SurgeNeuron;
+    for (lfo_wave, lfo_runs) in [(0, true), (5, true), (6, false), (4, true)] {
+        let neuron = SurgeNeuron { lfo_wave, lfo_runs, ..SurgeNeuron::default() };
+        let (patch, m) = through(neuron);
+        plays_alike(
+            &patch,
+            &played(&[
+                (2_000, m, N::COMB, 300.0),
+                (2_001, m, N::LFO_DEPTH, 0.8),
+                (2_002, m, N::LFO_RATE, 6.0),
+                (5_000, m, N::SQUASH, 0.9),
+                (9_001, m, N::STAB, 0.9),
+                (13_000, m, N::BIAS, 0.7),
+                (17_000, m, N::SEPARATION, 7.0),
+                (21_000, m, N::LFO_PHASE, 0.6),
+                (25_000, m, N::WIDTH, 6.0),
+                (27_000, m, N::GAIN, -6.0),
+            ]),
+        );
+    }
 }
