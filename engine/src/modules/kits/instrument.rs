@@ -1036,7 +1036,7 @@ impl InstrumentKit {
             let key = (BASS_KEY + point as f32 * EVENED_EVERY) as u8;
             let (mut left, mut right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
             let mut engine = Engine::new();
-            engine.install(Planner::new(EngineConfig { sample_rate: RATE }).plan(&patch));
+            engine.install(Planner::new(EngineConfig::at(RATE)).plan(&patch));
             let (mut peak, mut squares, mut counted) = (0.0f32, 0.0f64, 0usize);
             let mut at = 0;
             while at < samples {

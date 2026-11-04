@@ -14,7 +14,7 @@ use calmsynth_protocol as protocol;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn set(document: &mut Document, module: ModuleId, setting: &str, value: protocol::SettingChange) -> Result<(), String> {
     calmsynth_editing::edit(

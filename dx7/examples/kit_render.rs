@@ -76,7 +76,7 @@ fn main() {
         Event { at: 0, played: Played::Pressed { key, velocity } },
         Event { at: held, played: Played::Released { key } },
     ];
-    let config = EngineConfig { sample_rate: rate };
+    let config = EngineConfig::at(rate);
     let rendered = calmsynth_render::render(&patch, config, &[length], &played);
     let spec = hound::WavSpec {
         channels: 1,

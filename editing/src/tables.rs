@@ -241,7 +241,7 @@ fn played(
     const BLOCK: usize = 512;
     let mut engine = Engine::new();
     engine.set_time_seed(time_seed);
-    engine.install(Planner::new(EngineConfig { sample_rate: surroundings.sample_rate }).plan(document));
+    engine.install(Planner::new(EngineConfig::at(surroundings.sample_rate)).plan(document));
     let mut events: Vec<Event> = surroundings
         .macros
         .iter()

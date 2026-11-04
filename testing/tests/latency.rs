@@ -5,7 +5,7 @@ use calmsynth_engine::{Document, Engine, EngineConfig, Planner};
 use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 const UPSIDE_DOWN: Gain = Gain { amplitude: -1.0 };
 

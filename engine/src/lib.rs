@@ -26,6 +26,7 @@ pub mod safety;
 pub mod samples;
 pub mod settings;
 pub mod silence;
+pub mod zones;
 
 pub use document::{
     Connected, Connection, ConnectionId, Copies, Document, EditError, End, Modulated, ModuleId, PinPart, Side,

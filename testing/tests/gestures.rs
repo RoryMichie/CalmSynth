@@ -558,7 +558,7 @@ fn a_duplicate_sounds_as_the_original_does() {
     let render = |patch: &Document| {
         let played =
             [calmsynth_engine::Event { at: 0, played: calmsynth_engine::Played::Pressed { key: 60, velocity: 0.7 } }];
-        calmsynth_render::render(patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 100], &played)
+        calmsynth_render::render(patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 100], &played)
             .left
     };
     let once = render(&patch);
@@ -671,7 +671,7 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played)
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played)
             .left
     };
     let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
@@ -697,7 +697,7 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig { sample_rate: 48_000.0 }, &[64; 400], &played)
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played)
             .left
     };
     assert_eq!(through, render_notes(&[60, 64, 67]));

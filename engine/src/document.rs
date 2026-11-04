@@ -249,6 +249,11 @@ pub struct Document {
     lineage: u64,
 }
 
+/// The highest bit of a module's or connection's number, set in the names of the crossings
+/// between rates and their connections ([`Document::with_zones`]), which a document's own never
+/// reach.
+const HIDDEN: u32 = 1 << 31;
+
 /// The next patch's lineage.
 static NEXT_LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1097,6 +1102,104 @@ impl Document {
             at = self.flow(flow);
         }
         around
+    }
+
+    /// How many times the host's rate a module is built and run at (docs/engine/flows.md, section
+    /// 10): the oversampling of the nearest flow around it that says one, or 1. The note, the
+    /// voice sum, the output, flows themselves, and sources of notes, whose channels are counted
+    /// by notes and not by samples, are always at the host's rate, as is a crossing between rates.
+    pub fn zone_factor(&self, id: ModuleId) -> usize {
+        let Some(spec) = self.module(id) else { return 1 };
+        if spec.is_core()
+            || spec.name() == "flow"
+            || spec.name() == crate::zones::CROSSING
+            || spec.note_channels().is_some()
+            || spec.plays_keys()
+        {
+            return 1;
+        }
+        self.flows_around(id)
+            .into_iter()
+            .find_map(|flow| self.module(flow).and_then(|spec| spec.oversamples_within()))
+            .map_or(1, |factor| factor.times())
+    }
+
+    /// The patch as the planner and the reference play it, where any module is within an
+    /// oversampled flow (docs/engine/flows.md, section 9); nothing where none is. Each
+    /// connection between modules at two rates goes through a crossing
+    /// ([`crate::zones::Crossing`]) between them: raising or lowering where it joins an output
+    /// for sound to an input for sound, holding or taking the last sample otherwise. The
+    /// connection keeps its name, its place among the connections, its side, its delay, and what
+    /// it does to its input, and now comes from the crossing; the crossing hears the connection's
+    /// output, multiplying a rest of 1, by a connection named as the connection with the highest
+    /// bit set, as the crossing is named. A crossing is within the flow of the module it goes to,
+    /// global where that module is global and following otherwise, so it has its voices where
+    /// the connection has them, and is muted and soloed as the module the connection comes from
+    /// is, so that silencing plays as it would without it.
+    pub fn with_zones(&self) -> Option<Document> {
+        let factors: BTreeMap<ModuleId, usize> = self.modules.keys().map(|&id| (id, self.zone_factor(id))).collect();
+        if factors.values().all(|&factor| factor == 1) {
+            return None;
+        }
+        let settled = self.voice_groups();
+        let mut zoned = self.clone();
+        for (&id, connection) in &self.connections {
+            let (from, to) = (factors[&connection.from.module], factors[&connection.to.module]);
+            if from == to {
+                continue;
+            }
+            let source = &self.modules[&connection.from.module];
+            let target = &self.modules[&connection.to.module];
+            let (Some(output), Some(input)) =
+                (source.spec.outputs().get(connection.from.port).copied(), target.spec.inputs().get(connection.to.port).copied())
+            else {
+                continue;
+            };
+            use crate::zones::Way;
+            let way = match (to > from, output.audio && input.audio) {
+                (true, true) => Way::Raise,
+                (true, false) => Way::Hold,
+                (false, true) => Way::Lower,
+                (false, false) => Way::Pick,
+            };
+            let crossing = crate::zones::Crossing {
+                way,
+                channels: input.signal.channels(),
+                from,
+                to,
+                output,
+                input_audio: input.audio,
+            };
+            let hidden = ModuleId(HIDDEN | id.0);
+            zoned.modules.insert(
+                hidden,
+                Placed {
+                    generation: crossing.generation(),
+                    spec: crate::zones::crossing(crossing),
+                    voicing: if settled.contains_key(&connection.to.module) { Voicing::Follow } else { Voicing::Global },
+                    name: format!("{} {}", crate::zones::CROSSING, id.0),
+                    muted: source.muted,
+                    soloed: source.soloed,
+                    bypassed: false,
+                    synced: false,
+                    flow: target.flow,
+                    pins: BTreeMap::new(),
+                    mixing: false,
+                },
+            );
+            zoned.connections.insert(
+                ConnectionId(HIDDEN | id.0),
+                Connection {
+                    from: connection.from,
+                    to: hidden.port(0),
+                    side: Side::Both,
+                    delayed: false,
+                    combines: crate::module::Combines::Multiplies,
+                },
+            );
+            zoned.connections.get_mut(&id).expect("the document's own connection").from = hidden.port(0);
+        }
+        Some(zoned)
     }
 
     /// The modules a flow holds itself, in the order they were added; none holds the patch's

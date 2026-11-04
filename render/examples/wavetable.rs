@@ -93,7 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     played.sort_by_key(|event| event.at);
 
-    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
+    let config = EngineConfig::at(SAMPLE_RATE as f64);
     let mut rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
     if from_file.is_some() {
         let peak = rendered.left.iter().chain(&rendered.right).fold(0.0f32, |most, sample| most.max(sample.abs()));

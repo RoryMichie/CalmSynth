@@ -133,7 +133,7 @@ impl ModuleSpec for Pickup {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || PickupVoice {
-            factor: self.oversampling,
+            factor: config.beyond(self.oversampling),
             channels: [Shaper::new(); 2],
             oversamplers: [Oversampler::new(); 2],
             reckoned: Reckoned::new(config.sample_rate),

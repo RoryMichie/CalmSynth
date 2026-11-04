@@ -200,7 +200,7 @@ impl ModuleSpec for TapeMachine {
             let seed = seed(numbering.number(voice));
             voice += 1;
             TapeVoice {
-                factor: self.oversampling,
+                factor: config.beyond(self.oversampling),
                 channels: [Hysteresis::new(); 2],
                 oversamplers: [Oversampler::new(); 2],
                 last_in: [0.0; 2],

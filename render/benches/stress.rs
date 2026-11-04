@@ -404,7 +404,7 @@ fn release(key: u8) -> Event {
 fn measure(patch: &Document, play: Play, flush: bool) -> Measured {
     let _flushed = flush.then(FlushDenormals::new);
     let mut engine = Engine::new();
-    engine.install(Planner::new(EngineConfig { sample_rate: RATE }).plan(patch));
+    engine.install(Planner::new(EngineConfig::at(RATE)).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
     let voices = patch.voices();
 
@@ -480,7 +480,7 @@ fn report(name: &str, patch: &Document, plays: &[(&str, Play, bool)], folder: &P
     }
     let (modules, connections) = modules_and_connections(patch);
     let start = Instant::now();
-    let handover = Planner::new(EngineConfig { sample_rate: RATE }).plan(patch);
+    let handover = Planner::new(EngineConfig::at(RATE)).plan(patch);
     let planned = start.elapsed();
     drop(handover);
 

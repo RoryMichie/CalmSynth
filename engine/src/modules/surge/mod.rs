@@ -94,6 +94,16 @@ pub use filter_block::SurgeFilterBlock;
 
 use calmsynth_dsp::surge::common::Character;
 
+/// What a Surge oscillator does of its twice the host's rate, and the rate Surge's code is told is
+/// the host's: Surge runs its oscillators at twice its rate, so the rate it is told is the rate
+/// they then run at, halved. Twice, at the host's rate; within a flow at 2x, one, which raises and
+/// lowers nothing, the oscillator running once a sample at the flow's rate with its blocks of 64
+/// counted there, as at 2x on its own (docs/engine/flows.md, section 9.4).
+pub(crate) fn twice(config: &crate::module::EngineConfig) -> (calmsynth_dsp::oversample::Factor, f64) {
+    let factor = config.beyond(calmsynth_dsp::oversample::Factor::Two);
+    (factor, config.sample_rate * factor.times() as f64 / 2.0)
+}
+
 /// Surge's character, the patch's filter over every oscillator, in the order its menu has them.
 pub(crate) const CHARACTERS: &[&str] = &["warm", "neutral", "bright"];
 

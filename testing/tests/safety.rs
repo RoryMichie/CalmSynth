@@ -6,7 +6,7 @@ use calmsynth_engine::modules::{Gain, Oscillator, Shape};
 use calmsynth_engine::safety::OVER;
 use calmsynth_engine::{Document, Engine, EngineConfig, Event, Planner, Played};
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn too_loud() -> Document {
     let mut patch = Document::new();

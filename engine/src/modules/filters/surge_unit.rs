@@ -29,7 +29,7 @@ use calmsynth_dsp::surge::filter_types::{FilterUnit, Model};
 use calmsynth_dsp::surge::filter_unit::Controls;
 
 use super::tracking_setting;
-use crate::module::{Combines, Each, Input, Note, Voice, VoiceInputs, VoiceOutputs};
+use crate::module::{Combines, Each, EngineConfig, Input, Note, Voice, VoiceInputs, VoiceOutputs};
 use crate::settings::Setting;
 
 pub(super) const AUDIO: usize = 0;
@@ -56,18 +56,24 @@ pub(super) struct UnitVoice {
     /// How the extra input becomes the unit's `extra`, or nothing where the module has none.
     extra: Option<fn(f32) -> f32>,
     channels: [FilterUnit; 2],
+    /// What is left of Surge's twice the rate: one within a flow at 2x, which raises and lowers
+    /// nothing, the unit running once a sample at the flow's rate with its blocks counted there
+    /// (docs/engine/flows.md, section 9.4).
+    factor: Factor,
     raisers: [Raiser; 2],
     lowerers: [Lowerer; 2],
 }
 
 impl UnitVoice {
-    /// A voice of `model`, for a host at `sample_rate`. Allocates [`UnitVoice::memory`] bytes
-    /// a voice beyond itself.
-    pub(super) fn new(model: Model, extra: Option<fn(f32) -> f32>, sample_rate: f64) -> Self {
-        let rate = (2.0 * sample_rate) as f32;
+    /// A voice of `model`, built at `config`. Allocates [`UnitVoice::memory`] bytes a voice
+    /// beyond itself.
+    pub(super) fn new(model: Model, extra: Option<fn(f32) -> f32>, config: &EngineConfig) -> Self {
+        let factor = config.beyond(Factor::Two);
+        let rate = (config.sample_rate * factor.times() as f64) as f32;
         Self {
             extra,
             channels: [FilterUnit::new(Some(model), rate), FilterUnit::new(Some(model), rate)],
+            factor,
             raisers: [Raiser::default(); 2],
             lowerers: [Lowerer::default(); 2],
         }
@@ -96,6 +102,7 @@ impl Voice for UnitVoice {
         let resonance = inputs.mono(RESONANCE);
         let extra = self.extra.map(|map| (map, inputs.mono(EXTRA)));
         let heard = outputs.stereo(0);
+        let (factor, times) = (self.factor, self.factor.times());
         for (side, heard) in heard.into_iter().enumerate() {
             let unit = &mut self.channels[side];
             for (at, out) in heard.iter_mut().enumerate() {
@@ -105,11 +112,11 @@ impl Voice for UnitVoice {
                     extra: extra.map_or(0.0, |(map, extra)| map(extra[at])),
                 };
                 let mut high = [0.0f32; 2];
-                self.raisers[side].raise(Factor::Two, audio[side][at], &mut high);
-                for x in &mut high {
+                self.raisers[side].raise(factor, audio[side][at], &mut high);
+                for x in &mut high[..times] {
                     *x = unit.next(*x, controls);
                 }
-                *out = self.lowerers[side].lower(Factor::Two, &mut high);
+                *out = self.lowerers[side].lower(factor, &mut high);
             }
         }
     }

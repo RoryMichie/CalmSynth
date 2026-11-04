@@ -7,7 +7,7 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Play
 use calmsynth_render::render;
 use std::sync::Arc;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn pressed(at: usize) -> Event {
     Event { at, played: Played::Pressed { key: 60, velocity: 1.0 } }

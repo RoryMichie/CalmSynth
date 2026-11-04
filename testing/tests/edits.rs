@@ -11,7 +11,7 @@ use calmsynth_engine::{
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// A module that does nothing but keep count of how many of its kind were built and dropped.
 #[derive(Clone, Debug, Default)]

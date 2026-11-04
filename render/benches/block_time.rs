@@ -71,7 +71,7 @@ fn patch(modulators: Voicing, with_cycle: bool) -> Document {
 }
 
 fn measure(name: &str, patch: &Document, factor: usize) {
-    let config = EngineConfig { sample_rate: HOST_RATE * factor as f64 };
+    let config = EngineConfig::at(HOST_RATE * factor as f64);
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(patch));
     let mut left = vec![0.0f32; HOST_BLOCK * factor];

@@ -86,6 +86,25 @@ impl Factor {
         }
     }
 
+    /// So many times the rate: 1, 2, 4, or 8; nothing for any other.
+    pub fn of_times(times: usize) -> Option<Self> {
+        match times {
+            1 => Some(Self::One),
+            2 => Some(Self::Two),
+            4 => Some(Self::Four),
+            8 => Some(Self::Eight),
+            _ => None,
+        }
+    }
+
+    /// What is left to do of this oversampling where the sound is already at `done` times the
+    /// rate: this over `done`, and one where `done` is as much or more. A module wanting 4 within
+    /// a flow at 2 raises by 2 more; wanting 2 there, by nothing, its raising and lowering at one
+    /// passing the sound straight through.
+    pub fn beyond(self, done: Self) -> Self {
+        Self::of_times((self.times() / done.times()).max(1)).expect("a power of two up to 8")
+    }
+
     fn stages(self) -> usize {
         self.times().trailing_zeros() as usize
     }
@@ -207,6 +226,25 @@ mod tests {
             im += f64::from(s) * w.sin();
         }
         20.0 * (2.0 * (re * re + im * im).sqrt() / half.len() as f64).log10()
+    }
+
+    #[test]
+    fn beyond_leaves_what_is_not_yet_done() {
+        use Factor::*;
+        assert_eq!(Two.beyond(One), Two);
+        assert_eq!(Two.beyond(Two), One);
+        assert_eq!(Two.beyond(Four), One);
+        assert_eq!(Four.beyond(Two), Two);
+        assert_eq!(Eight.beyond(Two), Four);
+        assert_eq!(One.beyond(Eight), One);
+        // At one, raising and lowering pass the sound straight through.
+        let (mut up, mut down) = (Raiser::default(), Lowerer::default());
+        let mut high = [0.0f32; 8];
+        for x in [0.25f32, -0.5, 1.0, -0.0] {
+            up.raise(One, x, &mut high);
+            assert_eq!(high[0].to_bits(), x.to_bits());
+            assert_eq!(down.lower(One, &mut high).to_bits(), x.to_bits());
+        }
     }
 
     #[test]

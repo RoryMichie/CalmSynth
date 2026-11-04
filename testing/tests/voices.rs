@@ -9,7 +9,7 @@ use calmsynth_engine::{Document, Engine, EngineConfig, Event, ModuleSpec, Planne
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn pressed(at: usize, key: u8) -> Event {
     let velocity = 0.8;

@@ -863,7 +863,7 @@ mod tests {
         document.add(WavetableOscillator::ratio(calmsynth_engine::kinds::default_table(), 1.0));
         let editing = Editing {
             document,
-            planner: Planner::new(EngineConfig { sample_rate: 48_000.0 }),
+            planner: Planner::new(EngineConfig::at(48_000.0)),
             revision: 0,
             saved_revision: 0,
             init_path: None,
