@@ -62,6 +62,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The cutoff warp and resonance warp filters, from sst-filters' CutoffWarp.h and ResonanceWarp.h, in the filter category (4 November 2026).
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
+* The LFO, as the SXT LFO: its ten shapes (the formula shape silent, Lua not being ported), deforms, trigger modes, envelope, step sequencer, and Surge's own MSEG, as a voice or scene LFO (4 November 2026).
 
 ## 5. Notes for the import
 

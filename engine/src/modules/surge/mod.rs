@@ -7,6 +7,7 @@
 mod classic;
 mod envelope;
 mod waveshaper;
+mod lfo;
 mod wavetable;
 mod fm2;
 mod fm3;
@@ -17,6 +18,7 @@ mod sine;
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
+pub use lfo::SurgeLfo;
 pub use wavetable::SurgeWavetable;
 pub use fm2::SurgeFm2;
 pub use fm3::SurgeFm3;

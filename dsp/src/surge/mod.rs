@@ -16,6 +16,8 @@ pub mod comb;
 pub mod common;
 pub mod envelope;
 pub mod scene_waveshaper;
+pub mod lfo;
+pub mod mseg;
 pub mod table;
 pub mod fm2;
 pub mod fm3;
