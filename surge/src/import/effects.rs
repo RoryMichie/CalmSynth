@@ -784,8 +784,11 @@ fn waveshaper(b: &mut Builder, fx: &Fx) {
         switched(b, fx, k, cut, cut, Conv::Hertz);
     }
     fx.t(b, 3, "bias", Conv::Line(1.0, 0.0));
-    fx.t(b, 4, "drive", Conv::Line(fx.ext(4, 2.0), 0.0));
-    fx.t(b, 7, "gain", Conv::Line(fx.ext(7, 2.0), 0.0));
+    // Surge reads its drive and gain unmodulated (`val.f`, not `pd_float`), so routings to them
+    // are left out, as Surge does not hear them: Hook FM's Saturation macro drove ours 12 dB
+    // harder than Surge's (the sweep, 5 November 2026).
+    fx.set(b, "drive", fx.f(4) * fx.ext(4, 2.0));
+    fx.set(b, "gain", fx.f(7) * fx.ext(7, 2.0));
     fx.t(b, 8, "mix", Conv::Line(1.0, 0.0));
 }
 
