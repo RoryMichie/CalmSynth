@@ -10,11 +10,16 @@
 //! * its windowed sinc (tables.rs), its smoothers (common.rs), and its drift, unison, and
 //!   character filter (common.rs).
 
+pub mod blocks;
 pub mod classic;
 pub mod common;
 pub mod envelope;
 pub mod scene_waveshaper;
 pub mod table;
+pub mod fm2;
+pub mod fm3;
+pub mod sample_hold;
+pub mod sine;
 pub mod tables;
 pub mod waveshapers;
 pub mod wavetable;

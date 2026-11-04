@@ -8,11 +8,20 @@ mod classic;
 mod envelope;
 mod waveshaper;
 mod wavetable;
+mod fm2;
+mod fm3;
+mod ports;
+mod sample_hold;
+mod sine;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
 pub use wavetable::SurgeWavetable;
+pub use fm2::SurgeFm2;
+pub use fm3::SurgeFm3;
+pub use sample_hold::SurgeSampleHold;
+pub use sine::SurgeSine;
 
 use calmsynth_dsp::surge::common::Character;
 

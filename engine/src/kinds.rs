@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, SurgeClassic, SurgeEnvelopeModule, SurgeWavetable,
+    SampleInterleaver, FilterWheel, SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -975,6 +975,38 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeEnvelopeModule::default()),
+        },
+        Kind {
+            key: "sxt sine",
+            name: "SXT sine oscillator",
+            title: "SXT sine oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeSine::default()),
+        },
+        Kind {
+            key: "sxt fm2",
+            name: "SXT FM2 oscillator",
+            title: "SXT FM2 oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeFm2::default()),
+        },
+        Kind {
+            key: "sxt fm3",
+            name: "SXT FM3 oscillator",
+            title: "SXT FM3 oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeFm3::default()),
+        },
+        Kind {
+            key: "sxt s&h noise",
+            name: "SXT S&H noise oscillator",
+            title: "SXT S&H noise oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeSampleHold::default()),
         },
         Kind {
             key: "step sequencer",

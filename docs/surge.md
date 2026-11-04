@@ -50,3 +50,17 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Wavetable oscillator, as the SXT wavetable oscillator, its table read at the frame length of the file it came from, which CalmSynth's wavetables now keep (4 November 2026).
 * The envelope, as the SXT envelope, digital and analog (4 November 2026).
 * Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).
+* The Sine oscillator, as the SXT sine oscillator (4 November 2026).
+* The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
+* The S&H Noise oscillator, as the SXT S&H noise oscillator (4 November 2026).
+
+## 5. Notes for the import
+
+Each port's header says how its ports map to Surge's parameter units; these are what the ports found that the import must also know:
+
+* A parameter's extend flag (extend_range in the XML) changes its mapping: Surge's Init patch has the sine's feedback and FM3's ratios extended, so a stored 0.1 shows as 40 percent. Read every parameter's extend and absolute flags, not only its value.
+* FM3's ratios, extended: above 16, ratio = (v - 16) 31 / 16 + 1; below, 1 / ((16 - v) 31 / 16 + 1). Absolute: hertz = 8.1758 2^(n / 12), n = 69 + 69 (v - 16) / 16.
+* FM2's ratios are settings in the port, as Surge never modulates them.
+* The S&H noise's economy setting is off for patches older than revision 31.
+* Patches of revision 25 and before play the wavetable oscillator's legacy morph.
+* The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
