@@ -59,12 +59,12 @@ The import gives the steps that make the patch (calmsynth_steps::Step, shared wi
 
 ### 2.2. A voice
 
-* **Oscillators:** the SXT oscillator of each slot's type (import/oscillators.rs), made only where heard: unmuted (or soloed, where any source is soloed), or needed by a ring modulator or as an FM modulator. Its pitch input rests at the scene's pitch and octave, the oscillator's octave, and its own pitch (7 semitones either way, 84 extended), from the note, or from 440 Hz where its keytrack is off, Surge's root then being key 60 (SurgeVoice's override); a routing onto the scene's pitch reaches every oscillator's. Retrigger and the patch's character are the oscillator's settings; the scene's drift its drift. Each type's parameters as its module's header says.
+* **Oscillators:** the SXT oscillator of each slot's type (import/oscillators.rs), made only where heard: unmuted (or soloed, where any source is soloed), or needed by a ring modulator or as an FM modulator. Its pitch input rests at the scene's pitch and octave, the oscillator's octave, and its own pitch (7 semitones either way, 84 extended), from the note, or from 440 Hz where its keytrack is off, Surge's root then being key 60 (SurgeVoice's override); a routing onto the scene's pitch reaches every oscillator's. Retrigger and the patch's character are the oscillator's settings; the scene's drift its drift. Each type's parameters as its module's header says (import/oscillators.rs): FM3's extended ratios as Surge's own extended value (negative for one over it) and its absolute mode as fixed hertz; String's and Modern's deform bits as settings; Twist's (v + 1) / 2; wide only in Wide, character only where the module has it. Wavetable and Window: the table the preset carries written as a .wt to the scratch folder and loaded (a sample played as a wavetable of its frames, said), or Surge's own found by name among its wavetable folders (installed, beside SURGE_CLAP's Surge, and a checkout of Surge's source; `Places::usual`), or else its first factory table, said. Audio In has no port: said and left out.
 * **FM:** 2 > 1, 3 > 2 > 1, and 2 and 3 > 1 as connections into the carrier's FM input, the scene's FM Depth (dB) as the carrier's FM depth gain; only where oscillator 1 is heard.
 * **Ring modulation 1x2 and 2x3:** the SXT combinator of the two oscillators' own outputs, its mode the level's deform type, its level the amplitude cubed.
 * **Noise:** the SXT noise, its generator and stereo from Noise Color's deform type (stereo only in Wide), its colour and level.
 * **The mixer:** each source through a per-voice gain, "A Osc 1 level", the level cubed (Surge's amp_to_linear) and the pre-filter gain in dB, into the filter block's "to filter 1", "to filter 2", or both by its route, "both" being filter 1 alone in Serial 1 to 3 as Surge's routefilter has it.
-* **The SXT filter block:** the configuration; each filter's type at Surge's menu place and its subtype, off where deactivated; cutoff in semitones from 440 Hz, key tracking as the setting with keytrack times (69 - Keytrack Root Key) on the rest; resonance (filter 2's linked where Link Resonance is on); FEG Mod Amount as a modulation from the filter envelope of that many semitones; filter 2's offset mode; the waveshaper's type and drive (twice extended); balance, feedback (four times extended), volume (cubed), pan, and width; the legacy comb tuning where the patch has it. The gain rests at VCA Gain as a gain, multiplied by the amp envelope, and, where Velocity > VCA Gain is not 0, by a function of the velocity, 10^(velsense (1 - velocity) / 20).
+* **The SXT filter block:** the configuration; each filter's type at Surge's menu place and its subtype, off where deactivated; cutoff in semitones from 440 Hz, key tracking as the setting with keytrack times (69 - Keytrack Root Key + the scene's pitch and octave) on the rest, as Surge tracks the scene's pitch, the note moved by its pitch and octave; resonance (filter 2's linked where Link Resonance is on); FEG Mod Amount as a modulation from the filter envelope of that many semitones; filter 2's offset mode; the waveshaper's type and drive (twice extended); balance, feedback (four times extended), volume (cubed), pan, and width; the legacy comb tuning where the patch has it. The gain rests at VCA Gain as a gain, multiplied by the amp envelope, and, where Velocity > VCA Gain is not 0, by a function of the velocity, 10^(velsense (1 - velocity) / 20).
 * **Envelopes:** the amp envelope always, the filter envelope where a filter's envelope amount or a routing uses it, each as the SXT envelope: digital or analog, its three shapes, times 2^v seconds, sustain as it is.
 
 ### 2.3. After the voices
@@ -72,7 +72,7 @@ The import gives the steps that make the patch (calmsynth_steps::Step, shared wi
 * The voices summed into the scene's SXT low cut (where Highpass is not deactivated: hertz 440 x 2^(v / 12), its slope the deform type), then the SXT hard clip at the scene's Hard Clip mode (+18 or 0 dBFS; none where bypassed; once, where Surge clips three times), then the scene's four insert effects in Surge's order (A: fx1, fx2, fx9, fx10).
 * "Mix" sums the scenes. Each send slot with an effect is fed by a gain from each scene whose send level is above 0 or routed, its level cubed, and comes back through "Return n", Surge's FX return cubed, into "FX sum" beside the mix; then the global effects; then "Master volume" in dB and the master hard clip.
 * FX bypass: All FX makes everything, No Sends leaves the sends out, Scene FX Only leaves out the sends and the global effects, and No FX every effect. A slot disabled in fx_disable is left out and said.
-* **Effects:** each as the SXT effect or Airwindows module of its type (import/effects.rs), every parameter as its module's header says.
+* **Effects:** each as the SXT effect, reverb (Reverb 1 the classic reverb, Reverb 2 the lush reverb, the spring reverb), Nimbus, or Airwindows module of its type (import/effects.rs), every parameter as its module's header says, global, its output in the sound's place as each mixes its own dry sound. Tempo sync: the delays, chorus, flanger, phaser, rotary speaker, and ensemble are synced where any of their Surge parameters is, the rest of their times held at the patch's tempo; elsewhere a synced value is taken at the patch's tempo, said. The reverbs' units are from sst-effects' Reverb1.h and Reverb2.h and chowdsp's spring reverb: Reverb 1's size 2 v, its damping a pole at 48 kHz in hertz; Reverb 2's decay times 1.665, Surge's counting only the loop's delays; the spring's decay by Surge's T60 at the patch's size. Airwindows: p0 through Surge's registry to the effect, its NoOps passing the sound. Audio Input passes the sound, said; the Convolution's response, kept packed in the patch, is not yet read, so it passes the sound until one is loaded; the vocoder's modulator and the ring modulator's Audio In carrier are left unconnected. A routing onto a parameter whose units bend in no conversion the import has (reverb damping, some Airwindows parameters) follows the straight line at its rest.
 
 ### 2.4. Modulation
 
@@ -88,3 +88,72 @@ Surge adds `depth x source` to a parameter's value in the parameter's own units 
 ### 2.5. Said and left out
 
 The tuning (scale and mapping), MPE's per-note bend and timbre, Audio Input oscillators and effects, Formula LFOs, release velocity and the key sources, the step sequencer's envelope triggers, an oscillator's absolute pitch (taken as semitones), and what each module's header says it cannot be.
+
+## 3. How it is checked
+
+* **Structure:** surge/tests/import.rs, on the seven presets in surge/tests/data: each scene a flow of its own voices with its voice flow at 2x; the mixer's and the filter block's rests in Surge's units; velocity onto a cutoff a modulation of its depth; an envelope time's routing a function of 2^(depth x source). The arithmetic of the conversions, FM3's ratios, String's and Twist's units, a .wt written and read back, and the effects' units are unit tests in the import's files. The command line's `a_surge_import_built_from_its_steps_is_the_patch_its_batch_makes` builds each of the seven from its steps and from its batch and holds the two patch files equal.
+* **Every preset:** all 3,561 presets Surge carries import without a refused step (4 November 2026).
+* **Against Surge:** `surge-host render <preset.fxp> <out.wav>` (the 1.4.0 nightly, by `--plugin`) renders key 60 at velocity 100 for 2 seconds and a 2-second tail; `calmsynth --patch <import> compare --against <out.wav> -n C4:2 --png <file>` renders the import the same way and draws the two spectrograms side by side, Surge left. The verdicts are by the pictures: alike (every partial, its movement, and the envelope as Surge's), close (the same structure, a part a little apart, said), or apart.
+
+### 3.1. Presets checked
+
+Factory presets unless said; checked 4 November 2026.
+
+| Preset | What it tests | Verdict |
+|---|---|---|
+| Templates/Init Saw | Classic, Wide | alike |
+| Basses/Attacky | Classic unison, filter | alike |
+| Basses/Crush Bass | Classic, noise | alike (the noise its own draw) |
+| Basses/Helmeto | filter envelope, decays | alike |
+| Basses/Bass 4 | three Classics, feedback | alike |
+| Basses/Square Bass | velocity onto FEG amount | alike (before the amount's routing was made, the attack was missing) |
+| Basses/Distorted Bass | waveshaper, velocity onto FEG amount | alike |
+| Leads/Triple | LFO vibrato | alike |
+| Leads/Classic Lead 1 | Mono ST+FP, portamento, legacy ladder | close: clicks where the legacy ladder is driven 13 dB hot by the pre-filter gain, gone with the gain at 0; the port's to look at |
+| Plucks/Simple PW | Stereo, PWM by LFO | alike |
+| Sequences/Ripping Sequence | step sequencer, tri-pole | close: a step near the start falls apart; alike with the voice flow at 2x and with it off |
+| Brass/Brassy (Buggy Brass) | dual scenes, delay, send reverb | alike |
+| Keys/Artificial 1 | rotary speaker, mod wheel onto it | alike |
+| Keys/DX EP | FM, delay | alike |
+| Keys/Church | send Reverb 1 | alike |
+| Pads/Bell Pad | delay, EQ, Reverb 1 | close: partials alike, the tail's beating a little apart |
+| Pads/Burden | scene an octave down, resonant LP | close (an octave high before the filter's key tracking counted the scene's octave) |
+| Plucks/Bell 1 | Reverb 1 | close: our tail a little longer |
+| Plucks/ACME | delay, EQ | alike |
+| Leads/Acidofil | distortion, send delay | alike |
+| Polysynths/Anthemish 1 | EQ, phaser, delay, Reverb 1 | close: Surge's tail more diffuse |
+| Percussion/Kick 909ish | pitch envelope | alike |
+| Sequences/Acid Seq 1 | scene LFO synced, delay | alike |
+| Winds/Clarinet | noise through a comb with feedback, scene octave down | alike (apart before the key tracking fix) |
+| FX/Alarm | scene LFOs, Reverb 1, conditioner | close |
+| Templates/Init Sine, Init Wavetable, Init FM2, Init Modern, Init Square, Init Experimental, Init Karplus-Strong | each oscillator type | alike |
+| Basses/FM Slap, FM Bass 6 | FM3 | alike |
+| Basses/FM Bass 2 | Sine | alike |
+| FX/Vinyl | S&H noise | alike |
+| Robo Tenor | Alias | alike |
+| Percussion/Snare 1 | Twist | alike |
+| Sub 1 | 64-sample wavetable | close: one faint middle band apart |
+| Soft Sync Saw | Window, formant by LFO, Wide | close: faint bars below the fundamental in ours |
+| Cyan Sky | FM3 ratios extended | close: the sidebands at 2 and 1/2 both there |
+| Belle Bell | two Twists, ring modulation, reverb | close |
+| Organ 2 | phaser | close |
+| Geiger | frequency shifter | close |
+| Deep End | distortion | close |
+| Very Chorus | chorus, delay | close |
+| Rumble | conditioner | close |
+| Ayay (third party) | waveshaper, Reverb 2, conditioner, Mojo, mid-side tool | close |
+| Almost Hoover (third party) | ring modulator | close |
+| Brassy Sync (third party) | spring reverb | close |
+| Journey (third party) | tape, MatrixVerb | close |
+| Perc 4 (third party) | distortion, Nimbus | close |
+| Mollusk | Reverb 1 | apart: its tail louder in the low end than Surge's, the low cut weaker; the classic reverb's to look at |
+| Leady | ensemble | apart: Surge's short falling tail after release missing |
+
+The voice flow at 2x against off: alike in the pictures for Ripping Sequence (the tri-pole); the filter block's top, said to be a little weaker without the zone, is not told apart at this scale.
+
+### 3.2. What is left
+
+* The legacy ladder driven hot clicks (Classic Lead 1); the classic reverb's low end (Mollusk); the ensemble's release tail (Leady): the ports', not the import's.
+* The Convolution's impulse response, kept packed in the patch's arbitrary block, is not read.
+* The step sequencer's envelope triggers retrigger nothing.
+* Glide, mono modes, and Key Split are made but not compared against Surge, whose host renders one note.
