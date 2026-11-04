@@ -18,7 +18,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::warp::{Saturator, Warp, WarpResponse, WarpSetup, WarpState};
+use calmsynth_dsp::surge::filter_types::Model;
+use calmsynth_dsp::surge::warp::{Saturator, Warp, WarpResponse, WarpSetup};
 
 use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
@@ -137,11 +138,11 @@ impl ModuleSpec for WarpFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<UnitVoice<WarpState>>::memory(voices)
+        UnitVoice::memory(Model::Warp(self.setup()), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<WarpState>::new(setup, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::Warp(setup), None, config.sample_rate))
     }
 }

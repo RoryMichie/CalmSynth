@@ -11,6 +11,7 @@
 //!   character filter (common.rs).
 
 pub mod alias;
+pub mod analog_filters;
 pub mod blocks;
 pub mod bonsai;
 pub mod chorus;
@@ -26,6 +27,7 @@ pub mod ensemble;
 pub mod envelope;
 pub mod exciter;
 pub mod filter;
+pub mod filter_types;
 pub mod filter_unit;
 pub mod flanger;
 pub mod floaty_delay;

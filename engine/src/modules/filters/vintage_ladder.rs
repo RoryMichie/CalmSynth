@@ -19,7 +19,9 @@ use std::sync::Arc;
 
 use calmsynth_dsp::surge::ladders::{Vintage, VintageLadder as Design};
 
-use super::sxt_filter::{AUDIO, CUTOFF, RESONANCE, SxtVoice, sxt_inputs};
+use calmsynth_dsp::surge::filter_types::Model;
+
+use super::surge_unit::{AUDIO, CUTOFF, RESONANCE, UnitVoice, unit_inputs};
 use super::tracking_setting;
 use crate::document::EditError;
 use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
@@ -60,6 +62,12 @@ fn model_choice(model: Vintage) -> usize {
     }
 }
 
+impl VintageLadder {
+    fn unit_model(&self) -> Model {
+        Model::VintageLadder(Design { model: self.model, compensated: self.compensated })
+    }
+}
+
 impl ModuleSpec for VintageLadder {
     fn name(&self) -> &'static str {
         "vintage ladder"
@@ -96,7 +104,7 @@ impl ModuleSpec for VintageLadder {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        sxt_inputs(self.cutoff, self.resonance, self.tracking)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -112,11 +120,11 @@ impl ModuleSpec for VintageLadder {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        SxtVoice::<Design>::memory(voices)
+        UnitVoice::memory(self.unit_model(), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let design = Design { model: self.model, compensated: self.compensated };
-        Each::build(numbering.count, || SxtVoice::new(design, config))
+        let model = self.unit_model();
+        Each::build(numbering.count, || UnitVoice::new(model, None, config.sample_rate))
     }
 }

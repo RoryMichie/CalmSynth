@@ -21,7 +21,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::cytomic::{CascadeMode, CascadeSetup, CascadeState, SvfMode, SvfState};
+use calmsynth_dsp::surge::cytomic::{CascadeMode, CascadeSetup, SvfMode};
+use calmsynth_dsp::surge::filter_types::Model;
 
 use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
@@ -122,13 +123,13 @@ impl ModuleSpec for FastSvfFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<UnitVoice<SvfState>>::memory(voices)
+        UnitVoice::memory(Model::FastSvf(self.mode()), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mode = self.mode();
         Each::build(numbering.count, || {
-            UnitVoice::<SvfState>::new(mode, Some(amplitude_of), config.sample_rate)
+            UnitVoice::new(Model::FastSvf(mode), Some(amplitude_of), config.sample_rate)
         })
     }
 }
@@ -214,11 +215,11 @@ impl ModuleSpec for CascadeSvfFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<UnitVoice<CascadeState>>::memory(voices)
+        UnitVoice::memory(Model::CascadeSvf(self.setup()), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<CascadeState>::new(setup, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::CascadeSvf(setup), None, config.sample_rate))
     }
 }

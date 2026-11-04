@@ -7,7 +7,7 @@
 //! filter slot onto one module and two settings. The ladders, the comb, and the sample and hold
 //! are each a module of their own (legacy_ladder.rs, vintage_ladder.rs, sxt_comb.rs,
 //! sxt_sample_and_hold.rs), because their subtypes mean different things and their sound is their
-//! own; they share this file's voice.
+//! own; they share one voice (surge_unit.rs).
 //!
 //! Every Surge filter here runs as Surge's scene runs it: the input raised to twice the rate by
 //! the halfband Surge's scene uses (calmsynth_dsp::oversample), filtered there, and brought down;
@@ -36,85 +36,14 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::oversample::{Factor, Lowerer, Raiser};
-use calmsynth_dsp::surge::filter::{Channel, Design, Standard, StandardFilter};
+use calmsynth_dsp::surge::filter::{Standard, StandardFilter};
+use calmsynth_dsp::surge::filter_types::Model;
 
+use super::surge_unit::{AUDIO, CUTOFF, RESONANCE, UnitVoice, unit_inputs};
 use super::tracking_setting;
 use crate::document::EditError;
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
-    Voicing,
-};
+use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
-
-/// The inputs every Surge filter has: the audio, its cutoff as a pitch in semitones from 440 Hz,
-/// and its resonance.
-pub(super) fn sxt_inputs(cutoff: f32, resonance: f32, tracking: f64) -> Vec<Input> {
-    vec![
-        Input::audio("audio"),
-        Input::pitch("cutoff", cutoff, tracking).range(-60.0, 70.0).depth(-24.0, 24.0).nudged_by(1.0),
-        Input::parameter("resonance", resonance, Combines::Adds).depth(0.0, 0.25).nudged_by(0.05),
-    ]
-}
-
-/// The port of a Surge filter's audio, cutoff, and resonance.
-pub(super) const AUDIO: usize = 0;
-pub(super) const CUTOFF: usize = 1;
-pub(super) const RESONANCE: usize = 2;
-
-/// One voice of a Surge filter: each side raised, filtered, and brought down.
-pub(super) struct SxtVoice<D: Design> {
-    channels: [Channel<D>; 2],
-    raisers: [Raiser; 2],
-    lowerers: [Lowerer; 2],
-}
-
-impl<D: Design> SxtVoice<D> {
-    pub(super) fn new(design: D, config: &EngineConfig) -> Self {
-        let rate = (2.0 * config.sample_rate) as f32;
-        Self {
-            channels: [Channel::new(design, rate), Channel::new(design, rate)],
-            raisers: [Raiser::default(); 2],
-            lowerers: [Lowerer::default(); 2],
-        }
-    }
-}
-
-impl<D: Design + Send + 'static> SxtVoice<D> {
-    /// Bytes `voices` of them allocate.
-    pub(super) const fn memory(voices: usize) -> usize {
-        Each::<SxtVoice<D>>::memory(voices) + voices * 2 * Channel::<D>::memory()
-    }
-}
-
-impl<D: Design + Send + 'static> Voice for SxtVoice<D> {
-    /// A voice let go, or heard again after standing still, begins afresh, as Surge's do.
-    fn ended(&mut self) {
-        for channel in &mut self.channels {
-            channel.reset();
-        }
-        self.raisers = [Raiser::default(); 2];
-        self.lowerers = [Lowerer::default(); 2];
-    }
-
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let audio = inputs.stereo(AUDIO);
-        let cutoff = inputs.stereo(CUTOFF);
-        let resonance = inputs.mono(RESONANCE);
-        let heard = outputs.stereo(0);
-        for (side, heard) in heard.into_iter().enumerate() {
-            let channel = &mut self.channels[side];
-            for (at, out) in heard.iter_mut().enumerate() {
-                let mut high = [0.0f32; 2];
-                self.raisers[side].raise(Factor::Two, audio[side][at], &mut high);
-                for x in &mut high {
-                    *x = channel.next(*x, cutoff[side][at], resonance[at]);
-                }
-                *out = self.lowerers[side].lower(Factor::Two, &mut high);
-            }
-        }
-    }
-}
 
 /// The types, in Surge's order within its menu.
 pub const SXT_TYPES: &[&str] = &[
@@ -159,6 +88,10 @@ impl SurgeFilter {
     pub const AUDIO: usize = AUDIO;
     pub const CUTOFF: usize = CUTOFF;
     pub const RESONANCE: usize = RESONANCE;
+
+    fn model(&self) -> Model {
+        Model::Standard(StandardFilter::new(self.kind, self.subtype))
+    }
 }
 
 impl Default for SurgeFilter {
@@ -209,7 +142,7 @@ impl ModuleSpec for SurgeFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        sxt_inputs(self.cutoff, self.resonance, self.tracking)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -225,11 +158,11 @@ impl ModuleSpec for SurgeFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        SxtVoice::<StandardFilter>::memory(voices)
+        UnitVoice::memory(self.model(), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let design = StandardFilter::new(self.kind, self.subtype);
-        Each::build(numbering.count, || SxtVoice::new(design, config))
+        let model = self.model();
+        Each::build(numbering.count, || UnitVoice::new(model, None, config.sample_rate))
     }
 }
