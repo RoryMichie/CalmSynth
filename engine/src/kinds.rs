@@ -28,6 +28,7 @@ use crate::modules::{
 use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
+use crate::modules::SurgeComb;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -954,6 +955,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeClassic::default()),
+        },
+        Kind {
+            key: "sxt comb",
+            name: "SXT comb",
+            title: "SXT comb",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeComb::default()),
         },
         Kind {
             key: "vintage ladder",

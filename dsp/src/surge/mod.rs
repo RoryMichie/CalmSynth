@@ -11,6 +11,7 @@
 //!   character filter (common.rs).
 
 pub mod classic;
+pub mod comb;
 pub mod common;
 pub mod filter;
 pub mod ladders;

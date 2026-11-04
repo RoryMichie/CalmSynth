@@ -886,6 +886,22 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT comb",
+        text: "Surge XT's comb filters, Comb + and Comb -: a short delay a period of the cutoff long, fed back into itself, which rings at a pitch and gives a sound a metallic, tuned resonance. It runs at twice the sample rate as Surge's filters do. Use it with key tracking at 1 to pitch noise or a pluck to the note, or swept for flanging and resonant effects.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", "The comb's pitch, in semitones from the A at 440 Hz, as Surge sets its cutoff: the delay is one period of it. Its lowest is about 24 Hz at 48 kHz, where the delay line ends. What is connected adds semitones."),
+            ("resonance", "How much is fed back, from 0 to 1, Surge's 0 to 100%: the higher, the longer and more sharply it rings."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("feedback", "Positive, Surge's Comb +, rings at the pitch and its harmonics. Negative, Surge's Comb -, rings an octave lower, at its odd harmonics only, hollow like a clarinet."),
+            ("mix", "50% wet mixes the comb half and half with the input; 100% wet is the comb alone. Surge's subtypes."),
+            ("legacy tuning", "Whether it is tuned as Surge before version 1.8 tuned its combs, a little sharp: six samples short of the period. Older Surge patches play this way."),
+            ("key tracking", SXT_TRACKING),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

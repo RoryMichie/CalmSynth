@@ -45,6 +45,7 @@ pub use logic::{
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
 pub use surge::SurgeClassic;
+pub use filters::SurgeComb;
 pub use filters::VintageLadder;
 pub use filters::LegacyLadder;
 pub use filters::SurgeFilter;

@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::SurgeComb;
 use calmsynth_engine::modules::VintageLadder;
 use calmsynth_engine::modules::LegacyLadder;
 use calmsynth_engine::modules::SurgeFilter;
@@ -150,6 +151,19 @@ fn the_vintage_ladder_is_the_same_whatever_the_blocks() {
             let ladder = VintageLadder { model, compensated, cutoff: 10.0, resonance: 0.3, ..VintageLadder::default() };
             let (patch, module) = through(ladder);
             plays_alike(&patch, &filter_moves(module, VintageLadder::CUTOFF, VintageLadder::RESONANCE));
+        }
+    }
+}
+
+/// The SXT comb, positive and negative, half and all wet, plays the same whatever the blocks, its
+/// cutoff and resonance moved as it plays.
+#[test]
+fn the_sxt_comb_is_the_same_whatever_the_blocks() {
+    for negative in [false, true] {
+        for all_wet in [false, true] {
+            let comb = SurgeComb { negative, all_wet, cutoff: 10.0, resonance: 0.3, ..SurgeComb::default() };
+            let (patch, module) = through(comb);
+            plays_alike(&patch, &filter_moves(module, SurgeComb::CUTOFF, SurgeComb::RESONANCE));
         }
     }
 }
