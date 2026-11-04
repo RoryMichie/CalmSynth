@@ -10,8 +10,10 @@
 //! * its windowed sinc (tables.rs), its smoothers (common.rs), and its drift, unison, and
 //!   character filter (common.rs).
 
+pub mod blocks;
 pub mod classic;
 pub mod common;
+pub mod sine;
 pub mod tables;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.

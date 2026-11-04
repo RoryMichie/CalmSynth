@@ -84,3 +84,45 @@ fn the_classic_oscillators_fm_input_is_heard() {
     assert!(difference > 100.0, "{difference}");
 }
 
+/// `module` with a sine at 1.37 times the note into its FM input, rendered for half a second.
+fn with_fm(module: impl ModuleSpec + 'static, fm: usize) -> Vec<f32> {
+    let (mut patch, id) = alone(module);
+    let modulator = patch.add(Oscillator::ratio(1.37));
+    patch.connect(modulator.port(0), id.port(fm)).unwrap();
+    render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left
+}
+
+fn difference(a: &[f32], b: &[f32]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| f64::from(a - b).abs()).sum()
+}
+
+#[test]
+fn the_sine_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeSine as S;
+    let (patch, module) =
+        alone(S { wide: true, voices: 4, retrigger: true, shape: 5, low_cut_on: true, high_cut_on: true, ..S::default() });
+    let (left, right) = plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, S::FEEDBACK, 0.6),
+            moved(7_001, module, S::HIGH_CUT, 2_000.0),
+            moved(11_000, module, S::LOW_CUT, 300.0),
+            moved(15_000, module, S::DETUNE, 60.0),
+            pressed(20_000, 67),
+            released(30_000, 60),
+            moved(33_000, module, S::FEEDBACK, -0.8),
+        ],
+    );
+    assert_ne!(left, right);
+}
+
+#[test]
+fn the_sine_oscillators_fm_input_is_heard() {
+    use calmsynth_engine::modules::SurgeSine as S;
+    let plain = render(&alone(S { retrigger: true, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    assert_eq!(with_fm(S { retrigger: true, fm_depth: 0.0, ..S::default() }, S::FM), plain);
+    let bent = with_fm(S { retrigger: true, fm_depth: 0.3, ..S::default() }, S::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
