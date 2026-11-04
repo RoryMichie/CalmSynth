@@ -7,9 +7,9 @@
 //!
 //! It runs at twice the host's rate with Surge's coefficient smoothing (super::surge_unit).
 //!
-//! For the importer: the cutoff is hertz, Surge's cutoff c in semitones from 440 Hz being
-//! 440 * 2^(c / 12); the resonance is Surge's, 0 to 1. Surge's subtype s is mode s % 4 and output
-//! s / 4 + 1. Key tracking is Surge's keytrack about A 440.
+//! For the importer (cutoff, resonance, and key tracking as super::surge_unit says).
+//! Surge's subtype s is mode s % 4 and output
+//! s / 4 + 1.
 //!
 //! Tested in dsp/src/surge/tripole.rs and testing/tests/surge.rs.
 
@@ -17,8 +17,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::surge::tripole::{TriPoleMode, TriPoleSetup, TriPoleState};
 
-use super::surge_unit::UnitVoice;
-use super::{analog_inputs, tracking_setting};
+use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
 use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -26,7 +25,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 pub const TRI_POLE_MODES: &[&str] = &["low low low", "low high low", "high low high", "high high high"];
 pub const TRI_POLE_OUTPUTS: &[&str] = &["first", "second", "third"];
 
-/// A tri-pole: a new one is low-low-low heard after the third stage, at Surge's 523 Hz without
+/// A tri-pole: a new one is low-low-low heard after the third stage, at Surge's 3 semitones above 440 Hz (523 Hz) without
 /// resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TriPoleFilter {
@@ -40,7 +39,7 @@ pub struct TriPoleFilter {
 
 impl Default for TriPoleFilter {
     fn default() -> Self {
-        Self { mode: 0, output: 2, cutoff: 523.25, resonance: 0.0, tracking: 0.0 }
+        Self { mode: 0, output: 2, cutoff: 3.0, resonance: 0.0, tracking: 0.0 }
     }
 }
 
@@ -79,7 +78,7 @@ impl ModuleSpec for TriPoleFilter {
                 name: "output",
                 value: SettingValue::Choice { chosen: self.output.min(2), options: TRI_POLE_OUTPUTS },
             },
-            tracking_setting(self.tracking),
+            unit_tracking(self.tracking),
         ]
     }
 
@@ -95,7 +94,7 @@ impl ModuleSpec for TriPoleFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        analog_inputs(self.cutoff, self.resonance)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -116,6 +115,6 @@ impl ModuleSpec for TriPoleFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<TriPoleState>::new(setup, self.tracking, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<TriPoleState>::new(setup, None, config.sample_rate))
     }
 }

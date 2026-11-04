@@ -104,12 +104,12 @@ fn a_filter_plays_alike(filter: impl ModuleSpec + Clone + 'static) {
         &patch,
         &[
             pressed(0, 48),
-            moved(4_000, id, 1, 3_000.0),
+            moved(4_000, id, 1, 32.0),
             moved(9_001, id, 2, 0.9),
             pressed(14_000, 60),
-            moved(20_000, id, 1, 60_000.0),
+            moved(20_000, id, 1, 90.0),
             moved(26_000, id, 2, 1.0),
-            moved(30_000, id, 1, 200.0),
+            moved(30_000, id, 1, -14.0),
             released(36_000, 48),
         ],
     );

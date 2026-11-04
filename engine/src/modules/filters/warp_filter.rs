@@ -9,10 +9,10 @@
 //!
 //! Each runs at twice the host's rate with Surge's coefficient smoothing (super::surge_unit).
 //!
-//! For the importer: the cutoff is hertz, Surge's cutoff c in semitones from 440 Hz being
-//! 440 * 2^(c / 12); the resonance is Surge's, 0 to 1. The response is the type (lp, hp, n, bp,
+//! For the importer (cutoff, resonance, and key tracking as super::surge_unit says).
+//! The response is the type (lp, hp, n, bp,
 //! ap in that order); Surge's subtype s is stages s % 4 + 1 and saturator s / 4 (0 tanh, 1 soft
-//! clip, 2 OJD). Key tracking is Surge's keytrack about A 440.
+//! clip, 2 OJD).
 //!
 //! Tested in dsp/src/surge/warp.rs and testing/tests/surge.rs.
 
@@ -20,8 +20,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::surge::warp::{Saturator, Warp, WarpResponse, WarpSetup, WarpState};
 
-use super::surge_unit::UnitVoice;
-use super::{analog_inputs, tracking_setting};
+use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
 use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -30,7 +29,7 @@ pub const WARP_RESPONSES: &[&str] = &["low pass", "high pass", "notch", "band pa
 pub const CUTOFF_WARP_SATURATORS: &[&str] = &["tanh", "soft clip", "OJD"];
 pub const RESONANCE_WARP_SATURATORS: &[&str] = &["tanh", "soft clip"];
 
-/// A warp filter: a new one is a low pass of one stage, tanh, at Surge's 523 Hz without
+/// A warp filter: a new one is a low pass of one stage, tanh, at Surge's 3 semitones above 440 Hz (523 Hz) without
 /// resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WarpFilter {
@@ -49,7 +48,7 @@ impl WarpFilter {
     pub const RESONANCE: usize = 2;
 
     pub fn new(warp: Warp) -> Self {
-        Self { warp, response: 0, stages: 1, saturator: 0, cutoff: 523.25, resonance: 0.0, tracking: 0.0 }
+        Self { warp, response: 0, stages: 1, saturator: 0, cutoff: 3.0, resonance: 0.0, tracking: 0.0 }
     }
 
     fn saturators(&self) -> &'static [&'static str] {
@@ -105,7 +104,7 @@ impl ModuleSpec for WarpFilter {
                     options: self.saturators(),
                 },
             },
-            tracking_setting(self.tracking),
+            unit_tracking(self.tracking),
         ]
     }
 
@@ -122,7 +121,7 @@ impl ModuleSpec for WarpFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        analog_inputs(self.cutoff, self.resonance)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -143,6 +142,6 @@ impl ModuleSpec for WarpFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<WarpState>::new(setup, self.tracking, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<WarpState>::new(setup, None, config.sample_rate))
     }
 }

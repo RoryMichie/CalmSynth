@@ -12,11 +12,10 @@
 //!
 //! Each runs at twice the host's rate with Surge's coefficient smoothing (super::surge_unit).
 //!
-//! For the importer: the cutoff is hertz, Surge's cutoff c in semitones from 440 Hz being
-//! 440 * 2^(c / 12); the resonance is Surge's, 0 to 1. The fast SVF's response is its subtype 0
+//! For the importer (cutoff, resonance, and key tracking as super::surge_unit says).
+//! The fast SVF's response is its subtype 0
 //! to 5 in order (6 to 8 are not Surge's synth's). The cascade's response is its type in the
 //! order lp, hp, bp, n, pk, ap; its subtype s is driven s & 1 and compensated s & 2. Key tracking
-//! is Surge's keytrack about A 440.
 //!
 //! Tested in dsp/src/surge/cytomic.rs and testing/tests/surge.rs.
 
@@ -24,8 +23,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::surge::cytomic::{CascadeMode, CascadeSetup, CascadeState, SvfMode, SvfState};
 
-use super::surge_unit::UnitVoice;
-use super::{analog_inputs, tracking_setting};
+use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
 use crate::module::{Combines, Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -39,7 +37,7 @@ fn amplitude_of(db: f32) -> f32 {
     libm::powf(10.0, db.clamp(-60.0, 60.0) / 40.0)
 }
 
-/// The fast SVF: a new one is a low pass at Surge's 523 Hz without resonance.
+/// The fast SVF: a new one is a low pass at Surge's 3 semitones above 440 Hz (523 Hz) without resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FastSvfFilter {
     pub response: usize,
@@ -52,7 +50,7 @@ pub struct FastSvfFilter {
 
 impl Default for FastSvfFilter {
     fn default() -> Self {
-        Self { response: 0, cutoff: 523.25, resonance: 0.0, gain: 0.0, tracking: 0.0 }
+        Self { response: 0, cutoff: 3.0, resonance: 0.0, gain: 0.0, tracking: 0.0 }
     }
 }
 
@@ -84,7 +82,7 @@ impl ModuleSpec for FastSvfFilter {
                 name: "response",
                 value: SettingValue::Choice { chosen: self.response.min(8), options: FAST_SVF_RESPONSES },
             },
-            tracking_setting(self.tracking),
+            unit_tracking(self.tracking),
         ]
     }
 
@@ -99,7 +97,7 @@ impl ModuleSpec for FastSvfFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let mut inputs = analog_inputs(self.cutoff, self.resonance);
+        let mut inputs = unit_inputs(self.cutoff, self.resonance, self.tracking);
         inputs.push(
             Input::parameter("gain", self.gain, Combines::Adds)
                 .unit("dB")
@@ -130,12 +128,12 @@ impl ModuleSpec for FastSvfFilter {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mode = self.mode();
         Each::build(numbering.count, || {
-            UnitVoice::<SvfState>::new(mode, self.tracking, Some(amplitude_of), config.sample_rate)
+            UnitVoice::<SvfState>::new(mode, Some(amplitude_of), config.sample_rate)
         })
     }
 }
 
-/// The cascade SVF: a new one is a low pass, neither driven nor compensated, at Surge's 523 Hz
+/// The cascade SVF: a new one is a low pass, neither driven nor compensated, at Surge's 3 semitones above 440 Hz (523 Hz)
 /// without resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CascadeSvfFilter {
@@ -149,7 +147,7 @@ pub struct CascadeSvfFilter {
 
 impl Default for CascadeSvfFilter {
     fn default() -> Self {
-        Self { response: 0, driven: false, compensated: false, cutoff: 523.25, resonance: 0.0, tracking: 0.0 }
+        Self { response: 0, driven: false, compensated: false, cutoff: 3.0, resonance: 0.0, tracking: 0.0 }
     }
 }
 
@@ -183,7 +181,7 @@ impl ModuleSpec for CascadeSvfFilter {
             },
             Setting { category: "", name: "driven", value: SettingValue::Switch(self.driven) },
             Setting { category: "", name: "compensated", value: SettingValue::Switch(self.compensated) },
-            tracking_setting(self.tracking),
+            unit_tracking(self.tracking),
         ]
     }
 
@@ -200,7 +198,7 @@ impl ModuleSpec for CascadeSvfFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        analog_inputs(self.cutoff, self.resonance)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -221,6 +219,6 @@ impl ModuleSpec for CascadeSvfFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<CascadeState>::new(setup, self.tracking, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<CascadeState>::new(setup, None, config.sample_rate))
     }
 }

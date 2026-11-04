@@ -2315,7 +2315,7 @@ static ABOUT: &[About] = &[
         text: "The 2-pole filter of the Oberheim SEM and OB-X, as OB-Xd and Surge XT have it: a state variable filter that is smooth and open, its resonance gently pulled by a diode pair, so it rounds off rather than whistles. Use it for warm pads, brass, and polysynth sounds. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", CUTOFF),
+            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
             ("resonance", RESONANCE),
             ("multimode", "With the response at morph, from 0 to 1: low pass at 0, a notch at the middle, and high pass at 1, sliding smoothly between them."),
         ],
@@ -2331,7 +2331,7 @@ static ABOUT: &[About] = &[
         text: "The 4-pole filter of OB-Xd, as Surge XT has it: four stages in a loop like a ladder, the first softly limited, so that its resonance is full and round. Use it for fat basses, sweeps, and classic polysynth leads. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", CUTOFF),
+            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
             ("resonance", RESONANCE),
             ("pole morph", "With the slope at morph, from 0 to 1: 6 dB an octave at 0, 12 at a third, 18 at two thirds, and 24 at 1, sliding smoothly between them."),
         ],
@@ -2344,7 +2344,7 @@ static ABOUT: &[About] = &[
     About {
         name: "Xpander filter",
         text: "The OB-Xd 4-pole filter read as the Oberheim Xpander reads its own: the input and its four stages mixed in fifteen ways, so that one filter is a low pass, high pass, band pass, notch, or phaser, each with the same resonance. Use it to find a voice for a sound that a low pass alone does not give. It runs at twice the sample rate, as in Surge XT.",
-        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("mode", "How the stages are mixed. Low pass of 6 to 24 dB an octave; high pass of 6 to 18 dB; band pass of 12 or 24 dB; a notch; a phaser, which shifts the phase and passes everything, and with resonance makes a peak; and high pass, notch, or phaser with a gentle low pass after them, to take the edge off the top."),
@@ -2354,7 +2354,7 @@ static ABOUT: &[About] = &[
     About {
         name: "cutoff warp filter",
         text: "Jatin Chowdhury's cutoff warp filter, as Surge XT has it: one to four resonant filters in a row, each with a saturator in its feedback, so that the louder the sound the further its cutoff is pushed, and a loud note bends the filter as it plays. Quiet, it is a clean filter; driven, it growls and smears. It runs at twice the sample rate, as in Surge.",
-        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
@@ -2366,7 +2366,7 @@ static ABOUT: &[About] = &[
     About {
         name: "resonance warp filter",
         text: "Jatin Chowdhury's resonance warp filter, as Surge XT has it: one to four resonant filters in a row, each saturated inside, so that the louder the sound the more its resonance is eaten away. Quiet notes ring and loud ones stay round and thick. It runs at twice the sample rate, as in Surge.",
-        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
@@ -2378,7 +2378,7 @@ static ABOUT: &[About] = &[
     About {
         name: "tri-pole filter",
         text: "Surge XT's tri-pole, after Ian Fritz's Threeler: three simple filter stages, each low or high pass, with a loop of resonance around them that saturates as an analog circuit does. It is wild and unstable at high resonance, screaming and chirping, and gritty when driven. It runs at twice the sample rate, as in Surge.",
-        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("mode", "Whether each of the three stages is a low pass or a high pass, in order: low low low is a dark low pass, high high high a thin high pass, and the two mixed are band passes of different characters."),
@@ -2391,7 +2391,7 @@ static ABOUT: &[About] = &[
         text: "Surge XT's Fast SVF: Andrew Simper's state variable filter, clean, light, and precise, its resonance smooth up to a sharp peak but never singing by itself. Use it wherever you want a plain, well-behaved filter, or a bell or shelf to shape tone. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", CUTOFF),
+            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
             ("resonance", RESONANCE),
             ("gain", "For the bell and shelves, how much they boost or cut, in dB."),
         ],
@@ -2404,7 +2404,7 @@ static ABOUT: &[About] = &[
     About {
         name: "cascade SVF filter",
         text: "Surge XT's Cascade SVF: two state variable filters in a row with one resonance looped around both, 24 dB an octave, its resonance full and even. Driven, the loop saturates, so the resonance grows thick and can sing by itself at full. It runs at twice the sample rate, as in Surge.",
-        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("response", "Which frequencies pass: low pass, high pass, band pass, notch, peak, or allpass, which passes everything but shifts its phase."),

@@ -16,12 +16,11 @@
 //!
 //! Each runs at twice the host's rate with Surge's coefficient smoothing (super::surge_unit).
 //!
-//! For the importer: the cutoff is hertz, Surge's cutoff c in semitones from 440 Hz being
-//! 440 * 2^(c / 12); the resonance is Surge's, 0 to 1. The 12 dB response is the type (lp, bp,
+//! For the importer (cutoff, resonance, and key tracking as super::surge_unit says).
+//! The 12 dB response is the type (lp, bp,
 //! hp, n) and pushed its subtype 1; the 24 dB slope is its subtype 0 to 4 in order; the Xpander's
 //! mode is its subtype 0 to 14 in order: LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, N2, PH3,
-//! HP2+LP1, HP3+LP1, N2+LP1, PH3+LP1. Key tracking is Surge's keytrack (0 to 1, 1 an octave an
-//! octave) about A 440 where Surge's is about its keytrack root.
+//! HP2+LP1, HP3+LP1, N2+LP1, PH3+LP1.
 //!
 //! Tested in dsp/src/surge/obxd.rs and testing/tests/surge.rs.
 
@@ -29,8 +28,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::surge::obxd::{FourPoleMode, Obxd, ObxdState, TwoPoleMode};
 
-use super::surge_unit::UnitVoice;
-use super::{analog_inputs, tracking_setting};
+use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
 use crate::module::{Combines, Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -63,7 +61,7 @@ pub const XPANDER_MODES: &[&str] = &[
     "phaser and low pass 6 dB",
 ];
 
-/// An OB-Xd filter: a new one is low pass, standard, at Surge's 523 Hz without resonance.
+/// An OB-Xd filter: a new one is low pass, standard, at Surge's 3 semitones above 440 Hz (523 Hz) without resonance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ObxdFilter {
     pub poles: ObxdPoles,
@@ -84,7 +82,7 @@ impl ObxdFilter {
     pub const MORPH: usize = 3;
 
     pub fn new(poles: ObxdPoles) -> Self {
-        Self { poles, mode: 0, pushed: false, cutoff: 523.25, resonance: 0.0, morph: 0.0, tracking: 0.0 }
+        Self { poles, mode: 0, pushed: false, cutoff: 3.0, resonance: 0.0, morph: 0.0, tracking: 0.0 }
     }
 
     fn modes(&self) -> &'static [&'static str] {
@@ -150,7 +148,7 @@ impl ModuleSpec for ObxdFilter {
         if self.poles == ObxdPoles::Twelve {
             settings.push(Setting { category: "", name: "pushed", value: SettingValue::Switch(self.pushed) });
         }
-        settings.push(tracking_setting(self.tracking));
+        settings.push(unit_tracking(self.tracking));
         settings
     }
 
@@ -166,7 +164,7 @@ impl ModuleSpec for ObxdFilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let mut inputs = analog_inputs(self.cutoff, self.resonance);
+        let mut inputs = unit_inputs(self.cutoff, self.resonance, self.tracking);
         match self.poles {
             ObxdPoles::Twelve => inputs.push(
                 Input::parameter("multimode", self.morph, Combines::Adds).nudged_by(0.05).used(self.morphs()),
@@ -198,6 +196,6 @@ impl ModuleSpec for ObxdFilter {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
         let extra: Option<fn(f32) -> f32> = (self.poles != ObxdPoles::Xpander).then_some(|x| x);
-        Each::build(numbering.count, || UnitVoice::<ObxdState>::new(setup, self.tracking, extra, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<ObxdState>::new(setup, extra, config.sample_rate))
     }
 }
