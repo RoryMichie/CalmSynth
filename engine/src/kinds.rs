@@ -1082,6 +1082,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(SurgeSampleHold::default()),
         },
         Kind {
+            key: "sxt mid-side tool",
+            name: "SXT mid-side tool",
+            title: "SXT mid-side tool",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeMsTool::default()),
+        },
+        Kind {
             key: "sxt sample and hold",
             name: "SXT sample and hold",
             title: "SXT sample and hold",

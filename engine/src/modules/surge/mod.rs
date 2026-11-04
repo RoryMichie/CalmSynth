@@ -13,7 +13,10 @@ mod fm3;
 mod ports;
 mod sample_hold;
 mod sine;
+mod fx_ports;
+mod ms_tool;
 
+pub use ms_tool::SurgeMsTool;
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;

@@ -34,6 +34,8 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/warp.rs`: the cutoff warp and resonance warp filters, Jatin Chowdhury's, from sst-filters' CutoffWarp.h and ResonanceWarp.h: their cookbook biquads with a saturator in the feedback or on the states, the OJD shaper, and Surge's makeup table. `engine/src/modules/filters/warp_filter.rs` runs them as modules. Ported 4 November 2026.
 * `dsp/src/surge/tripole.rs`: the tri-pole, Jatin Chowdhury's emulation of Ian Fritz's Threeler, from sst-filters' TriPoleFilter.h: its OTA stages solved by Newton's method, its resonance waveshaper, and its global loop. `engine/src/modules/filters/tri_pole.rs` runs it as a module. Ported 4 November 2026.
 * `dsp/src/surge/cytomic.rs`: Andrew Simper's trapezoidal state variable filter as sst-filters' CytomicSVFQuadForm.h has it, and the cascade of two of its cores in a resonant loop, from CytomicSVFCascadeQuadForm.h and detail/CytomicSVFCascadeDetails.h. `engine/src/modules/filters/cytomic_svf.rs` runs them as the fast SVF and cascade SVF filters. Ported 4 November 2026.
+* `dsp/src/surge/fx.rs`: what Surge's effects share: sst-filters' HalfRateFilter.h in every order and steepness, sst-basic-blocks' lipol_sse and lipol (BlockInterpolators.h), the rest of BiquadFilter.h's coefficient makers, and Surge's soft waveshaper table (sst-waveshapers' WaveshaperTables.h). Ported 4 November 2026.
+* `dsp/src/surge/effects/ms_tool.rs`: the Mid-Side Tool, from Surge's MSToolEffect.cpp, with sst-basic-blocks' MidSide.h. `engine/src/modules/surge/ms_tool.rs` runs it as the SXT mid-side tool. Ported 4 November 2026.
 
 # 2. Vital
 

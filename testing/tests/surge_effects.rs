@@ -46,3 +46,30 @@ fn plays_alike(patch: &Document, played: &[Event]) -> (Vec<f32>, Vec<f32>) {
     assert!(rms(&whole.left) > 1e-3, "{}", rms(&whole.left));
     (whole.left, whole.right)
 }
+
+#[test]
+fn the_mid_side_tool_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::effects::ms_tool::Switches;
+    use calmsynth_engine::modules::SurgeMsTool as M;
+    let on = Switches {
+        mid_low_cut: true,
+        mid_band: true,
+        mid_high_cut: true,
+        side_low_cut: true,
+        side_band: true,
+        side_high_cut: true,
+        ..Switches::default()
+    };
+    let (patch, module) = through(M { switches: on, ..M::default() });
+    plays_alike(
+        &patch,
+        &[
+            pressed(0),
+            moved(5_000, module, M::MID_LOW_CUT, 300.0),
+            moved(9_001, module, M::MID_BAND_GAIN, 9.0),
+            moved(13_000, module, M::MID_HIGH_CUT, 3_000.0),
+            moved(20_000, module, M::SIDE_GAIN, -6.0),
+            moved(30_000, module, M::BALANCE, 0.4),
+        ],
+    );
+}
