@@ -29,6 +29,7 @@ pub mod wavetable;
 // Surge XT's EQ and tone effects.
 pub mod fx;
 pub mod parametric_eq;
+pub mod conditioner;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

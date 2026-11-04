@@ -83,12 +83,14 @@ impl SurgeEq {
 }
 
 impl Default for SurgeEq {
-    /// Surge's defaults: each band flat and two octaves wide, at -30, 6, and 54 semitones from
-    /// 440 Hz; the gain at 0 dB, all of the EQ heard.
+    /// Surge's EQ as it comes when chosen, its Init snapshot (configuration.xml): each band flat,
+    /// at -27.25, 6, and 54.96 semitones from 440 Hz, two octaves wide but the third, 2.22; the
+    /// gain at 0 dB, all of the EQ heard.
     fn default() -> Self {
+        let band = |st: f32, bandwidth: f32| Band { frequency: hertz_of(st), bandwidth, gain: 0.0 };
         Self {
             on: [true; 3],
-            bands: [-30.0, 6.0, 54.0].map(|st| Band { frequency: hertz_of(st), bandwidth: 2.0, gain: 0.0 }),
+            bands: [band(-27.251785, 2.0), band(6.0, 2.0), band(54.964317, 2.223215)],
             gain: 0.0,
             mix: 1.0,
         }

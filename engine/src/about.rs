@@ -349,6 +349,29 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT conditioner",
+        text: "Surge XT's Conditioner, a master-bus tidier: a bass and a treble band, a stereo width with a low cut on the side, a balance, and a limiter that looks ahead to catch peaks before they arrive, so its sound is 128 samples late. Use it at the end of a patch to brighten or warm it, keep the low end in mono, and hold it under full scale while making it louder.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("bass", "How much the low end is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 78 Hz."),
+            ("treble", "How much the top is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 11.8 kHz."),
+            ("width", "What the stereo side is multiplied by, from -1 to 1: 1 as it was, 0 mono, -1 left and right swapped."),
+            ("balance", "From -1 for only the left to 1 for only the right; 0 is both."),
+            ("threshold", "How far the sound is raised into the limiter, as a level in dB from -48 to 0: -12 raises it 12 dB and holds the peaks near full scale, so it sounds louder and squashed."),
+            ("attack rate", "How quickly the limiter clamps down on a peak, from -1 slow to 1 fast."),
+            ("release rate", "How quickly the limiter lets go after a peak, from -1 slow to 1 fast."),
+            ("gain", "The level after the limiter, in dB, from -48 to 0."),
+            ("side low cut", "Where the low cut on the side is, in hertz: below it the sound is mono, keeping the bass centred. Used when the side low cut is on."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("bass", "Whether the bass band is on."),
+            ("treble", "Whether the treble band is on."),
+            ("side low cut", "Whether the low cut on the side is on. Off to begin with, as in Surge."),
+        ],
+    },
+    // End of Surge XT's EQ and tone effects.
+    About {
         name: "gain",
         text: "A gain, which turns a sound up or down. It has two controls that work together. dB is the volume control: 0 leaves the sound unchanged, and every 6 down roughly halves it. Amplitude is a plain multiplier: 1 is unchanged, 0 is silent. Use dB to set a sound's level, or for tremolo with an LFO; use amplitude as a VCA with an envelope connected, or for amplitude modulation from an oscillator.",
         inputs: &[
