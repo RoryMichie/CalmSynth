@@ -108,6 +108,7 @@ mod oscillators;
 mod random;
 mod specials;
 mod surge;
+pub mod airwindows;
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {

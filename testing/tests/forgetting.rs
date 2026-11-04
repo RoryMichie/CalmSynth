@@ -65,7 +65,7 @@ fn a_module_that_forgets_holds_nothing_of_the_sound_before() {
     let mut keeps = Vec::new();
     for kind in kinds()
         .iter()
-        .filter(|kind| kind.insertable && matches!(kind.category, "filters" | "distortion" | "effects" | "mixing"))
+        .filter(|kind| kind.insertable && matches!(kind.top(), "filters" | "distortion" | "effects" | "mixing"))
     {
         let spec = (kind.make)();
         if spec.link_channels() > 0 || !spec.inputs().iter().any(|input| input.audio) {

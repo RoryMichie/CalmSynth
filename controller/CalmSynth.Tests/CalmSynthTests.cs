@@ -865,6 +865,57 @@ public sealed partial class PatchTreeTests
             string.Join("; ", roots.Select(Walk)));
     }
 
+    /// <summary>A category within a category: the Airwindows effects are in a
+    /// branch for each of Surge's groups, "airwindows/saturation", each step a
+    /// branch with the kinds under the last, beside kinds directly in a
+    /// category and shortcuts in a branch named for their kind.</summary>
+    [Fact]
+    public void ACategoryWithinACategoryIsABranchWithinABranch()
+    {
+        Kind[] catalogue = [
+            new Kind("chorus", "chorus", "effects", "A chorus."),
+            new Kind("ladder high pass", "high pass", "filters/ladder", "A ladder's high pass."),
+            new Kind("density", "Density", "airwindows/saturation", "Airwindows' Density."),
+            new Kind("drive", "Drive", "airwindows/saturation", "Airwindows' Drive."),
+            new Kind("to tape", "To Tape", "airwindows/tape", "Airwindows' To Tape."),
+        ];
+        string Walk(KindNode node) => node.Kind is not null
+            ? node.Value!
+            : $"{node.Value} ({string.Join(", ", node.Children.Select(Walk))})";
+        Assert.Equal(
+            "effects (chorus); filters (ladder (high pass)); airwindows (saturation (Density, Drive), tape (To Tape))",
+            string.Join("; ", PatchView.KindTree(catalogue).Select(Walk)));
+
+        // And the player walks it: Enter opens a branch on its first, down to a kind, Enter takes it.
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", catalogue)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("down");
+        ui.Press("ctrl+f");
+        ui.Expect("Module tree view effects (1)");
+        ui.Press("down");
+        ui.Expect("filters (1)");
+        ui.Press("down");
+        ui.Expect("airwindows (2)");
+        ui.Press("enter");
+        ui.Expect("saturation (2)");
+        ui.Press("down");
+        ui.Expect("tape (1)");
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Expect("Density");
+        ui.Press("down");
+        ui.Expect("Drive");
+        ui.Press("alt+space");
+        ui.Expect("Airwindows' Drive.");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "drive"), Assert.Single(link.Sent));
+    }
+
     [Fact]
     public void AltSpaceSaysWhatTheModuleThePlayerIsInIs()
     {

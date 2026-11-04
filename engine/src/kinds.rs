@@ -42,6 +42,7 @@ use crate::modules::SurgeBonsai;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
+#[derive(Clone, Copy)]
 pub struct Kind {
     /// What a request names it by: "va".
     pub key: &'static str,
@@ -51,7 +52,9 @@ pub struct Kind {
     pub title: &'static str,
     /// Whether the player may insert one. The core modules and modulations are made otherwise.
     pub insertable: bool,
-    /// Which of [`CATEGORIES`] the player's list of kinds puts it under.
+    /// Where the player's list of kinds puts it: one of [`CATEGORIES`], or a path whose first
+    /// step is one and whose later steps are branches within it, with a slash between each, as
+    /// "airwindows/saturation". [`Kind::top`] is its first step.
     pub category: &'static str,
     /// A new one, as it is when inserted.
     pub make: fn() -> Arc<dyn ModuleSpec>,
@@ -75,12 +78,15 @@ const DEBUGGING: &str = "debugging";
 const SPECIALS: &str = "rory's specials";
 /// Surge XT's modules, ported (docs/surge.md): engine/src/modules/surge/.
 const SURGE: &str = "surge xt";
+/// Airwindows' effects as Surge XT carries them, each its own kind, in a branch for each of
+/// Surge's groups ("airwindows/saturation"): engine/src/modules/airwindows/.
+const AIRWINDOWS: &str = "airwindows";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, SURGE, DEBUGGING, SPECIALS];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, SURGE, AIRWINDOWS, DEBUGGING, SPECIALS];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -1449,12 +1455,26 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 1.0 }),
         },
     ];
-    KINDS
+    with_airwindows(KINDS)
+}
+
+/// The kinds listed above, then Airwindows' effects, each a kind made from the list of them
+/// (engine/src/modules/airwindows/), put together once.
+fn with_airwindows(kinds: &'static [Kind]) -> &'static [Kind] {
+    static ALL: OnceLock<Vec<Kind>> = OnceLock::new();
+    ALL.get_or_init(|| kinds.iter().copied().chain(crate::modules::airwindows::kinds()).collect())
 }
 
 /// The kind a request names.
 pub fn by_key(key: &str) -> Option<&'static Kind> {
     kinds().iter().find(|kind| kind.key == key)
+}
+
+impl Kind {
+    /// The first step of its category: the one of [`CATEGORIES`] it is under.
+    pub fn top(&self) -> &'static str {
+        self.category.split('/').next().unwrap_or(self.category)
+    }
 }
 
 /// The kind the engine calls `name`.

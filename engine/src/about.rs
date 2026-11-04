@@ -25,9 +25,10 @@ pub enum Part {
     Setting,
 }
 
-/// The kind the engine calls `name`, described; nothing for a kind not yet written here.
+/// The kind the engine calls `name`, described; nothing for a kind not yet written here. Airwindows'
+/// effects are described where they are listed (engine/src/modules/airwindows/).
 pub fn of(name: &str) -> Option<&'static About> {
-    ABOUT.iter().find(|about| about.name == name)
+    ABOUT.iter().find(|about| about.name == name).or_else(|| crate::modules::airwindows::about(name))
 }
 
 /// What one part of a module of the kind `name` is, or nothing where it is not written.

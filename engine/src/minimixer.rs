@@ -313,8 +313,8 @@ fn mixed(name: &str) -> Option<bool> {
     let kinds = MIXED_KINDS.get_or_init(|| {
         crate::kinds::kinds()
             .iter()
-            .filter(|kind| MIXED.contains(&kind.category) && !UNMIXED.contains(&kind.name))
-            .map(|kind| (kind.name, !MAKERS.contains(&kind.category) || kind.name == MAKER_THAT_TAKES_SOUND))
+            .filter(|kind| MIXED.contains(&kind.top()) && !UNMIXED.contains(&kind.name))
+            .map(|kind| (kind.name, !MAKERS.contains(&kind.top()) || kind.name == MAKER_THAT_TAKES_SOUND))
             .collect()
     });
     kinds.get(name).copied()

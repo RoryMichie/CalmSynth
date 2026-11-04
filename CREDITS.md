@@ -117,3 +117,79 @@ Dexed: copyright 2013-2025 Pascal Gauthier; github.com/asb2m10/dexed, GPL-3.0-or
 # 6. Descriptions
 
 `reference/vital-oscillator.md` and `reference/ladder-filters.md` describe what Vital's and Surge's code does, read from their source, with short excerpts of it.
+
+# 7. Airwindows
+
+Copyright Chris Johnson (Airwindows); github.com/airwindows/airwindows, as Surge XT carries his plugins in libs/airwindows (github.com/surge-synthesizer/surge). They are under the MIT licence, which allows their use in a GPL work so long as its notice is kept, whose notice is this: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." Each plugin is translated from C++ into Rust, its processing split around its loop over the samples so that it is run a sample at a time, its random state seeded the same every time; its header, Foo.h, its parameters, Foo.cpp, and its processing, FooProc.cpp, are one file here, and they are run as Surge's AirWindowsEffect runs them, as the first file below has it. Ported 4 November 2026.
+
+* `dsp/src/airwindows/mod.rs`: how Surge runs an Airwindows plugin, its parameters smoothed and handed it every 4 samples (Surge's src/common/dsp/effects/airwindows/AirWindowsEffect.cpp, GPL-3.0-or-later), and the list of the plugins with their names, groups, and order as Surge's registry has them (libs/airwindows/src/AirWinBaseClass_pluginRegistry.cpp).
+* `dsp/src/airwindows/common.rs`: what the plugins share: their random state and its seeding, their floating-point dither, and their `overallscale`.
+* `dsp/src/airwindows/ad_clip.rs`: AD Clip (ADClip7.h, ADClip7.cpp, ADClip7Proc.cpp).
+* `dsp/src/airwindows/air.rs`: Air (Air.h, Air.cpp, AirProc.cpp).
+* `dsp/src/airwindows/apicolypse.rs`: Apicolypse (Apicolypse.h, Apicolypse.cpp, ApicolypseProc.cpp).
+* `dsp/src/airwindows/bass_drive.rs`: Bass Drive (BassDrive.h, BassDrive.cpp, BassDriveProc.cpp).
+* `dsp/src/airwindows/bit_glitter.rs`: Bit Glitter (BitGlitter.h, BitGlitter.cpp, BitGlitterProc.cpp).
+* `dsp/src/airwindows/block_party.rs`: Block Party (BlockParty.h, BlockParty.cpp, BlockPartyProc.cpp).
+* `dsp/src/airwindows/bright_ambience.rs`: Bright Ambience (BrightAmbience2.h, BrightAmbience2.cpp, BrightAmbience2Proc.cpp).
+* `dsp/src/airwindows/buss_colors.rs`: Buss Colors (BussColors4.h, BussColors4.cpp, BussColors4Proc.cpp).
+* `dsp/src/airwindows/butter_comp.rs`: Butter Comp (ButterComp2.h, ButterComp2.cpp, ButterComp2Proc.cpp).
+* `dsp/src/airwindows/cabs.rs`: Cabs (Cabs.h, Cabs.cpp, CabsProc.cpp).
+* `dsp/src/airwindows/capacitor.rs`: Capacitor (Capacitor.h, Capacitor.cpp, CapacitorProc.cpp).
+* `dsp/src/airwindows/chamber.rs`: Chamber (Chamber.h, Chamber.cpp, ChamberProc.cpp).
+* `dsp/src/airwindows/chrome_oxide.rs`: Chrome Oxide (ChromeOxide.h, ChromeOxide.cpp, ChromeOxideProc.cpp).
+* `dsp/src/airwindows/cojones.rs`: Cojones (Cojones.h, Cojones.cpp, CojonesProc.cpp).
+* `dsp/src/airwindows/compresaturator.rs`: Compresaturator (Compresaturator.h, Compresaturator.cpp, CompresaturatorProc.cpp).
+* `dsp/src/airwindows/crunchy_groove_wear.rs`: Crunchy Groove Wear (CrunchyGrooveWear.h, CrunchyGrooveWear.cpp, CrunchyGrooveWearProc.cpp).
+* `dsp/src/airwindows/de_bess.rs`: De-Bess (DeBess.h, DeBess.cpp, DeBessProc.cpp).
+* `dsp/src/airwindows/deck_wrecka.rs`: Deck Wrecka (DeckWrecka.h, DeckWrecka.cpp, DeckWreckaProc.cpp).
+* `dsp/src/airwindows/density.rs`: Density (Density.h, Density.cpp, DensityProc.cpp).
+* `dsp/src/airwindows/derez.rs`: DeRez (DeRez2.h, DeRez2.cpp, DeRez2Proc.cpp).
+* `dsp/src/airwindows/drive.rs`: Drive (Drive.h, Drive.cpp, DriveProc.cpp).
+* `dsp/src/airwindows/drum_slam.rs`: Drum Slam (DrumSlam.h, DrumSlam.cpp, DrumSlamProc.cpp).
+* `dsp/src/airwindows/dub_center.rs`: Dub Center (DubCenter.h, DubCenter.cpp, DubCenterProc.cpp).
+* `dsp/src/airwindows/dub_sub.rs`: Dub Sub (DubSub.h, DubSub.cpp, DubSubProc.cpp).
+* `dsp/src/airwindows/dust_bunny.rs`: Dust Bunny (DustBunny.h, DustBunny.cpp, DustBunnyProc.cpp).
+* `dsp/src/airwindows/fire_amp.rs`: Fire Amp (FireAmp.h, FireAmp.cpp, FireAmpProc.cpp).
+* `dsp/src/airwindows/focus.rs`: Focus (Focus.h, Focus.cpp, FocusProc.cpp).
+* `dsp/src/airwindows/fracture.rs`: Fracture (Fracture.h, Fracture.cpp, FractureProc.cpp).
+* `dsp/src/airwindows/galactic.rs`: Galactic (Galactic.h, Galactic.cpp, GalacticProc.cpp).
+* `dsp/src/airwindows/glitch_shifter.rs`: Glitch Shifter (GlitchShifter.h, GlitchShifter.cpp, GlitchShifterProc.cpp).
+* `dsp/src/airwindows/groove_wear.rs`: Groove Wear (GrooveWear.h, GrooveWear.cpp, GrooveWearProc.cpp).
+* `dsp/src/airwindows/hard_vacuum.rs`: Hard Vacuum (HardVacuum.h, HardVacuum.cpp, HardVacuumProc.cpp).
+* `dsp/src/airwindows/hombre.rs`: Hombre (Hombre.h, Hombre.cpp, HombreProc.cpp).
+* `dsp/src/airwindows/infinity.rs`: Infinity (Infinity.h, Infinity.cpp, InfinityProc.cpp).
+* `dsp/src/airwindows/iron_oxide.rs`: Iron Oxide (IronOxide5.h, IronOxide5.cpp, IronOxide5Proc.cpp).
+* `dsp/src/airwindows/logical.rs`: Logical (Logical4.h, Logical4.cpp, Logical4Proc.cpp).
+* `dsp/src/airwindows/loud.rs`: Loud (Loud.h, Loud.cpp, LoudProc.cpp).
+* `dsp/src/airwindows/mack_eq.rs`: MackEQ (MackEQ.h, MackEQ.cpp, MackEQProc.cpp).
+* `dsp/src/airwindows/mackity.rs`: Mackity (Mackity.h, Mackity.cpp, MackityProc.cpp).
+* `dsp/src/airwindows/matrix_verb.rs`: MatrixVerb (MatrixVerb.h, MatrixVerb.cpp, MatrixVerbProc.cpp).
+* `dsp/src/airwindows/melt.rs`: Melt (Melt.h, Melt.cpp, MeltProc.cpp).
+* `dsp/src/airwindows/mojo.rs`: Mojo (Mojo.h, Mojo.cpp, MojoProc.cpp).
+* `dsp/src/airwindows/nc_seventeen.rs`: NC-17 (NCSeventeen.h, NCSeventeen.cpp, NCSeventeenProc.cpp).
+* `dsp/src/airwindows/noise.rs`: Noise, as Airwindows Noise (Noise.h, Noise.cpp, NoiseProc.cpp).
+* `dsp/src/airwindows/nonlinear_space.rs`: Nonlinear Space (NonlinearSpace.h, NonlinearSpace.cpp, NonlinearSpaceProc.cpp).
+* `dsp/src/airwindows/one_corner_clip.rs`: One Corner Clip (OneCornerClip.h, OneCornerClip.cpp, OneCornerClipProc.cpp).
+* `dsp/src/airwindows/pafnuty.rs`: Pafnuty (Pafnuty.h, Pafnuty.cpp, PafnutyProc.cpp).
+* `dsp/src/airwindows/pocket_verbs.rs`: Pocket Verbs (PocketVerbs.h, PocketVerbs.cpp, PocketVerbsProc.cpp).
+* `dsp/src/airwindows/point.rs`: Point (Point.h, Point.cpp, PointProc.cpp).
+* `dsp/src/airwindows/pop.rs`: Pop (Pop.h, Pop.cpp, PopProc.cpp).
+* `dsp/src/airwindows/power_sag.rs`: Power Sag (PowerSag.h, PowerSag.cpp, PowerSagProc.cpp).
+* `dsp/src/airwindows/pressure.rs`: Pressure (Pressure4.h, Pressure4.cpp, Pressure4Proc.cpp).
+* `dsp/src/airwindows/pye_wacket.rs`: Pye Wacket (PyeWacket.h, PyeWacket.cpp, PyeWacketProc.cpp).
+* `dsp/src/airwindows/single_ended_triode.rs`: Single-Ended Triode (SingleEndedTriode.h, SingleEndedTriode.cpp, SingleEndedTriodeProc.cpp).
+* `dsp/src/airwindows/slew.rs`: Slew 1 (Slew.h, Slew.cpp, SlewProc.cpp).
+* `dsp/src/airwindows/slew_two.rs`: Slew 2 (Slew2.h, Slew2.cpp, Slew2Proc.cpp).
+* `dsp/src/airwindows/spiral.rs`: Spiral (Spiral2.h, Spiral2.cpp, Spiral2Proc.cpp).
+* `dsp/src/airwindows/star_child.rs`: Star Child (StarChild.h, StarChild.cpp, StarChildProc.cpp).
+* `dsp/src/airwindows/surge.rs`: Surge (Surge.h, Surge.cpp, SurgeProc.cpp).
+* `dsp/src/airwindows/tape_dust.rs`: Tape Dust (TapeDust.h, TapeDust.cpp, TapeDustProc.cpp).
+* `dsp/src/airwindows/to_tape.rs`: To Tape (ToTape6.h, ToTape6.cpp, ToTape6Proc.cpp).
+* `dsp/src/airwindows/to_vinyl.rs`: To Vinyl (ToVinyl4.h, ToVinyl4.cpp, ToVinyl4Proc.cpp).
+* `dsp/src/airwindows/triple_spread.rs`: Triple Spread (TripleSpread.h, TripleSpread.cpp, TripleSpreadProc.cpp).
+* `dsp/src/airwindows/unbox.rs`: Unbox (UnBox.h, UnBox.cpp, UnBoxProc.cpp).
+* `dsp/src/airwindows/vari_mu.rs`: Vari-Mu (VariMu.h, VariMu.cpp, VariMuProc.cpp).
+* `dsp/src/airwindows/verbity.rs`: Verbity (Verbity.h, Verbity.cpp, VerbityProc.cpp).
+* `dsp/src/airwindows/voice_of_the_starship.rs`: Voice Of The Starship (VoiceOfTheStarship.h, VoiceOfTheStarship.cpp, VoiceOfTheStarshipProc.cpp).
+* `dsp/src/airwindows/y_filters.rs`: YLowpass, YBandpass, YHighpass, and YNotch (YLowpass.h, YLowpass.cpp, YLowpassProc.cpp; YBandpass.h, YBandpass.cpp, YBandpassProc.cpp; YHighpass.h, YHighpass.cpp, YHighpassProc.cpp; YNotch.h, YNotch.cpp, YNotchProc.cpp).
+* `dsp/src/airwindows/z_filters.rs`: ZLowpass, ZBandpass, ZHighpass, and ZNotch (ZLowpass2.h, ZLowpass2.cpp, ZLowpass2Proc.cpp; ZBandpass2.h, ZBandpass2.cpp, ZBandpass2Proc.cpp; ZHighpass2.h, ZHighpass2.cpp, ZHighpass2Proc.cpp; ZNotch2.h, ZNotch2.cpp, ZNotch2Proc.cpp).
