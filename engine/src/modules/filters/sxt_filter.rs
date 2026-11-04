@@ -1,4 +1,4 @@
-//! The SXT filter: Surge XT's standard filters in one module, as its filter menu has them, a type
+//! The filter XT: Surge XT's standard filters in one module, as its filter menu has them, a type
 //! and a subtype: low pass, high pass, and band pass at 12 or 24 dB an octave, notch at 12 or 24,
 //! and the allpass. The arithmetic is calmsynth_dsp::surge::filter.
 //!
@@ -104,11 +104,11 @@ impl Default for SurgeFilter {
 
 impl ModuleSpec for SurgeFilter {
     fn name(&self) -> &'static str {
-        "SXT filter"
+        "filter XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT filter"
+        "filter XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

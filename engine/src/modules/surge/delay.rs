@@ -1,4 +1,4 @@
-//! The SXT delay: Surge XT's Dual Delay, two delay lines fed back into themselves and across into
+//! The delay XT: Surge XT's Dual Delay, two delay lines fed back into themselves and across into
 //! each other, each read in a tape or a clean mode, with clipping in the feedback, a low and high
 //! cut, a slow modulation of the time, an input channel, a mix, and a width. The arithmetic is
 //! calmsynth_dsp::surge::delay; here are the module's ports. It is global when made, and not late.
@@ -109,11 +109,11 @@ struct DelayVoice {
 
 impl ModuleSpec for SurgeDelay {
     fn name(&self) -> &'static str {
-        "SXT delay"
+        "delay XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT delay"
+        "delay XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

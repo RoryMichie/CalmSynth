@@ -1,4 +1,4 @@
-//! The SXT waveshaper: Surge XT's scene waveshaper, as a voice runs it between its filters, with
+//! The waveshaper: Surge XT's scene waveshaper, as a voice runs it between its filters, with
 //! every shape of sst-waveshapers. The arithmetic is calmsynth_dsp::surge::scene_waveshaper and
 //! calmsynth_dsp::surge::waveshapers; here are the module's ports.
 //!
@@ -121,11 +121,11 @@ struct WaveshaperVoice {
 
 impl ModuleSpec for SurgeWaveshaper {
     fn name(&self) -> &'static str {
-        "SXT waveshaper"
+        "waveshaper"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT shaper"
+        "waveshaper"
     }
 
     fn settings(&self) -> Vec<Setting> {

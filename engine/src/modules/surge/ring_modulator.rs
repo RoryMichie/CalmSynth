@@ -1,4 +1,4 @@
-//! The SXT ring modulator: Surge XT's Ring Modulator, the sound multiplied by a carrier through a
+//! The ring modulator XT: Surge XT's Ring Modulator, the sound multiplied by a carrier through a
 //! model of a diode ring, the carrier one of the sine oscillator's shapes in up to 16 unison
 //! copies, or a sound put in. Global when made, and not late. The arithmetic is
 //! calmsynth_dsp::surge::effects::ring_modulator.
@@ -37,7 +37,7 @@ fn shapes() -> &'static [&'static str] {
     SHAPE_NAMES.get_or_init(|| SINE_SHAPES.iter().copied().chain(["audio in"]).collect()).as_slice()
 }
 
-/// The SXT ring modulator.
+/// The ring modulator XT.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SurgeRingModulator {
     pub setup: Setup,
@@ -63,7 +63,7 @@ struct RingVoice {
 
 impl ModuleSpec for SurgeRingModulator {
     fn name(&self) -> &'static str {
-        "SXT ring modulator"
+        "ring modulator XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

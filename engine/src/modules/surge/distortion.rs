@@ -1,4 +1,4 @@
-//! The SXT distortion: Surge XT's Distortion, a peaking band, a waveshaper with feedback between
+//! The distortion XT: Surge XT's Distortion, a peaking band, a waveshaper with feedback between
 //! two high cuts at four times the rate, a gain, and a peaking band after. The arithmetic is
 //! calmsynth_dsp::surge::distortion, with the shapes of calmsynth_dsp::surge::waveshapers; here
 //! are the module's ports. It is global when made, and not late (its halfbands' few samples of
@@ -97,11 +97,11 @@ fn octaves(name: &'static str, rest: f32) -> Input {
 
 impl ModuleSpec for SurgeDistortion {
     fn name(&self) -> &'static str {
-        "SXT distortion"
+        "distortion XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT dist"
+        "distortion XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

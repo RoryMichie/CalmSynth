@@ -1,4 +1,4 @@
-//! The SXT noise: Surge XT's scene noise, the noise source in a scene's mixer, with both its
+//! The noise XT: Surge XT's scene noise, the noise source in a scene's mixer, with both its
 //! generators, legacy and tilt. The arithmetic is calmsynth_dsp::surge::noise; here are the
 //! module's ports.
 //!
@@ -73,7 +73,7 @@ struct NoiseVoice {
 
 impl ModuleSpec for SurgeNoise {
     fn name(&self) -> &'static str {
-        "SXT noise"
+        "noise XT"
     }
 
     fn is_oscillator(&self) -> bool {

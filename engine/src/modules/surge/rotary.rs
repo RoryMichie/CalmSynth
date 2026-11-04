@@ -1,4 +1,4 @@
-//! The SXT rotary speaker: Surge XT's Leslie, a spinning horn heard through a delay line and a
+//! The rotary speaker: Surge XT's Leslie, a spinning horn heard through a delay line and a
 //! tremolo, a rotor swinging the low mids, and a drive through one of eight waveshapers. The
 //! arithmetic is calmsynth_dsp::surge::rotary; here are the module's ports. It is global when made,
 //! and not late.
@@ -56,11 +56,11 @@ struct RotaryVoice(Box<rotary::Rotary>);
 
 impl ModuleSpec for SurgeRotary {
     fn name(&self) -> &'static str {
-        "SXT rotary speaker"
+        "rotary speaker"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT rotary"
+        "rotary"
     }
 
     fn settings(&self) -> Vec<Setting> {

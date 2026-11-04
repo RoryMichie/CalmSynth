@@ -1,4 +1,4 @@
-//! The SXT frequency shifter: Surge XT's Frequency Shifter, every frequency of the sound moved by
+//! The frequency shifter XT: Surge XT's Frequency Shifter, every frequency of the sound moved by
 //! the same number of hertz, so that harmonics stop being harmonic, through a delay with
 //! feedback that shifts each echo further. Global when made, and not late (its delay is the
 //! effect's own, mixed against the dry sound as Surge's is). The arithmetic is
@@ -27,7 +27,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange};
 
-/// The SXT frequency shifter.
+/// The frequency shifter XT.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SurgeFrequencyShifter {
     pub controls: Controls,
@@ -49,7 +49,7 @@ struct ShifterVoice {
 
 impl ModuleSpec for SurgeFrequencyShifter {
     fn name(&self) -> &'static str {
-        "SXT frequency shifter"
+        "frequency shifter XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

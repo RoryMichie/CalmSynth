@@ -1,4 +1,4 @@
-//! The SXT combinator: Surge XT's ring modulators between a scene's oscillators (Ring Modulation
+//! The combinator: Surge XT's ring modulators between a scene's oscillators (Ring Modulation
 //! 1x2 and 2x3), with every combinator mode Surge has. The arithmetic is
 //! calmsynth_dsp::surge::combinator; here are the module's ports.
 //!
@@ -89,11 +89,11 @@ struct CombinatorVoice {
 
 impl ModuleSpec for SurgeCombinator {
     fn name(&self) -> &'static str {
-        "SXT combinator"
+        "combinator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT combinator"
+        "combinator"
     }
 
     fn settings(&self) -> Vec<Setting> {

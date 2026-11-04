@@ -1,4 +1,4 @@
-//! The SXT floaty delay: Surge XT's Floaty Delay, a stereo delay whose read head plays at another
+//! The floaty delay: Surge XT's Floaty Delay, a stereo delay whose read head plays at another
 //! rate, forwards or backwards, its time and an input filter warped by a sine and two smooth
 //! noises, with filtered, soft-clipped feedback and a low cut. The arithmetic is
 //! calmsynth_dsp::surge::floaty_delay; here are the module's ports. It is global when made, and not
@@ -58,11 +58,11 @@ struct FloatyVoice(Box<floaty_delay::FloatyDelay>);
 
 impl ModuleSpec for SurgeFloatyDelay {
     fn name(&self) -> &'static str {
-        "SXT floaty delay"
+        "floaty delay"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT floaty"
+        "floaty delay"
     }
 
     fn settings(&self) -> Vec<Setting> {

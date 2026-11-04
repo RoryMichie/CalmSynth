@@ -1,4 +1,4 @@
-//! The SXT mid-side tool: Surge XT's Mid-Side Tool, the sound taken apart into mid and side, each
+//! The mid-side tool: Surge XT's Mid-Side Tool, the sound taken apart into mid and side, each
 //! with a low cut, a peaking band, a high cut, and a gain of its own, put back together, and
 //! balanced. Global when made, and not late. The arithmetic is
 //! calmsynth_dsp::surge::effects::ms_tool.
@@ -32,7 +32,7 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 const MATRICES: &[&str] = &["L-R > M-S > L-R", "L-R > M-S", "M-S > L-R"];
 const SWITCHES: [&str; 6] = ["mid low cut", "mid band", "mid high cut", "side low cut", "side band", "side high cut"];
 
-/// The SXT mid-side tool.
+/// The mid-side tool.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SurgeMsTool {
     pub switches: Switches,
@@ -74,7 +74,7 @@ struct MsToolVoice {
 
 impl ModuleSpec for SurgeMsTool {
     fn name(&self) -> &'static str {
-        "SXT mid-side tool"
+        "mid-side tool"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -1,4 +1,4 @@
-//! The SXT filter block: Surge XT's whole per-voice filter section in one module, filter 1, the
+//! The filter block: Surge XT's whole per-voice filter section in one module, filter 1, the
 //! waveshaper, and filter 2 in Surge's eight configurations, with the filter balance, the
 //! feedback, the amp's gain inside the loop, and the scene's pan and width. The arithmetic is
 //! calmsynth_dsp::surge::filter_block (and filter_types.rs for the filters); here are the module's
@@ -41,7 +41,7 @@
 //!   the same index. Waveshaper Drive (`ws_drive`, -24 to 24 dB, extended twice): the drive input
 //!   in dB, a stored v being v, or 2 v where extended.
 //! * The amp: the gain input is Surge's in-loop Gain, db_to_linear(VCA Gain + Velocity > VCA Gain
-//!   times (1 - velocity)) times the amp envelope, so the importer drives it with the SXT envelope
+//!   times (1 - velocity)) times the amp envelope, so the importer drives it with the envelope XT
 //!   multiplying a rest of that gain. Volume (`volume`, kept as Surge's cube-law amplitude): the
 //!   volume input, amp_to_linear(v) = v^3, times any MPE volume.
 //! * Pan (`pan`, -100% to 100%): the pan input, -1 to 1, with any channel or MPE pan added. Width
@@ -55,7 +55,7 @@
 //! and in testing/tests/surge.rs. Checked against Surge XT itself (4 November 2026): Init Saw in
 //! each of the eight configurations, with feedback, both filters set (standard, driven, and clean
 //! passes, notch, comb, K35, diode ladder, vintage ladder, OB-Xd, tri-pole) and a waveshaper,
-//! against the classic oscillator into this block, its gain from an SXT envelope as Init's
+//! against the classic oscillator into this block, its gain from an envelope XT as Init's
 //! amp envelope; the spectrograms side by side were alike in every harmonic and in the feedback's
 //! undertones, Surge showing a little more at the very top (its oscillators' content above the
 //! host's half rate reaching the shapers) and its scene's low cut, which is not the block's.
@@ -188,11 +188,11 @@ impl Default for SurgeFilterBlock {
 
 impl ModuleSpec for SurgeFilterBlock {
     fn name(&self) -> &'static str {
-        "SXT filter block"
+        "filter block"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT filter block"
+        "filter block"
     }
 
     fn settings(&self) -> Vec<Setting> {

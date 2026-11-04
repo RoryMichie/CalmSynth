@@ -1,4 +1,4 @@
-//! The SXT ensemble: Surge XT's Ensemble, a string ensemble's three-delay chorus on chowdsp's
+//! The ensemble: Surge XT's Ensemble, a string ensemble's three-delay chorus on chowdsp's
 //! bucket-brigade model (or a clean digital delay), each delay swept by a slow and a fast sine,
 //! with feedback, the BBD's saturation, and its anti-alias and reconstruction filters. The
 //! arithmetic is calmsynth_dsp::surge::ensemble; here are the module's ports. It is global when
@@ -80,7 +80,7 @@ struct EnsembleVoice(Box<ensemble::Ensemble>);
 
 impl ModuleSpec for SurgeEnsemble {
     fn name(&self) -> &'static str {
-        "SXT ensemble"
+        "ensemble"
     }
 
     fn settings(&self) -> Vec<Setting> {

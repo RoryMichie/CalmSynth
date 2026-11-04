@@ -1,4 +1,4 @@
-//! The SXT neuron: Surge XT's Neuron, Jatin Chowdhury's distortion made of a gated recurrent
+//! The neuron: Surge XT's Neuron, Jatin Chowdhury's distortion made of a gated recurrent
 //! unit whose memory is a short delay, so that it rings as a comb. The arithmetic is
 //! calmsynth_dsp::surge::neuron; here are the module's ports. It is global when made, and not
 //! late (its halfbands' few samples are not declared, as Surge declares none).
@@ -92,7 +92,7 @@ struct NeuronVoice(Neuron);
 
 impl ModuleSpec for SurgeNeuron {
     fn name(&self) -> &'static str {
-        "SXT neuron"
+        "neuron"
     }
 
     fn settings(&self) -> Vec<Setting> {

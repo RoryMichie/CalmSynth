@@ -406,19 +406,19 @@ fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_sam
         "modern oscillator",
         "window oscillator",
         "alias oscillator",
-        "SXT waveshaper",
-        "SXT filter",
+        "waveshaper",
+        "filter XT",
         "legacy ladder",
         "vintage ladder",
-        "SXT comb",
-        "SXT sample and hold",
+        "comb XT",
+        "sample and hold XT",
         "OB-Xd 12 dB filter",
         "tri-pole filter",
         "cutoff warp filter",
         "fast SVF filter",
         "cascade SVF filter",
-        "SXT combinator",
-        "SXT noise",
+        "combinator",
+        "noise XT",
     ];
     for name in surge {
         let (_, outside) = alone(kind(name, None), None);
@@ -442,8 +442,8 @@ fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_sam
     }
     // The filter block halves its two sides together before it raises them, where within a zone
     // they come raised: the same arithmetic in another order, so the same sound, not the same bits.
-    let (_, outside) = alone(kind("SXT filter block", None), None);
-    let (_, within) = alone(kind("SXT filter block", None), Some("2x"));
+    let (_, outside) = alone(kind("filter block", None), None);
+    let (_, within) = alone(kind("filter block", None), Some("2x"));
     assert!(outside.iter().any(|&x| x != 0.0), "the filter block is heard");
     for harmonic in [110.0, 220.0] {
         let (a, z) = (level(&outside[..5000], harmonic), level(&within[..5000], harmonic));
@@ -468,7 +468,7 @@ fn a_surge_oscillator_into_an_sxt_filter_within_a_zone_plays_once_at_twice_the_r
     let chain = |zoned: Option<&str>| {
         let mut document = Document::new();
         let oscillator = document.add_named(kind("classic oscillator", None), "osc".into());
-        let filter = document.add_named(kind("SXT filter", None), "filter".into());
+        let filter = document.add_named(kind("filter XT", None), "filter".into());
         let sum = document.add(SummedVoices { amplitude: 0.5 });
         let output = document.output();
         document.connect(oscillator.port(0), filter.port(0)).unwrap();

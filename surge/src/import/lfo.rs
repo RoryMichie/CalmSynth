@@ -1,11 +1,11 @@
-//! Surge's LFOs, each as the SXT LFO, made the first time a routing asks for one: a voice LFO
+//! Surge's LFOs, each as the LFO, made the first time a routing asks for one: a voice LFO
 //! (LFO 1 to 6) per voice within its scene's flow, a scene LFO (S-LFO 1 to 6) global within it.
 //! Its shape, deform, trigger mode, envelope, step sequence, and MSEG are Surge's, mapped as
 //! engine/src/modules/surge/lfo.rs's header says.
 
 use super::{Builder, Conv, SceneMade, option};
 
-/// The SXT LFO's MSEG segment types by Surge's number (MSEGStorage's segment::Type), as the
+/// The LFO's MSEG segment types by Surge's number (MSEGStorage's segment::Type), as the
 /// module names them.
 fn segment_type(kind: i32) -> &'static str {
     match kind {
@@ -49,7 +49,7 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
     let name = made.name(&if scene_lfo { format!("S-LFO {}", lfo - 5) } else { format!("LFO {}", lfo + 1) });
     let l = made.letter.to_ascii_lowercase();
     let n = |p: &str| format!("{l}_lfo{lfo}_{p}");
-    b.add("sxt lfo", &name, Some(&made.flow));
+    b.add("lfo", &name, Some(&made.flow));
     b.sources.insert(key, (name.clone(), "LFO".into()));
     if scene_lfo {
         b.setting(&name, "scene LFO", "on");
@@ -57,11 +57,11 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
         b.setting(&name, "scene retrigger", if every { "every note" } else { "first note" });
     }
     let shape = lv.param("shape").value.i().clamp(0, 9) as usize;
-    b.setting(&name, "shape", &option("sxt lfo", &[], "shape", shape));
+    b.setting(&name, "shape", &option("lfo", &[], "shape", shape));
     let deform = lv.param("deform").deform_type.clamp(0, 2) as usize;
-    b.setting(&name, "deform type", &option("sxt lfo", &[], "deform type", deform));
+    b.setting(&name, "deform type", &option("lfo", &[], "deform type", deform));
     let trig = lv.param("trigmode").value.i().clamp(0, 2) as usize;
-    b.setting(&name, "trigger mode", &option("sxt lfo", &[], "trigger mode", trig));
+    b.setting(&name, "trigger mode", &option("lfo", &[], "trigger mode", trig));
     b.setting(&name, "unipolar", if lv.param("unipolar").value.b() { "on" } else { "off" });
     let rate = lv.param("rate");
     b.setting(&name, "rate off", if rate.deactivated { "on" } else { "off" });
@@ -115,7 +115,7 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
             let chosen = if both || (feg && aeg) { 3 } else if aeg { 2 } else if feg { 1 } else { 0 };
             if chosen != 0 {
                 triggers = true;
-                b.setting(&name, &format!("step {} trigger", k + 1), &option("sxt lfo", &[], "step 1 trigger", chosen));
+                b.setting(&name, &format!("step {} trigger", k + 1), &option("lfo", &[], "step 1 trigger", chosen));
             }
         }
         if triggers {
@@ -126,7 +126,7 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
         mseg(b, &name, &data.mseg);
     }
     if shape == crate::patch::LT_FORMULA as usize {
-        b.say(format!("{name}: a Formula (Lua) LFO, which the SXT LFO plays silent; its routings do nothing."));
+        b.say(format!("{name}: a Formula (Lua) LFO, which the LFO plays silent; its routings do nothing."));
     }
     Some(name)
 }
@@ -136,7 +136,7 @@ fn mseg(b: &mut Builder, name: &str, m: &crate::patch::Mseg) {
     b.setting(name, "segments", &count.to_string());
     b.setting(name, "MSEG edit mode", if m.edit_mode == 1 { "LFO" } else { "envelope" });
     let loop_mode = (m.loop_mode.clamp(1, 3) - 1) as usize;
-    b.setting(name, "MSEG loop mode", &option("sxt lfo", &[], "MSEG loop mode", loop_mode));
+    b.setting(name, "MSEG loop mode", &option("lfo", &[], "MSEG loop mode", loop_mode));
     b.setting(name, "MSEG endpoint", if m.endpoint_mode == 1 { "locked" } else { "free" });
     for (k, seg) in m.segments.iter().enumerate() {
         let part = |p: &str| format!("segment {} {p}", k + 1);
@@ -153,7 +153,7 @@ fn mseg(b: &mut Builder, name: &str, m: &crate::patch::Mseg) {
             (true, true) => 3,
         };
         if retrigger != 0 {
-            b.setting(name, &part("retrigger"), &option("sxt lfo", &[], "segment 1 retrigger", retrigger));
+            b.setting(name, &part("retrigger"), &option("lfo", &[], "segment 1 retrigger", retrigger));
         }
         b.set(name, &part("level"), seg.v0 as f64);
         b.set(name, &part("duration"), seg.duration as f64);

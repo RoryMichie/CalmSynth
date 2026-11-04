@@ -37,19 +37,19 @@ pub(super) fn slot(b: &mut Builder, slot: usize, input: &(String, String)) -> Op
         return None;
     }
     let (kind_key, label) = match kind {
-        1 => ("sxt delay", "the SXT delay".to_string()),
+        1 => ("delay xt", "the delay XT".to_string()),
         2 => ("classic reverb", "the classic reverb".to_string()),
-        3 => ("sxt phaser", "the SXT phaser".to_string()),
-        4 => ("sxt rotary speaker", "the SXT rotary speaker".to_string()),
-        5 => ("sxt distortion", "the SXT distortion".to_string()),
-        6 => ("sxt eq", "the SXT EQ".to_string()),
-        7 => ("sxt frequency shifter", "the SXT frequency shifter".to_string()),
-        8 => ("sxt conditioner", "the SXT conditioner".to_string()),
-        9 => ("sxt chorus", "the SXT chorus".to_string()),
-        10 => ("sxt vocoder", "the SXT vocoder".to_string()),
+        3 => ("phaser xt", "the phaser XT".to_string()),
+        4 => ("rotary speaker", "the rotary speaker".to_string()),
+        5 => ("distortion xt", "the distortion XT".to_string()),
+        6 => ("eq xt", "the EQ XT".to_string()),
+        7 => ("frequency shifter xt", "the frequency shifter XT".to_string()),
+        8 => ("conditioner", "the conditioner".to_string()),
+        9 => ("chorus xt", "the chorus XT".to_string()),
+        10 => ("vocoder xt", "the vocoder XT".to_string()),
         11 => ("lush reverb", "the lush reverb".to_string()),
-        12 => ("sxt flanger", "the SXT flanger".to_string()),
-        13 => ("sxt ring modulator", "the SXT ring modulator".to_string()),
+        12 => ("flanger xt", "the flanger XT".to_string()),
+        13 => ("ring modulator xt", "the ring modulator XT".to_string()),
         14 => {
             let streamed = patch.fx(slot).param(0).value.i();
             match airwindows_effect(streamed) {
@@ -62,28 +62,28 @@ pub(super) fn slot(b: &mut Builder, slot: usize, input: &(String, String)) -> Op
                 }
             }
         }
-        15 => ("sxt neuron", "the SXT neuron".to_string()),
-        16 => ("sxt graphic eq", "the SXT graphic EQ".to_string()),
-        17 => ("sxt resonator", "the SXT resonator".to_string()),
-        18 => ("sxt chow", "the SXT chow".to_string()),
-        19 => ("sxt exciter", "the SXT exciter".to_string()),
-        20 => ("sxt ensemble", "the SXT ensemble".to_string()),
-        21 => ("sxt combulator", "the SXT combulator".to_string()),
+        15 => ("neuron", "the neuron".to_string()),
+        16 => ("graphic eq", "the graphic EQ".to_string()),
+        17 => ("resonator xt", "the resonator XT".to_string()),
+        18 => ("chow", "the chow".to_string()),
+        19 => ("exciter", "the exciter".to_string()),
+        20 => ("ensemble", "the ensemble".to_string()),
+        21 => ("combulator", "the combulator".to_string()),
         22 => ("nimbus", "Nimbus".to_string()),
-        23 => ("sxt tape", "the SXT tape".to_string()),
-        24 => ("sxt treemonster", "the SXT treemonster".to_string()),
-        25 => ("sxt waveshaper effect", "the SXT waveshaper effect".to_string()),
-        26 => ("sxt mid-side tool", "the SXT mid-side tool".to_string()),
+        23 => ("tape xt", "the tape XT".to_string()),
+        24 => ("treemonster", "the treemonster".to_string()),
+        25 => ("waveshaper effect", "the waveshaper effect".to_string()),
+        26 => ("mid-side tool", "the mid-side tool".to_string()),
         27 => ("spring reverb", "the spring reverb".to_string()),
-        28 => ("sxt bonsai", "the SXT bonsai".to_string()),
+        28 => ("bonsai", "the bonsai".to_string()),
         29 => {
             b.say(format!(
                 "{name}: Audio Input, which brings the host's input into the chain, has no CalmSynth module; the sound passes."
             ));
             return None;
         }
-        30 => ("sxt floaty delay", "the SXT floaty delay".to_string()),
-        31 => ("sxt convolution", "the SXT convolution".to_string()),
+        30 => ("floaty delay", "the floaty delay".to_string()),
+        31 => ("convolution", "the convolution".to_string()),
         _ => {
             b.say(format!("{name}: effect type {kind}, unknown, left out."));
             return None;
@@ -290,7 +290,7 @@ fn delay(b: &mut Builder, fx: &Fx) {
     let linked = fx.p(1).deactivated;
     let times: &[usize] = if linked { &[0, 6] } else { &[0, 1, 6] };
     let synced = fx.module_sync(b, times);
-    let kind = "sxt delay";
+    let kind = "delay xt";
     fx.tb(b, 0, "left time", Conv::Exp2(1.0), fx.sync_base(0, synced, false));
     fx.choice(b, kind, "left mode", fx.p(0).deform_type.clamp(0, 1));
     fx.switch(b, "linked", linked);
@@ -358,7 +358,7 @@ fn chorus(b: &mut Builder, fx: &Fx) {
 /// Flanger: p0 mode, p1 wave, p2 rate, p3 depth, p4 count, p5 base pitch, p6 spacing,
 /// p7 feedback, p8 damping, p9 width, p10 mix.
 fn flanger(b: &mut Builder, fx: &Fx) {
-    let kind = "sxt flanger";
+    let kind = "flanger xt";
     let synced = fx.module_sync(b, &[2]);
     fx.choice(b, kind, "mode", fx.i(0));
     fx.choice(b, kind, "wave", fx.i(1));
@@ -376,7 +376,7 @@ fn flanger(b: &mut Builder, fx: &Fx) {
 /// Phaser: p0 center, p1 feedback, p2 sharpness, p3 rate, p4 depth, p5 stereo, p6 mix, p7 width,
 /// p8 count, p9 spread, p10 wave, p11 tone.
 fn phaser(b: &mut Builder, fx: &Fx) {
-    let kind = "sxt phaser";
+    let kind = "phaser xt";
     let stopped = fx.p(3).deactivated;
     let synced = if stopped { false } else { fx.module_sync(b, &[3]) };
     b.setting(&fx.m, "stages", &fx.i(8).clamp(1, 16).to_string());
@@ -408,7 +408,7 @@ fn rotary(b: &mut Builder, fx: &Fx) {
     fx.t(b, 2, "tremolo", Conv::Line(1.0, 0.0));
     fx.t(b, 3, "rotor rate", Conv::Line(1.0, 0.0));
     switched(b, fx, 4, "drive", "drive on", Conv::Line(1.0, 0.0));
-    fx.choice(b, "sxt rotary speaker", "model", fx.i(5));
+    fx.choice(b, "rotary speaker", "model", fx.i(5));
     fx.t(b, 6, "width", Conv::Line(1.0, 0.0));
     fx.t(b, 7, "mix", Conv::Line(1.0, 0.0));
 }
@@ -416,7 +416,7 @@ fn rotary(b: &mut Builder, fx: &Fx) {
 /// Distortion: p0..p3 the pre-EQ's gain, frequency, bandwidth, and high cut, p4 drive,
 /// p5 feedback, p6..p9 the post-EQ's, p10 gain, p11 model.
 fn distortion(b: &mut Builder, fx: &Fx) {
-    fx.choice(b, "sxt distortion", "model", fx.i(11));
+    fx.choice(b, "distortion xt", "model", fx.i(11));
     for (at, side) in [(0usize, "pre"), (6, "post")] {
         fx.t(b, at, &format!("{side} gain"), Conv::Line(fx.ext(at, 3.0), 0.0));
         fx.t(b, at + 1, &format!("{side} frequency"), Conv::Hertz);
@@ -493,7 +493,7 @@ fn vocoder(b: &mut Builder, fx: &Fx) {
     b.setting(&fx.m, "bands", &fx.i(5).clamp(4, 20).to_string());
     fx.t(b, 6, "min frequency", Conv::Hertz);
     fx.t(b, 7, "max frequency", Conv::Hertz);
-    fx.choice(b, "sxt vocoder", "modulator input", fx.i(8));
+    fx.choice(b, "vocoder xt", "modulator input", fx.i(8));
     fx.t(b, 9, "range", Conv::Line(1.0, 0.0));
     fx.t(b, 10, "center", Conv::Line(1.0, 0.0));
     fx.t(b, 11, "mix", Conv::Line(1.0, 0.0));
@@ -506,7 +506,7 @@ fn vocoder(b: &mut Builder, fx: &Fx) {
 /// Ring Modulator: p0 shape, p1 frequency, p2 detune, p3 voices, p4 forward bias,
 /// p5 linear region, p6 low cut, p7 high cut, p8 mix.
 fn ring_modulator(b: &mut Builder, fx: &Fx) {
-    fx.choice(b, "sxt ring modulator", "shape", fx.i(0));
+    fx.choice(b, "ring modulator xt", "shape", fx.i(0));
     if fx.i(0) == 32 {
         b.say(format!("{}: its carrier is Audio In, the module's carrier input, left unconnected.", fx.slot_name));
     }
@@ -640,7 +640,7 @@ fn neuron(b: &mut Builder, fx: &Fx) {
     }
     fx.t(b, 5, "comb", Conv::Hertz);
     fx.t(b, 6, "separation", Conv::Line(1.0, 0.0));
-    fx.choice(b, "sxt neuron", "LFO wave", fx.i(7));
+    fx.choice(b, "neuron", "LFO wave", fx.i(7));
     let runs = !fx.p(8).deactivated;
     fx.switch(b, "LFO runs", runs);
     if runs {
@@ -663,7 +663,7 @@ fn resonator(b: &mut Builder, fx: &Fx) {
         fx.t(b, at + 1, &format!("resonance {}", band + 1), Conv::Line(1.0, 0.0));
         fx.t(b, at + 2, &format!("gain {}", band + 1), Conv::Cube);
     }
-    fx.choice(b, "sxt resonator", "mode", fx.i(9).clamp(0, 3));
+    fx.choice(b, "resonator xt", "mode", fx.i(9).clamp(0, 3));
     fx.t(b, 10, "gain", Conv::Line(1.0, 0.0));
     fx.t(b, 11, "mix", Conv::Line(1.0, 0.0));
 }
@@ -698,7 +698,7 @@ fn exciter_bases() -> (f64, f64) {
 /// p6 clock, p7 saturation, p8 feedback, p9 width, p10 mix, p11 reconstruction filter.
 fn ensemble(b: &mut Builder, fx: &Fx) {
     let synced = fx.module_sync(b, &[1, 3]);
-    fx.choice(b, "sxt ensemble", "type", fx.i(5).clamp(0, 6));
+    fx.choice(b, "ensemble", "type", fx.i(5).clamp(0, 6));
     fx.t(b, 0, "anti-alias filter", Conv::Hertz);
     fx.tb(b, 1, "rate 1", Conv::Exp2(1.0), fx.sync_base(1, synced, true));
     fx.t(b, 2, "depth 1", Conv::Line(1.0, 0.0));
@@ -740,7 +740,7 @@ fn combulator(b: &mut Builder, fx: &Fx) {
 /// p8 depth, p9 amount, p10 variance, p11 mix.
 fn tape(b: &mut Builder, fx: &Fx) {
     fx.switch(b, "hysteresis", !fx.p(0).deactivated);
-    fx.choice(b, "sxt tape", "solver", fx.p(0).deform_type.clamp(0, 3));
+    fx.choice(b, "tape xt", "solver", fx.p(0).deform_type.clamp(0, 3));
     fx.switch(b, "loss", !fx.p(4).deactivated);
     fx.switch(b, "degrade", !fx.p(8).deactivated);
     for (k, input) in [
@@ -779,7 +779,7 @@ fn treemonster(b: &mut Builder, fx: &Fx) {
 /// WaveShaper: p0 pre low cut, p1 pre high cut, p2 shape, p3 bias, p4 drive, p5 post low cut,
 /// p6 post high cut, p7 gain, p8 mix.
 fn waveshaper(b: &mut Builder, fx: &Fx) {
-    fx.choice(b, "sxt waveshaper effect", "shape", fx.i(2));
+    fx.choice(b, "waveshaper effect", "shape", fx.i(2));
     for (k, cut) in [(0, "pre low cut"), (1, "pre high cut"), (5, "post low cut"), (6, "post high cut")] {
         switched(b, fx, k, cut, cut, Conv::Hertz);
     }
@@ -792,7 +792,7 @@ fn waveshaper(b: &mut Builder, fx: &Fx) {
 /// Mid-Side Tool: p0 matrix, p1..p4 the mid's low cut, band gain, band frequency, and high cut,
 /// p5..p8 the side's, p9 mid gain, p10 side gain, p11 balance.
 fn ms_tool(b: &mut Builder, fx: &Fx) {
-    fx.choice(b, "sxt mid-side tool", "matrix", fx.i(0).clamp(0, 2));
+    fx.choice(b, "mid-side tool", "matrix", fx.i(0).clamp(0, 2));
     for (at, side) in [(1usize, "mid"), (5, "side")] {
         let low = format!("{side} low cut");
         switched(b, fx, at, &low, &low, Conv::Hertz);
@@ -817,7 +817,7 @@ fn ms_tool(b: &mut Builder, fx: &Fx) {
 /// Bonsai: p0 input gain, p1 bass boost, p2 bass distort, p3 bias filter, p4 saturation type,
 /// p5 saturation, p6 noise sensitivity, p7 noise gain, p8 dull, p9 output gain, p10 mix.
 fn bonsai(b: &mut Builder, fx: &Fx) {
-    let kind = "sxt bonsai";
+    let kind = "bonsai";
     fx.t(b, 0, "input gain", Conv::Line(1.0, 0.0));
     fx.t(b, 1, "bass boost", Conv::Line(fx.ext(1, 3.0), 0.0));
     fx.choice(b, kind, "bass routing", fx.p(1).deform_type.clamp(0, 1));

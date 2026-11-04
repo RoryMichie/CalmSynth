@@ -1,4 +1,4 @@
-//! The SXT conditioner: Surge XT's Conditioner, a bass and a treble band, a stereo width with a
+//! The conditioner: Surge XT's Conditioner, a bass and a treble band, a stereo width with a
 //! low cut on the side, a balance, and a limiter that looks ahead 128 samples. The arithmetic is
 //! calmsynth_dsp::surge::conditioner; here are the module's ports. It is global when made, and
 //! late by the limiter's 128 samples, which it declares.
@@ -76,11 +76,11 @@ struct ConditionerVoice(Conditioner);
 
 impl ModuleSpec for SurgeConditioner {
     fn name(&self) -> &'static str {
-        "SXT conditioner"
+        "conditioner"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT cond"
+        "conditioner"
     }
 
     fn settings(&self) -> Vec<Setting> {

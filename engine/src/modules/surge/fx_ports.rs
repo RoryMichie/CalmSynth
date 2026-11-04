@@ -1,4 +1,4 @@
-//! Ports the SXT mid-side tool, frequency shifter, and ring modulator share: Surge's mix, its
+//! Ports the mid-side tool, frequency shifter, and ring modulator share: Surge's mix, its
 //! audible frequencies in hertz, and its decibels.
 
 use crate::module::{Combines, Input};

@@ -189,6 +189,11 @@ impl Vocoder {
         }
     }
 
+    /// Everything it holds of the sound forgotten, as when it was made.
+    pub fn clear(&mut self) {
+        *self = Self::new(self.bands, self.input, f64::from(self.rate));
+    }
+
     /// Surge's setvars: the bands tuned.
     fn tune(&mut self, c: &Controls) {
         let q = 20.0 * (1.0 + 0.5 * c.q);

@@ -1,4 +1,4 @@
-//! The SXT sample and hold: Surge XT's "Effect - Sample & Hold" (fut_SNH), a filter slot that
+//! The sample and hold XT: Surge XT's "Effect - Sample & Hold" (fut_SNH), a filter slot that
 //! takes a sample of the sound at the rate its cutoff sets and holds it until the next, its
 //! resonance feeding what it holds back against what it takes, all through a soft clip: a
 //! sample-rate reducer with a pitch. The arithmetic is calmsynth_dsp::surge::comb; it runs as every
@@ -55,11 +55,11 @@ impl SurgeSampleAndHold {
 
 impl ModuleSpec for SurgeSampleAndHold {
     fn name(&self) -> &'static str {
-        "SXT sample and hold"
+        "sample and hold XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT hold"
+        "hold XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

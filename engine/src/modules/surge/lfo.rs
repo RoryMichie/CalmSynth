@@ -1,4 +1,4 @@
-//! The SXT LFO: Surge XT's LFO, its ten shapes with their deforms, its trigger modes, its own
+//! The LFO: Surge XT's LFO, its ten shapes with their deforms, its trigger modes, its own
 //! delay, attack, hold, decay, sustain, and release, its step sequencer, and its MSEG. The
 //! arithmetic is calmsynth_dsp::surge::lfo and calmsynth_dsp::surge::mseg; here are the module's
 //! ports, in natural units where Surge's are not, and how it is played.
@@ -282,11 +282,11 @@ fn segment_type_choice(kind: SegmentType) -> usize {
 
 impl ModuleSpec for SurgeLfo {
     fn name(&self) -> &'static str {
-        "SXT LFO"
+        "LFO"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT LFO"
+        "LFO"
     }
 
     fn settings(&self) -> Vec<Setting> {

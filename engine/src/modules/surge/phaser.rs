@@ -1,4 +1,4 @@
-//! The SXT phaser: Surge XT's phaser, up to sixteen all-pass stages a channel swept by an LFO of
+//! The phaser XT: Surge XT's phaser, up to sixteen all-pass stages a channel swept by an LFO of
 //! seven waves, with feedback, sharpness, spread, a tone filter, and a width. The arithmetic is
 //! calmsynth_dsp::surge::phaser; here are the module's ports. It is global when made, and not late.
 //!
@@ -63,7 +63,7 @@ struct PhaserVoice(Box<phaser::Phaser>);
 
 impl ModuleSpec for SurgePhaser {
     fn name(&self) -> &'static str {
-        "SXT phaser"
+        "phaser XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

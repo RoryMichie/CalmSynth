@@ -1,4 +1,4 @@
-//! The SXT chow: Surge XT's CHOW, Jatin Chowdhury's truculent distortion, a compressor with no
+//! The chow: Surge XT's CHOW, Jatin Chowdhury's truculent distortion, a compressor with no
 //! memory that squashes one side of the wave past a threshold, at four times the rate. The
 //! arithmetic is calmsynth_dsp::surge::effects::chow. It is global when made, and not late.
 //!
@@ -53,7 +53,7 @@ struct ChowVoice(Chow, bool);
 
 impl ModuleSpec for SurgeChow {
     fn name(&self) -> &'static str {
-        "SXT chow"
+        "chow"
     }
 
     fn settings(&self) -> Vec<Setting> {

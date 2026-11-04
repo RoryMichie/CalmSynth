@@ -1,4 +1,4 @@
-//! The SXT resonator: Surge XT's Resonator, three resonant filters in parallel after an
+//! The resonator XT: Surge XT's Resonator, three resonant filters in parallel after an
 //! asymmetric waveshaper, run at twice the rate (calmsynth_dsp::surge::effects::resonator has
 //! how). Global when made, and not late.
 //!
@@ -69,11 +69,11 @@ struct ResonatorVoice(Resonator);
 
 impl ModuleSpec for SurgeResonator {
     fn name(&self) -> &'static str {
-        "SXT resonator"
+        "resonator XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT resonator"
+        "resonator XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

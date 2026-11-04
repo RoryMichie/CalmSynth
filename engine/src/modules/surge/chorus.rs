@@ -1,4 +1,4 @@
-//! The SXT chorus: Surge XT's chorus, four voices reading one delay line at times swept by
+//! The chorus XT: Surge XT's chorus, four voices reading one delay line at times swept by
 //! triangle LFOs, panned across the stereo field, fed back, through a low and high cut. The
 //! arithmetic is calmsynth_dsp::surge::chorus; here are the module's ports. It is global when made,
 //! and not late.
@@ -53,7 +53,7 @@ struct ChorusVoice(Box<chorus::Chorus>);
 
 impl ModuleSpec for SurgeChorus {
     fn name(&self) -> &'static str {
-        "SXT chorus"
+        "chorus XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

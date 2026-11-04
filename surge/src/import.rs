@@ -5,7 +5,7 @@
 //!
 //! Each scene in use is a flow with voices of its own ("Scene A"), its note's polyphony, glide,
 //! and bend range Surge's; within it a flow at twice the host's rate ("Scene A voice") holds the
-//! oscillators, the mixer's gains, and the SXT filter block, as Surge runs them, and the scene's
+//! oscillators, the mixer's gains, and the filter block, as Surge runs them, and the scene's
 //! envelopes and LFOs sit beside it. The voices are summed where the scene's sound leaves its flow,
 //! into the scene's low cut and hard clip, its inserts, and the mix, with the sends, the global
 //! effects, the master volume, and the master hard clip after.
@@ -401,17 +401,17 @@ impl Builder<'_> {
         }
 
         let block = made.name("Filter block");
-        self.add("sxt filter block", &block, Some(&voice));
+        self.add("filter block", &block, Some(&voice));
         oscillators::scene(self, s, &made, &block);
         self.filter_block(s, &made, &block);
         // After the voices: the low cut, the hard clip, the inserts.
         let mut last = (block.clone(), "audio".to_string());
         if !sv.param("lowcut").deactivated {
             let cut = made.name("Low cut");
-            self.add("sxt low cut", &cut, None);
+            self.add("low cut", &cut, None);
             self.voicing(&cut, false);
             let slope = sv.param("lowcut").deform_type.clamp(0, 3) as usize;
-            self.setting(&cut, "slope", &option("sxt low cut", &[], "slope", slope));
+            self.setting(&cut, "slope", &option("low cut", &[], "slope", slope));
             self.target(&format!("{}_lowcut", letter.to_ascii_lowercase()), &cut, "frequency", Conv::Hertz);
             self.connect(&last.0, &last.1, &cut, "audio");
             last = (cut, "audio".into());
@@ -419,9 +419,9 @@ impl Builder<'_> {
         let clip = sv.data().hardclip;
         if clip == 1 || clip == 2 {
             let name = made.name("Hard clip");
-            self.add("sxt hard clip", &name, None);
+            self.add("hard clip", &name, None);
             self.voicing(&name, false);
-            self.setting(&name, "level", &option("sxt hard clip", &[], "level", (clip - 1) as usize));
+            self.setting(&name, "level", &option("hard clip", &[], "level", (clip - 1) as usize));
             self.connect(&last.0, &last.1, &name, "audio");
             last = (name, "audio".into());
         }
@@ -524,14 +524,14 @@ impl Builder<'_> {
         self.say(format!("Scene {}: plays the keys {side} {} (Key Split).", made.letter, key_name(key as i32)));
     }
 
-    /// The SXT filter block of a scene, and its two envelopes.
+    /// The filter block of a scene, and its two envelopes.
     fn filter_block(&mut self, s: usize, made: &SceneMade, block: &str) {
         let patch = self.patch;
         let sv = patch.scene(s);
         let l = made.letter.to_ascii_lowercase();
         let n = |name: &str| format!("{l}_{name}");
         let config = sv.param("fb_config").value.i().clamp(0, 7) as usize;
-        self.setting(block, "configuration", &option("sxt filter block", &[], "configuration", config));
+        self.setting(block, "configuration", &option("filter block", &[], "configuration", config));
         let root = sv.param("ktrkroot").value.i() as f64;
         for f in 0..2 {
             let fv = sv.filter(f);
@@ -540,13 +540,13 @@ impl Builder<'_> {
             let type_setting = format!("filter {} type", f + 1);
             let subtype_setting = format!("filter {} subtype", f + 1);
             if fv.param("type").deactivated {
-                self.setting(block, &type_setting, &option("sxt filter block", &[], &type_setting, 0));
+                self.setting(block, &type_setting, &option("filter block", &[], &type_setting, 0));
                 continue;
             }
-            self.setting(block, &type_setting, &option("sxt filter block", &[], &type_setting, place));
+            self.setting(block, &type_setting, &option("filter block", &[], &type_setting, place));
             let sub = fv.param("subtype").value.i().max(0) as usize;
             let before = [(type_setting.as_str(), place)];
-            self.setting(block, &subtype_setting, &option("sxt filter block", &before, &subtype_setting, sub));
+            self.setting(block, &subtype_setting, &option("filter block", &before, &subtype_setting, sub));
             let keytrack = fv.param("keytrack").value.f() as f64;
             self.setting(block, &format!("filter {} key tracking", f + 1), &number(keytrack));
             let cutoff = format!("cutoff {}", f + 1);
@@ -590,7 +590,7 @@ impl Builder<'_> {
         let ws = sv.param("ws_type");
         if !ws.deactivated {
             let shape = ws.value.i().max(0) as usize;
-            self.setting(block, "waveshaper type", &option("sxt filter block", &[], "waveshaper type", shape));
+            self.setting(block, "waveshaper type", &option("filter block", &[], "waveshaper type", shape));
             let ext = if sv.param("ws_drive").extend_range { 2.0 } else { 1.0 };
             self.target(&n("ws_drive"), block, "drive", Conv::Line(ext, 0.0));
         }
@@ -631,7 +631,7 @@ impl Builder<'_> {
         self.setting(name, "formula", formula);
     }
 
-    /// The amp (0) or filter (1) envelope as an SXT envelope, once.
+    /// The amp (0) or filter (1) envelope as an envelope XT, once.
     pub fn envelope(&mut self, s: usize, made: &SceneMade, which: usize, name: &str) {
         if self.taken(name) {
             return;
@@ -639,14 +639,14 @@ impl Builder<'_> {
         let ev = self.patch.scene(s).env(which);
         let l = made.letter.to_ascii_lowercase();
         let n = |p: &str| format!("{l}_env{}_{p}", which + 1);
-        self.add("sxt envelope", name, Some(&made.flow));
+        self.add("envelope xt", name, Some(&made.flow));
         let analog = ev.param("mode").value.i() == 1;
         self.setting(name, "mode", if analog { "analog" } else { "digital" });
         if !analog {
             let shape = |p: &str| ev.param(p).value.i().clamp(0, 2) as usize;
-            self.setting(name, "attack shape", &option("sxt envelope", &[], "attack shape", shape("attack_shape")));
-            self.setting(name, "decay shape", &option("sxt envelope", &[], "decay shape", shape("decay_shape")));
-            self.setting(name, "release shape", &option("sxt envelope", &[], "release shape", shape("release_shape")));
+            self.setting(name, "attack shape", &option("envelope xt", &[], "attack shape", shape("attack_shape")));
+            self.setting(name, "decay shape", &option("envelope xt", &[], "decay shape", shape("decay_shape")));
+            self.setting(name, "release shape", &option("envelope xt", &[], "release shape", shape("release_shape")));
         }
         for stage in ["attack", "decay", "release"] {
             self.target(&n(stage), name, stage, Conv::Exp2(1.0));
@@ -727,9 +727,9 @@ impl Builder<'_> {
         let clip = self.patch.hardclip;
         if clip == 1 || clip == 2 {
             let name = "Master hard clip";
-            self.add("sxt hard clip", name, None);
+            self.add("hard clip", name, None);
             self.voicing(name, false);
-            self.setting(name, "level", &option("sxt hard clip", &[], "level", (clip - 1) as usize));
+            self.setting(name, "level", &option("hard clip", &[], "level", (clip - 1) as usize));
             self.connect(volume, "audio", name, "audio");
             self.connect(name, "audio", "master", "audio");
         } else {
@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn options_are_named_as_the_modules_offer_them() {
-        assert_eq!(option("sxt filter block", &[], "configuration", 7), "wide");
-        assert_eq!(option("sxt hard clip", &[], "level", 1), "0 dBFS");
+        assert_eq!(option("filter block", &[], "configuration", 7), "wide");
+        assert_eq!(option("hard clip", &[], "level", 1), "0 dBFS");
     }
 }

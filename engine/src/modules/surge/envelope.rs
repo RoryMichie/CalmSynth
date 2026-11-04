@@ -1,4 +1,4 @@
-//! The SXT envelope: Surge XT's envelope, its digital and analog modes and its curves, worked out
+//! The envelope XT: Surge XT's envelope, its digital and analog modes and its curves, worked out
 //! once a block of 32 samples and moved in a line across each, as Surge's voice moves its gain.
 //! The arithmetic is calmsynth_dsp::surge::envelope; here are the module's ports.
 //!
@@ -67,11 +67,11 @@ fn surge_time(seconds: f32) -> f32 {
 
 impl ModuleSpec for SurgeEnvelopeModule {
     fn name(&self) -> &'static str {
-        "SXT envelope"
+        "envelope XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT envelope"
+        "envelope XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

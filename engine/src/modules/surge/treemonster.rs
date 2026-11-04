@@ -1,4 +1,4 @@
-//! The SXT treemonster: Surge XT's Treemonster, a pitch tracker that plays a sine at the pitch it
+//! The treemonster: Surge XT's Treemonster, a pitch tracker that plays a sine at the pitch it
 //! hears, shaped by the sound's envelope or ring-modulating the sound. The arithmetic is
 //! calmsynth_dsp::surge::treemonster; here are the module's ports. It is global when made, and not
 //! late.
@@ -78,11 +78,11 @@ struct TreemonsterVoice(Treemonster);
 
 impl ModuleSpec for SurgeTreemonster {
     fn name(&self) -> &'static str {
-        "SXT treemonster"
+        "treemonster"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT tree"
+        "treemonster"
     }
 
     fn settings(&self) -> Vec<Setting> {

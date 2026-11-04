@@ -48,56 +48,56 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Surge XT category, and what the oscillators share (dsp/src/surge/: the sinc table, smoothers, drift, unison, character, pitch).
 * The Classic oscillator, as the classic oscillator (4 November 2026).
 * The Wavetable oscillator, as the wavetable oscillator XT, its table read at the frame length of the file it came from, which CalmSynth's wavetables now keep (4 November 2026).
-* The envelope, as the SXT envelope, digital and analog (4 November 2026).
+* The envelope, as the envelope XT, digital and analog (4 November 2026).
 * Airwindows' effects, each its own kind in the airwindows category with a branch for each of Surge's groups, run as Surge's AirWindowsEffect runs them (dsp/src/airwindows/, engine/src/modules/airwindows/): all 75 effects of Surge's registry, its NoOps aside. Each was checked against Surge XT itself on the same input; those without randomness match to about 120 dB or more below Surge's level, and those that draw on C's rand() while they play (Surge seeds it from the clock, so Surge differs from itself run to run) by their spectrograms (4 November 2026).
-* Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).
+* Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the waveshaper, in distortion (4 November 2026).
 * The Sine oscillator, as the sine oscillator (4 November 2026).
 * The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
 * The S&H Noise oscillator, as the S&H noise oscillator (4 November 2026).
 * The String oscillator, as the string oscillator, every exciter but Scene A (4 November 2026).
 * The Twist oscillator, Plaits and all sixteen of its engines, as the twist oscillator (4 November 2026).
-* The sample and hold, as the SXT sample and hold (4 November 2026).
-* Comb + and comb -, half and all wet, as the SXT comb (4 November 2026).
+* The sample and hold, as the sample and hold XT (4 November 2026).
+* Comb + and comb -, half and all wet, as the comb XT (4 November 2026).
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
 * The legacy ladder, at its four slopes, as the legacy ladder (4 November 2026).
-* The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the SXT filter (4 November 2026).
+* The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the filter XT (4 November 2026).
 * The OB-Xd 12 dB, OB-Xd 24 dB, and Xpander filters, from sst-filters' OBXDFilter.h, in the filter category (4 November 2026).
 * The cutoff warp and resonance warp filters, from sst-filters' CutoffWarp.h and ResonanceWarp.h, in the filter category (4 November 2026).
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
-* The LFO, as the SXT LFO: its ten shapes (the formula shape silent, Lua not being ported), deforms, trigger modes, envelope, step sequencer, and Surge's own MSEG, as a voice or scene LFO (4 November 2026).
+* The LFO, as the LFO: its ten shapes (the formula shape silent, Lua not being ported), deforms, trigger modes, envelope, step sequencer, and Surge's own MSEG, as a voice or scene LFO (4 November 2026).
 * The Window oscillator, as the window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
 * The Modern oscillator, as the modern oscillator (4 November 2026).
 * The Alias oscillator, as the alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).
-* The MS Tool, as the SXT mid-side tool (4 November 2026).
-* The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
-* The Ring Modulator, as the SXT ring modulator, its Audio In carrier a carrier input on the module (4 November 2026).
+* The MS Tool, as the mid-side tool (4 November 2026).
+* The Frequency Shifter, as the frequency shifter XT (4 November 2026).
+* The Ring Modulator, as the ring modulator XT, its Audio In carrier a carrier input on the module (4 November 2026).
 * Not ported: the Audio Input effect, which brings the host's sidechain into the effect chain; a sidechain is another design in CalmSynth.
-* Tape, Jatin Chowdhury's, with its hysteresis, loss, and degrade, as the SXT tape; and CHOW as the SXT chow, from Surge's chowdsp effects (4 November 2026).
-* The Resonator effect, from ResonatorEffect.cpp, as the SXT resonator in the Surge XT category (4 November 2026).
-* The Combulator effect, from CombulatorEffect.cpp, as the SXT combulator in the Surge XT category (4 November 2026).
-* The Vocoder, as the SXT vocoder, its modulator an audio input of the module where Surge takes its own audio input (4 November 2026).
-* The Convolution, as the SXT convolution, its response loaded as the convolver's is and convolved by CalmSynth's own convolver (4 November 2026).
-* The Dual Delay, as the SXT delay, with what Surge's effects share (dsp/src/surge/fx_modulated.rs) (4 November 2026).
-* The chorus, as the SXT chorus (4 November 2026).
-* The flanger, as the SXT flanger (4 November 2026).
-* The phaser, as the SXT phaser (4 November 2026).
-* The rotary speaker, as the SXT rotary speaker (4 November 2026).
-* The Floaty Delay, as the SXT floaty delay (4 November 2026).
-* The Ensemble, as the SXT ensemble, on chowdsp's bucket-brigade model (4 November 2026).
-* The EQ and Graphic EQ, as the SXT EQ and SXT graphic EQ (4 November 2026).
-* The Conditioner, as the SXT conditioner (4 November 2026).
-* The Distortion, every model, as the SXT distortion (4 November 2026).
-* The WaveShaper effect, every shape, as the SXT waveshaper effect (4 November 2026).
-* The Exciter, as the SXT exciter (4 November 2026).
-* The Neuron, as the SXT neuron (4 November 2026).
-* The Treemonster, as the SXT treemonster (4 November 2026).
-* Bonsai, as the SXT bonsai (4 November 2026).
-* The scene's ring modulators (ring 1x2 and 2x3, every combinator mode), as the SXT combinator (4 November 2026).
-* The scene's noise (legacy and tilt, mono and stereo), as the SXT noise (4 November 2026).
-* The scene's low cut (one to four high passes at Q 0.4), as the SXT low cut (4 November 2026).
-* The scene and master hard clips (at +18 or 0 dBFS), as the SXT hard clip (4 November 2026).
-* The filter block, as the SXT filter block: filter 1, the waveshaper, and filter 2 in all eight configurations with the balance, the feedback, the amp's gain, and the scene's volume, pan, and width, every filter type held by one per-voice unit (dsp/src/surge/filter_types.rs) that the filter modules now share, and the K35 and diode ladder ported again as Surge's scene runs them (4 November 2026).
+* Tape, Jatin Chowdhury's, with its hysteresis, loss, and degrade, as the tape XT; and CHOW as the chow, from Surge's chowdsp effects (4 November 2026).
+* The Resonator effect, from ResonatorEffect.cpp, as the resonator XT in the Surge XT category (4 November 2026).
+* The Combulator effect, from CombulatorEffect.cpp, as the combulator in the Surge XT category (4 November 2026).
+* The Vocoder, as the vocoder XT, its modulator an audio input of the module where Surge takes its own audio input (4 November 2026).
+* The Convolution, as the convolution, its response loaded as the convolver's is and convolved by CalmSynth's own convolver (4 November 2026).
+* The Dual Delay, as the delay XT, with what Surge's effects share (dsp/src/surge/fx_modulated.rs) (4 November 2026).
+* The chorus, as the chorus XT (4 November 2026).
+* The flanger, as the flanger XT (4 November 2026).
+* The phaser, as the phaser XT (4 November 2026).
+* The rotary speaker, as the rotary speaker (4 November 2026).
+* The Floaty Delay, as the floaty delay (4 November 2026).
+* The Ensemble, as the ensemble, on chowdsp's bucket-brigade model (4 November 2026).
+* The EQ and Graphic EQ, as the EQ XT and graphic EQ (4 November 2026).
+* The Conditioner, as the conditioner (4 November 2026).
+* The Distortion, every model, as the distortion XT (4 November 2026).
+* The WaveShaper effect, every shape, as the waveshaper effect (4 November 2026).
+* The Exciter, as the exciter (4 November 2026).
+* The Neuron, as the neuron (4 November 2026).
+* The Treemonster, as the treemonster (4 November 2026).
+* Bonsai, as the bonsai (4 November 2026).
+* The scene's ring modulators (ring 1x2 and 2x3, every combinator mode), as the combinator (4 November 2026).
+* The scene's noise (legacy and tilt, mono and stereo), as the noise XT (4 November 2026).
+* The scene's low cut (one to four high passes at Q 0.4), as the low cut (4 November 2026).
+* The scene and master hard clips (at +18 or 0 dBFS), as the hard clip (4 November 2026).
+* The filter block, as the filter block: filter 1, the waveshaper, and filter 2 in all eight configurations with the balance, the feedback, the amp's gain, and the scene's volume, pan, and width, every filter type held by one per-voice unit (dsp/src/surge/filter_types.rs) that the filter modules now share, and the K35 and diode ladder ported again as Surge's scene runs them (4 November 2026).
 * The import, `calmsynth import` of a Surge XT preset: each scene a flow of its own voices with its oscillators through filter block in a flow at twice the rate, every effect, every routing through its parameter's conversion (docs/cli/import-surge.md, sections 2 and 3) (4 November 2026).
 
 ## 5. Notes for the import
@@ -112,7 +112,7 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The String oscillator's decays: a stored v is v where not extended and 2 v - 1 where extended. Its string 2 detune is cents (100 v, 1200 v extended), or hertz where absolute (16 v, 192 v extended). Its oversampling and interpolation are the deform bits of Exciter Level (os_onex 2, os_twox 4; interp_zoh 8, lin 16, sinc 32), and its stiffness filter those of Stiffness (fixed 64, key track 128, compensate 256); patches of revision 18 and before are 1x sinc with a fixed filter, and their decays never extended. Its Scene A exciter (15) has nothing to map to.
 * The Twist oscillator's harmonics, timbre, morph and aux mix are Plaits' 0 to 1, a stored v being (v + 1) / 2; LPG response and decay are as stored. Its Engine is param 0 (0 to 15), and its LPG is on where LPG Response (param 5) is not deactivated. Aux Mix extended is the port's aux mode "pan", which changes what the control does rather than its range. Its FM routed setting is on where the scene's FM routing reaches the oscillator.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
-* The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
+* The waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
 * The classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.
 * The EQ's and Graphic EQ's deactivated bands are their band switch settings off; frequencies are hertz, 440 * 2^(v / 12).
 * Surge's effects come with the values of their Init snapshots in resources/surge-shared/configuration.xml, not their parameters' own defaults (the conditioner's width is 100%, its threshold -6 dB); the ports rest there. A stored effect has every value, so the import reads them.
@@ -123,7 +123,7 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.
 * Bonsai's bass boost is extendable to three times (-72 to 72 dB) and its deform type is the bass routing (0 stereo, 1 mono); in mono Surge adds the boost to the left only, and the port keeps it. Its Init snapshot's saturation type is Gentle (0), though the control's own default is Normal.
 * A global effect put between a per-voice oscillator and the voice sum showed faint arcs below the fundamental where the same effect after the voice sum did not, its DSP measuring clean alone (the EQ and tone port, 4 November 2026): to be looked at in the engine.
-* The SXT filter block's two inputs are DL and DR: a source routed to both filters goes to both, but in Serial 1 to 3 to filter 1 alone, as Surge's routefilter has it. Its gain is Surge's in-loop Gain, db_to_linear(VCA Gain + Velocity > VCA Gain times (1 - velocity)) times the amp envelope; its volume is amp_to_linear(Volume) = v^3, after the loop. Surge's 0.5 on the volume is undone by its halfband's gain of 2, so the block has neither. Feedback is v, or 4 v extended; drive v dB, or 2 v extended. A filter type goes to the type setting at menu_place(type) (filter_types.rs, Surge's menu order), its subtype to the subtype setting of the same number. Surge's scene hands its filters no extra control, so a Fast SVF bell or shelf in a scene plays at an amplitude of 0 (the bell held at 0.001): the low shelf is a high pass and the high shelf a low pass there, in Surge and in the block alike.
+* The filter block's two inputs are DL and DR: a source routed to both filters goes to both, but in Serial 1 to 3 to filter 1 alone, as Surge's routefilter has it. Its gain is Surge's in-loop Gain, db_to_linear(VCA Gain + Velocity > VCA Gain times (1 - velocity)) times the amp envelope; its volume is amp_to_linear(Volume) = v^3, after the loop. Surge's 0.5 on the volume is undone by its halfband's gain of 2, so the block has neither. Feedback is v, or 4 v extended; drive v dB, or 2 v extended. A filter type goes to the type setting at menu_place(type) (filter_types.rs, Surge's menu order), its subtype to the subtype setting of the same number. Surge's scene hands its filters no extra control, so a Fast SVF bell or shelf in a scene plays at an amplitude of 0 (the bell held at 0.001): the low shelf is a high pass and the high shelf a low pass there, in Surge and in the block alike.
 * surge-host's render-init matches a subtype by its shown name across every type's list, so a name two types share ("12 dB") may set another index: give a subtype raw, (index + 0.1) / 15.
 
 ## 6. The import's structure
@@ -131,10 +131,10 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 Agreed 4 November 2026 (Claude, from Surge's SurgeVoice.cpp, QuadFilterChain.cpp, and SurgeSynthesizer.cpp). A Surge voice runs at twice the host's rate from its oscillators to its filter block's output, its controls taken once a block of 32 and modulated by adding each routing's depth times its source to the parameter's normalised value. A scene of an imported patch is built so:
 
 * **Oscillators:** the SXT oscillator of each slot's type, per voice, keytracked or held at Surge's keytrack root, FM between them as the scene's FM routing says (2 > 1, 3 > 2 > 1, 2 and 3 > 1) through each oscillator's FM input at the scene's FM depth.
-* **Ring modulators and noise:** the SXT combinator (Surge's all_ring_modes_block, its modes from CXOR.h) for ring 1x2 and 2x3, and the SXT noise (legacy and tilt noise, mono or stereo).
+* **Ring modulators and noise:** the combinator (Surge's all_ring_modes_block, its modes from CXOR.h) for ring 1x2 and 2x3, and the noise XT (legacy and tilt noise, mono or stereo).
 * **The mixer:** each source's level, mute, solo, and route (filter 1, both, filter 2) as gains into the filter block's two inputs, then the pre-filter gain.
-* **The SXT filter block:** filter 1, the waveshaper, and filter 2 at twice the rate in Surge's eight configurations (Serial 1 to 3, Dual 1 and 2, Stereo, Ring, Wide), the filter balance, the feedback through its soft clip, and the amp's gain (scene volume and velocity sensitivity times the amp envelope) inside the loop, then the scene's pan and width; one module, as the feedback runs a sample at a time at twice the rate and cannot be made of separate modules. Each filter's cutoff in semitones from 440 takes the filter envelope's amount and the keytrack by modulation.
+* **The filter block:** filter 1, the waveshaper, and filter 2 at twice the rate in Surge's eight configurations (Serial 1 to 3, Dual 1 and 2, Stereo, Ring, Wide), the filter balance, the feedback through its soft clip, and the amp's gain (scene volume and velocity sensitivity times the amp envelope) inside the loop, then the scene's pan and width; one module, as the feedback runs a sample at a time at twice the rate and cannot be made of separate modules. Each filter's cutoff in semitones from 440 takes the filter envelope's amount and the keytrack by modulation.
 * **After the voices:** the voice sum; the scene's low cut (Surge's high passes at Q 0.4, one to four by the slope); the clip at +18 dBFS; the scene's four insert effects; the sends to the four send effects and their returns; the four global effects; the master volume.
-* **Modulators:** the SXT envelope for the amp and filter envelopes, the SXT LFO for each voice and scene LFO used, the note's outputs for velocity, keytrack, aftertouch, the wheels, and the random and alternate sources, a macro for each custom controller.
+* **Modulators:** the envelope XT for the amp and filter envelopes, the LFO for each voice and scene LFO used, the note's outputs for velocity, keytrack, aftertouch, the wheels, and the random and alternate sources, a macro for each custom controller.
 
 The oscillators reach the filter block at the host's rate, each brought down and raised again (the halfbands passing everything below 20 kHz); what this loses, content between the host's half rate and twice it reaching the filter block's nonlinearities, is the one known difference of building a voice from modules.

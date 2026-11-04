@@ -2,7 +2,7 @@
 //! the host's blocks with its inputs moved as it plays, heard, and finite; and what each adds to
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
-/// The classic oscillator's saw into both of the SXT filter block's inputs; the patch, and
+/// The classic oscillator's saw into both of the filter block's inputs; the patch, and
 /// the block's id.
 fn into_block(block: calmsynth_engine::modules::SurgeFilterBlock) -> (Document, ModuleId) {
     use calmsynth_engine::modules::SurgeFilterBlock as B;
@@ -28,7 +28,7 @@ fn block_plays_alike(block: calmsynth_engine::modules::SurgeFilterBlock, played:
     (whole.left, whole.right)
 }
 
-/// Every configuration of the SXT filter block, with two filters and a waveshaper, every control
+/// Every configuration of the filter block, with two filters and a waveshaper, every control
 /// moved as it plays, is the same whatever the host's blocks.
 #[test]
 fn the_filter_block_is_the_same_whatever_the_blocks() {
@@ -184,7 +184,7 @@ fn lfo_with(settings: &[(&str, calmsynth_engine::settings::SettingChange)]) -> s
 /// `spec`'s output `port` straight into the output; its id.
 fn lfo_alone(spec: std::sync::Arc<dyn ModuleSpec>, port: usize) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let id = patch.add_named(spec, "SXT LFO1".into());
+    let id = patch.add_named(spec, "LFO1".into());
     let output = patch.output();
     patch.connect(id.port(port), output.port(0)).unwrap();
     (patch, id)
@@ -490,7 +490,7 @@ fn filter_moves(module: ModuleId, cutoff: usize, resonance: usize) -> Vec<Event>
     ]
 }
 
-/// Every type and subtype of the SXT filter plays the same whatever the blocks, its cutoff and
+/// Every type and subtype of the filter XT plays the same whatever the blocks, its cutoff and
 /// resonance moved as it plays; a low pass taken down is quieter.
 #[test]
 fn the_sxt_filter_is_the_same_whatever_the_blocks() {
@@ -533,7 +533,7 @@ fn the_vintage_ladder_is_the_same_whatever_the_blocks() {
     }
 }
 
-/// The SXT comb, positive and negative, half and all wet, plays the same whatever the blocks, its
+/// The comb XT, positive and negative, half and all wet, plays the same whatever the blocks, its
 /// cutoff and resonance moved as it plays.
 #[test]
 fn the_sxt_comb_is_the_same_whatever_the_blocks() {
@@ -546,7 +546,7 @@ fn the_sxt_comb_is_the_same_whatever_the_blocks() {
     }
 }
 
-/// The SXT sample and hold plays the same whatever the blocks, its cutoff and resonance moved as
+/// The sample and hold XT plays the same whatever the blocks, its cutoff and resonance moved as
 /// it plays.
 #[test]
 fn the_sxt_sample_and_hold_is_the_same_whatever_the_blocks() {
@@ -687,7 +687,7 @@ fn the_envelope_shapes_a_note_and_holds_its_voice() {
     assert!(left[40_000..].iter().all(|&x| x.abs() < 1e-6));
 }
 
-/// An oscillator into the SXT waveshaper, which goes to the output; the waveshaper's id.
+/// An oscillator into the waveshaper, which goes to the output; the waveshaper's id.
 fn shaped(waveshaper: SurgeWaveshaper) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let source = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
@@ -698,7 +698,7 @@ fn shaped(waveshaper: SurgeWaveshaper) -> (Document, ModuleId) {
     (patch, id)
 }
 
-/// Every shape of the SXT waveshaper, its drive moved as it plays, is the same whatever the
+/// Every shape of the waveshaper, its drive moved as it plays, is the same whatever the
 /// host's blocks, heard, and finite.
 #[test]
 fn the_waveshaper_is_the_same_whatever_the_blocks() {
@@ -803,7 +803,7 @@ fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
     }
 }
 
-/// Two classic oscillators a fifth apart into an SXT combinator of `mode`; the combinator's id.
+/// Two classic oscillators a fifth apart into an combinator of `mode`; the combinator's id.
 fn combined(mode: calmsynth_dsp::surge::combinator::Mode) -> (Document, ModuleId) {
     use calmsynth_engine::modules::SurgeCombinator as C;
     let mut patch = Document::new();
@@ -817,7 +817,7 @@ fn combined(mode: calmsynth_dsp::surge::combinator::Mode) -> (Document, ModuleId
     (patch, id)
 }
 
-/// Every mode of the SXT combinator, its level moved as it plays, is the same whatever the host's
+/// Every mode of the combinator, its level moved as it plays, is the same whatever the host's
 /// blocks, heard, and finite; and the modes differ from one another.
 #[test]
 fn the_combinator_is_the_same_whatever_the_blocks() {
@@ -846,7 +846,7 @@ fn the_combinator_is_the_same_whatever_the_blocks() {
     assert!(alike <= 2, "{alike}");
 }
 
-/// The SXT noise, both generators, mono and stereo, its colour and level moved as it plays, is the
+/// The noise XT, both generators, mono and stereo, its colour and level moved as it plays, is the
 /// same whatever the host's blocks, heard, and finite; stereo's sides differ and mono's do not.
 #[test]
 fn the_noise_is_the_same_whatever_the_blocks() {
@@ -871,7 +871,7 @@ fn the_noise_is_the_same_whatever_the_blocks() {
     }
 }
 
-/// The SXT low cut takes a low sine away and leaves a high one, more so at a steeper slope, and is
+/// The low cut takes a low sine away and leaves a high one, more so at a steeper slope, and is
 /// the same whatever the host's blocks with its frequency moved.
 #[test]
 fn the_low_cut_cuts_the_lows() {
@@ -899,7 +899,7 @@ fn the_low_cut_cuts_the_lows() {
     plays_alike(&patch, &[pressed(0, 40), moved(7_001, id, L::FREQUENCY, 800.0), released(20_000, 40)]);
 }
 
-/// The SXT hard clip holds a sound within 8, or 1, and leaves what is within alone.
+/// The hard clip holds a sound within 8, or 1, and leaves what is within alone.
 #[test]
 fn the_hard_clip_holds_the_limit() {
     use calmsynth_engine::modules::{Gain, SurgeHardClip as H};

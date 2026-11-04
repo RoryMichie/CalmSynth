@@ -1,4 +1,4 @@
-//! The SXT EQ and the SXT graphic EQ: Surge XT's EQ (three parametric bands, a gain, a mix) and
+//! The EQ XT and the graphic EQ: Surge XT's EQ (three parametric bands, a gain, a mix) and
 //! Graphic EQ (eleven fixed bands and a gain). The arithmetic is
 //! calmsynth_dsp::surge::parametric_eq; here are the modules' ports. Both are global when made,
 //! and not late. This file also holds what the other ports of Surge's EQ and tone effects share:
@@ -108,7 +108,7 @@ struct EqVoice(ParametricEq);
 
 impl ModuleSpec for SurgeEq {
     fn name(&self) -> &'static str {
-        "SXT EQ"
+        "EQ XT"
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -226,11 +226,11 @@ struct GraphicVoice(GraphicEq);
 
 impl ModuleSpec for SurgeGraphicEq {
     fn name(&self) -> &'static str {
-        "SXT graphic EQ"
+        "graphic EQ"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT GEQ"
+        "graphic EQ"
     }
 
     fn settings(&self) -> Vec<Setting> {

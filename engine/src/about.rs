@@ -221,7 +221,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT filter",
+        name: "filter XT",
         text: "Surge XT's standard filters, as Surge plays them: low pass, high pass, and band pass at 12 or 24 dB an octave, notch at 12 or 24, and the allpass, each type with Surge's subtypes. It runs at twice the sample rate as Surge's filters do, and works out its cutoff and resonance every 32 samples, easing between them as Surge does. Use it for any Surge-style subtractive sound: the standard subtype is smooth and musical, driven grits up as it is pushed and rings of itself at high resonance, and clean is the plain textbook filter.",
         inputs: &[
             ("audio", FILTERED),
@@ -265,7 +265,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT comb",
+        name: "comb XT",
         text: "Surge XT's comb filters, Comb + and Comb -: a short delay a period of the cutoff long, fed back into itself, which rings at a pitch and gives a sound a metallic, tuned resonance. It runs at twice the sample rate as Surge's filters do. Use it with key tracking at 1 to pitch noise or a pluck to the note, or swept for flanging and resonant effects.",
         inputs: &[
             ("audio", FILTERED),
@@ -281,7 +281,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT sample and hold",
+        name: "sample and hold XT",
         text: "Surge XT's Sample & Hold filter: it takes a sample of the sound at a rate set by its cutoff and holds it until the next, a sample-rate reducer whose steps can follow the note. It runs at twice the sample rate as Surge's filters do. Use it for crunchy, aliased, lo-fi tones, or with key tracking so the grit stays in tune across the keyboard.",
         inputs: &[
             ("audio", FILTERED),
@@ -293,7 +293,7 @@ static ABOUT: &[About] = &[
     },
     // Surge XT's EQ and tone effects.
     About {
-        name: "SXT EQ",
+        name: "EQ XT",
         text: "Surge XT's EQ: three bell-shaped bands, each lifting or cutting the sound around its own frequency, one after the other, then a gain and a mix. Each band can be switched off. Use it to shape a tone, carve room for other parts, or with a narrow band and a big boost for resonant, nasal colour.",
         inputs: &[
             ("audio", "The sound to be equalised."),
@@ -317,7 +317,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT graphic EQ",
+        name: "graphic EQ",
         text: "Surge XT's Graphic EQ: eleven bands at fixed frequencies from 30 Hz to 16 kHz, each half an octave wide, lifting or cutting the sound around its frequency, then a gain. Each band can be switched off. Use it for broad tone shaping, like the sliders of a hi-fi EQ.",
         inputs: &[
             ("audio", "The sound to be equalised."),
@@ -350,7 +350,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT conditioner",
+        name: "conditioner",
         text: "Surge XT's Conditioner, a master-bus tidier: a bass and a treble band, a stereo width with a low cut on the side, a balance, and a limiter that looks ahead to catch peaks before they arrive, so its sound is 128 samples late. Use it at the end of a patch to brighten or warm it, keep the low end in mono, and hold it under full scale while making it louder.",
         inputs: &[
             ("audio", PROCESSED),
@@ -372,7 +372,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT distortion",
+        name: "distortion XT",
         text: "Surge XT's Distortion: an EQ band to shape what goes in, a choice of eight waveshapers driven hard with feedback, high cuts either side of the shaper to tame its fizz, and an EQ band to shape what comes out. It runs four times oversampled. Use it for warm saturation at low drive, fuzz and grit at high, or with feedback for snarling, unstable tones.",
         inputs: &[
             ("audio", PROCESSED),
@@ -396,8 +396,8 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT waveshaper effect",
-        text: "Surge XT's WaveShaper effect: any of Surge's waveshapers, with a bias and a drive, between low and high cuts before and after, then a gain and a mix. It runs twice oversampled. Unlike the SXT waveshaper, which sits in each voice as Surge's scene waveshaper does, this one works on the whole sound as an effect. Use it for saturation, folding, rectifying, or harmonic colour on a bus, with the mix for parallel distortion.",
+        name: "waveshaper effect",
+        text: "Surge XT's WaveShaper effect: any of Surge's waveshapers, with a bias and a drive, between low and high cuts before and after, then a gain and a mix. It runs twice oversampled. Unlike the waveshaper, which sits in each voice as Surge's scene waveshaper does, this one works on the whole sound as an effect. Use it for saturation, folding, rectifying, or harmonic colour on a bus, with the mix for parallel distortion.",
         inputs: &[
             ("audio", PROCESSED),
             ("pre low cut", "A high pass before the shaper, in hertz. Used when the pre low cut is on."),
@@ -419,7 +419,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT exciter",
+        name: "exciter",
         text: "Surge XT's Exciter, by Jatin Chowdhury, after the Aphex Aural Exciter: it takes the top of the sound, saturates it, shapes it by its own loudness, and adds it back, for presence and sparkle without simply turning up the treble. It runs twice oversampled. Use it to bring a dull pad or vocal forward, or to add bite to a bass's upper harmonics.",
         inputs: &[
             ("audio", PROCESSED),
@@ -433,7 +433,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "SXT neuron",
+        name: "neuron",
         text: "Surge XT's Neuron, by Jatin Chowdhury: a distortion built from the gated recurrent unit of a neural network, whose memory of its last output is a short delay, so that besides saturating it rings like a comb filter. An LFO can sweep the comb. It runs four times oversampled. Use it for strange, vocal, metallic distortion, from gentle grit to resonant howling.",
         inputs: &[
             ("audio", PROCESSED),
@@ -457,7 +457,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT treemonster",
+        name: "treemonster",
         text: "Surge XT's Treemonster: it listens for the pitch of the sound by counting the time between its rising zero crossings, and plays a sine at that pitch, either shaped by the sound's loudness or ring-modulating the sound. Use it to add a tracking sub or octave to a monophonic line, or for robotic, metallic ring modulation that follows the notes.",
         inputs: &[
             ("audio", PROCESSED),
@@ -477,7 +477,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT bonsai",
+        name: "bonsai",
         text: "Surge XT's Bonsai: a tape-ish saturator in four stages, one after the other. A bass boost that can distort, a saturation with a filter either side of its clipper, a hiss that rises with the sound's sudden changes, and a dull that rolls away the top and bottom as an old recording does. Use it to warm, thicken and age a sound; its gains in and out are set so that at 0 dB the sound comes out a little quieter than it went in.",
         inputs: &[
             ("audio", PROCESSED),
@@ -1132,7 +1132,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT LFO",
+        name: "LFO",
         text: "Surge XT's LFO, as Surge plays it: a modulator of ten shapes, sine, triangle, square, saw, noise, sample and hold, envelope, step sequencer, MSEG, and formula, each bent by its deform, with its own delay, attack, hold, decay, sustain, and release that it is multiplied by. Like Surge's, it works itself out once every 32 samples and glides from one value to the next. As a voice LFO each note starts its own; as a scene LFO one plays for every voice, started by the first key after silence. Its step sequencer has 16 steps that can retrigger envelopes through its trigger outputs, and its MSEG is Surge's own, segment for segment. The formula shape is not ported and gives nothing.",
         inputs: &[
             ("rate", "How fast it cycles, in hertz: 1 is once a second. Surge shows the same rate. With tempo sync on, it follows the host's tempo, 1 Hz being a minim at 120."),
@@ -1187,7 +1187,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT filter block",
+        name: "filter block",
         text: "Surge XT's whole filter section, as each Surge voice has it: two filters and a waveshaper wired in one of Surge's eight configurations, with a feedback loop around them and the amp's gain inside the loop, then the scene's pan and width. It runs at twice the sample rate, a sample at a time, as Surge's does, so its feedback rings and screams as Surge's does. Use it to rebuild a Surge patch, or as a pair of Surge's filters with feedback between them. Connect your oscillators to its two inputs and an envelope to its gain.",
         inputs: &[
             ("to filter 1", "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs, except in Serial 1 to 3, where it goes to this one alone, as filter 2 hears filter 1 there anyway. In Wide only its left side is heard."),
@@ -1215,7 +1215,7 @@ static ABOUT: &[About] = &[
             ("filter 2 key tracking", "How far filter 2's cutoff follows the keys."),
             ("filter 2 offset", "Whether filter 2's cutoff is counted from filter 1's, so that moving filter 1 moves both, as Surge's filter 2 offset mode does."),
             ("link resonance", "Whether filter 2 takes filter 1's resonance."),
-            ("waveshaper type", "The waveshaper's shape, by Surge's names and in its order, as the SXT waveshaper has them. Off leaves it out."),
+            ("waveshaper type", "The waveshaper's shape, by Surge's names and in its order, as the waveshaper has them. Off leaves it out."),
             ("legacy comb tuning", "Whether a comb filter is tuned as in Surge patches from before Surge 1.8, a few samples short, so a little sharp."),
         ],
     },
@@ -1512,7 +1512,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT mid-side tool",
+        name: "mid-side tool",
         text: "Surge XT's Mid-Side Tool: it splits a stereo sound into its mid, what both sides share, and its side, what differs between them, gives each its own low cut, bell, high cut, and level, and puts them back together. Use it to keep the low end mono, brighten or darken only the width, narrow or widen a sound, or lean it left or right. With the matrix set to encode or decode, it turns left and right into mid and side, or back, for other modules to work on between.",
         inputs: &[
             ("audio", "The stereo sound."),
@@ -1540,7 +1540,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT frequency shifter",
+        name: "frequency shifter XT",
         text: "Surge XT's Frequency Shifter: it moves every frequency of the sound up or down by the same number of hertz. Unlike a pitch shifter it does not keep harmonics in tune with one another, so a small shift makes a slow, swirling phasing beat, and a large one turns a note metallic and bell-like or clangorous. Its delay and feedback shift each echo further, for rising or falling spirals of echoes.",
         inputs: &[
             ("audio", "The sound to shift."),
@@ -1554,7 +1554,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "SXT ring modulator",
+        name: "ring modulator XT",
         text: "Surge XT's Ring Modulator: it multiplies the sound by a carrier through a model of an analog diode ring, giving the sum and difference of every frequency in the two, the clangorous, bell-like, robotic sound of ring modulation, with the diodes' grit. The carrier is a sine or one of the sine oscillator's other waves, in up to 16 detuned copies spread across the stereo field, or any sound put into its carrier input. Its output is mono unless unison spreads the copies, as Surge's is.",
         inputs: &[
             ("audio", "The sound to modulate."),
@@ -1577,7 +1577,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT envelope",
+        name: "envelope XT",
         text: "Surge XT's envelope, as Surge's amp and filter envelopes play: attack, decay, sustain, and release, with Surge's curves, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, its decay settling at the sustain squared, for the softer, rounder movement of an analog synth. It begins when the key goes down and its gate is open, and lets the voice ring until its release ends.",
         inputs: &[
             ("gate", "Opens and closes the envelope together with the key. It rests open, so the key alone plays it; connect a rhythm to open it in time while the key is held."),
@@ -1596,7 +1596,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT delay",
+        name: "delay XT",
         text: "Surge XT's Dual Delay, the delay most of Surge's presets use: a left and a right echo, each fed back into itself and across into the other, through a clipper, a low cut, and a high cut, so that the repeats grow darker and thinner as they fade. A slow modulation sways the time for a tape-like wobble or a chorused echo. Use it for slapback, ping-pong echoes with the crossfeed up, or long, dark, self-oscillating dub delays with the feedback high.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -1621,7 +1621,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT chorus",
+        name: "chorus XT",
         text: "Surge XT's chorus: four voices reading one short delay, each swept by a slow triangle of its own and spread across the stereo field, for the classic shimmering, widening chorus. Feedback thickens it towards a flanger's ring, and a low and high cut shape what the voices add. Use it on pads, keys, and clean guitars, or with a short time and high feedback for metallic swirls.",
         inputs: &[
             ("audio", "The sound to be chorused."),
@@ -1638,7 +1638,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "SXT flanger",
+        name: "flanger XT",
         text: "Surge XT's flanger: up to four combs tuned to a pitch, each swept by an LFO, for jet-plane whooshes, metallic, pitched swirls, and with feedback, ringing, resonant chords. In its arpeggiated modes the combs take turns, stepping through a chord at the rate. Use it on drums, pads, and synth lines, or with the combs alone and the spacing up for strange pitched echoes.",
         inputs: &[
             ("audio", "The sound to be flanged."),
@@ -1659,7 +1659,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT phaser",
+        name: "phaser XT",
         text: "Surge XT's phaser: a chain of all-pass filters swept by an LFO and mixed with the dry sound, so that notches move through the spectrum in the classic swirling, whooshing phase sound. More stages make more notches; feedback sharpens them into a ringing, resonant sweep; spread moves them apart. Use it on pads, keys, and guitars, slowly for movement or quickly for a watery wobble.",
         inputs: &[
             ("audio", "The sound to be phased."),
@@ -1684,7 +1684,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT rotary speaker",
+        name: "rotary speaker",
         text: "Surge XT's rotary speaker, a Leslie cabinet: the top end is thrown about by a spinning horn, its pitch bending as it comes and goes and its level swinging as it turns, while a slower rotor swings the low mids, and the drive can push it through one of eight waveshapers like an overdriven organ amp. Use it on organs and electric pianos, slow for a chorale, fast for a tremolo, or on anything that wants that swirling, spinning motion.",
         inputs: &[
             ("audio", "The sound to be spun."),
@@ -1703,7 +1703,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT floaty delay",
+        name: "floaty delay",
         text: "Surge XT's Floaty Delay: a dreamy, drifting delay whose echoes can play back faster, slower, or backwards, warbled by a slow wander of the time and a filter on the input, with darkened, softly clipped repeats. Use it for tape-like wow and flutter, octave-up or reversed echoes, and hazy, floating ambience.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -1723,7 +1723,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "SXT ensemble",
+        name: "ensemble",
         text: "Surge XT's Ensemble, the lush, shimmering chorus of the string machines of the 1970s: three short delays, shared between left and right, each swept by a slow and a fast wobble, built on a model of the bucket-brigade chips those machines used, with their gritty saturation and dark filtering. Use it to turn a plain saw into a classic string ensemble, or for a warm, wide, vintage chorus on pads and keys.",
         inputs: &[
             ("audio", "The sound to be thickened."),
@@ -1745,7 +1745,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT tape",
+        name: "tape XT",
         text: "Surge XT's Tape, Jatin Chowdhury's model of an analog tape machine, in three sections that can each be switched off. Hysteresis is the tape's magnetism, solved as the physics has it: a warm, rounded saturation that thickens the low end and softens transients, with a tone tilt before it. Loss is the playback head, which dulls the highs more the slower the tape and the wider the gap, and adds a head bump. Degrade wears the tape out: dropouts that come and go, hiss, a darker top, and wobbling level. Use it to warm and glue a mix, or, pushed, for lo-fi and worn cassette sounds.",
         inputs: &[
             ("audio", "The sound to be put on tape."),
@@ -1771,7 +1771,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT chow",
+        name: "chow",
         text: "Surge XT's CHOW, Jatin Chowdhury's truculent distortion: a compressor with no attack or release, which flattens one side of the wave wherever it passes the threshold, by the ratio. It makes a lopsided, buzzy, gated-sounding grit, rich in even harmonics. Use it for rude basses and leads, or with a high threshold for a touch of asymmetry.",
         inputs: &[
             ("audio", "The sound to be squashed."),
@@ -1783,7 +1783,7 @@ static ABOUT: &[About] = &[
         settings: &[("flip", "Whether it squashes the negative side of the wave instead of the positive.")],
     },
     About {
-        name: "SXT resonator",
+        name: "resonator XT",
         text: "Surge XT's Resonator: three resonant filters side by side, a low, a middle, and a high band, each ringing at its own frequency, after a waveshaper that bends the sound a little more on one side than the other, as the Polymoog's power supply did. It gives a sound the hollow, vocal ring of a body or a formant: on drums and plucks it makes three pitched tones sing out, and swept it talks. It runs at twice the rate inside. Based on Surge XT's Resonator effect.",
         inputs: &[
             ("audio", "The sound to be rung."),
@@ -1797,7 +1797,7 @@ static ABOUT: &[About] = &[
         settings: &[("mode", "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with.")],
     },
     About {
-        name: "SXT combulator",
+        name: "combulator",
         text: "Surge XT's Combulator: three comb filters side by side, each a short echo fed back into itself so that it rings at its frequency and every harmonic of it, the second and third tuned around the first and panned apart. It turns any sound, even a drum or a burst of noise, into a pitched, metallic or plucked chord, from a gentle shimmer to a buzzing drone; with extra noise, the combs are excited by noise that rises and falls with the sound. It runs at twice the rate inside. Based on Surge XT's Combulator effect.",
         inputs: &[
             ("audio", "The sound to be rung."),
@@ -1818,7 +1818,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT vocoder",
+        name: "vocoder XT",
         text: "Surge XT's vocoder: the sound it is on, the carrier, split into up to 20 bands, each band as loud as the same band of a second sound, the modulator. Talk or sing into the modulator and play a bright pad or saw through the audio input, and the pad speaks. Each band is a narrow band pass; the bands are spread evenly in pitch from the min frequency to the max. CalmSynth's own vocoder is another design; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The carrier: the sound to be shaped, best bright and steady, a saw or a noisy pad."),
@@ -1840,7 +1840,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT convolution",
+        name: "convolution",
         text: "Surge XT's convolution: the sound played through an impulse response, a WAV file of a room, a hall, a cabinet, or anything struck once, so that it takes on that space or body. The response can be stretched or squeezed, trimmed from the front, or turned back to front for a swelling, reversed reverb, then tilted brighter or darker and cut low and high. With no response loaded, the sound passes as it is. CalmSynth's convolver is the plainer cousin; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The sound to be convolved."),
@@ -2764,7 +2764,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "SXT waveshaper",
+        name: "waveshaper",
         text: "Surge XT's scene waveshaper, as a Surge voice runs it between its two filters, with every one of its shapes: saturators, harmonic and additive shapers, rectifiers, wavefolders, fuzzes, and trigonometric curves. It runs at twice the sample rate and is brought down as Surge brings its scenes down, so a shape sounds as it does in Surge. Use it to recreate a Surge patch, or for any of its many characters of distortion.",
         inputs: &[
             ("audio", "The sound to be shaped."),
@@ -5358,7 +5358,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT combinator",
+        name: "combinator",
         text: "Surge XT's ring modulator between two of a scene's oscillators, with all of Surge's combinator modes. Ring modulation multiplies the two sounds, giving their sum and difference frequencies, the clangorous, bell-like sound of a ring modulator. The other modes combine them with minimums, maximums, sums, and differences instead: continuous XOR is like an exclusive or of their signs, and the gradient modes are Surge's scale-invariant linear modulations, harsher and buzzier mixtures that keep each sound's loudness. It works at twice the sample rate, so the products do not fold back. Use it to recreate a Surge patch's Ring Modulation 1x2 or 2x3, or for metallic and digital tones of your own.",
         inputs: &[
             ("audio 1", "The first sound: Surge's oscillator 1 for ring 1x2, or 2 for ring 2x3."),
@@ -5372,7 +5372,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "SXT noise",
+        name: "noise XT",
         text: "Surge XT's scene noise, the noise source in a scene's mixer, with both its generators. The colour runs from red, dark and rumbling, through white to violet, thin and hissing. The legacy generator is Surge's from before version 1.4, a rough filtered noise; the tilt generator, Surge's newer one, tilts white noise smoothly by up to 6 dB an octave either way. It plays a fresh noise for each voice, and the same noise each time a patch is rendered. Use it to recreate a Surge patch, or for breath, wind, and the noisy part of a percussive sound.",
         inputs: &[
             ("colour", "The noise's colour, -1 to 1: red at -1, white at 0, violet at 1, as Surge's Noise Color."),
@@ -5385,7 +5385,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT low cut",
+        name: "low cut",
         text: "Surge XT's scene high pass, the low cut on a scene's output after its voices are summed: one to four gentle high passes, one after another, which take away rumble and mud below the frequency. Use it to recreate a Surge patch's Highpass, or as a simple low cut of 12 to 48 dB an octave.",
         inputs: &[
             ("audio", "The sound to be cut."),
@@ -5395,7 +5395,7 @@ static ABOUT: &[About] = &[
         settings: &[("slope", "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.")],
     },
     About {
-        name: "SXT hard clip",
+        name: "hard clip",
         text: "Surge XT's hard clip, at the end of a scene and of the whole synth: every sample is held within a limit, and nothing else is done to the sound. At +18 dBFS it only catches what has gone far too loud; at 0 dBFS it clips anything above full level flat. Use it to recreate a Surge patch's clipping, or as a plain safety clip.",
         inputs: &[("audio", "The sound to be held within the limit.")],
         outputs: &[("audio", "The sound, clipped.")],

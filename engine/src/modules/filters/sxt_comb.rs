@@ -1,4 +1,4 @@
-//! The SXT comb: Surge XT's "Effect - Comb +" and "Comb -" (fut_comb_pos, fut_comb_neg), a delay
+//! The comb XT: Surge XT's "Effect - Comb +" and "Comb -" (fut_comb_pos, fut_comb_neg), a delay
 //! line a period of the cutoff long, read between samples by Surge's windowed sinc and fed back
 //! into itself through a soft clip, positively (peaks at the cutoff and its harmonics) or
 //! negatively (peaks an octave down, at the odd harmonics of half the cutoff), heard half and half
@@ -65,11 +65,11 @@ impl SurgeComb {
 
 impl ModuleSpec for SurgeComb {
     fn name(&self) -> &'static str {
-        "SXT comb"
+        "comb XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT comb"
+        "comb XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

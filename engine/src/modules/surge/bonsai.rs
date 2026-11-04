@@ -1,4 +1,4 @@
-//! The SXT bonsai: Surge XT's Bonsai, a tape-ish saturator with a distorting bass boost before
+//! The bonsai: Surge XT's Bonsai, a tape-ish saturator with a distorting bass boost before
 //! it, a hiss that answers the sound's transients, and a dull that ages it. The arithmetic is
 //! calmsynth_dsp::surge::bonsai; here are the module's ports. It is global when made, and not
 //! late.
@@ -105,11 +105,11 @@ struct BonsaiVoice(Bonsai);
 
 impl ModuleSpec for SurgeBonsai {
     fn name(&self) -> &'static str {
-        "SXT bonsai"
+        "bonsai"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT bonsai"
+        "bonsai"
     }
 
     fn settings(&self) -> Vec<Setting> {

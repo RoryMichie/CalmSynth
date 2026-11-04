@@ -1,4 +1,4 @@
-//! The SXT low cut: Surge XT's scene high pass, on a scene's output after its voices are summed,
+//! The low cut: Surge XT's scene high pass, on a scene's output after its voices are summed,
 //! one to four biquad high passes at Q 0.4. The arithmetic is calmsynth_dsp::surge::low_cut; here
 //! are the module's ports. It runs at the host's rate and globally, as Surge's does, taking its
 //! frequency once every 32 samples counted from the start.
@@ -57,7 +57,7 @@ struct LowCutVoice {
 
 impl ModuleSpec for SurgeLowCut {
     fn name(&self) -> &'static str {
-        "SXT low cut"
+        "low cut"
     }
 
     fn settings(&self) -> Vec<Setting> {

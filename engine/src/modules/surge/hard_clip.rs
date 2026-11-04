@@ -1,4 +1,4 @@
-//! The SXT hard clip: Surge XT's scene and master hard clips (sst-basic-blocks' `hardclip_block8`
+//! The hard clip: Surge XT's scene and master hard clips (sst-basic-blocks' `hardclip_block8`
 //! and `hardclip_block`, called in Surge's SurgeSynthesizer.cpp; GPL-3.0-or-later, CREDITS.md,
 //! section 1): each sample held within ±8 (+18 dBFS) or ±1 (0 dBFS), nothing else done to it.
 //! CalmSynth's hard clipper is antialiased and has no gain after its curve, so it cannot be this.
@@ -41,7 +41,7 @@ struct HardClipVoice {
 
 impl ModuleSpec for SurgeHardClip {
     fn name(&self) -> &'static str {
-        "SXT hard clip"
+        "hard clip"
     }
 
     fn settings(&self) -> Vec<Setting> {

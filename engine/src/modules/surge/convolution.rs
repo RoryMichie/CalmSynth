@@ -1,4 +1,4 @@
-//! The SXT convolution: Surge XT's Convolution, the sound convolved with an impulse response
+//! The convolution: Surge XT's Convolution, the sound convolved with an impulse response
 //! loaded from a WAV file, with Surge's pre-delay, size, start, reverse, tilt, low and high cuts,
 //! and mix. The arithmetic is calmsynth_dsp::surge::effects::convolution, its convolving
 //! CalmSynth's own at no latency. It is global when made, and not late.
@@ -150,7 +150,7 @@ struct ConvolutionVoice(Dsp);
 
 impl ModuleSpec for SurgeConvolution {
     fn name(&self) -> &'static str {
-        "SXT convolution"
+        "convolution"
     }
 
     fn samples(&self) -> Vec<CarriedSample> {

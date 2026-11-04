@@ -1,5 +1,5 @@
 //! A scene's sources: its three oscillators as the SXT oscillator of each slot's type, FM between
-//! them at the scene's FM depth, the ring modulators as the SXT combinator, the noise as the SXT
+//! them at the scene's FM depth, the ring modulators as the combinator, the noise as the SXT
 //! noise, and the mixer, each source's level, mute, solo, and route as a gain into the filter
 //! block's two inputs with the pre-filter gain. All within the scene's voice flow, at twice the
 //! host's rate, per voice.
@@ -115,9 +115,9 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
         let (a, c) = if k == 3 { (0, 1) } else { (1, 2) };
         let (Some(one), Some(two)) = (oscs[a].clone(), oscs[c].clone()) else { continue };
         let name = made.name(if k == 3 { "Ring 1x2" } else { "Ring 2x3" });
-        b.add("sxt combinator", &name, Some(&made.voice));
+        b.add("combinator", &name, Some(&made.voice));
         let mode = sv.param(&format!("level_{src}")).deform_type.clamp(0, 12) as usize;
-        b.setting(&name, "mode", &option("sxt combinator", &[], "mode", mode));
+        b.setting(&name, "mode", &option("combinator", &[], "mode", mode));
         b.connect(&one, "audio", &name, "audio 1");
         b.connect(&two, "audio", &name, "audio 2");
         b.target(&format!("{l}_level_{src}"), &name, "level", Conv::Cube);
@@ -125,9 +125,9 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
     }
     if heard("noise") {
         let name = made.name("Noise");
-        b.add("sxt noise", &name, Some(&made.voice));
+        b.add("noise xt", &name, Some(&made.voice));
         let deform = sv.param("noisecol").deform_type;
-        b.setting(&name, "generator", &option("sxt noise", &[], "generator", usize::from(deform & 2 != 0)));
+        b.setting(&name, "generator", &option("noise xt", &[], "generator", usize::from(deform & 2 != 0)));
         b.setting(&name, "stereo", if wide && deform & 1 == 0 { "on" } else { "off" });
         b.target(&format!("{l}_noisecol"), &name, "colour", Conv::Line(1.0, 0.0));
         b.target(&format!("{l}_level_noise"), &name, "level", Conv::Cube);

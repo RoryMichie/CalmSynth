@@ -1,4 +1,4 @@
-//! The SXT flanger: Surge XT's flanger, up to four tuned combs a channel swept by an LFO, mixed
+//! The flanger XT: Surge XT's flanger, up to four tuned combs a channel swept by an LFO, mixed
 //! with the dry sound or alone, together or arpeggiated, with feedback and its damping. The
 //! arithmetic is calmsynth_dsp::surge::flanger; here are the module's ports. It is global when
 //! made, and not late.
@@ -65,7 +65,7 @@ struct FlangerVoice(Box<flanger::Flanger>);
 
 impl ModuleSpec for SurgeFlanger {
     fn name(&self) -> &'static str {
-        "SXT flanger"
+        "flanger XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

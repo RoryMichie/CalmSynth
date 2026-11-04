@@ -48,8 +48,8 @@ fn a_scene_is_a_flow_of_its_own_voices_with_a_voice_flow_at_twice_the_rate() {
         assert!(made.steps.contains(&Step::Rename { module: "note1".into(), name: "Scene A note".into() }), "{name}");
         assert_eq!(inserted(&made, "Scene A voice"), Some(("flow".into(), Some("Scene A".into()))), "{name}");
         assert_eq!(setting(&made, "Scene A voice", "oversampling").as_deref(), Some("2x"), "{name}");
-        assert_eq!(inserted(&made, "A Filter block"), Some(("sxt filter block".into(), Some("Scene A voice".into()))));
-        assert_eq!(inserted(&made, "A Amp EG"), Some(("sxt envelope".into(), Some("Scene A".into()))));
+        assert_eq!(inserted(&made, "A Filter block"), Some(("filter block".into(), Some("Scene A voice".into()))));
+        assert_eq!(inserted(&made, "A Amp EG"), Some(("envelope xt".into(), Some("Scene A".into()))));
         assert!(inserted(&made, "Master volume").is_some(), "{name}");
     }
 }

@@ -1,8 +1,8 @@
-//! The SXT waveshaper effect: Surge XT's WaveShaper effect, low and high cuts before and after
+//! The waveshaper effect: Surge XT's WaveShaper effect, low and high cuts before and after
 //! any of sst-waveshapers' shapes, driven and biased at twice the rate, then a gain and a mix. The
 //! arithmetic is calmsynth_dsp::surge::waveshaper_effect; here are the module's ports. It is
 //! global when made, and not late (its halfbands' few samples, not the same at every frequency,
-//! are not declared, as Surge declares none). It is named apart from the SXT waveshaper, which is
+//! are not declared, as Surge declares none). It is named apart from the waveshaper, which is
 //! Surge's scene waveshaper.
 //!
 //! For the importer, Surge's parameters map so:
@@ -81,11 +81,11 @@ struct WaveshaperEffectVoice(WaveShaperEffect);
 
 impl ModuleSpec for SurgeWaveshaperEffect {
     fn name(&self) -> &'static str {
-        "SXT waveshaper effect"
+        "waveshaper effect"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT WS effect"
+        "waveshaper effect"
     }
 
     fn settings(&self) -> Vec<Setting> {

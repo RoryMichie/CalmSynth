@@ -1,4 +1,4 @@
-//! The SXT combulator: Surge XT's Combulator, three comb filters side by side with a noise exciter
+//! The combulator: Surge XT's Combulator, three comb filters side by side with a noise exciter
 //! that follows the sound, a tone control, and two pans, run at twice the rate
 //! (calmsynth_dsp::surge::effects::combulator has how). Global when made, and not late.
 //!
@@ -95,11 +95,11 @@ struct CombulatorVoice {
 
 impl ModuleSpec for SurgeCombulator {
     fn name(&self) -> &'static str {
-        "SXT combulator"
+        "combulator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT combulator"
+        "combulator"
     }
 
     fn settings(&self) -> Vec<Setting> {

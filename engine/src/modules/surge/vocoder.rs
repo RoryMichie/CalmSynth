@@ -1,4 +1,4 @@
-//! The SXT vocoder: Surge XT's Vocoder, the sound it is on (the carrier) shaped band by band by
+//! The vocoder XT: Surge XT's Vocoder, the sound it is on (the carrier) shaped band by band by
 //! the loudness of a second sound, the modulator, which comes in at its own audio input where
 //! Surge takes it from its audio input. The arithmetic is calmsynth_dsp::surge::effects::vocoder.
 //! It is global when made, and not late. CalmSynth's own vocoder is another design; this is
@@ -99,7 +99,7 @@ struct VocoderVoice(Vocoder);
 
 impl ModuleSpec for SurgeVocoder {
     fn name(&self) -> &'static str {
-        "SXT vocoder"
+        "vocoder XT"
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -168,6 +168,11 @@ impl ModuleSpec for SurgeVocoder {
 }
 
 impl Voice for VocoderVoice {
+    /// A voice let go, or heard again after standing still, forgets its bands' envelopes.
+    fn ended(&mut self) {
+        self.0.clear();
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type V = SurgeVocoder;
         let sound = inputs.stereo(V::AUDIO);

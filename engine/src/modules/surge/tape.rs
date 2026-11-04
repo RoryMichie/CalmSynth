@@ -1,4 +1,4 @@
-//! The SXT tape: Surge XT's Tape, Jatin Chowdhury's CHOW Tape Model, with its hysteresis, loss,
+//! The tape XT: Surge XT's Tape, Jatin Chowdhury's CHOW Tape Model, with its hysteresis, loss,
 //! and degrade sections. The arithmetic is calmsynth_dsp::surge::effects::tape. It is global when
 //! made, and not late.
 //!
@@ -77,7 +77,7 @@ struct TapeVoice(Box<Tape>, Sections);
 
 impl ModuleSpec for SurgeTape {
     fn name(&self) -> &'static str {
-        "SXT tape"
+        "tape XT"
     }
 
     fn settings(&self) -> Vec<Setting> {

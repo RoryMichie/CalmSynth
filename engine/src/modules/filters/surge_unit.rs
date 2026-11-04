@@ -1,4 +1,4 @@
-//! A voice of one of Surge XT's filters, as every Surge filter module plays them (the SXT filter,
+//! A voice of one of Surge XT's filters, as every Surge filter module plays them (the filter XT,
 //! comb, and sample and hold, the legacy and vintage ladders, the OB-Xd, warp, tri-pole, and
 //! Cytomic SVF modules): each channel a calmsynth_dsp::surge::filter_types::FilterUnit, which
 //! holds any of Surge's types, stepped at twice the host's rate with its coefficients made once a

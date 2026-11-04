@@ -1,4 +1,4 @@
-//! The SXT exciter: Surge XT's Exciter, Jatin Chowdhury's, after the Aphex Aural Exciter: the top
+//! The exciter: Surge XT's Exciter, Jatin Chowdhury's, after the Aphex Aural Exciter: the top
 //! of the sound, saturated and shaped by its own level, added back. The arithmetic is
 //! calmsynth_dsp::surge::exciter; here are the module's ports. It is global when made, and not
 //! late (its halfbands' few samples are not declared, as Surge declares none).
@@ -54,7 +54,7 @@ struct ExciterVoice(Exciter);
 
 impl ModuleSpec for SurgeExciter {
     fn name(&self) -> &'static str {
-        "SXT exciter"
+        "exciter"
     }
 
     fn settings(&self) -> Vec<Setting> {
