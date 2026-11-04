@@ -50,9 +50,14 @@
 //! semitones added to filter 1's, here its frequency multiplied by filter 1's over 440 Hz. Its
 //! resonance may be filter 1's (Link Resonance).
 //!
-//! Where it differs from Surge: Surge's oscillators are summed at twice the rate, then brought down
-//! by a halfband with a gain of 2, which its `0.5 amp` undoes; here the block is brought down by a
-//! halfband of gain 1 (calmsynth_dsp::oversample), so amp has no 0.5. A voice's first block begins
+//! Surge's amp is `0.5 amp_to_linear(volume)`. Its comment says the halfband that brings the scene
+//! down has a gain of 2, which the 0.5 undoes; but sst-filters' HalfRateFilter::process_block_D2
+//! now ends by halving, so its gain is 1 and the 0.5 is heard: a scene is 6 dB below its volume.
+//! Here the 0.5 is kept, and the block brought down by a halfband of gain 1
+//! (calmsynth_dsp::oversample). Without it every imported preset was 6 dB louder than Surge's
+//! (found by the sweep of every preset, 5 November 2026).
+//!
+//! Where it differs from Surge: a voice's first block begins
 //! its lines at their own values, where Surge's begins them at values it works out as the voice is
 //! made, a block of its envelopes earlier. Surge runs four voices at once in SIMD; here one. A
 //! sound, a control, or a feedback that is not a number is taken as 0 (the feedback line begun
@@ -308,7 +313,9 @@ impl FilterBlock {
         self.feedback.begin(finite(c.feedback, 0.0));
         self.shaper.begin_block(c.drive);
 
-        let mut amp = finite(c.volume, 0.0);
+        // Surge's 0.5, which its comment says the halfband's gain of 2 undoes; but sst-filters'
+        // halfband now halves as well, so its gain is 1 and the 0.5 is heard.
+        let mut amp = 0.5 * finite(c.volume, 0.0);
         if configuration == Wide {
             amp *= 0.666_666_6;
         } else if configuration == Stereo {
@@ -539,6 +546,9 @@ mod tests {
         Setup { configuration, filters: [None, None], shape: Shape::None, offset: false, link_resonance: false }
     }
 
+    /// Surge's 0.5 on the amp, heard after the loop.
+    const HALF: f32 = 0.5;
+
     /// Runs `n` samples of the two sounds through a block, controls taken once a block.
     fn run(setup: Setup, controls: Controls, n: usize, sound: impl Fn(usize) -> (f32, f32)) -> Vec<[f32; 2]> {
         let mut block = FilterBlock::new(setup, RATE);
@@ -566,7 +576,7 @@ mod tests {
     fn serial_1_with_nothing_on_is_the_sum_of_its_two_sounds() {
         let out = run(setup(Configuration::Serial1), Controls::default(), 256, |k| (sine(300.0, k), 0.5 * sine(700.0, k)));
         for (k, [l, r]) in out.iter().enumerate() {
-            let want = sine(300.0, k) + 0.5 * sine(700.0, k);
+            let want = HALF * (sine(300.0, k) + 0.5 * sine(700.0, k));
             assert!((l - want).abs() < 1e-6 && (r - want).abs() < 1e-6, "{k}: {l} {r} {want}");
         }
     }
@@ -594,9 +604,9 @@ mod tests {
                 run(setup(configuration), Controls { balance, ..Controls::default() }, 128, |k| (sine(300.0, k), sine(900.0, k)))
             };
             for (k, ([l1, _], ([l2, _], [l0, _]))) in at(-1.0).iter().zip(at(1.0).iter().zip(at(0.0).iter())).enumerate() {
-                assert!((l1 - sine(300.0, k)).abs() < 1e-6);
-                assert!((l2 - sine(900.0, k)).abs() < 1e-6);
-                assert!((l0 - 0.5 * (sine(300.0, k) + sine(900.0, k))).abs() < 1e-6);
+                assert!((l1 - HALF * sine(300.0, k)).abs() < 1e-6);
+                assert!((l2 - HALF * sine(900.0, k)).abs() < 1e-6);
+                assert!((l0 - HALF * 0.5 * (sine(300.0, k) + sine(900.0, k))).abs() < 1e-6);
             }
         }
     }
@@ -606,11 +616,11 @@ mod tests {
     fn ring_is_the_product_of_its_two_paths() {
         let out = run(setup(Configuration::Ring), Controls::default(), 256, |k| (sine(300.0, k), sine(700.0, k)));
         for (k, [l, _]) in out.iter().enumerate() {
-            assert!((l - sine(300.0, k) * sine(700.0, k)).abs() < 1e-6);
+            assert!((l - HALF * sine(300.0, k) * sine(700.0, k)).abs() < 1e-6);
         }
         // Steady sounds: their product.
         let out = run(setup(Configuration::Ring), Controls { balance: 0.0, ..Controls::default() }, 8, |_| (0.5, 0.25));
-        assert!((out[7][0] - 0.125).abs() < 1e-7);
+        assert!((out[7][0] - HALF * 0.125).abs() < 1e-7);
     }
 
     /// Stereo at full width puts filter 1's path left and filter 2's right, louder by 1.5 and
@@ -620,8 +630,8 @@ mod tests {
         let controls = Controls { width: 1.0, ..Controls::default() };
         let out = run(setup(Configuration::Stereo), controls, 128, |k| (sine(300.0, k), sine(900.0, k)));
         for (k, [l, r]) in out.iter().enumerate() {
-            assert!((l - sine(300.0, k) * 0.5 * 1.5 * 1.333_333_3).abs() < 1e-5, "{k}");
-            assert!((r - sine(900.0, k) * 0.5 * 1.5 * 1.333_333_3).abs() < 1e-5, "{k}");
+            assert!((l - HALF * sine(300.0, k) * 0.5 * 1.5 * 1.333_333_3).abs() < 1e-5, "{k}");
+            assert!((r - HALF * sine(900.0, k) * 0.5 * 1.5 * 1.333_333_3).abs() < 1e-5, "{k}");
         }
         let lp = Model::of_surge(fut::LP24, 0, false);
         let wide = Setup { filters: [lp, lp], ..setup(Configuration::Wide) };
@@ -637,7 +647,7 @@ mod tests {
         let mut fb = 0.0f32;
         for [l, _] in out {
             let want = 0.4 + softclip(0.9 * fb);
-            assert_eq!(l, want);
+            assert_eq!(l, HALF * want);
             fb = want;
         }
     }
@@ -649,11 +659,11 @@ mod tests {
         let mut block = FilterBlock::new(setup(Configuration::Serial1), RATE);
         block.begin_block(&Controls { gain: 1.0, ..Controls::default() });
         for _ in 0..BLOCK_OS {
-            assert_eq!(block.next(0.5, 0.0)[0], 0.5);
+            assert_eq!(block.next(0.5, 0.0)[0], HALF * 0.5);
         }
         block.begin_block(&Controls { gain: 2.0, ..Controls::default() });
         for k in 1..=BLOCK_OS {
-            let want = 0.5 * (1.0 + k as f32 / 64.0);
+            let want = HALF * 0.5 * (1.0 + k as f32 / 64.0);
             assert!((block.next(0.5, 0.0)[0] - want).abs() < 1e-5);
         }
     }
@@ -684,7 +694,7 @@ mod tests {
         let hard = Setup { shape: Shape::Hard, ..setup(Configuration::Dual1) };
         let out = run(hard, Controls { drive: 100.0, balance: -1.0, ..Controls::default() }, 2048, |k| (0.2 * sine(300.0, k), 0.0));
         let peak = out[1024..].iter().map(|[l, _]| l.abs()).fold(0.0f32, f32::max);
-        assert!(peak <= 1.0 + 1e-6 && peak > 0.9, "{peak}");
+        assert!(peak <= HALF + 1e-6 && peak > 0.9 * HALF, "{peak}");
     }
 
     /// Filter 2 offset: its cutoff is its own semitones added to filter 1's.

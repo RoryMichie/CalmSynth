@@ -722,7 +722,14 @@ impl Builder<'_> {
         let volume = "Master volume";
         self.add("gain", volume, None);
         self.voicing(volume, false);
-        self.target("volume", volume, "dB", Conv::Line(1.0, 0.0));
+        // Surge's init_default_values passes over the global volume, so a preset that does not
+        // stream it keeps whatever was there before: in a Surge just opened, 0 dB, not the
+        // -2.03 dB its defaults have from Init Saw.
+        let streamed = self.p("volume").streamed;
+        self.target_from("volume", volume, "dB", Conv::Line(1.0, 0.0), 0.0);
+        if !streamed {
+            self.set(volume, "dB", 0.0);
+        }
         self.connect(&last.0, &last.1, volume, "audio");
         let clip = self.patch.hardclip;
         if clip == 1 || clip == 2 {
