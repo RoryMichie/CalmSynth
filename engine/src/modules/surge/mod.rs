@@ -16,9 +16,11 @@ mod sine;
 mod fx_ports;
 mod ms_tool;
 mod frequency_shifter;
+mod ring_modulator;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
+pub use ring_modulator::SurgeRingModulator;
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;

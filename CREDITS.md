@@ -37,6 +37,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/fx.rs`: what Surge's effects share: sst-filters' HalfRateFilter.h in every order and steepness, sst-basic-blocks' lipol_sse and lipol (BlockInterpolators.h), the rest of BiquadFilter.h's coefficient makers, and Surge's soft waveshaper table (sst-waveshapers' WaveshaperTables.h). Ported 4 November 2026.
 * `dsp/src/surge/effects/ms_tool.rs`: the Mid-Side Tool, from Surge's MSToolEffect.cpp, with sst-basic-blocks' MidSide.h. `engine/src/modules/surge/ms_tool.rs` runs it as the SXT mid-side tool. Ported 4 November 2026.
 * `dsp/src/surge/effects/frequency_shifter.rs`: the Frequency Shifter, from Surge's FrequencyShifterEffect.cpp, with sst-basic-blocks' QuadratureOscillators.h. `engine/src/modules/surge/frequency_shifter.rs` runs it as the SXT frequency shifter. Ported 4 November 2026.
+* `dsp/src/surge/effects/ring_modulator.rs`: the Ring Modulator, from Surge's RingModulatorEffect.cpp, its diode after Julian Parker's "A Simple Digital Model of the Diode-Based Ring-Modulator" (DAFx 2011), its carriers the sine oscillator's shapes (`dsp/src/surge/sine.rs`). `engine/src/modules/surge/ring_modulator.rs` runs it as the SXT ring modulator. Ported 4 November 2026.
 
 # 2. Vital
 

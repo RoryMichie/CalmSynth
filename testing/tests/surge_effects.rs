@@ -90,3 +90,35 @@ fn the_frequency_shifter_is_the_same_whatever_the_blocks() {
         ],
     );
 }
+
+#[test]
+fn the_ring_modulator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::effects::ring_modulator::Setup;
+    use calmsynth_engine::modules::SurgeRingModulator as R;
+    for setup in [Setup::default(), Setup { shape: 5, voices: 4, ..Setup::default() }] {
+        let (patch, module) = through(R { setup, ..R::default() });
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0),
+                moved(3_000, module, R::FREQUENCY, 500.0),
+                moved(9_001, module, R::DETUNE, 40.0),
+                moved(13_000, module, R::BIAS, 0.1),
+                moved(20_000, module, R::HIGH_CUT, 5_000.0),
+                moved(30_000, module, R::MIX, 0.5),
+            ],
+        );
+        // One copy is mono, as Surge's; four are spread.
+        assert_eq!(left == right, setup.voices == 1);
+    }
+}
+
+#[test]
+fn the_ring_modulators_carrier_input_is_heard_with_audio_in() {
+    use calmsynth_dsp::surge::effects::ring_modulator::Setup;
+    use calmsynth_engine::modules::SurgeRingModulator as R;
+    let (patch, _) = through(R { setup: Setup { shape: 32, ..Setup::default() }, ..R::default() });
+    // Nothing connected to the carrier: nothing comes out once the mix has come up.
+    let silent = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
+    assert!(rms(&silent[4_800..]) < 1e-6, "{}", rms(&silent[4_800..]));
+}

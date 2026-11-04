@@ -54,6 +54,7 @@ pub use surge::{
 };
 pub use surge::SurgeMsTool;
 pub use surge::SurgeFrequencyShifter;
+pub use surge::SurgeRingModulator;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,

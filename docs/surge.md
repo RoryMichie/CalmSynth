@@ -64,6 +64,8 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
 * The MS Tool, as the SXT mid-side tool (4 November 2026).
 * The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
+* The Ring Modulator, as the SXT ring modulator, its Audio In carrier a carrier input on the module (4 November 2026).
+* Not ported: the Audio Input effect, which brings the host's sidechain into the effect chain; a sidechain is another design in CalmSynth.
 
 ## 5. Notes for the import
 

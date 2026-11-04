@@ -1088,6 +1088,29 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "SXT ring modulator",
+        text: "Surge XT's Ring Modulator: it multiplies the sound by a carrier through a model of an analog diode ring, giving the sum and difference of every frequency in the two, the clangorous, bell-like, robotic sound of ring modulation, with the diodes' grit. The carrier is a sine or one of the SXT sine oscillator's other waves, in up to 16 detuned copies spread across the stereo field, or any sound put into its carrier input. Its output is mono unless unison spreads the copies, as Surge's is.",
+        inputs: &[
+            ("audio", "The sound to modulate."),
+            ("carrier", "The carrier, when the shape is audio in: another sound to multiply by."),
+            ("frequency", "The carrier's frequency, in hertz. Middle C, 261.6 Hz, to begin with."),
+            ("unison detune", "How far apart the unison copies of the carrier are spread, in cents."),
+            ("forward bias", "The voltage, from 0 to 1, below which the diodes pass nothing: higher leaves quiet parts of the sound out and roughens it."),
+            ("linear region", "Where, from 0 to 1, the diodes stop bending and pass the sound straight: lower is a cleaner multiplication, higher a softer, more distorted one."),
+            ("low cut", "A high pass on the result, in hertz, when the low cut setting is on."),
+            ("high cut", "A low pass on the result, in hertz, when the high cut setting is on."),
+            ("mix", "How much of the result is heard, from 0 for only the dry sound to 1, where it begins, for only the result."),
+        ],
+        outputs: &[("audio", "The modulated sound.")],
+        settings: &[
+            ("shape", "The carrier's wave: the SXT sine oscillator's 32 shapes, wave 1 a pure sine, or audio in, the carrier input."),
+            ("unison voices", "How many copies of the carrier, from 1 to 16, spread across the detune and panned from right to left."),
+            ("absolute", "Surge's absolute switch on the detune. In Surge's ring modulator it drops the carrier about three and a half octaves below the frequency shown, and leaves the detune in cents; it is here so that Surge patches that used it sound as they did."),
+            ("low cut", "Whether the low cut is on."),
+            ("high cut", "Whether the high cut is on."),
+        ],
+    },
+    About {
         name: "SXT envelope",
         text: "Surge XT's envelope, as Surge's amp and filter envelopes play: attack, decay, sustain, and release, with Surge's curves, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, its decay settling at the sustain squared, for the softer, rounder movement of an analog synth. It begins when the key goes down and its gate is open, and lets the voice ring until its release ends.",
         inputs: &[
