@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel,
+    SampleInterleaver, FilterWheel, SurgeClassic,
 };
 use crate::settings::{SettingChange, SettingValue};
 
@@ -59,12 +59,14 @@ const NOTES: &str = "notes";
 const DEBUGGING: &str = "debugging";
 /// Rory's Specials: modules made for the fun of them, engine/src/modules/specials/.
 const SPECIALS: &str = "rory's specials";
+/// Surge XT's modules, ported (docs/surge.md): engine/src/modules/surge/.
+const SURGE: &str = "surge xt";
 /// The modules every patch has, and modulations: never in the player's list.
 const CORE: &str = "core";
 
 /// The categories of the player's list of kinds, in its order.
 pub const CATEGORIES: &[&str] =
-    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, DEBUGGING, SPECIALS];
+    &[OSCILLATORS, KITS, FILTERS, DISTORTION, EFFECTS, MIXING, MODULATORS, LOGIC, NOTES, FLOWS, SURGE, DEBUGGING, SPECIALS];
 
 /// What a module the engine calls `name` is, for a player who asks, as [`about`](crate::about)
 /// has it; the output is there too, though it is not a kind.
@@ -941,6 +943,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SPECIALS,
             make: || Arc::new(SampleInterleaver::default()),
+        },
+        Kind {
+            key: "sxt classic",
+            name: "SXT classic oscillator",
+            title: "SXT classic oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeClassic::default()),
         },
         Kind {
             key: "step sequencer",

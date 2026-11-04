@@ -1,0 +1,49 @@
+//! Surge XT's oscillators and what they share, ported from Surge's source (GPL-3.0-or-later;
+//! CREDITS.md, section 1; docs/surge.md). Each oscillator is a file of its own; this one holds the
+//! pieces Surge keeps in SurgeStorage and sst-basic-blocks for all of them:
+//!
+//! * its block: Surge works out its controls once every 32 samples at the host's rate, and its
+//!   oscillators run at twice that rate, 64 samples a block;
+//! * its pitch: notes as Surge numbers them, 0 at 8.1758 Hz and 69 at 440, and the ratio of a note
+//!   to note 0, `note_to_pitch`, as Surge's table has it in equal temperament (which it reads
+//!   between entries closely enough that 2^(n / 12) is the same to a few parts in ten million);
+//! * its windowed sinc (tables.rs), its smoothers (common.rs), and its drift, unison, and
+//!   character filter (common.rs).
+
+pub mod classic;
+pub mod common;
+pub mod tables;
+
+/// Samples a block at the host's rate, Surge's BLOCK_SIZE.
+pub const BLOCK: usize = 32;
+/// Samples a block at the oscillators' rate, twice the host's: Surge's BLOCK_SIZE_OS.
+pub const BLOCK_OS: usize = 2 * BLOCK;
+/// The most unison voices an oscillator has.
+pub const MOST_UNISON: usize = 16;
+/// The frequency of note 0, in hertz.
+pub const NOTE_ZERO_HERTZ: f64 = 8.175_798_915;
+
+/// The ratio of note `x`'s frequency to note 0's, Surge's `note_to_pitch` in equal temperament,
+/// held where Surge's table is, 256 notes either side of 0.
+#[inline]
+pub fn note_to_pitch(x: f32) -> f32 {
+    libm::exp2f(x.clamp(-256.0 + 1e-4, 256.0 - 1e-4) / 12.0)
+}
+
+/// One over [`note_to_pitch`]: a note's period as a share of note 0's.
+#[inline]
+pub fn note_to_pitch_inv(x: f32) -> f32 {
+    libm::exp2f(-x.clamp(-256.0, 256.0 - 1e-4) / 12.0)
+}
+
+/// The note of a frequency in hertz, as Surge numbers notes.
+#[inline]
+pub fn note_of(hertz: f32) -> f32 {
+    69.0 + 12.0 * libm::log2f(hertz.max(1e-3) / 440.0)
+}
+
+/// Decibels as a gain, Surge's `db_to_linear`.
+#[inline]
+pub fn db_to_linear(db: f32) -> f32 {
+    libm::powf(10.0, 0.05 * db)
+}

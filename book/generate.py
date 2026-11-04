@@ -39,6 +39,7 @@ CATEGORIES = [
     ("logic", "Logic"),
     ("notes", "Notes"),
     ("flows", "Flows"),
+    ("surge xt", "Surge XT"),
     ("debugging", "Debugging"),
     ("rory's specials", "Rory's Specials"),
 ]

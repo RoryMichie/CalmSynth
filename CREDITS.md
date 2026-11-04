@@ -16,6 +16,8 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `engine/src/modules/effects/classic_reverb.rs`, `lush_reverb.rs`, and `spring_reverb.rs` run the three as modules, sharing `effects/surge.rs`.
 * `dsp/src/clouds/mod.rs` and `dsp/src/clouds/util.rs`: Nimbus, from sst-effects' Nimbus.h and NimbusImpl.h: its resampling to 32 kHz in blocks of 8 and the mapping of its controls; and sst-basic-blocks' Lanczos resampler. `engine/src/modules/effects/nimbus.rs` runs it as a module. Ported 5 October 2026.
 * `dsp/src/files.rs`: reading wavetables from WAV and .wt files, following Surge's reader (src/common/WAVFileSupport.cpp and SurgeStorage::load_wt_wt).
+* `dsp/src/surge/`: what Surge's oscillators share: the windowed sinc of sst-basic-blocks' SurgeSincTableProvider (tables.rs); its lag and lipol smoothers, drift, unison spread and pans, and character filter (Lag.h, BlockInterpolators.h, OscillatorDriftUnisonCharacter.h; common.rs); and its pitch in notes (SurgeStorage::note_to_pitch; mod.rs). Ported 4 November 2026.
+* `dsp/src/surge/classic.rs`: the Classic oscillator, from src/common/dsp/oscillators/ClassicOscillator.cpp: its four-impulse cycle, its convolution of each impulse into the buffer ahead, its random start, sync, unison, and leaky integrator. `engine/src/modules/surge/classic.rs` runs it as the SXT classic oscillator. Ported 4 November 2026.
 
 # 2. Vital
 

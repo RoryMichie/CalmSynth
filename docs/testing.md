@@ -92,6 +92,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * table_readings.rs: the wavetable editor's readings: a filter table's frames as responses (low pass, band pass, high pass, comb, notch, flat) against its cutoff harmonic, a shaper table's as curves (clean, symmetric, folding, lopsided), and a curve's points.
 * superfilter.rs: the superfilter: every type at 0 dB the sound, the morph at a snapshot that snapshot's chain and between them neither, the morph apart on each side, looped back round, filters and snapshots split and removed with their rests carried, the count of snapshots carrying its rests, and each port's category and across.
 * supertap.rs: the supertap's taps, one tape, and reversed pieces.
+* surge.rs: Surge XT's modules in the Surge XT category (docs/surge.md), each the same whatever the blocks with its inputs moved, and the classic oscillator's FM input heard.
 * surge_reverbs.rs: Surge XT's reverbs and Nimbus.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.

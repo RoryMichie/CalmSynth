@@ -68,6 +68,7 @@ pub mod spread_phaser;
 pub mod spring;
 pub mod stage_phaser;
 pub mod string;
+pub mod surge;
 pub mod superfilter;
 pub mod svf;
 pub mod sweep_flanger;

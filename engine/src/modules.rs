@@ -44,6 +44,7 @@ pub use logic::{
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
+pub use surge::SurgeClassic;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
@@ -77,6 +78,7 @@ mod notes;
 mod oscillators;
 mod random;
 mod specials;
+mod surge;
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {
