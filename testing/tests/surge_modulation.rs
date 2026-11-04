@@ -2,7 +2,7 @@
 //! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
-use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgePhaser};
+use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgePhaser, SurgeRotary};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -163,5 +163,29 @@ fn the_phaser_is_the_same_whatever_the_blocks() {
                 released(40_000, 57),
             ],
         );
+    }
+}
+
+#[test]
+fn the_rotary_speaker_is_the_same_whatever_the_blocks() {
+    type R = SurgeRotary;
+    for (model, driven) in [(0, false), (1, true), (3, true), (5, true), (6, true), (7, true)] {
+        let mut made = R { model, driven, ..R::default() };
+        (made.controls.doppler, made.controls.tremolo, made.controls.rotor_rate) = (0.6, 0.5, 0.7);
+        let (patch, module) = through(made);
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(5_001, module, R::HORN_RATE, 6.5),
+                moved(9_000, module, R::DRIVE, 0.6),
+                moved(15_000, module, R::DOPPLER, 1.0),
+                moved(20_000, module, R::ROTOR_RATE, 1.3),
+                moved(30_000, module, R::MIX, 0.8),
+                moved(36_000, module, R::WIDTH, 6.0),
+                released(40_000, 57),
+            ],
+        );
+        assert_ne!(left, right);
     }
 }

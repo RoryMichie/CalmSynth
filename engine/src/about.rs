@@ -973,6 +973,25 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT rotary speaker",
+        text: "Surge XT's rotary speaker, a Leslie cabinet: the top end is thrown about by a spinning horn, its pitch bending as it comes and goes and its level swinging as it turns, while a slower rotor swings the low mids, and the drive can push it through one of eight waveshapers like an overdriven organ amp. Use it on organs and electric pianos, slow for a chorale, fast for a tremolo, or on anything that wants that swirling, spinning motion.",
+        inputs: &[
+            ("audio", "The sound to be spun."),
+            ("horn rate", "How fast the horn spins, in hertz: under 1 a slow chorale, 6 or 7 a fast tremolo."),
+            ("doppler", "How far the horn's coming and going bends the pitch, from 0 to 1. It begins at 0: turn it up to hear the horn."),
+            ("tremolo", "How far the horn's turning swings the level, from 0 to 1. It begins at 0."),
+            ("rotor rate", "How fast the low rotor turns, a share of the horn's rate, from 0 to 2: 0.7 is about a real cabinet's."),
+            ("drive", "How hard the sound is driven into the waveshaper, from 0 to 1, while the drive is on."),
+            ("width", "How wide the spinning sound is, in dB on its side."),
+            ("mix", "How much of the cabinet is heard, from 0 for only the dry sound to 1. A third to begin with."),
+        ],
+        outputs: &[("audio", "The spun sound.")],
+        settings: &[
+            ("model", "Which waveshaper the drive goes through: soft, hard, asymmetric, sine, digital, OJD, full wave, or fuzz soft clip."),
+            ("drive on", "Whether the sound is driven through the waveshaper at all. Off, as it begins, it is left clean."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

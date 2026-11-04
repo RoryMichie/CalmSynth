@@ -54,3 +54,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The chorus, as the SXT chorus (4 November 2026).
 * The flanger, as the SXT flanger (4 November 2026).
 * The phaser, as the SXT phaser (4 November 2026).
+* The rotary speaker, as the SXT rotary speaker (4 November 2026).

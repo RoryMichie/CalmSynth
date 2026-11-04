@@ -1009,6 +1009,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgePhaser::default()),
         },
         Kind {
+            key: "sxt rotary speaker",
+            name: "SXT rotary speaker",
+            title: "SXT rotary speaker",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeRotary::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",
