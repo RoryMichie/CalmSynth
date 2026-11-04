@@ -53,6 +53,7 @@ pub mod bright_ambience;
 pub mod matrix_verb;
 
 // Batch 4.
+pub mod pocket_verbs;
 
 // Batch 5.
 pub mod to_vinyl;
@@ -224,6 +225,7 @@ pub static EFFECTS: &[Info] = &[
     matrix_verb::INFO,
 
     // Batch 4.
+    pocket_verbs::INFO,
 
     // Batch 5.
     to_vinyl::INFO,
