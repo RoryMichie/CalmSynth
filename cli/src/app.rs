@@ -2817,6 +2817,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
+    /// The Surge import's steps too, flows, renames, and all: each of the surge crate's test
+    /// presets built straight is the patch its batch makes.
+    #[test]
+    fn a_surge_import_built_from_its_steps_is_the_patch_its_batch_makes() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../surge/tests/data");
+        let folder = std::env::temp_dir().join(format!("calmsynth-surge-steps-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut presets: Vec<_> = std::fs::read_dir(&data).unwrap().flatten().map(|e| e.path()).collect();
+        presets.sort();
+        assert_eq!(presets.len(), 7);
+        for preset in presets {
+            let patch = calmsynth_surge::patch::Patch::read(&std::fs::read(&preset).unwrap(), true).unwrap();
+            let places = calmsynth_surge::import::Places::usual(folder.join("scratch"));
+            let made = calmsynth_surge::import::import(&patch, &places);
+            let mut built = FileSession::new(&folder.join("built.calmsynth"), calmsynth_editing::saw_patch());
+            build(&mut built, &made.steps).unwrap_or_else(|e| panic!("{}: {e}", preset.display()));
+            let batch = folder.join("batch.txt");
+            std::fs::write(&batch, made.batch.join("\n")).unwrap();
+            let mut read = FileSession::new(&folder.join("read.calmsynth"), calmsynth_editing::saw_patch());
+            on_session(&mut read, Action::Batch { file: batch }).unwrap_or_else(|e| panic!("{}: {e}", preset.display()));
+            assert_eq!(built.text(), read.text(), "{}", preset.display());
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     #[test]
     fn a_batch_is_read_without_the_byte_order_mark_powershell_pipes() {
         let lines = batch_lines("\u{feff}rename VA1 osc\n# a comment\n\nshow").unwrap();

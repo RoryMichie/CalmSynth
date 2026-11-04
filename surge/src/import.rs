@@ -312,6 +312,12 @@ pub(crate) fn lfo_source(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize
     lfo::make(b, s, made, lfo)
 }
 
+/// A MIDI key by name, middle C (60) C4.
+fn key_name(key: i32) -> String {
+    const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    format!("{}{}", NAMES[key.rem_euclid(12) as usize], key.div_euclid(12) - 1)
+}
+
 /// The scenes a patch plays, by its scene mode: the active scene alone, or both.
 pub fn scenes_played(patch: &Patch) -> Vec<usize> {
     let mode = patch.param("scenemode").map_or(0, |p| p.value.i());
@@ -339,11 +345,7 @@ impl Builder<'_> {
 
         let mode = self.p("scenemode").value.i();
         match mode {
-            1 => self.say(format!(
-                "Scene mode Key Split, at key {}: both scenes play every key, as the split is not made yet.",
-                self.p("splitkey").value.i()
-            )),
-            3 => self.say("Scene mode Channel Split: both scenes play every channel."),
+            3 =>self.say("Scene mode Channel Split: both scenes play every channel."),
             _ => {}
         }
         let mut outs = Vec::new();
@@ -391,6 +393,9 @@ impl Builder<'_> {
         let made = SceneMade { letter, flow: flow.clone(), voice: voice.clone(), note: note.clone() };
         self.scenes[s] = Some(made.clone());
         self.voices(s, &made);
+        if self.p("scenemode").value.i() == 1 {
+            self.split(s, &made);
+        }
 
         let block = made.name("Filter block");
         self.add("sxt filter block", &block, Some(&voice));
@@ -484,6 +489,36 @@ impl Builder<'_> {
                 range(up)
             ));
         }
+    }
+
+    /// Key split: the scene's note plays the MIDI notes below the split key (scene A) or from it
+    /// up (scene B), by its cables (docs/engine/voices.md, section 2.2): each key's gate let
+    /// through by a comparator on its pitch.
+    fn split(&mut self, s: usize, made: &SceneMade) {
+        let key = self.p("splitkey").value.i() as f64;
+        let edge = key - 69.0 - 0.5;
+        let compare = made.name("Key split");
+        self.add("comparator", &compare, Some(&made.flow));
+        self.setting(&compare, "hysteresis", "0");
+        if s == 0 {
+            self.set(&compare, "a", edge);
+            self.connect("MIDI notes", "pitch", &compare, "b");
+        } else {
+            self.connect("MIDI notes", "pitch", &compare, "a");
+            self.set(&compare, "b", edge);
+        }
+        let gate = made.name("Split gate");
+        self.add("gain", &gate, Some(&made.flow));
+        self.connect("MIDI notes", "gate", &gate, "audio");
+        let name = self.fresh(&format!("{compare} to gate"));
+        self.modulate(&compare, "out", &gate, "amplitude", 0.0, 1.0, &name);
+        self.step(Step::Combines { modulation: name, multiplies: true });
+        self.connect(&gate, "audio", &made.note, "gate in");
+        for part in ["pitch", "velocity", "pressure"] {
+            self.connect("MIDI notes", part, &made.note, &format!("{part} in"));
+        }
+        let side = if s == 0 { "below" } else { "from" };
+        self.say(format!("Scene {}: plays the keys {side} {} (Key Split).", made.letter, key_name(key as i32)));
     }
 
     /// The SXT filter block of a scene, and its two envelopes.
