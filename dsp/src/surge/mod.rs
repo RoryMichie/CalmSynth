@@ -60,6 +60,7 @@ pub mod wavetable;
 pub mod window;
 // The scene's combinators, noise, and low cut.
 pub mod combinator;
+pub mod noise;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

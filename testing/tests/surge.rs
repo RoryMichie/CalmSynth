@@ -745,3 +745,28 @@ fn the_combinator_is_the_same_whatever_the_blocks() {
         .count();
     assert!(alike <= 2, "{alike}");
 }
+
+/// The SXT noise, both generators, mono and stereo, its colour and level moved as it plays, is the
+/// same whatever the host's blocks, heard, and finite; stereo's sides differ and mono's do not.
+#[test]
+fn the_noise_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::noise::Generator;
+    use calmsynth_engine::modules::SurgeNoise as N;
+    for generator in [Generator::Legacy, Generator::Tilt] {
+        for stereo in [false, true] {
+            let (patch, module) = alone(N { generator, stereo, ..N::default() });
+            let (left, right) = plays_alike(
+                &patch,
+                &[
+                    pressed(0, 48),
+                    moved(5_001, module, N::COLOUR, -0.8),
+                    pressed(12_000, 55),
+                    moved(15_000, module, N::LEVEL, 0.4),
+                    released(20_000, 48),
+                    moved(25_000, module, N::COLOUR, 0.9),
+                ],
+            );
+            assert_eq!(left == right, !stereo, "{generator:?}");
+        }
+    }
+}

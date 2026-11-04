@@ -94,6 +94,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Treemonster, as the SXT treemonster (4 November 2026).
 * Bonsai, as the SXT bonsai (4 November 2026).
 * The scene's ring modulators (ring 1x2 and 2x3, every combinator mode), as the SXT combinator (4 November 2026).
+* The scene's noise (legacy and tilt, mono and stereo), as the SXT noise (4 November 2026).
 
 ## 5. Notes for the import
 

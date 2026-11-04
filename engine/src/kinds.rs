@@ -1391,6 +1391,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeCombinator::default()),
         },
         Kind {
+            key: "sxt noise",
+            name: "SXT noise",
+            title: "SXT noise",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeNoise::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

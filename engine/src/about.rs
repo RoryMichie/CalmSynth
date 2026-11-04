@@ -5334,4 +5334,17 @@ static ABOUT: &[About] = &[
             "How the two are combined, Surge's combinator modes in its order: ring modulation, continuous XOR, the six modes of 4 gradients (modes 3 and 4 are Surge's older ones, kept for old patches, and 5 and 6 their corrections), and the five of 9 gradients.",
         )],
     },
+    About {
+        name: "SXT noise",
+        text: "Surge XT's scene noise, the noise source in a scene's mixer, with both its generators. The colour runs from red, dark and rumbling, through white to violet, thin and hissing. The legacy generator is Surge's from before version 1.4, a rough filtered noise; the tilt generator, Surge's newer one, tilts white noise smoothly by up to 6 dB an octave either way. It plays a fresh noise for each voice, and the same noise each time a patch is rendered. Use it to recreate a Surge patch, or for breath, wind, and the noisy part of a percussive sound.",
+        inputs: &[
+            ("colour", "The noise's colour, -1 to 1: red at -1, white at 0, violet at 1, as Surge's Noise Color."),
+            ("level", "How loud the noise is, as a multiplier, 0 to 1: Surge's noise volume cubed, so 1 is 0 dB."),
+        ],
+        outputs: &[("audio", "The noise.")],
+        settings: &[
+            ("generator", "Legacy, Surge's noise from before version 1.4, or tilt, its newer one, whose colour is a smooth slope. Legacy to begin with, as Surge's default is."),
+            ("stereo", "On, each side is a noise of its own, as Surge's stereo noise in its Wide filter configuration; off, both sides are the same. In stereo the tilt noise fades in over the first hundredth of a second, as Surge's does. Off to begin with."),
+        ],
+    },
 ];
