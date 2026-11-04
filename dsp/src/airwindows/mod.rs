@@ -51,6 +51,9 @@ pub mod point;
 // Batch 2.
 pub mod to_tape;
 pub mod capacitor;
+pub mod nc_seventeen;
+pub mod drive;
+pub mod derez;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -233,6 +236,9 @@ pub static EFFECTS: &[Info] = &[
     // Batch 2.
     to_tape::INFO,
     capacitor::INFO,
+    nc_seventeen::INFO,
+    drive::INFO,
+    derez::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
@@ -258,6 +264,14 @@ pub static EFFECTS: &[Info] = &[
 
     // Batch 8.
     triple_spread::INFO,
+    y_filters::YLOWPASS,
+    y_filters::YBANDPASS,
+    y_filters::YHIGHPASS,
+    y_filters::YNOTCH,
+    z_filters::ZLOWPASS,
+    z_filters::ZBANDPASS,
+    z_filters::ZHIGHPASS,
+    z_filters::ZNOTCH,
 ];
 
 /// The effects in the order of Surge's menu: by group, then by its display order within one.
