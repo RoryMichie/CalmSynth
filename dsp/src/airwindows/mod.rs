@@ -63,6 +63,7 @@ pub mod bright_ambience;
 pub mod matrix_verb;
 pub mod chamber;
 pub mod melt;
+pub mod star_child;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -258,6 +259,7 @@ pub static EFFECTS: &[Info] = &[
     matrix_verb::INFO,
     chamber::INFO,
     melt::INFO,
+    star_child::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
