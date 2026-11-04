@@ -28,6 +28,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/flanger.rs`: the flanger, from sst-effects' include/sst/effects/Flanger.h: its tuned combs, LFO waves, arpeggiated modes, feedback, damping, and gain heuristics. `engine/src/modules/surge/flanger.rs` runs it as the SXT flanger. Ported 4 November 2026.
 * `dsp/src/surge/phaser.rs`: the phaser, from sst-effects' include/sst/effects/Phaser.h and sst-basic-blocks' include/sst/basic-blocks/modulators/FXModControl.h: its all-pass stages, legacy mode, tone filter, and LFO of seven waves. `engine/src/modules/surge/phaser.rs` runs it as the SXT phaser. Ported 4 November 2026.
 * `dsp/src/surge/rotary.rs`: the rotary speaker, from sst-effects' include/sst/effects/RotarySpeaker.h: its crossovers, spinning horn with its doppler delay and tremolo, rotor, and drive through sst-waveshapers with Surge's gain tweaks. `engine/src/modules/surge/rotary.rs` runs it as the SXT rotary speaker. Ported 4 November 2026.
+* `dsp/src/surge/floaty_delay.rs`: the Floaty Delay, from sst-effects' include/sst/effects/FloatyDelay.h, with sst-filters' CytomicSVF.h, sst-basic-blocks' SimpleLFO.h (its sine and smooth noise), CorrelatedNoise.h, and SSESincDelayLine.h: its playrate read head and its smoothing, warp, and filters. `engine/src/modules/surge/floaty_delay.rs` runs it as the SXT floaty delay. Ported 4 November 2026.
 
 # 2. Vital
 

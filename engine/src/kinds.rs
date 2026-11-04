@@ -1017,6 +1017,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeRotary::default()),
         },
         Kind {
+            key: "sxt floaty delay",
+            name: "SXT floaty delay",
+            title: "SXT floaty delay",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeFloatyDelay::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

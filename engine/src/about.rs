@@ -992,6 +992,26 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT floaty delay",
+        text: "Surge XT's Floaty Delay: a dreamy, drifting delay whose echoes can play back faster, slower, or backwards, warbled by a slow wander of the time and a filter on the input, with darkened, softly clipped repeats. Use it for tape-like wow and flutter, octave-up or reversed echoes, and hazy, floating ambience.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("time", "How long until the echo, in seconds, from 0.02 to 8."),
+            ("playrate", "How fast the echoes play back, from -5 to 5: 1 as they went in, 2 an octave up, 0.5 an octave down, below 0 backwards."),
+            ("feedback", "How much of each echo is fed back, from 0 to 1."),
+            ("cutoff", "A low pass on what goes into the delay, in hertz; the repeats are filtered too, two and a half octaves above it. 440 Hz to begin with."),
+            ("resonance", "How much the input filter rings at its cutoff, from 0 to 1."),
+            ("warp rate", "How fast the warp wanders, in hertz."),
+            ("warp width", "How differently the warp wanders on the left and right, from 0, alike, to 1."),
+            ("pitch depth", "How far the warp moves the time, bending the echoes' pitch, from 0 to 1."),
+            ("filter depth", "How far the warp moves the input filter's cutoff, from 0 to 1."),
+            ("low cut", "A high pass on the echoes, in hertz. 13.75 Hz to begin with, which does next to nothing."),
+            ("mix", "How much echo is heard, from 0 for only the dry sound to 1 for only the echoes. 0.3 to begin with."),
+        ],
+        outputs: &[("audio", "The sound with its echoes.")],
+        settings: &[],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

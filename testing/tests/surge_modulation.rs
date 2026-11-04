@@ -2,7 +2,9 @@
 //! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
-use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgePhaser, SurgeRotary};
+use calmsynth_engine::modules::{
+    SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgeFloatyDelay, SurgePhaser, SurgeRotary,
+};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -186,6 +188,37 @@ fn the_rotary_speaker_is_the_same_whatever_the_blocks() {
                 released(40_000, 57),
             ],
         );
+        assert_ne!(left, right);
+    }
+}
+
+#[test]
+fn the_floaty_delay_is_the_same_whatever_the_blocks() {
+    type F = SurgeFloatyDelay;
+    for playrate in [1.0f32, -1.5, 2.0] {
+        let mut made = F::default();
+        made.controls.playrate = playrate;
+        made.controls.pitch_depth = 0.4;
+        made.controls.filter_depth = 0.5;
+        made.controls.time = 0.12;
+        made.controls.mix = 0.6;
+        made.controls.warp_width = 0.5;
+        let (patch, module) = through(made);
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(5_001, module, F::WARP_RATE, 3.0),
+                moved(9_000, module, F::FEEDBACK, 0.8),
+                moved(15_000, module, F::CUTOFF, 2_000.0),
+                moved(20_000, module, F::PLAYRATE, 0.5),
+                moved(24_000, module, F::TIME, 0.05),
+                moved(30_000, module, F::LOW_CUT, 200.0),
+                moved(33_000, module, F::RESONANCE, 0.9),
+                released(40_000, 57),
+            ],
+        );
+        assert!(rms(&left[40_500..43_000]) > 1e-4, "the echoes ring after the note");
         assert_ne!(left, right);
     }
 }
