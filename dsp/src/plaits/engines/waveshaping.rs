@@ -58,8 +58,7 @@ impl Engine for WaveshapingEngine {
         let shape_amount = (p.harmonics - 0.5).abs() * 2.0;
         let shape_amount_attenuation = tame(f0, slope, 16.0);
         let wavefolder_gain = p.timbre;
-        let wavefolder_gain_attenuation =
-            tame(f0, slope * (3.0 + shape_amount * shape_amount_attenuation * 5.0), 12.0);
+        let wavefolder_gain_attenuation = tame(f0, slope * (3.0 + shape_amount * shape_amount_attenuation * 5.0), 12.0);
 
         let mut shape_mod =
             Interpolator::new(self.previous_shape, 0.5 + (p.harmonics - 0.5) * shape_amount_attenuation, size);

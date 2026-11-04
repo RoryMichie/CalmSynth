@@ -5,7 +5,9 @@
 
 use super::wavetable::WavetableOscillator;
 use crate::plaits::resources::WAV_INTEGRATED_WAVES;
-use crate::plaits::stmlib::{Interpolator, constrain, integral_fractional, next_blep, one_pole, semitones_to_ratio, this_blep};
+use crate::plaits::stmlib::{
+    Interpolator, constrain, integral_fractional, next_blep, one_pole, semitones_to_ratio, this_blep,
+};
 use crate::plaits::{Engine, EngineParameters, note_to_frequency};
 
 const NUM_NOTES: usize = 4;
@@ -171,7 +173,13 @@ pub struct ChordEngine {
 
 impl ChordEngine {
     pub fn new() -> Self {
-        let mut e = Self { divide_down_voice: Default::default(), wavetable_voice: Default::default(), morph_lp: 0.0, timbre_lp: 0.0, ratios: [0.0; NUM_CHORDS * NUM_NOTES] };
+        let mut e = Self {
+            divide_down_voice: Default::default(),
+            wavetable_voice: Default::default(),
+            morph_lp: 0.0,
+            timbre_lp: 0.0,
+            ratios: [0.0; NUM_CHORDS * NUM_NOTES],
+        };
         for v in &mut e.divide_down_voice {
             v.init();
         }
@@ -257,7 +265,8 @@ impl Engine for ChordEngine {
         harmonics[NUM_HARMONICS * 2] = 0.0;
         let mut ratios = [0.0f32; NUM_VOICES];
         let mut note_amplitudes = [0.0f32; NUM_VOICES];
-        let aux_note_mask = self.compute_chord_inversion(chord_index, self.timbre_lp, &mut ratios, &mut note_amplitudes);
+        let aux_note_mask =
+            self.compute_chord_inversion(chord_index, self.timbre_lp, &mut ratios, &mut note_amplitudes);
         out.fill(0.0);
         aux.fill(0.0);
         let f0 = note_to_frequency(p.note) * 0.998;

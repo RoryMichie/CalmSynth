@@ -3,13 +3,13 @@
 //! dispersion, excited by filtered noise or dust; and a bank of 24 band-pass modes, stretched by
 //! stiffness, excited by a filtered impulse or dust.
 
+use super::SAMPLE_RATE;
 use super::fx::CosineOscillator;
 use super::resources::{LUT_STIFFNESS, LUT_SVF_SHIFT};
 use super::stmlib::{
     Approx, DcBlocker, Interpolator, Mode, Random, Svf, constrain, crossfade, integral_fractional, interpolate,
     one_pole, semitones_to_ratio, tan,
 };
-use super::SAMPLE_RATE;
 
 /// Plaits' Dust: an impulse of a random height with probability `frequency`, else nothing.
 #[inline]

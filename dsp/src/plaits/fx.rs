@@ -84,7 +84,12 @@ impl Diffuser {
     pub const MEMORY: usize = SIZE * size_of::<u16>();
 
     pub fn new() -> Self {
-        let mut d = Self { buffer: vec![0; SIZE].into_boxed_slice(), write_ptr: 0, lfo: CosineOscillator::default(), lp_decay: 0.0 };
+        let mut d = Self {
+            buffer: vec![0; SIZE].into_boxed_slice(),
+            write_ptr: 0,
+            lfo: CosineOscillator::default(),
+            lp_decay: 0.0,
+        };
         d.init();
         d
     }
@@ -123,7 +128,13 @@ impl Diffuser {
                 *acc *= scale;
                 *acc += pr;
             };
-            let interpolate = |buf: &[u16], (base, _): (i32, i32), offset: f32, amplitude: f32, scale: f32, acc: &mut f32, pr: &mut f32| {
+            let interpolate = |buf: &[u16],
+                               (base, _): (i32, i32),
+                               offset: f32,
+                               amplitude: f32,
+                               scale: f32,
+                               acc: &mut f32,
+                               pr: &mut f32| {
                 let (oi, of) = integral_fractional(offset + amplitude * lfo);
                 let a = decompress(buf[((wp + oi + base) & MASK) as usize]);
                 let b = decompress(buf[((wp + oi + base + 1) & MASK) as usize]);

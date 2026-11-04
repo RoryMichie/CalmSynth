@@ -82,8 +82,7 @@ impl Engine for FmEngine {
         let mut carrier_frequency = Interpolator::new(self.previous_carrier_frequency, note_to_frequency(note), size);
         let mut modulator_frequency =
             Interpolator::new(self.previous_modulator_frequency, target_modulator_frequency, size);
-        let mut amount_mod =
-            Interpolator::new(self.previous_amount, 2.0 * p.timbre * p.timbre * hf_taming, size);
+        let mut amount_mod = Interpolator::new(self.previous_amount, 2.0 * p.timbre * p.timbre * hf_taming, size);
         let mut feedback_mod = Interpolator::new(self.previous_feedback, 2.0 * p.morph - 1.0, size);
         let mut carrier_down = Downsampler { head: self.carrier_fir, tail: 0.0 };
         let mut sub_down = Downsampler { head: self.sub_fir, tail: 0.0 };

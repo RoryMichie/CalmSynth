@@ -121,6 +121,11 @@ fn a_module_takes_the_memory_it_declares() {
     let banded = calmsynth_patchfile::compiled(banded);
     assert!(banded.latency(&CONFIG) > 0, "the banded spectrum compiles");
     listed.push(banded);
+    // Each engine of the SXT twist oscillator, which allocate as their models need.
+    for engine in 0..16 {
+        let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };
+        listed.push(std::sync::Arc::new(twist));
+    }
     let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
     for spec in specs {
         // Built once before it is counted: what a kind finds once and keeps for every module of

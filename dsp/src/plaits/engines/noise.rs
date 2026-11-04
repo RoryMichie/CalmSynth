@@ -127,8 +127,8 @@ impl Engine for NoiseEngine {
             let input_1 = aux[i] * gain;
             let input_2 = temp[i] * gain;
             out[i] = self.lp_hp_filter.multimode_lp_to_hp(input_1, mm.next());
-            aux[i] = self.bp_filter[0].process(Mode::BandPass, input_1)
-                + self.bp_filter[1].process(Mode::BandPass, input_2);
+            aux[i] =
+                self.bp_filter[0].process(Mode::BandPass, input_1) + self.bp_filter[1].process(Mode::BandPass, input_2);
         }
         self.previous_f0 = f0m.value;
         self.previous_f1 = f1m.value;

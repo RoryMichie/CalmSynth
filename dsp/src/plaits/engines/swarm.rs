@@ -4,7 +4,9 @@
 
 use crate::plaits::oscillators::{FastSineOscillator, MAX_FREQUENCY};
 use crate::plaits::resources::LUT_SINE;
-use crate::plaits::stmlib::{Interpolator, Random, constrain, interpolate_wrap, next_blep, one_pole, semitones_to_ratio, this_blep};
+use crate::plaits::stmlib::{
+    Interpolator, Random, constrain, interpolate_wrap, next_blep, one_pole, semitones_to_ratio, this_blep,
+};
 use crate::plaits::{Engine, EngineParameters, note_to_frequency};
 
 const NUM_VOICES: usize = 8;
@@ -162,12 +164,11 @@ impl SwarmVoice {
 pub struct SwarmEngine {
     voices: [SwarmVoice; NUM_VOICES],
     rng: Random,
-    seed: u32,
 }
 
 impl SwarmEngine {
     pub fn new(seed: u32) -> Self {
-        let mut e = Self { voices: [SwarmVoice::default(); NUM_VOICES], rng: Random(seed), seed };
+        let mut e = Self { voices: [SwarmVoice::default(); NUM_VOICES], rng: Random(seed) };
         e.init();
         e
     }
@@ -181,7 +182,6 @@ impl Engine for SwarmEngine {
             *v = SwarmVoice::default();
             v.init((i as f32 - n) / n);
         }
-        let _ = self.seed;
     }
 
     fn reset(&mut self) {}

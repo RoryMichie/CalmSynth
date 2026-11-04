@@ -299,8 +299,8 @@ impl SyntheticBassDrum {
                 one_pole(&mut self.transient_env_lp, self.transient_env, ENVELOPE_LP_F);
                 one_pole(&mut self.fm_lp, self.fm, ENVELOPE_LP_F);
                 let body = Self::distorted_sine(self.phase, self.phase_noise, dirtiness);
-                let transient = self.click.process(if self.body_env_pulse_width != 0 { 0.0 } else { 1.0 })
-                    + self.noise.render(rng);
+                let transient =
+                    self.click.process(if self.body_env_pulse_width != 0 { 0.0 } else { 1.0 }) + self.noise.render(rng);
                 mix -= Self::transistor_vca(body, self.body_env_lp);
                 mix -= transient * self.transient_env_lp * transient_level;
             }
@@ -517,8 +517,8 @@ impl SyntheticSnareDrum {
     ) {
         let decay_xt = decay * (1.0 + decay * (decay - 1.0));
         let fm_amount = fm_amount * fm_amount;
-        let drum_decay = 1.0
-            - 1.0 / (0.015 * SAMPLE_RATE) * semitones_to_ratio(-decay_xt * 72.0 - fm_amount * 12.0 + snappy * 7.0);
+        let drum_decay =
+            1.0 - 1.0 / (0.015 * SAMPLE_RATE) * semitones_to_ratio(-decay_xt * 72.0 - fm_amount * 12.0 + snappy * 7.0);
         let snare_decay = 1.0 - 1.0 / (0.01 * SAMPLE_RATE) * semitones_to_ratio(-decay * 60.0 - snappy * 7.0);
         let fm_decay = 1.0 - 1.0 / (0.007 * SAMPLE_RATE);
         let snappy = constrain(snappy * 1.1 - 0.05, 0.0, 1.0);
@@ -546,8 +546,7 @@ impl SyntheticSnareDrum {
                 self.drum_amplitude = self.snare_amplitude;
                 self.fm = 0.0;
             } else {
-                self.drum_amplitude *=
-                    if self.drum_amplitude > 0.03 || remaining & 1 == 0 { drum_decay } else { 1.0 };
+                self.drum_amplitude *= if self.drum_amplitude > 0.03 || remaining & 1 == 0 { drum_decay } else { 1.0 };
                 if self.hold_counter != 0 {
                     self.hold_counter -= 1;
                 } else {
@@ -819,7 +818,31 @@ impl Engine for HiHatEngine {
         let (sustain, trigger) = (p.trigger.unpatched(), p.trigger.rising());
         let [t1, t2] = &mut self.temp;
         let (t1, t2) = (&mut t1[..size], &mut t2[..size]);
-        self.hi_hat_1.render(sustain, trigger, p.accent, f0, p.timbre, p.morph, p.harmonics, t1, t2, out, &mut self.rng);
-        self.hi_hat_2.render(sustain, trigger, p.accent, f0, p.timbre, p.morph, p.harmonics, t1, t2, aux, &mut self.rng);
+        self.hi_hat_1.render(
+            sustain,
+            trigger,
+            p.accent,
+            f0,
+            p.timbre,
+            p.morph,
+            p.harmonics,
+            t1,
+            t2,
+            out,
+            &mut self.rng,
+        );
+        self.hi_hat_2.render(
+            sustain,
+            trigger,
+            p.accent,
+            f0,
+            p.timbre,
+            p.morph,
+            p.harmonics,
+            t1,
+            t2,
+            aux,
+            &mut self.rng,
+        );
     }
 }

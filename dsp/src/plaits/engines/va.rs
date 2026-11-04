@@ -70,8 +70,7 @@ impl Engine for VirtualAnalogEngine {
         }
 
         let square_pw = constrain(1.3 * p.timbre - 0.15, 0.005, 0.5);
-        let square_sync_ratio =
-            if p.timbre < 0.5 { 0.0 } else { (p.timbre - 0.5) * (p.timbre - 0.5) * 4.0 * 48.0 };
+        let square_sync_ratio = if p.timbre < 0.5 { 0.0 } else { (p.timbre - 0.5) * (p.timbre - 0.5) * 4.0 * 48.0 };
         let square_gain = (p.timbre * 8.0).min(1.0);
 
         let mut saw_pw = if p.morph < 0.5 { p.morph + 0.5 } else { 1.0 - (p.morph - 0.5) * 2.0 };

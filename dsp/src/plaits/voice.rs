@@ -8,8 +8,12 @@
 //! its index is the engine's place in Plaits' list, 0 to 15.
 
 use super::engines::make_engine;
-use super::stmlib::{HysteresisQuantizer, Interpolator, Limiter, Svf, Approx, Mode, clip16, constrain, semitones_to_ratio, to_i32};
-use super::{BLOCK_SIZE, Engine, EngineParameters, MAX_BLOCK_SIZE, PostProcessing, SAMPLE_RATE, Trigger, note_to_frequency};
+use super::stmlib::{
+    Approx, HysteresisQuantizer, Interpolator, Limiter, Mode, Svf, clip16, constrain, semitones_to_ratio, to_i32,
+};
+use super::{
+    BLOCK_SIZE, Engine, EngineParameters, MAX_BLOCK_SIZE, PostProcessing, SAMPLE_RATE, Trigger, note_to_frequency,
+};
 
 /// How many engines Surge's Twist offers.
 pub const NUM_ENGINES: usize = 16;
@@ -294,8 +298,13 @@ impl Voice {
         let mut amount = modulation_amount;
         amount *= (amount.abs() - 0.05).max(0.05);
         amount *= 1.05;
-        let modulation =
-            if use_external { external } else if use_internal_envelope { envelope } else { default_internal };
+        let modulation = if use_external {
+            external
+        } else if use_internal_envelope {
+            envelope
+        } else {
+            default_internal
+        };
         constrain(base_value + amount * modulation, minimum, maximum)
     }
 

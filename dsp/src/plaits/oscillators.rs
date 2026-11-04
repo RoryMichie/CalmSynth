@@ -5,7 +5,8 @@
 
 use super::resources::LUT_SINE;
 use super::stmlib::{
-    Interpolator, constrain, fast_rsqrt_carmack, interpolate, next_blep, next_integrated_blep, this_blep, this_integrated_blep,
+    Interpolator, constrain, fast_rsqrt_carmack, interpolate, next_blep, next_integrated_blep, this_blep,
+    this_integrated_blep,
 };
 
 pub const MAX_FREQUENCY: f32 = 0.25;
@@ -230,7 +231,10 @@ impl SineOscillator {
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
-        (amplitude * interpolate(&LUT_SINE, self.phase, 1024.0), amplitude * interpolate(&LUT_SINE[256..], self.phase, 1024.0))
+        (
+            amplitude * interpolate(&LUT_SINE, self.phase, 1024.0),
+            amplitude * interpolate(&LUT_SINE[256..], self.phase, 1024.0),
+        )
     }
 
     /// Render, added into `out` at `amplitude`.
