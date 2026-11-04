@@ -24,7 +24,7 @@
 use calmsynth_dsp::surge::filter_unit::{Controls, Runner, Unit};
 
 use super::tracking_setting;
-use crate::module::{Combines, Input, Note, Voice, VoiceInputs, VoiceOutputs};
+use crate::module::{Combines, EngineConfig, Input, Note, Voice, VoiceInputs, VoiceOutputs};
 use crate::settings::Setting;
 
 pub(super) const AUDIO: usize = 0;
@@ -55,8 +55,10 @@ pub(super) struct UnitVoice<U: Unit> {
 }
 
 impl<U: Unit> UnitVoice<U> {
-    pub(super) fn new(setup: U::Setup, extra: Option<fn(f32) -> f32>, sample_rate: f64) -> Self {
-        Self { setup, extra, channels: [Runner::new(sample_rate); 2] }
+    /// Within an oversampled flow it raises and lowers only what the flow has not
+    /// (docs/engine/flows.md, section 9.4).
+    pub(super) fn new(setup: U::Setup, extra: Option<fn(f32) -> f32>, config: &EngineConfig) -> Self {
+        Self { setup, extra, channels: [Runner::within(config.host_rate(), config.oversampled); 2] }
     }
 }
 

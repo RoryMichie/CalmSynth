@@ -216,11 +216,11 @@ impl ModuleSpec for ShaperTable {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let rate = config.sample_rate * self.oversampling.times() as f64;
+        let rate = config.sample_rate * config.beyond(self.oversampling).times() as f64;
         Each::build(numbering.count, || ShaperTableVoice {
             curves: Arc::clone(&self.curves),
             overflow: self.overflow,
-            factor: self.oversampling,
+            factor: config.beyond(self.oversampling),
             dc: self.dc_filter.then_some(1.0 - (std::f64::consts::TAU * DC_CORNER / rate) as f32),
             shapers: [Antialiased::new(); 2],
             blockers: [[0.0; 2]; 2],

@@ -130,32 +130,44 @@ pub struct Runner<U: Unit> {
     /// Where in its block the next sample at twice the rate is.
     at: usize,
     rate: f32,
+    /// What it raises and lowers by: twice, or what is left of it where the sound is already at
+    /// a higher rate.
+    factor: Factor,
 }
 
 impl<U: Unit> Runner<U> {
     /// A unit at rest, for a host at `sample_rate`.
     pub fn new(sample_rate: f64) -> Self {
+        Self::within(sample_rate, Factor::One)
+    }
+
+    /// A unit at rest, for a host at `sample_rate` whose sound comes already raised by `done`:
+    /// it raises by what is left of twice (`Factor::beyond`), and runs at the host's rate times
+    /// both, so at twice it within a flow at 2x, once a sample, its blocks of 64 counted there.
+    pub fn within(sample_rate: f64, done: Factor) -> Self {
+        let factor = Factor::Two.beyond(done);
         Self {
             unit: U::default(),
             coefficients: Coefficients::default(),
             raiser: Raiser::default(),
             lowerer: Lowerer::default(),
             at: 0,
-            rate: (2.0 * sample_rate) as f32,
+            rate: (sample_rate * (factor.times() * done.times()) as f64) as f32,
+            factor,
         }
     }
 
     /// At rest again, as a new voice's unit is.
     pub fn reset(&mut self) {
-        *self = Self { rate: self.rate, ..Self::new(0.0) };
+        *self = Self { rate: self.rate, factor: self.factor, ..Self::new(0.0) };
     }
 
     /// One sample at the host's rate through the unit; `controls` are taken where a block begins.
     #[inline]
     pub fn next(&mut self, setup: &U::Setup, x: f32, controls: Controls) -> f32 {
         let mut high = [0.0f32; 2];
-        self.raiser.raise(Factor::Two, x, &mut high);
-        for sample in &mut high {
+        self.raiser.raise(self.factor, x, &mut high);
+        for sample in &mut high[..self.factor.times()] {
             if self.at == 0 {
                 self.coefficients.from_direct(U::coefficients(setup, controls.finite(), self.rate));
             }
@@ -169,7 +181,7 @@ impl<U: Unit> Runner<U> {
             };
             self.at = (self.at + 1) % BLOCK_OS;
         }
-        self.lowerer.lower(Factor::Two, &mut high)
+        self.lowerer.lower(self.factor, &mut high)
     }
 }
 

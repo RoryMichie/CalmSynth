@@ -347,3 +347,142 @@ fn nothing_is_allocated_while_a_zone_plays() {
     assert_eq!(counted, calmsynth_testing::allocation::Counted::NOTHING);
     assert!(left.iter().any(|&x| x != 0.0));
 }
+
+/// The kind `name`, its own "oversampling" set to `own` where it has one.
+fn kind(name: &str, own: Option<&str>) -> std::sync::Arc<dyn calmsynth_engine::ModuleSpec> {
+    let made = (calmsynth_engine::kinds::by_name(name).unwrap_or_else(|| panic!("no kind {name}")).make)();
+    let Some(own) = own else { return made };
+    let options = made
+        .settings()
+        .into_iter()
+        .find_map(|setting| match (setting.name, setting.value) {
+            ("oversampling", SettingValue::Choice { options, .. }) => Some(options),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{name} has no oversampling"));
+    let chosen = options.iter().position(|&option| option == own).expect("an option");
+    made.with_setting("oversampling", &SettingChange::Choice(chosen)).unwrap()
+}
+
+/// A note through the kind alone, from a saw into its first input for sound where it has one,
+/// its first output into the voice sum; within a zone of `zoned` where it says.
+fn alone(spec: std::sync::Arc<dyn calmsynth_engine::ModuleSpec>, zoned: Option<&str>) -> (Document, Vec<f32>) {
+    let mut document = Document::new();
+    let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let sum = document.add(SummedVoices { amplitude: 0.5 });
+    let output = document.output();
+    let audio = spec.inputs().iter().position(|input| input.audio);
+    let made = document.add_named(spec, "it".into());
+    if let Some(audio) = audio {
+        document.connect(saw.port(0), made.port(audio)).unwrap();
+    }
+    document.connect(made.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    document.connect(sum.port(0), output.port(0)).unwrap();
+    if let Some(option) = zoned {
+        zone(&mut document, &[made], option);
+    }
+    let played = [pressed(0, 45), pressed(1500, 52), released(5000, 45)];
+    let both = render(&document, CONFIG, &[7000], &played).both();
+    (document, both)
+}
+
+#[test]
+fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_same_bits_as_outside() {
+    // Within a zone at its factor it raises and lowers nothing itself, and runs once a sample at
+    // the zone's rate; the zone's edges raise and lower it by the same halfbands it would have
+    // used. So nothing differs, to the bit: which also shows it skips its own, as running twice
+    // over at the zone's rate would play it an octave off, or raise and lower it twice.
+    let surge = [
+        "SXT classic oscillator",
+        "SXT wavetable oscillator",
+        "SXT sine oscillator",
+        "SXT FM2 oscillator",
+        "SXT FM3 oscillator",
+        "SXT S&H noise oscillator",
+        "SXT twist oscillator",
+        "SXT string oscillator",
+        "SXT modern oscillator",
+        "SXT window oscillator",
+        "SXT alias oscillator",
+        "SXT waveshaper",
+        "SXT filter",
+        "legacy ladder",
+        "vintage ladder",
+        "SXT comb",
+        "SXT sample and hold",
+        "OB-Xd 12 dB filter",
+        "tri-pole filter",
+        "cutoff warp filter",
+        "fast SVF filter",
+        "cascade SVF filter",
+    ];
+    for name in surge {
+        let (_, outside) = alone(kind(name, None), None);
+        let (document, within) = alone(kind(name, None), Some("2x"));
+        assert!(document.with_zones().is_some());
+        assert!(outside.iter().any(|&x| x != 0.0), "{name} is heard");
+        assert_same_bits(&within, &outside);
+    }
+    // Ours, at their own factor, within a zone at it. (Not the code module, whose formula needs
+    // compiling first; testing/tests/code.rs holds its oversampling.)
+    for (name, own, zoned) in [
+        ("distortion", "2 times", "2x"),
+        ("distortion", "4 times", "4x"),
+        ("pickup", "4 times", "4x"),
+        ("shaper table", "2 times", "2x"),
+    ] {
+        let (_, outside) = alone(kind(name, Some(own)), None);
+        let (_, within) = alone(kind(name, Some(own)), Some(zoned));
+        assert!(outside.iter().any(|&x| x != 0.0), "{name} is heard");
+        assert_same_bits(&within, &outside);
+    }
+    // The tape oversamples its hysteresis alone; its wow, flutter, and head loss run at the
+    // rate it is built at, within a zone the zone's, so it is the same sound and not the same
+    // bits: the note at the same level.
+    let (_, outside) = alone(kind("tape", Some("2 times")), None);
+    let (_, within) = alone(kind("tape", Some("2 times")), Some("2x"));
+    let (outside, within) = (&outside[..5000], &within[..5000]);
+    for harmonic in [110.0, 220.0] {
+        let (a, z) = (level(outside, harmonic), level(within, harmonic));
+        assert!((a - z).abs() < 0.5, "tape at {harmonic} Hz: {a} dB outside, {z} dB within");
+    }
+}
+
+#[test]
+fn a_surge_oscillator_into_an_sxt_filter_within_a_zone_plays_once_at_twice_the_rate() {
+    // As a Surge scene runs: the oscillator straight into the filter at twice the rate, lowered
+    // once where it leaves, where outside each lowers and raises again between them.
+    let chain = |zoned: Option<&str>| {
+        let mut document = Document::new();
+        let oscillator = document.add_named(kind("SXT classic oscillator", None), "osc".into());
+        let filter = document.add_named(kind("SXT filter", None), "filter".into());
+        let sum = document.add(SummedVoices { amplitude: 0.5 });
+        let output = document.output();
+        document.connect(oscillator.port(0), filter.port(0)).unwrap();
+        document.connect(filter.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+        document.connect(sum.port(0), output.port(0)).unwrap();
+        if let Some(option) = zoned {
+            zone(&mut document, &[oscillator, filter], option);
+        }
+        document
+    };
+    let played = [pressed(0, 45), pressed(2000, 57), released(9000, 45)];
+    let samples = 12_000;
+    let outside = render(&chain(None), CONFIG, &[samples], &played).left;
+    let document = chain(Some("2x"));
+    let whole = render(&document, CONFIG, &[samples], &played).both();
+    let within = &whole[..samples];
+    assert_ne!(within, &outside[..], "not passed by");
+    // The same sound, the halfbands between them gone: the note, an A at 110 Hz, its level.
+    for harmonic in [110.0, 220.0, 330.0] {
+        let (a, z) = (level(&outside[..9000], harmonic), level(&within[..9000], harmonic));
+        assert!((a - z).abs() < 0.1, "{harmonic} Hz: {a} dB outside, {z} dB within");
+    }
+    // The same bits in any blocks, and as the reference.
+    for block in [1, 7, 32, 33, 4096] {
+        let blocks: Vec<usize> = (0..samples.div_ceil(block)).map(|n| block.min(samples - n * block)).collect();
+        assert_same_bits(&render(&document, CONFIG, &blocks, &played).both(), &whole);
+    }
+    let [left, right] = render_one_sample_at_a_time(&document, CONFIG, samples, &played);
+    assert_same_bits(&whole, &[left, right].concat());
+}

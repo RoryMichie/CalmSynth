@@ -142,6 +142,6 @@ impl ModuleSpec for WarpFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<WarpState>::new(setup, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<WarpState>::new(setup, None, config))
     }
 }

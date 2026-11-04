@@ -105,6 +105,8 @@ impl Default for SurgeFm3 {
 }
 
 struct Fm3Voice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (super::twice).
+    factor: Factor,
     osc: Fm3,
     raiser: Raiser,
     lowerer: Lowerer,
@@ -203,6 +205,7 @@ impl ModuleSpec for SurgeFm3 {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (factor, rate) = super::twice(config);
         let setup = Setup {
             m1_absolute: self.m1_absolute,
             m2_absolute: self.m2_absolute,
@@ -213,7 +216,8 @@ impl ModuleSpec for SurgeFm3 {
         Each::build(numbering.count, || {
             voice += 1;
             Fm3Voice {
-                osc: Fm3::new(setup, config.sample_rate, voice),
+                osc: Fm3::new(setup, rate, voice),
+                factor,
                 raiser: Raiser::default(),
                 lowerer: Lowerer::default(),
                 m1_absolute: self.m1_absolute,
@@ -255,15 +259,15 @@ impl Voice for Fm3Voice {
                 self.begin = false;
             }
             let mut raised = [0.0f32; 2];
-            self.raiser.raise(Factor::Two, fm[at], &mut raised);
+            self.raiser.raise(self.factor, fm[at], &mut raised);
             let mut high = [0.0f32; 2];
-            for (k, &fm) in raised.iter().enumerate() {
+            for (k, &fm) in raised[..self.factor.times()].iter().enumerate() {
                 if self.osc.at_block_start() {
                     self.osc.begin_block(note_of(pitch[at]), self.controls(&inputs, at));
                 }
                 high[k] = self.osc.next(fm);
             }
-            left[at] = self.lowerer.lower(Factor::Two, &mut high);
+            left[at] = self.lowerer.lower(self.factor, &mut high);
             right[at] = left[at];
         }
     }

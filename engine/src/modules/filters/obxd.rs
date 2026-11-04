@@ -196,6 +196,6 @@ impl ModuleSpec for ObxdFilter {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
         let extra: Option<fn(f32) -> f32> = (self.poles != ObxdPoles::Xpander).then_some(|x| x);
-        Each::build(numbering.count, || UnitVoice::<ObxdState>::new(setup, extra, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::<ObxdState>::new(setup, extra, config))
     }
 }

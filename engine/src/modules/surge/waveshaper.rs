@@ -112,6 +112,8 @@ impl Default for SurgeWaveshaper {
 }
 
 struct WaveshaperVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x.
+    factor: Factor,
     shaper: SceneWaveshaper,
     raisers: [Raiser; 2],
     lowerers: [Lowerer; 2],
@@ -170,10 +172,12 @@ impl ModuleSpec for SurgeWaveshaper {
         Each::<WaveshaperVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let shaper = SceneWaveshaper::new(self.shape, self.smoothing);
+        let factor = config.beyond(Factor::Two);
         Each::build(numbering.count, || WaveshaperVoice {
             shaper,
+            factor,
             raisers: [Raiser::default(); 2],
             lowerers: [Lowerer::default(); 2],
         })
@@ -188,10 +192,10 @@ impl Voice for WaveshaperVoice {
         for at in 0..left.len() {
             let mut raised = [[0.0f32; 2]; 2];
             for c in 0..2 {
-                self.raisers[c].raise(Factor::Two, sound[c][at], &mut raised[c]);
+                self.raisers[c].raise(self.factor, sound[c][at], &mut raised[c]);
             }
             let mut high = [[0.0f32; 2]; 2];
-            for k in 0..2 {
+            for k in 0..self.factor.times() {
                 if self.shaper.at_block_start() {
                     self.shaper.begin_block(drive[at]);
                 }
@@ -199,8 +203,8 @@ impl Voice for WaveshaperVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut high[0]);
-            right[at] = self.lowerers[1].lower(Factor::Two, &mut high[1]);
+            left[at] = self.lowerers[0].lower(self.factor, &mut high[0]);
+            right[at] = self.lowerers[1].lower(self.factor, &mut high[1]);
         }
     }
 

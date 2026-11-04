@@ -111,6 +111,8 @@ impl Default for SurgeModern {
 }
 
 struct ModernVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (super::twice).
+    factor: Factor,
     osc: Modern,
     raiser: Raiser,
     lowerers: [Lowerer; 2],
@@ -236,6 +238,7 @@ impl ModuleSpec for SurgeModern {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (factor, rate) = super::twice(config);
         let setup = Setup {
             voices: self.voices,
             absolute: self.absolute,
@@ -254,7 +257,8 @@ impl ModuleSpec for SurgeModern {
         Each::build(numbering.count, || {
             voice += 1;
             ModernVoice {
-                osc: Modern::new(setup, config.sample_rate, voice),
+                osc: Modern::new(setup, rate, voice),
+                factor,
                 raiser: Raiser::default(),
                 lowerers: [Lowerer::default(); 2],
                 wide: self.wide,
@@ -293,9 +297,9 @@ impl Voice for ModernVoice {
                 self.begin = false;
             }
             let mut raised = [0.0f32; 2];
-            self.raiser.raise(Factor::Two, fm[at], &mut raised);
+            self.raiser.raise(self.factor, fm[at], &mut raised);
             let mut high = [[0.0f32; 2]; 2];
-            for (k, &fm) in raised.iter().enumerate() {
+            for (k, &fm) in raised[..self.factor.times()].iter().enumerate() {
                 if self.osc.at_block_start() {
                     self.osc.begin_block(note_of(pitch[at]), self.controls(&inputs, at));
                 }
@@ -303,8 +307,8 @@ impl Voice for ModernVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut high[0]);
-            right[at] = if self.wide { self.lowerers[1].lower(Factor::Two, &mut high[1]) } else { left[at] };
+            left[at] = self.lowerers[0].lower(self.factor, &mut high[0]);
+            right[at] = if self.wide { self.lowerers[1].lower(self.factor, &mut high[1]) } else { left[at] };
         }
     }
 

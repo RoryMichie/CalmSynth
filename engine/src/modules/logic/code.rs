@@ -1099,7 +1099,7 @@ impl ModuleSpec for CodeModule {
             registers: vec![0.0; code.as_ref().map_or(0, |code| code.registers() * SPAN)].into(),
             code: code.clone(),
             rate: config.sample_rate as f32,
-            factor: self.oversampling,
+            factor: config.beyond(self.oversampling),
             raisers: vec![[Raiser::default(); 2]; inputs].into(),
             lowerers: vec![[Lowerer::default(); 2]; outputs].into(),
             high_in: vec![0.0; inputs * SPAN].into(),

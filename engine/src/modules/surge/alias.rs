@@ -142,6 +142,8 @@ impl Default for SurgeAlias {
 }
 
 struct AliasVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (super::twice).
+    factor: Factor,
     osc: Alias,
     raisers: [Raiser; 3],
     lowerers: [Lowerer; 2],
@@ -253,6 +255,7 @@ impl ModuleSpec for SurgeAlias {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (factor, rate) = super::twice(config);
         let setup = Setup {
             voices: self.voices,
             absolute: self.absolute,
@@ -267,7 +270,8 @@ impl ModuleSpec for SurgeAlias {
         Each::build(numbering.count, || {
             voice += 1;
             AliasVoice {
-                osc: Alias::new(setup, config.sample_rate, voice),
+                osc: Alias::new(setup, rate, voice),
+                factor,
                 raisers: [Raiser::default(); 3],
                 lowerers: [Lowerer::default(); 2],
                 wide: self.wide,
@@ -306,11 +310,11 @@ impl Voice for AliasVoice {
                 self.begin = false;
             }
             let mut raised = [[0.0f32; 2]; 3];
-            self.raisers[0].raise(Factor::Two, fm[at], &mut raised[0]);
-            self.raisers[1].raise(Factor::Two, audio[0][at], &mut raised[1]);
-            self.raisers[2].raise(Factor::Two, audio[1][at], &mut raised[2]);
+            self.raisers[0].raise(self.factor, fm[at], &mut raised[0]);
+            self.raisers[1].raise(self.factor, audio[0][at], &mut raised[1]);
+            self.raisers[2].raise(self.factor, audio[1][at], &mut raised[2]);
             let mut high = [[0.0f32; 2]; 2];
-            for k in 0..2 {
+            for k in 0..self.factor.times() {
                 if self.osc.at_block_start() {
                     self.osc.begin_block(note_of(pitch[at]), self.controls(&inputs, at));
                 }
@@ -318,8 +322,8 @@ impl Voice for AliasVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut high[0]);
-            right[at] = if self.wide { self.lowerers[1].lower(Factor::Two, &mut high[1]) } else { left[at] };
+            left[at] = self.lowerers[0].lower(self.factor, &mut high[0]);
+            right[at] = if self.wide { self.lowerers[1].lower(self.factor, &mut high[1]) } else { left[at] };
         }
     }
 

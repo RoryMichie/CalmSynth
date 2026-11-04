@@ -153,6 +153,8 @@ fn interpolation_choice(interpolation: Interpolation) -> usize {
 }
 
 struct StringVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (super::twice).
+    factor: Factor,
     osc: SxtString,
     raisers: [Raiser; 3],
     lowerer: Lowerer,
@@ -283,12 +285,14 @@ impl ModuleSpec for SurgeString {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (factor, rate) = super::twice(config);
         let setup = self.setup();
         let mut voice = 0u64;
         Each::build(numbering.count, || {
             voice += 1;
             StringVoice {
-                osc: SxtString::new(setup, config.sample_rate, voice),
+                osc: SxtString::new(setup, rate, voice),
+                factor,
                 raisers: [Raiser::default(); 3],
                 lowerer: Lowerer::default(),
                 absolute: self.absolute,
@@ -327,17 +331,17 @@ impl Voice for StringVoice {
                 self.begin = false;
             }
             let mut raised = [[0.0f32; 2]; 3];
-            self.raisers[0].raise(Factor::Two, fm[at], &mut raised[0]);
-            self.raisers[1].raise(Factor::Two, audio_l[at], &mut raised[1]);
-            self.raisers[2].raise(Factor::Two, audio_r[at], &mut raised[2]);
+            self.raisers[0].raise(self.factor, fm[at], &mut raised[0]);
+            self.raisers[1].raise(self.factor, audio_l[at], &mut raised[1]);
+            self.raisers[2].raise(self.factor, audio_r[at], &mut raised[2]);
             let mut high = [0.0f32; 2];
-            for (k, sample) in high.iter_mut().enumerate() {
+            for (k, sample) in high[..self.factor.times()].iter_mut().enumerate() {
                 if self.osc.at_block_start() {
                     self.osc.begin_block(note_of(pitch[at]), self.controls(&inputs, at));
                 }
                 *sample = self.osc.next(raised[0][k], [raised[1][k], raised[2][k]]);
             }
-            left[at] = self.lowerer.lower(Factor::Two, &mut high);
+            left[at] = self.lowerer.lower(self.factor, &mut high);
             right[at] = left[at];
         }
     }

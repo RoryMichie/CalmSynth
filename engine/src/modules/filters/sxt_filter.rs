@@ -65,15 +65,21 @@ pub(super) const RESONANCE: usize = 2;
 /// One voice of a Surge filter: each side raised, filtered, and brought down.
 pub(super) struct SxtVoice<D: Design> {
     channels: [Channel<D>; 2],
+    /// What is left of Surge's twice the rate: one within a flow at 2x, which raises and lowers
+    /// nothing, the filter running once a sample at the flow's rate (docs/engine/flows.md,
+    /// section 9.4).
+    factor: Factor,
     raisers: [Raiser; 2],
     lowerers: [Lowerer; 2],
 }
 
 impl<D: Design> SxtVoice<D> {
     pub(super) fn new(design: D, config: &EngineConfig) -> Self {
-        let rate = (2.0 * config.sample_rate) as f32;
+        let factor = config.beyond(Factor::Two);
+        let rate = (config.sample_rate * factor.times() as f64) as f32;
         Self {
             channels: [Channel::new(design, rate), Channel::new(design, rate)],
+            factor,
             raisers: [Raiser::default(); 2],
             lowerers: [Lowerer::default(); 2],
         }
@@ -102,15 +108,16 @@ impl<D: Design + Send + 'static> Voice for SxtVoice<D> {
         let cutoff = inputs.stereo(CUTOFF);
         let resonance = inputs.mono(RESONANCE);
         let heard = outputs.stereo(0);
+        let (factor, times) = (self.factor, self.factor.times());
         for (side, heard) in heard.into_iter().enumerate() {
             let channel = &mut self.channels[side];
             for (at, out) in heard.iter_mut().enumerate() {
                 let mut high = [0.0f32; 2];
-                self.raisers[side].raise(Factor::Two, audio[side][at], &mut high);
-                for x in &mut high {
+                self.raisers[side].raise(factor, audio[side][at], &mut high);
+                for x in &mut high[..times] {
                     *x = channel.next(*x, cutoff[side][at], resonance[at]);
                 }
-                *out = self.lowerers[side].lower(Factor::Two, &mut high);
+                *out = self.lowerers[side].lower(factor, &mut high);
             }
         }
     }
