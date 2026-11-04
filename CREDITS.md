@@ -38,6 +38,9 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/effects/ms_tool.rs`: the Mid-Side Tool, from Surge's MSToolEffect.cpp, with sst-basic-blocks' MidSide.h. `engine/src/modules/surge/ms_tool.rs` runs it as the SXT mid-side tool. Ported 4 November 2026.
 * `dsp/src/surge/effects/frequency_shifter.rs`: the Frequency Shifter, from Surge's FrequencyShifterEffect.cpp, with sst-basic-blocks' QuadratureOscillators.h. `engine/src/modules/surge/frequency_shifter.rs` runs it as the SXT frequency shifter. Ported 4 November 2026.
 * `dsp/src/surge/effects/ring_modulator.rs`: the Ring Modulator, from Surge's RingModulatorEffect.cpp, its diode after Julian Parker's "A Simple Digital Model of the Diode-Based Ring-Modulator" (DAFx 2011), its carriers the sine oscillator's shapes (`dsp/src/surge/sine.rs`). `engine/src/modules/surge/ring_modulator.rs` runs it as the SXT ring modulator. Ported 4 November 2026.
+* `dsp/src/surge/effects/chowdsp.rs`: chowdsp's smoothed value and four-times oversampling, from Surge's src/common/dsp/effects/chowdsp/shared/SmoothedValue.h and Oversampling.h, by Jatin Chowdhury (github.com/jatinchowdhury18) as Surge XT keeps them. Ported 4 November 2026.
+* `dsp/src/surge/effects/chow.rs`: Surge XT's CHOW, Jatin Chowdhury's truculent distortion (originally github.com/Chowdhury-DSP/CHOW), from chowdsp/CHOWEffect.cpp. `engine/src/modules/surge/chow.rs` plays it as the SXT chow. Ported 4 November 2026.
+* `dsp/src/surge/effects/tape.rs`: Surge XT's Tape, Jatin Chowdhury's CHOW Tape Model (github.com/jatinchowdhury18/AnalogTapeModel), from chowdsp/TapeEffect.cpp and tape/ (HysteresisProcessor, HysteresisProcessing, HysteresisOps, ToneControl, LossFilter, DegradeProcessor, DegradeNoise, DegradeFilter, ChewProcessor, ChewDropout) with shared/Shelf.h, BilinearUtils.h, chowdsp_IIR.h, and FIRFIlter.h. `engine/src/modules/surge/tape.rs` plays it as the SXT tape. Ported 4 November 2026.
 
 # 2. Vital
 

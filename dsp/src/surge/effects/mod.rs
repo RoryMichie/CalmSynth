@@ -6,3 +6,7 @@
 pub mod ms_tool;
 pub mod frequency_shifter;
 pub mod ring_modulator;
+
+pub mod chow;
+pub mod chowdsp;
+pub mod tape;

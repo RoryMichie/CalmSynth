@@ -66,6 +66,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
 * The Ring Modulator, as the SXT ring modulator, its Audio In carrier a carrier input on the module (4 November 2026).
 * Not ported: the Audio Input effect, which brings the host's sidechain into the effect chain; a sidechain is another design in CalmSynth.
+* Tape, Jatin Chowdhury's, with its hysteresis, loss, and degrade, as the SXT tape; and CHOW as the SXT chow, from Surge's chowdsp effects (4 November 2026).
 
 ## 5. Notes for the import
 

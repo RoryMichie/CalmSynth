@@ -17,6 +17,8 @@ mod fx_ports;
 mod ms_tool;
 mod frequency_shifter;
 mod ring_modulator;
+mod chow;
+mod tape;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -29,6 +31,8 @@ pub use fm2::SurgeFm2;
 pub use fm3::SurgeFm3;
 pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
+pub use chow::SurgeChow;
+pub use tape::SurgeTape;
 
 use calmsynth_dsp::surge::common::Character;
 
