@@ -1090,6 +1090,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeResonator::default()),
         },
         Kind {
+            key: "sxt combulator",
+            name: "SXT combulator",
+            title: "SXT combulator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeCombulator::default()),
+        },
+        Kind {
             key: "sxt sample and hold",
             name: "SXT sample and hold",
             title: "SXT sample and hold",

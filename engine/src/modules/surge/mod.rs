@@ -14,6 +14,7 @@ mod ports;
 mod sample_hold;
 mod sine;
 mod resonator;
+mod combulator;
 
 pub use classic::SurgeClassic;
 pub use envelope::SurgeEnvelopeModule;
@@ -24,6 +25,7 @@ pub use fm3::SurgeFm3;
 pub use sample_hold::SurgeSampleHold;
 pub use sine::SurgeSine;
 pub use resonator::SurgeResonator;
+pub use combulator::SurgeCombulator;
 
 use calmsynth_dsp::surge::common::Character;
 

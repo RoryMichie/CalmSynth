@@ -2,7 +2,7 @@
 //! each fed a saw at 440 Hz held from the start, as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, finite, and heard.
 
-use calmsynth_engine::modules::{Oscillator, SurgeResonator};
+use calmsynth_engine::modules::{Oscillator, SurgeCombulator, SurgeResonator};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
@@ -60,5 +60,28 @@ fn the_resonator_is_the_same_whatever_the_blocks_in_every_mode() {
                 moved(30_000, module, R::MIX, 0.5),
             ],
         );
+    }
+}
+
+#[test]
+fn the_combulator_is_the_same_whatever_the_blocks_offset_and_absolute() {
+    type C = SurgeCombulator;
+    for (absolute, tone_on) in [([false, false], true), ([true, false], false), ([true, true], true)] {
+        let others = [if absolute[0] { 300.0 } else { 0.25 }, if absolute[1] { 523.0 } else { -0.25 }];
+        let (patch, module) = through(C { absolute, others, tone_on, noise: 0.3, ..C::default() });
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0),
+                moved(5_000, module, C::FREQUENCY, 110.0),
+                moved(9_001, module, C::FEEDBACK, -0.9),
+                moved(13_000, module, C::TONE, -0.5),
+                moved(20_000, module, C::PAN, -1.0),
+                moved(25_000, module, C::NOISE, 1.0),
+                moved(30_000, module, C::MIX, 0.5),
+            ],
+        );
+        // The second and third combs are panned apart, so the sides differ.
+        assert_ne!(left, right);
     }
 }

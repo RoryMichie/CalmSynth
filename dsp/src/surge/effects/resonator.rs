@@ -38,9 +38,9 @@
 //! over, and the output gain is in dB.
 
 use super::super::common::Lag;
+use super::super::db_to_linear;
 use super::super::filter::{BP12_LEGACY_DRIVEN, DRIVEN, Design, Lane, Maker, Standard, StandardFilter};
 use super::super::fx::{BLOCK, BlockLine, HalfRate, amp_to_linear, soft_lookup};
-use super::super::db_to_linear;
 
 /// The modes, Surge's.
 pub const MODES: &[&str] = &["low pass", "band pass", "band pass + notch", "high pass"];

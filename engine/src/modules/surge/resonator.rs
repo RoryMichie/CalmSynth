@@ -101,7 +101,9 @@ impl ModuleSpec for SurgeResonator {
         ];
         let mut inputs = vec![Input::audio("audio")];
         for (i, [frequency, resonance, gain]) in NAMES.into_iter().enumerate() {
-            inputs.push(Input::parameter(frequency, self.frequency[i], Combines::Multiplies).unit("Hz").range(60.0, 7_500.0));
+            inputs.push(
+                Input::parameter(frequency, self.frequency[i], Combines::Multiplies).unit("Hz").range(60.0, 7_500.0),
+            );
             inputs.push(Input::parameter(resonance, self.resonance[i], Combines::Adds));
             inputs.push(Input::parameter(gain, self.band_gain[i], Combines::Multiplies));
         }
