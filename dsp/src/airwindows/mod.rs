@@ -49,6 +49,7 @@ pub mod drum_slam;
 pub mod point;
 pub mod butter_comp;
 pub mod pressure;
+pub mod ad_clip;
 
 // Batch 2.
 pub mod to_tape;
@@ -241,6 +242,7 @@ pub static EFFECTS: &[Info] = &[
     point::INFO,
     butter_comp::INFO,
     pressure::INFO,
+    ad_clip::INFO,
 
     // Batch 2.
     to_tape::INFO,
