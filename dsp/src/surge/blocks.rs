@@ -287,6 +287,17 @@ impl SurgeBiquad {
         }
     }
 
+    /// Surge's coeff_LP: the RBJ low pass at `omega` radians a sample; everything passed past pi.
+    pub fn low_pass(&mut self, omega: f64, q: f64) {
+        if omega > PI {
+            self.set_coef(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        } else {
+            let (cosi, sinu) = (omega.cos(), omega.sin());
+            let alpha = sinu / (2.0 * q);
+            self.set_coef(1.0 + alpha, -2.0 * cosi, 1.0 - alpha, (1.0 - cosi) * 0.5, 1.0 - cosi, (1.0 - cosi) * 0.5);
+        }
+    }
+
     /// Surge's coeff_LP2B: a low pass whose gain at half the rate is matched to the analog
     /// filter's; everything passed past pi.
     pub fn low_pass_2b(&mut self, omega: f64, q: f64) {

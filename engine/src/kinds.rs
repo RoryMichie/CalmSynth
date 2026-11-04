@@ -24,11 +24,13 @@ use crate::modules::{
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
     SampleInterleaver, FilterWheel, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
+    SurgeTwist,
 };
 use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
+use crate::modules::SurgeString;
 use crate::modules::SurgeSampleAndHold;
 use crate::modules::{ObxdFilter, ObxdPoles};
 use crate::modules::WarpFilter;
@@ -1152,6 +1154,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(crate::modules::SurgeConvolution::empty()),
+        },
+        Kind {
+            key: "sxt twist",
+            name: "SXT twist oscillator",
+            title: "SXT twist oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeTwist::default()),
+        },
+        Kind {
+            key: "sxt string",
+            name: "SXT string oscillator",
+            title: "SXT string oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeString::default()),
         },
         Kind {
             key: "sxt sample and hold",

@@ -2,6 +2,77 @@
 //! the host's blocks with its inputs moved as it plays, heard, and finite; and what each adds to
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
+#[test]
+fn the_string_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::string::{Exciter, Interpolation};
+    use calmsynth_engine::modules::SurgeString as S;
+    for string in [
+        S::default(),
+        S { exciter: Exciter::ConstantPinkNoise, two_x: true, key_track: true, compensate: true, ..S::default() },
+        S { exciter: Exciter::BurstSweep, interpolation: Interpolation::Linear, absolute: true, detune: 3.0, ..S::default() },
+    ] {
+        let (patch, module) = alone(string);
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, S::STIFFNESS, 0.5),
+                moved(7_001, module, S::DECAY1, -0.6),
+                moved(11_000, module, S::BALANCE, 0.7),
+                moved(13_000, module, S::EXCITER_LEVEL, 0.4),
+                moved(15_000, module, S::DETUNE, 6.0),
+                pressed(20_000, 67),
+                released(30_000, 60),
+            ],
+        );
+    }
+    let plain = render(&alone(S { retrigger: true, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    assert_eq!(with_fm(S { retrigger: true, ..S::default() }, S::FM), plain);
+    let bent = with_fm(S { retrigger: true, fm_depth: 1.0, ..S::default() }, S::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
+#[test]
+fn the_string_oscillators_audio_in_drives_the_strings() {
+    use calmsynth_dsp::surge::string::Exciter;
+    use calmsynth_engine::modules::SurgeString as S;
+    let silent = render(&alone(S { exciter: Exciter::AudioIn, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    assert!(rms(&silent[2_000..]) < 1e-6, "{}", rms(&silent[2_000..]));
+    let driven = with_fm(S { exciter: Exciter::AudioIn, ..S::default() }, S::AUDIO_IN);
+    assert!(rms(&driven[2_000..]) > 1e-2, "{}", rms(&driven[2_000..]));
+}
+
+/// The twist oscillator, every engine: the same whatever the blocks with its controls moved, heard,
+/// and finite; with the LPG and FM, and panned apart in stereo.
+#[test]
+fn the_twist_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeTwist as T;
+    for engine in 0..16 {
+        let (patch, module) = alone(T { engine, retrigger: true, ..T::default() });
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, T::HARMONICS, 0.2),
+                moved(7_001, module, T::TIMBRE, 0.8),
+                moved(11_000, module, T::MORPH, 0.3),
+                moved(13_000, module, T::AUX_MIX, 0.5),
+                pressed(20_000, 67),
+                released(30_000, 60),
+            ],
+        );
+    }
+    let (patch, module) = alone(T { engine: 4, lpg: true, lpg_decay: 0.7, pan: true, retrigger: true, ..T::default() });
+    let (left, right) = plays_alike(
+        &patch,
+        &[pressed(0, 60), moved(5_000, module, T::LPG_DECAY, 0.8), moved(9_000, module, T::AUX_MIX, 0.9)],
+    );
+    assert_ne!(left, right);
+    let plain = render(&alone(T { retrigger: true, ..T::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    let bent = with_fm(T { retrigger: true, fm: true, fm_depth: 0.3, ..T::default() }, T::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
 fn lfo_with(settings: &[(&str, calmsynth_engine::settings::SettingChange)]) -> std::sync::Arc<dyn ModuleSpec> {
     let mut spec: std::sync::Arc<dyn ModuleSpec> = std::sync::Arc::new(SurgeLfo::default());
     for (name, change) in settings {

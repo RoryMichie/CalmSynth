@@ -34,6 +34,8 @@ mod resonator;
 mod combulator;
 mod vocoder;
 mod convolution;
+mod twist;
+mod string;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -63,6 +65,8 @@ pub use resonator::SurgeResonator;
 pub use combulator::SurgeCombulator;
 pub use vocoder::SurgeVocoder;
 pub use convolution::SurgeConvolution;
+pub use twist::SurgeTwist;
+pub use string::SurgeString;
 
 use calmsynth_dsp::surge::common::Character;
 

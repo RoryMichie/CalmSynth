@@ -270,17 +270,6 @@ impl HalfRate {
 
 /// The coefficient makers of Surge's biquad that blocks.rs does not have.
 impl SurgeBiquad {
-    /// coeff_LP: the RBJ low pass; everything passed past pi.
-    pub fn low_pass(&mut self, omega: f64, q: f64) {
-        if omega > PI {
-            self.set_coef(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-        } else {
-            let (cosi, sinu) = (omega.cos(), omega.sin());
-            let alpha = sinu / (2.0 * q);
-            self.set_coef(1.0 + alpha, -2.0 * cosi, 1.0 - alpha, (1.0 - cosi) * 0.5, 1.0 - cosi, (1.0 - cosi) * 0.5);
-        }
-    }
-
     /// coeff_BP: the RBJ band pass of constant skirt gain.
     pub fn band_pass(&mut self, omega: f64, q: f64) {
         let (cosi, sinu) = (omega.cos(), omega.sin());

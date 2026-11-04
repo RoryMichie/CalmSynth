@@ -34,6 +34,7 @@ pub mod fm2;
 pub mod fm3;
 pub mod sample_hold;
 pub mod sine;
+pub mod string;
 pub mod filter;
 pub mod ladders;
 pub mod cytomic;
@@ -46,6 +47,8 @@ pub mod tables;
 pub mod waveshapers;
 pub mod wavetable;
 pub mod window;
+pub mod lanczos;
+pub mod twist;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

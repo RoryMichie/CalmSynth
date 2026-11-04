@@ -53,6 +53,8 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Sine oscillator, as the SXT sine oscillator (4 November 2026).
 * The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
 * The S&H Noise oscillator, as the SXT S&H noise oscillator (4 November 2026).
+* The String oscillator, as the SXT string oscillator, every exciter but Scene A (4 November 2026).
+* The Twist oscillator, Plaits and all sixteen of its engines, as the SXT twist oscillator (4 November 2026).
 * The sample and hold, as the SXT sample and hold (4 November 2026).
 * Comb + and comb -, half and all wet, as the SXT comb (4 November 2026).
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
@@ -92,6 +94,8 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * FM3's ratios, extended: above 16, ratio = (v - 16) 31 / 16 + 1; below, 1 / ((16 - v) 31 / 16 + 1). Absolute: hertz = 8.1758 2^(n / 12), n = 69 + 69 (v - 16) / 16.
 * FM2's ratios are settings in the port, as Surge never modulates them.
 * The S&H noise's economy setting is off for patches older than revision 31.
+* The String oscillator's decays: a stored v is v where not extended and 2 v - 1 where extended. Its string 2 detune is cents (100 v, 1200 v extended), or hertz where absolute (16 v, 192 v extended). Its oversampling and interpolation are the deform bits of Exciter Level (os_onex 2, os_twox 4; interp_zoh 8, lin 16, sinc 32), and its stiffness filter those of Stiffness (fixed 64, key track 128, compensate 256); patches of revision 18 and before are 1x sinc with a fixed filter, and their decays never extended. Its Scene A exciter (15) has nothing to map to.
+* The Twist oscillator's harmonics, timbre, morph and aux mix are Plaits' 0 to 1, a stored v being (v + 1) / 2; LPG response and decay are as stored. Its Engine is param 0 (0 to 15), and its LPG is on where LPG Response (param 5) is not deactivated. Aux Mix extended is the port's aux mode "pan", which changes what the control does rather than its range. Its FM routed setting is on where the scene's FM routing reaches the oscillator.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
 * The SXT classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.

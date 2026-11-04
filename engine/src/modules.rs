@@ -51,8 +51,10 @@ pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKi
 pub use surge::SurgeVocoder;
 pub use surge::SurgeConvolution;
 pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
+pub use surge::SurgeString;
 pub use surge::{
     SurgeChow, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeTape, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
+    SurgeTwist,
 };
 pub use surge::SurgeWindow;
 pub use surge::SurgeModern;
