@@ -82,6 +82,9 @@ pub mod glitch_shifter;
 
 // Batch 8.
 pub mod triple_spread;
+pub mod pafnuty;
+pub mod y_filters;
+pub mod z_filters;
 
 use crate::surge::common::Lag;
 
@@ -270,6 +273,15 @@ pub static EFFECTS: &[Info] = &[
 
     // Batch 8.
     triple_spread::INFO,
+    pafnuty::INFO,
+    y_filters::YLOWPASS,
+    y_filters::YBANDPASS,
+    y_filters::YHIGHPASS,
+    y_filters::YNOTCH,
+    z_filters::ZLOWPASS,
+    z_filters::ZBANDPASS,
+    z_filters::ZHIGHPASS,
+    z_filters::ZNOTCH,
     y_filters::YLOWPASS,
     y_filters::YBANDPASS,
     y_filters::YHIGHPASS,
