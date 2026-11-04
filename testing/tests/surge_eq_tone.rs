@@ -3,7 +3,9 @@
 //! as it plays, heard, and finite; and what each does to the sound that its dsp tests do not hold
 //! (calmsynth_dsp::surge).
 
-use calmsynth_engine::modules::{SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeGraphicEq};
+use calmsynth_engine::modules::{
+    SurgeClassic, SurgeConditioner, SurgeDistortion, SurgeEq, SurgeGraphicEq, SurgeWaveshaperEffect,
+};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -138,6 +140,26 @@ fn the_distortion_is_the_same_whatever_the_blocks() {
                 (21_000, m, D::POST_FREQUENCY, 2_000.0),
                 (25_000, m, D::GAIN, -6.0),
                 (27_000, m, D::FEEDBACK, -0.7),
+            ]),
+        );
+    }
+}
+
+#[test]
+fn the_waveshaper_effect_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::waveshapers::Shape;
+    type W = SurgeWaveshaperEffect;
+    for shape in [Shape::None, Shape::Soft, Shape::FullWave, Shape::WestFold, Shape::Fuzz, Shape::Cheby3] {
+        let (patch, m) = through(SurgeWaveshaperEffect { shape, cuts: [true; 4], ..SurgeWaveshaperEffect::default() });
+        plays_alike(
+            &patch,
+            &played(&[
+                (5_000, m, W::DRIVE, 12.0),
+                (9_001, m, W::BIAS, 0.3),
+                (13_000, m, W::PRE_HIGH_CUT, 2_000.0),
+                (17_000, m, W::POST_LOW_CUT, 300.0),
+                (21_000, m, W::GAIN, -6.0),
+                (25_000, m, W::MIX, 0.5),
             ]),
         );
     }

@@ -44,7 +44,7 @@ pub(crate) fn surge_db(name: &'static str, rest: f32, lowest: f32, highest: f32)
 /// A frequency in hertz over Surge's audible range, 13.75 Hz to 25,087.71 Hz (-60 to 70
 /// semitones from 440 Hz), multiplying.
 pub(crate) fn surge_hertz(name: &'static str, rest: f32) -> Input {
-    Input::parameter(name, rest, Combines::Multiplies).unit("Hz").range(13.75, 25_087.707)
+    Input::parameter(name, rest, Combines::Multiplies).unit("Hz").range(13.75, 25_088.0)
 }
 
 /// The hertz of so many semitones from 440 Hz, as Surge's frequencies are stored.

@@ -394,6 +394,29 @@ static ABOUT: &[About] = &[
             ("post high cut", "Whether the low pass after the shaper is on."),
         ],
     },
+    About {
+        name: "SXT waveshaper effect",
+        text: "Surge XT's WaveShaper effect: any of Surge's waveshapers, with a bias and a drive, between low and high cuts before and after, then a gain and a mix. It runs twice oversampled. Unlike the SXT waveshaper, which sits in each voice as Surge's scene waveshaper does, this one works on the whole sound as an effect. Use it for saturation, folding, rectifying, or harmonic colour on a bus, with the mix for parallel distortion.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("pre low cut", "A high pass before the shaper, in hertz. Used when the pre low cut is on."),
+            ("pre high cut", "A low pass before the shaper, in hertz. Used when the pre high cut is on."),
+            ("bias", "An offset added before the shaper, from -1 to 1: it makes the shaping lopsided, adding even harmonics."),
+            ("drive", "How hard the sound is driven into the shaper, in Surge's dB for this effect: 0 is as it is; every 6 is about twice as hard."),
+            ("post low cut", "A high pass after the shaper, in hertz, to take away rumble and offset. Used when the post low cut is on."),
+            ("post high cut", "A low pass after the shaper, in hertz, to smooth its fizz. Used when the post high cut is on."),
+            ("gain", "The level after the shaper, in Surge's dB for this effect: 18 doubles it."),
+            ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("shape", "The waveshaper, from Surge's list: saturators, harmonics, rectifiers, folders, fuzzes, and trigonometric shapes. Off passes the sound through at half its level, as in Surge."),
+            ("pre low cut", "Whether the high pass before the shaper is on."),
+            ("pre high cut", "Whether the low pass before the shaper is on."),
+            ("post low cut", "Whether the high pass after the shaper is on."),
+            ("post high cut", "Whether the low pass after the shaper is on."),
+        ],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",
