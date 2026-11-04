@@ -28,6 +28,7 @@ use crate::modules::{
 use crate::modules::{ObxdFilter, ObxdPoles};
 use crate::modules::WarpFilter;
 use crate::modules::TriPoleFilter;
+use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -762,6 +763,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(TriPoleFilter::default()),
+        },
+        Kind {
+            key: "fast svf",
+            name: "fast SVF filter",
+            title: "fast SVF filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(FastSvfFilter::default()),
+        },
+        Kind {
+            key: "cascade svf",
+            name: "cascade SVF filter",
+            title: "cascade SVF filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(CascadeSvfFilter::default()),
         },
         Kind {
             key: "comb",

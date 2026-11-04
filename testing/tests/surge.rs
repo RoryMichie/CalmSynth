@@ -148,3 +148,16 @@ fn the_tri_pole_is_the_same_whatever_the_blocks() {
         }
     }
 }
+
+#[test]
+fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::{CascadeSvfFilter, FastSvfFilter};
+    for response in 0..9 {
+        a_filter_plays_alike(FastSvfFilter { response, gain: 6.0, ..FastSvfFilter::default() });
+    }
+    for response in 0..6 {
+        for (driven, compensated) in [(false, false), (true, false), (false, true), (true, true)] {
+            a_filter_plays_alike(CascadeSvfFilter { response, driven, compensated, ..CascadeSvfFilter::default() });
+        }
+    }
+}

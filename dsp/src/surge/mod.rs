@@ -12,6 +12,7 @@
 
 pub mod classic;
 pub mod common;
+pub mod cytomic;
 pub mod filter_unit;
 pub mod obxd;
 pub mod tripole;

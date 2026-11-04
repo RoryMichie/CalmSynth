@@ -7,6 +7,12 @@
 //! differ, each side its own coefficients), the resonance from 0 to 1, and for some one more, the
 //! unit's `extra`, read through the module's own mapping. The cutoff follows the keys by the
 //! filters' one law (super::tracked).
+//!
+//! Where it differs from Surge: Surge's oscillators hand its filters their sound at twice the rate,
+//! harmonics above half the host's rate and all; here the sound comes at the host's rate and is
+//! raised by the halfband, so there are none. A linear filter cannot tell; a strongly nonlinear
+//! one can, and against Surge XT itself the tri-pole's high-pass modes show more below the
+//! fundamental in Surge, most likely the difference tones of those harmonics.
 
 use calmsynth_dsp::surge::filter_unit::{Controls, Runner, Unit};
 

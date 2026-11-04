@@ -22,6 +22,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/obxd.rs`: the OB-Xd 2-pole and 4-pole, from sst-filters' OBXDFilter.h, which adapted them from Vadim Filatov's OB-Xd: the diode-pair damping, the 4-pole's soft limit, and the Xpander's mixes. `engine/src/modules/filters/obxd.rs` runs them as the OB-Xd 12 dB, OB-Xd 24 dB, and Xpander filters. Ported 4 November 2026.
 * `dsp/src/surge/warp.rs`: the cutoff warp and resonance warp filters, Jatin Chowdhury's, from sst-filters' CutoffWarp.h and ResonanceWarp.h: their cookbook biquads with a saturator in the feedback or on the states, the OJD shaper, and Surge's makeup table. `engine/src/modules/filters/warp_filter.rs` runs them as modules. Ported 4 November 2026.
 * `dsp/src/surge/tripole.rs`: the tri-pole, Jatin Chowdhury's emulation of Ian Fritz's Threeler, from sst-filters' TriPoleFilter.h: its OTA stages solved by Newton's method, its resonance waveshaper, and its global loop. `engine/src/modules/filters/tri_pole.rs` runs it as a module. Ported 4 November 2026.
+* `dsp/src/surge/cytomic.rs`: Andrew Simper's trapezoidal state variable filter as sst-filters' CytomicSVFQuadForm.h has it, and the cascade of two of its cores in a resonant loop, from CytomicSVFCascadeQuadForm.h and detail/CytomicSVFCascadeDetails.h. `engine/src/modules/filters/cytomic_svf.rs` runs them as the fast SVF and cascade SVF filters. Ported 4 November 2026.
 
 # 2. Vital
 

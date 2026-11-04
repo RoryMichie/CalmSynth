@@ -2387,6 +2387,33 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "fast SVF filter",
+        text: "Surge XT's Fast SVF: Andrew Simper's state variable filter, clean, light, and precise, its resonance smooth up to a sharp peak but never singing by itself. Use it wherever you want a plain, well-behaved filter, or a bell or shelf to shape tone. It runs at twice the sample rate, as in Surge.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", CUTOFF),
+            ("resonance", RESONANCE),
+            ("gain", "For the bell and shelves, how much they boost or cut, in dB."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which frequencies pass. Low pass, high pass, band pass, and notch, 12 dB an octave; peak, which is low pass less high pass, a peak at the cutoff; allpass, which passes everything but shifts its phase; and a bell, a low shelf, and a high shelf, which boost or cut by the gain. Surge itself offers the first six."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
+        name: "cascade SVF filter",
+        text: "Surge XT's Cascade SVF: two state variable filters in a row with one resonance looped around both, 24 dB an octave, its resonance full and even. Driven, the loop saturates, so the resonance grows thick and can sing by itself at full. It runs at twice the sample rate, as in Surge.",
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which frequencies pass: low pass, high pass, band pass, notch, peak, or allpass, which passes everything but shifts its phase."),
+            ("driven", "Puts a saturator in the resonance loop, so loud sound is rounded and full resonance sings by itself."),
+            ("compensated", "For the low pass only, lifts the sound as the resonance rises, so the bass is not lost as it would otherwise be."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "EQ band",
         text: "One band of a parametric EQ: a bell, a low shelf, or a high shelf. It is clean and transparent, and leaves the sound untouched at 0 gain. Use it to shape tone, cut a harsh frequency, or add weight or air; several in a row make a full equalizer.",
         inputs: &[
