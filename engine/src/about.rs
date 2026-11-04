@@ -866,6 +866,25 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT envelope",
+        text: "Surge XT's envelope, as Surge's amp and filter envelopes play: attack, decay, sustain, and release, with Surge's curves, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, its decay settling at the sustain squared, for the softer, rounder movement of an analog synth. It begins when the key goes down and its gate is open, and lets the voice ring until its release ends.",
+        inputs: &[
+            ("gate", "Opens and closes the envelope together with the key. It rests open, so the key alone plays it; connect a rhythm to open it in time while the key is held."),
+            ("attack", "How long it takes to rise, in seconds, from 1/256 s, which is none at all, to 32 s."),
+            ("decay", "How long it takes to fall, in seconds. In digital mode this is the time for the whole fall from 1 to 0 in the decay's curve, so it reaches a sustain above 0 sooner than this."),
+            ("sustain", "Where it stays while the key is held, from 0 to 1."),
+            ("release", "How long it takes to fall away after the key is let go, in seconds."),
+        ],
+        outputs: &[("level", "The envelope, from 0 to 1.")],
+        settings: &[
+            ("mode", "Digital, each stage drawn by its shape; or analog, a capacitor charged and discharged, as Surge's Analog mode."),
+            ("attack shape", "Convex rises fast and eases in; linear rises evenly; concave starts slow and rushes at the end. Digital mode only."),
+            ("decay shape", "Linear, quadratic, or cubic: how the decay curves down to the sustain. Digital mode only."),
+            ("release shape", "Linear, quadratic, or cubic: how the release curves away, cubic dying fastest at first. Surge's amp envelope is cubic by default. Digital mode only."),
+            ("freeze release", "Surge's Freeze Release at Sustain Level: when the key is let go, the level holds where it was for the release's time, then stops."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

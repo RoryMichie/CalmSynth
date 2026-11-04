@@ -2,7 +2,7 @@
 //! the host's blocks with its inputs moved as it plays, heard, and finite; and what each adds to
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
-use calmsynth_engine::modules::{Oscillator, SurgeClassic, SurgeWavetable};
+use calmsynth_engine::modules::{Oscillator, SurgeClassic, SurgeEnvelopeModule, SurgeWavetable};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -106,4 +106,26 @@ fn the_wavetable_oscillator_is_the_same_whatever_the_blocks() {
         ],
     );
     assert_ne!(left, right);
+}
+
+/// The envelope on a classic oscillator's sound, as Surge's amp envelope is: the same whatever the
+/// blocks, silent before the key and after its release, and letting the voice ring through the
+/// release.
+#[test]
+fn the_envelope_shapes_a_note_and_holds_its_voice() {
+    use calmsynth_engine::modules::Gain;
+    type E = SurgeEnvelopeModule;
+    let mut patch = Document::new();
+    let osc = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let envelope = patch.add(E { attack: 0.05, release: 0.2, ..E::default() });
+    let product = patch.add(Gain { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(osc.port(0), product.port(Gain::AUDIO)).unwrap();
+    patch.connect(envelope.port(0), product.port(Gain::AMPLITUDE)).unwrap();
+    patch.connect(product.port(0), output.port(0)).unwrap();
+    let played = [pressed(100, 60), moved(5_000, envelope, E::SUSTAIN, 0.4), released(20_000, 60)];
+    let (left, _) = plays_alike(&patch, &played);
+    assert!(left[..100].iter().all(|&x| x == 0.0));
+    assert!(rms(&left[21_000..22_000]) > 1e-3, "the release rings");
+    assert!(left[40_000..].iter().all(|&x| x.abs() < 1e-6));
 }

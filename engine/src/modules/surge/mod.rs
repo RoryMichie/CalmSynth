@@ -5,9 +5,11 @@
 //! calmsynth_dsp::surge.
 
 mod classic;
+mod envelope;
 mod wavetable;
 
 pub use classic::SurgeClassic;
+pub use envelope::SurgeEnvelopeModule;
 pub use wavetable::SurgeWavetable;
 
 use calmsynth_dsp::surge::common::Character;

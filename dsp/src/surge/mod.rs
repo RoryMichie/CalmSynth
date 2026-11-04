@@ -12,6 +12,7 @@
 
 pub mod classic;
 pub mod common;
+pub mod envelope;
 pub mod table;
 pub mod tables;
 pub mod wavetable;
