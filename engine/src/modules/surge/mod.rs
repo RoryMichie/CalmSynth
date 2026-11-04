@@ -5,8 +5,10 @@
 //! calmsynth_dsp::surge.
 
 mod classic;
+mod waveshaper;
 
 pub use classic::SurgeClassic;
+pub use waveshaper::SurgeWaveshaper;
 
 use calmsynth_dsp::surge::common::Character;
 

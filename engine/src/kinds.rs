@@ -591,6 +591,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Crusher { bits: 8.0, mix: 1.0 }),
         },
         Kind {
+            key: "sxt waveshaper",
+            name: "SXT waveshaper",
+            title: "SXT waveshaper",
+            insertable: true,
+            category: DISTORTION,
+            make: || Arc::new(crate::modules::SurgeWaveshaper::default()),
+        },
+        Kind {
             key: "eq",
             name: "EQ band",
             title: "EQ band",

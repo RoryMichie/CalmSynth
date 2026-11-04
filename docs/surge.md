@@ -47,3 +47,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 
 * The Surge XT category, and what the oscillators share (dsp/src/surge/: the sinc table, smoothers, drift, unison, character, pitch).
 * The Classic oscillator, as the SXT classic oscillator (4 November 2026).
+* Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).

@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::SurgeWaveshaper;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -84,3 +85,53 @@ fn the_classic_oscillators_fm_input_is_heard() {
     assert!(difference > 100.0, "{difference}");
 }
 
+
+/// An oscillator into the SXT waveshaper, which goes to the output; the waveshaper's id.
+fn shaped(waveshaper: SurgeWaveshaper) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let source = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(waveshaper);
+    let output = patch.output();
+    patch.connect(source.port(0), id.port(SurgeWaveshaper::AUDIO)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+/// Every shape of the SXT waveshaper, its drive moved as it plays, is the same whatever the
+/// host's blocks, heard, and finite.
+#[test]
+fn the_waveshaper_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::waveshapers::Shape;
+    for shape in Shape::ALL {
+        let (patch, module) = shaped(SurgeWaveshaper { shape, drive: 6.0, smoothing: shape.index() % 2 == 0 });
+        let played = [
+            pressed(0, 48),
+            moved(5_001, module, SurgeWaveshaper::DRIVE, 20.0),
+            moved(9_000, module, SurgeWaveshaper::DRIVE, -12.0),
+            pressed(12_000, 55),
+            released(20_000, 48),
+        ];
+        let whole = render(&patch, CONFIG, &[24_000], &played);
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 500, 23_403], &played);
+        assert_eq!(whole.left, cut.left, "{}", shape.name());
+        assert_eq!(whole.right, cut.right, "{}", shape.name());
+        assert!(whole.left.iter().all(|x| x.is_finite()), "{}", shape.name());
+        assert!(rms(&whole.left) > 1e-3, "{}: {}", shape.name(), rms(&whole.left));
+    }
+}
+
+/// The waveshaper shapes: hard at 24 dB of drive is a square's loudness, far louder than the saw
+/// it is given, and off is the saw again but for the halfbands.
+#[test]
+fn the_waveshaper_is_heard() {
+    use calmsynth_dsp::surge::waveshapers::Shape;
+    let played = [pressed(0, 45)];
+    let level = |shape: Shape, drive: f32| {
+        let (patch, _) = shaped(SurgeWaveshaper { shape, drive, smoothing: true });
+        rms(&render(&patch, CONFIG, &[24_000], &played).left[4_000..])
+    };
+    let plain = level(Shape::None, 0.0);
+    let hard = level(Shape::Hard, 24.0);
+    assert!(hard > plain * 1.4, "{hard} against {plain}");
+    assert!(hard < 1.05, "{hard}");
+}
