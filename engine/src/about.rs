@@ -910,6 +910,23 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT chorus",
+        text: "Surge XT's chorus: four voices reading one short delay, each swept by a slow triangle of its own and spread across the stereo field, for the classic shimmering, widening chorus. Feedback thickens it towards a flanger's ring, and a low and high cut shape what the voices add. Use it on pads, keys, and clean guitars, or with a short time and high feedback for metallic swirls.",
+        inputs: &[
+            ("audio", "The sound to be chorused."),
+            ("time", "The delay the voices sweep about, in seconds: a few milliseconds is a chorus, under one a flanger."),
+            ("rate", "How fast the voices sweep, in hertz."),
+            ("depth", "How far the voices sweep, from 0 to 1, a share of the time."),
+            ("feedback", "How much of the voices is fed back into the delay, from 0 to 1: up, the sound rings and thickens."),
+            ("low cut", "A high pass on the voices, in hertz. 55 Hz to begin with; 0 for none."),
+            ("high cut", "A low pass on the voices, in hertz. 3520 Hz to begin with; past half the sample rate, none."),
+            ("mix", "How much of the voices is heard, from 0 for only the dry sound to 1, where it begins, for only the voices."),
+            ("width", "How wide the voices are, in dB on their side: 0 as they are, below 0 narrower, above 0 wider."),
+        ],
+        outputs: &[("audio", "The chorused sound.")],
+        settings: &[],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

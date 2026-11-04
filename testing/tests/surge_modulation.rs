@@ -2,7 +2,7 @@
 //! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
-use calmsynth_engine::modules::{SurgeClassic, SurgeDelay};
+use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -78,4 +78,25 @@ fn the_delay_is_the_same_whatever_the_blocks() {
         assert!(rms(&left[50_000..]) > 1e-3, "the echoes ring after the note");
         assert_ne!(left, right);
     }
+}
+
+#[test]
+fn the_chorus_is_the_same_whatever_the_blocks() {
+    type C = SurgeChorus;
+    let (patch, module) = through(C::default());
+    let (left, right) = plays_alike(
+        &patch,
+        &[
+            pressed(0, 57),
+            moved(5_001, module, C::TIME, 0.004),
+            moved(9_000, module, C::RATE, 3.0),
+            moved(15_000, module, C::FEEDBACK, 0.9),
+            moved(20_000, module, C::DEPTH, 0.8),
+            moved(24_000, module, C::LOW_CUT, 0.0),
+            moved(30_000, module, C::HIGH_CUT, 30_000.0),
+            moved(36_000, module, C::WIDTH, -6.0),
+            released(40_000, 57),
+        ],
+    );
+    assert_ne!(left, right);
 }

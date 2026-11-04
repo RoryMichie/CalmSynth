@@ -51,3 +51,4 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The envelope, as the SXT envelope, digital and analog (4 November 2026).
 * Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).
 * The Dual Delay, as the SXT delay, with what Surge's effects share (dsp/src/surge/fx.rs) (4 November 2026).
+* The chorus, as the SXT chorus (4 November 2026).
