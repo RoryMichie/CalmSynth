@@ -76,6 +76,7 @@ pub mod noise;
 pub mod voice_of_the_starship;
 
 // Batch 6.
+pub mod glitch_shifter;
 
 // Batch 7.
 
@@ -263,6 +264,7 @@ pub static EFFECTS: &[Info] = &[
     voice_of_the_starship::INFO,
 
     // Batch 6.
+    glitch_shifter::INFO,
 
     // Batch 7.
 
