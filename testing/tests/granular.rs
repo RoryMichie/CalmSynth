@@ -14,7 +14,7 @@ use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing}
 use calmsynth_render::render;
 
 const RATE: f64 = 48_000.0;
-const CONFIG: EngineConfig = EngineConfig { sample_rate: RATE };
+const CONFIG: EngineConfig = EngineConfig::at(RATE);
 
 fn sine(hz: f64, frames: usize) -> Vec<f32> {
     (0..frames).map(|n| (0.5 * libm::sin(TAU * hz * n as f64 / RATE)) as f32).collect()

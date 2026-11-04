@@ -8,7 +8,7 @@ use calmsynth_render::render;
 use calmsynth_testing::{TestOnlyDelay, assert_same_bits, patches};
 use proptest::prelude::*;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// The synthesizer's kinds of module, and the tests' own delay.
 fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {

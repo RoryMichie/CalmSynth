@@ -11,7 +11,7 @@ use calmsynth_render::{render, render_as_planned, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// A saw through a choice of two filters, each into a gain whose amplitude the option's level
 /// multiplies, into the voice sum; the second chosen.

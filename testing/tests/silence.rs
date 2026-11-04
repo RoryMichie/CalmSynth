@@ -10,7 +10,7 @@ use calmsynth_engine::silence::silenced;
 use calmsynth_engine::{ConnectionId, Document, EngineConfig, Event, ModuleId, Played};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// The patch: a saw and a square into a low pass, the saw straight into the voice sum beside
 /// it too, and a triangle into the voice sum; an envelope on the cutoff and a slow sine on the

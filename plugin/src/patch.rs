@@ -29,7 +29,7 @@ mod tests {
     #[test]
     fn a_note_sounds_while_its_key_is_held_at_a_quarter_and_stops_when_it_is_not() {
         let mut engine = Engine::new();
-        let config = EngineConfig { sample_rate: 48_000.0 };
+        let config = EngineConfig::at(48_000.0);
         engine.install(Planner::new(config).plan(&patch()));
         let played = [
             Event { at: 0, played: Played::Pressed { key: 57, velocity: 0.1 } },
@@ -46,7 +46,7 @@ mod tests {
 
     #[test]
     fn the_patch_plays_a_chord_below_full_scale() {
-        let config = EngineConfig { sample_rate: 48_000.0 };
+        let config = EngineConfig::at(48_000.0);
         let mut engine = Engine::new();
         engine.install(Planner::new(config).plan(&patch()));
         let played = [48, 55, 60, 64].map(|key| Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } });

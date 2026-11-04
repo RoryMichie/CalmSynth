@@ -13,7 +13,7 @@ use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 const LENGTH: usize = 24_000;
 
 fn pressed(at: usize, key: u8) -> Event {

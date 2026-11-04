@@ -116,6 +116,6 @@ impl ModuleSpec for TriPoleFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::new(Model::TriPole(setup), None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::TriPole(setup), None, config))
     }
 }

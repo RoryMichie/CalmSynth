@@ -17,7 +17,7 @@ use calmsynth_protocol as protocol;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 fn pressed(at: usize, key: u8) -> Event {
     Event { at, played: Played::Pressed { key, velocity: 1.0 } }

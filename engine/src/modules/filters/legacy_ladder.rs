@@ -109,6 +109,6 @@ impl ModuleSpec for LegacyLadder {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let model = self.unit_model();
-        Each::build(numbering.count, || UnitVoice::new(model, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(model, None, config))
     }
 }

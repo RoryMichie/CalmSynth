@@ -100,6 +100,8 @@ impl Default for SurgeTwist {
 }
 
 struct TwistVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (super::twice).
+    factor: Factor,
     osc: Twist,
     raiser: Raiser,
     lowerer: [Lowerer; 2],
@@ -207,12 +209,17 @@ impl ModuleSpec for SurgeTwist {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let (factor, rate) = super::twice(config);
         let setup = self.setup();
-        let mut voice = 0u64;
+        // Each voice seeded by the patch's number for it, so a patch split among shards seeds
+        // its voices as one that is not (docs/engine/planning.md, section 7).
+        let mut own = 0;
         Each::build(numbering.count, || {
-            voice += 1;
+            let voice = numbering.number(own) as u64 + 1;
+            own += 1;
             TwistVoice {
-                osc: Twist::new(setup, config.sample_rate, voice),
+                osc: Twist::new(setup, rate, voice),
+                factor,
                 raiser: Raiser::default(),
                 lowerer: [Lowerer::default(), Lowerer::default()],
                 begin: true,
@@ -246,9 +253,9 @@ impl Voice for TwistVoice {
                 self.begin = false;
             }
             let mut raised = [0.0f32; 2];
-            self.raiser.raise(Factor::Two, fm[at], &mut raised);
+            self.raiser.raise(self.factor, fm[at], &mut raised);
             let mut high = [[0.0f32; 2]; 2];
-            for (k, &fm) in raised.iter().enumerate() {
+            for (k, &fm) in raised[..self.factor.times()].iter().enumerate() {
                 if self.osc.at_block_start() {
                     self.osc.begin_block(note_of(pitch[at]), controls(&inputs, at), note.gate);
                 }
@@ -257,8 +264,8 @@ impl Voice for TwistVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerer[0].lower(Factor::Two, &mut high[0]);
-            right[at] = self.lowerer[1].lower(Factor::Two, &mut high[1]);
+            left[at] = self.lowerer[0].lower(self.factor, &mut high[0]);
+            right[at] = self.lowerer[1].lower(self.factor, &mut high[1]);
         }
     }
 

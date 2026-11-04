@@ -311,9 +311,11 @@ impl ModuleSpec for SurgeFilterBlock {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        let rate = (2.0 * config.sample_rate) as f32;
+        let factor = config.beyond(Factor::Two);
+        let rate = (config.sample_rate * factor.times() as f64) as f32;
         Each::build(numbering.count, || BlockVoice {
             block: FilterBlock::new(setup, rate),
+            factor,
             raisers: [Raiser::default(); 2],
             lowerers: [Lowerer::default(); 2],
         })
@@ -321,6 +323,9 @@ impl ModuleSpec for SurgeFilterBlock {
 }
 
 struct BlockVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (docs/engine/flows.md,
+    /// section 9.4).
+    factor: Factor,
     block: FilterBlock,
     raisers: [Raiser; 2],
     lowerers: [Lowerer; 2],
@@ -350,10 +355,10 @@ impl Voice for BlockVoice {
                 (0.5 * (one[0][at] + one[1][at]), 0.5 * (two[0][at] + two[1][at]))
             };
             let mut high = [[0.0f32; 2]; 2];
-            self.raisers[0].raise(Factor::Two, dl, &mut high[0]);
-            self.raisers[1].raise(Factor::Two, dr, &mut high[1]);
+            self.raisers[0].raise(self.factor, dl, &mut high[0]);
+            self.raisers[1].raise(self.factor, dr, &mut high[1]);
             let mut heard = [[0.0f32; 2]; 2];
-            for k in 0..2 {
+            for k in 0..self.factor.times() {
                 if self.block.at_block_start() {
                     self.block.begin_block(&Controls {
                         cutoff: [[cutoff[0][0][at], cutoff[0][1][at]], [cutoff[1][0][at], cutoff[1][1][at]]],
@@ -371,8 +376,8 @@ impl Voice for BlockVoice {
                 heard[0][k] = l;
                 heard[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut heard[0]);
-            right[at] = self.lowerers[1].lower(Factor::Two, &mut heard[1]);
+            left[at] = self.lowerers[0].lower(self.factor, &mut heard[0]);
+            right[at] = self.lowerers[1].lower(self.factor, &mut heard[1]);
         }
     }
 

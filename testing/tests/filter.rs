@@ -5,7 +5,7 @@ use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// White noise through a filter, the key given played.
 fn filtered(filter: Filter, key: u8) -> Vec<f32> {

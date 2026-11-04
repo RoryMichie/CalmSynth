@@ -13,6 +13,8 @@ A plan is the schedule and nothing else, and does not change once built. It hold
 * **Live ports:** each slot's inputs that are not constant (section 5.3), all that a module's step goes through.
 * The patch's polyphony, glide, held count, release hold, smart glide, shard count, sample rate, latency, and memory.
 
+A patch with an oversampled flow is planned as `Document::with_zones` gives it, a crossing standing in every connection between two rates, and each body within such a flow is laid out with each port's channels as many times over as the flow's factor, every sample of the host's carrying the flow's within it, and built at the flow's rate (docs/engine/flows.md, section 9). Everything in this file then holds as written, sample for sample of the host's; a connection's channels are joined phase by phase (section 5.1), and a module within a flow is never on a cycle's program (section 6.1).
+
 Every edit is a new plan, a change of what a connection does included; a rest set while playing is not (docs/engine/state.md, section 4). Planning the sprawl stress patch, 971 modules, takes 12.7 ms.
 
 ## 2. The run order

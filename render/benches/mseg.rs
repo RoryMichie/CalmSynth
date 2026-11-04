@@ -96,7 +96,7 @@ struct Times {
 
 /// Plays the patch with every voice held, on keys from `lowest` up a semitone at a time.
 fn measure(patch: &Document, lowest: u8) -> Times {
-    let config = EngineConfig { sample_rate: RATE };
+    let config = EngineConfig::at(RATE);
     let mut engine = Engine::new();
     engine.install(Planner::new(config).plan(patch));
     let (mut left, mut right) = (vec![0.0f32; BLOCK], vec![0.0f32; BLOCK]);
@@ -168,8 +168,8 @@ fn main() {
     report("1024 points, free of the keyboard, a second long", &patch, 36, empty);
     println!("And the memory of the whole patch, every voice's:");
     for points in [2, 8, 64, 1024] {
-        let plan = Planner::new(EngineConfig { sample_rate: RATE }).plan(&of(zigzag(points, MsegCurve::Linear)).0);
-        let empty = Planner::new(EngineConfig { sample_rate: RATE }).plan(&voice().0);
+        let plan = Planner::new(EngineConfig::at(RATE)).plan(&of(zigzag(points, MsegCurve::Linear)).0);
+        let empty = Planner::new(EngineConfig::at(RATE)).plan(&voice().0);
         println!(
             "{points} points: {:.1} KB a voice more than the empty voice",
             (plan.plan().memory() - empty.plan().memory()) as f64 / 1024.0 / VOICES as f64

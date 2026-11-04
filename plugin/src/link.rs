@@ -592,7 +592,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path).unwrap();
 
-        let config = EngineConfig { sample_rate: 48_000.0 };
+        let config = EngineConfig::at(48_000.0);
         let (to_audio, mut plans) = rtrb::RingBuffer::new(8);
         let (_finished, returned) = rtrb::RingBuffer::new(8);
         let velocity_add = Arc::new(AtomicI32::new(0));

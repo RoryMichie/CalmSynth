@@ -7,7 +7,7 @@ use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EngineConfig, ModuleSpec, Voicing};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// A compressor with its ratios at 1, which compresses nothing, and its curve flat.
 fn untouched() -> SpectralCompressor {

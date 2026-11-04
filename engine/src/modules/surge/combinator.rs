@@ -78,6 +78,9 @@ impl Default for SurgeCombinator {
 }
 
 struct CombinatorVoice {
+    /// What is left of Surge's twice the rate: one within a flow at 2x (docs/engine/flows.md,
+    /// section 9.4).
+    factor: Factor,
     combinator: Combinator,
     /// Each side of each sound raised, and each side brought down.
     raisers: [[Raiser; 2]; 2],
@@ -134,10 +137,12 @@ impl ModuleSpec for SurgeCombinator {
         Each::<CombinatorVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let combinator = Combinator::new(self.mode);
+        let factor = config.beyond(Factor::Two);
         Each::build(numbering.count, || CombinatorVoice {
             combinator,
+            factor,
             raisers: [[Raiser::default(); 2]; 2],
             lowerers: [Lowerer::default(); 2],
         })
@@ -155,11 +160,11 @@ impl Voice for CombinatorVoice {
             let mut raised = [[[0.0f32; 2]; 2]; 2];
             for (s, sound) in [a, b].iter().enumerate() {
                 for c in 0..2 {
-                    self.raisers[s][c].raise(Factor::Two, sound[c][at], &mut raised[s][c]);
+                    self.raisers[s][c].raise(self.factor, sound[c][at], &mut raised[s][c]);
                 }
             }
             let mut high = [[0.0f32; 2]; 2];
-            for k in 0..2 {
+            for k in 0..self.factor.times() {
                 if self.combinator.at_block_start() {
                     self.combinator.begin_block(level[at]);
                 }
@@ -170,8 +175,8 @@ impl Voice for CombinatorVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut high[0]);
-            right[at] = self.lowerers[1].lower(Factor::Two, &mut high[1]);
+            left[at] = self.lowerers[0].lower(self.factor, &mut high[0]);
+            right[at] = self.lowerers[1].lower(self.factor, &mut high[1]);
         }
     }
 

@@ -184,8 +184,8 @@ internal sealed partial class PatchView
     }
 
     /// <summary>What Flow information says of a flow, a line to a fact: its
-    /// name, description, version, file, voicing, and how many controls it
-    /// shows.</summary>
+    /// name, description, version, file, voicing, oversampling, and how many
+    /// controls it shows.</summary>
     internal static IReadOnlyList<string> FlowInformation(Module flow, Patch patch)
     {
         string Setting(string name) => flow.Settings.FirstOrDefault(s => s.Name == name)?.Value switch
@@ -203,6 +203,7 @@ internal sealed partial class PatchView
             $"version {Setting("version")}",
             $"file {Setting("file")}",
             $"voicing {Setting("voicing")}",
+            $"oversampling {Setting("oversampling")}",
             controls == 1 ? "1 control" : $"{controls} controls",
         ];
     }

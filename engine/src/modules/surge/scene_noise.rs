@@ -63,6 +63,9 @@ impl Default for SurgeNoise {
 
 struct NoiseVoice {
     noise: SceneNoise,
+    /// What is left of Surge's twice the rate: one within a flow at 2x (docs/engine/flows.md,
+    /// section 9.4).
+    factor: Factor,
     lowerers: [Lowerer; 2],
     /// Whether the next sample begins the note.
     begin: bool,
@@ -124,11 +127,16 @@ impl ModuleSpec for SurgeNoise {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let mut voice = 0u64;
+        let (factor, rate) = super::twice(config);
+        // Each voice seeded by the patch's number for it, so a patch split among shards seeds
+        // its voices as one that is not (docs/engine/planning.md, section 7).
+        let mut own = 0;
         Each::build(numbering.count, || {
-            voice += 1;
+            let voice = numbering.number(own) as u64 + 1;
+            own += 1;
             NoiseVoice {
-                noise: SceneNoise::new(self.generator, self.stereo, config.sample_rate, 0x5EED_0000 + voice),
+                noise: SceneNoise::new(self.generator, self.stereo, rate, 0x5EED_0000 + voice),
+                factor,
                 lowerers: [Lowerer::default(); 2],
                 begin: true,
             }
@@ -148,7 +156,7 @@ impl Voice for NoiseVoice {
                 self.begin = false;
             }
             let mut high = [[0.0f32; 2]; 2];
-            for k in 0..2 {
+            for k in 0..self.factor.times() {
                 if self.noise.at_block_start() {
                     self.noise.begin_block(colour[at], level[at]);
                 }
@@ -156,8 +164,8 @@ impl Voice for NoiseVoice {
                 high[0][k] = l;
                 high[1][k] = r;
             }
-            left[at] = self.lowerers[0].lower(Factor::Two, &mut high[0]);
-            right[at] = if stereo { self.lowerers[1].lower(Factor::Two, &mut high[1]) } else { left[at] };
+            left[at] = self.lowerers[0].lower(self.factor, &mut high[0]);
+            right[at] = if stereo { self.lowerers[1].lower(self.factor, &mut high[1]) } else { left[at] };
         }
     }
 

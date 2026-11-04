@@ -15,7 +15,7 @@ use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Pla
 use calmsynth_render::render;
 use calmsynth_testing::test_table;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// What a module at the output gives, left and right, over so many samples, with nothing played.
 fn alone(spec: impl ModuleSpec + 'static, samples: usize) -> (Vec<f32>, Vec<f32>) {

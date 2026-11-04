@@ -5,7 +5,7 @@ use calmsynth_engine::modules::{Constant, FilterWheel, InterleaverSmoothing, Noi
 use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::render;
 
-const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 
 /// A sample interleaver taking steady a and b, its output the patch's.
 fn interleaved(a: f32, b: f32, spec: SampleInterleaver) -> Vec<f32> {

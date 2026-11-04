@@ -109,6 +109,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * triggers.rs: sources begun by their trigger input in place of by notes (docs/engine/voices.md, section 6.3).
 * wavetable.rs: the wavetable oscillator.
 * wind.rs: breath, bow, and tube cycles.
+* zones.rs: oversampled flows (docs/engine/flows.md, section 9), to the reference, in any blocks, and among shards.
 
 What each holds is in the file it tests: docs/engine/*.md and the module's own file in engine/src/modules/.
 

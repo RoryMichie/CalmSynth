@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     played.sort_by_key(|event| event.at);
 
-    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
+    let config = EngineConfig::at(SAMPLE_RATE as f64);
     let rendered = render(&patch, config, &[9 * SAMPLE_RATE], &played);
     let path = Path::new("chords.wav");
     wav::write(path, SAMPLE_RATE as u32, &rendered.left, &rendered.right)?;

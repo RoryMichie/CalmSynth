@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let even_left = 1.0 - frame as f32 / (frames - 1) as f32;
         if harmonic % 2 == 0 { saw * even_left } else { saw }
     }));
-    let config = EngineConfig { sample_rate: SAMPLE_RATE as f64 };
+    let config = EngineConfig::at(SAMPLE_RATE as f64);
     let held = [Event { at: 0, played: Played::Pressed { key: 57, velocity: 0.8 } }];
     let (mut left, mut right) = (Vec::new(), Vec::new());
     for warp in [

@@ -379,7 +379,7 @@ cs80.py, cs80.calmflow: the Yamaha CS-80, two whole channels a voice, I and II, 
 * The after modulation knob, bringing the sub oscillator onto the pitch by pressure, is added: the CS-80's pressure reaches the sub oscillator's depth as well as its speed, by accounts of it, but its panel has no knob of that name.
 * Not made: the initial pitch bend (a velocity-set slide up into the note), the soft saturation of the filters when driven, each channel's own touch response, the sub oscillator's per-channel switches, the memory presets, and the keyboard scaling per channel (one scaling serves both).
 * The sub oscillator is one for every voice, so pressure on one key quickens it for all, by the newest key's pressure.
-* A choice per voice runs every option (docs/engine/flows.md, section 10); the CS-80's switches are all global here, so options not chosen stand still.
+* A choice per voice runs every option (docs/engine/flows.md, section 11); the CS-80's switches are all global here, so options not chosen stand still.
 
 ## 10. ARP Odyssey
 

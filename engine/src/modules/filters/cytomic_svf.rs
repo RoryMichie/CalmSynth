@@ -129,7 +129,7 @@ impl ModuleSpec for FastSvfFilter {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mode = self.mode();
         Each::build(numbering.count, || {
-            UnitVoice::new(Model::FastSvf(mode), Some(amplitude_of), config.sample_rate)
+            UnitVoice::new(Model::FastSvf(mode), Some(amplitude_of), config)
         })
     }
 }
@@ -220,6 +220,6 @@ impl ModuleSpec for CascadeSvfFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::new(Model::CascadeSvf(setup), None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::CascadeSvf(setup), None, config))
     }
 }

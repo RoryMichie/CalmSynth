@@ -613,6 +613,10 @@ static ABOUT: &[About] = &[
                 "voicing",
                 "How the modules inside play. As its modules: each plays per voice or for all voices by its own voicing. All voices: everything inside plays once for all the voices, as an effect does, and a module that can only be per voice can't go inside. Its own voices makes it a group with a note of its own, whose polyphony settings turn its notes into voices apart from the patch's, so one part can be mono while another is poly; what comes in from outside reaches every voice, and what goes out is their sum.",
             ),
+            (
+                "oversampling",
+                "How many times the host's sample rate everything inside runs at: as the flow around it (off at the top of the patch), off, 2x, 4x, or 8x. A chain of distortions or a feedback loop inside then aliases far less, and crosses back to the host's rate only where its sound leaves. Sound coming in is raised and sound going out lowered by steep halfband filters, a few samples late; anything else coming in is held for each of the faster samples, and anything else going out takes the last of them. Costs as many times the CPU.",
+            ),
         ],
     },
     About {

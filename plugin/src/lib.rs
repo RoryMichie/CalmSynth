@@ -402,7 +402,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         instance: &'a Instance,
         audio_config: PluginAudioConfiguration,
     ) -> Result<Self, PluginError> {
-        let config = EngineConfig { sample_rate: audio_config.sample_rate };
+        let config = EngineConfig::at(audio_config.sample_rate);
         let tasks = if instance.thread_pool.is_some() { tasks_wanted() } else { 1 };
         log(&format!(
             "activated at {} Hz, blocks of up to {} samples; {}",
@@ -1081,7 +1081,7 @@ mod tests {
         let read = calmsynth_patchfile::from_text(&text).unwrap();
         let loaded = calmsynth_patchfile::load(&read).unwrap();
         assert_eq!(calmsynth_patchfile::save(&loaded, Some("Bass")), saved);
-        let config = EngineConfig { sample_rate: 48_000.0 };
+        let config = EngineConfig::at(48_000.0);
         let played = [
             Event { at: 0, played: Played::Pressed { key: 45, velocity: 0.8 } },
             Event { at: 2400, played: Played::Released { key: 45 } },
