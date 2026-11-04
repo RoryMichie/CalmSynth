@@ -3729,7 +3729,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "operator # wave",
-                "The operator's wave, the TX81Z's eight. Sine is pure. Sine squared is a little brighter. Half sine and its square play only the first half of the cycle, silent for the rest. The double waves play twice over the first half and are silent over the second; double bumps turn both halves up. The others are brighter and more hollow than the sine, the TX81Z's edge.",
+                "The operator's wave, the TX81Z's eight. Sine is pure. Sine squared is a little brighter. Half sine and its square play only the first half of the cycle, silent for the rest. The double waves play twice over the first half and are silent over the second; double bumps turn both halves up. The others are brighter and more hollow than the sine, the TX81Z's edge. After them, the kit's own. Saw and square are the analog shapes; quarter pulse and tenth pulse are narrower and more nasal, high for that share of the cycle, and quieter, as each is balanced about 0. Organ is a tonewheel organ's 8', 4', 2 2/3' and 2' drawbars all out, and full organ adds 1 3/5', 1 1/3' and 1'. Shepard is six octaves of the pitch, loudest in the middle, so that which octave the note is in is ambiguous; the endless rise needs the filter wheel. These are kept free of aliasing, harmonics past half the sample rate left out and the jumps smoothed, but as a modulator a saw or pulse is still very bright, a little index going a long way.",
             ),
         ],
     },

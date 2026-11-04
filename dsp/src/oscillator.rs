@@ -67,13 +67,13 @@ pub fn offset_of(cycles: f32) -> Phase {
 
 /// A phase as a share of its cycle, from 0 up to 1, to the 53 bits a double holds.
 #[inline(always)]
-fn share(phase: Phase) -> f64 {
+pub fn share(phase: Phase) -> f64 {
     (phase >> 11) as f64 * (2048.0 / CYCLE)
 }
 
 /// How far `to` is from `from`, in cycles, the short way round: from -0.5 up to 0.5.
 #[inline(always)]
-fn apart(from: Phase, to: Phase) -> f64 {
+pub fn apart(from: Phase, to: Phase) -> f64 {
     to.wrapping_sub(from) as i64 as f64 / CYCLE
 }
 
@@ -287,7 +287,8 @@ pub fn sin_of_phase(phase: Phase) -> f32 {
 
 /// What to take from a wave that jumps down by 2 where its phase passes 0, at phase `t`, when the
 /// phase moves `dt` a sample. Two samples are touched, the one either side of the jump.
-fn blep(t: f64, dt: f64) -> f64 {
+#[inline(always)]
+pub fn blep(t: f64, dt: f64) -> f64 {
     if t < dt {
         let x = t / dt;
         2.0 * x - x * x - 1.0

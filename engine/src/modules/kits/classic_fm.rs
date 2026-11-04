@@ -25,7 +25,8 @@
 //! (engine/src/modules/modulators/dx7_lfo.rs), whose wave and fade come in. With grit, the kit
 //! works its sine and levels in whole numbers as the Mark I does.
 //!
-//! Tested in testing/tests/fm.rs: the sine oscillator to the bit, Bessel sidebands, fixed
+//! Tested in testing/tests/fm.rs: the sine oscillator to the bit, Bessel sidebands, the saw,
+//! pulses, organs, and Shepard tone their harmonics and no aliasing to speak of, fixed
 //! operators, feedback, the operators setting, saving, and any blocks; in testing/tests/dx7.rs,
 //! the DX7's laws to Dexed's own code, routing, grit, and a voice within 0.1 dB of Dexed;
 //! testing/tests/allocation.rs holds both laws to their declared memory.
@@ -37,7 +38,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::oscillator::{Phase, offset_of, sin_of_phase, step_of};
+use calmsynth_dsp::oscillator::{Phase, apart, blep, offset_of, share, sin_of_phase, step_of};
 
 use super::dx7::{self, Algorithm, Envelope, PitchEnvelope};
 use crate::document::EditError;
@@ -52,11 +53,26 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 /// the kit's own, as the splitter's bands have.
 pub const MOST_OPERATORS: usize = 1024;
 
-/// The waves an operator may read, the TX81Z's eight, from memory of that instrument: the sine;
-/// the sine squared, keeping its sign; the sine's first half alone; that squared; the sine at
-/// twice the rate over the first half alone, and nothing over the second; that squared, keeping
-/// its sign; the same doubled sine with its second quarter turned up, so two bumps; and those
-/// bumps squared.
+/// The waves an operator may read. First the TX81Z's eight, from memory of that instrument: the
+/// sine; the sine squared, keeping its sign; the sine's first half alone; that squared; the sine
+/// at twice the rate over the first half alone, and nothing over the second; that squared,
+/// keeping its sign; the same doubled sine with its second quarter turned up, so two bumps; and
+/// those bumps squared.
+///
+/// Then the kit's own. The saw, rising through 0 where the cycle begins as the sine does, and
+/// pulses high for a half, a quarter, and a tenth of the cycle: each pulse is 1 while high and
+/// sits low enough for the rest that its average is 0, -w / (1 - w) for a width w, so a narrow
+/// pulse is a quiet one and puts no offset on the output; the jumps of all four smoothed by
+/// polyBLEP, as the VA oscillator's are, from how far the phase was read on since the sample
+/// before, modulation and all. Two organs, sines at harmonics as a tonewheel organ's drawbars set
+/// them, all pulled out: 8', 4', 2 2/3', and 2', harmonics 1 to 4; and those with 1 3/5', 1 1/3',
+/// and 1', harmonics 1 to 6 and 8. And a Shepard tone's spectrum: sines at six octaves of the
+/// pitch, harmonics 1 to 32, weighted by a raised cosine across them, loudest at the third and
+/// fourth octaves up and faint at either end, so that which octave the note is in is ambiguous.
+/// Its envelope moves with the pitch, as a wave's must; the endless rise of a Shepard tone needs
+/// an envelope held still in hertz, which the filter wheel gives. A harmonic of an organ or
+/// Shepard tone at or above half the sample rate is left out, so they do not alias. Each is
+/// scaled so its peak is 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wave {
     Sine,
@@ -67,10 +83,17 @@ pub enum Wave {
     DoubleSineSquared,
     DoubleBumps,
     DoubleBumpsSquared,
+    Saw,
+    Square,
+    QuarterPulse,
+    TenthPulse,
+    Organ,
+    FullOrgan,
+    Shepard,
 }
 
 /// The waves, in the order the wave setting lists them.
-const WAVES: [Wave; 8] = [
+const WAVES: [Wave; 15] = [
     Wave::Sine,
     Wave::SineSquared,
     Wave::HalfSine,
@@ -79,15 +102,68 @@ const WAVES: [Wave; 8] = [
     Wave::DoubleSineSquared,
     Wave::DoubleBumps,
     Wave::DoubleBumpsSquared,
+    Wave::Saw,
+    Wave::Square,
+    Wave::QuarterPulse,
+    Wave::TenthPulse,
+    Wave::Organ,
+    Wave::FullOrgan,
+    Wave::Shepard,
 ];
 
+/// The organ's harmonics, each at full strength, and one over the peak of their sum.
+const ORGAN: [(u64, f32); 4] = [(1, 1.0), (2, 1.0), (3, 1.0), (4, 1.0)];
+const ORGAN_SCALE: f32 = 1.0 / 3.232_385;
+const FULL_ORGAN: [(u64, f32); 7] = [(1, 1.0), (2, 1.0), (3, 1.0), (4, 1.0), (5, 1.0), (6, 1.0), (8, 1.0)];
+const FULL_ORGAN_SCALE: f32 = 1.0 / 5.226_131;
+/// The Shepard tone's octaves, each weighted sin^2(pi (j + 1) / 7) for octave j from 0.
+const SHEPARD: [(u64, f32); 6] =
+    [(1, 0.188_255), (2, 0.611_260), (4, 0.950_484), (8, 0.950_484), (16, 0.611_260), (32, 0.188_255)];
+const SHEPARD_SCALE: f32 = 1.0 / 1.893_622;
+
+/// Sines at whole harmonics of a phase, those at or above half the sample rate left out, where
+/// the phase moves `dt` of a cycle a sample; each harmonic's phase is the phase times it, exactly.
+#[inline(always)]
+fn harmonics(phase: Phase, dt: f64, parts: &[(u64, f32)], scale: f32) -> f32 {
+    let mut sum = 0.0;
+    for &(h, weight) in parts {
+        if h as f64 * dt < 0.5 {
+            sum += weight * sin_of_phase(phase.wrapping_mul(h));
+        }
+    }
+    sum * scale
+}
+
+/// A pulse high, at 1, for a share `width` of the cycle from its start, and low enough for the
+/// rest that its average is 0; its two jumps smoothed by polyBLEP.
+#[inline(always)]
+fn pulse(t: f64, dt: f64, width: f64) -> f64 {
+    let low = -width / (1.0 - width);
+    let plain = if t < width { 1.0 } else { low };
+    // The jump is 1 - low; blep corrects one of 2.
+    let half_jump = 0.5 * (1.0 - low);
+    let after = t - width;
+    plain + half_jump * (blep(t, dt) - blep(after - after.floor(), dt))
+}
+
 impl Wave {
-    /// The wave at a phase, from -1 to 1.
+    /// The wave at a phase, from -1 to 1, where the phase moved `dt` of a cycle since the sample
+    /// before, from 0 to 0.5; a `dt` of 0 smooths nothing.
     #[inline(always)]
-    fn at(self, phase: Phase) -> f32 {
+    fn at(self, phase: Phase, dt: f64) -> f32 {
         // The first half of the cycle is where the phase, taken as signed, is not negative.
         let first_half = (phase as i64) >= 0;
         match self {
+            Wave::Saw => {
+                let t = share(phase.wrapping_add(1 << 63));
+                (2.0 * t - 1.0 - blep(t, dt)) as f32
+            }
+            Wave::Square => pulse(share(phase), dt, 0.5) as f32,
+            Wave::QuarterPulse => pulse(share(phase), dt, 0.25) as f32,
+            Wave::TenthPulse => pulse(share(phase), dt, 0.1) as f32,
+            Wave::Organ => harmonics(phase, dt, &ORGAN, ORGAN_SCALE),
+            Wave::FullOrgan => harmonics(phase, dt, &FULL_ORGAN, FULL_ORGAN_SCALE),
+            Wave::Shepard => harmonics(phase, dt, &SHEPARD, SHEPARD_SCALE),
             Wave::Sine => sin_of_phase(phase),
             Wave::SineSquared => {
                 let s = sin_of_phase(phase);
@@ -457,6 +533,9 @@ struct Kit {
     /// output and the one before, for feedback.
     phases: Box<[Phase]>,
     history: Box<[f32]>,
+    /// For each channel, where each operator was read the sample before, from which its saw's
+    /// and pulses' jumps are smoothed and its organs' harmonics kept below half the sample rate.
+    reads: Box<[Phase]>,
     /// What this sample's operators above have fed each operator, in radians, and each
     /// operator's output this sample.
     scratch: Box<[f32]>,
@@ -467,6 +546,15 @@ struct Kit {
 impl Kit {
     fn storage(operators: usize) -> (usize, usize, usize) {
         (2 * operators, 2 * 2 * operators, 2 * operators)
+    }
+
+    /// How far operator `k` of `reads` has been read on since the sample before, in cycles, the
+    /// short way round, as [`Wave::at`] takes it; and `read` kept for the next.
+    #[inline(always)]
+    fn moved(reads: &mut [Phase], k: usize, read: Phase) -> f64 {
+        let dt = apart(reads[k], read).abs().min(0.5);
+        reads[k] = read;
+        dt
     }
 }
 
@@ -807,7 +895,7 @@ impl ModuleSpec for FmKit {
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
         let (phases, history, scratch) = Kit::storage(self.operators.len());
-        let mut each = phases * size_of::<Phase>()
+        let mut each = 2 * phases * size_of::<Phase>()
             + (history + scratch) * size_of::<f32>()
             + self.operators.len() * size_of::<Operator>();
         if self.laws == Laws::Dx7 {
@@ -827,6 +915,7 @@ impl ModuleSpec for FmKit {
             period: 1.0 / config.sample_rate,
             operators: self.operators.clone(),
             phases: vec![0; phases].into_boxed_slice(),
+            reads: vec![0; phases].into_boxed_slice(),
             history: vec![0.0; history].into_boxed_slice(),
             scratch: vec![0.0; scratch].into_boxed_slice(),
             dx7: dx7.then(|| Box::new(Dx7Voice::new(config.sample_rate, self.grit))),
@@ -880,6 +969,7 @@ impl Kit {
         let n = self.operators.len();
         let (phases, _) = self.phases.split_at_mut(2 * n);
         let phases = &mut phases[channel * n..(channel + 1) * n];
+        let reads = &mut self.reads[channel * n..(channel + 1) * n];
         let (last, before) = self.history.split_at_mut(2 * n);
         let last = &mut last[channel * n..(channel + 1) * n];
         let before = &mut before[channel * n..(channel + 1) * n];
@@ -901,7 +991,7 @@ impl Kit {
             // operator alone is the sine oscillator to the bit.
             let read = phases[k].wrapping_add(offset_of(cycles));
             phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
-            let y = operator.wave.at(read) * inputs.mono(FmKit::index(k))[at];
+            let y = operator.wave.at(read, Self::moved(reads, k, read)) * inputs.mono(FmKit::index(k))[at];
             out[k] = y;
             match operator.destination {
                 Destination::Operator(j) if j < k => fed[j] += y,
@@ -924,6 +1014,7 @@ impl Kit {
         const N: usize = 6;
         let (phases, _) = self.phases.split_at_mut(2 * N);
         let phases = &mut phases[channel * N..(channel + 1) * N];
+        let reads = &mut self.reads[channel * N..(channel + 1) * N];
         let (last, before) = self.history.split_at_mut(2 * N);
         let last = &mut last[channel * N..(channel + 1) * N];
         let before = &mut before[channel * N..(channel + 1) * N];
@@ -940,7 +1031,8 @@ impl Kit {
             }
             let read = phases[k].wrapping_add(offset_of(cycles));
             phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
-            let y = if d.sounding[k] { self.operators[k].wave.at(read) * d.amplitude[k] } else { 0.0 };
+            let dt = Self::moved(reads, k, read);
+            let y = if d.sounding[k] { self.operators[k].wave.at(read, dt) * d.amplitude[k] } else { 0.0 };
             out[k] = y;
             let mut into = algorithm.into[k];
             while into != 0 {
@@ -982,6 +1074,7 @@ impl Kit {
         let Some(g) = &mut d.grit else { return 0.0 };
         let (phases, _) = self.phases.split_at_mut(2 * N);
         let phases = &mut phases[channel * N..(channel + 1) * N];
+        let reads = &mut self.reads[channel * N..(channel + 1) * N];
         let (_, out) = self.scratch.split_at_mut(N);
         let mut fed = [0i32; N];
         let mut ys = [0i32; N];
@@ -999,13 +1092,15 @@ impl Kit {
             }
             let phase = ((phases[k] >> 40) as i32).wrapping_add(input);
             phases[k] = phases[k].wrapping_add(step_of(f64::from(frequency) * self.period));
+            let read = u64::from(phase as u32) << 40;
+            let dt = Self::moved(reads, k, read);
             let y = if d.sounding[k] || g.steady & (1 << k) != 0 {
                 let attenuation = g.attenuation[k] as u16;
                 match self.operators[k].wave {
                     Wave::Sine => dx7::mark_sine(phase, attenuation),
                     wave => {
                         let level = dx7::amplitude(i32::from(attenuation)) * UNIT;
-                        (wave.at(u64::from(phase as u32) << 40) * level) as i32
+                        (wave.at(read, dt) * level) as i32
                     }
                 }
             } else {
@@ -1038,6 +1133,7 @@ impl Kit {
         d.velocity = (note.velocity * 127.0).round().clamp(0.0, 127.0) as i32;
         if whole(inputs.mono(FmKit::dx7_voice(voice::KEY_SYNC))[0]) >= 1 {
             self.phases.fill(0);
+            self.reads.fill(0);
             self.history.fill(0.0);
             d.attenuation = [UNHEARD; 6];
             if let Some(g) = &mut d.grit {
@@ -1198,6 +1294,7 @@ impl Kit {
                 phase[0] == phase[1]
             })
             && self.phases[..n] == self.phases[n..]
+            && self.reads[..n] == self.reads[n..]
             && self.history[..n] == self.history[n..2 * n]
             && self.history[2 * n..3 * n] == self.history[3 * n..]
     }
@@ -1211,6 +1308,8 @@ impl Kit {
             right.copy_from_slice(left);
         }
         let (left, right) = self.phases.split_at_mut(n);
+        right.copy_from_slice(left);
+        let (left, right) = self.reads.split_at_mut(n);
         right.copy_from_slice(left);
         let (last, before) = self.history.split_at_mut(2 * n);
         let (last_left, last_right) = last.split_at_mut(n);
@@ -1325,6 +1424,7 @@ impl Voice for Kit {
             Some(d) => d.fresh = true,
             None => {
                 self.phases.fill(0);
+                self.reads.fill(0);
                 self.history.fill(0.0);
             }
         }
@@ -1343,6 +1443,7 @@ impl Voice for Kit {
         if let Some(d) = &mut self.dx7 {
             **d = Dx7Voice::new(d.sample_rate, d.grit.is_some());
             self.phases.fill(0);
+            self.reads.fill(0);
             self.history.fill(0.0);
         }
     }

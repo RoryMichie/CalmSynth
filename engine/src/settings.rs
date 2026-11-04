@@ -338,6 +338,13 @@ pub(crate) mod options {
         "double sine squared",
         "double bumps",
         "double bumps squared",
+        "saw",
+        "square",
+        "quarter pulse",
+        "tenth pulse",
+        "organ",
+        "full organ",
+        "Shepard",
     ];
     /// The FM kit's laws: its own, or the DX7's.
     pub const FM_LAWS: &[&str] = &["free", "DX7"];

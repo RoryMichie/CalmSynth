@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{Destination, FmKit, Operator, Oscillator, Shape};
+use calmsynth_engine::modules::{Destination, FmKit, FmWave, Operator, Oscillator, Shape};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
 use calmsynth_patchfile::{from_text, load, save, to_text};
@@ -217,4 +217,69 @@ fn the_kit_is_the_same_in_any_blocks() {
     let whole = render(&patch, CONFIG, &[4800], &played).both();
     let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &played).both();
     assert_same_bits(&whole, &cut);
+}
+
+/// One operator reading `wave` at `hertz`, a tenth of a second.
+fn wave_at(wave: FmWave, hertz: f64) -> Vec<f32> {
+    let mut kit = FmKit::stack(1);
+    kit.pitch = pitch_for(hertz);
+    kit.operators[0].wave = wave;
+    play(kit, 69, 4800)
+}
+
+#[test]
+fn the_saw_and_pulses_have_their_harmonics_and_no_offset() {
+    // A jump of h at a pulse of width w gives harmonic n at 2 h sin(pi n w) / (pi n); a saw's
+    // jump of 2, 2 / (pi n). Their averages are 0, and they keep within -1 and 1.
+    use std::f64::consts::PI;
+    let pulse = |w: f64| move |n: f64| 2.0 / (1.0 - w) * (PI * n * w).sin().abs() / (PI * n);
+    let waves: [(FmWave, Box<dyn Fn(f64) -> f64>); 4] = [
+        (FmWave::Saw, Box::new(|n: f64| 2.0 / (PI * n))),
+        (FmWave::Square, Box::new(pulse(0.5))),
+        (FmWave::QuarterPulse, Box::new(pulse(0.25))),
+        (FmWave::TenthPulse, Box::new(pulse(0.1))),
+    ];
+    for (wave, expected) in waves {
+        let out = wave_at(wave, 100.0);
+        let mean = out.iter().map(|&s| f64::from(s)).sum::<f64>() / out.len() as f64;
+        assert!(mean.abs() < 1e-3, "{wave:?}: an average of {mean}");
+        assert!(out.iter().all(|s| s.abs() <= 1.0 + 1e-6), "{wave:?} goes past 1");
+        for n in 1..=5 {
+            let got = amplitude(&out, 100.0 * n as f64);
+            let want = expected(n as f64);
+            assert!((got - want).abs() < 0.01, "{wave:?} harmonic {n}: {got} for {want}");
+        }
+    }
+}
+
+#[test]
+fn the_saw_aliases_far_less_than_a_plain_one() {
+    // At 4500 Hz the tenth harmonic, 45 kHz, folds to 3 kHz, where a plain saw has 2 / (10 pi),
+    // about 0.064, and nothing else lies.
+    let out = wave_at(FmWave::Saw, 4500.0);
+    let folded = amplitude(&out, 3000.0);
+    assert!(folded < 0.01, "{folded}");
+}
+
+#[test]
+fn the_organs_and_shepard_tone_have_their_harmonics_and_none_past_half_the_rate() {
+    let organ = wave_at(FmWave::Organ, 200.0);
+    let fundamental = amplitude(&organ, 200.0);
+    for n in 2..=4 {
+        let got = amplitude(&organ, 200.0 * n as f64);
+        assert!((got - fundamental).abs() < 1e-3, "harmonic {n}: {got} for {fundamental}");
+    }
+    assert!(amplitude(&organ, 1000.0) < 1e-3);
+    for wave in [FmWave::Organ, FmWave::FullOrgan, FmWave::Shepard] {
+        let out = wave_at(wave, 200.0);
+        let peak = out.iter().fold(0.0f32, |a, s| a.max(s.abs()));
+        assert!(peak > 0.98 && peak <= 1.0 + 1e-5, "{wave:?} peaks at {peak}");
+    }
+    let shepard = wave_at(FmWave::Shepard, 200.0);
+    let (lowest, middle) = (amplitude(&shepard, 200.0), amplitude(&shepard, 1600.0));
+    assert!(middle > 4.0 * lowest, "{middle} and {lowest}");
+    assert!(amplitude(&shepard, 600.0) < 1e-3);
+    // At 7 kHz the organ's fourth harmonic, 28 kHz, is left out, so nothing folds to 20 kHz.
+    let high = wave_at(FmWave::Organ, 7000.0);
+    assert!(amplitude(&high, 20_000.0) < 1e-3, "{}", amplitude(&high, 20_000.0));
 }
