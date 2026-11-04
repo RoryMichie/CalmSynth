@@ -2,12 +2,14 @@
 //!
 //! * `render <preset.fxp> <out.wav> [key velocity held tail]`: loads the preset and plays one
 //!   note through it, key 60 at velocity 100 (of 127), held 2 seconds with a 2-second tail, to a
-//!   32-bit float stereo WAV at 48 kHz.
+//!   32-bit float stereo WAV at 48 kHz. It takes `--set` and `--state` as `render-init` does, after the preset is
+//!   loaded, so that a preset can be taken apart.
 //! * `render-init <out.wav> [key velocity held tail] [--set "<name>=<value>" ...]`: the same from
 //!   the patch Surge starts with, Init Saw, with any parameters set first, each by its exact CLAP
 //!   name: to a value as Surge shows it ("A Osc 1 Type=Wavetable", "A Filter 1 Cutoff=440 Hz"),
 //!   which Surge reads, or with a leading colon to a value from 0 to 1 as CLAP has every Surge
-//!   parameter ("A Osc 1 Shape=:0.75"). What each was set to is said as Surge shows it.
+//!   parameter ("A Osc 1 Shape=:0.75"). What each was set to is said as Surge shows it. With
+//!   `--state <out.bin>`, Surge's state after the sets is written too, for a preset to be made of.
 //! * `params <out.tsv>`: every CLAP parameter's id, name, module, min, max, and default as the
 //!   plugin gives them (0, 1, and 0 for all of Surge's), and its value in the patch Surge starts
 //!   with, as a number and as Surge shows it.
@@ -968,36 +970,16 @@ fn main() {
         }
         Some("render") if args.len() >= 3 => {
             load_preset(&mut plugin, &params, &args[1]);
-            play(&mut plugin, &args[2], note(&args[3..]));
+            let (rest, state) = sets(&mut plugin, &params, &args[3..]);
+            if let Some(state) = state {
+                std::fs::write(output(&state), plugin.save_state().unwrap_or_default()).unwrap();
+            }
+            play(&mut plugin, &args[2], note(&rest));
         }
         Some("render-init") if args.len() >= 2 => {
-            // Each is set and taken in turn, read in the patch as the ones before left it: a
-            // new oscillator type puts its oscillator's other parameters to that type's
-            // defaults as the block runs, and changes what they mean and show.
-            let mut rest = Vec::new();
-            let mut i = 2;
-            while i < args.len() {
-                if args[i] != "--set" {
-                    rest.push(args[i].clone());
-                    i += 1;
-                    continue;
-                }
-                let s = args.get(i + 1).unwrap_or_else(|| fail("--set wants name=value".into()));
-                i += 2;
-                let (name, text) = s.split_once('=').unwrap_or_else(|| fail(format!("--set {s}: no =")));
-                let (name, text) = (name.trim(), text.trim());
-                let p = params.iter().find(|p| p.name == name).unwrap_or_else(|| fail(format!("no parameter named {name}")));
-                let value = set_value(&plugin, p, text);
-                plugin.set(p, value);
-                plugin.idle(BLOCK * 2);
-                // Surge keeps a stepped parameter at its own point within the step (0.005 +
-                // 0.99 * step / (steps - 1)), not the value set, so it is checked by what it shows.
-                let want = plugin.display(p.id, value);
-                let got = plugin.get(p.id);
-                let shown = got.and_then(|v| plugin.display(p.id, v));
-                if got.is_none() || shown != want {
-                    fail(format!("{name} set to {value} ({want:?}) reads back {got:?} ({shown:?})"));
-                }
+            let (rest, state) = sets(&mut plugin, &params, &args[2..]);
+            if let Some(state) = state {
+                std::fs::write(output(&state), plugin.save_state().unwrap_or_default()).unwrap();
             }
             play(&mut plugin, &args[1], note(&rest));
         }
@@ -1007,6 +989,45 @@ fn main() {
             let from = args.iter().position(|a| a == "--from").map_or(0, |f| args[f + 1].parse().unwrap());
             check(&mut plugin, &args[1], i.parse().unwrap(), n.parse().unwrap(), from);
         }
-        _ => fail("surge-host read <preset.fxp> | check <folder> [--jobs n] [--log file] | resave <preset.fxp> <out.xml> | defaults <out.tsv> | render <preset.fxp> <out.wav> [key velocity held tail] | render-init <out.wav> [key velocity held tail] [--set \"name=value\" ...] | params <out.tsv> | state <out.bin> [preset.fxp]".into()),
+        _ => fail("surge-host read <preset.fxp> | check <folder> [--jobs n] [--log file] | resave <preset.fxp> <out.xml> | defaults <out.tsv> | render <preset.fxp> <out.wav> [key velocity held tail] | render-init <out.wav> [key velocity held tail] [--set \"name=value\" ...] [--state out.bin] | params <out.tsv> | state <out.bin> [preset.fxp]".into()),
     }
+}
+
+/// The `--set "<name>=<value>"` and `--state <out.bin>` among a command's arguments, each set and
+/// taken in turn, read in the patch as the ones before left it: a new oscillator type puts its
+/// oscillator's other parameters to that type's defaults as the block runs, and changes what they
+/// mean and show. The other arguments are given back, with the state's file if asked for.
+fn sets(plugin: &mut Plugin, params: &[ParamInfo], args: &[String]) -> (Vec<String>, Option<String>) {
+    let mut rest = Vec::new();
+    let mut state = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--state" {
+            state = Some(args.get(i + 1).unwrap_or_else(|| fail("--state wants a file".into())).clone());
+            i += 2;
+            continue;
+        }
+        if args[i] != "--set" {
+            rest.push(args[i].clone());
+            i += 1;
+            continue;
+        }
+        let s = args.get(i + 1).unwrap_or_else(|| fail("--set wants name=value".into()));
+        i += 2;
+        let (name, text) = s.split_once('=').unwrap_or_else(|| fail(format!("--set {s}: no =")));
+        let (name, text) = (name.trim(), text.trim());
+        let p = params.iter().find(|p| p.name == name).unwrap_or_else(|| fail(format!("no parameter named {name}")));
+        let value = set_value(plugin, p, text);
+        plugin.set(p, value);
+        plugin.idle(BLOCK * 2);
+        // Surge keeps a stepped parameter at its own point within the step (0.005 +
+        // 0.99 * step / (steps - 1)), not the value set, so it is checked by what it shows.
+        let want = plugin.display(p.id, value);
+        let got = plugin.get(p.id);
+        let shown = got.and_then(|v| plugin.display(p.id, v));
+        if got.is_none() || shown != want {
+            fail(format!("{name} set to {value} ({want:?}) reads back {got:?} ({shown:?})"));
+        }
+    }
+    (rest, state)
 }

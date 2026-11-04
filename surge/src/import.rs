@@ -722,9 +722,10 @@ impl Builder<'_> {
         let volume = "Master volume";
         self.add("gain", volume, None);
         self.voicing(volume, false);
-        // Surge's init_default_values passes over the global volume, so a preset that does not
-        // stream it keeps whatever was there before: in a Surge just opened, 0 dB, not the
-        // -2.03 dB its defaults have from Init Saw.
+        // Surge's init_default_values passes over the global volume (and a preset below revision
+        // 17 has its volume taken out as it loads), so a preset that does not stream it keeps
+        // whatever the player had. 0 dB here, not the -2.03 dB the defaults have from Init Saw:
+        // with it, every such preset rendered 2.03 dB below Surge's (the sweep, 5 November 2026).
         let streamed = self.p("volume").streamed;
         self.target_from("volume", volume, "dB", Conv::Line(1.0, 0.0), 0.0);
         if !streamed {
