@@ -15,6 +15,7 @@ pub mod common;
 pub mod delay;
 pub mod chorus;
 pub mod flanger;
+pub mod phaser;
 pub mod envelope;
 pub mod fx;
 pub mod scene_waveshaper;

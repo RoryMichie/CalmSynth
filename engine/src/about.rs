@@ -948,6 +948,31 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT phaser",
+        text: "Surge XT's phaser: a chain of all-pass filters swept by an LFO and mixed with the dry sound, so that notches move through the spectrum in the classic swirling, whooshing phase sound. More stages make more notches; feedback sharpens them into a ringing, resonant sweep; spread moves them apart. Use it on pads, keys, and guitars, slowly for movement or quickly for a watery wobble.",
+        inputs: &[
+            ("audio", "The sound to be phased."),
+            ("center", "Where the notches sit, from -1 to 1: two octaves down to two up."),
+            ("feedback", "How much the stages are fed back, from -1 to 1: the further from 0, the sharper and more resonant the notches; below 0 the peaks and notches swap."),
+            ("sharpness", "How narrow each stage's sweep of phase is, from -1 to 1."),
+            ("rate", "How fast the LFO sweeps, in hertz. Not used while the rate is off."),
+            ("depth", "How far the LFO sweeps the notches, from 0 to 1. It begins at 0: turn it up to hear the sweep."),
+            ("stereo", "How far apart the left and right sweeps are, from 0, together, to 1, a quarter of a cycle apart."),
+            ("mix", "How much of the phased sound is heard, from 0 to 1; a half gives the deepest notches."),
+            ("width", "How wide the phased sound is, in dB on its side."),
+            ("spread", "How far apart the stages' notches are, from 0 to 1. Not used in legacy mode."),
+            ("tone", "A tone filter on the phased sound, from -1 to 1: below 0 a low pass darkens it, above 0 a high pass thins it. Even at 0 it gently rolls off the top, above 5 kHz. Not used while the tone filter is off."),
+            ("phase", "Where the LFO stands, from 0 to 1 of its cycle, while the rate is off."),
+        ],
+        outputs: &[("audio", "The phased sound.")],
+        settings: &[
+            ("stages", "How many all-pass stages a channel, from 2 to 16, more stages making more notches; or 1, Surge's legacy mode, a single stage swept wide."),
+            ("wave", "The LFO's shape: sine, triangle, ramp, saw, square, a wandering noise, or sample and hold."),
+            ("rate off", "On, the LFO stands still where the phase input puts it, for a fixed phaser tone you can sweep yourself. It begins on, as a new phaser in Surge does: turn it off, and the depth up, to hear the LFO sweep."),
+            ("tone filter", "Whether the tone filter is in. Off, as it begins, the phased sound is left as it is."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

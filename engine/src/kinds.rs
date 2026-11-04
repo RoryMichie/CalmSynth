@@ -1001,6 +1001,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeFlanger::default()),
         },
         Kind {
+            key: "sxt phaser",
+            name: "SXT phaser",
+            title: "SXT phaser",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgePhaser::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

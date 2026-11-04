@@ -26,6 +26,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/delay.rs`: the Dual Delay, from sst-effects' include/sst/effects/Delay.h and Surge's src/common/dsp/effects/DelayEffect.cpp: its tape and clean line modes, feedback clipping, crossfeed, filters, and modulation. `engine/src/modules/surge/delay.rs` runs it as the SXT delay. Ported 4 November 2026.
 * `dsp/src/surge/chorus.rs`: the four-voice chorus, from src/common/dsp/effects/ChorusEffect.h and ChorusEffectImpl.h: its triangle LFOs, voice pans, feedback, and filters. `engine/src/modules/surge/chorus.rs` runs it as the SXT chorus. Ported 4 November 2026.
 * `dsp/src/surge/flanger.rs`: the flanger, from sst-effects' include/sst/effects/Flanger.h: its tuned combs, LFO waves, arpeggiated modes, feedback, damping, and gain heuristics. `engine/src/modules/surge/flanger.rs` runs it as the SXT flanger. Ported 4 November 2026.
+* `dsp/src/surge/phaser.rs`: the phaser, from sst-effects' include/sst/effects/Phaser.h and sst-basic-blocks' include/sst/basic-blocks/modulators/FXModControl.h: its all-pass stages, legacy mode, tone filter, and LFO of seven waves. `engine/src/modules/surge/phaser.rs` runs it as the SXT phaser. Ported 4 November 2026.
 
 # 2. Vital
 

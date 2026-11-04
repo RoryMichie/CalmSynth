@@ -2,7 +2,7 @@
 //! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
-use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger};
+use calmsynth_engine::modules::{SurgeChorus, SurgeClassic, SurgeDelay, SurgeFlanger, SurgePhaser};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -125,6 +125,41 @@ fn the_flanger_is_the_same_whatever_the_blocks() {
                 moved(24_000, module, F::BASE_PITCH, 600.0),
                 moved(30_000, module, F::MIX, -0.6),
                 moved(36_000, module, F::WIDTH, 6.0),
+                released(40_000, 57),
+            ],
+        );
+    }
+}
+
+#[test]
+fn the_phaser_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::phaser::{Modes, Wave};
+    type P = SurgePhaser;
+    for (stages, wave, stopped, tone) in [
+        (4, Wave::Sine, false, true),
+        (1, Wave::Triangle, false, false),
+        (16, Wave::Noise, false, true),
+        (7, Wave::SampleAndHold, true, true),
+        (2, Wave::Square, false, true),
+        (6, Wave::Ramp, false, true),
+        (3, Wave::Saw, true, false),
+    ] {
+        let mut made = P { modes: Modes { stages, wave, stopped, tone }, ..P::default() };
+        made.controls.depth = 0.8;
+        made.controls.rate = 3.0;
+        let (patch, module) = through(made);
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(5_001, module, P::FEEDBACK, 0.7),
+                moved(9_000, module, P::CENTER, -0.4),
+                moved(15_000, module, P::STEREO, 1.0),
+                moved(20_000, module, P::SPREAD, 0.6),
+                moved(24_000, module, P::TONE, -0.5),
+                moved(30_000, module, P::PHASE, 0.7),
+                moved(33_000, module, P::SHARPNESS, 0.9),
+                moved(36_000, module, P::WIDTH, 6.0),
                 released(40_000, 57),
             ],
         );

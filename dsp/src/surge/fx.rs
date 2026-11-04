@@ -101,13 +101,19 @@ impl Ramp {
     /// Surge's `newValue`.
     #[inline]
     pub fn new_value(&mut self, f: f32) {
+        self.new_value_over(f, BLOCK);
+    }
+
+    /// Surge's `newValue` with the lipol's block size set to `samples`.
+    #[inline]
+    pub fn new_value_over(&mut self, f: f32, samples: usize) {
         self.v = self.new_v;
         self.new_v = f;
         if !self.started {
             self.v = f;
             self.started = true;
         }
-        self.dv = (self.new_v - self.v) * (1.0 / BLOCK as f32);
+        self.dv = (self.new_v - self.v) * (1.0 / samples as f32);
     }
 
     /// Surge's `instantize`.

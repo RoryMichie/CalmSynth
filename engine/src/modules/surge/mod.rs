@@ -6,6 +6,7 @@
 
 mod classic;
 mod delay;
+mod phaser;
 mod flanger;
 mod chorus;
 mod envelope;
@@ -14,6 +15,7 @@ mod wavetable;
 
 pub use classic::SurgeClassic;
 pub use delay::SurgeDelay;
+pub use phaser::SurgePhaser;
 pub use flanger::SurgeFlanger;
 pub use chorus::SurgeChorus;
 pub use envelope::SurgeEnvelopeModule;
