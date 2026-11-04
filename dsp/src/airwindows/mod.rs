@@ -78,6 +78,8 @@ pub mod chamber;
 pub mod melt;
 pub mod star_child;
 pub mod infinity;
+pub mod verbity;
+pub mod hombre;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -295,6 +297,8 @@ pub static EFFECTS: &[Info] = &[
     melt::INFO,
     star_child::INFO,
     infinity::INFO,
+    verbity::INFO,
+    hombre::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
