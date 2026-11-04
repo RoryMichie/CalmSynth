@@ -72,6 +72,10 @@ pub(super) fn routings(b: &mut Builder) {
             b.say(format!("Routing {label}: muted in Surge, left out."));
             continue;
         }
+        if matches!(r.list, RoutingList::Voice(_)) && scene_only(&spec.name) {
+            b.say(format!("Routing {label}: a voice's source on what Surge works out once for the scene, unheard there, left out."));
+            continue;
+        }
         let Some(source) = source(b, r) else {
             b.say(format!("Routing {label}: its source is not made, left out."));
             continue;
@@ -153,6 +157,22 @@ pub(super) fn routings(b: &mut Builder) {
     if !unmade.is_empty() {
         b.say(format!("Routings onto parts not made left out: {}.", unmade.join(", ")));
     }
+}
+
+/// A scene's parameter Surge works out once for the scene (per_voice_processing false): the low
+/// cut, the send levels, and the scene LFOs'. A voice's source routed to one goes into the
+/// voice's list (SurgePatch's load sorts by isScenelevel) and moves only the voice's own copy,
+/// which nothing reads; Trance Pad 2's 40 Hz voice LFO on the low cut chopped ours and not
+/// Surge's (the sweep, 5 November 2026).
+fn scene_only(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("a_").or_else(|| name.strip_prefix("b_")) else { return false };
+    if rest == "lowcut" || rest.starts_with("send_fx_") {
+        return true;
+    }
+    rest.strip_prefix("lfo")
+        .and_then(|r| r.split('_').next())
+        .and_then(|n| n.parse::<usize>().ok())
+        .is_some_and(|n| n >= 6)
 }
 
 /// The routings onto one cubed input (a level), and Surge's value it rests at.
