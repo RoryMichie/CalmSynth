@@ -364,17 +364,17 @@ fn kind(name: &str, own: Option<&str>) -> std::sync::Arc<dyn calmsynth_engine::M
     made.with_setting("oversampling", &SettingChange::Choice(chosen)).unwrap()
 }
 
-/// A note through the kind alone, from a saw into its first input for sound where it has one,
+/// A note through the kind alone, from a saw into each of its inputs for sound,
 /// its first output into the voice sum; within a zone of `zoned` where it says.
 fn alone(spec: std::sync::Arc<dyn calmsynth_engine::ModuleSpec>, zoned: Option<&str>) -> (Document, Vec<f32>) {
     let mut document = Document::new();
     let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let sum = document.add(SummedVoices { amplitude: 0.5 });
     let output = document.output();
-    let audio = spec.inputs().iter().position(|input| input.audio);
+    let audio: Vec<usize> = spec.inputs().iter().enumerate().filter(|(_, input)| input.audio).map(|(port, _)| port).collect();
     let made = document.add_named(spec, "it".into());
-    if let Some(audio) = audio {
-        document.connect(saw.port(0), made.port(audio)).unwrap();
+    for port in audio {
+        document.connect(saw.port(0), made.port(port)).unwrap();
     }
     document.connect(made.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     document.connect(sum.port(0), output.port(0)).unwrap();
@@ -417,6 +417,8 @@ fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_sam
         "cutoff warp filter",
         "fast SVF filter",
         "cascade SVF filter",
+        "SXT combinator",
+        "SXT noise",
     ];
     for name in surge {
         let (_, outside) = alone(kind(name, None), None);
@@ -437,6 +439,15 @@ fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_sam
         let (_, within) = alone(kind(name, Some(own)), Some(zoned));
         assert!(outside.iter().any(|&x| x != 0.0), "{name} is heard");
         assert_same_bits(&within, &outside);
+    }
+    // The filter block halves its two sides together before it raises them, where within a zone
+    // they come raised: the same arithmetic in another order, so the same sound, not the same bits.
+    let (_, outside) = alone(kind("SXT filter block", None), None);
+    let (_, within) = alone(kind("SXT filter block", None), Some("2x"));
+    assert!(outside.iter().any(|&x| x != 0.0), "the filter block is heard");
+    for harmonic in [110.0, 220.0] {
+        let (a, z) = (level(&outside[..5000], harmonic), level(&within[..5000], harmonic));
+        assert!((a - z).abs() < 0.05, "filter block at {harmonic} Hz: {a} dB outside, {z} dB within");
     }
     // The tape oversamples its hysteresis alone; its wow, flutter, and head loss run at the
     // rate it is built at, within a zone the zone's, so it is the same sound and not the same

@@ -3,8 +3,8 @@
 //! coefficients are made once a block and slid across it, the block itself at twice the host's
 //! rate, and the rational approximations of sine, cosine, tangent, tanh, and exp that the filters'
 //! sounds are made with. The OB-Xd filters (obxd.rs), the warp filters (warp.rs), the tri-pole
-//! (tripole.rs), and the Cytomic SVFs (cytomic.rs) are each a [`Unit`]; a [`Runner`] plays one as
-//! Surge's scene does.
+//! (tripole.rs), the Cytomic SVFs (cytomic.rs), and the K35 and diode ladder (analog_filters.rs)
+//! are each a [`Unit`]; a [`Stepper`] plays one as Surge's scene does, at twice the host's rate.
 //!
 //! Surge works out a filter's coefficients from its cutoff and resonance once a block, 64 samples
 //! at twice the host's rate, and hands them to the unit not as they are but smoothed, so that a
@@ -18,9 +18,10 @@
 //! ```
 //!
 //! so C reaches the smoothed target on the block's last sample, and the target itself follows N
-//! as a one-pole of 0.2 a block. A [`Runner`] raises its input to twice the rate by the halfband
-//! Surge's scene comes down by (crate::oversample), runs the unit there with the block counted
-//! from its start, and brings it down, so that it is the same whatever the host's blocks.
+//! as a one-pole of 0.2 a block. A [`Stepper`] runs the unit at twice the rate with the block
+//! counted from its start, so that it is the same whatever the host's blocks; the module around
+//! it raises the sound to that rate and brings it down (filter_types.rs's FilterUnit holds a
+//! stepper or a filter.rs channel, whichever the type is).
 //!
 //! Where it differs from Surge: Surge's coefficient maker reads the cutoff as a note and turns it
 //! into hertz, through the tuning where a tuning is in effect; here the cutoff is hertz, and the
@@ -28,8 +29,6 @@
 //!
 //! Tested here: the coefficients slide to the smoothed target by the block's end, and the
 //! approximations agree with the functions they stand for where the filters use them.
-
-use crate::oversample::{Factor, Lowerer, Raiser};
 
 use super::BLOCK_OS;
 
@@ -119,69 +118,45 @@ pub trait Unit: Copy + Default {
     fn step(&mut self, setup: &Self::Setup, c: &mut Coefficients, x: f32) -> f32;
 }
 
-/// A unit played as Surge's scene plays it: at twice the host's rate, its coefficients made at
-/// the start of each block of 64 samples there, counted from its start.
+/// A unit played as Surge's scene plays it, one sample at a time at twice the host's rate: its
+/// coefficients made at the start of each block of 64 samples there, counted from its start.
+/// Raising the sound to that rate and bringing it down are the caller's, at the module's edge.
 #[derive(Clone, Copy, Debug)]
-pub struct Runner<U: Unit> {
+pub struct Stepper<U: Unit> {
+    pub setup: U::Setup,
     unit: U,
     coefficients: Coefficients,
-    raiser: Raiser,
-    lowerer: Lowerer,
-    /// Where in its block the next sample at twice the rate is.
+    /// Where in its block the next sample is.
     at: usize,
     rate: f32,
-    /// What it raises and lowers by: twice, or what is left of it where the sound is already at
-    /// a higher rate.
-    factor: Factor,
 }
 
-impl<U: Unit> Runner<U> {
-    /// A unit at rest, for a host at `sample_rate`.
-    pub fn new(sample_rate: f64) -> Self {
-        Self::within(sample_rate, Factor::One)
-    }
-
-    /// A unit at rest, for a host at `sample_rate` whose sound comes already raised by `done`:
-    /// it raises by what is left of twice (`Factor::beyond`), and runs at the host's rate times
-    /// both, so at twice it within a flow at 2x, once a sample, its blocks of 64 counted there.
-    pub fn within(sample_rate: f64, done: Factor) -> Self {
-        let factor = Factor::Two.beyond(done);
-        Self {
-            unit: U::default(),
-            coefficients: Coefficients::default(),
-            raiser: Raiser::default(),
-            lowerer: Lowerer::default(),
-            at: 0,
-            rate: (sample_rate * (factor.times() * done.times()) as f64) as f32,
-            factor,
-        }
+impl<U: Unit> Stepper<U> {
+    /// A unit at rest, running at `rate`, twice the host's.
+    pub fn new(setup: U::Setup, rate: f32) -> Self {
+        Self { setup, unit: U::default(), coefficients: Coefficients::default(), at: 0, rate }
     }
 
     /// At rest again, as a new voice's unit is.
     pub fn reset(&mut self) {
-        *self = Self { rate: self.rate, factor: self.factor, ..Self::new(0.0) };
+        *self = Self::new(self.setup, self.rate);
     }
 
-    /// One sample at the host's rate through the unit; `controls` are taken where a block begins.
+    /// One sample at twice the host's rate; `controls` are taken where a block begins.
     #[inline]
-    pub fn next(&mut self, setup: &U::Setup, x: f32, controls: Controls) -> f32 {
-        let mut high = [0.0f32; 2];
-        self.raiser.raise(self.factor, x, &mut high);
-        for sample in &mut high[..self.factor.times()] {
-            if self.at == 0 {
-                self.coefficients.from_direct(U::coefficients(setup, controls.finite(), self.rate));
-            }
-            let y = self.unit.step(setup, &mut self.coefficients, *sample);
-            // A unit that has run away is begun again rather than left to poison what follows.
-            *sample = if y.is_finite() {
-                y
-            } else {
-                self.unit = U::default();
-                0.0
-            };
-            self.at = (self.at + 1) % BLOCK_OS;
+    pub fn next(&mut self, x: f32, controls: Controls) -> f32 {
+        if self.at == 0 {
+            self.coefficients.from_direct(U::coefficients(&self.setup, controls.finite(), self.rate));
         }
-        self.lowerer.lower(self.factor, &mut high)
+        let y = self.unit.step(&self.setup, &mut self.coefficients, x);
+        self.at = (self.at + 1) % BLOCK_OS;
+        // A unit that has run away is begun again rather than left to poison what follows.
+        if y.is_finite() {
+            y
+        } else {
+            self.unit = U::default();
+            0.0
+        }
     }
 }
 

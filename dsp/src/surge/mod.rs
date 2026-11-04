@@ -11,6 +11,7 @@
 //!   character filter (common.rs).
 
 pub mod alias;
+pub mod analog_filters;
 pub mod blocks;
 pub mod bonsai;
 pub mod chorus;
@@ -26,6 +27,8 @@ pub mod ensemble;
 pub mod envelope;
 pub mod exciter;
 pub mod filter;
+pub mod filter_block;
+pub mod filter_types;
 pub mod filter_unit;
 pub mod flanger;
 pub mod floaty_delay;
@@ -58,6 +61,10 @@ pub mod waveshaper_effect;
 pub mod waveshapers;
 pub mod wavetable;
 pub mod window;
+// The scene's combinators, noise, and low cut.
+pub mod combinator;
+pub mod low_cut;
+pub mod noise;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

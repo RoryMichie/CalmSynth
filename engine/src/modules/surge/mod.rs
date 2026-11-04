@@ -45,6 +45,12 @@ mod waveshaper_effect;
 mod distortion;
 mod conditioner;
 mod bonsai;
+// Surge XT's scene: its combinators, noise, low cut, and hard clip.
+mod combinator;
+mod scene_noise;
+mod low_cut;
+mod hard_clip;
+mod filter_block;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -84,6 +90,7 @@ pub use waveshaper_effect::SurgeWaveshaperEffect;
 pub use distortion::SurgeDistortion;
 pub use conditioner::SurgeConditioner;
 pub use bonsai::SurgeBonsai;
+pub use filter_block::SurgeFilterBlock;
 
 use calmsynth_dsp::surge::common::Character;
 
@@ -111,3 +118,7 @@ pub(crate) fn character_choice(character: Character) -> usize {
         Character::Bright => 2,
     }
 }
+pub use combinator::SurgeCombinator;
+pub use scene_noise::SurgeNoise;
+pub use low_cut::SurgeLowCut;
+pub use hard_clip::SurgeHardClip;
