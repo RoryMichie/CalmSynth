@@ -117,3 +117,16 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.
 * Bonsai's bass boost is extendable to three times (-72 to 72 dB) and its deform type is the bass routing (0 stereo, 1 mono); in mono Surge adds the boost to the left only, and the port keeps it. Its Init snapshot's saturation type is Gentle (0), though the control's own default is Normal.
 * A global effect put between a per-voice oscillator and the voice sum showed faint arcs below the fundamental where the same effect after the voice sum did not, its DSP measuring clean alone (the EQ and tone port, 4 November 2026): to be looked at in the engine.
+
+## 6. The import's structure
+
+Agreed 4 November 2026 (Claude, from Surge's SurgeVoice.cpp, QuadFilterChain.cpp, and SurgeSynthesizer.cpp). A Surge voice runs at twice the host's rate from its oscillators to its filter block's output, its controls taken once a block of 32 and modulated by adding each routing's depth times its source to the parameter's normalised value. A scene of an imported patch is built so:
+
+* **Oscillators:** the SXT oscillator of each slot's type, per voice, keytracked or held at Surge's keytrack root, FM between them as the scene's FM routing says (2 > 1, 3 > 2 > 1, 2 and 3 > 1) through each oscillator's FM input at the scene's FM depth.
+* **Ring modulators and noise:** the SXT combinator (Surge's all_ring_modes_block, its modes from CXOR.h) for ring 1x2 and 2x3, and the SXT noise (legacy and tilt noise, mono or stereo).
+* **The mixer:** each source's level, mute, solo, and route (filter 1, both, filter 2) as gains into the filter block's two inputs, then the pre-filter gain.
+* **The SXT filter block:** filter 1, the waveshaper, and filter 2 at twice the rate in Surge's eight configurations (Serial 1 to 3, Dual 1 and 2, Stereo, Ring, Wide), the filter balance, the feedback through its soft clip, and the amp's gain (scene volume and velocity sensitivity times the amp envelope) inside the loop, then the scene's pan and width; one module, as the feedback runs a sample at a time at twice the rate and cannot be made of separate modules. Each filter's cutoff in semitones from 440 takes the filter envelope's amount and the keytrack by modulation.
+* **After the voices:** the voice sum; the scene's low cut (Surge's high passes at Q 0.4, one to four by the slope); the clip at +18 dBFS; the scene's four insert effects; the sends to the four send effects and their returns; the four global effects; the master volume.
+* **Modulators:** the SXT envelope for the amp and filter envelopes, the SXT LFO for each voice and scene LFO used, the note's outputs for velocity, keytrack, aftertouch, the wheels, and the random and alternate sources, a macro for each custom controller.
+
+The oscillators reach the filter block at the host's rate, each brought down and raised again (the halfbands passing everything below 20 kHz); what this loses, content between the host's half rate and twice it reaching the filter block's nonlinearities, is the one known difference of building a voice from modules.
