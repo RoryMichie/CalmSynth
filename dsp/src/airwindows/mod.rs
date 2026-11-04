@@ -90,6 +90,9 @@ pub mod glitch_shifter;
 pub mod cabs;
 
 // Batch 7.
+pub mod dub_center;
+pub mod dub_sub;
+pub mod fire_amp;
 
 // Batch 8.
 pub mod triple_spread;
@@ -292,6 +295,9 @@ pub static EFFECTS: &[Info] = &[
     cabs::INFO,
 
     // Batch 7.
+    fire_amp::INFO,
+    dub_sub::INFO,
+    dub_center::INFO,
 
     // Batch 8.
     triple_spread::INFO,
