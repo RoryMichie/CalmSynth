@@ -109,6 +109,8 @@ dependencies = [
  "calmsynth-protocol",
  "calmsynth-render",
  "calmsynth-serum",
+ "calmsynth-steps",
+ "calmsynth-surge",
  "calmsynth-wavetables",
  "clap",
  "hound",
@@ -215,15 +217,21 @@ dependencies = [
 name = "calmsynth-serum"
 version = "0.1.0"
 dependencies = [
+ "calmsynth-steps",
  "flate2",
  "hound",
  "libloading",
 ]
 
 [[package]]
+name = "calmsynth-steps"
+version = "0.1.0"
+
+[[package]]
 name = "calmsynth-surge"
 version = "0.1.0"
 dependencies = [
+ "calmsynth-steps",
  "clap-sys",
  "hound",
  "libloading",

@@ -1305,9 +1305,9 @@ fn describe_with(session: &mut FileSession, report: &[String]) -> Result<(), Str
 /// line would be (`edit`), its modules and ports found by name in a list kept as they are made,
 /// where a line would look for them in the whole patch made afresh, which over the thousands of
 /// lines of an import took most of its time.
-fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> Result<(), String> {
+fn build(session: &mut FileSession, steps: &[calmsynth_steps::Step]) -> Result<(), String> {
     use calmsynth_engine::ModuleId;
-    use calmsynth_serum::import::Step;
+    use calmsynth_steps::Step;
     use std::collections::HashMap;
     // Every module by its name, whatever its case, as `show::find_module` finds one.
     let mut names: HashMap<String, u32> = session
@@ -1338,7 +1338,7 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
             .map(|(id, _)| id.number())
     };
     // As a batch line reads its number, so that the two make the same patch to the bit.
-    let number = |v: f64| -> f32 { calmsynth_serum::import::number(v).parse().unwrap_or(v as f32) };
+    let number = |v: f64| -> f32 { calmsynth_steps::number(v).parse().unwrap_or(v as f32) };
     for (at, step) in steps.iter().enumerate() {
         let failed = |error: String| format!("step {}: {}: {error}", at + 1, step.line());
         let made = |session: &mut FileSession, command| session.apply(command).map_err(failed);
@@ -1354,14 +1354,27 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                 made(session, Command::RemoveModule { module: id })?;
                 names.retain(|_, &mut kept| kept != id);
             }
-            Step::Insert { kind, name } => {
+            Step::Insert { kind, name } | Step::InsertInto { kind, name, .. } => {
                 if names.contains_key(&name.to_lowercase()) {
                     return Err(failed(format!("there is already a module called \"{name}\"")));
                 }
+                let flow = match step {
+                    Step::InsertInto { flow, .. } => Some(find(&names, flow).map_err(failed)?),
+                    _ => None,
+                };
                 let module_kind = kind_key(kind).map_err(failed)?;
-                let id = made(session, Command::Insert { flow: None, module_kind, place: Place::Free })?
+                let id = made(session, Command::Insert { flow, module_kind, place: Place::Free })?
                     .ok_or_else(|| failed("nothing was made".into()))?;
                 made(session, Command::Rename { module: id, name: name.clone() })?;
+                names.insert(name.to_lowercase(), id);
+            }
+            Step::Rename { module, name } => {
+                if names.contains_key(&name.to_lowercase()) {
+                    return Err(failed(format!("there is already a module called \"{name}\"")));
+                }
+                let id = find(&names, module).map_err(failed)?;
+                made(session, Command::Rename { module: id, name: name.clone() })?;
+                names.retain(|_, &mut kept| kept != id);
                 names.insert(name.to_lowercase(), id);
             }
             Step::Voicing { module, per_voice } => {
@@ -1383,6 +1396,16 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
                     .ok_or_else(|| failed(format!("no setting called \"{setting}\"")))?;
                 let value = setting_change(&found.value, value).map_err(failed)?;
                 made(session, Command::SetSetting { module: id, setting: found.name.clone(), value })?;
+                // A flow given voices of its own makes a note within it.
+                if found.name == "voicing" {
+                    names = session
+                        .current()
+                        .modules()
+                        .filter_map(|(id, _)| {
+                            session.current().name(id).map(|name| (name.to_lowercase(), id.number()))
+                        })
+                        .collect();
+                }
             }
             Step::Connect { from, output, to, input } => {
                 let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
@@ -1455,11 +1478,11 @@ fn build(session: &mut FileSession, steps: &[calmsynth_serum::import::Step]) -> 
             }
             Step::GlideTime(seconds) => {
                 made(session, note_setting(&session.patch(), "glide by", "time")?)?;
-                let time = calmsynth_serum::import::number(*seconds);
+                let time = calmsynth_steps::number(*seconds);
                 made(session, note_setting(&session.patch(), "glide time", &time)?)?;
             }
             Step::GlideHalfway(halfway) => {
-                let halfway = calmsynth_serum::import::number(*halfway);
+                let halfway = calmsynth_steps::number(*halfway);
                 made(session, note_setting(&session.patch(), "glide halfway", &halfway)?)?;
             }
             Step::GlideAlways => {
@@ -2701,7 +2724,7 @@ mod tests {
 
     #[test]
     fn an_import_built_from_its_steps_is_the_patch_its_batch_makes() {
-        use calmsynth_serum::import::Step;
+        use calmsynth_steps::Step;
         let s = |text: &str| text.to_string();
         let steps = vec![
             Step::Name(s("Built")),

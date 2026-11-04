@@ -1,0 +1,9 @@
+[package]
+name = "calmsynth-steps"
+description = "The steps an import makes a CalmSynth patch by, as batch lines."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]

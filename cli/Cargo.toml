@@ -23,6 +23,8 @@ calmsynth-protocol.workspace = true
 calmsynth-render.workspace = true
 calmsynth-dx7 = { path = "../dx7" }
 calmsynth-serum = { path = "../serum" }
+calmsynth-steps = { path = "../steps" }
+calmsynth-surge = { path = "../surge" }
 calmsynth-wavetables.workspace = true
 clap = { version = "4", features = ["derive", "env"] }
 hound = "3"
