@@ -29,6 +29,7 @@ use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
+use crate::modules::SurgeString;
 use crate::modules::SurgeSampleAndHold;
 use crate::settings::{SettingChange, SettingValue};
 
@@ -1012,6 +1013,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeSampleHold::default()),
+        },
+        Kind {
+            key: "sxt string",
+            name: "SXT string oscillator",
+            title: "SXT string oscillator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeString::default()),
         },
         Kind {
             key: "sxt sample and hold",

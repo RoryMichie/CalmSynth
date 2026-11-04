@@ -21,6 +21,7 @@ pub mod fm2;
 pub mod fm3;
 pub mod sample_hold;
 pub mod sine;
+pub mod string;
 pub mod filter;
 pub mod ladders;
 pub mod tables;

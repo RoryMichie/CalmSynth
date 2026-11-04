@@ -45,6 +45,7 @@ pub use logic::{
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
 pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
+pub use surge::SurgeString;
 pub use surge::{
     SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
 };

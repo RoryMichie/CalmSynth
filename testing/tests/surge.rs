@@ -378,3 +378,43 @@ fn the_waveshaper_is_heard() {
     assert!(hard > plain * 1.4, "{hard} against {plain}");
     assert!(hard < 1.05, "{hard}");
 }
+
+#[test]
+fn the_string_oscillator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::string::{Exciter, Interpolation};
+    use calmsynth_engine::modules::SurgeString as S;
+    for string in [
+        S::default(),
+        S { exciter: Exciter::ConstantPinkNoise, two_x: true, key_track: true, compensate: true, ..S::default() },
+        S { exciter: Exciter::BurstSweep, interpolation: Interpolation::Linear, absolute: true, detune: 3.0, ..S::default() },
+    ] {
+        let (patch, module) = alone(string);
+        plays_alike(
+            &patch,
+            &[
+                pressed(0, 60),
+                moved(3_000, module, S::STIFFNESS, 0.5),
+                moved(7_001, module, S::DECAY1, -0.6),
+                moved(11_000, module, S::BALANCE, 0.7),
+                moved(13_000, module, S::EXCITER_LEVEL, 0.4),
+                moved(15_000, module, S::DETUNE, 6.0),
+                pressed(20_000, 67),
+                released(30_000, 60),
+            ],
+        );
+    }
+    let plain = render(&alone(S { retrigger: true, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    assert_eq!(with_fm(S { retrigger: true, ..S::default() }, S::FM), plain);
+    let bent = with_fm(S { retrigger: true, fm_depth: 1.0, ..S::default() }, S::FM);
+    assert!(difference(&bent, &plain) > 100.0);
+}
+
+#[test]
+fn the_string_oscillators_audio_in_drives_the_strings() {
+    use calmsynth_dsp::surge::string::Exciter;
+    use calmsynth_engine::modules::SurgeString as S;
+    let silent = render(&alone(S { exciter: Exciter::AudioIn, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    assert!(rms(&silent[2_000..]) < 1e-6, "{}", rms(&silent[2_000..]));
+    let driven = with_fm(S { exciter: Exciter::AudioIn, ..S::default() }, S::AUDIO_IN);
+    assert!(rms(&driven[2_000..]) > 1e-2, "{}", rms(&driven[2_000..]));
+}
