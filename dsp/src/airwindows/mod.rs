@@ -59,6 +59,9 @@ pub mod capacitor;
 pub mod nc_seventeen;
 pub mod drive;
 pub mod derez;
+pub mod iron_oxide;
+pub mod bit_glitter;
+pub mod density;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -258,6 +261,9 @@ pub static EFFECTS: &[Info] = &[
     nc_seventeen::INFO,
     drive::INFO,
     derez::INFO,
+    iron_oxide::INFO,
+    bit_glitter::INFO,
+    density::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
