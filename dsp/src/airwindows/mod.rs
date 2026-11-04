@@ -55,6 +55,8 @@ pub mod capacitor;
 // Batch 3.
 pub mod bright_ambience;
 pub mod matrix_verb;
+pub mod chamber;
+pub mod melt;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -232,6 +234,8 @@ pub static EFFECTS: &[Info] = &[
     // Batch 3.
     bright_ambience::INFO,
     matrix_verb::INFO,
+    chamber::INFO,
+    melt::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
