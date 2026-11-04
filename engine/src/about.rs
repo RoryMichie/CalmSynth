@@ -2512,7 +2512,7 @@ static ABOUT: &[About] = &[
         outputs: &[("audio", "The sound with its reverb.")],
         settings: &[
             ("shape", "Which of the four room shapes, each with its own colour; type 4 is the longest."),
-            ("size", "How big the room is, from 0.05 to 2; 1 is a medium room. Changing it cuts off any tail."),
+            ("size", "How big the room is, from 0 to 2; 1 is a medium room. Changing it cuts off any tail."),
         ],
     },
     About {

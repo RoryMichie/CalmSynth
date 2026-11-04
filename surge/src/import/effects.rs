@@ -528,7 +528,7 @@ fn reverb1(b: &mut Builder, fx: &Fx) {
     fx.say_tempo(b, &[0]);
     fx.choice(b, "classic reverb", "shape", fx.i(1).clamp(0, 3));
     // Surge's size of 0 to 1 multiplies its lengths by twice it.
-    let size = (2.0 * fx.f(2)).clamp(0.05, 2.0);
+    let size = (2.0 * fx.f(2)).clamp(0.0, 2.0);
     b.setting(&fx.m, "size", &number(size));
     let pre = fx.sync_base(0, false, false);
     if (fx.f(0) + pre).exp2() > 1.0 {

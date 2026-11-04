@@ -51,7 +51,7 @@ const SHAPES: &[&str] = &["type 1", "type 2", "type 3", "type 4"];
 /// width multiplies the wet sound's side, 0 being mono.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reverb1 {
-    /// Which room shape, from 0, and the size, a multiplier of its lengths from 0.05 to 2:
+    /// Which room shape, from 0, and the size, a multiplier of its lengths from 0 to 2:
     /// settings, as they set the lines kept.
     pub shape: usize,
     pub size: f64,

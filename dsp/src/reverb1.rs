@@ -58,8 +58,10 @@ const SHAPES: [[u32; TAPS]; 4] = [
 /// How many shapes there are.
 pub const SHAPE_COUNT: usize = SHAPES.len();
 /// The least and most size, a multiplier of the shape's lengths: Surge's size of 0 to 100
-/// percent is 0 to 2 of it, 50 percent being 1.
-pub const LEAST_SIZE: f64 = 0.05;
+/// percent is 0 to 2 of it, 50 percent being 1. At 0 every line is a sample long, as in Surge,
+/// which reads each line before it writes it (Thump Basses and Octaban, their rooms 0 and 0.8
+/// percent, rang at other resonances when held to a least of 0.05; the sweep, 5 November 2026).
+pub const LEAST_SIZE: f64 = 0.0;
 pub const MOST_SIZE: f64 = 2.0;
 /// The longest pre-delay, in seconds.
 pub const LONGEST_PRE_DELAY: f64 = 1.0;
