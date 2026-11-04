@@ -24,6 +24,9 @@ pub struct Wavetable {
     frames: usize,
     /// Its mipmaps, made the first time something asks for them.
     mipmaps: OnceLock<Arc<Mipmaps>>,
+    /// The length of the frames in the file it was read from, where it was read from one: what
+    /// Surge's wavetable oscillator plays it at (calmsynth_dsp::surge::table).
+    source_frame: Option<u32>,
 }
 
 impl fmt::Debug for Wavetable {
@@ -42,7 +45,7 @@ impl Wavetable {
             assert_eq!(frame.len(), FRAME, "a frame is {FRAME} samples");
             spectra.extend(forward_real(frame));
         }
-        Self { spectra: spectra.into_boxed_slice(), frames: frames.len(), mipmaps: OnceLock::new() }
+        Self { spectra: spectra.into_boxed_slice(), frames: frames.len(), mipmaps: OnceLock::new(), source_frame: None }
     }
 
     /// A wavetable of the given spectra, one to a frame, each [`BINS`] bins as an unscaled
@@ -54,7 +57,7 @@ impl Wavetable {
             assert_eq!(spectrum.len(), BINS, "a spectrum has {BINS} bins");
             all.extend_from_slice(spectrum);
         }
-        Self { spectra: all.into_boxed_slice(), frames: spectra.len(), mipmaps: OnceLock::new() }
+        Self { spectra: all.into_boxed_slice(), frames: spectra.len(), mipmaps: OnceLock::new(), source_frame: None }
     }
 
     /// A wavetable made of harmonics: frame f has, for each harmonic h from 1, the amplitude
@@ -79,10 +82,12 @@ impl Wavetable {
 
     /// The table exactly as it is kept, for a patch to carry: the four bytes "cswt", the number
     /// of frames and of bins to a frame as unsigned 32-bit numbers, and then each bin's real and
-    /// imaginary parts as 32-bit floats, all little-endian. [`Wavetable::from_saved`] reads it
-    /// back to the bit.
+    /// imaginary parts as 32-bit floats, all little-endian; then, where it was read from a file,
+    /// the four bytes "srcf" and the file's frame length as an unsigned 32-bit number, which a
+    /// reader from before 4 November 2026 passes over. [`Wavetable::from_saved`] reads it back to
+    /// the bit.
     pub fn to_saved(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(12 + self.spectra.len() * 8);
+        let mut bytes = Vec::with_capacity(20 + self.spectra.len() * 8);
         bytes.extend_from_slice(b"cswt");
         bytes.extend_from_slice(&(self.frames as u32).to_le_bytes());
         bytes.extend_from_slice(&(BINS as u32).to_le_bytes());
@@ -90,7 +95,22 @@ impl Wavetable {
             bytes.extend_from_slice(&bin.re.to_le_bytes());
             bytes.extend_from_slice(&bin.im.to_le_bytes());
         }
+        if let Some(length) = self.source_frame {
+            bytes.extend_from_slice(b"srcf");
+            bytes.extend_from_slice(&length.to_le_bytes());
+        }
         bytes
+    }
+
+    /// The length of the frames in the file it was read from, where it was read from one.
+    pub fn source_frame(&self) -> Option<usize> {
+        self.source_frame.map(|length| length as usize)
+    }
+
+    /// The same table, said to have been read from frames of `length` samples.
+    pub fn with_source_frame(mut self, length: usize) -> Self {
+        self.source_frame = Some(length as u32);
+        self
     }
 
     /// A table as [`Wavetable::to_saved`] wrote it.
@@ -120,7 +140,12 @@ impl Wavetable {
         };
         let spectra: Box<[Complex]> =
             body.chunks_exact(8).map(|b| Complex { re: float(&b[..4]), im: float(&b[4..]) }).collect();
-        Ok(Self { spectra, frames, mipmaps: OnceLock::new() })
+        let after = 12 + frames * BINS * 8;
+        let source_frame = match bytes.get(after..after + 8) {
+            Some(tail) if &tail[..4] == b"srcf" => Some(u32::from_le_bytes([tail[4], tail[5], tail[6], tail[7]])),
+            _ => None,
+        };
+        Ok(Self { spectra, frames, mipmaps: OnceLock::new(), source_frame })
     }
 
     pub fn frames(&self) -> usize {

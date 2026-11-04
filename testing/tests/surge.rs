@@ -2,7 +2,7 @@
 //! the host's blocks with its inputs moved as it plays, heard, and finite; and what each adds to
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
-use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::{Oscillator, SurgeClassic, SurgeWavetable};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -84,3 +84,26 @@ fn the_classic_oscillators_fm_input_is_heard() {
     assert!(difference > 100.0, "{difference}");
 }
 
+
+#[test]
+fn the_wavetable_oscillator_is_the_same_whatever_the_blocks() {
+    type W = SurgeWavetable;
+    let table = calmsynth_dsp::wavetable::Wavetable::from_harmonics(4, |frame, h| 1.0 / (h as f32 + frame as f32));
+    let mut made = W::new(std::sync::Arc::new(table), "made");
+    (made.voices, made.wide, made.retrigger) = (3, true, true);
+    let (patch, module) = alone(made);
+    let (left, right) = plays_alike(
+        &patch,
+        &[
+            pressed(0, 60),
+            moved(3_000, module, W::MORPH, 0.7),
+            moved(7_001, module, W::FORMANT, 7.0),
+            moved(11_000, module, W::SKEW_HORIZONTAL, -0.5),
+            moved(15_000, module, W::SATURATE, 0.6),
+            pressed(20_000, 67),
+            released(30_000, 60),
+            moved(33_000, module, W::SKEW_VERTICAL, 0.4),
+        ],
+    );
+    assert_ne!(left, right);
+}

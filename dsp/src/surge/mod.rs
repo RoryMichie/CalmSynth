@@ -12,7 +12,9 @@
 
 pub mod classic;
 pub mod common;
+pub mod table;
 pub mod tables;
+pub mod wavetable;
 
 /// Samples a block at the host's rate, Surge's BLOCK_SIZE.
 pub const BLOCK: usize = 32;

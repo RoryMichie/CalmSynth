@@ -44,7 +44,7 @@ pub use logic::{
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
-pub use surge::SurgeClassic;
+pub use surge::{SurgeClassic, SurgeWavetable};
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,

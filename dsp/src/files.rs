@@ -244,7 +244,7 @@ impl Wavetable {
                 ours
             })
             .collect();
-        Ok(Self::from_spectra(&spectra))
+        Ok(Self::from_spectra(&spectra).with_source_frame(length))
     }
 }
 
