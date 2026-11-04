@@ -702,3 +702,46 @@ fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
         }
     }
 }
+
+/// Two SXT classic oscillators a fifth apart into an SXT combinator of `mode`; the combinator's id.
+fn combined(mode: calmsynth_dsp::surge::combinator::Mode) -> (Document, ModuleId) {
+    use calmsynth_engine::modules::SurgeCombinator as C;
+    let mut patch = Document::new();
+    let one = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let two = patch.add(SurgeClassic { retrigger: true, pitch: 7.0, ..SurgeClassic::default() });
+    let id = patch.add(C { mode, ..C::default() });
+    let output = patch.output();
+    patch.connect(one.port(0), id.port(C::AUDIO_1)).unwrap();
+    patch.connect(two.port(0), id.port(C::AUDIO_2)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+/// Every mode of the SXT combinator, its level moved as it plays, is the same whatever the host's
+/// blocks, heard, and finite; and the modes differ from one another.
+#[test]
+fn the_combinator_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::combinator::Mode;
+    use calmsynth_engine::modules::SurgeCombinator as C;
+    let mut heard = Vec::new();
+    for mode in Mode::ALL {
+        let (patch, module) = combined(mode);
+        let (left, _) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 48),
+                moved(5_001, module, C::LEVEL, 0.3),
+                pressed(12_000, 55),
+                released(20_000, 48),
+                moved(30_000, module, C::LEVEL, 0.9),
+            ],
+        );
+        heard.push(left);
+    }
+    // A legacy mode and its correction may agree on some sounds; the rest differ.
+    let alike = (0..heard.len())
+        .flat_map(|i| (i + 1..heard.len()).map(move |j| (i, j)))
+        .filter(|&(i, j)| difference(&heard[i], &heard[j]) < 1.0)
+        .count();
+    assert!(alike <= 2, "{alike}");
+}

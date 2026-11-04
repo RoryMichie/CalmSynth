@@ -1383,6 +1383,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeEnsemble::default()),
         },
         Kind {
+            key: "sxt combinator",
+            name: "SXT combinator",
+            title: "SXT combinator",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeCombinator::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

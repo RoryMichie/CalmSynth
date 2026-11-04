@@ -5320,4 +5320,18 @@ static ABOUT: &[About] = &[
             ),
         ],
     },
+    About {
+        name: "SXT combinator",
+        text: "Surge XT's ring modulator between two of a scene's oscillators, with all of Surge's combinator modes. Ring modulation multiplies the two sounds, giving their sum and difference frequencies, the clangorous, bell-like sound of a ring modulator. The other modes combine them with minimums, maximums, sums, and differences instead: continuous XOR is like an exclusive or of their signs, and the gradient modes are Surge's scale-invariant linear modulations, harsher and buzzier mixtures that keep each sound's loudness. It works at twice the sample rate, so the products do not fold back. Use it to recreate a Surge patch's Ring Modulation 1x2 or 2x3, or for metallic and digital tones of your own.",
+        inputs: &[
+            ("audio 1", "The first sound: Surge's oscillator 1 for ring 1x2, or 2 for ring 2x3."),
+            ("audio 2", "The second sound: Surge's oscillator 2 for ring 1x2, or 3 for ring 2x3. Apart from ring modulation, the modes treat the two differently."),
+            ("level", "How loud the result is, as a multiplier, 0 to 1: Surge's ring modulation volume cubed, so 1 is 0 dB."),
+        ],
+        outputs: &[("audio", "The two sounds combined.")],
+        settings: &[(
+            "mode",
+            "How the two are combined, Surge's combinator modes in its order: ring modulation, continuous XOR, the six modes of 4 gradients (modes 3 and 4 are Surge's older ones, kept for old patches, and 5 and 6 their corrections), and the five of 9 gradients.",
+        )],
+    },
 ];
