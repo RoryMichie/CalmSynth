@@ -4,8 +4,10 @@
 //! block's two inputs with the pre-filter gain. All within the scene's voice flow, at twice the
 //! host's rate, per voice.
 
-use super::{Builder, Conv, SceneMade, option};
-use crate::patch::{OSC_TYPES, Param};
+use super::{Builder, Conv, SceneMade, number, option};
+use crate::patch::{OSC_TYPES, Param, WTF_INT16, WTF_IS_SAMPLE, Wavetable};
+use calmsynth_steps::Step;
+use std::path::{Path, PathBuf};
 
 /// Surge's mixer sources, by their streaming suffix.
 const SOURCES: [&str; 6] = ["o1", "o2", "o3", "ring12", "ring23", "noise"];
@@ -97,7 +99,9 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
     for o in 0..3 {
         let src = SOURCES[o];
         let Some(name) = oscs[o].clone() else {
-            b.say(format!("{letter} Osc {}: not heard, left out.", o + 1));
+            if !needed[o] {
+                b.say(format!("{letter} Osc {}: not heard, left out.", o + 1));
+            }
             continue;
         };
         if heard(src) {
@@ -173,6 +177,25 @@ fn ext(p: &Param, ext: f64) -> f64 {
     if p.extend_range { ext } else { 1.0 }
 }
 
+/// The SXT module for a Surge oscillator type, and whether it has a character filter and a wide
+/// setting: None for a type with no port.
+fn kind_of(kind: i32) -> Option<(&'static str, bool, bool)> {
+    Some(match kind {
+        0 => ("sxt classic", true, true),
+        1 => ("sxt sine", true, true),
+        2 => ("sxt wavetable", false, true),
+        3 => ("sxt s&h noise", false, true),
+        5 => ("sxt fm3", false, false),
+        6 => ("sxt fm2", false, false),
+        7 => ("sxt window", false, true),
+        8 => ("sxt modern", true, true),
+        9 => ("sxt string", true, false),
+        10 => ("sxt twist", true, false),
+        11 => ("sxt alias", true, true),
+        _ => return None,
+    })
+}
+
 /// One oscillator, of its slot's type: gives the module's name, None where its type is not made.
 fn osc(b: &mut Builder, s: usize, made: &SceneMade, o: usize, wide: bool, fm_routed: bool) -> Option<String> {
     let patch = b.patch;
@@ -183,12 +206,10 @@ fn osc(b: &mut Builder, s: usize, made: &SceneMade, o: usize, wide: bool, fm_rou
     let pre = format!("{l}_osc{}_", o + 1);
     let name = made.name(&format!("Osc {}", o + 1));
     let type_name = OSC_TYPES.get(kind as usize).copied().unwrap_or("?");
-    let key = match kind {
-        0 => "sxt classic",
-        _ => {
-            b.say(format!("{name}: Surge's {type_name} oscillator is not made yet; left out."));
-            return None;
-        }
+    let Some((key, has_character, has_wide)) = kind_of(kind) else {
+        let why = if kind == 4 { "has no port (the host's audio input is another design in CalmSynth)" } else { "is not known" };
+        b.say(format!("{name}: Surge's {type_name} oscillator {why}; left out."));
+        return None;
     };
     b.add(key, &name, Some(&made.voice));
     let (base, keytrack) = pitch_base(b, s, o);
@@ -205,37 +226,458 @@ fn osc(b: &mut Builder, s: usize, made: &SceneMade, o: usize, wide: bool, fm_rou
         b.say(format!("{name}: its pitch in absolute (hertz) mode taken as semitones."));
     }
     b.setting(&name, "retrigger", if ov.param("retrigger").value.b() { "on" } else { "off" });
-    let character = b.p("character").value.i().clamp(0, 2) as usize;
-    b.setting(&name, "character", &option(key, &[], "character", character));
-    if fm_routed {
-        b.fm_capable.insert(name.clone());
+    if has_character {
+        let character = b.p("character").value.i().clamp(0, 2) as usize;
+        b.setting(&name, "character", &option(key, &[], "character", character));
     }
+    if has_wide {
+        b.setting(&name, "wide", if wide { "on" } else { "off" });
+    }
+    // Every port has an FM input, "FM", at "FM depth".
+    b.fm_capable.insert(name.clone());
+    b.target(&format!("{l}_drift"), &name, "drift", Conv::Line(1.0, 0.0));
+    let p = |k: usize| format!("{pre}param{k}");
     match kind {
-        0 => classic(b, &pre, &name, wide, s),
+        0 => classic(b, &p, &name),
+        1 => sine(b, &p, &name),
+        2 => wavetable(b, s, o, &p, &name),
+        3 => sample_hold(b, &p, &name),
+        5 => fm3(b, &p, &name),
+        6 => fm2(b, &p, &name),
+        7 => window(b, s, o, &p, &name),
+        8 => modern(b, &p, &name),
+        9 => string(b, &p, &name),
+        10 => twist(b, &p, &name, fm_routed),
+        11 => alias(b, s, o, &p, &name),
         _ => {}
     }
-    let _ = fm_routed;
     Some(name)
 }
 
-/// Surge's Classic: shape, widths, sub mix, sync, unison detune and voices, the scene's drift.
-fn classic(b: &mut Builder, pre: &str, name: &str, wide: bool, s: usize) {
-    let p = |k: usize| format!("{pre}param{k}");
-    b.fm_capable.insert(name.to_string());
-    b.target(&p(0), name, "shape", Conv::Line(1.0, 0.0));
-    b.target(&p(1), name, "width 1", Conv::Line(1.0, 0.0));
-    b.target(&p(2), name, "width 2", Conv::Line(1.0, 0.0));
-    b.target(&p(3), name, "sub mix", Conv::Line(1.0, 0.0));
-    b.target(&p(4), name, "sync", Conv::Line(1.0, 0.0));
-    let voices = b.p(&p(6)).value.i().clamp(1, 16);
+/// The unison detune: cents, 100 times Surge's semitones, or hertz, 16 times its value, where
+/// absolute; 12 times either where extended.
+fn detune_scale(p: &Param) -> f64 {
+    (if p.absolute { 16.0 } else { 100.0 }) * ext(p, 12.0)
+}
+
+/// The unison detune and voices, parameters 5 and 6 of every oscillator that has them.
+fn unison(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str, most: i32) {
+    let voices = b.p(&p(6)).value.i().clamp(1, most);
     b.setting(name, "unison voices", &voices.to_string());
     let detune = b.p(&p(5));
-    let absolute = detune.absolute;
-    b.setting(name, "detune in hertz", if absolute { "on" } else { "off" });
-    // Semitones to cents, or sixteenths of a hertz to hertz; 12 times extended.
-    let scale = if absolute { 16.0 } else { 100.0 } * ext(detune, 12.0);
-    b.target(&p(5), name, "unison detune", Conv::Line(scale, 0.0));
-    b.setting(name, "wide", if wide { "on" } else { "off" });
-    let l = if s == 0 { 'a' } else { 'b' };
-    b.target(&format!("{l}_drift"), name, "drift", Conv::Line(1.0, 0.0));
+    b.setting(name, "detune in hertz", if detune.absolute { "on" } else { "off" });
+    b.target(&p(5), name, "unison detune", Conv::Line(detune_scale(detune), 0.0));
+}
+
+/// A low or high cut: hertz from semitones from 440 Hz, on where not deactivated.
+fn cut(b: &mut Builder, param: &str, name: &str, input: &str, switch: &str) {
+    let on = !b.p(param).deactivated;
+    b.setting(name, switch, if on { "on" } else { "off" });
+    b.target(param, name, input, Conv::Hertz);
+}
+
+/// A plain number, Surge's value as it is.
+const SAME: Conv = Conv::Line(1.0, 0.0);
+
+/// Surge's Classic: shape, widths, sub mix, sync, unison detune and voices.
+fn classic(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    b.target(&p(0), name, "shape", SAME);
+    b.target(&p(1), name, "width 1", SAME);
+    b.target(&p(2), name, "width 2", SAME);
+    b.target(&p(3), name, "sub mix", SAME);
+    b.target(&p(4), name, "sync", SAME);
+    unison(b, p, name, 16);
+}
+
+/// Surge's Sine: shape, feedback (4 times extended) and its type, behaviour, the cuts, unison.
+fn sine(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    let shape = b.p(&p(0)).value.i().clamp(0, 31) as usize;
+    b.setting(name, "shape", &option("sxt sine", &[], "shape", shape));
+    let feedback = b.p(&p(1));
+    b.setting(name, "feedback type", &option("sxt sine", &[], "feedback type", usize::from(feedback.deform_type != 0)));
+    b.target(&p(1), name, "feedback", Conv::Line(ext(feedback, 4.0), 0.0));
+    let behaviour = b.p(&p(2)).value.i().clamp(0, 1) as usize;
+    b.setting(name, "behaviour", &option("sxt sine", &[], "behaviour", behaviour));
+    cut(b, &p(3), name, "low cut", "low cut on");
+    cut(b, &p(4), name, "high cut", "high cut on");
+    unison(b, p, name, 16);
+}
+
+/// Surge's Wavetable: its table, morph (continuous where extended, legacy before revision 26),
+/// the skews, saturation, formant, unison.
+fn wavetable(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name: &str) {
+    table(b, s, o, name);
+    let morph = b.p(&p(0));
+    b.setting(name, "continuous morph", if morph.extend_range { "on" } else { "off" });
+    // FeatureDeform: XT_134_EARLIER 0, XT_14 1; the reading sets 0 before revision 26.
+    b.setting(name, "legacy morph", if morph.deform_type & 1 == 0 { "on" } else { "off" });
+    b.target(&p(0), name, "morph", SAME);
+    b.target(&p(1), name, "skew vertical", SAME);
+    b.target(&p(2), name, "saturate", SAME);
+    b.target(&p(3), name, "formant", SAME);
+    b.target(&p(4), name, "skew horizontal", SAME);
+    if b.p(&p(6)).deform_type == 1 {
+        b.say(format!("{name}: its sample's play count is taken as unison voices."));
+    }
+    unison(b, p, name, 16);
+}
+
+/// Surge's S&H Noise: correlation, width, the cuts, sync and its economy, unison.
+fn sample_hold(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    b.target(&p(0), name, "correlation", SAME);
+    b.target(&p(1), name, "width", SAME);
+    cut(b, &p(2), name, "low cut", "low cut on");
+    cut(b, &p(3), name, "high cut", "high cut on");
+    b.target(&p(4), name, "sync", SAME);
+    // Economy is the sync's deform, 0 for patches before revision 31 by the reading.
+    b.setting(name, "economy", if b.p(&p(4)).deform_type != 0 { "on" } else { "off" });
+    unison(b, p, name, 16);
+}
+
+/// The conversion of FM3's M1 or M2 ratio, stored `v`, to the module's ratio: v itself, or where
+/// extended Surge's get_extended, (v - 16) 31 / 16 + 1 above 16 and -((16 - v) 31 / 16 + 1) at or
+/// below, which the module takes as one over its size. Straight within either half.
+fn fm3_ratio(v: f64, extended: bool) -> Conv {
+    if !extended {
+        SAME
+    } else if v > 16.0 {
+        Conv::Line(31.0 / 16.0, 1.0 - 31.0)
+    } else {
+        Conv::Line(31.0 / 16.0, -1.0 - 31.0)
+    }
+}
+
+/// FM3's absolute M1 or M2 frequency: 8.1758 2^(n / 12) for n = 69 + 69 (v - 16) / 16, which is
+/// 440 2^(69 (v - 16) / 192), so 2^(69 / 192 (v + base)): the scale and base.
+fn fm3_frequency() -> (Conv, f64) {
+    let scale = 69.0 / 192.0;
+    (Conv::Exp2(scale), 440f64.log2() / scale - 16.0)
+}
+
+/// Surge's FM3: the three amounts, M1 and M2 at a ratio or a frequency, M3's frequency, feedback.
+fn fm3(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    for (m, amount, ratio) in [(1, 0, 1), (2, 2, 3)] {
+        b.target(&p(amount), name, &format!("M{m} amount"), SAME);
+        let r = b.p(&p(ratio));
+        b.setting(name, &format!("M{m} fixed frequency"), if r.absolute { "on" } else { "off" });
+        if r.absolute {
+            let (conv, base) = fm3_frequency();
+            b.target_from(&p(ratio), name, &format!("M{m} frequency"), conv, base);
+        } else {
+            let conv = fm3_ratio(r.value.f() as f64, r.extend_range);
+            b.target(&p(ratio), name, &format!("M{m} ratio"), conv);
+        }
+    }
+    b.target(&p(4), name, "M3 amount", SAME);
+    // 261.63 2^(v / 12): semitones from 440 Hz, less 9.
+    b.target_from(&p(5), name, "M3 frequency", Conv::Hertz, -9.0);
+    feedback(b, &p(6), name, "sxt fm3");
+}
+
+/// Sine, FM2, and FM3's feedback: -1 to 1, 4 times extended, its deform the type.
+fn feedback(b: &mut Builder, param: &str, name: &str, key: &str) {
+    let f = b.p(param);
+    b.setting(name, "feedback type", &option(key, &[], "feedback type", usize::from(f.deform_type != 0)));
+    b.target(param, name, "feedback", Conv::Line(ext(f, 4.0), 0.0));
+}
+
+/// Surge's FM2: the amounts, the whole ratios as settings, the offset (100 times extended), the
+/// phase, feedback.
+fn fm2(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    b.target(&p(0), name, "M1 amount", SAME);
+    b.setting(name, "M1 ratio", &b.p(&p(1)).value.i().clamp(1, 32).to_string());
+    b.target(&p(2), name, "M2 amount", SAME);
+    b.setting(name, "M2 ratio", &b.p(&p(3)).value.i().clamp(1, 32).to_string());
+    let offset = ext(b.p(&p(4)), 100.0);
+    b.target(&p(4), name, "M1/2 offset", Conv::Line(offset, 0.0));
+    b.target(&p(5), name, "M1/2 phase", SAME);
+    feedback(b, &p(6), name, "sxt fm2");
+}
+
+/// Surge's Window: its table, morph (continuous where extended), formant, window, cuts, unison.
+fn window(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name: &str) {
+    table(b, s, o, name);
+    let morph = b.p(&p(0));
+    b.setting(name, "continuous morph", if morph.extend_range { "on" } else { "off" });
+    b.target(&p(0), name, "morph", SAME);
+    b.target(&p(1), name, "formant", SAME);
+    let w = b.p(&p(2)).value.i().clamp(0, 8) as usize;
+    b.setting(name, "window", &option("sxt window", &[], "window", w));
+    cut(b, &p(3), name, "low cut", "low cut on");
+    cut(b, &p(4), name, "high cut", "high cut on");
+    unison(b, p, name, 15);
+}
+
+/// Surge's Modern: the three waves and their switches, the third's deform (its wave and the sub),
+/// width, sync, unison.
+fn modern(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    for (k, input) in [(0, "sawtooth"), (1, "pulse"), (2, "third")] {
+        b.target(&p(k), name, input, SAME);
+        let on = !b.p(&p(k)).deactivated;
+        b.setting(name, &format!("{input} on"), if on { "on" } else { "off" });
+    }
+    let deform = b.p(&p(2)).deform_type;
+    let wave = (deform & 0xF).clamp(0, 2) as usize;
+    b.setting(name, "third wave", &option("sxt modern", &[], "third wave", wave));
+    let bit = |k: u32| if deform & (1 << k) != 0 { "on" } else { "off" };
+    b.setting(name, "sub", bit(10));
+    b.setting(name, "sub skips sync", bit(11));
+    b.setting(name, "sub two octaves down", bit(12));
+    b.target(&p(3), name, "width", SAME);
+    b.target(&p(4), name, "sync", SAME);
+    unison(b, p, name, 16);
+}
+
+/// String's decays: v, or 2 v - 1 extended.
+fn string_decay(extended: bool) -> Conv {
+    if extended { Conv::Line(2.0, -1.0) } else { SAME }
+}
+
+/// Surge's String: exciter and its level (whose deform is the oversampling and interpolation),
+/// the decays, string 2's detune, the balance, and the stiffness (whose deform is its filter).
+fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
+    let mut exciter = b.p(&p(0)).value.i().clamp(0, 15) as usize;
+    if exciter == 15 {
+        b.say(format!("{name}: its Scene A exciter (scene A's sound into scene B's strings) has no place in one module; it takes the Audio In exciter, which hears nothing."));
+        exciter = 14;
+    } else if exciter == 14 {
+        b.say(format!("{name}: its Audio In exciter hears nothing, the host's input not being brought in."));
+    }
+    b.setting(name, "exciter", &option("sxt string", &[], "exciter", exciter));
+    let level = b.p(&p(1));
+    // os_onex 2, os_twox 4; interp_zoh 8, lin 16, sinc 32.
+    b.setting(name, "oversampling", if level.deform_type & 4 != 0 { "2x" } else { "1x" });
+    let interpolation = match level.deform_type & (8 | 16 | 32) {
+        16 => 1,
+        8 => 2,
+        _ => 0,
+    };
+    b.setting(name, "interpolation", &option("sxt string", &[], "interpolation", interpolation));
+    b.target(&p(1), name, "exciter level", SAME);
+    b.target(&p(2), name, "string 1 decay", string_decay(b.p(&p(2)).extend_range));
+    b.target(&p(3), name, "string 2 decay", string_decay(b.p(&p(3)).extend_range));
+    let detune = b.p(&p(4));
+    b.setting(name, "detune in hertz", if detune.absolute { "on" } else { "off" });
+    b.target(&p(4), name, "string 2 detune", Conv::Line(detune_scale(detune), 0.0));
+    b.target(&p(5), name, "string balance", SAME);
+    let stiffness = b.p(&p(6));
+    // filter_fixed 64, filter_keytrack 128, filter_compensate 256.
+    let keytracked = stiffness.deform_type & 64 == 0 && stiffness.deform_type & 128 != 0;
+    b.setting(name, "stiffness filter", &option("sxt string", &[], "stiffness filter", usize::from(keytracked)));
+    b.setting(name, "tuning compensation", if stiffness.deform_type & 256 != 0 { "on" } else { "off" });
+    b.target(&p(6), name, "stiffness", SAME);
+}
+
+/// Twist's harmonics, timbre, morph, and aux mix: Plaits' 0 to 1 of Surge's -1 to 1.
+const UNIPOLAR: Conv = Conv::Line(0.5, 0.5);
+
+/// Surge's Twist: engine, the four Plaits controls, the LPG, and whether FM reaches it.
+fn twist(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str, fm_routed: bool) {
+    let engine = b.p(&p(0)).value.i().clamp(0, 15) as usize;
+    b.setting(name, "engine", &option("sxt twist", &[], "engine", engine));
+    b.target(&p(1), name, "harmonics", UNIPOLAR);
+    b.target(&p(2), name, "timbre", UNIPOLAR);
+    b.target(&p(3), name, "morph", UNIPOLAR);
+    b.setting(name, "aux mode", if b.p(&p(4)).extend_range { "pan" } else { "mix" });
+    b.target(&p(4), name, "aux mix", UNIPOLAR);
+    b.setting(name, "LPG", if b.p(&p(5)).deactivated { "off" } else { "on" });
+    b.target(&p(5), name, "LPG response", SAME);
+    b.target(&p(6), name, "LPG decay", SAME);
+    b.setting(name, "FM routed", if fm_routed { "on" } else { "off" });
+}
+
+/// Surge's Alias: shape, wrap, mask (its deform ramp unmasked), threshold, bit crush, unison,
+/// and the additive wave's 16 harmonics.
+fn alias(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name: &str) {
+    let shape = b.p(&p(0)).value.i().clamp(0, 17) as usize;
+    b.setting(name, "shape", &option("sxt alias", &[], "shape", shape));
+    match shape {
+        5..=7 => b.say(format!("{name}: its {} wave reads Surge's memory, and plays as Alias Mem.", option("sxt alias", &[], "shape", shape))),
+        9 => b.say(format!("{name}: its Audio In wave hears nothing, the host's input not being brought in.")),
+        _ => {}
+    }
+    b.target(&p(1), name, "wrap", SAME);
+    b.target(&p(2), name, "mask", SAME);
+    b.setting(name, "ramp unmasked", if b.p(&p(2)).deform_type != 0 { "on" } else { "off" });
+    b.target(&p(3), name, "threshold", SAME);
+    b.target(&p(4), name, "bitcrush", SAME);
+    unison(b, p, name, 16);
+    let extra = &b.patch.scene(s).data().oscs[o].extra;
+    for (k, v) in extra.iter().take(16).enumerate() {
+        b.setting(name, &format!("harmonic {}", k + 1), &number(*v as f64));
+    }
+}
+
+/// A Wavetable or Window oscillator's table: the one the preset carries, written to a .wt file;
+/// or else Surge's own by its name; or else Surge's first factory table, as a fresh Surge plays.
+fn table(b: &mut Builder, s: usize, o: usize, name: &str) {
+    let od = &b.patch.scene(s).data().oscs[o];
+    let named = od.wavetable_name.trim();
+    let mut why = String::new();
+    if let Some(t) = &od.wavetable {
+        if t.built {
+            if t.flags & WTF_IS_SAMPLE != 0 {
+                b.say(format!("{name}: its table is a sample, played here as a wavetable of its {} frames.", t.n_tables));
+            }
+            let bytes = wt_bytes(t);
+            match calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None) {
+                Ok(_) => {
+                    let _ = std::fs::create_dir_all(&b.places.scratch);
+                    b.written += 1;
+                    let file = b.places.scratch.join(format!("{} {}.wt", name, b.written));
+                    match std::fs::write(&file, &bytes) {
+                        Ok(()) => {
+                            b.step(Step::Wavetable { module: name.into(), file: file.to_string_lossy().into_owned() });
+                            return;
+                        }
+                        Err(e) => why = format!("its table could not be written ({e})"),
+                    }
+                }
+                Err(e) => why = format!("its table cannot be read here ({e})"),
+            }
+        } else {
+            why = "its table is one Surge refuses (too long or too many frames)".into();
+        }
+    }
+    let plain = !named.is_empty() && !named.starts_with("(Patch");
+    if plain {
+        if let Some(file) = find_table(&b.places.tables, named) {
+            if !why.is_empty() {
+                b.say(format!("{name}: {why}; Surge's {named} is loaded by its name."));
+            }
+            b.step(Step::Wavetable { module: name.into(), file: file.to_string_lossy().into_owned() });
+            return;
+        }
+    }
+    let first = first_factory_table(&b.places.tables);
+    let lack = if !why.is_empty() {
+        why
+    } else if plain {
+        format!("its table, {named}, is not carried and not found here")
+    } else {
+        "it carries no table".into()
+    };
+    match first {
+        Some(file) => {
+            let shown = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            b.say(format!("{name}: {lack}, so it plays Surge's first factory table, {shown}, as a fresh Surge does."));
+            b.step(Step::Wavetable { module: name.into(), file: file.to_string_lossy().into_owned() });
+        }
+        None => b.say(format!("{name}: {lack}, and Surge's tables are not found here, so it plays its own sine.")),
+    }
+}
+
+/// A Surge .wt file of a table as the preset carries it: `vawt`, samples per frame, frames,
+/// and flags, little-endian, then the frames. A sample's flags are dropped (CalmSynth reads no
+/// sample as one), and so is the metadata flag, as no metadata follows.
+fn wt_bytes(t: &Wavetable) -> Vec<u8> {
+    let flags = t.flags & (WTF_INT16 | 8);
+    let mut bytes = b"vawt".to_vec();
+    bytes.extend(t.n_samples.to_le_bytes());
+    bytes.extend(t.n_tables.to_le_bytes());
+    bytes.extend(flags.to_le_bytes());
+    bytes.extend(&t.data);
+    bytes
+}
+
+fn is_table(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("wt") || e.eq_ignore_ascii_case("wav"))
+}
+
+/// Every table under a folder, sorted, depth first.
+fn tables_under(folder: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(read) = std::fs::read_dir(folder) else { return };
+    let mut entries: Vec<PathBuf> = read.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    entries.sort_by_key(|p| p.to_string_lossy().to_lowercase());
+    for path in entries {
+        if path.is_dir() {
+            tables_under(&path, found);
+        } else if is_table(&path) {
+            found.push(path);
+        }
+    }
+}
+
+/// Surge's table of a name, "category/name" or a bare name, in the folders given.
+fn find_table(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
+    let name = name.replace('\\', "/");
+    for folder in folders {
+        for extension in ["wt", "wav"] {
+            let path = folder.join(format!("{name}.{extension}"));
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+    let bare = name.rsplit('/').next().unwrap_or(&name).to_lowercase();
+    for folder in folders {
+        let mut found = Vec::new();
+        tables_under(folder, &mut found);
+        if let Some(path) = found
+            .into_iter()
+            .find(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == bare))
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Surge's first factory table, the first in its factory wavetables folder.
+fn first_factory_table(folders: &[PathBuf]) -> Option<PathBuf> {
+    let factory = folders.iter().find(|f| f.file_name().is_some_and(|n| n == "wavetables")).or(folders.first())?;
+    let mut found = Vec::new();
+    tables_under(factory, &mut found);
+    found.into_iter().next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fm3_ratios_extended_are_surge_s() {
+        // Above 16: (v - 16) 31 / 16 + 1; 32 is 32.
+        assert!((fm3_ratio(32.0, true).natural(32.0) - 32.0).abs() < 1e-9);
+        assert!((fm3_ratio(20.0, true).natural(20.0) - (4.0 * 31.0 / 16.0 + 1.0)).abs() < 1e-9);
+        // At or below: -((16 - v) 31 / 16 + 1), one over its size; 0 is -32, 16 is -1.
+        assert!((fm3_ratio(0.0, true).natural(0.0) + 32.0).abs() < 1e-9);
+        assert!((fm3_ratio(16.0, true).natural(16.0) + 1.0).abs() < 1e-9);
+        assert!((fm3_ratio(8.0, true).natural(8.0) + (8.0 * 31.0 / 16.0 + 1.0)).abs() < 1e-9);
+        assert_eq!(fm3_ratio(3.5, false).natural(3.5), 3.5);
+    }
+
+    #[test]
+    fn fm3_frequencies_are_surge_s() {
+        let (conv, base) = fm3_frequency();
+        let surge = |v: f64| 8.1758 * ((69.0 + 69.0 * (v - 16.0) / 16.0) / 12.0f64).exp2();
+        for v in [0.0, 5.0, 16.0, 27.0, 32.0] {
+            let ours = conv.natural(v + base);
+            assert!((ours / surge(v) - 1.0).abs() < 1e-4, "{v}: {ours} against {}", surge(v));
+        }
+        // M3: 261.63 Hz at 0.
+        assert!((Conv::Hertz.natural(0.0 - 9.0) - 261.6256).abs() < 1e-3);
+    }
+
+    #[test]
+    fn plaits_and_string_conversions() {
+        assert_eq!(UNIPOLAR.natural(-1.0), 0.0);
+        assert_eq!(UNIPOLAR.natural(1.0), 1.0);
+        assert_eq!(string_decay(true).natural(0.25), -0.5);
+        assert_eq!(string_decay(false).natural(0.25), 0.25);
+    }
+
+    #[test]
+    fn a_carried_table_writes_as_surge_s_file() {
+        let data: Vec<u8> = (0..2 * 256).flat_map(|i| ((i % 256) as i16 * 64 - 8192).to_le_bytes()).collect();
+        let t = Wavetable { header: [0; 12], n_samples: 256, n_tables: 2, flags: WTF_INT16 | 16, data, built: true };
+        let bytes = wt_bytes(&t);
+        assert_eq!(&bytes[..4], b"vawt");
+        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 256);
+        assert_eq!(u16::from_le_bytes(bytes[8..10].try_into().unwrap()), 2);
+        assert_eq!(u16::from_le_bytes(bytes[10..12].try_into().unwrap()), WTF_INT16);
+        let read = calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None).expect("read back");
+        assert_eq!(read.frames(), 2);
+        assert_eq!(read.source_frame(), Some(256));
+    }
 }
