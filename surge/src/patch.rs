@@ -7,8 +7,12 @@
 //! modules is the importer's.
 //!
 //! The reading follows SurgePatch::load_patch and load_xml (src/common/SurgePatch.cpp) as Surge's
-//! loadRaw runs them, step for step, and then each oscillator's and effect's
-//! handleStreamingMismatches as update_controls runs them. A chunk is Surge's own: the 'sub3' tag,
+//! loadRaw runs them, step for step, then each oscillator's and effect's
+//! handleStreamingMismatches as update_controls runs them, then loadFx's holding of each effect
+//! parameter to its range. Last, each value is given in its parameter's own value type (an
+//! effect's or oscillator's by its type): Value::f and Value::i read Surge's union either way, so
+//! a float parameter an old patch wrote as an integer's bits reads as the float Surge plays.
+//! A chunk is Surge's own: the 'sub3' tag,
 //! the XML's size and six wavetable sizes (scene A then B, oscillators 1 to 3, little-endian), the
 //! XML, each wavetable (a 12-byte header, then its frames), and an optional zstd-packed block of
 //! effect data (the convolution's impulse responses, wavetable snapshots), kept here as it is. A
@@ -29,7 +33,13 @@
 //! clear_flags leaves it, and an oscillator's or effect's abilities are its type's.
 //!
 //! TinyXML reads an attribute's number as C's sscanf does, from its start for as long as it is a
-//! number, so "3.7" is 3 to an integer and "12abc" is 12; att_i and att_f do the same.
+//! number, so "3.7" is 3 to an integer and "12abc" is 12; att_i and att_f do the same ("nan",
+//! which a few MSEGs carry, is no number to it). It also takes what XML 1.0 refuses, an ampersand
+//! of no entity and a reference to a control character, which xml_text makes readable.
+//!
+//! Checked against Surge XT itself on all 3,561 presets it carries, revisions 4 to 31, by
+//! `surge-host check` (docs/cli/import-surge.md, section 1.4): every parameter's value and flags,
+//! every routing, and the rest agree, but for what Surge takes from the patch before.
 
 mod params;
 pub mod upgrade;
@@ -658,7 +668,7 @@ fn scan_f(s: &str) -> Option<f64> {
         }
     }
     let num = &t[..end];
-    let num = if num.ends_with('.') { &num[..num.len() - 1] } else { num };
+    let num = num.strip_suffix('.').unwrap_or(num);
     num.trim_start_matches('+').parse().ok().or(Some(0.0))
 }
 

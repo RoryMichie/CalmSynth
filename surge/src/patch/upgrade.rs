@@ -76,10 +76,23 @@
 //! * Conditioner, 15 and before: bass and treble active; 16 and before: side low cut at -60
 //!   and deactivated.
 //!
+//! Then loadFx (load_fx): an empty slot's parameters are integer 0, and each parameter of a slot
+//! in use takes its effect's value type and is held to its range, extended or not (a Delay's
+//! input channel, once a float, held to 1; a Chorus rate past 9 held to 9). Airwindows first makes
+//! its eleven a percentage each, held to 0 to 1 as floats, then gives each its chosen effect's
+//! type with the bits kept. Last (value_types), each scene, global and oscillator parameter's
+//! value is given in its own value type, which changes no bit.
+//!
 //! What these cannot reproduce, as it is Surge's runtime state rather than the patch's: the
 //! Sine's character filter, set by revision 15 and before on the oscillator object Surge makes
-//! and throws away; and where an upgrade sets a value by the parameter's own range (val_min,
-//! val_max), the range is written here as Surge's ctrltype gives it.
+//! and throws away. Where an upgrade sets a value by the parameter's own range (val_min,
+//! val_max), the range is written here as Surge's ctrltype gives it. And what Surge keeps from
+//! the patch before where a patch does not say, taken here as a fresh Surge has it (after Init
+//! Saw): a deform type the XML does not give (0), as for an effect parameter of an old patch
+//! whose effect has since gained deform options (Surge's own Delay times default to tape mode
+//! only when chosen afresh); the voice modes of a patch without `<nonparamconfig>`; a scene
+//! MSEG's endpoint mode where the patch has no MSEG for it; and the wavetable of a Wavetable or
+//! Window oscillator whose patch carries none, or one Surge refuses (Wavetable::built).
 
 use super::{
     OT_AUDIOINPUT, OT_FM2, OT_FM3, OT_MODERN, OT_SHNOISE, OT_SINE, OT_STRING, OT_TWIST, OT_WAVETABLE, OT_WINDOW, Patch,
@@ -126,7 +139,8 @@ fn reso_2p(reso: f32) -> f32 {
     1.0 - (1.0 - ((1.0 - q) / 1.05)).sqrt()
 }
 
-/// load_xml's upgrades, in its order.
+/// load_xml's upgrades, in its order. Surge's constants are written as Surge has them.
+#[allow(clippy::excessive_precision)]
 pub fn patch(p: &mut Patch) {
     let rev = p.revision;
     let scenes = ["a", "b"];
@@ -295,9 +309,8 @@ pub fn patch(p: &mut Patch) {
                 let ty = p.p(&format!("{f}type")).value.i();
                 let s = p.pm(&format!("{f}subtype"));
                 let sub = s.value.i();
-                if ty == OBXD_4POLE && sub == 3 {
-                    int(s, 4);
-                } else if ty == BP12 && sub == 2 {
+                // OB-Xd 24 dB to Broken 24 dB; BP 12 Clean to Legacy Clean, Driven to Legacy Driven.
+                if (ty == OBXD_4POLE && sub == 3) || (ty == BP12 && sub == 2) {
                     int(s, 4);
                 } else if ty == BP12 && sub == 1 {
                     int(s, 3);
@@ -454,6 +467,7 @@ pub fn oscillators(p: &mut Patch) {
 }
 
 /// Each effect's handleStreamingMismatches, for the slots in use, by type.
+#[allow(clippy::excessive_precision)]
 pub fn effects(p: &mut Patch) {
     let rev = p.revision;
     for fx in 1..=16 {
@@ -626,13 +640,7 @@ pub fn load_fx(p: &mut Patch) {
             int(p.pm(&q(0)), sub);
             for i in 1..12 {
                 let par = p.pm(&q(i));
-                let mut v = par.value.f();
-                if v < 0.0 {
-                    v = 0.0;
-                }
-                if v > 1.0 {
-                    v = 1.0;
-                }
+                let v = par.value.f().clamp(0.0, 1.0);
                 let valtype = super::params::fx_range(14, sub, i).map_or(2, |r| r.valtype);
                 par.value = if valtype == 2 { Value::Float(v) } else { Value::Int(v.to_bits() as i32) };
             }

@@ -18,6 +18,12 @@
 //! that is what they are while a patch is read (an oscillator takes its own type's only after the
 //! XML is read); an effect's are not, as Surge makes every effect parameter a plain integer of no
 //! type while it reads, and so they default to integer 0 with none of those abilities.
+//!
+//! What a parameter is once its oscillator or effect has its type is in ranges.tsv, read from
+//! Surge by `surge-host ranges`: each effect parameter's value type and the range loadFx holds
+//! it to, plain and extended, by effect type (and by Airwindows effect), and each oscillator
+//! parameter's value type, by oscillator type. Both tables are Surge XT's of the 1.4.0 nightly of
+//! 2 November 2026, and are written again from a newer one by the same commands.
 
 use super::Value;
 use std::collections::HashMap;

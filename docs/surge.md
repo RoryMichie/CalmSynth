@@ -41,7 +41,7 @@ Surge's envelope (analog and digital modes, its curves); its LFO, ten shapes eac
 
 ## 3. The import, after
 
-Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parameter in its own units, modulation routings inside the parameter they reach, and any wavetables after the XML. Patches span revisions 4 to 31, and SurgePatch.cpp's 25 upgrades for older revisions are to be repeated. Modulation depths are in Surge's normalised units, so its table of each parameter's range is needed. Surge XT is installed here as a CLAP, so a small host renders references as serum-host does for Serum. The scene (two scenes, split and dual modes, FM routing, ring modulators, noise, filter configurations, feedback, waveshaper) is built of flows, as the Serum import builds its voice.
+Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parameter in its own units, modulation routings inside the parameter they reach, and any wavetables after the XML. Patches span revisions 4 to 31, and SurgePatch.cpp's upgrades for older revisions are repeated: the surge crate reads a patch into what Surge holds after loading it (docs/cli/import-surge.md, section 1), checked against Surge on all 3,561 presets it carries. Modulation depths are in Surge's normalised units, so its table of each parameter's range is needed. Surge XT is installed here as a CLAP, so a small host renders references as serum-host does for Serum. The scene (two scenes, split and dual modes, FM routing, ring modulators, noise, filter configurations, feedback, waveshaper) is built of flows, as the Serum import builds its voice.
 
 ## 4. Done
 

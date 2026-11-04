@@ -13,6 +13,20 @@
 //!   with, as a number and as Surge shows it.
 //! * `state <out.bin> [preset.fxp]`: Surge's state, as the state extension saves it, of the patch
 //!   it starts with or of a preset loaded.
+//! * `resave <preset.fxp> <out.xml>`: the patch XML of the state Surge saves after loading a
+//!   preset, a bare chunk, or bare XML: the patch as Surge holds it, at the current revision.
+//! * `read <preset.fxp>`: what the patch module reads in a preset opened as a preset, without
+//!   Surge.
+//! * `check <folder> [--jobs n] [--log file]`: reads every preset under the folder with the patch
+//!   module and loads it into Surge, and says where the two disagree, by count with the first
+//!   preset of each (compare says what is compared). It runs as n copies of itself (4 unless
+//!   said, 8 at most), each with its own Surge and its share (`--shard i/n`, `--from k`), as a
+//!   plugin is not to be called from several threads; a copy Surge crashes is started again at
+//!   the preset, and after it if it crashes there twice. The log has every disagreement.
+//! * `defaults <out.tsv>`: what Surge holds of each parameter a patch does not name, for
+//!   surge/src/patch/defaults.tsv.
+//! * `ranges <out.tsv>`: each effect parameter's value type and range as Surge's loadFx holds it,
+//!   and each oscillator parameter's value type, for surge/src/patch/ranges.tsv.
 //!
 //! A preset is loaded as its chunk, and checked by the state Surge saves after: the preset's name
 //! and scene A oscillator 1's type must come back. The patch Surge starts with is Init Saw from
@@ -200,9 +214,7 @@ fn read(path: &str) {
         let grouped = |s: &str| ["osc", "filter", "env", "lfo"].iter().any(|g| s.starts_with(g) && s.len() > g.len());
         let group = if spec.scene > 0 && grouped(parts[1]) {
             format!("{}_{}", parts[0], parts[1])
-        } else if spec.scene > 0 {
-            parts[0].to_string()
-        } else if parts[0].starts_with("fx") && parts[0].len() > 2 {
+        } else if spec.scene > 0 || (parts[0].starts_with("fx") && parts[0].len() > 2) {
             parts[0].to_string()
         } else {
             "global".to_string()
@@ -725,7 +737,7 @@ fn ranges(plugin: &mut Plugin, path: &str) {
     );
     let row = |plugin: &mut Plugin, out: &mut String, kind: i32, sub: i32| {
         let mut bounds = Vec::new();
-        let mut types = vec![-1; 12];
+        let mut types = [-1; 12];
         for extend in [false, true] {
             let mut pair = Vec::new();
             for sign in [-1.0f32, 1.0] {
@@ -760,13 +772,9 @@ fn ranges(plugin: &mut Plugin, path: &str) {
             }
             let bits = |sign: f32| ((sign * high).to_bits() as i32).to_string();
             let show = |v: &str, sign: f32| {
-                if types[i] == 2 && v.parse::<f32>().is_ok_and(|x| x.abs() >= high) {
-                    "-".to_string()
-                } else if types[i] != 2 && v == bits(sign) {
-                    "-".to_string()
-                } else {
-                    v.to_string()
-                }
+                let unheld =
+                    if types[i] == 2 { v.parse::<f32>().is_ok_and(|x| x.abs() >= high) } else { v == bits(sign) };
+                if unheld { "-".to_string() } else { v.to_string() }
             };
             let _ = writeln!(
                 out,
