@@ -7,6 +7,9 @@
 //! is `2^32 - r` there: with Windows' rand(), which gives 0 to 32767, every seed is within 32767
 //! of 2^32, whatever rand() gave. A port seeds it so too, with the first numbers Windows' rand()
 //! gives unseeded, 41 and 18467, so that it is the same every time it is made ([`seeds`]).
+//! Surge itself seeds rand() from the clock (`srand(time(nullptr))` in SurgeSynthesizer.cpp),
+//! so its seeds differ from run to run, as does any plugin that calls rand() while it plays;
+//! the few ports that do use a copy of Windows' rand() of their own, started at its unseeded state.
 
 /// The left and right states as a plugin seeds them, `2^32 - rand()`, with Windows' first two
 /// numbers from rand(), 41 and 18467.

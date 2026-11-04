@@ -42,76 +42,76 @@ pub mod galactic;
 pub mod mojo;
 
 // Batch 1.
-pub mod logical;
-pub mod compresaturator;
-pub mod pop;
-pub mod drum_slam;
-pub mod point;
-pub mod butter_comp;
-pub mod pressure;
 pub mod ad_clip;
 pub mod block_party;
-pub mod pye_wacket;
-pub mod surge;
-pub mod vari_mu;
+pub mod butter_comp;
+pub mod compresaturator;
+pub mod drum_slam;
+pub mod logical;
 pub mod one_corner_clip;
+pub mod point;
+pub mod pop;
+pub mod pressure;
+pub mod pye_wacket;
 pub mod slew;
 pub mod slew_two;
+pub mod surge;
+pub mod vari_mu;
 
 // Batch 2.
-pub mod to_tape;
-pub mod capacitor;
-pub mod nc_seventeen;
-pub mod drive;
-pub mod derez;
-pub mod iron_oxide;
-pub mod bit_glitter;
-pub mod density;
 pub mod air;
 pub mod apicolypse;
 pub mod bass_drive;
+pub mod bit_glitter;
+pub mod capacitor;
 pub mod cojones;
+pub mod density;
+pub mod derez;
+pub mod drive;
 pub mod focus;
 pub mod fracture;
 pub mod hard_vacuum;
+pub mod iron_oxide;
 pub mod loud;
-pub mod spiral;
-pub mod unbox;
+pub mod nc_seventeen;
 pub mod single_ended_triode;
+pub mod spiral;
+pub mod to_tape;
+pub mod unbox;
 
 // Batch 3.
 pub mod bright_ambience;
-pub mod matrix_verb;
 pub mod chamber;
-pub mod melt;
-pub mod star_child;
-pub mod infinity;
-pub mod verbity;
-pub mod hombre;
 pub mod de_bess;
+pub mod hombre;
+pub mod infinity;
+pub mod matrix_verb;
+pub mod melt;
 pub mod nonlinear_space;
+pub mod star_child;
+pub mod verbity;
 
 // Batch 4.
 pub mod pocket_verbs;
 
 // Batch 5.
-pub mod to_vinyl;
+pub mod buss_colors;
+pub mod chrome_oxide;
 pub mod crunchy_groove_wear;
-pub mod groove_wear;
 pub mod deck_wrecka;
 pub mod dust_bunny;
-pub mod noise;
-pub mod voice_of_the_starship;
-pub mod buss_colors;
-pub mod mackity;
+pub mod groove_wear;
 pub mod mack_eq;
-pub mod tape_dust;
-pub mod chrome_oxide;
+pub mod mackity;
+pub mod noise;
 pub mod power_sag;
+pub mod tape_dust;
+pub mod to_vinyl;
+pub mod voice_of_the_starship;
 
 // Batch 6.
-pub mod glitch_shifter;
 pub mod cabs;
+pub mod glitch_shifter;
 
 // Batch 7.
 pub mod dub_center;
@@ -119,8 +119,8 @@ pub mod dub_sub;
 pub mod fire_amp;
 
 // Batch 8.
-pub mod triple_spread;
 pub mod pafnuty;
+pub mod triple_spread;
 pub mod y_filters;
 pub mod z_filters;
 
@@ -286,7 +286,6 @@ pub static EFFECTS: &[Info] = &[
     one_corner_clip::INFO,
     slew::INFO,
     slew_two::INFO,
-
     // Batch 2.
     to_tape::INFO,
     capacitor::INFO,
@@ -307,7 +306,6 @@ pub static EFFECTS: &[Info] = &[
     spiral::INFO,
     unbox::INFO,
     single_ended_triode::INFO,
-
     // Batch 3.
     bright_ambience::INFO,
     matrix_verb::INFO,
@@ -319,10 +317,8 @@ pub static EFFECTS: &[Info] = &[
     hombre::INFO,
     de_bess::INFO,
     nonlinear_space::INFO,
-
     // Batch 4.
     pocket_verbs::INFO,
-
     // Batch 5.
     to_vinyl::INFO,
     crunchy_groove_wear::INFO,
@@ -337,27 +333,16 @@ pub static EFFECTS: &[Info] = &[
     tape_dust::INFO,
     chrome_oxide::INFO,
     power_sag::INFO,
-
     // Batch 6.
     glitch_shifter::INFO,
     cabs::INFO,
-
     // Batch 7.
     fire_amp::INFO,
     dub_sub::INFO,
     dub_center::INFO,
-
     // Batch 8.
     triple_spread::INFO,
     pafnuty::INFO,
-    y_filters::YLOWPASS,
-    y_filters::YBANDPASS,
-    y_filters::YHIGHPASS,
-    y_filters::YNOTCH,
-    z_filters::ZLOWPASS,
-    z_filters::ZBANDPASS,
-    z_filters::ZHIGHPASS,
-    z_filters::ZNOTCH,
     y_filters::YLOWPASS,
     y_filters::YBANDPASS,
     y_filters::YHIGHPASS,
@@ -511,11 +496,15 @@ mod tests {
     /// AW_IN (Surge's own render with its effect off, say) through the effect AW_KEY, its
     /// parameters AW_VALUES (comma-separated, from 0 to 1, as Surge hands them the plugin; a
     /// choice's as `0.005 + 0.99 * choice / most`; the rest where one is left empty or the list
-    /// is not set), into AW_OUT,
-    /// 32-bit floats, after the phases of silence AW_PHASES (as Surge's render host runs the
-    /// effect before its note; scratchpad aw_compare.py works them out); and where AW_AGAINST
-    /// names a WAV file (Surge's render with the effect on),
-    /// prints how far the two are apart.
+    /// is not set), into AW_OUT, 32-bit floats; and where AW_AGAINST names a WAV file (Surge's
+    /// render with the effect on), prints how far the two are apart.
+    ///
+    /// First it runs the phases of silence AW_PHASES, so that the effect's state is Surge's when
+    /// the note comes. surge-host (docs/cli/surge-host.md) makes the effect at the `--set` that
+    /// chooses it, and Surge runs its first block of 32 with every parameter at 0 (the values
+    /// from before it was chosen); the host then runs 512 samples after each `--set` and 2048
+    /// before the note. So with one more `--set` after the effect's: `32:0,0,0;480:;512:<values
+    /// after it>;2048:<values>`. Found by matching Surge's renders to the bit (4 November 2026).
     /// `cargo test --release -p calmsynth-dsp --lib airwindows::tests::render -- --ignored --nocapture`.
     #[test]
     #[ignore]
