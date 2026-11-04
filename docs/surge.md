@@ -46,16 +46,16 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 ## 4. Done
 
 * The Surge XT category, and what the oscillators share (dsp/src/surge/: the sinc table, smoothers, drift, unison, character, pitch).
-* The Classic oscillator, as the SXT classic oscillator (4 November 2026).
-* The Wavetable oscillator, as the SXT wavetable oscillator, its table read at the frame length of the file it came from, which CalmSynth's wavetables now keep (4 November 2026).
+* The Classic oscillator, as the classic oscillator (4 November 2026).
+* The Wavetable oscillator, as the wavetable oscillator XT, its table read at the frame length of the file it came from, which CalmSynth's wavetables now keep (4 November 2026).
 * The envelope, as the SXT envelope, digital and analog (4 November 2026).
 * Airwindows' effects, each its own kind in the airwindows category with a branch for each of Surge's groups, run as Surge's AirWindowsEffect runs them (dsp/src/airwindows/, engine/src/modules/airwindows/): all 75 effects of Surge's registry, its NoOps aside. Each was checked against Surge XT itself on the same input; those without randomness match to about 120 dB or more below Surge's level, and those that draw on C's rand() while they play (Surge seeds it from the clock, so Surge differs from itself run to run) by their spectrograms (4 November 2026).
 * Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).
-* The Sine oscillator, as the SXT sine oscillator (4 November 2026).
+* The Sine oscillator, as the sine oscillator (4 November 2026).
 * The FM2 and FM3 oscillators, as the SXT FM2 and FM3 oscillators (4 November 2026).
-* The S&H Noise oscillator, as the SXT S&H noise oscillator (4 November 2026).
-* The String oscillator, as the SXT string oscillator, every exciter but Scene A (4 November 2026).
-* The Twist oscillator, Plaits and all sixteen of its engines, as the SXT twist oscillator (4 November 2026).
+* The S&H Noise oscillator, as the S&H noise oscillator (4 November 2026).
+* The String oscillator, as the string oscillator, every exciter but Scene A (4 November 2026).
+* The Twist oscillator, Plaits and all sixteen of its engines, as the twist oscillator (4 November 2026).
 * The sample and hold, as the SXT sample and hold (4 November 2026).
 * Comb + and comb -, half and all wet, as the SXT comb (4 November 2026).
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
@@ -66,9 +66,9 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
 * The LFO, as the SXT LFO: its ten shapes (the formula shape silent, Lua not being ported), deforms, trigger modes, envelope, step sequencer, and Surge's own MSEG, as a voice or scene LFO (4 November 2026).
-* The Window oscillator, as the SXT window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
-* The Modern oscillator, as the SXT modern oscillator (4 November 2026).
-* The Alias oscillator, as the SXT alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).
+* The Window oscillator, as the window oscillator, in Surge's integer arithmetic with Surge's own window table (4 November 2026).
+* The Modern oscillator, as the modern oscillator (4 November 2026).
+* The Alias oscillator, as the alias oscillator; of its memory waves, Alias Mem (its own output) and Step Seq Mem (untouched step sequencers) are carried over, Osc, Scene, and DAW Chunk Mem play as Alias Mem, and Audio In reads an input a block late (4 November 2026).
 * The MS Tool, as the SXT mid-side tool (4 November 2026).
 * The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
 * The Ring Modulator, as the SXT ring modulator, its Audio In carrier a carrier input on the module (4 November 2026).
@@ -113,7 +113,7 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The Twist oscillator's harmonics, timbre, morph and aux mix are Plaits' 0 to 1, a stored v being (v + 1) / 2; LPG response and decay are as stored. Its Engine is param 0 (0 to 15), and its LPG is on where LPG Response (param 5) is not deactivated. Aux Mix extended is the port's aux mode "pan", which changes what the control does rather than its range. Its FM routed setting is on where the scene's FM routing reaches the oscillator.
 * Patches of revision 25 and before play the wavetable oscillator's legacy morph.
 * The SXT waveshaper's smoothing is on for the filter configurations Serial 1 to 3, Parallel, and Ring, and off for Stereo and Wide; an oscillator's wide setting is on only in Wide.
-* The SXT classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.
+* The classic oscillator's held saw carries a DC offset of about 0.14 percent of its peak, against Surge's 0.03 (4 November 2026, Init Saw at C4): about 72 dB down, heard only through the frequency shifter or ring modulator, where Surge's scene low cut would remove it. Not chased.
 * The EQ's and Graphic EQ's deactivated bands are their band switch settings off; frequencies are hertz, 440 * 2^(v / 12).
 * Surge's effects come with the values of their Init snapshots in resources/surge-shared/configuration.xml, not their parameters' own defaults (the conditioner's width is 100%, its threshold -6 dB); the ports rest there. A stored effect has every value, so the import reads them.
 * surge-host's render-init, setting an effect's type by CLAP, leaves the effect's other parameters at 0 rather than its Init snapshot (a Distortion's high cuts at 440 Hz): set every parameter that matters when comparing.

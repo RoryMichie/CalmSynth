@@ -1,4 +1,4 @@
-//! The SXT sine oscillator: Surge XT's Sine, a sine through one of 32 shapes, with feedback, a
+//! The sine oscillator: Surge XT's Sine, a sine through one of 32 shapes, with feedback, a
 //! low and a high cut, and up to 16 unison copies. The arithmetic is
 //! calmsynth_dsp::surge::sine; here are the module's ports, in natural units where Surge's are
 //! not.
@@ -170,11 +170,11 @@ struct SineVoice {
 
 impl ModuleSpec for SurgeSine {
     fn name(&self) -> &'static str {
-        "SXT sine oscillator"
+        "sine oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT sine"
+        "sine"
     }
 
     fn is_oscillator(&self) -> bool {

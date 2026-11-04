@@ -1,4 +1,4 @@
-//! The SXT FM3 oscillator: Surge XT's FM3, a sine carrier bent by three sine modulators, two at
+//! The FM3 oscillator: Surge XT's FM3, a sine carrier bent by three sine modulators, two at
 //! a ratio of it or at fixed frequencies, the third always at a fixed frequency, with feedback.
 //! The arithmetic is calmsynth_dsp::surge::fm3; here are the module's ports, in natural units
 //! where Surge's are not.
@@ -126,11 +126,11 @@ fn frequency_input(name: &'static str, rest: f32, lowest: f32, highest: f32) -> 
 
 impl ModuleSpec for SurgeFm3 {
     fn name(&self) -> &'static str {
-        "SXT FM3 oscillator"
+        "FM3 oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT FM3 osc"
+        "FM3 osc"
     }
 
     fn is_oscillator(&self) -> bool {

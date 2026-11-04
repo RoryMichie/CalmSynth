@@ -28,7 +28,7 @@ fn rms(samples: &[f32]) -> f64 {
     (samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
 }
 
-/// The effect after the SXT classic oscillator's saw; the patch, and the effect's id.
+/// The effect after the classic oscillator's saw; the patch, and the effect's id.
 fn through(effect: impl ModuleSpec + 'static) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });

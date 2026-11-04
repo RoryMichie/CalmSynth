@@ -94,3 +94,16 @@ fn a_worst_interpolator_is_read_as_a_sample_interleaver_its_smoothing_polyblep()
     then.modules[1].settings.insert("smoothing".into(), Value::Bool(true));
     assert_eq!(save(&load(&then).unwrap(), None), now);
 }
+
+#[test]
+fn surge_oscillators_saved_with_their_sxt_names_load_by_their_new_ones() {
+    use calmsynth_engine::modules::{SurgeClassic, SurgeFm2};
+    let mut document = Document::new();
+    document.add(SurgeClassic::default());
+    document.add(SurgeFm2::default());
+    let now = save(&document, None);
+    let mut then = now.clone();
+    then.modules[1].kind = "SXT classic oscillator".into();
+    then.modules[2].kind = "SXT FM2 oscillator".into();
+    assert_eq!(save(&load(&then).unwrap(), None), now);
+}

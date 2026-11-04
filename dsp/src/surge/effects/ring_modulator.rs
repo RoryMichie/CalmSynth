@@ -2,7 +2,7 @@
 //! CREDITS.md, section 1): the sound multiplied by a carrier through a model of a diode ring,
 //! after Parker's "A Simple Digital Model of the Diode-Based Ring-Modulator" (DAFx 2011).
 //!
-//! The carrier is one of the SXT sine oscillator's 32 shapes (calmsynth_dsp::surge::sine), up to
+//! The carrier is one of the sine oscillator's 32 shapes (calmsynth_dsp::surge::sine), up to
 //! 16 unison copies spread across the detune and panned from right to left, or a sound put in.
 //! At twice the rate (the sound raised by Surge's halfband, order 6, steep, which halves it), for
 //! each copy and each side:

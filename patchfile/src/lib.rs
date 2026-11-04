@@ -376,6 +376,18 @@ pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
         "follower" => "level follower",
         // Called "worst interpolator" until 3 November 2026.
         "worst interpolator" => "sample interleaver",
+        // Surge XT's oscillators were called "SXT ..." until 5 November 2026.
+        "SXT classic oscillator" => "classic oscillator",
+        "SXT sine oscillator" => "sine oscillator",
+        "SXT wavetable oscillator" => "wavetable oscillator XT",
+        "SXT S&H noise oscillator" => "S&H noise oscillator",
+        "SXT FM2 oscillator" => "FM2 oscillator",
+        "SXT FM3 oscillator" => "FM3 oscillator",
+        "SXT window oscillator" => "window oscillator",
+        "SXT modern oscillator" => "modern oscillator",
+        "SXT string oscillator" => "string oscillator",
+        "SXT twist oscillator" => "twist oscillator",
+        "SXT alias oscillator" => "alias oscillator",
         kind => kind,
     };
     calmsynth_engine::kinds::by_name(kind).map(|kind| (kind.make)())

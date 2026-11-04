@@ -1,4 +1,4 @@
-//! The SXT classic oscillator: Surge XT's Classic, its saw, pulse, and sub on one shape, with hard
+//! The classic oscillator: Surge XT's Classic, its saw, pulse, and sub on one shape, with hard
 //! sync and up to 16 unison copies. The arithmetic is calmsynth_dsp::surge::classic; here are the
 //! module's ports, in natural units where Surge's are not.
 //!
@@ -121,11 +121,11 @@ struct ClassicVoice {
 
 impl ModuleSpec for SurgeClassic {
     fn name(&self) -> &'static str {
-        "SXT classic oscillator"
+        "classic oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT classic"
+        "classic"
     }
 
     fn is_oscillator(&self) -> bool {

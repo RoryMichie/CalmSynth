@@ -1,11 +1,11 @@
-//! The SXT alias oscillator: Surge XT's Alias, deliberately aliasing 8-bit waves from the top byte
+//! The alias oscillator: Surge XT's Alias, deliberately aliasing 8-bit waves from the top byte
 //! of a phase counter, with Surge's wrap, mask, threshold, and bit crush, its TX and additive waves,
 //! its memory waves, and up to 16 unison copies. The arithmetic is calmsynth_dsp::surge::alias,
 //! whose header says what of the memory waves could and could not be carried over; here are the
 //! module's ports.
 //!
 //! It runs at twice the host's rate and is brought down as Surge's scene is, its controls taken
-//! every 32 samples from the note, as the SXT classic oscillator's are (classic.rs, which says
+//! every 32 samples from the note, as the classic oscillator's are (classic.rs, which says
 //! more). Its FM input moves the phase, as Surge's Alias does. Its audio in input is what the Audio
 //! In wave reads, where Surge reads its own input.
 //!
@@ -154,11 +154,11 @@ struct AliasVoice {
 
 impl ModuleSpec for SurgeAlias {
     fn name(&self) -> &'static str {
-        "SXT alias oscillator"
+        "alias oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT alias"
+        "alias"
     }
 
     fn is_oscillator(&self) -> bool {

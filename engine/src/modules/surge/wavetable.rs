@@ -1,4 +1,4 @@
-//! The SXT wavetable oscillator: Surge XT's Wavetable, its table read a sample at a time as steps
+//! The wavetable oscillator XT: Surge XT's Wavetable, its table read a sample at a time as steps
 //! at the frame's own length, between frames by the morph, with Surge's skews, saturation,
 //! formant, and up to 16 unison copies. The arithmetic is calmsynth_dsp::surge::wavetable, and the
 //! table as Surge keeps it, its frames at their own length with Surge's mipmaps, is
@@ -8,7 +8,7 @@
 //! it at: the frame size setting, or where that is "detected", the shortest that holds the table's
 //! harmonics (at least 256). A table from a Surge .wt of 1024-sample frames is had back exactly at
 //! 1024. It runs at twice the host's rate and is brought down as Surge's scene is, its controls
-//! taken every 32 samples from the note, as the SXT classic oscillator's are (classic.rs, which
+//! taken every 32 samples from the note, as the classic oscillator's are (classic.rs, which
 //! says more).
 //!
 //! Tested in dsp/src/surge/wavetable.rs and table.rs (a table of short frames had back exactly,
@@ -127,11 +127,11 @@ struct WavetableVoice {
 
 impl ModuleSpec for SurgeWavetable {
     fn name(&self) -> &'static str {
-        "SXT wavetable oscillator"
+        "wavetable oscillator XT"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT wavetable"
+        "wavetable XT"
     }
 
     fn is_oscillator(&self) -> bool {

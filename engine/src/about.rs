@@ -1107,7 +1107,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "SXT classic oscillator",
+        name: "classic oscillator",
         text: "Surge XT's Classic oscillator, as Surge plays it: one wave that turns from a pulse through a saw by its shape, with a sub an octave down mixed in, hard sync, and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down, so it sounds as Surge does with nothing after it. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place in it with retrigger off, as Surge's does by default.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1220,7 +1220,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT sine oscillator",
+        name: "sine oscillator",
         text: "Surge XT's Sine oscillator, as Surge plays it: a sine read through one of 32 shapes, halves and quarters of the sine kept, folded, or doubled, the TX81Z's eight waves among them, with feedback that bends it toward a saw or a square, a low and a high cut, and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place with it off.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1248,7 +1248,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT FM2 oscillator",
+        name: "FM2 oscillator",
         text: "Surge XT's FM2 oscillator, as Surge plays it: a sine whose phase two more sines bend, each at a whole-number multiple of its pitch, for the bells, electric pianos, and basses of two-operator FM. An offset pushes the first modulator up and the second down so that they beat, and feedback of the sine's own sound leans it toward a saw or a square. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1271,7 +1271,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT FM3 oscillator",
+        name: "FM3 oscillator",
         text: "Surge XT's FM3 oscillator, as Surge plays it: a sine whose phase three more sines bend. The first two follow the pitch at any ratio, whole or not, or each stays at a fixed frequency; the third is always at a fixed frequency, for clangs and metallic sidebands that do not move with the note. Feedback of the sine's own sound leans it toward a saw or a square. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1298,7 +1298,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT twist oscillator",
+        name: "twist oscillator",
         text: "Surge XT's Twist oscillator, which is Mutable Instruments' Plaits: sixteen engines, each a whole little instrument played by three controls, harmonics, timbre and morph, whose meaning changes with the engine. Each engine has a second output, AUX, a variation on the main one, and aux mix blends between them. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it. With the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. The engines, by the names Surge gives them and what harmonics, timbre and morph do in each: Waveforms, two classic oscillators detuned by harmonics, timbre the square's width and sync, morph the saw's shape; Waveshaper, a triangle through a waveshaper chosen by harmonics and a wavefolder by timbre, morph its symmetry; 2-Operator FM, harmonics the ratio, timbre the amount, morph the feedback; Formant/PD, formants whose ratio is harmonics, frequency timbre and shape morph, AUX phase distortion; Harmonic, 24 harmonics peaking at timbre, morph the peak's width, harmonics its bumps, AUX drawbar-organ harmonics; Wavetable, harmonics the bank, timbre and morph moving across it, AUX at 5 bits; Chords, harmonics the chord, timbre its inversion, morph from string-machine waves into wavetables, AUX the root alone; Vowels/Speech, harmonics from formant vowels to SAM to spoken words, timbre the species, morph the vowel or word; Granular Cloud, a swarm of eight saws, harmonics their pitch spread, timbre their density, morph their length, AUX sines; Filtered Noise, clocked noise through a filter at the note, harmonics moving it from low pass to high pass, timbre the noise's clock, morph the resonance, AUX two band passes; Particle Noise, random clicks ringing resonant filters around the note, harmonics how far their pitches spread, timbre how dense they are, morph from a smeared, reverberant haze below the middle to sharper ringing above, AUX the raw clicks; Inharmonic String, a modelled string, harmonics its inharmonicity, timbre the brightness, morph the decay; Modal Resonator, a struck modal body, harmonics its material, timbre the brightness, morph the decay; Analog Kick, Analog Snare and Analog Hi-Hat, drums modelled on the 808's circuits, harmonics their character (the kick's punch and drive, the snare's and hat's noisiness), timbre their tone, morph their decay, AUX a second, more synthetic model. With the LPG on, each note strikes the drums, the string and the resonator, and they ring out as they will; with it off they sound all the time, the drums as a steady tone and the string and resonator excited by a stream of dust, as on Plaits with nothing patched into its trigger.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1324,7 +1324,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT string oscillator",
+        name: "string oscillator",
         text: "Surge XT's String oscillator, as Surge plays it: two plucked strings, each a delay line as long as one cycle of its pitch, filled at the start of the note by a burst of noise or a wave and then fed back on itself, so that it rings and dies away like a plucked string. The constant exciters keep exciting the strings all through the note, for bowed and blown sounds, and audio in lets another sound drive them. The second string is detuned from the first for chorus and beating, and stiffness darkens or thins the tone each time round. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1353,7 +1353,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT S&H noise oscillator",
+        name: "S&H noise oscillator",
         text: "Surge XT's S&H Noise oscillator, as Surge plays it: random levels, each held for a while, two to a cycle at the pitch, a pitched, stepped noise, from a rough buzz to a bitcrushed hiss as the pitch rises. Correlation makes neighbouring levels alike or opposite, width moves where the second step of each cycle falls, and hard sync restarts the cycle at the note's own rate. Up to 16 unison copies, and a low and a high cut. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1380,7 +1380,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT wavetable oscillator",
+        name: "wavetable oscillator XT",
         text: "Surge XT's Wavetable oscillator, as Surge plays it: it steps through a frame of the table a sample at a time, at the frame's own length, so a short frame keeps the gritty, stepped sound of Surge's older tables. Morph moves through the frames, and the skews, saturation, and formant bend each frame on the way. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Load any table into it; a Surge .wt or WAV is read back at the frame length it was made at.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1408,7 +1408,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT window oscillator",
+        name: "window oscillator",
         text: "Surge XT's Window oscillator, as Surge plays it: each cycle of the note is a grain, a frame of the table played through one of Surge's nine windows, in Surge's own 16-bit integer arithmetic, which gives it a slightly grainy, digital edge. Formant plays the frame faster inside each window, so its harmonics climb while the pitch stays put, the classic formant sweep; morph picks the frame. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Load any table into it.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1437,7 +1437,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT modern oscillator",
+        name: "modern oscillator",
         text: "Surge XT's Modern oscillator, as Surge plays it: a sawtooth, a pulse, and a third wave, a triangle, square, or sine, mixed together, each drawn so cleanly that little aliasing gets through even when swept or synced. The third wave can instead be a sub an octave or two down. With hard sync and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1469,7 +1469,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "SXT alias oscillator",
+        name: "alias oscillator",
         text: "Surge XT's Alias oscillator, as Surge plays it: deliberately crude 8-bit waves made from the top byte of a counter, with no care taken over aliasing, for the harsh, fizzing, chip-like tones of old digital hardware. Wrap, mask, threshold, and bit crush bend the bytes in their own ways; the memory shapes play bytes of the oscillator's own workings as a wave. With up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1555,7 +1555,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "SXT ring modulator",
-        text: "Surge XT's Ring Modulator: it multiplies the sound by a carrier through a model of an analog diode ring, giving the sum and difference of every frequency in the two, the clangorous, bell-like, robotic sound of ring modulation, with the diodes' grit. The carrier is a sine or one of the SXT sine oscillator's other waves, in up to 16 detuned copies spread across the stereo field, or any sound put into its carrier input. Its output is mono unless unison spreads the copies, as Surge's is.",
+        text: "Surge XT's Ring Modulator: it multiplies the sound by a carrier through a model of an analog diode ring, giving the sum and difference of every frequency in the two, the clangorous, bell-like, robotic sound of ring modulation, with the diodes' grit. The carrier is a sine or one of the sine oscillator's other waves, in up to 16 detuned copies spread across the stereo field, or any sound put into its carrier input. Its output is mono unless unison spreads the copies, as Surge's is.",
         inputs: &[
             ("audio", "The sound to modulate."),
             ("carrier", "The carrier, when the shape is audio in: another sound to multiply by."),
@@ -1569,7 +1569,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The modulated sound.")],
         settings: &[
-            ("shape", "The carrier's wave: the SXT sine oscillator's 32 shapes, wave 1 a pure sine, or audio in, the carrier input."),
+            ("shape", "The carrier's wave: the sine oscillator's 32 shapes, wave 1 a pure sine, or audio in, the carrier input."),
             ("unison voices", "How many copies of the carrier, from 1 to 16, spread across the detune and panned from right to left."),
             ("absolute", "Surge's absolute switch on the detune. In Surge's ring modulator it drops the carrier about three and a half octaves below the frequency shown, and leaves the detune in cents; it is here so that Surge patches that used it sound as they did."),
             ("low cut", "Whether the low cut is on."),

@@ -395,17 +395,17 @@ fn a_module_that_oversamples_itself_alone_within_a_zone_at_its_factor_is_the_sam
     // used. So nothing differs, to the bit: which also shows it skips its own, as running twice
     // over at the zone's rate would play it an octave off, or raise and lower it twice.
     let surge = [
-        "SXT classic oscillator",
-        "SXT wavetable oscillator",
-        "SXT sine oscillator",
-        "SXT FM2 oscillator",
-        "SXT FM3 oscillator",
-        "SXT S&H noise oscillator",
-        "SXT twist oscillator",
-        "SXT string oscillator",
-        "SXT modern oscillator",
-        "SXT window oscillator",
-        "SXT alias oscillator",
+        "classic oscillator",
+        "wavetable oscillator XT",
+        "sine oscillator",
+        "FM2 oscillator",
+        "FM3 oscillator",
+        "S&H noise oscillator",
+        "twist oscillator",
+        "string oscillator",
+        "modern oscillator",
+        "window oscillator",
+        "alias oscillator",
         "SXT waveshaper",
         "SXT filter",
         "legacy ladder",
@@ -467,7 +467,7 @@ fn a_surge_oscillator_into_an_sxt_filter_within_a_zone_plays_once_at_twice_the_r
     // once where it leaves, where outside each lowers and raises again between them.
     let chain = |zoned: Option<&str>| {
         let mut document = Document::new();
-        let oscillator = document.add_named(kind("SXT classic oscillator", None), "osc".into());
+        let oscillator = document.add_named(kind("classic oscillator", None), "osc".into());
         let filter = document.add_named(kind("SXT filter", None), "filter".into());
         let sum = document.add(SummedVoices { amplitude: 0.5 });
         let output = document.output();

@@ -1,10 +1,10 @@
-//! The SXT modern oscillator: Surge XT's Modern, a saw, a pulse, and a third wave (triangle,
+//! The modern oscillator: Surge XT's Modern, a saw, a pulse, and a third wave (triangle,
 //! square, or sine) mixed, each drawn by differentiated polynomials, with hard sync, a sub, and up
 //! to 16 unison copies. The arithmetic is calmsynth_dsp::surge::modern; here are the module's
 //! ports.
 //!
 //! It runs at twice the host's rate and is brought down as Surge's scene is, its controls taken
-//! every 32 samples from the note, as the SXT classic oscillator's are (classic.rs, which says
+//! every 32 samples from the note, as the classic oscillator's are (classic.rs, which says
 //! more). Its FM input moves the phase rather than the frequency, as Surge's Modern does.
 //!
 //! How the importer turns Surge's stored values into these ports:
@@ -131,11 +131,11 @@ fn multitype_choice(m: Multitype) -> usize {
 
 impl ModuleSpec for SurgeModern {
     fn name(&self) -> &'static str {
-        "SXT modern oscillator"
+        "modern oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT modern"
+        "modern"
     }
 
     fn is_oscillator(&self) -> bool {

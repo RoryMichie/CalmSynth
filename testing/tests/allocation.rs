@@ -121,7 +121,7 @@ fn a_module_takes_the_memory_it_declares() {
     let banded = calmsynth_patchfile::compiled(banded);
     assert!(banded.latency(&CONFIG) > 0, "the banded spectrum compiles");
     listed.push(banded);
-    // Each engine of the SXT twist oscillator, which allocate as their models need.
+    // Each engine of the twist oscillator, which allocate as their models need.
     for engine in 0..16 {
         let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };
         listed.push(std::sync::Arc::new(twist));

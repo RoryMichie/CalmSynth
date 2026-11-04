@@ -1,4 +1,4 @@
-//! The SXT FM2 oscillator: Surge XT's FM2, a sine carrier bent by two sine modulators at whole
+//! The FM2 oscillator: Surge XT's FM2, a sine carrier bent by two sine modulators at whole
 //! ratios of it, offset apart, with feedback. The arithmetic is calmsynth_dsp::surge::fm2; here
 //! are the module's ports.
 //!
@@ -95,11 +95,11 @@ struct Fm2Voice {
 
 impl ModuleSpec for SurgeFm2 {
     fn name(&self) -> &'static str {
-        "SXT FM2 oscillator"
+        "FM2 oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT FM2 osc"
+        "FM2 osc"
     }
 
     fn is_oscillator(&self) -> bool {

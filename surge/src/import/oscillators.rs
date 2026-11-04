@@ -181,17 +181,17 @@ fn ext(p: &Param, ext: f64) -> f64 {
 /// setting: None for a type with no port.
 fn kind_of(kind: i32) -> Option<(&'static str, bool, bool)> {
     Some(match kind {
-        0 => ("sxt classic", true, true),
-        1 => ("sxt sine", true, true),
-        2 => ("sxt wavetable", false, true),
-        3 => ("sxt s&h noise", false, true),
-        5 => ("sxt fm3", false, false),
-        6 => ("sxt fm2", false, false),
-        7 => ("sxt window", false, true),
-        8 => ("sxt modern", true, true),
-        9 => ("sxt string", true, false),
-        10 => ("sxt twist", true, false),
-        11 => ("sxt alias", true, true),
+        0 => ("classic oscillator", true, true),
+        1 => ("sine oscillator", true, true),
+        2 => ("wavetable oscillator xt", false, true),
+        3 => ("s&h noise oscillator", false, true),
+        5 => ("fm3 oscillator", false, false),
+        6 => ("fm2 oscillator", false, false),
+        7 => ("window oscillator", false, true),
+        8 => ("modern oscillator", true, true),
+        9 => ("string oscillator", true, false),
+        10 => ("twist oscillator", true, false),
+        11 => ("alias oscillator", true, true),
         _ => return None,
     })
 }
@@ -292,12 +292,12 @@ fn classic(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
 /// Surge's Sine: shape, feedback (4 times extended) and its type, behaviour, the cuts, unison.
 fn sine(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     let shape = b.p(&p(0)).value.i().clamp(0, 31) as usize;
-    b.setting(name, "shape", &option("sxt sine", &[], "shape", shape));
+    b.setting(name, "shape", &option("sine oscillator", &[], "shape", shape));
     let feedback = b.p(&p(1));
-    b.setting(name, "feedback type", &option("sxt sine", &[], "feedback type", usize::from(feedback.deform_type != 0)));
+    b.setting(name, "feedback type", &option("sine oscillator", &[], "feedback type", usize::from(feedback.deform_type != 0)));
     b.target(&p(1), name, "feedback", Conv::Line(ext(feedback, 4.0), 0.0));
     let behaviour = b.p(&p(2)).value.i().clamp(0, 1) as usize;
-    b.setting(name, "behaviour", &option("sxt sine", &[], "behaviour", behaviour));
+    b.setting(name, "behaviour", &option("sine oscillator", &[], "behaviour", behaviour));
     cut(b, &p(3), name, "low cut", "low cut on");
     cut(b, &p(4), name, "high cut", "high cut on");
     unison(b, p, name, 16);
@@ -371,7 +371,7 @@ fn fm3(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     b.target(&p(4), name, "M3 amount", SAME);
     // 261.63 2^(v / 12): semitones from 440 Hz, less 9.
     b.target_from(&p(5), name, "M3 frequency", Conv::Hertz, -9.0);
-    feedback(b, &p(6), name, "sxt fm3");
+    feedback(b, &p(6), name, "fm3 oscillator");
 }
 
 /// Sine, FM2, and FM3's feedback: -1 to 1, 4 times extended, its deform the type.
@@ -391,7 +391,7 @@ fn fm2(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     let offset = ext(b.p(&p(4)), 100.0);
     b.target(&p(4), name, "M1/2 offset", Conv::Line(offset, 0.0));
     b.target(&p(5), name, "M1/2 phase", SAME);
-    feedback(b, &p(6), name, "sxt fm2");
+    feedback(b, &p(6), name, "fm2 oscillator");
 }
 
 /// Surge's Window: its table, morph (continuous where extended), formant, window, cuts, unison.
@@ -402,7 +402,7 @@ fn window(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name
     b.target(&p(0), name, "morph", SAME);
     b.target(&p(1), name, "formant", SAME);
     let w = b.p(&p(2)).value.i().clamp(0, 8) as usize;
-    b.setting(name, "window", &option("sxt window", &[], "window", w));
+    b.setting(name, "window", &option("window oscillator", &[], "window", w));
     cut(b, &p(3), name, "low cut", "low cut on");
     cut(b, &p(4), name, "high cut", "high cut on");
     unison(b, p, name, 15);
@@ -418,7 +418,7 @@ fn modern(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     }
     let deform = b.p(&p(2)).deform_type;
     let wave = (deform & 0xF).clamp(0, 2) as usize;
-    b.setting(name, "third wave", &option("sxt modern", &[], "third wave", wave));
+    b.setting(name, "third wave", &option("modern oscillator", &[], "third wave", wave));
     let bit = |k: u32| if deform & (1 << k) != 0 { "on" } else { "off" };
     b.setting(name, "sub", bit(10));
     b.setting(name, "sub skips sync", bit(11));
@@ -443,7 +443,7 @@ fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     } else if exciter == 14 {
         b.say(format!("{name}: its Audio In exciter hears nothing, the host's input not being brought in."));
     }
-    b.setting(name, "exciter", &option("sxt string", &[], "exciter", exciter));
+    b.setting(name, "exciter", &option("string oscillator", &[], "exciter", exciter));
     let level = b.p(&p(1));
     // os_onex 2, os_twox 4; interp_zoh 8, lin 16, sinc 32.
     b.setting(name, "oversampling", if level.deform_type & 4 != 0 { "2x" } else { "1x" });
@@ -452,7 +452,7 @@ fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
         8 => 2,
         _ => 0,
     };
-    b.setting(name, "interpolation", &option("sxt string", &[], "interpolation", interpolation));
+    b.setting(name, "interpolation", &option("string oscillator", &[], "interpolation", interpolation));
     b.target(&p(1), name, "exciter level", SAME);
     b.target(&p(2), name, "string 1 decay", string_decay(b.p(&p(2)).extend_range));
     b.target(&p(3), name, "string 2 decay", string_decay(b.p(&p(3)).extend_range));
@@ -463,7 +463,7 @@ fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     let stiffness = b.p(&p(6));
     // filter_fixed 64, filter_keytrack 128, filter_compensate 256.
     let keytracked = stiffness.deform_type & 64 == 0 && stiffness.deform_type & 128 != 0;
-    b.setting(name, "stiffness filter", &option("sxt string", &[], "stiffness filter", usize::from(keytracked)));
+    b.setting(name, "stiffness filter", &option("string oscillator", &[], "stiffness filter", usize::from(keytracked)));
     b.setting(name, "tuning compensation", if stiffness.deform_type & 256 != 0 { "on" } else { "off" });
     b.target(&p(6), name, "stiffness", SAME);
 }
@@ -474,7 +474,7 @@ const UNIPOLAR: Conv = Conv::Line(0.5, 0.5);
 /// Surge's Twist: engine, the four Plaits controls, the LPG, and whether FM reaches it.
 fn twist(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str, fm_routed: bool) {
     let engine = b.p(&p(0)).value.i().clamp(0, 15) as usize;
-    b.setting(name, "engine", &option("sxt twist", &[], "engine", engine));
+    b.setting(name, "engine", &option("twist oscillator", &[], "engine", engine));
     b.target(&p(1), name, "harmonics", UNIPOLAR);
     b.target(&p(2), name, "timbre", UNIPOLAR);
     b.target(&p(3), name, "morph", UNIPOLAR);
@@ -490,9 +490,9 @@ fn twist(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str, fm_routed: bo
 /// and the additive wave's 16 harmonics.
 fn alias(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name: &str) {
     let shape = b.p(&p(0)).value.i().clamp(0, 17) as usize;
-    b.setting(name, "shape", &option("sxt alias", &[], "shape", shape));
+    b.setting(name, "shape", &option("alias oscillator", &[], "shape", shape));
     match shape {
-        5..=7 => b.say(format!("{name}: its {} wave reads Surge's memory, and plays as Alias Mem.", option("sxt alias", &[], "shape", shape))),
+        5..=7 => b.say(format!("{name}: its {} wave reads Surge's memory, and plays as Alias Mem.", option("alias oscillator", &[], "shape", shape))),
         9 => b.say(format!("{name}: its Audio In wave hears nothing, the host's input not being brought in.")),
         _ => {}
     }

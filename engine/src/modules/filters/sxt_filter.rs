@@ -29,7 +29,7 @@
 //!
 //! Each voice begins afresh when it ends and is heard again, as each of Surge's voices begins its
 //! filters. Where it differs from Surge: the halfbands' lateness, a few samples, is not declared,
-//! as the SXT classic oscillator's is not; and Surge's tuning (scales other than equal
+//! as the classic oscillator's is not; and Surge's tuning (scales other than equal
 //! temperament) does not move the cutoff.
 //!
 //! Tested in calmsynth_dsp::surge::filter, and in testing/tests/surge.rs.

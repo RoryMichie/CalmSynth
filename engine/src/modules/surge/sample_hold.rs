@@ -1,4 +1,4 @@
-//! The SXT S&H noise oscillator: Surge XT's S&H Noise, random levels held two to a cycle at the
+//! The S&H noise oscillator: Surge XT's S&H Noise, random levels held two to a cycle at the
 //! pitch, with correlation, hard sync, a low and a high cut, and up to 16 unison copies. The
 //! arithmetic is calmsynth_dsp::surge::sample_hold; here are the module's ports, in natural
 //! units where Surge's are not.
@@ -107,11 +107,11 @@ struct SampleHoldVoice {
 
 impl ModuleSpec for SurgeSampleHold {
     fn name(&self) -> &'static str {
-        "SXT S&H noise oscillator"
+        "S&H noise oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT S&H noise"
+        "S&H noise"
     }
 
     fn is_oscillator(&self) -> bool {

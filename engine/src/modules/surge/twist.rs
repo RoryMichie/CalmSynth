@@ -1,9 +1,9 @@
-//! The SXT twist oscillator: Surge XT's Twist, Mutable Instruments' Plaits with its sixteen
+//! The twist oscillator: Surge XT's Twist, Mutable Instruments' Plaits with its sixteen
 //! engines. The arithmetic is calmsynth_dsp::surge::twist and calmsynth_dsp::plaits; here are the
 //! module's ports.
 //!
 //! It runs at twice the host's rate and is brought down by Surge's halfband, its controls taken
-//! every 32 samples from the note, as the SXT classic oscillator does (classic.rs says why). It is
+//! every 32 samples from the note, as the classic oscillator does (classic.rs says why). It is
 //! stereo where aux mix pans, else the same on both sides. How each port maps to Surge's
 //! parameter:
 //!
@@ -123,11 +123,11 @@ impl SurgeTwist {
 
 impl ModuleSpec for SurgeTwist {
     fn name(&self) -> &'static str {
-        "SXT twist oscillator"
+        "twist oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT twist osc"
+        "twist"
     }
 
     fn is_oscillator(&self) -> bool {

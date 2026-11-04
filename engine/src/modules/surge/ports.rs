@@ -1,5 +1,5 @@
 //! Ports and settings the SXT sine, FM2, FM3, and S&H noise oscillators share with one another
-//! and, in their units, with the SXT classic oscillator.
+//! and, in their units, with the classic oscillator.
 
 use crate::module::{Combines, Input};
 
@@ -13,7 +13,7 @@ pub(crate) fn cut_input(name: &'static str, rest: f32) -> Input {
     Input::parameter(name, rest, Combines::Adds).unit("Hz").range(13.75, 25_087.707).depth(0.0, 1000.0).nudged_by(50.0)
 }
 
-/// The unison detune, in cents or in hertz, as the SXT classic oscillator has it.
+/// The unison detune, in cents or in hertz, as the classic oscillator has it.
 pub(crate) fn detune_input(rest: f32, absolute: bool) -> Input {
     if absolute {
         Input::parameter("unison detune", rest, Combines::Adds).unit("hertz").range(0.0, 192.0).nudged_by(0.5)

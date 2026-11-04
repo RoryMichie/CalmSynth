@@ -1,11 +1,11 @@
-//! The SXT string oscillator: Surge XT's String, two Karplus-Strong strings excited by a burst
+//! The string oscillator: Surge XT's String, two Karplus-Strong strings excited by a burst
 //! or all the time, the second detuned, with a tone filter in each loop. The arithmetic is
 //! calmsynth_dsp::surge::string; here are the module's ports, in natural units where Surge's are
 //! not.
 //!
 //! It runs at twice the host's rate and is brought down by Surge's halfband, its controls taken
 //! every 32 samples from the note, and its FM and audio inputs raised by the halfband, as the
-//! SXT classic oscillator does (classic.rs says why). How each port maps to Surge's parameter:
+//! classic oscillator does (classic.rs says why). How each port maps to Surge's parameter:
 //!
 //! * exciter level, string balance, stiffness: as Surge's, 0 to 1 and -1 to 1 for its percent;
 //! * string 1 decay, string 2 decay: -1 to 1, the span Surge's extended range reaches. Surge's
@@ -164,11 +164,11 @@ struct StringVoice {
 
 impl ModuleSpec for SurgeString {
     fn name(&self) -> &'static str {
-        "SXT string oscillator"
+        "string oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT string osc"
+        "string osc"
     }
 
     fn is_oscillator(&self) -> bool {

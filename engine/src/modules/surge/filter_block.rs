@@ -55,7 +55,7 @@
 //! and in testing/tests/surge.rs. Checked against Surge XT itself (4 November 2026): Init Saw in
 //! each of the eight configurations, with feedback, both filters set (standard, driven, and clean
 //! passes, notch, comb, K35, diode ladder, vintage ladder, OB-Xd, tri-pole) and a waveshaper,
-//! against the SXT classic oscillator into this block, its gain from an SXT envelope as Init's
+//! against the classic oscillator into this block, its gain from an SXT envelope as Init's
 //! amp envelope; the spectrograms side by side were alike in every harmonic and in the feedback's
 //! undertones, Surge showing a little more at the very top (its oscillators' content above the
 //! host's half rate reaching the shapers) and its scene's low cut, which is not the block's.

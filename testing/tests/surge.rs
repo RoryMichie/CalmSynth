@@ -2,7 +2,7 @@
 //! the host's blocks with its inputs moved as it plays, heard, and finite; and what each adds to
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
-/// The SXT classic oscillator's saw into both of the SXT filter block's inputs; the patch, and
+/// The classic oscillator's saw into both of the SXT filter block's inputs; the patch, and
 /// the block's id.
 fn into_block(block: calmsynth_engine::modules::SurgeFilterBlock) -> (Document, ModuleId) {
     use calmsynth_engine::modules::SurgeFilterBlock as B;
@@ -466,7 +466,7 @@ fn the_fm3_oscillator_is_the_same_whatever_the_blocks() {
     assert!(difference(&bent, &plain) > 100.0);
 }
 
-/// A Surge filter after the SXT classic oscillator's saw; the patch, and the filter's id.
+/// A Surge filter after the classic oscillator's saw; the patch, and the filter's id.
 fn through(filter: impl ModuleSpec + 'static) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
@@ -803,7 +803,7 @@ fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
     }
 }
 
-/// Two SXT classic oscillators a fifth apart into an SXT combinator of `mode`; the combinator's id.
+/// Two classic oscillators a fifth apart into an SXT combinator of `mode`; the combinator's id.
 fn combined(mode: calmsynth_dsp::surge::combinator::Mode) -> (Document, ModuleId) {
     use calmsynth_engine::modules::SurgeCombinator as C;
     let mut patch = Document::new();

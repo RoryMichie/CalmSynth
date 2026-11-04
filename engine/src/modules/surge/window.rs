@@ -1,10 +1,10 @@
-//! The SXT window oscillator: Surge XT's Window, grains of a wavetable's frame through one of
+//! The window oscillator: Surge XT's Window, grains of a wavetable's frame through one of
 //! Surge's nine windows, a cycle of the note each, in Surge's integer arithmetic, with its formant,
 //! morph, low and high cuts, and up to 15 unison copies. The arithmetic is
 //! calmsynth_dsp::surge::window, and the table as Surge keeps it, in 15-bit integers with integer
 //! mipmaps, calmsynth_dsp::surge::table; here are the module's ports.
 //!
-//! Its table is a CalmSynth wavetable read at a frame length as the SXT wavetable oscillator's is
+//! Its table is a CalmSynth wavetable read at a frame length as the wavetable oscillator XT's is
 //! (its table and frame size settings work the same way). It runs at twice the host's rate and is
 //! brought down as Surge's scene is, its controls taken every 32 samples from the note, as the SXT
 //! classic oscillator's are (classic.rs, which says more). It has no character filter, as Surge's
@@ -138,11 +138,11 @@ struct WindowVoice {
 
 impl ModuleSpec for SurgeWindow {
     fn name(&self) -> &'static str {
-        "SXT window oscillator"
+        "window oscillator"
     }
 
     fn short_name(&self) -> &'static str {
-        "SXT window"
+        "window"
     }
 
     fn is_oscillator(&self) -> bool {

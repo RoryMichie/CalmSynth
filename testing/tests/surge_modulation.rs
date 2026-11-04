@@ -1,5 +1,5 @@
 //! Surge XT's modulated-delay effects, each its own module in the Surge XT category (docs/surge.md):
-//! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
+//! each fed an classic oscillator's saw as a patch plays it, the same whatever the host's
 //! blocks with its inputs moved as it plays, heard, and finite.
 
 use calmsynth_engine::modules::{

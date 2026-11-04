@@ -1,5 +1,5 @@
 //! The SXT ring modulator: Surge XT's Ring Modulator, the sound multiplied by a carrier through a
-//! model of a diode ring, the carrier one of the SXT sine oscillator's shapes in up to 16 unison
+//! model of a diode ring, the carrier one of the sine oscillator's shapes in up to 16 unison
 //! copies, or a sound put in. Global when made, and not late. The arithmetic is
 //! calmsynth_dsp::surge::effects::ring_modulator.
 //!
