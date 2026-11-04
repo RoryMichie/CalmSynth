@@ -378,3 +378,69 @@ fn the_waveshaper_is_heard() {
     assert!(hard > plain * 1.4, "{hard} against {plain}");
     assert!(hard < 1.05, "{hard}");
 }
+
+/// A Surge filter port, played with its cutoff and resonance moved as it plays, and with them at
+/// their extremes, is the same whatever the blocks, finite, and heard.
+fn a_filter_plays_alike(filter: impl ModuleSpec + Clone + 'static) {
+    let (patch, id) = through(filter);
+    plays_alike(
+        &patch,
+        &[
+            pressed(0, 48),
+            moved(4_000, id, 1, 32.0),
+            moved(9_001, id, 2, 0.9),
+            pressed(14_000, 60),
+            moved(20_000, id, 1, 90.0),
+            moved(26_000, id, 2, 1.0),
+            moved(30_000, id, 1, -14.0),
+            released(36_000, 48),
+        ],
+    );
+}
+
+#[test]
+fn the_obxd_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::{ObxdFilter, ObxdPoles};
+    for (poles, modes) in [(ObxdPoles::Twelve, 5), (ObxdPoles::TwentyFour, 6), (ObxdPoles::Xpander, 15)] {
+        for mode in 0..modes {
+            a_filter_plays_alike(ObxdFilter { mode, morph: 0.4, ..ObxdFilter::new(poles) });
+        }
+    }
+    a_filter_plays_alike(ObxdFilter { pushed: true, ..ObxdFilter::new(ObxdPoles::Twelve) });
+}
+
+#[test]
+fn the_warp_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::warp::Warp;
+    use calmsynth_engine::modules::WarpFilter;
+    for warp in [Warp::Cutoff, Warp::Resonance] {
+        for response in 0..5 {
+            for (stages, saturator) in [(1, 0), (4, 1), (2, 2)] {
+                a_filter_plays_alike(WarpFilter { response, stages, saturator, ..WarpFilter::new(warp) });
+            }
+        }
+    }
+}
+
+#[test]
+fn the_tri_pole_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::TriPoleFilter;
+    for mode in 0..4 {
+        for output in 0..3 {
+            a_filter_plays_alike(TriPoleFilter { mode, output, ..TriPoleFilter::default() });
+        }
+    }
+}
+
+#[test]
+fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::{CascadeSvfFilter, FastSvfFilter};
+    for response in 0..9 {
+        a_filter_plays_alike(FastSvfFilter { response, gain: 6.0, ..FastSvfFilter::default() });
+    }
+    for response in 0..6 {
+        for (driven, compensated) in [(false, false), (true, false), (false, true), (true, true)] {
+            a_filter_plays_alike(CascadeSvfFilter { response, driven, compensated, ..CascadeSvfFilter::default() });
+        }
+    }
+}

@@ -58,6 +58,10 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
 * The legacy ladder, at its four slopes, as the legacy ladder (4 November 2026).
 * The standard filters, low, high, and band pass at 12 and 24 dB, notch at 12 and 24, and the allpass, with every subtype, as the SXT filter (4 November 2026).
+* The OB-Xd 12 dB, OB-Xd 24 dB, and Xpander filters, from sst-filters' OBXDFilter.h, in the filter category (4 November 2026).
+* The cutoff warp and resonance warp filters, from sst-filters' CutoffWarp.h and ResonanceWarp.h, in the filter category (4 November 2026).
+* The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
+* The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
 
 ## 5. Notes for the import
 

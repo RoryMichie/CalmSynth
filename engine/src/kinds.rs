@@ -30,6 +30,10 @@ use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
 use crate::modules::SurgeSampleAndHold;
+use crate::modules::{ObxdFilter, ObxdPoles};
+use crate::modules::WarpFilter;
+use crate::modules::TriPoleFilter;
+use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -724,6 +728,70 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(DiodeLadder { poles: 4, cutoff: 1000.0, resonance: 0.3, tracking: 0.0 }),
+        },
+        Kind {
+            key: "ob-xd 12 db",
+            name: "OB-Xd 12 dB filter",
+            title: "OB-Xd 12 dB filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter::new(ObxdPoles::Twelve)),
+        },
+        Kind {
+            key: "ob-xd 24 db",
+            name: "OB-Xd 24 dB filter",
+            title: "OB-Xd 24 dB filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter { mode: 3, ..ObxdFilter::new(ObxdPoles::TwentyFour) }),
+        },
+        Kind {
+            key: "xpander",
+            name: "Xpander filter",
+            title: "Xpander filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(ObxdFilter::new(ObxdPoles::Xpander)),
+        },
+        Kind {
+            key: "cutoff warp",
+            name: "cutoff warp filter",
+            title: "cutoff warp filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(WarpFilter::new(calmsynth_dsp::surge::warp::Warp::Cutoff)),
+        },
+        Kind {
+            key: "resonance warp",
+            name: "resonance warp filter",
+            title: "resonance warp filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(WarpFilter::new(calmsynth_dsp::surge::warp::Warp::Resonance)),
+        },
+        Kind {
+            key: "tri-pole",
+            name: "tri-pole filter",
+            title: "tri-pole filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(TriPoleFilter::default()),
+        },
+        Kind {
+            key: "fast svf",
+            name: "fast SVF filter",
+            title: "fast SVF filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(FastSvfFilter::default()),
+        },
+        Kind {
+            key: "cascade svf",
+            name: "cascade SVF filter",
+            title: "cascade SVF filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(CascadeSvfFilter::default()),
         },
         Kind {
             key: "comb",
