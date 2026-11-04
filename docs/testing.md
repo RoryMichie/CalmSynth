@@ -112,7 +112,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 
 What each holds is in the file it tests: docs/engine/*.md and the module's own file in engine/src/modules/.
 
-Elsewhere: unit tests in each crate's source (dsp's primitives, the engine's plan and polyphony, the wavetables crate, the patch file and its migrations, the protocol's fixtures, the plugin's editing and link, the command line's analysis); the controller's own (`dotnet test`, controller/CLAUDE.md).
+Elsewhere: unit tests in each crate's source (dsp's primitives, the engine's plan and polyphony, the wavetables crate, the patch file and its migrations, the protocol's fixtures, the plugin's editing and link, the command line's analysis); the surge crate's reading of Surge presets, against what Surge holds of seven factory presets of revisions 4 to 30 (surge/tests/patch.rs; with SURGE_PATCHES set to a folder, every preset under it read), and `surge-host check` against Surge itself (docs/cli/import-surge.md, section 1.4); the controller's own (`dotnet test`, controller/CLAUDE.md).
 
 ## 4. Running them
 
