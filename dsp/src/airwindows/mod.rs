@@ -55,6 +55,10 @@ pub mod matrix_verb;
 // Batch 4.
 
 // Batch 5.
+pub mod to_vinyl;
+pub mod crunchy_groove_wear;
+pub mod groove_wear;
+pub mod deck_wrecka;
 
 // Batch 6.
 
@@ -222,6 +226,10 @@ pub static EFFECTS: &[Info] = &[
     // Batch 4.
 
     // Batch 5.
+    to_vinyl::INFO,
+    crunchy_groove_wear::INFO,
+    groove_wear::INFO,
+    deck_wrecka::INFO,
 
     // Batch 6.
 
