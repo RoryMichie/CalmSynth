@@ -76,6 +76,8 @@ pub mod dust_bunny;
 pub mod noise;
 pub mod voice_of_the_starship;
 pub mod buss_colors;
+pub mod mackity;
+pub mod mack_eq;
 
 // Batch 6.
 pub mod glitch_shifter;
@@ -269,6 +271,8 @@ pub static EFFECTS: &[Info] = &[
     noise::INFO,
     voice_of_the_starship::INFO,
     buss_colors::INFO,
+    mackity::INFO,
+    mack_eq::INFO,
 
     // Batch 6.
     glitch_shifter::INFO,
