@@ -74,6 +74,10 @@ pub mod cojones;
 pub mod focus;
 pub mod fracture;
 pub mod hard_vacuum;
+pub mod loud;
+pub mod spiral;
+pub mod unbox;
+pub mod single_ended_triode;
 
 // Batch 3.
 pub mod bright_ambience;
@@ -299,6 +303,10 @@ pub static EFFECTS: &[Info] = &[
     focus::INFO,
     fracture::INFO,
     hard_vacuum::INFO,
+    loud::INFO,
+    spiral::INFO,
+    unbox::INFO,
+    single_ended_triode::INFO,
 
     // Batch 3.
     bright_ambience::INFO,
