@@ -42,6 +42,7 @@ pub mod galactic;
 pub mod mojo;
 
 // Batch 1.
+pub mod logical;
 
 // Batch 2.
 
@@ -204,6 +205,7 @@ pub static EFFECTS: &[Info] = &[
     galactic::INFO,
     mojo::INFO,
     // Batch 1.
+    logical::INFO,
 
     // Batch 2.
 
