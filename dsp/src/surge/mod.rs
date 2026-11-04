@@ -12,6 +12,7 @@
 
 pub mod blocks;
 pub mod classic;
+pub mod comb;
 pub mod common;
 pub mod envelope;
 pub mod scene_waveshaper;
@@ -20,6 +21,8 @@ pub mod fm2;
 pub mod fm3;
 pub mod sample_hold;
 pub mod sine;
+pub mod filter;
+pub mod ladders;
 pub mod tables;
 pub mod waveshapers;
 pub mod wavetable;
