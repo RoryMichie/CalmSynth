@@ -63,6 +63,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
 * The MS Tool, as the SXT mid-side tool (4 November 2026).
+* The Frequency Shifter, as the SXT frequency shifter (4 November 2026).
 
 ## 5. Notes for the import
 

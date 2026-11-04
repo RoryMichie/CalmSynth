@@ -73,3 +73,20 @@ fn the_mid_side_tool_is_the_same_whatever_the_blocks() {
         ],
     );
 }
+
+#[test]
+fn the_frequency_shifter_is_the_same_whatever_the_blocks() {
+    use calmsynth_engine::modules::SurgeFrequencyShifter as F;
+    let (patch, module) = through(F::default());
+    plays_alike(
+        &patch,
+        &[
+            pressed(0),
+            moved(3_000, module, F::SHIFT, 150.0),
+            moved(9_001, module, F::FEEDBACK, 0.7),
+            moved(13_000, module, F::DELAY, 0.05),
+            moved(20_000, module, F::RIGHT, -0.5),
+            moved(30_000, module, F::MIX, 0.5),
+        ],
+    );
+}

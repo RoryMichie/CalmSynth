@@ -1074,6 +1074,20 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT frequency shifter",
+        text: "Surge XT's Frequency Shifter: it moves every frequency of the sound up or down by the same number of hertz. Unlike a pitch shifter it does not keep harmonics in tune with one another, so a small shift makes a slow, swirling phasing beat, and a large one turns a note metallic and bell-like or clangorous. Its delay and feedback shift each echo further, for rising or falling spirals of echoes.",
+        inputs: &[
+            ("audio", "The sound to shift."),
+            ("shift", "How far every frequency moves, in hertz, from -10,000 to 10,000: a few hertz either way for a gentle swirl, hundreds for a metallic clang. 0 to begin with."),
+            ("right", "The right side's shift as a share of the left's, from -1 to 1. At 1 both sides shift alike and stay locked together; -1 shifts the right the other way, for a wide, spinning sound."),
+            ("delay", "How long, in seconds, before the shifted sound is heard and fed back, from about 4 milliseconds to 32 seconds (the longest the delay holds is about 5 seconds at 48 kHz)."),
+            ("feedback", "How much of the shifted sound goes round again, from 0 to 1, each echo shifted further."),
+            ("mix", "How much of the shifted sound is heard, from 0 for only the dry sound to 1, where it begins, for only the shifted sound."),
+        ],
+        outputs: &[("audio", "The shifted sound.")],
+        settings: &[],
+    },
+    About {
         name: "SXT envelope",
         text: "Surge XT's envelope, as Surge's amp and filter envelopes play: attack, decay, sustain, and release, with Surge's curves, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, its decay settling at the sustain squared, for the softer, rounder movement of an analog synth. It begins when the key goes down and its gate is open, and lets the voice ring until its release ends.",
         inputs: &[

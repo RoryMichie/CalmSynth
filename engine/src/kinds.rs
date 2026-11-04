@@ -1090,6 +1090,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::SurgeMsTool::default()),
         },
         Kind {
+            key: "sxt frequency shifter",
+            name: "SXT frequency shifter",
+            title: "SXT frequency shifter",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeFrequencyShifter::default()),
+        },
+        Kind {
             key: "sxt sample and hold",
             name: "SXT sample and hold",
             title: "SXT sample and hold",
