@@ -5,11 +5,13 @@
 //! calmsynth_dsp::surge.
 
 mod classic;
+mod delay;
 mod envelope;
 mod waveshaper;
 mod wavetable;
 
 pub use classic::SurgeClassic;
+pub use delay::SurgeDelay;
 pub use envelope::SurgeEnvelopeModule;
 pub use waveshaper::SurgeWaveshaper;
 pub use wavetable::SurgeWavetable;

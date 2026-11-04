@@ -977,6 +977,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(SurgeEnvelopeModule::default()),
         },
         Kind {
+            key: "sxt delay",
+            name: "SXT delay",
+            title: "SXT delay",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeDelay::default()),
+        },
+        Kind {
             key: "step sequencer",
             name: "step sequencer",
             title: "step sequencer",

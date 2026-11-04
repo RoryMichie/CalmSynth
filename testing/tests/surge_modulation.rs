@@ -1,0 +1,81 @@
+//! Surge XT's modulated-delay effects, each its own module in the Surge XT category (docs/surge.md):
+//! each fed an SXT classic oscillator's saw as a patch plays it, the same whatever the host's
+//! blocks with its inputs moved as it plays, heard, and finite.
+
+use calmsynth_engine::modules::{SurgeClassic, SurgeDelay};
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
+use calmsynth_render::render;
+
+const CONFIG: EngineConfig = EngineConfig { sample_rate: 48_000.0 };
+
+fn pressed(at: usize, key: u8) -> Event {
+    Event { at, played: Played::Pressed { key, velocity: 1.0 } }
+}
+
+fn released(at: usize, key: u8) -> Event {
+    Event { at, played: Played::Released { key } }
+}
+
+fn moved(at: usize, module: ModuleId, input: usize, value: f32) -> Event {
+    Event { at, played: Played::Rest { input: module.port(input), value } }
+}
+
+/// A saw into `effect`, into the output; the effect's id.
+fn through(effect: impl ModuleSpec + 'static) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let source = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(effect);
+    let output = patch.output();
+    patch.connect(source.port(0), id.port(0)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+fn rms(samples: &[f32]) -> f64 {
+    (samples.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / samples.len() as f64).sqrt()
+}
+
+/// The patch rendered whole and in odd blocks is the same to the bit, finite, and heard; its left
+/// and right.
+fn plays_alike(patch: &Document, played: &[Event]) -> (Vec<f32>, Vec<f32>) {
+    let whole = render(patch, CONFIG, &[72_000], played);
+    let cut = render(patch, CONFIG, &[1, 31, 32, 33, 500, 71_403], played);
+    assert_eq!(whole.left, cut.left);
+    assert_eq!(whole.right, cut.right);
+    assert!(whole.left.iter().chain(&whole.right).all(|x| x.is_finite()));
+    assert!(rms(&whole.left) > 1e-3, "{}", rms(&whole.left));
+    (whole.left, whole.right)
+}
+
+#[test]
+fn the_delay_is_the_same_whatever_the_blocks() {
+    type D = SurgeDelay;
+    use calmsynth_dsp::surge::delay::{Clipping, LineMode};
+    for (left_mode, right_mode, clipping, linked) in [
+        (LineMode::Tape, LineMode::Tape, Clipping::Soft, false),
+        (LineMode::Clean, LineMode::Clean, Clipping::Tanh, false),
+        (LineMode::Clean, LineMode::Tape, Clipping::Hard18, true),
+        (LineMode::Tape, LineMode::Clean, Clipping::Off, false),
+    ] {
+        let mut made = D { left_mode, right_mode, clipping, linked, ..D::default() };
+        made.controls.depth = 30.0;
+        made.controls.rate = 3.0;
+        let (patch, module) = through(made);
+        let (left, right) = plays_alike(
+            &patch,
+            &[
+                pressed(0, 57),
+                moved(3_001, module, D::LEFT, 0.07),
+                moved(9_000, module, D::FEEDBACK, -0.9),
+                moved(15_000, module, D::RIGHT, 0.031),
+                released(20_000, 57),
+                moved(24_000, module, D::CROSSFEED, 0.7),
+                moved(30_000, module, D::LOW_CUT, 0.0),
+                moved(36_000, module, D::CHANNEL, -0.5),
+                moved(40_000, module, D::WIDTH, 12.0),
+            ],
+        );
+        assert!(rms(&left[50_000..]) > 1e-3, "the echoes ring after the note");
+        assert_ne!(left, right);
+    }
+}

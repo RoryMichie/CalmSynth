@@ -12,7 +12,9 @@
 
 pub mod classic;
 pub mod common;
+pub mod delay;
 pub mod envelope;
+pub mod fx;
 pub mod scene_waveshaper;
 pub mod table;
 pub mod tables;

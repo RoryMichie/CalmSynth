@@ -94,6 +94,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * supertap.rs: the supertap's taps, one tape, and reversed pieces.
 * surge.rs: Surge XT's modules in the Surge XT category (docs/surge.md), each the same whatever the blocks with its inputs moved, and the classic oscillator's FM input heard.
 * surge_reverbs.rs: Surge XT's reverbs and Nimbus.
+* surge_modulation.rs: Surge XT's modulated-delay effects (the SXT delay, chorus, flanger, phaser, rotary speaker, floaty delay, and ensemble as they are ported), each fed a saw, the same whatever the blocks with its inputs moved.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.
 * tape.rs: the tape: a quiet sound at its level, saturation with drive and bias and its ceiling, the head's spacing loss and bump, wow and flutter within their depths, the latency, the same in any blocks, loud noise kept finite; an ignored `cost` at each oversampling.

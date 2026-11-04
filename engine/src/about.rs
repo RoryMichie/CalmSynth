@@ -885,6 +885,31 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT delay",
+        text: "Surge XT's Dual Delay, the delay most of Surge's presets use: a left and a right echo, each fed back into itself and across into the other, through a clipper, a low cut, and a high cut, so that the repeats grow darker and thinner as they fade. A slow modulation sways the time for a tape-like wobble or a chorused echo. Use it for slapback, ping-pong echoes with the crossfeed up, or long, dark, self-oscillating dub delays with the feedback high.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("left time", "How long until the left echo, in seconds. Surge's line holds about 5.5 seconds at 48 kHz."),
+            ("right time", "How long until the right echo, in seconds. Not used while linked."),
+            ("feedback", "How much of each echo is fed back into its own side, from -1 to 1: the gain is this cubed, so 0.5 is a gentle eighth and 1 repeats forever. Below 0 the echoes are inverted, a hollower sound."),
+            ("crossfeed", "How much of each echo is fed across into the other side, from 0 to 1, cubed as the feedback is. Up, with the feedback down, the echoes ping-pong."),
+            ("low cut", "A high pass on the echoes, in hertz, so each repeat grows thinner. 110 Hz to begin with; 0 for none."),
+            ("high cut", "A low pass on the echoes, in hertz, so each repeat grows darker. About 2.5 kHz to begin with; past half the sample rate, none."),
+            ("rate", "How fast the modulation sways the time, in hertz. A full sway up and down takes two cycles of this."),
+            ("depth", "How far the modulation sways the time, in cents of pitch bend. 0 for none."),
+            ("channel", "Which of the input's channels is echoed: -1 the left alone, 0 both, 1 the right alone."),
+            ("mix", "How much echo is heard, from 0 for only the dry sound to 1 for only the echoes."),
+            ("width", "How wide the echoes are, in dB on their side: 0 as they are, below 0 narrower, above 0 wider."),
+        ],
+        outputs: &[("audio", "The sound with its echoes.")],
+        settings: &[
+            ("left mode", "Tape, where a time moved glides and bends the pitch as a tape delay's does; or clean, where it jumps to the new time through a short crossfade."),
+            ("right mode", "The same for the right side. Not used while linked."),
+            ("linked", "On, the right side follows the left's time and mode, as Surge's right time switched off."),
+            ("clipping", "What the feedback passes through: off (beware, it can run away), a soft cubic clip, a tanh clip, a hard clip at full scale, or a hard clip 18 dB above it."),
+        ],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
