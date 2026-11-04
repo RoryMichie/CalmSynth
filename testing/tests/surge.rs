@@ -3,6 +3,7 @@
 //! Surge's own behaviour beyond what its dsp tests hold (calmsynth_dsp::surge).
 
 use calmsynth_engine::modules::{Oscillator, SurgeClassic};
+use calmsynth_engine::modules::SurgeSampleAndHold;
 use calmsynth_engine::modules::SurgeComb;
 use calmsynth_engine::modules::VintageLadder;
 use calmsynth_engine::modules::LegacyLadder;
@@ -166,4 +167,12 @@ fn the_sxt_comb_is_the_same_whatever_the_blocks() {
             plays_alike(&patch, &filter_moves(module, SurgeComb::CUTOFF, SurgeComb::RESONANCE));
         }
     }
+}
+
+/// The SXT sample and hold plays the same whatever the blocks, its cutoff and resonance moved as
+/// it plays.
+#[test]
+fn the_sxt_sample_and_hold_is_the_same_whatever_the_blocks() {
+    let (patch, module) = through(SurgeSampleAndHold::default());
+    plays_alike(&patch, &filter_moves(module, SurgeSampleAndHold::CUTOFF, SurgeSampleAndHold::RESONANCE));
 }

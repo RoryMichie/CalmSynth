@@ -902,6 +902,17 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "SXT sample and hold",
+        text: "Surge XT's Sample & Hold filter: it takes a sample of the sound at a rate set by its cutoff and holds it until the next, a sample-rate reducer whose steps can follow the note. It runs at twice the sample rate as Surge's filters do. Use it for crunchy, aliased, lo-fi tones, or with key tracking so the grit stays in tune across the keyboard.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", "How often it takes a sample, in semitones from the A at 440 Hz, as Surge sets its cutoff: 0 is 440 samples a second, 12 is 880. What is connected adds semitones."),
+            ("resonance", "How much of what it holds is taken away from each new sample, from 0 to 1, Surge's 0 to 100%: higher is harsher and more buzzing."),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[("key tracking", SXT_TRACKING)],
+    },
+    About {
         name: "probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[

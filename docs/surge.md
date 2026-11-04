@@ -47,6 +47,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 
 * The Surge XT category, and what the oscillators share (dsp/src/surge/: the sinc table, smoothers, drift, unison, character, pitch).
 * The Classic oscillator, as the SXT classic oscillator (4 November 2026).
+* The sample and hold, as the SXT sample and hold (4 November 2026).
 * Comb + and comb -, half and all wet, as the SXT comb (4 November 2026).
 * The vintage ladder, its three models with and without gain compensation, as the vintage ladder (4 November 2026).
 * The legacy ladder, at its four slopes, as the legacy ladder (4 November 2026).

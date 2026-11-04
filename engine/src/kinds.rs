@@ -29,6 +29,7 @@ use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
 use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
+use crate::modules::SurgeSampleAndHold;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -955,6 +956,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeClassic::default()),
+        },
+        Kind {
+            key: "sxt sample and hold",
+            name: "SXT sample and hold",
+            title: "SXT sample and hold",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(SurgeSampleAndHold::default()),
         },
         Kind {
             key: "sxt comb",
