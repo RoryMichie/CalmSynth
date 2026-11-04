@@ -39,6 +39,19 @@ impl Source {
 pub(super) fn routings(b: &mut Builder) {
     let patch = b.patch;
     let mut unmade: Vec<String> = Vec::new();
+    // The sources first, over and over until no more targets come of them: an LFO made for one
+    // routing may be the target of another.
+    loop {
+        let before = b.targets.len();
+        for r in &patch.routings {
+            if !r.muted && b.targets.contains_key(&r.target) {
+                let _ = source(b, r);
+            }
+        }
+        if b.targets.len() == before {
+            break;
+        }
+    }
     for r in &patch.routings {
         let spec = &specs()[r.target];
         let label = format!("{} to {}", MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"), spec.name);

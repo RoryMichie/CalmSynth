@@ -16,6 +16,7 @@
 //! it; where it bends, a function between the source and the input makes the bend exact.
 
 mod effects;
+mod lfo;
 mod modulation;
 mod oscillators;
 
@@ -308,9 +309,7 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
 /// The module made for a voice (0 to 5) or scene (6 to 11) LFO of a scene, made the first time
 /// a routing asks for it: None where it cannot be made.
 pub(crate) fn lfo_source(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> Option<String> {
-    let _ = s;
-    b.say(format!("{} LFO {}: not made yet.", made.letter, lfo + 1));
-    None
+    lfo::make(b, s, made, lfo)
 }
 
 /// The scenes a patch plays, by its scene mode: the active scene alone, or both.
