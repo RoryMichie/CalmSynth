@@ -62,6 +62,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The cutoff warp and resonance warp filters, from sst-filters' CutoffWarp.h and ResonanceWarp.h, in the filter category (4 November 2026).
 * The tri-pole filter, from sst-filters' TriPoleFilter.h, in the filter category (4 November 2026).
 * The fast SVF and cascade SVF filters, from sst-filters' CytomicSVFQuadForm.h and CytomicSVFCascadeQuadForm.h, in the filter category (4 November 2026). The cascade is in sst-filters but not yet in Surge XT's own filter menu, so no Surge preset names it.
+* The Resonator effect, from ResonatorEffect.cpp, as the SXT resonator in the Surge XT category (4 November 2026).
 
 ## 5. Notes for the import
 

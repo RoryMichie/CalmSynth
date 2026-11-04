@@ -34,6 +34,7 @@ Copyright 2018 onwards, various authors, as described in the GitHub transaction 
 * `dsp/src/surge/warp.rs`: the cutoff warp and resonance warp filters, Jatin Chowdhury's, from sst-filters' CutoffWarp.h and ResonanceWarp.h: their cookbook biquads with a saturator in the feedback or on the states, the OJD shaper, and Surge's makeup table. `engine/src/modules/filters/warp_filter.rs` runs them as modules. Ported 4 November 2026.
 * `dsp/src/surge/tripole.rs`: the tri-pole, Jatin Chowdhury's emulation of Ian Fritz's Threeler, from sst-filters' TriPoleFilter.h: its OTA stages solved by Newton's method, its resonance waveshaper, and its global loop. `engine/src/modules/filters/tri_pole.rs` runs it as a module. Ported 4 November 2026.
 * `dsp/src/surge/cytomic.rs`: Andrew Simper's trapezoidal state variable filter as sst-filters' CytomicSVFQuadForm.h has it, and the cascade of two of its cores in a resonant loop, from CytomicSVFCascadeQuadForm.h and detail/CytomicSVFCascadeDetails.h. `engine/src/modules/filters/cytomic_svf.rs` runs them as the fast SVF and cascade SVF filters. Ported 4 November 2026.
+* `dsp/src/surge/effects/resonator.rs`: the Resonator effect, from Surge's ResonatorEffect.cpp: three of Surge's 12 dB filters in parallel at twice the rate after its asymmetric waveshaper, each soft-clipped into the mix, with the half-rate filter from sst-filters' HalfRateFilter.h. `engine/src/modules/surge/resonator.rs` runs it as the SXT resonator. Ported 4 November 2026.
 
 # 2. Vital
 
