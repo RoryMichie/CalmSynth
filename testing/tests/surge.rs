@@ -702,3 +702,103 @@ fn the_cytomic_filters_are_the_same_whatever_the_blocks() {
         }
     }
 }
+
+/// The SXT classic oscillator's saw into both of the SXT filter block's inputs; the patch, and
+/// the block's id.
+fn into_block(block: calmsynth_engine::modules::SurgeFilterBlock) -> (Document, ModuleId) {
+    use calmsynth_engine::modules::SurgeFilterBlock as B;
+    let mut patch = Document::new();
+    let saw = patch.add(SurgeClassic { retrigger: true, ..SurgeClassic::default() });
+    let id = patch.add(block);
+    let output = patch.output();
+    patch.connect(saw.port(0), id.port(B::FILTER_1)).unwrap();
+    patch.connect(saw.port(0), id.port(B::FILTER_2)).unwrap();
+    patch.connect(id.port(0), output.port(0)).unwrap();
+    (patch, id)
+}
+
+/// The block whole and in odd blocks is the same to the bit, finite, and heard.
+fn block_plays_alike(block: calmsynth_engine::modules::SurgeFilterBlock, played: &[Event], what: &str) -> (Vec<f32>, Vec<f32>) {
+    let (patch, _) = into_block(block);
+    let whole = render(&patch, CONFIG, &[24_000], played);
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 500, 23_403], played);
+    assert_eq!(whole.left, cut.left, "{what}");
+    assert_eq!(whole.right, cut.right, "{what}");
+    assert!(whole.left.iter().chain(&whole.right).all(|x| x.is_finite()), "{what}");
+    assert!(rms(&whole.left) + rms(&whole.right) > 1e-3, "{what}: {}", rms(&whole.left));
+    (whole.left, whole.right)
+}
+
+/// Every configuration of the SXT filter block, with two filters and a waveshaper, every control
+/// moved as it plays, is the same whatever the host's blocks.
+#[test]
+fn the_filter_block_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::filter_block::Configuration;
+    use calmsynth_dsp::surge::filter_types::fut;
+    use calmsynth_dsp::surge::waveshapers::Shape;
+    use calmsynth_engine::modules::SurgeFilterBlock as B;
+    for configuration in Configuration::ALL {
+        let mut block = B { configuration, shape: Shape::Soft, feedback: 0.4, ..B::default() };
+        block.filters[0].cutoff = 20.0;
+        block.filters[0].resonance = 0.4;
+        block.filters[1].number = fut::COMB_POS;
+        block.filters[1].resonance = 0.5;
+        // The (dummy) module id the moves name is the block's, the second module added.
+        let (_, id) = into_block(block);
+        let played = [
+            pressed(0, 48),
+            moved(3_001, id, B::CUTOFF_1, -10.0),
+            moved(5_000, id, B::CUTOFF_2, 12.0),
+            moved(7_000, id, B::FEEDBACK, 0.9),
+            moved(9_003, id, B::BALANCE, -0.5),
+            moved(11_000, id, B::DRIVE, 12.0),
+            moved(12_000, id, B::PAN, 0.4),
+            moved(13_000, id, B::WIDTH, 0.8),
+            moved(14_000, id, B::RESONANCE_2, 0.95),
+            pressed(15_000, 55),
+            moved(17_000, id, B::GAIN, 0.5),
+            released(20_000, 48),
+        ];
+        let (left, right) = block_plays_alike(block, &played, &format!("{configuration:?}"));
+        if matches!(configuration, Configuration::Stereo | Configuration::Wide) {
+            assert_ne!(left, right, "{configuration:?}");
+        }
+    }
+}
+
+/// Every one of Surge's filter types, at each place in the block, plays the same whatever the
+/// host's blocks, heard and finite.
+#[test]
+fn every_filter_type_plays_in_the_filter_block() {
+    use calmsynth_dsp::surge::filter_block::Configuration;
+    use calmsynth_dsp::surge::filter_types::{MENU, subtypes_of};
+    use calmsynth_engine::modules::SurgeFilterBlock as B;
+    for surge_type in &MENU[1..] {
+        let last = subtypes_of(surge_type.number).len() - 1;
+        let mut block = B { configuration: Configuration::Serial2, feedback: 0.3, ..B::default() };
+        block.filters[0].number = surge_type.number;
+        block.filters[0].subtype = last;
+        block.filters[0].cutoff = 15.0;
+        block.filters[0].resonance = 0.5;
+        block.filters[1].number = surge_type.number;
+        block.filters[1].cutoff = 25.0;
+        let (_, id) = into_block(block);
+        let played = [pressed(0, 48), moved(6_000, id, B::CUTOFF_1, -5.0), released(15_000, 48)];
+        block_plays_alike(block, &played, surge_type.name);
+    }
+}
+
+/// The block's filter is heard: its low pass taken down is quieter, and the gain is the level.
+#[test]
+fn the_filter_blocks_filter_and_gain_are_heard() {
+    use calmsynth_engine::modules::SurgeFilterBlock as B;
+    let level = |cutoff: f32, gain: f32| {
+        let mut block = B { gain, ..B::default() };
+        block.filters[0].cutoff = cutoff;
+        let (patch, _) = into_block(block);
+        rms(&render(&patch, CONFIG, &[24_000], &[pressed(0, 48)]).left[4_000..])
+    };
+    assert!(level(-30.0, 1.0) < 0.5 * level(30.0, 1.0), "{} {}", level(-30.0, 1.0), level(30.0, 1.0));
+    let ratio = level(30.0, 0.5) / level(30.0, 1.0);
+    assert!((ratio - 0.5).abs() < 1e-3, "{ratio}");
+}

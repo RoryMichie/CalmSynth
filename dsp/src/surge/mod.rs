@@ -27,6 +27,7 @@ pub mod ensemble;
 pub mod envelope;
 pub mod exciter;
 pub mod filter;
+pub mod filter_block;
 pub mod filter_types;
 pub mod filter_unit;
 pub mod flanger;

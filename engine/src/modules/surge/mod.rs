@@ -45,6 +45,7 @@ mod waveshaper_effect;
 mod distortion;
 mod conditioner;
 mod bonsai;
+mod filter_block;
 
 pub use ms_tool::SurgeMsTool;
 pub use frequency_shifter::SurgeFrequencyShifter;
@@ -84,6 +85,7 @@ pub use waveshaper_effect::SurgeWaveshaperEffect;
 pub use distortion::SurgeDistortion;
 pub use conditioner::SurgeConditioner;
 pub use bonsai::SurgeBonsai;
+pub use filter_block::SurgeFilterBlock;
 
 use calmsynth_dsp::surge::common::Character;
 
