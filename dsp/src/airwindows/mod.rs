@@ -80,6 +80,7 @@ pub mod star_child;
 pub mod infinity;
 pub mod verbity;
 pub mod hombre;
+pub mod de_bess;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -299,6 +300,7 @@ pub static EFFECTS: &[Info] = &[
     infinity::INFO,
     verbity::INFO,
     hombre::INFO,
+    de_bess::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
