@@ -170,8 +170,6 @@ pub(crate) struct Builder<'a> {
     pub scenes: [Option<SceneMade>; 2],
     /// The modulators made for routings, by a key of their source: (module, output).
     pub sources: BTreeMap<String, (String, String)>,
-    /// Functions made, counted, for their names.
-    pub functions: usize,
     /// Wavetables written for the oscillators, counted.
     pub written: usize,
     /// The oscillators made that take FM.
@@ -293,7 +291,6 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
         targets: BTreeMap::new(),
         scenes: [None, None],
         sources: BTreeMap::new(),
-        functions: 0,
         written: 0,
         fm_capable: BTreeSet::new(),
     };

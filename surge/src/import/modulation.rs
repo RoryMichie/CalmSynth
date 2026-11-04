@@ -23,7 +23,10 @@ use calmsynth_steps::Step;
 pub(super) struct Source {
     pub module: String,
     pub output: String,
+    /// The ends the module declares, which Surge's values at them stand for.
+    #[allow(dead_code)]
     pub lo: f64,
+    #[allow(dead_code)]
     pub hi: f64,
     pub surge_lo: f64,
     pub surge_hi: f64,
@@ -108,6 +111,9 @@ pub(super) fn routings(b: &mut Builder) {
                     };
                     let (a, c) = (d * source.surge_lo, d * (source.surge_hi - source.surge_lo));
                     let formula = formula.replace('u', &format!("({} + {} * x)", number(a), number(c)));
+                    // Held within a factor of 10^9 either way, as a depth far past its range (a
+                    // delay time routed 130 octaves) would otherwise give no number.
+                    let formula = format!("min(max({formula}, {}), {})", number(LEAST), number(MOST));
                     let f = b.fresh(&format!("{} curve", name));
                     let flow = flow_of(b, &t.module, &source.module);
                     b.function(&f, &formula, flow.as_deref());
@@ -115,7 +121,8 @@ pub(super) fn routings(b: &mut Builder) {
                     b.modulate(&source.module, &source.output, &f, "x", 0.0, 1.0, &into);
                     let at = |x: f64| {
                         let u = a + c * x;
-                        if multiplies { conv.ratio(rest, u) } else { u.max(0.0).powi(3) }
+                        let v = if multiplies { conv.ratio(rest, u) } else { u.max(0.0).powi(3) };
+                        v.clamp(LEAST, MOST)
                     };
                     let (lo, hi) = (at(0.0).min(at(1.0)), at(0.0).max(at(1.0)));
                     b.modulate(&f, "out", &t.module, &t.input, lo, hi, &name);
@@ -280,3 +287,7 @@ fn controller(b: &mut Builder, cc: u32, label: &str) -> Source {
 fn _index(name: &str) -> usize {
     index(name)
 }
+
+/// The least and most a bending routing's function gives.
+const LEAST: f64 = 1e-9;
+const MOST: f64 = 1e9;
