@@ -28,11 +28,12 @@
 //! The line is a ring of 22051 places written twice, 22050 apart, so a tap whose read runs past
 //! the first copy hears its sound a sample late; which taps do at any moment depends on where
 //! the ring's place began, and which tap the vibrato moves depends on everything since the
-//! plugin was made. So two of them sound alike but are not the same sample for sample unless
-//! both began alike.
+//! plugin was made. Each tap's sample is truncated to a whole number, so the least difference
+//! in what comes in can now and then move one by a step.
 //!
 //! Where it differs from the plugin: the plugin never sets its place in the line (`dCount`)
-//! before it is first used, where this starts it at 0; and it clears the line whole, where the
+//! before it is first used, where this starts it at 0, which is where Surge's begins (it matches
+//! Surge so, and not begun anywhere else); and it clears the line whole, where the
 //! plugin's constructor clears only its first 44101 samples (the rest are reached only at the
 //! longest delays).
 //!

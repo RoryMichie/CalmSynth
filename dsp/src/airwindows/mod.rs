@@ -71,6 +71,7 @@ pub mod matrix_verb;
 pub mod chamber;
 pub mod melt;
 pub mod star_child;
+pub mod infinity;
 
 // Batch 4.
 pub mod pocket_verbs;
@@ -281,6 +282,7 @@ pub static EFFECTS: &[Info] = &[
     chamber::INFO,
     melt::INFO,
     star_child::INFO,
+    infinity::INFO,
 
     // Batch 4.
     pocket_verbs::INFO,
