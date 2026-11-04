@@ -75,6 +75,7 @@ pub use surge::SurgeChorus;
 pub use surge::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 pub use surge::SurgeBonsai;
 pub use surge::{SurgeCombinator, SurgeHardClip, SurgeLowCut, SurgeNoise};
+pub use surge::SurgeFilterBlock;
 pub use mixing::{BinauralPan, DcBlocker, DryWet, Gain, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width};
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,

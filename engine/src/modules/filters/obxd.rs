@@ -26,7 +26,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::obxd::{FourPoleMode, Obxd, ObxdState, TwoPoleMode};
+use calmsynth_dsp::surge::filter_types::Model;
+use calmsynth_dsp::surge::obxd::{FourPoleMode, Obxd, TwoPoleMode};
 
 use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
@@ -190,12 +191,12 @@ impl ModuleSpec for ObxdFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<UnitVoice<ObxdState>>::memory(voices)
+        UnitVoice::memory(Model::Obxd(self.setup()), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
         let extra: Option<fn(f32) -> f32> = (self.poles != ObxdPoles::Xpander).then_some(|x| x);
-        Each::build(numbering.count, || UnitVoice::<ObxdState>::new(setup, extra, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::Obxd(setup), extra, config.sample_rate))
     }
 }

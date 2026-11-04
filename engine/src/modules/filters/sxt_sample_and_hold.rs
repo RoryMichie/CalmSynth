@@ -15,9 +15,10 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::comb::SampleAndHold as Design;
 
-use super::sxt_filter::{AUDIO, CUTOFF, RESONANCE, SxtVoice, sxt_inputs};
+use calmsynth_dsp::surge::filter_types::Model;
+
+use super::surge_unit::{AUDIO, CUTOFF, RESONANCE, UnitVoice, unit_inputs};
 use super::tracking_setting;
 use crate::document::EditError;
 use crate::module::{Each, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
@@ -46,6 +47,12 @@ impl Default for SurgeSampleAndHold {
     }
 }
 
+impl SurgeSampleAndHold {
+    fn unit_model(&self) -> Model {
+        Model::SampleAndHold
+    }
+}
+
 impl ModuleSpec for SurgeSampleAndHold {
     fn name(&self) -> &'static str {
         "SXT sample and hold"
@@ -69,7 +76,7 @@ impl ModuleSpec for SurgeSampleAndHold {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        sxt_inputs(self.cutoff, self.resonance, self.tracking)
+        unit_inputs(self.cutoff, self.resonance, self.tracking)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -85,10 +92,11 @@ impl ModuleSpec for SurgeSampleAndHold {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        SxtVoice::<Design>::memory(voices)
+        UnitVoice::memory(self.unit_model(), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || SxtVoice::new(Design, config))
+        let model = self.unit_model();
+        Each::build(numbering.count, || UnitVoice::new(model, None, config.sample_rate))
     }
 }

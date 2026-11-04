@@ -15,7 +15,8 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::tripole::{TriPoleMode, TriPoleSetup, TriPoleState};
+use calmsynth_dsp::surge::filter_types::Model;
+use calmsynth_dsp::surge::tripole::{TriPoleMode, TriPoleSetup};
 
 use super::surge_unit::{UnitVoice, unit_inputs, unit_tracking};
 use crate::document::EditError;
@@ -110,11 +111,11 @@ impl ModuleSpec for TriPoleFilter {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<UnitVoice<TriPoleState>>::memory(voices)
+        UnitVoice::memory(Model::TriPole(self.setup()), voices)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let setup = self.setup();
-        Each::build(numbering.count, || UnitVoice::<TriPoleState>::new(setup, None, config.sample_rate))
+        Each::build(numbering.count, || UnitVoice::new(Model::TriPole(setup), None, config.sample_rate))
     }
 }

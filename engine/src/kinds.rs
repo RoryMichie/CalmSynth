@@ -1303,6 +1303,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(SurgeLfo::default()),
         },
         Kind {
+            key: "sxt filter block",
+            name: "SXT filter block",
+            title: "SXT filter block",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(crate::modules::SurgeFilterBlock::default()),
+        },
+        Kind {
             key: "sxt window",
             name: "SXT window oscillator",
             title: "SXT window oscillator",

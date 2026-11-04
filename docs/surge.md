@@ -97,6 +97,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The scene's noise (legacy and tilt, mono and stereo), as the SXT noise (4 November 2026).
 * The scene's low cut (one to four high passes at Q 0.4), as the SXT low cut (4 November 2026).
 * The scene and master hard clips (at +18 or 0 dBFS), as the SXT hard clip (4 November 2026).
+* The filter block, as the SXT filter block: filter 1, the waveshaper, and filter 2 in all eight configurations with the balance, the feedback, the amp's gain, and the scene's volume, pan, and width, every filter type held by one per-voice unit (dsp/src/surge/filter_types.rs) that the filter modules now share, and the K35 and diode ladder ported again as Surge's scene runs them (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -121,6 +122,8 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.
 * Bonsai's bass boost is extendable to three times (-72 to 72 dB) and its deform type is the bass routing (0 stereo, 1 mono); in mono Surge adds the boost to the left only, and the port keeps it. Its Init snapshot's saturation type is Gentle (0), though the control's own default is Normal.
 * A global effect put between a per-voice oscillator and the voice sum showed faint arcs below the fundamental where the same effect after the voice sum did not, its DSP measuring clean alone (the EQ and tone port, 4 November 2026): to be looked at in the engine.
+* The SXT filter block's two inputs are DL and DR: a source routed to both filters goes to both, but in Serial 1 to 3 to filter 1 alone, as Surge's routefilter has it. Its gain is Surge's in-loop Gain, db_to_linear(VCA Gain + Velocity > VCA Gain times (1 - velocity)) times the amp envelope; its volume is amp_to_linear(Volume) = v^3, after the loop. Surge's 0.5 on the volume is undone by its halfband's gain of 2, so the block has neither. Feedback is v, or 4 v extended; drive v dB, or 2 v extended. A filter type goes to the type setting at menu_place(type) (filter_types.rs, Surge's menu order), its subtype to the subtype setting of the same number. Surge's scene hands its filters no extra control, so a Fast SVF bell or shelf in a scene plays at an amplitude of 0 (the bell held at 0.001): the low shelf is a high pass and the high shelf a low pass there, in Surge and in the block alike.
+* surge-host's render-init matches a subtype by its shown name across every type's list, so a name two types share ("12 dB") may set another index: give a subtype raw, (index + 0.1) / 15.
 
 ## 6. The import's structure
 
