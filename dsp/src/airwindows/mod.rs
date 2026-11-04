@@ -52,6 +52,8 @@ pub mod pressure;
 pub mod ad_clip;
 pub mod block_party;
 pub mod pye_wacket;
+pub mod surge;
+pub mod vari_mu;
 
 // Batch 2.
 pub mod to_tape;
@@ -257,6 +259,8 @@ pub static EFFECTS: &[Info] = &[
     ad_clip::INFO,
     block_party::INFO,
     pye_wacket::INFO,
+    surge::INFO,
+    vari_mu::INFO,
 
     // Batch 2.
     to_tape::INFO,
