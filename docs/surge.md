@@ -49,4 +49,5 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Classic oscillator, as the SXT classic oscillator (4 November 2026).
 * The Wavetable oscillator, as the SXT wavetable oscillator, its table read at the frame length of the file it came from, which CalmSynth's wavetables now keep (4 November 2026).
 * The envelope, as the SXT envelope, digital and analog (4 November 2026).
+* Airwindows' effects, each its own kind in the airwindows category with a branch for each of Surge's groups, run as Surge's AirWindowsEffect runs them (dsp/src/airwindows/, engine/src/modules/airwindows/): Galactic and Mojo so far (4 November 2026).
 * Every waveshaper of sst-waveshapers (dsp/src/surge/waveshapers.rs, where Surge's WaveShaper and Distortion effects can reuse them), and Surge's scene waveshaper as the SXT waveshaper, in distortion (4 November 2026).

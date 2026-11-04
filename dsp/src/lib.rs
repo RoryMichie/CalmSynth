@@ -15,6 +15,7 @@
 #![deny(unsafe_code)]
 
 pub mod air;
+pub mod airwindows;
 pub mod analog;
 pub mod binaural;
 pub mod chamberlin;

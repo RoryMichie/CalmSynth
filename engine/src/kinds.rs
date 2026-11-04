@@ -28,6 +28,7 @@ use crate::modules::{
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
+#[derive(Clone, Copy)]
 pub struct Kind {
     /// What a request names it by: "va".
     pub key: &'static str,
@@ -1054,7 +1055,14 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Modulation { lowest: -1.0, highest: 1.0, minimum: 0.0, maximum: 1.0 }),
         },
     ];
-    KINDS
+    with_airwindows(KINDS)
+}
+
+/// The kinds listed above, then Airwindows' effects, each a kind made from the list of them
+/// (engine/src/modules/airwindows/), put together once.
+fn with_airwindows(kinds: &'static [Kind]) -> &'static [Kind] {
+    static ALL: OnceLock<Vec<Kind>> = OnceLock::new();
+    ALL.get_or_init(|| kinds.iter().copied().chain(crate::modules::airwindows::kinds()).collect())
 }
 
 /// The kind a request names.
