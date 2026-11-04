@@ -70,9 +70,19 @@ pub(super) fn routings(b: &mut Builder) {
             b.say(format!("Routing {label}: its source is not made, left out."));
             continue;
         };
+        if !r.depth.is_finite() {
+            b.say(format!("Routing {label}: its depth is not a number, left out."));
+            continue;
+        }
         let rest_of = |t: &super::Target| patch.params[r.target].value.f() as f64 + t.base;
         for t in targets {
             let d = r.depth as f64;
+            // A target's own rest not a number (an effect's integer read as a float) bends
+            // nowhere: what such a routing adds is left out.
+            if !matches!(t.conv, Conv::Line(..)) && !rest_of(&t).is_finite() {
+                b.say(format!("Routing {label}: its target rests at no number, left out."));
+                continue;
+            }
             let name = b.fresh(&format!("{} to {} {}", source.label, t.module, t.input));
             match t.conv {
                 Conv::Line(scale, _) => {
@@ -147,7 +157,9 @@ fn scene_of(r: &Routing) -> usize {
 /// The source of a routing, made where it is not yet.
 fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
     let s = scene_of(r);
-    let made: Option<SceneMade> = b.scenes[s].clone().or_else(|| b.scenes.iter().flatten().next().cloned());
+    // A source of a scene not played stands in from the scene that is, as its own would not sound.
+    let s = if b.scenes[s].is_some() { s } else { 1 - s };
+    let made: Option<SceneMade> = b.scenes[s].clone();
     let patch = b.patch;
     let core = |output: &str, lo: f64, hi: f64, label: &str| Some(Source::plain("note", output, lo, hi, label));
     match r.source {
@@ -256,7 +268,7 @@ fn controller(b: &mut Builder, cc: u32, label: &str) -> Source {
         None => {
             let name = b.fresh(label);
             b.add("midi controller", &name, None);
-            b.setting(&name, "controller", &cc.to_string());
+            b.setting(&name, "controller", &super::option("midi controller", &[], "controller", cc as usize));
             b.sources.insert(key, (name.clone(), "value".into()));
             name
         }
