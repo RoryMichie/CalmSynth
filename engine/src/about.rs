@@ -475,6 +475,28 @@ static ABOUT: &[About] = &[
             ("high cut", "Whether the low pass on what is listened to is on."),
         ],
     },
+    About {
+        name: "SXT bonsai",
+        text: "Surge XT's Bonsai: a tape-ish saturator in four stages, one after the other. A bass boost that can distort, a saturation with a filter either side of its clipper, a hiss that rises with the sound's sudden changes, and a dull that rolls away the top and bottom as an old recording does. Use it to warm, thicken and age a sound; its gains in and out are set so that at 0 dB the sound comes out a little quieter than it went in.",
+        inputs: &[
+            ("audio", PROCESSED),
+            ("input gain", "The level into the effect, in dB: higher drives the saturation harder."),
+            ("bass boost", "How much the low end is lifted, in dB, from -72 to 72: below about -24 the boost is gone. In mono routing only the left channel gets it, as in Surge."),
+            ("bass distort", "How much the bass boost distorts, from 0 to 1: higher is grittier and lifts the bass harder."),
+            ("saturation", "How hard the saturation drives, from 0 to 1: it raises the level into the clipper by up to 12 dB and lowers where it clips."),
+            ("noise sensitivity", "How readily the hiss answers the sound, from 0 to 1: higher lets smaller changes in the sound bring it up."),
+            ("noise gain", "The hiss's level, in dB."),
+            ("dull", "How aged the sound is, from 0 to 1: higher takes away more top, from 20 kHz down to 2 kHz, and more bottom, up to 100 Hz."),
+            ("output gain", "The level out of the effect, in dB."),
+            ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            ("bass routing", "Stereo boosts each channel's bass by itself. Mono boosts the bass of both channels together but adds it to the left only, as Surge's does."),
+            ("bias filter", "The filters either side of the saturation's clipper. Tilt leans the clipping towards the treble and puts the bass back after. Pull mids shapes the middle more strongly."),
+            ("saturation type", "The saturation's clipper. Gentle rounds softly; normal is a tanh; hard folds back as it is driven; harsh adds a ringing sine to the clip."),
+        ],
+    },
     // End of Surge XT's EQ and tone effects.
     About {
         name: "gain",

@@ -99,7 +99,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * surge_effects_filters.rs: Surge XT's Resonator and Combulator, each the same whatever the blocks with its inputs moved, in every mode.
 * surge_effects_vocoder.rs: Surge XT's vocoder and convolution, each the same whatever the blocks with its inputs moved; the vocoder silent with no modulator.
 * surge_modulation.rs: Surge XT's modulated-delay effects (the SXT delay, chorus, flanger, phaser, rotary speaker, floaty delay, and ensemble as they are ported), each fed a saw, the same whatever the blocks with its inputs moved.
-* surge_eq_tone.rs: Surge XT's EQ and tone effects (the EQ, graphic EQ, conditioner, distortion, WaveShaper, exciter, Treemonster, and Neuron), each the same whatever the blocks with its inputs moved, heard, and finite.
+* surge_eq_tone.rs: Surge XT's EQ and tone effects (the EQ, graphic EQ, conditioner, distortion, WaveShaper, exciter, Treemonster, Neuron, and Bonsai), each the same whatever the blocks with its inputs moved, heard, and finite.
 * tables.rs: a wavetable made and changed by the protocol's commands.
 * taps.rs: taps.
 * tape.rs: the tape: a quiet sound at its level, saturation with drive and bias and its ceiling, the head's spacing loss and bump, wow and flutter within their depths, the latency, the same in any blocks, loud noise kept finite; an ignored `cost` at each oversampling.

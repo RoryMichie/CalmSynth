@@ -225,3 +225,29 @@ fn the_treemonster_is_the_same_whatever_the_blocks() {
         );
     }
 }
+
+#[test]
+fn the_bonsai_is_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::bonsai::{Bias, Clip};
+    use calmsynth_engine::modules::SurgeBonsai as T;
+    for (mono_bass, bias, clip) in [
+        (false, Bias::Tilt, Clip::Gentle),
+        (true, Bias::PullMids, Clip::Normal),
+        (false, Bias::PullMids, Clip::Hard),
+        (true, Bias::Tilt, Clip::Harsh),
+    ] {
+        let (patch, m) = through(T { mono_bass, bias, clip, ..T::default() });
+        plays_alike(
+            &patch,
+            &played(&[
+                (1_000, m, T::BASS_BOOST, 12.0),
+                (5_000, m, T::SATURATION, 1.0),
+                (9_001, m, T::NOISE_GAIN, 12.0),
+                (13_000, m, T::DULL, 0.8),
+                (17_000, m, T::BASS_DISTORT, 1.0),
+                (21_000, m, T::GAIN_IN, 6.0),
+                (25_000, m, T::MIX, 0.5),
+            ]),
+        );
+    }
+}

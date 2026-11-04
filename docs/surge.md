@@ -91,6 +91,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The Exciter, as the SXT exciter (4 November 2026).
 * The Neuron, as the SXT neuron (4 November 2026).
 * The Treemonster, as the SXT treemonster (4 November 2026).
+* Bonsai, as the SXT bonsai (4 November 2026).
 
 ## 5. Notes for the import
 
@@ -113,5 +114,5 @@ Each port's header says how its ports map to Surge's parameter units; these are 
 * The Exciter's attack is 2^(log2(100) v) ms and its release 10 times that of its v; the ports take seconds.
 * The Neuron's rate is 2^v Hz; deactivated, the LFO stands at the phase (v + 8) / 18 (the LFO runs setting off). Its drive acts only from 0 to 1 dB, as in Surge.
 * The Treemonster's parameters 2 and 3 are its high pass and low pass, though Surge labels them High Cut and Low Cut; its width, a percentage, is taken as dB.
-* Bonsai (sst-effects Bonsai.h, 8 slots) is not yet ported: the EQ and tone batch stopped before it (4 November 2026).
+* Bonsai's bass boost is extendable to three times (-72 to 72 dB) and its deform type is the bass routing (0 stereo, 1 mono); in mono Surge adds the boost to the left only, and the port keeps it. Its Init snapshot's saturation type is Gentle (0), though the control's own default is Normal.
 * A global effect put between a per-voice oscillator and the voice sum showed faint arcs below the fundamental where the same effect after the voice sum did not, its DSP measuring clean alone (the EQ and tone port, 4 November 2026): to be looked at in the engine.

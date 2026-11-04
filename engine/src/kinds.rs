@@ -38,6 +38,7 @@ use crate::modules::TriPoleFilter;
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 // Surge XT's EQ and tone effects.
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
+use crate::modules::SurgeBonsai;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -163,6 +164,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: SURGE,
             make: || Arc::new(SurgeTreemonster::default()),
+        },
+        Kind {
+            key: "sxt bonsai",
+            name: "SXT bonsai",
+            title: "SXT bonsai",
+            insertable: true,
+            category: SURGE,
+            make: || Arc::new(SurgeBonsai::default()),
         },
         // End of Surge XT's EQ and tone effects.
         Kind {

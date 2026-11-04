@@ -12,6 +12,7 @@
 
 pub mod alias;
 pub mod blocks;
+pub mod bonsai;
 pub mod chorus;
 pub mod classic;
 pub mod comb;
