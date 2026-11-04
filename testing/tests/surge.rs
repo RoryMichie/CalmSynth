@@ -125,3 +125,16 @@ fn the_obxd_filters_are_the_same_whatever_the_blocks() {
     }
     a_filter_plays_alike(ObxdFilter { pushed: true, ..ObxdFilter::new(ObxdPoles::Twelve) });
 }
+
+#[test]
+fn the_warp_filters_are_the_same_whatever_the_blocks() {
+    use calmsynth_dsp::surge::warp::Warp;
+    use calmsynth_engine::modules::WarpFilter;
+    for warp in [Warp::Cutoff, Warp::Resonance] {
+        for response in 0..5 {
+            for (stages, saturator) in [(1, 0), (4, 1), (2, 2)] {
+                a_filter_plays_alike(WarpFilter { response, stages, saturator, ..WarpFilter::new(warp) });
+            }
+        }
+    }
+}

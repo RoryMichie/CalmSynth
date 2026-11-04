@@ -26,6 +26,7 @@ use crate::modules::{
     SampleInterleaver, FilterWheel, SurgeClassic,
 };
 use crate::modules::{ObxdFilter, ObxdPoles};
+use crate::modules::WarpFilter;
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module.
@@ -736,6 +737,22 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             category: FILTERS,
             make: || Arc::new(ObxdFilter::new(ObxdPoles::Xpander)),
+        },
+        Kind {
+            key: "cutoff warp",
+            name: "cutoff warp filter",
+            title: "cutoff warp filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(WarpFilter::new(calmsynth_dsp::surge::warp::Warp::Cutoff)),
+        },
+        Kind {
+            key: "resonance warp",
+            name: "resonance warp filter",
+            title: "resonance warp filter",
+            insertable: true,
+            category: FILTERS,
+            make: || Arc::new(WarpFilter::new(calmsynth_dsp::surge::warp::Warp::Resonance)),
         },
         Kind {
             key: "comb",

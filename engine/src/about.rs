@@ -2352,6 +2352,30 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "cutoff warp filter",
+        text: "Jatin Chowdhury's cutoff warp filter, as Surge XT has it: one to four resonant filters in a row, each with a saturator in its feedback, so that the louder the sound the further its cutoff is pushed, and a loud note bends the filter as it plays. Quiet, it is a clean filter; driven, it growls and smears. It runs at twice the sample rate, as in Surge.",
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
+            ("stages", "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and more of the warp."),
+            ("saturator", "The curve in the feedback. Tanh is smooth; soft clip is smooth too but flattens sooner; OJD is a pedal's curve, clean in the middle and lopsided, with a louder resonance."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
+        name: "resonance warp filter",
+        text: "Jatin Chowdhury's resonance warp filter, as Surge XT has it: one to four resonant filters in a row, each saturated inside, so that the louder the sound the more its resonance is eaten away. Quiet notes ring and loud ones stay round and thick. It runs at twice the sample rate, as in Surge.",
+        inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
+            ("stages", "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and saturates again."),
+            ("saturator", "The curve inside: tanh is smooth, and soft clip flattens sooner and harder."),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
         name: "EQ band",
         text: "One band of a parametric EQ: a bell, a low shelf, or a high shelf. It is clean and transparent, and leaves the sound untouched at 0 gain. Use it to shape tone, cut a harsh frequency, or add weight or air; several in a row make a full equalizer.",
         inputs: &[
