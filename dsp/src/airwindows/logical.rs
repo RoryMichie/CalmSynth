@@ -373,11 +373,12 @@ impl Effect for Logical {
 
     fn begin(&mut self) {
         let overallscale = common::overallscale(self.sample_rate);
-        let (a, b, c, d, e) =
-            (f64::from(self.a), f64::from(self.b), f64::from(self.c), f64::from(self.d), f64::from(self.e));
+        let (a, d, e) = (f64::from(self.a), f64::from(self.d), f64::from(self.e));
+        // The plugin squares B and C in floats.
+        let (b_squared, c_squared) = (f64::from(self.b * self.b), f64::from(self.c * self.c));
         self.inputgain = libm::pow(10.0, (-((a * 40.0) - 20.0)) / 20.0);
         self.compoutgain = self.inputgain;
-        let mut attackspeed = ((c * c) * 99.0) + 1.0;
+        let mut attackspeed = (c_squared * 99.0) + 1.0;
         attackspeed = 10.0 / libm::sqrt(attackspeed);
         let mut divisor = 0.000782 * attackspeed;
         divisor /= overallscale;
@@ -395,7 +396,7 @@ impl Effect for Logical {
         self.offset_a = offset(2.42);
         self.offset_b = offset(2.42);
         self.offset_c = offset(2.42);
-        let mut ratio = libm::sqrt(((b * b) * 15.0) + 1.0) - 1.0;
+        let mut ratio = libm::sqrt((b_squared * 15.0) + 1.0) - 1.0;
         if ratio > 2.99999 {
             ratio = 2.99999;
         }

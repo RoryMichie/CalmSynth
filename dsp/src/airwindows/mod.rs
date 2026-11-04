@@ -54,6 +54,9 @@ pub mod block_party;
 pub mod pye_wacket;
 pub mod surge;
 pub mod vari_mu;
+pub mod one_corner_clip;
+pub mod slew;
+pub mod slew_two;
 
 // Batch 2.
 pub mod to_tape;
@@ -265,6 +268,9 @@ pub static EFFECTS: &[Info] = &[
     pye_wacket::INFO,
     surge::INFO,
     vari_mu::INFO,
+    one_corner_clip::INFO,
+    slew::INFO,
+    slew_two::INFO,
 
     // Batch 2.
     to_tape::INFO,
