@@ -21,6 +21,7 @@
 pub mod engines;
 pub mod fx;
 pub mod oscillators;
+pub mod physical;
 pub mod resources;
 pub mod stmlib;
 pub mod voice;

@@ -7,6 +7,7 @@ pub mod fm;
 pub mod grain;
 pub mod noise;
 pub mod particle;
+pub mod physical;
 pub mod swarm;
 pub mod va;
 pub mod waveshaping;
@@ -59,6 +60,8 @@ pub fn make_engine(index: usize, seed: u32) -> Box<dyn Engine> {
         8 => Box::new(swarm::SwarmEngine::new(seed)),
         9 => Box::new(noise::NoiseEngine::new(seed)),
         10 => Box::new(particle::ParticleEngine::new(seed)),
+        11 => Box::new(physical::StringEngine::new(seed)),
+        12 => Box::new(physical::ModalEngine::new(seed)),
         13 => Box::new(drums::BassDrumEngine::new(seed)),
         14 => Box::new(drums::SnareDrumEngine::new(seed)),
         15 => Box::new(drums::HiHatEngine::new(seed)),
@@ -79,6 +82,8 @@ pub fn engine_memory(index: usize) -> usize {
         8 => size_of::<swarm::SwarmEngine>(),
         9 => size_of::<noise::NoiseEngine>(),
         10 => size_of::<particle::ParticleEngine>() + crate::plaits::fx::Diffuser::MEMORY,
+        11 => size_of::<physical::StringEngine>() + physical::StringEngine::MEMORY,
+        12 => size_of::<physical::ModalEngine>(),
         13 => size_of::<drums::BassDrumEngine>(),
         14 => size_of::<drums::SnareDrumEngine>(),
         15 => size_of::<drums::HiHatEngine>(),

@@ -424,7 +424,7 @@ fn the_string_oscillators_audio_in_drives_the_strings() {
 #[test]
 fn the_twist_oscillator_is_the_same_whatever_the_blocks() {
     use calmsynth_engine::modules::SurgeTwist as T;
-    for engine in [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 13, 14, 15] {
+    for engine in [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15] {
         let (patch, module) = alone(T { engine, retrigger: true, ..T::default() });
         plays_alike(
             &patch,
