@@ -49,6 +49,8 @@ pub mod to_tape;
 pub mod capacitor;
 
 // Batch 3.
+pub mod bright_ambience;
+pub mod matrix_verb;
 
 // Batch 4.
 
@@ -214,6 +216,8 @@ pub static EFFECTS: &[Info] = &[
     capacitor::INFO,
 
     // Batch 3.
+    bright_ambience::INFO,
+    matrix_verb::INFO,
 
     // Batch 4.
 
