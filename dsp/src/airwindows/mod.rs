@@ -47,6 +47,8 @@ pub mod compresaturator;
 pub mod pop;
 pub mod drum_slam;
 pub mod point;
+pub mod butter_comp;
+pub mod pressure;
 
 // Batch 2.
 pub mod to_tape;
@@ -232,6 +234,8 @@ pub static EFFECTS: &[Info] = &[
     pop::INFO,
     drum_slam::INFO,
     point::INFO,
+    butter_comp::INFO,
+    pressure::INFO,
 
     // Batch 2.
     to_tape::INFO,
