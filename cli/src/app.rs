@@ -737,6 +737,11 @@ pub struct Playing {
     /// A patch with a fixed seed keeps its own.
     #[arg(long)]
     seed: Option<u64>,
+    /// Renders without the safety limiter on the final output, so that a patch over full scale
+    /// is heard as it is, for measuring against a synth that does not limit (Surge's renders);
+    /// the file may then go over full scale. Never for listening at volume.
+    #[arg(long = "no-limiter")]
+    no_limiter: bool,
     /// Listens to a module's input, as the module hears it after every connection, or its
     /// output, and says what it did, note by note for a module per voice: a module and the
     /// port, with "in" or "out" after where both have the name, the output otherwise. "filter1
@@ -815,6 +820,7 @@ impl Playing {
         macros.retain(|(number, _)| !self.macros.iter().any(|(given, _)| given == number));
         macros.extend_from_slice(&self.macros);
         calmsynth_render::notes::set_time_seed(self.seed.unwrap_or(0));
+        calmsynth_render::notes::set_no_limiter(self.no_limiter);
         let rendered = play::render(&document, rate, &self.played()?, &macros, self.tail(), &tapped)?;
         let heard = tap::said(&taps, &rendered.traces, rendered.rate);
         if let Some(folder) = &self.tap_wav {

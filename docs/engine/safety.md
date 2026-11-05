@@ -4,7 +4,7 @@ What keeps the engine's sound safe to hear, whatever a patch does (Rory, 21 Octo
 
 ## 1. The limiter
 
-On the final output, after everything the patch does, wherever the sound is heard: the plugin turns it on for the engine it plays (plugin/src/lib.rs), and so does the command line's render (render/src/notes.rs), which plays as the plugin does (`Engine::set_safety`). It is off until turned on, so an engine within a module (the instrument kit's), the wavetable editor's, and the tests leave it off: the tests take the output for a measuring point, and send it pitches, gates, and note numbers far over 1. Turned on for every engine, 33 of the tests' files failed, and the DX7 measured against Dexed, whose law test voice goes over full scale, was 3.6 dB down.
+On the final output, after everything the patch does, wherever the sound is heard: the plugin turns it on for the engine it plays (plugin/src/lib.rs), and so does the command line's render (render/src/notes.rs), which plays as the plugin does (`Engine::set_safety`). The render's `--no-limiter` leaves it off, for measuring a patch's own sound against a synth that does not limit (docs/cli/commands.md). It is off until turned on, so an engine within a module (the instrument kit's), the wavetable editor's, and the tests leave it off: the tests take the output for a measuring point, and send it pitches, gates, and note numbers far over 1. Turned on for every engine, 33 of the tests' files failed, and the DX7 measured against Dexed, whose law test voice goes over full scale, was 3.6 dB down.
 
 What it does:
 

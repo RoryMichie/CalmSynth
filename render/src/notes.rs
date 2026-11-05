@@ -59,6 +59,16 @@ pub fn set_time_seed(seed: u64) {
     TIME_SEED.store(seed, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Whether a rendering goes without the engine's safety limiter, which is on unless the command
+/// line says otherwise (`--no-limiter`).
+static NO_LIMITER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Sets whether a rendering goes without the safety limiter (`--no-limiter`): for measuring a
+/// patch's own sound, over full scale as it may be, against another synth's that is not limited.
+pub fn set_no_limiter(off: bool) {
+    NO_LIMITER.store(off, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
 /// start, macros numbered from 1, listening to each of `taps` throughout.
 pub fn render(
@@ -97,8 +107,9 @@ pub fn render(
     let end = events.last().map_or(0, |e| e.at) + 1;
 
     let mut engine = Engine::new();
-    // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md).
-    engine.set_safety(true);
+    // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md),
+    // unless the command line asks for the patch's own sound.
+    engine.set_safety(!NO_LIMITER.load(std::sync::atomic::Ordering::Relaxed));
     engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
     let mut planner = Planner::new(EngineConfig::at(f64::from(rate)));
     engine.install(planner.plan(document));
