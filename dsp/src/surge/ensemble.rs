@@ -695,7 +695,7 @@ impl Ensemble {
         let start = (self.sinc_wp as i64 - whole - (FIR_N >> 1) as i64) as usize;
         let mut sum = [0.0f32; 4];
         for i in 0..FIR_N {
-            sum[i & 3] += line[(start + i) & (SINC_LENGTH - 1)] * taps[i];
+            sum[i & 3] += line[start.wrapping_add(i) & (SINC_LENGTH - 1)] * taps[i];
         }
         (sum[0] + sum[2]) + (sum[1] + sum[3])
     }

@@ -534,7 +534,7 @@ impl Alias {
             let mut out = (result as f32 - 127.0) * inv_bit_mask;
             if s.wave.table_mode() {
                 if result > self.threshold {
-                    result = result.wrapping_add(0x7F - self.threshold);
+                    result = result.wrapping_add(0x7Fu8.wrapping_sub(self.threshold));
                 }
                 let index = 0xFF - result as usize;
                 let byte = match s.wave {
