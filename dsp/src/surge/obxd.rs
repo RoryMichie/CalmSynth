@@ -35,8 +35,13 @@
 //! low pass after them, each the same mix one stage later. The 24 dB filter's legacy 24 dB is
 //! y3 + y4, the slope Surge 1 had, and its morph slides from y1 to y4 as `extra` goes from 0 to 1.
 //!
-//! Where it differs from Surge: each lane alone, and the cutoff in hertz. The resonance is held
-//! from 0 to 1, as Surge's control holds it. Surge's synth never sets `extra`, so it has no 2-pole
+//! The resonance is taken as it comes, modulated past 1 as Surge's is (its coefficient maker
+//! holds it nowhere): past 1 the 2-pole's damping goes below 0 and it rings harder, held by its
+//! soft limit; Pipe Organ Trumpet Pedal's velocity takes it to 1.1, and held at 1 here it rang
+//! a plain band of noise where Surge's rings a full organ pipe (the sweep, 5 November 2026).
+//! Only a resonance past 4 either way, which no routing of Surge's control reaches, is held.
+//!
+//! Where it differs from Surge: each lane alone, and the cutoff in hertz. Surge's synth never sets `extra`, so it has no 2-pole
 //! morph and leaves the 4-pole's morph at 6 dB; here each is a control.
 //!
 //! Tested here: each 2-pole response and each 4-pole mix, without resonance, against its design
@@ -151,7 +156,7 @@ impl Unit for ObxdState {
 
     fn coefficients(setup: &Obxd, controls: Controls, rate: f32) -> [f32; COEFFICIENTS] {
         let mut c = [0.0f32; COEFFICIENTS];
-        let reso = controls.resonance.clamp(0.0, 1.0);
+        let reso = if controls.resonance.is_finite() { controls.resonance.clamp(-4.0, 4.0) } else { 0.0 };
         let cutoff = controls.hertz.clamp(0.1, 22_000.0) / rate * std::f32::consts::PI;
         match *setup {
             Obxd::TwoPole(mode, pushed) => {
