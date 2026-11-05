@@ -3140,7 +3140,7 @@ internal sealed partial class PatchView(
     private void ShowDescription(string text)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, "Description", text.Replace("\r\n", "\n").Replace("\n", "\r\n"), multiline: true)
+        var box = new EditBox(dialog, null, text.Replace("\r\n", "\n").Replace("\n", "\r\n"), multiline: true)
         {
             ReadOnly = true,
         };

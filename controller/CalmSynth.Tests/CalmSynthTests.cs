@@ -841,7 +841,7 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Expect("Gain");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Multiplies sound by its gain.");
+        ui.Expect("edit read only multi line Multiplies sound by its gain.");
         ui.Press("escape");
         Assert.Empty(link.Sent);
         ui.Press("enter");
@@ -912,7 +912,7 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("Drive");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Airwindows' Drive.");
+        ui.Expect("edit read only multi line Airwindows' Drive.");
         ui.Press("escape");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "drive"), Assert.Single(link.Sent));
@@ -924,22 +924,22 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line An oscillator.");
+        ui.Expect("edit read only multi line An oscillator.");
         ui.Press("escape");
         // A part with a description of its own says that.
         ui.Press("right");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Its sound.");
+        ui.Expect("edit read only multi line Its sound.");
         ui.Press("escape");
         ui.Press("end");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Which wave it plays.");
+        ui.Expect("edit read only multi line Which wave it plays.");
         ui.Press("escape");
         // One without says what its module is.
         ui.Press("home");
         ui.Press("down");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line An oscillator.");
+        ui.Expect("edit read only multi line An oscillator.");
         ui.Press("escape");
         Assert.Empty(link.Sent);
     }
@@ -3278,7 +3278,7 @@ public sealed partial class PatchTreeTests
         ui.Press("shift+right");
         ui.Expect("left");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Where it turns over.");
+        ui.Expect("edit read only multi line Where it turns over.");
         ui.Press("escape");
         ui.Up(KeyCombo.Plain(Key.Shift));
         Assert.Equal(new Connect(new End(2, 0), new End(8, 1), Side.Left), Assert.Single(link.Sent));

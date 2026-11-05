@@ -46,7 +46,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Expect("cutoff 5");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Cutoff. 5 is 3200 Hz.");
+        ui.Expect("edit read only multi line Cutoff. 5 is 3200 Hz.");
         ui.Press("escape");
         ui.Press("left");
         ui.Press("down");
@@ -157,7 +157,7 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("pitch 0 semitones");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line Osc 2's pitch, as it is.");
+        ui.Expect("edit read only multi line Osc 2's pitch, as it is.");
         ui.Press("escape");
         ui.Press("down");
         ui.Expect("second oscillator (5)");
@@ -294,7 +294,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Expect("Filter (1)");
         ui.Press("alt+space");
-        ui.Expect("Description edit read only multi line The filter, a ladder.");
+        ui.Expect("edit read only multi line The filter, a ladder.");
         ui.Press("escape");
         // On square, the pulse width shows; on triangle, the filter goes.
         link.Heard.Enqueue(new LinkEvent.RestsMoved(1, [new RestMoved(22, 0, 3)]));
