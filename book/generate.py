@@ -133,13 +133,20 @@ def merged_parts(group, which):
     return list(parts.values())
 
 
+def described(text, indent="  "):
+    """A description as the controller's box has it, a line each, made Markdown paragraphs: within
+    a list item, each line after the first is a paragraph of the item, indented under it."""
+    first, *rest = [line for line in text.split("\n") if line.strip()] or [""]
+    return first + "".join(f"\n\n{indent}{line}" for line in rest)
+
+
 def input_line(part):
     if part["audio"]:
         what = "sound, stereo" if part["stereo"] else "sound"
     else:
         unit = f" {part['unit']}" if part["unit"] else ""
         what = f"rests at {number(part['rest'])}{unit}"
-    return f"* **{part['name']}** ({what}). {part['description']}"
+    return f"* **{part['name']}** ({what}). {described(part['description'])}"
 
 
 def output_line(part):
@@ -147,7 +154,7 @@ def output_line(part):
         what = "sound, stereo" if part["stereo"] else "sound"
     else:
         what = f"usually {number(part['lowest'])} to {number(part['highest'])}"
-    return f"* **{part['name']}** ({what}). {part['description']}"
+    return f"* **{part['name']}** ({what}). {described(part['description'])}"
 
 
 def setting_line(part):
@@ -171,7 +178,7 @@ def setting_line(part):
         what = f"a formula, starts as {value['text']}" if value["text"] else "a formula"
     else:
         what = {"table": "a wavetable", "sample": "a sample file", "text": "words"}.get(kind, kind)
-    line = f"* **{part['name']}** ({what}). {part['description']}"
+    line = f"* **{part['name']}** ({what}). {described(part['description'])}"
     if kind == "choice" and len(value["options"]) > 8:
         line += "\n\n  The choices: " + spoken_list(value["options"]) + "."
     return line
@@ -186,7 +193,7 @@ def module_section(group, depth=2):
         lines += [f"Inserted as {spoken_list([e['key'] for e in group])}.", ""]
     else:
         lines += [f"Inserted as {first['key']}.", ""]
-    lines += [first["about"], ""]
+    lines += [described(first["about"], indent=""), ""]
     # The minimixer's inputs are the same on every module that has one, and are described once,
     # in the chapter's introduction; each module says only which of them it has.
     mixer = [p for p in merged_parts(group, "inputs") if p.get("category") == "minimixer"]

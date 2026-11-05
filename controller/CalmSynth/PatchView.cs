@@ -949,7 +949,7 @@ internal sealed partial class PatchView(
             if (module.Face is { } face && module.Flow != InFlow && end.Port == 0
                 && modules.TryGetValue(module.Flow!.Value, out var flow))
                 return $"{flow.Name} {face.Label}";
-            var ports = input ? module.Inputs.Select(i => i.Name).ToList() : module.Outputs.Select(o => o.Name).ToList();
+            var ports = input ? module.Inputs.Select(i => i.Shown).ToList() : module.Outputs.Select(o => o.Name).ToList();
             return ports.Count > 1 && end.Port < ports.Count ? $"{module.Name} {ports[(int)end.Port]}" : module.Name;
         }
 
@@ -1190,7 +1190,7 @@ internal sealed partial class PatchView(
                     continue;
                 var key = $"m{module.Id}i{i}";
                 var category = across && input.Across is { Length: > 0 } other ? other : input.Category;
-                var shown = Within(category, input.Name);
+                var shown = Within(category, input.Shown);
                 var pair = PairOf(input, shown, out var end);
                 if (pair is not null)
                     shown = end;
@@ -2597,7 +2597,7 @@ internal sealed partial class PatchView(
             ? patch.Connections.Where(d => d.From.Module == c.To.Module).SelectMany(Targets)
             : [c.To];
         string InputName(End end) => byId.TryGetValue(end.Module, out var m) && end.Port < m.Inputs.Count
-            ? m.Inputs[(int)end.Port].Name : "?";
+            ? m.Inputs[(int)end.Port].Shown : "?";
         var roots = new List<ChoiceNode>();
         var nodes = new Dictionary<uint, ChoiceNode>();
         foreach (var module in patch.Modules.Where(m => !m.Core && !m.Modulation))

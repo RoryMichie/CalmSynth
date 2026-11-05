@@ -122,6 +122,113 @@ fn minimixer(part: &str) -> Option<&'static str> {
     })
 }
 
+/// What Twist's four controls do in each of its engines, in the engine's order: harmonics,
+/// timbre, morph, and aux mix, each said where the controller calls it by its engine's label
+/// (Rory, 6 November 2026; the meanings from dsp/src/plaits/engines).
+macro_rules! aux {
+    ($what:literal) => {
+        concat!($what, " With aux mode on mix, how much of the sound is AUX rather than the main output: 0 all main and 1 all AUX. With aux mode on pan, the two are panned apart: at 0 AUX is on the left and the main output on the right, at 1 the other way round, at a half both in the middle.")
+    };
+}
+pub const TWIST: [[&str; 4]; 16] = [
+    [
+        "How far the saw is detuned from the square: none at the middle, then a fifth, an octave, an octave and a fifth, and two octaves, up above the middle and down below it, gliding between.",
+        "The square: silent at 0, a thin pulse, a full square at the middle, then hard synced ever higher towards 1.",
+        "The saw: a triangle at 0, a saw by the middle, then a notch widening in it towards 1, until it is nearly gone.",
+        aux!("AUX here is a hard-synced wave, set against the main sound, its sync by square shape and its shape by saw shape."),
+    ],
+    [
+        "Which curve the waveshaper has, blending across five of them from 0 to 1, each bending the wave into a different set of harmonics.",
+        "How hard the wavefolder folds: at 0 not at all, rising to dense, metallic folding at 1.",
+        "How lopsided the wave is before it is shaped: a symmetrical triangle at 0, leaning further towards a ramp as it rises, which adds even harmonics.",
+        aux!("AUX here is a sine, crossfaded into a second folder as fold rises, smoother and more hollow."),
+    ],
+    [
+        "The ratio of the modulator's frequency to the carrier's, from an octave below upwards. It holds still on the ratios that sound in tune, with slightly detuned ones beside some of them, and glides between, where the inharmonic, bell-like ratios are.",
+        "How deep the modulation is: at 0 a pure sine, brighter and brighter towards 1.",
+        "Feedback from the sound back into the modulator: none at the middle; below it, the modulator's frequency is bent, chaotic and noisy; above it, its phase, rough and buzzy.",
+        aux!("AUX here is a sub-oscillator an octave below, modulated by the carrier."),
+    ],
+    [
+        "The ratio of the second formant to the first, from two octaves below to two octaves above; below the middle, the wave under the formants bleeds through too. For AUX, it chooses the filter type.",
+        "Where the formants are, from low and dark at 0 to high and bright at 1, the main sound's vowel.",
+        "The width and shape of the formants, which changes how vocal or how buzzy they sound.",
+        aux!("AUX here is a phase-distortion formant, like a resonant filter swept over a wave, its filter type set by ratio and its frequency by formant."),
+    ],
+    [
+        "How many bumps the spectrum has besides its peak, from one smooth peak at 0 to a comb of bumps at 1.",
+        "Which harmonic is loudest, the peak's place: low and dark at 0, up to the 24th, bright and glassy, at 1.",
+        "How narrow the peak is, from wide and flat, many harmonics together, at 0, to a sharp peak on a few at 1.",
+        aux!("AUX here is the eight harmonics of a drawbar organ, levelled by the same peak."),
+    ],
+    [
+        "Which bank of waves plays, gliding from bank to bank; the further past the middle, the more the waves snap from one to the next rather than glide.",
+        "Where across the bank's grid of waves it is, one way.",
+        "Where across the bank's grid of waves it is, the other way.",
+        aux!("AUX here is the same wave at 5 bits, lo-fi and gritty."),
+    ],
+    [
+        "Which chord: from 0, the octave, the fifth, sus4, minor, minor 7th, minor 9th, minor 11th, 6/9, major 9th, major 7th and major at 1.",
+        "Its inversion: as it rises, the notes of the chord climb one by one an octave up, across five voices.",
+        "What plays it: up to the middle, string-machine waves of different octaves blended, organ-like; past it, a sweep through a small wavetable.",
+        aux!("AUX here is the chord's root alone."),
+    ],
+    [
+        "What speaks: up to about a sixth, simple formant vowels; to a third, the SAM speech synthesiser; then LPC vowels and consonants; then five banks of words from Texas Instruments' speaking toys.",
+        "The species: the formants moved from deep, like a giant, at 0, to high, like a chipmunk, at 1, without moving the pitch.",
+        "Which vowel, phoneme or word, or with the LPG off, how far through the word it is, so that moving it scrubs through the speech.",
+        aux!("AUX here is the bare voice before its formants, or SAM's."),
+    ],
+    [
+        "How far each grain's pitch wanders from the note at random, from in unison at 0 to wide clouds at 1.",
+        "How dense the grains are, from a few sparse blips at 0 to a constant swarm at 1.",
+        "How long each grain is, from short clicks at 0 to long grains that overlap into a smooth, drifting supersaw at 1.",
+        aux!("AUX here is the same swarm made of sines."),
+    ],
+    [
+        "The filter's type, from a low pass at 0 through a band pass at the middle to a high pass at 1. For AUX, how far apart its two band passes are.",
+        "How fast the noise is clocked, from a slow, stepped rumble at 0 to a fine white hiss at 1.",
+        "The filter's resonance, from none at 0 to a whistling ring at the note's pitch at 1.",
+        aux!("AUX here is two band passes, set apart by type."),
+    ],
+    [
+        "How far each click's band pass is tuned from the note at random, from all at the note at 0 to scattered over up to four octaves at 1.",
+        "How dense the clicks are, from sparse ticks at 0 to a dense crackle at 1.",
+        "How the clicks ring: below the middle, smeared through a diffuser into a reverberant haze, the more the lower; above it, through ever more resonant band passes, pitched and ringing.",
+        aux!("AUX here is the raw clicks."),
+    ],
+    [
+        "How inharmonic the string is, from a plucked string at 0 to stiff, metallic and bell-like at 1.",
+        "How bright the strike is, and with the LPG off, how dense the dust that excites the string.",
+        "How long it rings, from a short damped pluck at 0 to a long ring at 1.",
+        aux!("AUX here is what strikes the string, alone."),
+    ],
+    [
+        "What the body is made of, from soft and wooden at 0 to glassy and metallic at 1, its modes ever less in tune with each other.",
+        "How bright the strike is, and with the LPG off, how dense the dust that excites the body.",
+        "How long it rings, from a dull knock at 0 to a long, ringing bell at 1.",
+        aux!("AUX here is what strikes the body, alone."),
+    ],
+    [
+        "The attack: up to a quarter, more pitch sweep for punch; to the middle, the drum also bends its own pitch; above it, overdrive.",
+        "How bright the drum is, the tone of its resonator.",
+        "How long it rings, from a short thump at 0 to a long boom at 1.",
+        aux!("AUX here is a second, more synthetic kick, in the manner of the 909's."),
+    ],
+    [
+        "How much of the snare is the drum's tone and how much its snappy noise, tone at 0 and noise at 1.",
+        "The balance between the drum's modes, the tone of its body.",
+        "How long it rings, from short at 0 to long at 1.",
+        aux!("AUX here is a second, more synthetic snare, in the manner of the 909's."),
+    ],
+    [
+        "How much of the hat is the square waves' metal and how much noise, metal at 0 and noise at 1.",
+        "Where the hat's high pass cuts, from full at 0 to thin and sizzling at 1.",
+        "How long it rings, from a closed hat at 0 to an open one at 1.",
+        aux!("AUX here is a cleaner hat whose metal is three ring-modulated pairs of squares."),
+    ],
+];
+
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";
 const PITCH: &str = "The pitch, in semitones from the note being played: 12 is an octave up. Connect an LFO that adds for vibrato, or an oscillator for exponential FM.";
 const PHASE: &str = "Shifts the wave along its cycle, in cycles: 0.5 is half a cycle. Connect another oscillator here for phase modulation, the technique behind nearly everything sold as FM.";
@@ -239,7 +346,7 @@ static ABOUT: &[About] = &[
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
             ("type", "Which filter: low pass, high pass, or band pass, 12 or 24 dB an octave; notch, 12 or 24; or allpass, which passes every frequency at the same level and only turns their phase, most at the cutoff."),
-            ("subtype", "Surge's subtype. For the passes: standard, a state variable filter, smooth and quieter as it resonates; driven, which saturates as it is pushed, harder at higher cutoffs; clean, which barely saturates at all. Band pass 12 dB also has driven and clean (legacy), as older Surge patches have them: band pass 24 dB's response run at 12 dB. For the notches: standard, or mild, a narrower notch at the same resonance."),
+            ("subtype", "Surge's subtype. For the passes:\nStandard: a state variable filter, smooth and quieter as it resonates.\nDriven: saturates as it is pushed, harder at higher cutoffs.\nClean: barely saturates at all.\nDriven (legacy) and clean (legacy), for band pass 12 dB only: band pass 24 dB's response run at 12 dB, as older Surge patches have them.\nFor the notches:\nStandard: the usual notch.\nMild: a narrower notch at the same resonance."),
             ("key tracking", SXT_TRACKING),
         ],
     },
@@ -1214,7 +1321,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The filtered sound, in stereo.")],
         settings: &[
-            ("configuration", "How the two filters and the waveshaper are wired. Serial 1: filter 1, the waveshaper, then filter 2, with no feedback. Serial 2: the same with feedback from the end to the start. Serial 3: filter 1 and the waveshaper are heard, and filter 2 is only in the feedback path, good for a comb in physical models. Dual 1: the two filters side by side, mixed, then shaped. Dual 2: filter 1 shaped, then mixed with filter 2. Stereo: the two filters side by side, filter 1 left and filter 2 right, each shaped. Ring: the two filters' sounds multiplied together. Wide: Serial 2 twice, a left and a right."),
+            ("configuration", "How the two filters and the waveshaper are wired:\nSerial 1: filter 1, the waveshaper, then filter 2, with no feedback.\nSerial 2: the same, with feedback from the end back to the start.\nSerial 3: filter 1 and the waveshaper are heard, and filter 2 is only in the feedback path, good for a comb in physical models.\nDual 1: the two filters side by side, mixed, then shaped.\nDual 2: filter 1 shaped, then mixed with filter 2.\nStereo: the two filters side by side, filter 1 on the left and filter 2 on the right, each shaped.\nRing: the two filters' sounds multiplied together.\nWide: Serial 2 twice, one on the left and one on the right."),
             ("filter 1 type", "Filter 1's type, from Surge's filter menu in its order: low passes, band passes, high passes, notches, multi-mode filters, and the effects, the allpasses, combs, and sample and hold. Off leaves filter 1 out."),
             ("filter 1 subtype", "Filter 1's subtype, as Surge lists them for the type: the standard filters' standard, driven, and clean; the ladders' slopes; the K35's saturation; the warps' stages and saturator; and so on."),
             ("filter 1 key tracking", "How far filter 1's cutoff follows the keys, from -1 to 1: at 1 it moves a semitone for every semitone played, counted from the A at 440 Hz."),
@@ -1307,12 +1414,12 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "oscillators/surge xt/twist",
-        text: "It is Mutable Instruments' Plaits, as Surge XT's Twist oscillator plays it: sixteen engines, each a whole little instrument played by three controls, harmonics, timbre and morph, whose meaning changes with the engine. Each engine has a second output, AUX, a variation on the main one, and aux mix blends between them. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it.\n\nWith the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. With the LPG on, each note also strikes the drums, the string and the resonator, and they ring out as they will; with it off they sound all the time, the drums as a steady tone and the string and resonator excited by a stream of dust, as on Plaits with nothing patched into its trigger.\n\nThe engines, by the names Surge gives them, and what harmonics, timbre and morph do in each.\n\nWaveforms, two classic oscillators detuned by harmonics, timbre the square's width and sync, morph the saw's shape. Waveshaper, a triangle through a waveshaper chosen by harmonics and a wavefolder by timbre, morph its symmetry. 2-Operator FM, harmonics the ratio, timbre the amount, morph the feedback. Formant/PD, formants whose ratio is harmonics, frequency timbre and shape morph, AUX phase distortion.\n\nHarmonic, 24 harmonics peaking at timbre, morph the peak's width, harmonics its bumps, AUX drawbar-organ harmonics. Wavetable, harmonics the bank, timbre and morph moving across it, AUX at 5 bits. Chords, harmonics the chord, timbre its inversion, morph from string-machine waves into wavetables, AUX the root alone. Vowels/Speech, harmonics from formant vowels to SAM to spoken words, timbre the species, morph the vowel or word.\n\nGranular Cloud, a swarm of eight saws, harmonics their pitch spread, timbre their density, morph their length, AUX sines. Filtered Noise, clocked noise through a filter at the note, harmonics moving it from low pass to high pass, timbre the noise's clock, morph the resonance, AUX two band passes. Particle Noise, random clicks ringing resonant filters around the note, harmonics how far their pitches spread, timbre how dense they are, morph from a smeared, reverberant haze below the middle to sharper ringing above, AUX the raw clicks.\n\nInharmonic String, a modelled string, harmonics its inharmonicity, timbre the brightness, morph the decay. Modal Resonator, a struck modal body, harmonics its material, timbre the brightness, morph the decay. Analog Kick, Analog Snare and Analog Hi-Hat, drums modelled on the 808's circuits, harmonics their character (the kick's punch and drive, the snare's and hat's noisiness), timbre their tone, morph their decay, AUX a second, more synthetic model.",
+        text: "It is Mutable Instruments' Plaits, as Surge XT's Twist oscillator plays it: sixteen engines, each a whole little instrument played by three controls whose meaning changes with the engine. Their names change with it too, as Surge's do: with Waveforms they are detune, square shape and saw shape, and with Wavetable bank, morph X and morph Y. Each engine has a second output, AUX, a variation on the main one, and the fourth control blends or pans between the two, named for what AUX is. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it.\n\nWith the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. With the LPG on, each note also strikes the drums, the string and the resonator, and they ring out as they will; with it off they sound all the time, the drums as a steady tone and the string and resonator excited by a stream of dust, as on Plaits with nothing patched into its trigger.\n\nThe engines, one a line, by the names Surge gives them:\nWaveforms: two classic analog waves, a square and a saw, which detune apart by fixed intervals, a fifth, an octave, an octave and a fifth and two octaves, up or down. The square goes from silent through a thin pulse to a full square and then into hard sync; the saw goes from a triangle to a saw with a widening notch. AUX is a hard-synced wave set against the main sound, harsher and buzzier.\nWaveshaper: a triangle-like wave through a waveshaper and then a wavefolder, for the bright, folded tones of west coast synthesis. The curve of the shaper, how hard it folds, and how lopsided the wave is are its controls. AUX is a sine crossfaded into a second folder, smoother and more hollow.\n2-Operator FM: a sine whose phase is modulated by a second sine, at a ratio, a depth and a feedback of your choosing, for bells, electric pianos and metallic basses. It runs at four times the rate, so it aliases little even when pushed. AUX is a sub an octave below, modulated by the carrier.\nFormant/PD: two formants made of bursts of a sine, for vocal, nasal and resonant tones, the second at a ratio to the first. AUX is a different way to the same kind of sound: a phase-distortion formant, like a resonant filter swept over a wave, its filter type set by the ratio control.\nHarmonic: additive synthesis of 24 harmonics, whose levels make a peak you move across them and widen or narrow, with bumps of their own, for organ-like, glassy and hollow tones. AUX keeps only the eight harmonics a drawbar organ has.\nWavetable: banks of 64 waves, each an 8 by 8 grid that two controls move across, gliding smoothly from wave to wave. Past the middle of the bank control, they snap more and more from whole wave to whole wave instead. AUX is the same at 5 bits, lo-fi and gritty.\nChords: four-note chords of eleven kinds, the octave, the fifth, sus4, minor, minor 7th, minor 9th, minor 11th, 6/9, major 9th, major 7th and major, inverted up across five voices. They are played by string-machine waves in the first half of the shape control and by wavetables in the second. AUX is the chord's root alone.\nVowels/Speech: a talking oscillator. The speak control goes from simple formant vowels, through the SAM speech synthesiser, to LPC vowels and consonants, and then through five banks of words from speaking toys; species moves the formants from deep giants to chipmunks without moving the pitch, and segment picks the vowel or the word. With the LPG on each note speaks the word; with it off, segment scrubs through it. AUX is the bare voice before its formants, or SAM's.\nGranular Cloud: a swarm of eight saw grains, each wandering in pitch, from sparse blips to, with long grains, a smooth drifting supersaw. With the LPG on each note starts a burst of them. AUX is the same swarm made of sines.\nFiltered Noise: noise, clocked at a rate you set, from a rumbling crackle to a fine hiss, through a resonant filter tuned to the note, which goes from low pass through band pass to high pass. Resonance high, it whistles at the note's pitch. AUX is two band passes, set apart by the type control.\nParticle Noise: random clicks, each ringing a band pass tuned at random around the note: rain, crackle, Geiger-counter ticks and, with resonance, pitched droplets. Below the middle of the filter type the clicks are smeared into a reverberant haze instead. AUX is the raw clicks.\nInharmonic String: a modelled string, struck and left to ring; three strings take the notes in turn, so each rings on at its own pitch. It goes from a plucked string to something metallic and bell-like as its inharmonicity rises. AUX is what strikes it, alone.\nModal Resonator: a modelled struck body, its material going from soft and wooden to glassy and metallic: bells, bars, chimes and tuned percussion. AUX is what strikes it, alone.\nAnalog Kick: the 808's bass drum, a resonator pinged by each note, with punch and overdrive. AUX is a second, more synthetic kick, in the manner of the 909's.\nAnalog Snare: the 808's snare, its drum's modes and a snappy noise. AUX is a second, more synthetic snare, in the manner of the 909's.\nAnalog Hi-Hat: the 808's hat, six square waves and noise through a band pass, played by a gritty VCA. AUX is a cleaner hat whose metal is three ring-modulated pairs of squares.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("harmonics", "From 0 to 1: the engine's first control, Surge's Harmonics. What it does is in the description above."),
-            ("timbre", "From 0 to 1: the engine's second control, Surge's Timbre."),
-            ("morph", "From 0 to 1: the engine's third control, Surge's Morph."),
+            ("harmonics", "From 0 to 1: the engine's first control, Surge's Harmonics, named and described for what it does in the engine chosen: detune with Waveforms, bank with Wavetable."),
+            ("timbre", "From 0 to 1: the engine's second control, Surge's Timbre, named and described for what it does in the engine chosen."),
+            ("morph", "From 0 to 1: the engine's third control, Surge's Morph, named and described for what it does in the engine chosen."),
             ("aux mix", "From 0 to 1: with aux mode on mix, how much of the sound is AUX rather than the main output, 0 all main and 1 all AUX. With aux mode on pan, the main output and AUX are panned apart: at 0 AUX is on the left and the main output on the right, at 1 the other way round, at a half both in the middle."),
             ("LPG response", "From 0 to 1, with the LPG on: how much the gate lets the highs through as it opens, from a dull, vactrol-like low pass at 0 to a brighter gate at 1. It also lengthens the decay a little."),
             ("LPG decay", "From 0 to 1, with the LPG on: how long the gate takes to close, from short at 0 to long at 1."),
@@ -1495,7 +1602,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
-            ("shape", "The wave, in Surge's order: sine, ramp, pulse, and noise; the memory shapes, which play bytes as a wave (alias mem reads the oscillator's own recent output; step seq mem the bytes of untouched step sequencers; osc mem, scene mem, and daw chunk mem, whose bytes are Surge's own internals, play as alias mem does); audio in; the seven TX sines, shaped quadrant by quadrant like a Yamaha TX81Z's; and additive, built from the 16 harmonics."),
+            ("shape", "The wave, in Surge's order:\nSine, ramp, pulse and noise: the plain waves.\nThe memory shapes, which play bytes of memory as a wave. Alias mem reads the oscillator's own recent output. Step seq mem reads the bytes of untouched step sequencers. Osc mem, scene mem and daw chunk mem stand for bytes of Surge's own internals, and play as alias mem does.\nAudio in: the sound at the audio input.\nThe seven TX sines: sines shaped quadrant by quadrant, as a Yamaha TX81Z's are.\nAdditive: a wave built from the 16 harmonics."),
             ("ramp unmasked", "On the ramp, whether the part folded above the threshold ignores the mask. Surge's deform on its mask."),
             ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
             ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
@@ -3467,7 +3574,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass. Low pass, high pass, band pass, and notch, 12 dB an octave; peak, which is low pass less high pass, a peak at the cutoff; allpass, which passes everything but shifts its phase; and a bell, a low shelf, and a high shelf, which boost or cut by the gain. Surge itself offers the first six."),
+            ("response", "Which frequencies pass:\nLow pass, high pass, band pass and notch: 12 dB an octave.\nPeak: low pass less high pass, a peak at the cutoff.\nAllpass: passes everything, but shifts its phase.\nBell, low shelf and high shelf: boost or cut by the gain.\nSurge itself offers the first six."),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -5091,13 +5198,13 @@ static ABOUT: &[About] = &[
             ("postprocessing", "What is done to what the microphones hear, as a recording engineer does to a hard hit. None is the sound as the room gives it, every peak as it is. Peaks limited holds the loudest of it to -1 dB of full scale, looking a millisecond ahead so that nothing gets past, which makes the kit a millisecond late: a click shorter than that adds next to nothing to how loud it is heard, so taking its peak down is hardly heard, and the hardest blows sound extreme without being loud. Set the level so that ordinary hits sit well under it. Highs softened also takes the highs down from 16 kHz, as a microphone does, which takes the edge off the clicks of hard blows on steel and glass. A new kit limits and softens; a patch saved before there was a choice does neither."),
             ("most objects", "How many things can be in the room at once, the surfaces among them. A thrown object, a striker, and every broken piece each take one, and when the room is full the quietest goes."),
             ("object #", "What the object is to the room. Off is nothing. Placed stands it in the room once. Loose puts it there once too, but free: it hangs where it is put, as on a shelf no one can see, until something strikes it, and then flies, bounces, and rolls away, and comes home as its returns setting says. One for each key gives every key its own, each where the spacing puts it, struck by the launchers that strike it. Launched only is never in the room until a launcher throws it, or strikes with it. Inside an object is so many of it, its count, inside another object, a shell or a ball: beads in an egg shaker, scattered within, falling, rattling, and settling as it is moved. Inside a placed object they are there from the start; inside one launched only, they are made with it each time it is thrown or struck with, a rattle thrown about the room, and go with it. Too big for so many to fit, they are made smaller until they do, and the controller says how big."),
-            ("object # shape", "What shape it is. Ball is solid, or hollow by its solidity. Shell is hollow and closed, a hollow ball of a thin wall its thickness, which rings high, by its whole skin: an egg shaker, a ping-pong ball. Tube is open, twice as long as it is across, and rings low as a ring does, by its wall bending into an oval: a can, a jar, a casing, a shotgun shell's hull; its end can be solid. Bowl is half a shell, open at its rim: a bowl, a bell, a lid, or a coconut's half, which faces a way, rocks and tips on what it lands on, and has air in it that rings. Bar is free at both ends, as a marimba's. Tine is held at one end, as a kalimba's or an electric piano's. Rod is a round bar. Plate is flat, clangorous like a gong. Box is a piece of furniture whose panels ring. Formula puts the modes where you say."),
+            ("object # shape", "What shape it is:\nBall: solid, or hollow by its solidity.\nShell: hollow and closed, a hollow ball whose thin wall is its thickness. It rings high, by its whole skin: an egg shaker, a ping-pong ball.\nTube: open, twice as long as it is across. It rings low, as a ring does, by its wall bending into an oval: a can, a jar, a casing, a shotgun shell's hull. Its end can be solid.\nBowl: half a shell, open at its rim: a bowl, a bell, a lid, or a coconut's half. It faces a way, rocks and tips on what it lands on, and has air in it that rings.\nBar: free at both ends, as a marimba's.\nTine: held at one end, as a kalimba's or an electric piano's.\nRod: a round bar.\nPlate: flat, clangorous like a gong.\nBox: a piece of furniture whose panels ring.\nFormula: puts the modes where you say."),
             ("object # material", "What it is made of, which sets its pitch for its size, how long it rings, how it bounces, how hard it strikes, and how it fails."),
             ("object # modes", "How many modes it rings by, from the lowest up. More is richer and costs a little more."),
             ("object # tuned", "On, its lowest mode is at the key that strikes it, or at A 440 for a placed one, and its size follows, though a thrown one is held to 40 kg and to half the room's least measure. Off, its size sets its pitch."),
             ("object # loudness", "As it is, it is as loud as it would be: a big bell louder than a small one, a heavy ball than a light one, a low key than a high one. Even, it is as loud whatever its size, material, and pitch, every key alike to within a few dB: a blow at 3 metres a second, by its own weight where it is thrown and by a 3 cm rubber ball where it is struck, peaks at -12 dB at a metre before its level and the kit's. It still rings as it would, and a harder blow is still louder. What it lands on is not made even: a heavy ball still rings the floor."),
             ("object # in", "For an object inside an object, which object it is in: that object's placed body holds them, and moving it, by its x, y, and z, shakes them about."),
-            ("object # returns", "For a loose object, where it goes once struck away. Once at rest: home once it has come to rest. At the next note: home as the next note is played, so each note finds it where it was put. Stays: where it ends up, until it leaves the room, which sends it home."),
+            ("object # returns", "For a loose object, where it goes once struck away:\nOnce at rest: home, once it has come to rest.\nAt the next note: home as the next note is played, so each note finds it where it was put.\nStays: where it ends up, until it leaves the room, which sends it home."),
             ("object # preset", "Sets what the object is at once: its shape, material, modes, and tuning, and its size, thickness, solidity, roundness, end, and density, as the thing named is; and for what fills another object, its beads and grains. Bars and a tine tuned to the keys; a singing bowl, a coconut's half, a tin can, a glass jar, an egg shaker, a wooden block; a ball bearing, a marble, ping-pong and tennis balls, mallet heads of felt and rubber; the empty casing of a 9 mm round and of a twelve-gauge shotgun shell; and shaker beads, rice, dried seeds, steel shot, and sand. Anything it sets may be changed after; none leaves the object as it is."),
             ("object # presence", "Whether it is heard, and what it meets. Heard is as anything is. Silent meets everything and gives out nothing: a wall, a shelf, or a striker no one hears, its hits still told at its outputs. Invisible gives out nothing and meets only what is inside it: a cupped hand holding beads near the microphones, or a box keeping a rattle from rolling away."),
             ("object # when shattered", "Shattered whole, what becomes of what is inside it. Lets go: it is gone, and what was inside falls free about the room until it is repaired. Holds on: it goes on holding it, a shell no one can hear, its beads still rattling in it as it is moved."),

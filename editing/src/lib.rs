@@ -216,12 +216,17 @@ fn message(
                         used: input.used,
                         nudge: input.nudge(),
                         usually: combines(input.usually),
-                        description: about(spec.name(), Part::Input, input.name),
+                        description: if input.about.is_empty() {
+                            about(spec.name(), Part::Input, input.name)
+                        } else {
+                            input.about.to_string()
+                        },
                         category: input.category.to_string(),
                         across: input.across.to_string(),
                         randomized: (rolls && input.rolls()) || (spec.is_modulation() && !input.audio && port > 0),
                         pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                         options: input.options.iter().map(|option| (*option).to_string()).collect(),
+                        label: input.label.to_string(),
                     })
                     .collect(),
                 outputs: spec

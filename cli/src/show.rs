@@ -232,7 +232,9 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             ));
         }
         for input in &module.inputs {
-            let mut line = format!("\"{name}\" input {}: ", input.name);
+            // A label a setting gave it, as the controller says it; commands still take the name.
+            let label = if input.label.is_empty() { String::new() } else { format!(" ({})", input.label) };
+            let mut line = format!("\"{name}\" input {}{label}: ", input.name);
             if input.audio {
                 line += "sound";
             } else {

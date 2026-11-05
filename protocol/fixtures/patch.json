@@ -77,7 +77,8 @@
             "usually": "adds",
             "description": "What the phase is.",
             "category": "",
-            "randomized": true
+            "randomized": true,
+            "label": "detune"
           },
           {
             "name": "unison detune",

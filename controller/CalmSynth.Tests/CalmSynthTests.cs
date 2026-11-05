@@ -944,6 +944,29 @@ public sealed partial class PatchTreeTests
         Assert.Empty(link.Sent);
     }
 
+    /// <summary>An input a setting has labelled, as Twist's engine labels
+    /// harmonics, is shown and described by its label; commands still name
+    /// its port.</summary>
+    [Fact]
+    public void AnInputIsShownByTheLabelItsEngineGivesIt()
+    {
+        var twist = new Module(7, "twist 1", "oscillators/surge xt/twist", "", false, false, Voicing.PerVoice, false,
+            [new Input("harmonics", false, false, 0.5f, "", 0.05f, true, Combines.Adds, "Which bank of waves plays.", Label: "bank")],
+            [Out("audio")], []);
+        var (ui, link) = Start(twist);
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Expect("twist 1 (3)");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("bank 0.5");
+        ui.Press("alt+space");
+        ui.Expect("Which bank of waves plays.");
+        ui.Press("ctrl+up");
+        Assert.Equal(new SetRest(7, 0, 0.55f), link.Sent[^1]);
+    }
+
     [Fact]
     public void ReplaceAsksForAKindFromTheTree()
     {

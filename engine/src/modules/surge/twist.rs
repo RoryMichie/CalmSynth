@@ -20,6 +20,9 @@
 //!   sample at a time and its note follows the FM input, which it does not otherwise;
 //! * retrigger and character: as the other SXT oscillators have them.
 //!
+//! Harmonics, timbre, morph, and aux mix are labelled and described by the engine, as Surge
+//! labels them ([`LABELS`], engine/src/about.rs's `TWIST`).
+//!
 //! Tested in dsp/src/surge/twist.rs and testing/tests/surge.rs.
 
 use std::sync::Arc;
@@ -40,6 +43,30 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 use super::{CHARACTERS, character_choice, character_of};
 
 const AUX_MODES: &[&str] = &["mix", "pan"];
+
+/// What the controller calls harmonics, timbre, morph, and aux mix in each engine, as Surge
+/// labels them (src/common/dsp/oscillators/TwistOscillator.cpp's EngineDynamicName, "Main<>Sync
+/// Pan" shortened to "sync pan", "Tone<>Noise" said "tone to noise", "Ratio/Type" "ratio and
+/// type"); aux mix is its fourth with aux mode on mix and its fifth on pan. Their names stay
+/// harmonics, timbre, morph, and aux mix, which patches and the host keep (Rory, 6 November 2026).
+const LABELS: [[&str; 5]; 16] = [
+    ["detune", "square shape", "saw shape", "sync mix", "sync pan"],
+    ["waveshaper", "fold", "asymmetry", "variation mix", "variation pan"],
+    ["ratio", "amount", "feedback", "sub mix", "sub pan"],
+    ["ratio and type", "formant", "shape", "PD mix", "PD pan"],
+    ["bump", "peak", "shape", "organ mix", "organ pan"],
+    ["bank", "morph X", "morph Y", "lo-fi mix", "lo-fi pan"],
+    ["type", "inversion", "shape", "root mix", "root pan"],
+    ["speak", "species", "segment", "raw mix", "raw pan"],
+    ["pitch random", "grain density", "grain duration", "sine mix", "sine pan"],
+    ["type", "clock frequency", "resonance", "dual peak mix", "dual peak pan"],
+    ["frequency random", "density", "filter type", "raw mix", "raw pan"],
+    ["inharmonicity", "brightness", "decay time", "exciter mix", "exciter pan"],
+    ["material", "brightness", "decay time", "exciter mix", "exciter pan"],
+    ["sharpness", "brightness", "decay time", "variation mix", "variation pan"],
+    ["tone to noise", "model", "decay time", "variation mix", "variation pan"],
+    ["tone to noise", "low cut", "decay time", "variation mix", "variation pan"],
+];
 
 /// Surge XT's Twist oscillator.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,12 +205,15 @@ impl ModuleSpec for SurgeTwist {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
+        let engine = self.engine.min(NAMES.len() - 1);
+        let (labels, about) = (&LABELS[engine], &crate::about::TWIST[engine]);
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::parameter("harmonics", self.harmonics, Combines::Adds),
-            Input::parameter("timbre", self.timbre, Combines::Adds),
-            Input::parameter("morph", self.morph, Combines::Adds),
-            Input::parameter("aux mix", self.aux_mix, Combines::Adds),
+            Input::parameter("harmonics", self.harmonics, Combines::Adds).shown_as(labels[0], about[0]),
+            Input::parameter("timbre", self.timbre, Combines::Adds).shown_as(labels[1], about[1]),
+            Input::parameter("morph", self.morph, Combines::Adds).shown_as(labels[2], about[2]),
+            Input::parameter("aux mix", self.aux_mix, Combines::Adds)
+                .shown_as(labels[3 + usize::from(self.pan)], about[3]),
             // Without the LPG Plaits is never triggered, and bypasses the gate and its decay.
             Input::parameter("LPG response", self.lpg_response, Combines::Adds).used(self.lpg),
             Input::parameter("LPG decay", self.lpg_decay, Combines::Adds).used(self.lpg),

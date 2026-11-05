@@ -341,6 +341,13 @@ pub struct Input {
     /// Whether, being in hertz, it is a pitch rather than a time, and so not moved by tempo sync:
     /// the filter wheel's frequency, synced for its rate.
     pub pitched: bool,
+    /// What the controller calls it, where that changes with a setting and its name, which a
+    /// patch and the host keep, cannot: Twist's harmonics is "detune" in one engine and "bank"
+    /// in another, as Surge labels it. Empty to be called by its name.
+    pub label: &'static str,
+    /// What it is, where that changes with a setting, in place of what engine/src/about.rs says
+    /// of it by its name. Empty for that.
+    pub about: &'static str,
 }
 
 /// Where Randomize draws an input's rest from (docs/engine/randomize.md, section 3): from
@@ -381,6 +388,8 @@ impl Input {
             random: None,
             options: &[],
             pitched: false,
+            label: "",
+            about: "",
         }
     }
 
@@ -417,6 +426,8 @@ impl Input {
             random: None,
             options: &[],
             pitched: false,
+            label: "",
+            about: "",
         }
     }
 
@@ -536,6 +547,12 @@ impl Input {
     /// The same input, used or not.
     pub const fn used(self, used: bool) -> Self {
         Self { used, ..self }
+    }
+
+    /// The same input, called `label` and described by `about` as a setting has made it; see
+    /// [`Input::label`].
+    pub const fn shown_as(self, label: &'static str, about: &'static str) -> Self {
+        Self { label, about, ..self }
     }
 
     /// The same input, a rest set while playing heard at once ([`Input::steps`]).

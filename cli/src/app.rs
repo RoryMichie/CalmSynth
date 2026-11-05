@@ -2748,11 +2748,20 @@ fn kinds_json(category: Option<&str>) -> Result<(), String> {
         let mut document = calmsynth_engine::Document::new();
         document.add_named(entry.make(), entry.key().to_string());
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
-        let module = patch
+        let mut module = patch
             .modules
             .into_iter()
             .find(|m| m.name == entry.key())
             .ok_or_else(|| format!("{} was made but not found", entry.key()))?;
+        // A part labelled by a setting is described as it is under any setting, not as the
+        // default labels it: Twist's harmonics, not its detune.
+        for input in module.inputs.iter_mut().filter(|input| !input.label.is_empty()) {
+            input.description =
+                calmsynth_engine::about::part(&module.kind, calmsynth_engine::about::Part::Input, &input.name)
+                    .unwrap_or_default()
+                    .to_string();
+            input.label.clear();
+        }
         // A shortcut is its kind with some settings chosen; the manual describes the kind once.
         let kind = match &entry {
             calmsynth_engine::kinds::Entry::Kind(kind) => *kind,

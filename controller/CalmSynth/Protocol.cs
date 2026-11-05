@@ -213,7 +213,15 @@ public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null)
+{
+    /// <summary>What it is called to the player: the label a setting gave it, Twist's
+    /// harmonics being "detune" with one engine and "bank" with another, or else its name,
+    /// which commands still name it by.</summary>
+    [JsonIgnore]
+    public string Shown => Label is { Length: > 0 } label ? label : Name;
+}
 
 public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
 
@@ -822,7 +830,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 52;
+    public const uint Version = 53;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

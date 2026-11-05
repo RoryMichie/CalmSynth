@@ -917,3 +917,30 @@ fn the_hard_clip_holds_the_limit() {
         assert_eq!(peak, limit);
     }
 }
+
+/// Twist's harmonics, timbre, morph, and aux mix are labelled and described for each engine, as
+/// Surge labels them, the aux mix by its mode; their names, which patches and the host keep, stay.
+#[test]
+fn twists_controls_are_labelled_by_their_engine() {
+    use calmsynth_engine::modules::SurgeTwist;
+    use calmsynth_engine::settings::SettingChange;
+    let labelled = |engine: usize, pan: usize| {
+        let twist = SurgeTwist::default()
+            .with_setting("engine", &SettingChange::Choice(engine))
+            .unwrap()
+            .with_setting("aux mode", &SettingChange::Choice(pan))
+            .unwrap();
+        twist.inputs()[1..5].iter().map(|input| (input.name, input.label, input.about)).collect::<Vec<_>>()
+    };
+    let waveforms = labelled(0, 0);
+    let names: Vec<_> = waveforms.iter().map(|(name, ..)| *name).collect();
+    assert_eq!(names, ["harmonics", "timbre", "morph", "aux mix"]);
+    let labels: Vec<_> = waveforms.iter().map(|(_, label, _)| *label).collect();
+    assert_eq!(labels, ["detune", "square shape", "saw shape", "sync mix"]);
+    assert_eq!(labelled(5, 1).iter().map(|(_, label, _)| *label).collect::<Vec<_>>(), ["bank", "morph X", "morph Y", "lo-fi pan"]);
+    for engine in 0..16 {
+        let controls = labelled(engine, 0);
+        assert!(controls.iter().all(|(name, label, about)| name.len() > 0 && label.len() > 0 && about.len() > 40));
+        assert!(controls[3].2.starts_with("AUX here is"));
+    }
+}

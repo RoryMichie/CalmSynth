@@ -75,7 +75,7 @@ internal sealed partial class PatchView
         {
             case Part.Input when node.Port < module.Inputs.Count:
             {
-                var said = $"{module.Name} {module.Inputs[(int)node.Port].Name}";
+                var said = $"{module.Name} {module.Inputs[(int)node.Port].Shown}";
                 return ($"{said} in", said);
             }
             case Part.Output when node.Port < module.Outputs.Count:
