@@ -10,8 +10,9 @@
 //!   ours with the module's tempo sync on (both scale by tempo / 120). Right deactivated is the
 //!   "linked" setting on. Each time's deform (0 tape, 1 clean) is the left and right mode
 //!   settings.
-//! * Feedback (`dly_feedback`, 0 to 1): the feedback input, the same number; extended to bipolar,
-//!   2v - 1. Its deform (0 disabled, 1 cubic soft clip, 2 tanh, 3 hard at 0 dBFS, 4 hard at +18)
+//! * Feedback (`dly_feedback`, 0 to 1): the feedback input, the same number, and "feedback
+//!   inverts" off, as Surge takes the magnitude of a feedback modulated below 0; extended to
+//!   bipolar, 2v - 1, and "feedback inverts" on. Its deform (0 disabled, 1 cubic soft clip, 2 tanh, 3 hard at 0 dBFS, 4 hard at +18)
 //!   is the clipping setting of the same index.
 //! * Crossfeed (`dly_crossfeed`, 0 to 1): the crossfeed input, the same number; extended,
 //!   max(0, 2v - 1), as Surge's extension reaches below 0 only to be silent there.
@@ -58,6 +59,9 @@ pub struct SurgeDelay {
     pub right_mode: LineMode,
     pub linked: bool,
     pub clipping: Clipping,
+    /// The feedback below 0 inverts the echoes (Surge's extended range); off, it is its
+    /// magnitude.
+    pub inverts: bool,
     pub controls: delay::Controls,
 }
 
@@ -84,6 +88,7 @@ impl Default for SurgeDelay {
             right_mode: LineMode::Tape,
             linked: false,
             clipping: Clipping::Soft,
+            inverts: true,
             controls: delay::Controls::default(),
         }
     }
@@ -135,6 +140,7 @@ impl ModuleSpec for SurgeDelay {
                 name: "clipping",
                 value: SettingValue::Choice { chosen: clipping, options: CLIPPINGS },
             },
+            Setting { category: "", name: "feedback inverts", value: SettingValue::Switch(self.inverts) },
         ]
     }
 
@@ -145,6 +151,7 @@ impl ModuleSpec for SurgeDelay {
             "right mode" => changed.right_mode = line_mode(change.choice(LINE_MODES)?),
             "linked" => changed.linked = change.switch()?,
             "clipping" => changed.clipping = CLIPPING_MODES[change.choice(CLIPPINGS)?],
+            "feedback inverts" => changed.inverts = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -197,8 +204,13 @@ impl ModuleSpec for SurgeDelay {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let modes =
-            Modes { left: self.left_mode, right: self.right_mode, linked: self.linked, clipping: self.clipping };
+        let modes = Modes {
+            left: self.left_mode,
+            right: self.right_mode,
+            linked: self.linked,
+            clipping: self.clipping,
+            feedback_magnitude: !self.inverts,
+        };
         Each::build(numbering.count, || DelayVoice { delay: Box::new(delay::Delay::new(config.sample_rate)), modes })
     }
 }

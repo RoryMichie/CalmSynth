@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! tap      = line read `time` samples back           (each side)
-//! tap      = -tap where the feedback is negative
+//! tap      = -tap where the feedback is negative (and inverts: Surge's extended range)
 //! tap      = clip(tap)                                 off, cubic, tanh, hard at 1, hard at 8
 //! tap      = high cut (LP2B), then low cut (HP), Q 0.707 each
 //! written  = trixpan(input, channel) + |fb|^3 tap + max(0, crossfeed)^3 other side's tap
@@ -38,6 +38,14 @@
 //! where it is passed over; the modulation still glides on top of it.
 //!
 //! The line is 2^18 samples, as Surge's, whatever the rate: 5.46 seconds at 48 kHz.
+//!
+//! The feedback, crossfeed, depth, and mix are taken as they come, modulated past their ranges,
+//! as Surge's `setvars` takes them: a feedback past 1 grows each echo, held only by the clipping;
+//! a mix past 1 takes the dry signal out of phase, and below 0 the wet; a depth below 0 turns the
+//! modulation the other way. Where the feedback does not invert (Surge's plain range), a feedback
+//! modulated below 0 feeds back its magnitude, as Surge's `fabs` has it. For safety alone, the
+//! feedback and crossfeed are held to 4 either way, the depth to four octaves, and the mix to 8,
+//! well past what stacked routings reach, and something not a number is taken as the default.
 
 use super::common::Lag;
 use super::fx_modulated::{self as fx, BLOCK, Biquad, Fader};
@@ -78,6 +86,9 @@ pub struct Modes {
     /// The right side follows the left's time and mode: Surge's right time deactivated.
     pub linked: bool,
     pub clipping: Clipping,
+    /// The feedback below 0 is its magnitude rather than inverting the taps: Surge's plain
+    /// (not extended) range, where only a routing reaches below 0.
+    pub feedback_magnitude: bool,
 }
 
 /// The delay's controls, in natural units.
@@ -86,7 +97,8 @@ pub struct Controls {
     /// Seconds.
     pub left: f32,
     pub right: f32,
-    /// From -1 to 1: the gain is its magnitude cubed; below 0 the taps are inverted.
+    /// From -1 to 1: the gain is its magnitude cubed; below 0 the taps are inverted, unless
+    /// [`Modes::feedback_magnitude`].
     pub feedback: f32,
     /// From 0 to 1, cubed; below 0, none.
     pub crossfeed: f32,
@@ -250,15 +262,15 @@ impl Delay {
     /// Surge's `setvars`.
     fn control(&mut self, c: &Controls, modes: Modes, init: bool) {
         let f = fx::finite;
-        let mut fbp = f(c.feedback, 0.0).clamp(-1.0, 1.0);
-        self.negative = fbp < 0.0;
+        let mut fbp = f(c.feedback, 0.0).clamp(-4.0, 4.0);
+        self.negative = fbp < 0.0 && !modes.feedback_magnitude;
         fbp = fbp.abs();
         let cube = |x: f32| {
             let x = x.max(0.0);
             x * x * x
         };
         self.feedback.set_target_smoothed(cube(fbp));
-        self.crossfeed.set_target_smoothed(cube(f(c.crossfeed, 0.0).min(1.0)));
+        self.crossfeed.set_target_smoothed(cube(f(c.crossfeed, 0.0).min(4.0)));
 
         let rate = f(c.rate, 1.0).clamp(1e-3, 1e4);
         self.phase += f64::from(fx::envelope_rate_linear(-libm::log2f(rate), self.rate));
@@ -266,7 +278,7 @@ impl Delay {
             self.phase -= 1.0;
             self.up = !self.up;
         }
-        let depth = f(c.depth, 0.0).clamp(0.0, 1200.0) / 100.0;
+        let depth = f(c.depth, 0.0).clamp(-4800.0, 4800.0) / 100.0;
         let step = (0.000_000_000_01 + libm::powf(2.0, depth / 12.0) - 1.0) * BLOCK as f32;
         self.lfo = 0.99 * self.lfo + if self.up { step } else { -step };
 
@@ -303,7 +315,7 @@ impl Delay {
             }
         }
 
-        self.mix.set_target_smoothed(f(c.mix, 0.5).clamp(0.0, 1.0));
+        self.mix.set_target_smoothed(f(c.mix, 0.5).clamp(-8.0, 8.0));
         self.width.set_target_smoothed(super::db_to_linear(f(c.width, 0.0).clamp(-96.0, 96.0)));
         self.pan.set_target_smoothed(f(c.channel, 0.0).clamp(-1.0, 1.0));
 

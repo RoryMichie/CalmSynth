@@ -303,6 +303,8 @@ fn delay(b: &mut Builder, fx: &Fx) {
     } else {
         fx.t(b, 2, "feedback", Conv::Line(1.0, 0.0));
     }
+    // Surge takes the magnitude of a plain feedback modulated below 0.
+    fx.switch(b, "feedback inverts", fx.p(2).extend_range);
     fx.choice(b, kind, "clipping", fx.p(2).deform_type.clamp(0, 4));
     if fx.p(3).extend_range {
         // Surge's extension reaches below 0 only to be silent there.
@@ -662,6 +664,10 @@ fn resonator(b: &mut Builder, fx: &Fx) {
         fx.t(b, at, &format!("frequency {}", band + 1), Conv::Hertz);
         fx.t(b, at + 1, &format!("resonance {}", band + 1), Conv::Line(1.0, 0.0));
         fx.t(b, at + 2, &format!("gain {}", band + 1), Conv::Cube);
+        // Surge holds each band's frequency to its own range, and its resonance to 0 to 1, unless
+        // that parameter's range is extended.
+        fx.switch(b, &format!("frequency {} extended", band + 1), fx.p(at).extend_range);
+        fx.switch(b, &format!("resonance {} extended", band + 1), fx.p(at + 1).extend_range);
     }
     fx.choice(b, "resonator xt", "mode", fx.i(9).clamp(0, 3));
     fx.t(b, 10, "gain", Conv::Line(1.0, 0.0));

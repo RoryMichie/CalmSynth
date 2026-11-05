@@ -1329,7 +1329,7 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
             ("exciter level", "From 0 to 1: how loud the strings are with a burst exciter, or how strongly a constant exciter or the audio in drives them."),
-            ("string 1 decay", "How long the first string rings, from 0, a short pluck, to 1, ringing on for ever. Below 0 the feedback is inverted, which drops the string an octave and leaves only its odd harmonics, hollow like a clarinet: -1 rings as long as 1. Surge's String 1 Decay, its extended range below 0."),
+            ("string 1 decay", "How long the first string rings, from 0, a short pluck, to 1, ringing on for ever. Below 0 the feedback is inverted, which drops the string an octave and leaves only its odd harmonics, hollow like a clarinet: -1 rings as long as 1, where string 1 decay below 0 is on. Surge's String 1 Decay, its extended range below 0."),
             ("string 2 decay", "How long the second string rings, as string 1 decay."),
             ("string 2 detune", "How far the second string is tuned from the first, in cents, up to an octave either way; or in hertz with detune in hertz on, the same beating at every pitch. 10 cents to begin with."),
             ("string balance", "From -1 to 1: how much of each string you hear, -1 only the first, 1 only the second, 0 both alike."),
@@ -1350,6 +1350,8 @@ static ABOUT: &[About] = &[
             ("character", "Surge's character filter over the sound: warm rolls off the highs a little, bright lifts them, neutral leaves it alone."),
             ("retrigger", "Whether each note starts the exciter's wave at its beginning, the same attack every time; off, each string's wave starts at a random place."),
             ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            ("string 1 decay below 0", "On, string 1 decay reaches below 0, inverting the string, as Surge's extended range has it; off, as Surge's plain range, it stops at 0 however far it is modulated down."),
+            ("string 2 decay below 0", "The same for string 2 decay."),
         ],
     },
     About {
@@ -1602,7 +1604,7 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be echoed."),
             ("left time", "How long until the left echo, in seconds. Surge's line holds about 5.5 seconds at 48 kHz."),
             ("right time", "How long until the right echo, in seconds. Not used while linked."),
-            ("feedback", "How much of each echo is fed back into its own side, from -1 to 1: the gain is this cubed, so 0.5 is a gentle eighth and 1 repeats forever. Below 0 the echoes are inverted, a hollower sound."),
+            ("feedback", "How much of each echo is fed back into its own side, from -1 to 1: the gain is this cubed, so 0.5 is a gentle eighth and 1 repeats forever. Below 0 the echoes are inverted, a hollower sound, with feedback inverts on; off, a feedback below 0 feeds back as much as the same above."),
             ("crossfeed", "How much of each echo is fed across into the other side, from 0 to 1, cubed as the feedback is. Up, with the feedback down, the echoes ping-pong."),
             ("low cut", "A high pass on the echoes, in hertz, so each repeat grows thinner. 110 Hz to begin with; 0 for none."),
             ("high cut", "A low pass on the echoes, in hertz, so each repeat grows darker. About 2.5 kHz to begin with; past half the sample rate, none."),
@@ -1618,6 +1620,7 @@ static ABOUT: &[About] = &[
             ("right mode", "The same for the right side. Not used while linked."),
             ("linked", "On, the right side follows the left's time and mode, as Surge's right time switched off."),
             ("clipping", "What the feedback passes through: off (beware, it can run away), a soft cubic clip, a tanh clip, a hard clip at full scale, or a hard clip 18 dB above it."),
+            ("feedback inverts", "On, a feedback below 0 inverts the echoes, as Surge's feedback extended to bipolar; off, as Surge's plain feedback, it feeds back its size, the sign dropped."),
         ],
     },
     About {
@@ -1794,7 +1797,15 @@ static ABOUT: &[About] = &[
             ("mix", "How much of the rung sound is heard, from 0 for only the sound put in to 1 for only the bands."),
         ],
         outputs: &[("audio", "The sound with its bands rung.")],
-        settings: &[("mode", "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with.")],
+        settings: &[
+            ("mode", "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with."),
+            ("frequency 1 extended", "On, frequency 1 reaches from 60 Hz to 7.5 kHz, as Surge's extended range; off, it is held to its own band, 60 to 300 Hz, however far it is modulated."),
+            ("frequency 2 extended", "The same for frequency 2, whose own band is 300 to 1,500 Hz."),
+            ("frequency 3 extended", "The same for frequency 3, whose own band is 1,500 to 7,500 Hz."),
+            ("resonance 1 extended", "On, resonance 1 goes past 0 to 1 when modulated there, as Surge's extended range; off, it stops at 0 and 1."),
+            ("resonance 2 extended", "The same for resonance 2."),
+            ("resonance 3 extended", "The same for resonance 3."),
+        ],
     },
     About {
         name: "combulator",

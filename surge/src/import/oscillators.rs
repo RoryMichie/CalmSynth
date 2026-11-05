@@ -458,6 +458,10 @@ fn string(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     b.target(&p(1), name, "exciter level", SAME);
     b.target(&p(2), name, "string 1 decay", string_decay(b.p(&p(2)).extend_range));
     b.target(&p(3), name, "string 2 decay", string_decay(b.p(&p(3)).extend_range));
+    // Surge holds the decay to 0 to 1 before the extended range remaps it, so where not extended
+    // a routing below 0 stops at 0.
+    b.setting(name, "string 1 decay below 0", if b.p(&p(2)).extend_range { "on" } else { "off" });
+    b.setting(name, "string 2 decay below 0", if b.p(&p(3)).extend_range { "on" } else { "off" });
     let detune = b.p(&p(4));
     b.setting(name, "detune in hertz", if detune.absolute { "on" } else { "off" });
     b.target(&p(4), name, "string 2 detune", Conv::Line(detune_scale(detune), 0.0));

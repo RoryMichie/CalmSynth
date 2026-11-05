@@ -4,11 +4,15 @@
 //!
 //! Its controls, and how a Surge patch's stored values become them:
 //!
-//! * frequency 1, 2, 3: hertz, `440 * 2^(v / 12)` of Surge's semitones; every band reaches from
-//!   60 Hz to 7.5 kHz, Surge's extended range (unextended, Surge holds band 1 to 60-300 Hz, band 2
-//!   to 300-1500 Hz, band 3 to 1500-7500 Hz, which any stored value already is within).
-//! * resonance 1, 2, 3: Surge's 0 to 1 as it is.
+//! * frequency 1, 2, 3: hertz, `440 * 2^(v / 12)` of Surge's semitones. Each is held, modulation
+//!   and all, to its band's range, band 1 to 60-300 Hz, band 2 to 300-1500 Hz, band 3 to
+//!   1500-7500 Hz, as Surge holds them; with "frequency N extended" on (Surge's extended range),
+//!   every band reaches from 60 Hz to 7.5 kHz.
+//! * resonance 1, 2, 3: Surge's 0 to 1 as it is, held there, modulation and all, unless
+//!   "resonance N extended" is on (Surge's extended range), where it is taken as it comes.
 //! * gain 1, 2, 3: a multiplier, Surge's amplitude cubed (its default 0.7937 is 0.5, -6 dB).
+//! * the extended switches default to on, as this module had every band before it heeded
+//!   Surge's flags; the importer sets each from Surge's.
 //! * gain: dB as Surge's, -48 to 48.
 //! * mix: Surge's percent as 0 to 1.
 //! * mode (a setting): Surge's Mode, low pass, band pass, band pass + notch, high pass, in its
@@ -20,7 +24,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::effects::resonator::{MODES, Resonator, Settings};
+use calmsynth_dsp::surge::effects::resonator::{Extended, MODES, Resonator, Settings};
 
 use crate::document::EditError;
 use crate::module::{
@@ -38,7 +42,14 @@ pub struct SurgeResonator {
     pub band_gain: [f32; 3],
     pub gain: f32,
     pub mix: f32,
+    pub extended: Extended,
 }
+
+/// The extended switches' names: each band's frequency, then each band's resonance.
+const EXTENDED: [[&str; 3]; 2] = [
+    ["frequency 1 extended", "frequency 2 extended", "frequency 3 extended"],
+    ["resonance 1 extended", "resonance 2 extended", "resonance 3 extended"],
+];
 
 impl SurgeResonator {
     pub const AUDIO: usize = 0;
@@ -61,6 +72,7 @@ impl Default for SurgeResonator {
             band_gain: [0.5; 3],
             gain: 0.0,
             mix: 1.0,
+            extended: Extended::default(),
         }
     }
 }
@@ -77,18 +89,29 @@ impl ModuleSpec for SurgeResonator {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
+        let mut settings = vec![Setting {
             category: "",
             name: "mode",
             value: SettingValue::Choice { chosen: self.mode.min(MODES.len() - 1), options: MODES },
-        }]
+        }];
+        for (names, on) in EXTENDED.iter().zip([self.extended.frequency, self.extended.resonance]) {
+            for (name, on) in names.iter().zip(on) {
+                settings.push(Setting { category: "", name, value: SettingValue::Switch(on) });
+            }
+        }
+        settings
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
-        match name {
-            "mode" => changed.mode = change.choice(MODES)?,
-            _ => return Err(EditError::NoSuchSetting),
+        if name == "mode" {
+            changed.mode = change.choice(MODES)?;
+        } else if let Some(i) = EXTENDED[0].iter().position(|&n| n == name) {
+            changed.extended.frequency[i] = change.switch()?;
+        } else if let Some(i) = EXTENDED[1].iter().position(|&n| n == name) {
+            changed.extended.resonance[i] = change.switch()?;
+        } else {
+            return Err(EditError::NoSuchSetting);
         }
         Ok(Arc::new(changed))
     }
@@ -129,7 +152,7 @@ impl ModuleSpec for SurgeResonator {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || ResonatorVoice(Resonator::new(self.mode, config.sample_rate)))
+        Each::build(numbering.count, || ResonatorVoice(Resonator::new(self.mode, self.extended, config.sample_rate)))
     }
 }
 

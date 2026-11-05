@@ -9,7 +9,10 @@
 //!
 //! * exciter level, string balance, stiffness: as Surge's, 0 to 1 and -1 to 1 for its percent;
 //! * string 1 decay, string 2 decay: -1 to 1, the span Surge's extended range reaches. Surge's
-//!   stored value v (0 to 1) is v itself where not extended and 2 v - 1 where extended;
+//!   stored value v (0 to 1) is v itself where not extended and 2 v - 1 where extended; with
+//!   "below 0" off for a string (Surge's plain range), its decay is held to 0 to 1, as Surge holds
+//!   its stored value and routings together before reading it, so that a routing below 0 stops
+//!   at the shortest positive decay rather than inverting the string;
 //! * string 2 detune: cents, -1200 to 1200, Surge's stored value times 100, times 1200 where
 //!   extended; with detune in hertz on (Surge's Absolute), hertz, -192 to 192, its value times
 //!   16, times 192 where extended;
@@ -86,6 +89,9 @@ pub struct SurgeString {
     pub absolute: bool,
     pub character: Character,
     pub retrigger: bool,
+    /// Each string's decay reaches below 0, inverting it (Surge's extended range); off, it is
+    /// held to 0 to 1.
+    pub below_zero: [bool; 2],
 }
 
 impl SurgeString {
@@ -125,6 +131,7 @@ impl Default for SurgeString {
             absolute: false,
             character: Character::Neutral,
             retrigger: false,
+            below_zero: [true; 2],
         }
     }
 }
@@ -159,6 +166,7 @@ struct StringVoice {
     raisers: [Raiser; 3],
     lowerer: Lowerer,
     absolute: bool,
+    below_zero: [bool; 2],
     begin: bool,
 }
 
@@ -208,6 +216,8 @@ impl ModuleSpec for SurgeString {
                 value: SettingValue::Choice { chosen: character_choice(self.character), options: CHARACTERS },
             },
             Setting { category: "", name: "retrigger", value: SettingValue::Switch(self.retrigger) },
+            Setting { category: "", name: "string 1 decay below 0", value: SettingValue::Switch(self.below_zero[0]) },
+            Setting { category: "", name: "string 2 decay below 0", value: SettingValue::Switch(self.below_zero[1]) },
             Setting {
                 category: "",
                 name: "key tracking",
@@ -235,6 +245,8 @@ impl ModuleSpec for SurgeString {
             }
             "character" => changed.character = character_of(change.choice(CHARACTERS)?),
             "retrigger" => changed.retrigger = change.switch()?,
+            "string 1 decay below 0" => changed.below_zero[0] = change.switch()?,
+            "string 2 decay below 0" => changed.below_zero[1] = change.switch()?,
             "key tracking" => changed.tracking = change.number()?,
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -299,6 +311,7 @@ impl ModuleSpec for SurgeString {
                 raisers: [Raiser::default(); 3],
                 lowerer: Lowerer::default(),
                 absolute: self.absolute,
+                below_zero: self.below_zero,
                 begin: true,
             }
         })
@@ -309,10 +322,15 @@ impl StringVoice {
     fn controls(&self, inputs: &VoiceInputs<'_>, at: usize) -> Controls {
         type C = SurgeString;
         let detune = inputs.mono(C::DETUNE)[at];
+        // Surge's plain range holds the decay to 0 to 1; NaN passes to the oscillator's guard.
+        let decay = |input: usize, below_zero: bool| {
+            let decay = inputs.mono(input)[at];
+            if below_zero { decay } else { decay.max(0.0) }
+        };
         Controls {
             exciter_level: inputs.mono(C::EXCITER_LEVEL)[at],
-            decay1: inputs.mono(C::DECAY1)[at],
-            decay2: inputs.mono(C::DECAY2)[at],
+            decay1: decay(C::DECAY1, self.below_zero[0]),
+            decay2: decay(C::DECAY2, self.below_zero[1]),
             detune: if self.absolute { detune } else { detune / 100.0 },
             balance: inputs.mono(C::BALANCE)[at],
             stiffness: inputs.mono(C::STIFFNESS)[at],

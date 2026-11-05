@@ -30,9 +30,15 @@
 //! glides up to its settings over its first few milliseconds, as Surge's does. After lowering, the
 //! output gain (dB) and the mix move in Surge's lines with its smoothed targets.
 //!
+//! Each band's frequency is held, modulation and all, to its own range, as Surge holds it: 60 to
+//! 300 Hz, 300 to 1,500 Hz, and 1,500 to 7,500 Hz, or 60 Hz to 7.5 kHz for every band where that
+//! frequency's range is extended. Each resonance is held to 0 to 1, or taken as it comes where
+//! extended (for safety alone held to 10 either way); each band gain, Surge's amplitude cubed,
+//! only stops at 0 (and for safety at 64), as Surge's `amp_to_linear` does. Something not a number
+//! is the default.
+//!
 //! Where it differs from Surge: nothing but rounding; Surge's tables of the waveshapers are drawn
-//! here from the same formulas. Surge's extended range for the frequencies is the only range here:
-//! every band reaches from 60 Hz to 7.5 kHz.
+//! here from the same formulas.
 //!
 //! Tested below: a band rings at its frequency, the band pass + notch mode's middle band is turned
 //! over, and the output gain is in dB.
@@ -52,6 +58,25 @@ const RESCOMP: [f32; 4] = [0.75, 0.9, 0.9, 0.75];
 /// 440 Hz: 60 Hz to 7,500 Hz.
 pub const LOWEST: f32 = -34.4936;
 pub const HIGHEST: f32 = 49.09578;
+/// Each band's own range where not extended, in semitones from 440 Hz: 60 to 300 Hz, 300 to
+/// 1,500 Hz, 1,500 to 7,500 Hz, Surge's `ct_freq_reson_band1` to 3.
+pub const BANDS: [(f32, f32); 3] = [(LOWEST, -6.6305), (-6.6305, 21.232_65), (21.232_65, HIGHEST)];
+
+/// Which of each band's controls reach past their plain ranges: Surge's extended range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extended {
+    /// The frequency reaches from 60 Hz to 7.5 kHz, rather than its band's own range.
+    pub frequency: [bool; 3],
+    /// The resonance is taken past 0 to 1.
+    pub resonance: [bool; 3],
+}
+
+impl Default for Extended {
+    /// Everything extended, as this resonator had it before it heeded Surge's flags.
+    fn default() -> Self {
+        Self { frequency: [true; 3], resonance: [true; 3] }
+    }
+}
 
 /// Surge's `lookup_waveshape(wst_asym, x)`: shafted tanh, `(e^x - e^(-1.2 x)) / (e^x + e^-x)`, of
 /// x + 0.5 less its value at 0.5, from its table at 32nds read in a line, and 1 or -1 beyond.
@@ -87,11 +112,11 @@ fn asym_entry(i: i32) -> f32 {
 /// The resonator's controls at a block's start.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
-    /// Each band's frequency in hertz, held from 60 Hz to 7.5 kHz.
+    /// Each band's frequency in hertz, held to its band's range (60 Hz to 7.5 kHz extended).
     pub frequency: [f32; 3],
-    /// Each band's resonance, 0 to 1 (beyond is passed on, as Surge's extended range does).
+    /// Each band's resonance, 0 to 1 (beyond is passed on where extended).
     pub resonance: [f32; 3],
-    /// Each band's gain as a multiplier, Surge's amplitude cubed.
+    /// Each band's gain as a multiplier, Surge's amplitude cubed; below 0 is 0.
     pub band_gain: [f32; 3],
     /// The output gain in dB.
     pub gain: f32,
@@ -105,7 +130,7 @@ impl Settings {
         Self {
             frequency: self.frequency.map(|x| f(x, 440.0)),
             resonance: self.resonance.map(|x| f(x, 0.0).clamp(-10.0, 10.0)),
-            band_gain: self.band_gain.map(|x| f(x, 0.0).clamp(0.0, 1.0)),
+            band_gain: self.band_gain.map(|x| f(x, 0.0).clamp(0.0, 64.0)),
             gain: f(self.gain, 0.0).clamp(-96.0, 96.0),
             mix: f(self.mix, 1.0),
         }
@@ -116,6 +141,7 @@ impl Settings {
 #[derive(Clone, Debug)]
 pub struct Resonator {
     mode: usize,
+    extended: Extended,
     filter: StandardFilter,
     rate_os: f32,
     half_in: HalfRate,
@@ -132,8 +158,9 @@ pub struct Resonator {
 }
 
 impl Resonator {
-    /// A resonator in `mode` (an index of [`MODES`]) at the host's `rate`.
-    pub fn new(mode: usize, rate: f64) -> Self {
+    /// A resonator in `mode` (an index of [`MODES`]), its bands' ranges `extended` or not, at the
+    /// host's `rate`.
+    pub fn new(mode: usize, extended: Extended, rate: f64) -> Self {
         let mode = mode.min(MODES.len() - 1);
         let filter = match mode {
             0 => StandardFilter::new(Standard::Lp12, DRIVEN),
@@ -151,6 +178,7 @@ impl Resonator {
         mix.set_target_instant(1.0);
         Self {
             mode,
+            extended,
             filter,
             rate_os: (2.0 * rate) as f32,
             half_in: HalfRate::new(6, true),
@@ -168,7 +196,7 @@ impl Resonator {
 
     /// As new, without allocating.
     pub fn clear(&mut self) {
-        *self = Self::new(self.mode, f64::from(self.rate_os) / 2.0);
+        *self = Self::new(self.mode, self.extended, f64::from(self.rate_os) / 2.0);
     }
 
     /// Whether the next sample begins a block, when the settings are taken.
@@ -179,9 +207,11 @@ impl Resonator {
     fn begin_block(&mut self, settings: &Settings) {
         let s = settings.finite();
         for i in 0..3 {
-            let semitones = super::super::filter::semitones_of(s.frequency[i]).clamp(LOWEST, HIGHEST);
+            let (lowest, highest) = if self.extended.frequency[i] { (LOWEST, HIGHEST) } else { BANDS[i] };
+            let semitones = super::super::filter::semitones_of(s.frequency[i]).clamp(lowest, highest);
             self.cutoff[i].set(semitones);
-            self.resonance[i].set(s.resonance[i]);
+            let resonance = if self.extended.resonance[i] { s.resonance[i] } else { s.resonance[i].clamp(0.0, 1.0) };
+            self.resonance[i].set(resonance);
             self.band_gain[i].set(s.band_gain[i]);
         }
         for e in 0..3 {
@@ -262,7 +292,7 @@ mod tests {
 
     /// The level of a quiet sine at `hertz` through it, over the second half of a second.
     fn level(mode: usize, s: &Settings, hertz: f64) -> f64 {
-        let mut r = Resonator::new(mode, RATE);
+        let mut r = Resonator::new(mode, Extended::default(), RATE);
         let n = 48_000;
         let mut sum = 0.0;
         for k in 0..n {
