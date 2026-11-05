@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 51;
+pub const PROTOCOL: u32 = 52;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -915,6 +915,36 @@ pub enum Command {
     /// Deletes a module, and puts back together what it leaves apart.
     RemoveModule {
         module: u32,
+    },
+    /// Swaps two modules' places in the sound: what came into each one's sound in and where its
+    /// sound out went go to the other's, and what else each hears or moves stays with it
+    /// (since version 52).
+    SwapModules {
+        a: u32,
+        b: u32,
+    },
+    /// Moves a module to another place in the sound, `place` between or before as an insert's,
+    /// closing up where it was as deleting it would (since version 52).
+    MoveModule {
+        module: u32,
+        place: Place,
+    },
+    /// Moves one end of a connection as the tree shows it, a modulation by its connection to
+    /// what it moves: `from`, another output, or `to`, another input, on `side` (since version
+    /// 52).
+    MoveConnection {
+        connection: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<End>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<End>,
+        #[serde(default, skip_serializing_if = "Side::is_both")]
+        side: Side,
+    },
+    /// Swaps where two connections, as the tree shows them, come from (since version 52).
+    SwapConnections {
+        a: u32,
+        b: u32,
     },
     /// Inserts a module of a kind from the catalogue where `place` says, into `flow` where it is
     /// given, and otherwise into the flow its place is in (docs/engine/flows.md, section 3).

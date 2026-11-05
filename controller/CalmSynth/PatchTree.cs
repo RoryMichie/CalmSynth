@@ -131,8 +131,9 @@ internal sealed record PatchLink(
 /// parameter with two channels its left and right, each with its own.
 /// Going into a connection goes to the port at its other end, and going
 /// out of a port goes to its module, so the tree is walked as a staircase
-/// through the patch. A physical Shift held from one port to another
-/// connects them; Delete deletes; Enter edits.</summary>
+/// through the patch. A physical Shift held from one node to another
+/// connects, moves, or swaps them, as comma, period, and slash choose;
+/// Delete deletes; Enter edits.</summary>
 internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
 {
     private readonly PatchView _view;
@@ -150,6 +151,11 @@ internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
         BindKey(KeyCombo.Plain(Key.Shift), KeyPhase.Press, () => view.StartConnection(SelectedNode));
         BindKey(KeyCombo.WithShift(Key.Shift), KeyPhase.Press, () => view.StartConnection(SelectedNode));
         BindKey(KeyCombo.Plain(Key.Shift), KeyPhase.Release, () => view.FinishConnection(SelectedNode));
+        // What Shift does, on the keys beside it (Rory, 5 November 2026);
+        // typed letters never needed punctuation.
+        BindKey(KeyCombo.Plain(Key.Char(',')), KeyPhase.Press, () => view.SetDragMode(DragMode.Connect));
+        BindKey(KeyCombo.Plain(Key.Char('.')), KeyPhase.Press, () => view.SetDragMode(DragMode.Move));
+        BindKey(KeyCombo.Plain(Key.Char('/')), KeyPhase.Press, () => view.SetDragMode(DragMode.Swap));
     }
 
     protected override bool OnInput(in InputEvent input)

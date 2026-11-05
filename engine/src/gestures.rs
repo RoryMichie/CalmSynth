@@ -744,3 +744,369 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
     }
     Ok(added)
 }
+
+/// Where a connection's end is moved to, by [`move_connection`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewEnd {
+    /// Another output it comes from.
+    From(End),
+    /// Another input it goes to, on a side of it.
+    To(End, Side),
+}
+
+/// Runs a gesture on the patch, and puts the patch back as it was where the gesture is refused,
+/// so that a refusal part of the way through leaves nothing half done.
+fn whole(document: &mut Document, gesture: impl FnOnce(&mut Document) -> Result<(), EditError>) -> Result<(), EditError> {
+    let was = document.clone();
+    let done = gesture(document);
+    if done.is_err() {
+        *document = was;
+    }
+    done
+}
+
+/// Refuses a swap or a move that left a connection delayed which was not: one the document
+/// delayed as it was made or rerouted, as it closed a cycle with no delay in it. A loop of
+/// connections is a feedback path the player did not ask for, a sample late, so a swap or a move
+/// that would make one makes nothing (Rory, 5 November 2026). `kept` are the connections, old or
+/// made, that stand for one that was delayed, and are put back delayed.
+fn no_new_loops(document: &mut Document, delayed_before: &BTreeSet<ConnectionId>, kept: &[ConnectionId]) -> Result<(), EditError> {
+    for &id in kept {
+        document.set_delayed(id, true)?;
+    }
+    let fresh: Vec<ConnectionId> = document
+        .connections()
+        .filter(|(id, connection)| connection.delayed && !delayed_before.contains(id) && !kept.contains(id))
+        .map(|(id, _)| id)
+        .collect();
+    // Taking the delay off each in turn is refused only where a loop with no delay in it would
+    // be left; none refused, there is no new loop.
+    for id in fresh {
+        document.set_delayed(id, false).map_err(|_| EditError::MakesLoop)?;
+    }
+    Ok(())
+}
+
+fn delayed_now(document: &Document) -> BTreeSet<ConnectionId> {
+    document.connections().filter(|(_, connection)| connection.delayed).map(|(id, _)| id).collect()
+}
+
+/// Whether a connection is a modulation's, from it or into it: a module's sound heard by a
+/// modulation moves something, and stays with the module when it is swapped or moved, as what
+/// moves the module does.
+fn through_modulation(document: &Document, connection: &crate::Connection) -> bool {
+    [connection.from.module, connection.to.module]
+        .into_iter()
+        .any(|module| document.module(module).is_some_and(|spec| spec.is_modulation()))
+}
+
+/// A module's sound in, the input a swap or a move carries what came into it by: its first input
+/// for sound that it listens to.
+fn sound_in(spec: &dyn ModuleSpec) -> Option<usize> {
+    spec.inputs().iter().position(|input| input.audio && input.used)
+}
+
+/// A module's sound out: its first output of sound.
+fn sound_out(spec: &dyn ModuleSpec) -> Option<usize> {
+    spec.outputs().iter().position(|output| output.audio)
+}
+
+/// Swaps two modules' places in the sound (Rory, 5 November 2026): what came into the sound in
+/// of each comes into the other's, and where the sound out of each went the other's goes, each
+/// connection keeping its number, side, and how it combines, so that osc to drive to filter to
+/// out becomes osc to filter to drive to out, two modules next to each other trading places with
+/// the connection between them turned round. What else each hears or moves stays with it: an
+/// LFO on a filter's cutoff goes where the filter goes, and so does a follower listening to its
+/// sound out. Each needs sound out, and the one with
+/// no sound in, an oscillator say, is swapped only with another, or with a module nothing comes
+/// into; a modulation, a flow, and a core module are not swapped. Refused where it would make a
+/// loop of connections that was not there.
+pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result<(), EditError> {
+    if a == b {
+        return Err(EditError::AlreadyThere);
+    }
+    let ports = |module: ModuleId| -> Result<(Option<End>, End), EditError> {
+        let spec = spec(document, module)?;
+        if document.is_core(module) || document.is_flow(module) || spec.is_modulation() {
+            return Err(EditError::CannotSwap);
+        }
+        let out = sound_out(spec).ok_or(EditError::CannotSwap)?;
+        Ok((sound_in(spec).map(|port| module.port(port)), module.port(out)))
+    };
+    let ((a_in, a_out), (b_in, b_out)) = (ports(a)?, ports(b)?);
+    let mut changes = Vec::new();
+    for (id, connection) in document.connections() {
+        if through_modulation(document, &connection) {
+            continue;
+        }
+        let from = if connection.from == a_out {
+            b_out
+        } else if connection.from == b_out {
+            a_out
+        } else {
+            connection.from
+        };
+        let to = if Some(connection.to) == a_in {
+            b_in.ok_or(EditError::CannotSwap)?
+        } else if Some(connection.to) == b_in {
+            a_in.ok_or(EditError::CannotSwap)?
+        } else {
+            connection.to
+        };
+        if (from, to) != (connection.from, connection.to) {
+            changes.push((id, from, to, connection.side));
+        }
+    }
+    whole(document, |document| {
+        if !document.reroute(&changes)?.is_empty() {
+            return Err(EditError::MakesLoop);
+        }
+        Ok(())
+    })
+}
+
+/// Moves a module to another place in the sound (Rory, 5 November 2026): taken out of where it
+/// was as deleting it would (what fed its sound in joined to where its sound out went), and put
+/// into a connection, as inserting between does, or before an input for sound, taking up what
+/// came into it, as inserting before does. One with no sound in, an oscillator say, goes beside
+/// what is there, which stays. What else it hears or moves stays with it. Refused where it is
+/// already there, and where it would make a loop of connections that was not there.
+pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Result<(), EditError> {
+    let moving = spec(document, module)?;
+    if document.is_core(module) || document.is_flow(module) || moving.is_modulation() {
+        return Err(EditError::CannotMove);
+    }
+    let out = module.port(sound_out(moving).ok_or(EditError::CannotMove)?);
+    let input = sound_in(moving).map(|port| module.port(port));
+    match to {
+        Insert::Between(id) => {
+            let into = document.connection(id).ok_or(EditError::NoSuchConnection)?;
+            if into.from.module == module || into.to.module == module {
+                return Err(EditError::AlreadyThere);
+            }
+        }
+        Insert::Before(end) => {
+            if end.module == module {
+                return Err(EditError::AlreadyThere);
+            }
+            if !spec(document, end.module)?.inputs().get(end.port).ok_or(EditError::NoSuchPort)?.audio {
+                return Err(EditError::NoSuchPort);
+            }
+        }
+        _ => return Err(EditError::CannotMove),
+    }
+    whole(document, |document| {
+        let delayed = delayed_now(document);
+        let arriving: Vec<(ConnectionId, crate::Connection)> = match input {
+            Some(input) => document
+                .connections()
+                .filter(|(_, c)| c.to == input && !through_modulation(document, c))
+                .collect(),
+            None => Vec::new(),
+        };
+        let leaving: Vec<(ConnectionId, crate::Connection)> =
+            document.connections().filter(|(_, c)| c.from == out && !through_modulation(document, c)).collect();
+        let per_voice = document.per_voice();
+        let went: Vec<crate::Connection> = leaving.iter().map(|&(_, c)| c).collect();
+        let joins: Vec<(crate::Connection, Vec<crate::Connection>)> =
+            arriving.iter().map(|&(_, came)| (came, joinable(document, &per_voice, came.from, &went))).collect();
+        for &(id, _) in arriving.iter().chain(&leaving) {
+            document.disconnect(id)?;
+        }
+        let mut kept = Vec::new();
+        for (came, onward) in joins {
+            for went in onward {
+                if let Ok(made) = document.connect_side(came.from, went.to, went.side) {
+                    document.set_combines(made.id, went.combines)?;
+                    if came.delayed || went.delayed {
+                        kept.push(made.id);
+                    }
+                }
+            }
+        }
+        match to {
+            Insert::Between(id) => {
+                let into = document.connection(id).expect("checked");
+                if let Some(input) = input {
+                    document.disconnect(id)?;
+                    let made = document.connect(into.from, input)?;
+                    if into.delayed {
+                        kept.push(made.id);
+                    }
+                }
+                let made = document.connect_side(out, into.to, into.side)?;
+                document.set_combines(made.id, into.combines)?;
+                if into.delayed {
+                    kept.push(made.id);
+                }
+            }
+            Insert::Before(end) => {
+                if let Some(input) = input {
+                    let arriving: Vec<(ConnectionId, crate::Connection)> =
+                        document.connections().filter(|(_, c)| c.to == end).collect();
+                    for (id, came) in arriving {
+                        document.disconnect(id)?;
+                        let made = document.connect(came.from, input)?;
+                        if came.delayed {
+                            kept.push(made.id);
+                        }
+                    }
+                }
+                document.connect(out, end)?;
+            }
+            _ => unreachable!("checked"),
+        }
+        no_new_loops(document, &delayed, &kept)
+    })
+}
+
+/// The connection as the tree shows it: a modulation's connection from its modulator stands for
+/// the modulation's connection to what it moves.
+fn as_shown(document: &Document, id: ConnectionId) -> Result<ConnectionId, EditError> {
+    let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
+    let modulation = connection.to.module;
+    if connection.to.port == crate::modules::Modulation::SIGNAL && spec(document, modulation)?.is_modulation() {
+        if let Some((onward, _)) = document.connections().find(|(_, c)| c.from == modulation.port(0)) {
+            return Ok(onward);
+        }
+    }
+    Ok(id)
+}
+
+/// What a connection's source is, as the tree shows it: a modulation's own connection from its
+/// modulator, with the modulation, or else the connection itself.
+fn source_of(document: &Document, id: ConnectionId) -> Result<(ConnectionId, crate::Connection, Option<ModuleId>), EditError> {
+    let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
+    let modulation = connection.from.module;
+    if connection.from.port == 0 && spec(document, modulation)?.is_modulation() {
+        let signal = modulation.port(crate::modules::Modulation::SIGNAL);
+        let (id, heard) =
+            document.connections().find(|(_, c)| c.to == signal).ok_or(EditError::NoSuchConnection)?;
+        return Ok((id, heard, Some(modulation)));
+    }
+    Ok((id, connection, None))
+}
+
+/// Whether [`connect`] would join the two by a plain connection, not by way of a modulation.
+fn joins_plainly(document: &Document, from: End, to: End) -> Result<bool, EditError> {
+    let output = *spec(document, from.module)?.outputs().get(from.port).ok_or(EditError::NoSuchPort)?;
+    let input = *spec(document, to.module)?.inputs().get(to.port).ok_or(EditError::NoSuchPort)?;
+    Ok(!(output.in_units && !input.audio) && ((output.audio && input.audio) || input.straight || output.numbers))
+}
+
+/// Has a modulation read its modulator afresh, after the modulator changed: its lowest and
+/// highest are where the new one lies, and its minimum and maximum stay where they were.
+fn rerange(document: &mut Document, modulation: ModuleId) -> Result<(), EditError> {
+    let signal = modulation.port(crate::modules::Modulation::SIGNAL);
+    let (_, heard) = document.connections().find(|(_, c)| c.to == signal).ok_or(EditError::NoSuchConnection)?;
+    let (lowest, highest) = document.output_range(heard.from).ok_or(EditError::NoSuchPort)?;
+    let minimum = document.rest(modulation.port(crate::modules::Modulation::MINIMUM)).unwrap_or(0.0);
+    let maximum = document.rest(modulation.port(crate::modules::Modulation::MAXIMUM)).unwrap_or(0.0);
+    document.replace(modulation, Arc::new(crate::modules::Modulation { lowest, highest, minimum, maximum }))
+}
+
+/// Moves one end of a connection as the tree shows it (Rory, 5 November 2026), keeping what it
+/// is. From another output: a modulation keeps its minimum and maximum, read now against where
+/// the new modulator lies, and the modulations of them. To another input: a modulation moved to
+/// a parameter of the same unit keeps its range and what moves it; to one of another unit, or
+/// one that is not a parameter, it is made again as connecting makes it, at the new input's
+/// depth, its range lost. A plain connection keeps its number, and how it combines unless that
+/// was only its input's usual way, and is made again as connecting would where its new ends
+/// need a modulation. Refused where it would make a loop of connections that was not there.
+pub fn move_connection(document: &mut Document, id: ConnectionId, to: NewEnd) -> Result<(), EditError> {
+    let id = as_shown(document, id)?;
+    let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
+    let (source, heard, modulation) = source_of(document, id)?;
+    match to {
+        NewEnd::From(from) if from == heard.from => return Err(EditError::AlreadyThere),
+        NewEnd::To(input, side) if input == connection.to && side == connection.side => {
+            return Err(EditError::AlreadyThere);
+        }
+        _ => {}
+    }
+    whole(document, |document| {
+        let delayed = delayed_now(document);
+        let mut kept = Vec::new();
+        match (to, modulation) {
+            (NewEnd::From(from), Some(modulation)) => {
+                document.reroute(&[(source, from, heard.to, heard.side)])?;
+                kept.extend(heard.delayed.then_some(source));
+                rerange(document, modulation)?;
+            }
+            (NewEnd::To(input, side), Some(modulation)) => {
+                let old = spec(document, connection.to.module)?.inputs()[connection.to.port];
+                let new = *spec(document, input.module)?.inputs().get(input.port).ok_or(EditError::NoSuchPort)?;
+                if !new.audio && !new.straight && new.unit == old.unit {
+                    document.reroute(&[(id, connection.from, input, side)])?;
+                    kept.extend(connection.delayed.then_some(id));
+                } else {
+                    remove_modulation(document, modulation)?;
+                    connect_side(document, heard.from, input, side)?;
+                }
+            }
+            (NewEnd::From(from), None) => {
+                if joins_plainly(document, from, connection.to)? {
+                    document.reroute(&[(id, from, connection.to, connection.side)])?;
+                    kept.extend(connection.delayed.then_some(id));
+                } else {
+                    document.disconnect(id)?;
+                    connect_side(document, from, connection.to, connection.side)?;
+                }
+            }
+            (NewEnd::To(input, side), None) => {
+                if joins_plainly(document, connection.from, input)? {
+                    let usual = |end: End| spec(document, end.module).map(|spec| spec.inputs()[end.port].usually);
+                    let (was_usual, now_usual) = (usual(connection.to)?, usual(input)?);
+                    document.reroute(&[(id, connection.from, input, side)])?;
+                    if connection.combines == was_usual {
+                        document.set_combines(id, now_usual)?;
+                    }
+                    kept.extend(connection.delayed.then_some(id));
+                } else {
+                    document.disconnect(id)?;
+                    connect_side(document, connection.from, input, side)?;
+                }
+            }
+        }
+        no_new_loops(document, &delayed, &kept)
+    })
+}
+
+/// Swaps where two connections come from, as the tree shows them (Rory, 5 November 2026): each
+/// keeps where it goes, its side, and how it combines, and a modulation its minimum and maximum,
+/// read now against where its new modulator lies, so that LFO 1 on the cutoff and LFO 2 on the
+/// pitch become LFO 2 on the cutoff and LFO 1 on the pitch at the ranges each input had. A plain
+/// connection is swapped only with a source it could be connected to plainly. Refused where it
+/// would make a loop of connections that was not there.
+pub fn swap_connections(document: &mut Document, a: ConnectionId, b: ConnectionId) -> Result<(), EditError> {
+    let (a, b) = (as_shown(document, a)?, as_shown(document, b)?);
+    if a == b {
+        return Err(EditError::AlreadyThere);
+    }
+    let (a_source, a_heard, a_modulation) = source_of(document, a)?;
+    let (b_source, b_heard, b_modulation) = source_of(document, b)?;
+    if a_heard.from == b_heard.from {
+        return Err(EditError::AlreadyThere);
+    }
+    for (heard, modulation, from) in [(a_heard, a_modulation, b_heard.from), (b_heard, b_modulation, a_heard.from)] {
+        if modulation.is_none() && !joins_plainly(document, from, heard.to)? {
+            return Err(EditError::CannotSwap);
+        }
+    }
+    whole(document, |document| {
+        let delayed = delayed_now(document);
+        document.reroute(&[
+            (a_source, b_heard.from, a_heard.to, a_heard.side),
+            (b_source, a_heard.from, b_heard.to, b_heard.side),
+        ])?;
+        let kept: Vec<ConnectionId> = [(a_source, a_heard), (b_source, b_heard)]
+            .into_iter()
+            .filter(|(_, heard)| heard.delayed)
+            .map(|(id, _)| id)
+            .collect();
+        for modulation in [a_modulation, b_modulation].into_iter().flatten() {
+            rerange(document, modulation)?;
+        }
+        no_new_loops(document, &delayed, &kept)
+    })
+}

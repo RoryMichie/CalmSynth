@@ -529,6 +529,21 @@ fn edit_waiting(
             done(gestures::remove_connection(document, ConnectionId::from_number(connection)))
         }
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
+        Command::SwapModules { a, b } => done(gestures::swap_modules(document, module(a), module(b))),
+        Command::MoveModule { module: id, place } => done(gestures::move_module(document, module(id), insert_at(place))),
+        Command::MoveConnection { connection, from, to, side } => {
+            let end = match (from, to) {
+                (Some(from), None) => gestures::NewEnd::From(engine_end(from)),
+                (None, Some(to)) => gestures::NewEnd::To(engine_end(to), engine_side(side)),
+                _ => return Err("a connection is moved by one end, its from or its to".into()),
+            };
+            done(gestures::move_connection(document, ConnectionId::from_number(connection), end))
+        }
+        Command::SwapConnections { a, b } => done(gestures::swap_connections(
+            document,
+            ConnectionId::from_number(a),
+            ConnectionId::from_number(b),
+        )),
         Command::SaveFlow { module: id, path } => flows::save_flow(document, module(id), &path).map(|()| None),
         command @ (Command::InsertFlow { .. } | Command::UpdateFlow { .. }) => {
             edit_saying(document, command, surroundings).map(|edited| edited.made)

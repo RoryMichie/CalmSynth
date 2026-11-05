@@ -125,7 +125,7 @@ Every command that cannot act where the player is says why, and is never refused
 
 * **Enter** edits (section 8.3).
 * **Delete** on a connection asks the plugin to delete it and stands on its port when the patch comes back; on a module, deletes it and stands on the next root (the one before where it was last); a core module is refused there and then, "note is always there; it cannot be deleted."; on an MSEG point's own line, removes the point and says "Point 2 removed.", as the next point takes its number and the line may read the same; on a step, a superfilter's filter, or its snapshot shown by snapshot, likewise, "Step 2 removed.", "Filter 2 removed.", "Snapshot 2 removed." What a delete reconnects is calmsynth-engine's gestures (docs/engine/graph.md): deleting a module joins what fed its sound to where its sound went; deleting a sound connection that leaves its source feeding nothing joins it onward; neither joins a source for every voice to anything but a module per voice, so a per-voice oscillator cut from the voice sum is left feeding nothing, not joined to the output; deleting a modulation reconnects nothing and takes the modulations of its minimum and maximum with it; deleting a module takes the modulations it moved things through or was moved through.
-* **Shift**, pressed on one node and released on another, connects them (section 8.2).
+* **Shift**, pressed on one node and released on another, connects them (section 8.2), or moves or swaps them (section 8.2.1), as comma, period, and slash choose.
 * **Ctrl+Up and Ctrl+Down** nudge (section 8.4).
 * **Alt+Space** (Describe) says what the part under the cursor is, or its module where it has no description of its own. Alt+Space reaches the tree because SDL does not pass it to Windows as the system menu.
 
@@ -140,6 +140,18 @@ SRUI reports Shift pressed and released as keys of their own. Shift pressed on a
 Refused: "Both are outputs; nothing connected.", "Both are inputs; nothing connected.", "Neither is an output; nothing connected.", "Not a port; nothing connected."
 
 Shift pressed where nothing can be connected says so at once: "Settings can't be modulated." on a setting or a voicing; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
+
+#### 8.2.1. Moving and swapping
+
+What Shift does is chosen by comma (connect), period (move), and slash (swap), plain keys bound on the tree (Rory, 5 November 2026; typed letters never needed punctuation), said "Shift connects.", "Shift moves.", "Shift swaps." It is `CalmSynthSettings.Drag`, one for every tree, not saved, so the controller starts on connect. Moving and swapping start on a module or a connection, saying nothing as Shift goes down, since a module is pressed on with Shift for Shift+Tab and the like; anything else says "Can only move a module or a connection." or "Can only swap modules or connections." at once. What each sends is calmsynth-engine's (docs/engine/graph.md, section 7), and is said once the patch after it comes, as the line under the cursor may not change: "Moved filter 1.", "Swapped drive 1 and filter 1.", "Moved.", "Swapped."; a refusal is said in the plugin's words, "that would make a feedback loop".
+
+Moving, released:
+
+* a module on a plain connection: `move_module` between; on a modulation's line, "Can't move into a modulation."
+* a module on a module: before its first audio input in use, or "lfo 2 has no audio input; nothing moved."; on an input for sound, before it; elsewhere "Not a place in the sound; nothing moved."
+* a connection on an output: `move_connection` from it; on an input or a side, to it, and a modulation remade there has its range asked, as a connection's is; on a modulation's line, the list "Modulate", minimum or maximum, then to that; elsewhere "End on an input or an output; nothing moved."
+
+Swapping, released: a module on a module, `swap_modules`; a connection on a connection, `swap_connections`; otherwise "Can only swap a module with a module; nothing swapped." or "Can only swap a connection with a connection; nothing swapped."
 
 ### 8.3. Enter
 

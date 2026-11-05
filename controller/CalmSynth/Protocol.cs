@@ -378,6 +378,10 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(Modulate), "modulate")]
 [JsonDerivedType(typeof(RemoveConnection), "remove_connection")]
 [JsonDerivedType(typeof(RemoveModule), "remove_module")]
+[JsonDerivedType(typeof(SwapModules), "swap_modules")]
+[JsonDerivedType(typeof(MoveModule), "move_module")]
+[JsonDerivedType(typeof(MoveConnection), "move_connection")]
+[JsonDerivedType(typeof(SwapConnections), "swap_connections")]
 [JsonDerivedType(typeof(Insert), "insert")]
 [JsonDerivedType(typeof(SplitPoint), "split_point")]
 [JsonDerivedType(typeof(RemovePoint), "remove_point")]
@@ -445,6 +449,22 @@ public sealed record Modulate(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
 public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
+/// <summary>Two modules trade places in the sound; what moves each, and
+/// what its sound moves, stay with it.</summary>
+public sealed record SwapModules(uint A, uint B) : Command;
+/// <summary>A module taken out of where it is in the sound and put between
+/// or before, as an insert's place.</summary>
+public sealed record MoveModule(uint Module, Place Place) : Command;
+/// <summary>One end of a connection as the tree shows it moved: From,
+/// another output, or To, another input on Side.</summary>
+public sealed record MoveConnection(
+    uint Connection,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] End? From = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] End? To = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
+/// <summary>Two connections as the tree shows them trade where they come
+/// from.</summary>
+public sealed record SwapConnections(uint A, uint B) : Command;
 /// <summary>A new module of a kind, where the place says, into Flow where
 /// it is given and otherwise into the flow its place is in.</summary>
 public sealed record Insert(
@@ -802,7 +822,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 51;
+    public const uint Version = 52;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "move_connection",
+    "connection": 3,
+    "to": {
+      "module": 2,
+      "port": 1
+    },
+    "side": "left"
+  }
+}

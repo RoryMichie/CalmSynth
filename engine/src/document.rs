@@ -172,6 +172,15 @@ pub enum EditError {
     PerVoiceInFlowForAllVoices,
     /// The module is within a flow for all voices, which says its voicing.
     VoicingByFlow,
+    /// A swap or a move would make a loop of connections where there was none.
+    MakesLoop,
+    /// A move would put the module or the connection where it already is.
+    AlreadyThere,
+    /// Two modules swap only where each takes up what the other had: both sound out, and
+    /// sound in on both or on neither, or nothing coming into the one that has it.
+    CannotSwap,
+    /// A module moves only where it has sound out and is not a modulation, a flow, or core.
+    CannotMove,
 }
 
 impl fmt::Display for EditError {
@@ -197,6 +206,10 @@ impl fmt::Display for EditError {
                 "a flow for all voices cannot hold a module that is per voice by its nature"
             }
             Self::VoicingByFlow => "its flow plays it for all voices",
+            Self::MakesLoop => "that would make a feedback loop",
+            Self::AlreadyThere => "it is already there",
+            Self::CannotSwap => "only two modules with sound out, and sound in on both or neither, can swap",
+            Self::CannotMove => "only a module with sound out can move, and not a flow",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -1654,6 +1667,17 @@ impl Document {
     /// where the input has one channel. The same two ports may be connected once to each side
     /// and once to both.
     pub fn connect_side(&mut self, from: End, to: End, side: Side) -> Result<Connected, EditError> {
+        let combines = self.may_connect(from, to, side)?;
+        let delayed = self.reaches(to.module, from.module);
+        let id = ConnectionId(self.next_connection);
+        self.next_connection += 1;
+        self.connections.insert(id, Connection { from, to, side, delayed, combines });
+        Ok(Connected { id, delayed })
+    }
+
+    /// Whether an output may be connected to an input, on a side, as things are: what the input
+    /// usually does with a connection if so, and why not otherwise.
+    fn may_connect(&self, from: End, to: End, side: Side) -> Result<Combines, EditError> {
         let source = self.modules.get(&from.module).ok_or(EditError::NoSuchModule)?;
         let destination = self.modules.get(&to.module).ok_or(EditError::NoSuchModule)?;
         let inputs = destination.spec.inputs();
@@ -1678,12 +1702,54 @@ impl Document {
         {
             return Err(EditError::AlreadyConnected);
         }
-        let delayed = self.reaches(to.module, from.module);
-        let id = ConnectionId(self.next_connection);
-        self.next_connection += 1;
-        let combines = input.usually;
-        self.connections.insert(id, Connection { from, to, side, delayed, combines });
-        Ok(Connected { id, delayed })
+        Ok(input.usually)
+    }
+
+    /// Gives connections new ends and sides, all at once, each keeping its number, and so its
+    /// place in the order connections are heard in, how it combines, and its delay: what swapping
+    /// two modules or moving a connection's end is made of (Rory, 5 November 2026). Each new
+    /// pair of ends is checked as [`Document::connect_side`] checks one, against the patch as it
+    /// will be, so that two connections may trade ends. One that closes a cycle with no delay in
+    /// it is made delayed, and its number is in what comes back; the gestures refuse those. On a
+    /// refusal nothing has changed.
+    pub fn reroute(&mut self, changes: &[(ConnectionId, End, End, Side)]) -> Result<Vec<ConnectionId>, EditError> {
+        let mut taken = Vec::with_capacity(changes.len());
+        for &(id, ..) in changes {
+            match self.connections.remove(&id) {
+                Some(connection) => taken.push((id, connection)),
+                None => {
+                    for (id, connection) in taken {
+                        self.connections.insert(id, connection);
+                    }
+                    return Err(EditError::NoSuchConnection);
+                }
+            }
+        }
+        let mut made = Vec::with_capacity(changes.len());
+        for (&(id, from, to, side), &(_, was)) in changes.iter().zip(&taken) {
+            if let Err(error) = self.may_connect(from, to, side) {
+                for (id, _) in &made {
+                    self.connections.remove(id);
+                }
+                for (id, connection) in taken {
+                    self.connections.insert(id, connection);
+                }
+                return Err(error);
+            }
+            self.connections.insert(id, Connection { from, to, side, ..was });
+            made.push((id, was.delayed));
+        }
+        // Each rerouted connection that closes a cycle of connections not delayed is delayed,
+        // in order, as connecting them one by one would.
+        let mut delayed = Vec::new();
+        for (id, was_delayed) in made {
+            let connection = self.connections[&id];
+            if !was_delayed && self.reaches_past(connection.to.module, connection.from.module, id) {
+                self.connection_mut(id)?.delayed = true;
+                delayed.push(id);
+            }
+        }
+        Ok(delayed)
     }
 
     /// Modulates an input from an output, by way of a new [`Modulation`] that gives out
@@ -1746,14 +1812,23 @@ impl Document {
 
     /// Whether `to` is `from`, or can be reached from it along connections that are not delayed.
     fn reaches(&self, from: ModuleId, to: ModuleId) -> bool {
+        self.reaches_past(from, to, ConnectionId(u32::MAX))
+    }
+
+    /// As [`Document::reaches`], not along the connection `past`.
+    fn reaches_past(&self, from: ModuleId, to: ModuleId, past: ConnectionId) -> bool {
         let mut seen = BTreeSet::from([from]);
         let mut pending = vec![from];
         while let Some(module) = pending.pop() {
             if module == to {
                 return true;
             }
-            for connection in self.connections.values() {
-                if connection.from.module == module && !connection.delayed && seen.insert(connection.to.module) {
+            for (&id, connection) in &self.connections {
+                if id != past
+                    && connection.from.module == module
+                    && !connection.delayed
+                    && seen.insert(connection.to.module)
+                {
                     pending.push(connection.to.module);
                 }
             }

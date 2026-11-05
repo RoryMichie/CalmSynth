@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "move_module",
+    "module": 1,
+    "place": {
+      "kind": "between",
+      "connection": 3
+    }
+  }
+}

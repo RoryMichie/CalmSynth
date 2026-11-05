@@ -114,6 +114,40 @@ Loops cost more processing power. The modules in a loop have to be processed one
 
 Press Delete to remove a connection or a module. When you delete a module, CalmSynth joins up the connections around it. For example, take an oscillator, going into a filter, going into the voice sum. If you delete the filter, the oscillator is connected straight to the voice sum.
 
+### 2.2.6. Moving and swapping
+
+Shift can also move things and swap them. Three keys choose what Shift does, and the choice lasts until you change it:
+
+* Comma: Shift connects. This is the default.
+* Period: Shift moves.
+* Slash: Shift swaps.
+
+Each key says the choice aloud. CalmSynth starts on connect every time it opens.
+
+To move or swap, hold Shift on the first thing, move to the second, and release Shift, just as you do to connect. When it is done, CalmSynth says so.
+
+Moving a module:
+
+* Release on a connection to put the module into that connection.
+* Release on a module, or on a sound input, to put the module just before it.
+* The gap the module leaves is joined up, as it is when you delete a module.
+* For example, take drive, filter, chorus and reverb in a row. Move the reverb onto the drive, and the order becomes reverb, drive, filter, chorus.
+
+Swapping modules:
+
+* Release one module on another, and the two trade places in the sound.
+* Take drive, filter and chorus in a row. Swap the drive with the filter, and the order becomes filter, drive, chorus.
+
+When a module moves or swaps, what modulates it goes with it. An LFO on a filter's cutoff stays on that filter. If the module's sound drives a modulation, such as a follower, that goes with it too.
+
+Connections move and swap too:
+
+* Move a connection onto another input to change where it goes. A modulation keeps its range if the new parameter has the same unit. If the unit is different, the depth dialog opens so you can set the range again.
+* Move a connection onto another output to change where it comes from. A modulation keeps its range.
+* Swap two connections to trade the things they come from. For example, LFO 1 on the cutoff and LFO 2 on the pitch become LFO 2 on the cutoff and LFO 1 on the pitch. Each parameter keeps its own range.
+
+A move or a swap that would create a feedback loop is refused, and the patch stays as it was. To make a loop, connect it yourself.
+
 ## 2.3. Inserting modules
 
 There are four ways to insert a module. Each one is in the command palette and has a shortcut.

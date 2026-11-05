@@ -3044,6 +3044,61 @@ public sealed partial class PatchTreeTests
         Assert.Single(link.Sent);
     }
 
+    /// <summary>Comma, period, and slash choose what Shift held from one
+    /// node to another does: slash swaps two modules, period moves one
+    /// before a module's sound input, and comma connects again.</summary>
+    [Fact]
+    public void PunctuationChoosesWhetherShiftConnectsMovesOrSwaps()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("/");
+        ui.Expect("Shift swaps.");
+        // osc 1, with Shift held down to gain 1.
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+down");
+        ui.Expect("gain 1 (4)");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new SwapModules(1, 4), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        ui.Press(".");
+        ui.Expect("Shift moves.");
+        // gain 1, where the swap left the cursor, with Shift held down to voice
+        // sum: before its one sound input.
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+down");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new MoveModule(4, new Before(5, 0)), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        // osc 1's shape, a setting, is neither moved nor swapped; said as Shift
+        // goes down.
+        ui.Press("up");
+        ui.Press("up");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Expect("Can only move a module or a connection.");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Press(",");
+        ui.Expect("Shift connects.");
+        Assert.Empty(link.Sent);
+    }
+
+    /// <summary>Swapping a module with what is not a module says so and
+    /// sends nothing.</summary>
+    [Fact]
+    public void AModuleSwapsOnlyWithAModule()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("/");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+right");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Can only swap a module with a module; nothing swapped.");
+        Assert.Empty(link.Sent);
+    }
+
     [Fact]
     public void ShiftWhereNothingCanBeConnectedSaysSo()
     {

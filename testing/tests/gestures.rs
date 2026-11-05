@@ -722,3 +722,185 @@ fn replacing_carries_the_rests_the_player_moved_and_not_the_old_kinds_defaults()
         assert_eq!(patch.rest(replaced.port(detune(&kit))), Some(moved.unwrap_or(kits_own)));
     }
 }
+
+/// waves1 into three gains in a row into the output.
+fn three_gains() -> (Document, ModuleId, [ModuleId; 3]) {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let gains = [(); 3].map(|()| patch.add(Gain { amplitude: 0.5 }));
+    let output = patch.output();
+    patch.connect(osc.port(0), gains[0].port(Gain::AUDIO)).unwrap();
+    patch.connect(gains[0].port(0), gains[1].port(Gain::AUDIO)).unwrap();
+    patch.connect(gains[1].port(0), gains[2].port(Gain::AUDIO)).unwrap();
+    patch.connect(gains[2].port(0), output.port(0)).unwrap();
+    (patch, osc, gains)
+}
+
+/// The chain of sound from a module to the output, following the first connection out of each
+/// that is not into a modulation.
+fn chain_from(patch: &Document, from: ModuleId) -> Vec<ModuleId> {
+    let mut chain = vec![from];
+    let mut at = from;
+    while at != patch.output() {
+        at = patch
+            .connections()
+            .find(|(_, c)| c.from.module == at && !patch.module(c.to.module).unwrap().is_modulation())
+            .map(|(_, c)| c.to.module)
+            .expect("goes on");
+        chain.push(at);
+    }
+    chain
+}
+
+#[test]
+fn swapping_neighbours_turns_the_connection_between_them_round() {
+    let (mut patch, osc, [a, b, c]) = three_gains();
+    let count = patch.connections().count();
+    gestures::swap_modules(&mut patch, a, b).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, b, a, c, patch.output()]);
+    assert_eq!(patch.connections().count(), count);
+    assert!(patch.connections().all(|(_, c)| !c.delayed));
+}
+
+#[test]
+fn swapping_far_apart_trades_their_places_alone() {
+    let (mut patch, osc, [a, b, c]) = three_gains();
+    gestures::swap_modules(&mut patch, a, c).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, c, b, a, patch.output()]);
+}
+
+#[test]
+fn a_swapped_module_keeps_what_modulates_it() {
+    let (mut patch, osc, [a, b, _]) = three_gains();
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    gestures::connect(&mut patch, lfo.port(0), a.port(Gain::AMPLITUDE)).unwrap();
+    gestures::swap_modules(&mut patch, a, b).unwrap();
+    assert!(patch.connections().any(|(_, c)| c.to == a.port(Gain::AMPLITUDE)));
+    assert!(!patch.connections().any(|(_, c)| c.to == b.port(Gain::AMPLITUDE)));
+    assert_eq!(chain_from(&patch, osc)[1], b);
+}
+
+#[test]
+fn an_oscillator_swaps_only_where_nothing_would_be_left_without_an_input() {
+    let (mut patch, osc, [a, _, _]) = three_gains();
+    assert_eq!(gestures::swap_modules(&mut patch, osc, a), Err(EditError::CannotSwap));
+    let other = patch.add(Oscillator::hertz(330.0));
+    gestures::swap_modules(&mut patch, osc, other).unwrap();
+    assert_eq!(chain_from(&patch, other)[1], a);
+    assert!(!patch.connections().any(|(_, c)| c.from.module == osc));
+}
+
+#[test]
+fn moving_a_module_closes_its_old_place_and_opens_the_new() {
+    let (mut patch, osc, [a, b, c]) = three_gains();
+    let first = patch.connections().find(|(_, c)| c.from.module == osc).map(|(id, _)| id).unwrap();
+    gestures::move_module(&mut patch, c, Insert::Between(first)).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, c, a, b, patch.output()]);
+    let output = patch.output();
+    gestures::move_module(&mut patch, c, Insert::Before(output.port(0))).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, a, b, c, patch.output()]);
+    assert_eq!(patch.connections().count(), 4);
+}
+
+#[test]
+fn moving_a_module_where_it_is_is_refused() {
+    let (mut patch, _, [a, b, _]) = three_gains();
+    let into = patch.connections().find(|(_, c)| c.to.module == b).map(|(id, _)| id).unwrap();
+    assert_eq!(gestures::move_module(&mut patch, a, Insert::Between(into)), Err(EditError::AlreadyThere));
+}
+
+#[test]
+fn a_swap_or_move_that_would_make_a_loop_is_refused_and_changes_nothing() {
+    // osc into a into the output, and osc2 into c into the output, a moving c's amplitude: c
+    // moved in before a would hear itself through a.
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    let osc2 = patch.add(Oscillator::hertz(330.0));
+    let a = patch.add(Gain { amplitude: 0.5 });
+    let c = patch.add(Gain { amplitude: 0.5 });
+    let output = patch.output();
+    let first = patch.connect(osc.port(0), a.port(Gain::AUDIO)).unwrap().id;
+    patch.connect(a.port(0), output.port(0)).unwrap();
+    patch.connect(osc2.port(0), c.port(Gain::AUDIO)).unwrap();
+    patch.connect(c.port(0), output.port(0)).unwrap();
+    gestures::connect(&mut patch, a.port(0), c.port(Gain::AMPLITUDE)).unwrap();
+    let before = wiring(&patch);
+    assert_eq!(gestures::move_module(&mut patch, c, Insert::Between(first)), Err(EditError::MakesLoop));
+    assert_eq!(wiring(&patch), before);
+    assert_eq!(gestures::swap_modules(&mut patch, a, c), Ok(()), "a and c trade places with no loop");
+    // Connecting by hand still makes feedback, delayed.
+    let (mut patch, _, [x, _, z]) = three_gains();
+    gestures::connect(&mut patch, z.port(0), x.port(Gain::AUDIO)).unwrap();
+    assert!(patch.connections().any(|(_, c)| c.delayed));
+}
+
+fn modulation_into(patch: &Document, to: End) -> ModuleId {
+    patch.connections().find(|(_, c)| c.to == to).map(|(_, c)| c.from.module).expect("modulated")
+}
+
+#[test]
+fn swapping_two_modulations_swaps_their_modulators_and_keeps_each_range() {
+    let mut patch = Document::new();
+    let (lfo1, lfo2) = (patch.add(Oscillator::hertz(2.0)), patch.add(Oscillator::hertz(3.0)));
+    let (osc, gain) = (patch.add(Oscillator::hertz(220.0)), patch.add(Gain { amplitude: 0.5 }));
+    gestures::connect(&mut patch, lfo1.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    gestures::connect(&mut patch, lfo2.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
+    let pitch = modulation_into(&patch, osc.port(Oscillator::PITCH));
+    patch.set_rest(pitch.port(Modulation::MAXIMUM), 7.0).unwrap();
+    let shown = |patch: &Document, to: End| patch.connections().find(|(_, c)| c.to == to).map(|(id, _)| id).unwrap();
+    let (a, b) = (shown(&patch, osc.port(Oscillator::PITCH)), shown(&patch, gain.port(Gain::AMPLITUDE)));
+    gestures::swap_connections(&mut patch, a, b).unwrap();
+    assert_eq!(modulation_into(&patch, osc.port(Oscillator::PITCH)), pitch);
+    assert!(patch.connections().any(|(_, c)| c.from == lfo2.port(0) && c.to.module == pitch));
+    assert_eq!(patch.rest(pitch.port(Modulation::MAXIMUM)), Some(7.0));
+}
+
+#[test]
+fn moving_a_modulation_keeps_its_range_in_the_same_unit_and_starts_afresh_in_another() {
+    let mut patch = Document::new();
+    let lfo = patch.add(Oscillator::hertz(2.0));
+    let (osc, osc2) = (patch.add(Oscillator::hertz(220.0)), patch.add(Oscillator::hertz(330.0)));
+    let gain = patch.add(Gain { amplitude: 0.5 });
+    gestures::connect(&mut patch, lfo.port(0), osc.port(Oscillator::PITCH)).unwrap();
+    let modulation = modulation_into(&patch, osc.port(Oscillator::PITCH));
+    patch.set_rest(modulation.port(Modulation::MAXIMUM), 7.0).unwrap();
+    let shown = patch.connections().find(|(_, c)| c.from.module == modulation).map(|(id, _)| id).unwrap();
+    gestures::move_connection(&mut patch, shown, gestures::NewEnd::To(osc2.port(Oscillator::PITCH), Default::default()))
+        .unwrap();
+    assert_eq!(modulation_into(&patch, osc2.port(Oscillator::PITCH)), modulation);
+    assert_eq!(patch.rest(modulation.port(Modulation::MAXIMUM)), Some(7.0));
+    // To an amplitude, another unit, a modulation is made afresh.
+    gestures::move_connection(&mut patch, shown, gestures::NewEnd::To(gain.port(Gain::AMPLITUDE), Default::default()))
+        .unwrap();
+    assert!(patch.module(modulation).is_none());
+    let made = modulation_into(&patch, gain.port(Gain::AMPLITUDE));
+    assert!(patch.connections().any(|(_, c)| c.from == lfo.port(0) && c.to.module == made));
+    // And from another modulator, the range stays.
+    let lfo2 = patch.add(Oscillator::hertz(5.0));
+    let shown = patch.connections().find(|(_, c)| c.from.module == made).map(|(id, _)| id).unwrap();
+    let range = patch.rest(made.port(Modulation::MAXIMUM));
+    gestures::move_connection(&mut patch, shown, gestures::NewEnd::From(lfo2.port(0))).unwrap();
+    assert!(patch.connections().any(|(_, c)| c.from == lfo2.port(0) && c.to.module == made));
+    assert_eq!(patch.rest(made.port(Modulation::MAXIMUM)), range);
+}
+
+#[test]
+fn moving_a_plain_connection_keeps_its_number() {
+    let (mut patch, osc, [a, b, _]) = three_gains();
+    let id = patch.connections().find(|(_, c)| c.from.module == osc).map(|(id, _)| id).unwrap();
+    gestures::move_connection(&mut patch, id, gestures::NewEnd::To(b.port(Gain::AUDIO), Default::default())).unwrap();
+    assert_eq!(patch.connection(id).unwrap().to, b.port(Gain::AUDIO));
+    assert!(!patch.connections().any(|(_, c)| c.to == a.port(Gain::AUDIO)));
+}
+
+#[test]
+fn what_a_moved_module_s_sound_moves_goes_with_it() {
+    let (mut patch, osc, [a, b, c]) = three_gains();
+    let other = patch.add(Oscillator::hertz(330.0));
+    gestures::connect(&mut patch, a.port(0), other.port(Oscillator::PITCH)).unwrap();
+    let modulation = modulation_into(&patch, other.port(Oscillator::PITCH));
+    let output = patch.output();
+    gestures::move_module(&mut patch, a, Insert::Before(output.port(0))).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, b, c, a, output]);
+    assert!(patch.connections().any(|(_, c)| c.from == a.port(0) && c.to.module == modulation));
+}

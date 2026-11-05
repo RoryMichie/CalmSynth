@@ -770,6 +770,19 @@ fn requests() {
     check("request-rename", request(6, Command::Rename { module: 1, name: "wobble".into() }));
     check("request-replace", request(6, Command::Replace { module: 1, module_kind: "wavetable".into() }));
     check("request-duplicate", request(6, Command::Duplicate { module: 1 }));
+    check("request-swap-modules", request(6, Command::SwapModules { a: 1, b: 2 }));
+    check(
+        "request-move-module",
+        request(6, Command::MoveModule { module: 1, place: Place::Between { connection: 3 } }),
+    );
+    check(
+        "request-move-connection",
+        request(
+            6,
+            Command::MoveConnection { connection: 3, from: None, to: Some(End { module: 2, port: 1 }), side: Side::Left },
+        ),
+    );
+    check("request-swap-connections", request(6, Command::SwapConnections { a: 3, b: 4 }));
     check("request-rename-instance", request(6, Command::RenameInstance { name: "Bass".into() }));
     check(
         "request-set-author",

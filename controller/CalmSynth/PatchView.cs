@@ -1584,6 +1584,18 @@ internal sealed partial class PatchView(
         _pressedOn = null;
         if (node is null)
             return;
+        if (settings.Drag != DragMode.Connect)
+        {
+            // Said only once Shift is released elsewhere, as a module is
+            // pressed on with Shift for Shift and Tab and the like.
+            if (node.Part == Part.Module || node is { Part: Part.Connection, Link: not null })
+                _from = node;
+            else
+                app.Announce(settings.Drag == DragMode.Move
+                    ? "Can only move a module or a connection."
+                    : "Can only swap modules or connections.");
+            return;
+        }
         if (Connects(node))
             _from = node;
         else if (node.Part == Part.Module)
@@ -1603,6 +1615,17 @@ internal sealed partial class PatchView(
         var (from, pressedOn) = (_from, _pressedOn);
         _from = null;
         _pressedOn = null;
+        if (settings.Drag != DragMode.Connect)
+        {
+            if (from is not null && node is not null && !ReferenceEquals(from, node) && _nodes.ContainsKey(from.Key))
+            {
+                if (settings.Drag == DragMode.Move)
+                    FinishMove(from, node);
+                else
+                    FinishSwap(from, node);
+            }
+            return;
+        }
         if (pressedOn is not null && node is not null && !ReferenceEquals(pressedOn, node))
             app.Announce("Can only connect from an input, an output, or a modulation.");
         if (from is null || node is null || ReferenceEquals(from, node) || !_nodes.ContainsKey(from.Key))
@@ -1650,6 +1673,116 @@ internal sealed partial class PatchView(
         Connect(source, new End(input.Module, input.Port), input.Part == Part.Side ? input.Side : Side.Both, afterDialog: false);
     }
 
+    /// <summary>Comma, period, or slash: what Shift held from one node to
+    /// another does from now on, in every tree.</summary>
+    public void SetDragMode(DragMode mode)
+    {
+        settings.Drag = mode;
+        app.Announce(mode switch
+        {
+            DragMode.Move => "Shift moves.",
+            DragMode.Swap => "Shift swaps.",
+            _ => "Shift connects.",
+        });
+    }
+
+    /// <summary>Shift released after a press on a module or a connection,
+    /// moving. A module goes into a connection, before a module's one sound
+    /// input, or before an input for sound; a connection's end goes to an
+    /// output, an input or a side of one, or a modulation's minimum or
+    /// maximum. A modulation remade, its new input of another unit, has its
+    /// range asked, as a connection's is.</summary>
+    private void FinishMove(PatchNode from, PatchNode node)
+    {
+        if (from.Part == Part.Module)
+        {
+            if (ModuleOf(from) is not { } moving)
+                return;
+            var said = $"Moved {moving.Name}.";
+            switch (node)
+            {
+                case { Part: Part.Connection, Link.Modulation: not null }:
+                    app.Announce("Can't move into a modulation.");
+                    break;
+                case { Part: Part.Connection, Link: { } link }:
+                    SendSaying(new MoveModule(moving.Id, new Between(link.Connection)), said);
+                    break;
+                case { Part: Part.Module } when ModuleOf(node) is { } target:
+                    var audio = target.Inputs.Select((input, port) => (input, port))
+                        .Where(pair => pair.input.Audio && pair.input.Used).ToList();
+                    if (audio.Count == 0)
+                        app.Announce($"{target.Name} has no audio input; nothing moved.");
+                    else
+                        SendSaying(new MoveModule(moving.Id, new Before(target.Id, (uint)audio[0].port)), said);
+                    break;
+                case { Part: Part.Input } when ModuleOf(node) is { } target && target.Inputs[(int)node.Port].Audio:
+                    SendSaying(new MoveModule(moving.Id, new Before(target.Id, node.Port)), said);
+                    break;
+                default:
+                    app.Announce("Not a place in the sound; nothing moved.");
+                    break;
+            }
+            return;
+        }
+        if (from.Link is not { } moved)
+            return;
+        switch (node)
+        {
+            case { Part: Part.Output }:
+                SendSaying(new MoveConnection(moved.Connection, From: new End(node.Module, node.Port)), "Moved.");
+                break;
+            case { Part: Part.Input or Part.Side }:
+                MoveTo(moved, new End(node.Module, node.Port), node.Part == Part.Side ? node.Side : Side.Both, afterDialog: false);
+                break;
+            case { Part: Part.Connection, Link.Modulation: { } modulation }:
+                AskChoice("Modulate", ["minimum", "maximum"], 1, picked =>
+                    MoveTo(moved, new End(modulation, picked == 0 ? 1u : 2u), Side.Both, afterDialog: true));
+                break;
+            default:
+                app.Announce("End on an input or an output; nothing moved.");
+                break;
+        }
+    }
+
+    private void MoveTo(PatchLink moved, End to, Side side, bool afterDialog)
+    {
+        var command = new MoveConnection(moved.Connection, To: to, Side: side);
+        var existed = _links.Select(l => l.Connection).ToHashSet();
+        if (afterDialog ? SendAndGo(command) : SendSaying(command, "Moved."))
+            _asking = (moved.From, to, side, existed);
+    }
+
+    /// <summary>Shift released after a press on a module or a connection,
+    /// swapping: two modules trade places in the sound, two connections
+    /// where they come from.</summary>
+    private void FinishSwap(PatchNode from, PatchNode node)
+    {
+        switch (from, node)
+        {
+            case ({ Part: Part.Module }, { Part: Part.Module }) when ModuleOf(from) is { } a && ModuleOf(node) is { } b:
+                SendSaying(new SwapModules(a.Id, b.Id), $"Swapped {a.Name} and {b.Name}.");
+                break;
+            case ({ Link: { } a }, { Part: Part.Connection, Link: { } b }):
+                SendSaying(new SwapConnections(a.Connection, b.Connection), "Swapped.");
+                break;
+            default:
+                app.Announce(from.Part == Part.Module
+                    ? "Can only swap a module with a module; nothing swapped."
+                    : "Can only swap a connection with a connection; nothing swapped.");
+                break;
+        }
+    }
+
+    /// <summary>Sends a command, and says what it did once the patch after
+    /// it has come; a refusal is said instead.</summary>
+    private bool SendSaying(Command command, string said)
+    {
+        if (!Send(command))
+            return false;
+        _removing = (_requests, said);
+        return true;
+    }
+
     /// <summary>Asks for a connection. A modulation made by it is asked
     /// about as soon as it is there. After a dialog, the reading is held
     /// until then, so the tree is not read between the two dialogs.</summary>
@@ -1693,9 +1826,9 @@ internal sealed partial class PatchView(
         }
     }
 
-    /// <summary>The request that removes a point, and what to say when it
-    /// is done: the point after takes its number, so the line the cursor
-    /// is on may not change.</summary>
+    /// <summary>A request whose doing is said when it is done: a point
+    /// removed, as the point after takes its number and the line the cursor
+    /// is on may not change; a swap or a move, which may change no line.</summary>
     private (ulong Request, string Said)? _removing;
 
     /// <summary>The module and the point the node is, or is in: a point is a

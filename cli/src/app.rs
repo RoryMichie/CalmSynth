@@ -167,6 +167,31 @@ pub(crate) enum Action {
     Disconnect { connection: String },
     /// Takes a module away, joining what fed its sound to where its sound went.
     Remove { module: String },
+    /// Swaps two modules' places in the sound: what came into each one's sound in and where its
+    /// sound out went go to the other's; what moves each, and what its sound moves, stay with it.
+    Swap { a: String, b: String },
+    /// Moves a module to another place in the sound, `between` a connection or `before` an input
+    /// for sound, closing up where it was as removing it would.
+    Move {
+        module: String,
+        #[command(subcommand)]
+        place: PlaceArg,
+    },
+    /// Moves one end of a connection, named as `disconnect` names one: `--from` another module
+    /// and output, or `--to` another module and input. A modulation keeps its range where it can.
+    Rewire {
+        connection: String,
+        /// The module and the output, or the input, separated by a comma: "lfo2,out".
+        #[arg(long, conflicts_with = "to")]
+        from: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long)]
+        side: Option<SideArg>,
+    },
+    /// Swaps where two connections, named as `disconnect` names them, come from: each keeps where
+    /// it goes, and a modulation its range.
+    SwapConnections { a: String, b: String },
     /// Splits a point of an MSEG in two, by its number: a new point halfway along its segment,
     /// which takes the next number. A superfilter's filter is copied after itself at 0 dB.
     SplitPoint {
@@ -2288,6 +2313,43 @@ pub(crate) fn edit(session: &mut dyn Session, action: Action) -> Result<bool, St
             Command::RemoveConnection { connection }
         }
         Action::Remove { module: name } => Command::RemoveModule { module: module(&name)?.id },
+        Action::Swap { a, b } => Command::SwapModules { a: module(&a)?.id, b: module(&b)?.id },
+        Action::Move { module: name, place } => {
+            Command::MoveModule { module: module(&name)?.id, place: place_of(&patch, place)? }
+        }
+        Action::Rewire { connection, from, to, side: to_side } => {
+            let connection = show::connection_named(&patch, &connection)?;
+            let split = |text: &str| {
+                text.split_once(',')
+                    .map(|(module, port)| (module.trim().to_string(), port.trim().to_string()))
+                    .ok_or_else(|| format!("\"{text}\" is not a module and a port, as \"lfo2,out\""))
+            };
+            match (from, to) {
+                (Some(from), None) => {
+                    let (name, port) = split(&from)?;
+                    Command::MoveConnection {
+                        connection,
+                        from: Some(output_end(&patch, &name, &port)?),
+                        to: None,
+                        side: protocol::Side::Both,
+                    }
+                }
+                (None, Some(to)) => {
+                    let (name, port) = split(&to)?;
+                    Command::MoveConnection {
+                        connection,
+                        from: None,
+                        to: Some(input_end(&patch, &name, &port)?),
+                        side: side(to_side),
+                    }
+                }
+                _ => return Err("give --from or --to".into()),
+            }
+        }
+        Action::SwapConnections { a, b } => Command::SwapConnections {
+            a: show::connection_named(&patch, &a)?,
+            b: show::connection_named(&patch, &b)?,
+        },
         Action::SplitPoint { module: name, point, across } => {
             Command::SplitPoint { module: module(&name)?.id, point, across }
         }

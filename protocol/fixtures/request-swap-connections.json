@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "swap_connections",
+    "a": 3,
+    "b": 4
+  }
+}

@@ -400,9 +400,19 @@ public static class CalmSynthProgram
 
 /// <summary>The program's settings document. Source-generated JSON,
 /// like every document in Lightspeed: no reflection over user data.</summary>
+/// <summary>What a Shift held from one node to another does: connects
+/// them, moves the first to the second, or swaps them (Rory, 5 November
+/// 2026), chosen by comma, period, and slash.</summary>
+public enum DragMode { Connect, Move, Swap }
+
 public sealed class CalmSynthSettings
 {
     public int Opened { get; set; }
+
+    /// <summary>What Shift held from one node to another does, for every
+    /// tree; not kept between runs, each starting at connect.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DragMode Drag { get; set; }
 
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }

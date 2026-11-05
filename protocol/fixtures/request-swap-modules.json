@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 6,
+  "command": {
+    "kind": "swap_modules",
+    "a": 1,
+    "b": 2
+  }
+}
