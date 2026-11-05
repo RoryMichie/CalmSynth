@@ -161,6 +161,20 @@ impl ModuleSpec for SurgeWavetable {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        // A table of one frame has nothing to morph between: its one frame is read throughout.
+        if self.surge_table.frames == 1 {
+            unused.extend(["continuous morph", "legacy morph"]);
+        }
+        // One copy is panned to the middle, both sides alike. Detune in hertz stays: it scales
+        // the drift too.
+        if self.voices == 1 {
+            unused.push("wide");
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
@@ -202,7 +216,7 @@ impl ModuleSpec for SurgeWavetable {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::parameter("morph", self.morph, Combines::Adds),
+            Input::parameter("morph", self.morph, Combines::Adds).used(self.surge_table.frames > 1),
             Input::parameter("skew vertical", self.skew_vertical, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("saturate", self.saturate, Combines::Adds),
             Input::parameter("formant", self.formant, Combines::Adds).unit("semitones").range(0.0, 60.0).depth(0.0, 12.0).nudged_by(1.0),

@@ -184,11 +184,13 @@ impl ModuleSpec for SurgeTwist {
             Input::parameter("timbre", self.timbre, Combines::Adds),
             Input::parameter("morph", self.morph, Combines::Adds),
             Input::parameter("aux mix", self.aux_mix, Combines::Adds),
-            Input::parameter("LPG response", self.lpg_response, Combines::Adds),
-            Input::parameter("LPG decay", self.lpg_decay, Combines::Adds),
+            // Without the LPG Plaits is never triggered, and bypasses the gate and its decay.
+            Input::parameter("LPG response", self.lpg_response, Combines::Adds).used(self.lpg),
+            Input::parameter("LPG decay", self.lpg_decay, Combines::Adds).used(self.lpg),
             Input::parameter("drift", self.drift, Combines::Adds),
-            Input::mono_audio("FM"),
-            Input::parameter("FM depth", self.fm_depth, Combines::Adds).range(0.0, 16.0).depth(0.0, 1.0),
+            // Unrouted, the FM input is never read into Plaits.
+            Input::mono_audio("FM").used(self.fm),
+            Input::parameter("FM depth", self.fm_depth, Combines::Adds).range(0.0, 16.0).depth(0.0, 1.0).used(self.fm),
         ]
     }
 

@@ -192,6 +192,11 @@ impl ModuleSpec for SurgeConvolution {
         ]
     }
 
+    /// Reverse from is the reverse's point, nothing with reverse off.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.reverse { Vec::new() } else { vec!["reverse from"] }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         let within = |value: f64, low: f64, high: f64| {
@@ -228,13 +233,14 @@ impl ModuleSpec for SurgeConvolution {
                 .range(0.0, 1.0)
                 .depth(0.0, 0.1)
                 .nudged_by(0.005),
-            cut_input("tilt center", self.tilt_center),
+            cut_input("tilt center", self.tilt_center).used(self.switches.tilt),
             Input::parameter("tilt slope", self.tilt_slope, Combines::Adds)
                 .unit("dB")
                 .range(-12.0, 12.0)
-                .nudged_by(0.5),
-            cut_input("low cut", self.low_cut),
-            cut_input("high cut", self.high_cut),
+                .nudged_by(0.5)
+                .used(self.switches.tilt),
+            cut_input("low cut", self.low_cut).used(self.switches.low_cut),
+            cut_input("high cut", self.high_cut).used(self.switches.high_cut),
             Input::parameter("mix", self.mix, Combines::Adds),
         ]
     }

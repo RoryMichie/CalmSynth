@@ -78,6 +78,11 @@ impl SurgeModern {
     pub const DRIFT: usize = 7;
     pub const FM: usize = 8;
     pub const FM_DEPTH: usize = 9;
+
+    /// Whether the sub is all that sounds: the saw and pulse off, the third wave on as a sub.
+    fn sub_only(&self) -> bool {
+        self.third_on && self.sub && !self.saw_on && !self.pulse_on
+    }
 }
 
 impl Default for SurgeModern {
@@ -173,6 +178,25 @@ impl ModuleSpec for SurgeModern {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        // The third wave's shape and its sub are read only with it on; the sub's octave and
+        // sync only as a sub.
+        if !self.third_on {
+            unused.extend(["third wave", "sub"]);
+        }
+        if !self.third_on || !self.sub {
+            unused.extend(["sub two octaves down", "sub skips sync"]);
+        }
+        // One copy sits at the note, panned to the middle; and the sub alone is one copy, the
+        // same on both sides, however many the saw and pulse would have. (The count of copies
+        // stays shown even so: each draws from the random stream the sub's drift draws from.)
+        if self.voices == 1 || self.sub_only() {
+            unused.extend(["detune in hertz", "wide"]);
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
@@ -214,7 +238,7 @@ impl ModuleSpec for SurgeModern {
             Input::parameter("third", self.third, Combines::Adds).range(-1.0, 1.0).used(self.third_on),
             Input::parameter("width", self.width, Combines::Adds).used(self.pulse_on),
             Input::parameter("sync", self.sync, Combines::Adds).unit("semitones").range(0.0, 60.0).depth(0.0, 12.0).nudged_by(1.0),
-            detune.used(self.voices > 1),
+            detune.used(self.voices > 1 && !self.sub_only()),
             Input::parameter("drift", self.drift, Combines::Adds),
             Input::mono_audio("FM"),
             Input::parameter("FM depth", self.fm_depth, Combines::Adds).range(0.0, 16.0).depth(0.0, 1.0),

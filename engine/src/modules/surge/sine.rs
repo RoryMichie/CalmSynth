@@ -221,6 +221,19 @@ impl ModuleSpec for SurgeSine {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        // The legacy behaviour has no feedback to be of a type.
+        if self.legacy {
+            unused.push("feedback type");
+        }
+        // One copy sits at the note, panned to the middle: no spread to measure, both sides alike.
+        if self.voices == 1 {
+            unused.extend(["detune in hertz", "wide"]);
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

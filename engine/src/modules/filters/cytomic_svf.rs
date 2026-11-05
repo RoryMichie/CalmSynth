@@ -186,6 +186,11 @@ impl ModuleSpec for CascadeSvfFilter {
         ]
     }
 
+    /// Only the low pass is compensated.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.response == 0 { Vec::new() } else { vec!["compensated"] }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

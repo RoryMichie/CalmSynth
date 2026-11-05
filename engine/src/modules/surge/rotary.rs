@@ -74,6 +74,11 @@ impl ModuleSpec for SurgeRotary {
         ]
     }
 
+    /// The model is the drive's waveshaper, nothing with the drive off.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.driven { Vec::new() } else { vec!["model"] }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

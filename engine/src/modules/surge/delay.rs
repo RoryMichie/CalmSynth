@@ -140,6 +140,11 @@ impl ModuleSpec for SurgeDelay {
         ]
     }
 
+    /// Linked, the right side reads its line in the left's mode.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.linked { vec!["right mode"] } else { Vec::new() }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

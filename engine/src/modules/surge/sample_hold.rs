@@ -139,6 +139,12 @@ impl ModuleSpec for SurgeSampleHold {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        // One copy is panned to the middle, both sides alike. Detune in hertz stays: it scales
+        // the drift too.
+        if self.voices == 1 { vec!["wide"] } else { Vec::new() }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

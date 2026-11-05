@@ -225,6 +225,28 @@ impl ModuleSpec for SurgeFilterBlock {
         ]
     }
 
+    /// A filter that is off has no subtype or key tracking, and filter 2 off has no offset or
+    /// linked resonance; the legacy tuning is only a comb's.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let [one, two] = self.filters;
+        let mut unused = Vec::new();
+        if one.number == fut::NONE {
+            unused.push("filter 1 subtype");
+            // Filter 2's offset is from filter 1's cutoff, tracking and all.
+            if two.number == fut::NONE || !self.offset {
+                unused.push("filter 1 key tracking");
+            }
+        }
+        if two.number == fut::NONE {
+            unused.extend(["filter 2 subtype", "filter 2 key tracking", "filter 2 offset", "link resonance"]);
+        }
+        let comb = |f: BlockFilter| matches!(f.number, fut::COMB_POS | fut::COMB_NEG);
+        if !comb(one) && !comb(two) {
+            unused.push("legacy comb tuning");
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         let which = if name.starts_with("filter 2") { 1 } else { 0 };
@@ -253,29 +275,42 @@ impl ModuleSpec for SurgeFilterBlock {
 
     fn own_inputs(&self) -> Vec<Input> {
         let [one, two] = self.filters;
-        let cutoff = |name, filter: BlockFilter| {
+        let cutoff = |name, filter: BlockFilter, used: bool| {
             Input::pitch(name, filter.cutoff, filter.tracking)
                 .range(-60.0, 70.0)
                 .depth(-24.0, 24.0)
                 .nudged_by(1.0)
-                .used(filter.number != fut::NONE)
+                .used(used)
         };
         let resonance = |name, filter: BlockFilter, used: bool| {
-            Input::parameter(name, filter.resonance, Combines::Adds)
-                .depth(0.0, 0.25)
-                .nudged_by(0.05)
-                .used(used && filter.number != fut::NONE)
+            Input::parameter(name, filter.resonance, Combines::Adds).depth(0.0, 0.25).nudged_by(0.05).used(used)
         };
+        let (on1, on2) = (one.number != fut::NONE, two.number != fut::NONE);
         let stereo = matches!(self.configuration, Configuration::Stereo | Configuration::Wide);
         let feeds_back = self.configuration != Configuration::Serial1;
+        // The balance mixes in nothing where the stages it mixes are all left out: Serial 3's
+        // first mix goes with filter 1 and the shaper, its second is never heard, and Wide's
+        // second goes with filter 2.
+        let shaped = self.shape != Shape::None;
+        let balanced = match self.configuration {
+            Configuration::Serial3 => on1 || shaped,
+            Configuration::Wide => on1 || shaped || on2,
+            _ => true,
+        };
         vec![
             Input::audio("to filter 1"),
             Input::audio("to filter 2"),
-            cutoff("cutoff 1", one),
-            resonance("resonance 1", one, true),
-            cutoff("cutoff 2", two),
-            resonance("resonance 2", two, !self.link_resonance),
-            Input::parameter("balance", self.balance, Combines::Adds).range(-1.0, 1.0).depth(-0.25, 0.25).nudged_by(0.05),
+            // Filter 2's offset is from filter 1's cutoff, and its linked resonance is filter
+            // 1's, so filter 2 reads them with filter 1 off.
+            cutoff("cutoff 1", one, on1 || (on2 && self.offset)),
+            resonance("resonance 1", one, on1 || (on2 && self.link_resonance)),
+            cutoff("cutoff 2", two, on2),
+            resonance("resonance 2", two, on2 && !self.link_resonance),
+            Input::parameter("balance", self.balance, Combines::Adds)
+                .range(-1.0, 1.0)
+                .depth(-0.25, 0.25)
+                .nudged_by(0.05)
+                .used(balanced),
             Input::parameter("feedback", self.feedback, Combines::Adds)
                 .range(-4.0, 4.0)
                 .depth(0.0, 0.25)

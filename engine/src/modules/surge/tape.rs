@@ -94,6 +94,11 @@ impl ModuleSpec for SurgeTape {
         ]
     }
 
+    /// The solver is the hysteresis's, nothing with it off.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.sections.hysteresis { Vec::new() } else { vec!["solver"] }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         let s = &mut changed.sections;
@@ -110,27 +115,28 @@ impl ModuleSpec for SurgeTape {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let c = self.controls;
+        let (c, s) = (self.controls, self.sections);
         let microns = |name, rest, lo, hi| {
             Input::parameter(name, rest, Combines::Adds).unit("microns").range(lo, hi).depth(0.0, 10.0).nudged_by(0.5)
         };
         vec![
             Input::audio("audio"),
-            Input::parameter("drive", c.drive, Combines::Adds),
-            Input::parameter("saturation", c.saturation, Combines::Adds),
-            Input::parameter("bias", c.bias, Combines::Adds),
-            Input::parameter("tone", c.tone, Combines::Adds).range(-1.0, 1.0),
+            Input::parameter("drive", c.drive, Combines::Adds).used(s.hysteresis),
+            Input::parameter("saturation", c.saturation, Combines::Adds).used(s.hysteresis),
+            Input::parameter("bias", c.bias, Combines::Adds).used(s.hysteresis),
+            Input::parameter("tone", c.tone, Combines::Adds).range(-1.0, 1.0).used(s.hysteresis),
             Input::parameter("speed", c.speed, Combines::Adds)
                 .unit("ips")
                 .range(1.0, 30.0)
                 .depth(0.0, 10.0)
-                .nudged_by(1.0),
-            microns("gap", c.gap, 1.0, 50.0),
-            microns("spacing", c.spacing, 0.1, 20.0),
-            microns("thickness", c.thickness, 0.1, 50.0),
-            Input::parameter("depth", c.depth, Combines::Adds),
-            Input::parameter("amount", c.amount, Combines::Adds),
-            Input::parameter("variance", c.variance, Combines::Adds),
+                .nudged_by(1.0)
+                .used(s.loss),
+            microns("gap", c.gap, 1.0, 50.0).used(s.loss),
+            microns("spacing", c.spacing, 0.1, 20.0).used(s.loss),
+            microns("thickness", c.thickness, 0.1, 50.0).used(s.loss),
+            Input::parameter("depth", c.depth, Combines::Adds).used(s.degrade),
+            Input::parameter("amount", c.amount, Combines::Adds).used(s.degrade),
+            Input::parameter("variance", c.variance, Combines::Adds).used(s.degrade),
             Input::parameter("mix", c.mix, Combines::Adds),
         ]
     }

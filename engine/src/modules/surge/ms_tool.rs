@@ -105,17 +105,17 @@ impl ModuleSpec for SurgeMsTool {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let c = &self.controls;
+        let (c, on) = (&self.controls, &self.switches);
         vec![
             Input::audio("audio"),
-            audible("mid low cut", c.mid_low_cut),
-            decibels("mid band gain", c.mid_band_gain, -24.0, 24.0),
-            audible("mid band frequency", c.mid_band_frequency),
-            audible("mid high cut", c.mid_high_cut),
-            audible("side low cut", c.side_low_cut),
-            decibels("side band gain", c.side_band_gain, -24.0, 24.0),
-            audible("side band frequency", c.side_band_frequency),
-            audible("side high cut", c.side_high_cut),
+            audible("mid low cut", c.mid_low_cut).used(on.mid_low_cut),
+            decibels("mid band gain", c.mid_band_gain, -24.0, 24.0).used(on.mid_band),
+            audible("mid band frequency", c.mid_band_frequency).used(on.mid_band),
+            audible("mid high cut", c.mid_high_cut).used(on.mid_high_cut),
+            audible("side low cut", c.side_low_cut).used(on.side_low_cut),
+            decibels("side band gain", c.side_band_gain, -24.0, 24.0).used(on.side_band),
+            audible("side band frequency", c.side_band_frequency).used(on.side_band),
+            audible("side high cut", c.side_high_cut).used(on.side_high_cut),
             decibels("mid gain", c.mid_gain, -48.0, 12.0),
             decibels("side gain", c.side_gain, -48.0, 12.0),
             Input::parameter("balance", c.balance, Combines::Adds).range(-1.0, 1.0),

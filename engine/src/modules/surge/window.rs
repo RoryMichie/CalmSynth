@@ -178,6 +178,20 @@ impl ModuleSpec for SurgeWindow {
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        // A table of one frame has nothing to morph between: its one frame is read throughout.
+        if self.surge_table.frames == 1 {
+            unused.push("continuous morph");
+        }
+        // One copy sits at the note, its gains even: no spread to measure, and the sides differ
+        // only by the rounding of the stereo path's extra shift, some 144 dB down.
+        if self.voices == 1 {
+            unused.extend(["detune in hertz", "wide"]);
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
         match name {
@@ -227,7 +241,7 @@ impl ModuleSpec for SurgeWindow {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
-            Input::parameter("morph", self.morph, Combines::Adds),
+            Input::parameter("morph", self.morph, Combines::Adds).used(self.surge_table.frames > 1),
             Input::parameter("formant", self.formant, Combines::Adds)
                 .unit("semitones")
                 .range(-60.0, 60.0)

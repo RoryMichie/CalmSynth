@@ -54,6 +54,11 @@ impl SurgeRingModulator {
     pub const LOW_CUT: usize = 6;
     pub const HIGH_CUT: usize = 7;
     pub const MIX: usize = 8;
+
+    /// Whether the carrier is the sound put in, the shape past the sine oscillator's.
+    fn audio_in(&self) -> bool {
+        self.setup.shape >= SHAPES - 1
+    }
 }
 
 struct RingVoice {
@@ -85,6 +90,11 @@ impl ModuleSpec for SurgeRingModulator {
         ]
     }
 
+    /// A carrier put in is one copy at its own pitch: no unison, nothing absolute.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.audio_in() { vec!["unison voices", "absolute"] } else { Vec::new() }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         let s = &mut changed.setup;
@@ -100,16 +110,24 @@ impl ModuleSpec for SurgeRingModulator {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let c = &self.controls;
+        let (c, s) = (&self.controls, &self.setup);
+        let audio_in = self.audio_in();
         vec![
             Input::audio("audio"),
-            Input::audio("carrier"),
-            Input::parameter("frequency", c.frequency, Combines::Multiplies).unit("Hz").range(1.0, 20_000.0),
-            Input::parameter("unison detune", c.detune, Combines::Adds).unit("cents").range(0.0, 1_200.0).nudged_by(1.0),
+            Input::audio("carrier").used(audio_in),
+            Input::parameter("frequency", c.frequency, Combines::Multiplies)
+                .unit("Hz")
+                .range(1.0, 20_000.0)
+                .used(!audio_in),
+            Input::parameter("unison detune", c.detune, Combines::Adds)
+                .unit("cents")
+                .range(0.0, 1_200.0)
+                .nudged_by(1.0)
+                .used(!audio_in && s.voices > 1),
             Input::parameter("forward bias", c.bias, Combines::Adds).range(0.0, 1.0),
             Input::parameter("linear region", c.linear, Combines::Adds).range(0.0, 1.0),
-            audible("low cut", c.low_cut),
-            audible("high cut", c.high_cut),
+            audible("low cut", c.low_cut).used(s.low_cut),
+            audible("high cut", c.high_cut).used(s.high_cut),
             mix(c.mix),
         ]
     }

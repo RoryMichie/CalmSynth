@@ -194,6 +194,22 @@ impl ModuleSpec for SurgeAlias {
         settings
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        let mut unused = Vec::new();
+        // Only the ramp folds unmasked, and only the additive wave's table is its harmonics.
+        if self.wave != Wave::Ramp {
+            unused.push("ramp unmasked");
+        }
+        if self.wave != Wave::Additive {
+            unused.extend(HARMONIC_NAMES);
+        }
+        // One copy sits at the note, panned to the middle: no spread to measure, both sides alike.
+        if self.voices == 1 {
+            unused.extend(["detune in hertz", "wide"]);
+        }
+        unused
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {

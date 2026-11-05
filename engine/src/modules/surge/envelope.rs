@@ -95,7 +95,14 @@ impl ModuleSpec for SurgeEnvelopeModule {
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {
-        if self.setup.analog { vec!["attack shape", "decay shape", "release shape"] } else { Vec::new() }
+        // A frozen release holds its level, never shaping the fall.
+        if self.setup.analog {
+            vec!["attack shape", "decay shape", "release shape"]
+        } else if self.setup.frozen_release {
+            vec!["release shape"]
+        } else {
+            Vec::new()
+        }
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {

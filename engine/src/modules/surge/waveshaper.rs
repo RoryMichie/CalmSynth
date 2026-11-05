@@ -139,6 +139,11 @@ impl ModuleSpec for SurgeWaveshaper {
         ]
     }
 
+    /// Off passes the sound as it is, never smoothed.
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.shape == Shape::None { vec!["smoothing"] } else { Vec::new() }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
