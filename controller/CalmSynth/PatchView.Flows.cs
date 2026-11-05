@@ -432,7 +432,7 @@ internal sealed partial class PatchView
             case Part.Connection when node.Link?.Modulation is { } id && patch.Modules.FirstOrDefault(m => m.Id == id) is { } modulation:
                 pinned = modulation.Pinned;
                 return new SetPinned(modulation.Id, null, !modulation.Pinned);
-            case Part.Module when module is { Core: false } && module.Kind != "flow":
+            case Part.Module when module is { Core: false } && module.Kind != "flows/flow":
                 pinned = module.Pinned;
                 return new SetPinned(module.Id, null, !module.Pinned);
         }

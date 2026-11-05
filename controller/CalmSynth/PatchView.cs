@@ -1382,12 +1382,19 @@ internal sealed partial class PatchView(
             }
         bool Modulator(uint module) => moves.TryGetValue(module, out var its) && its.All(moved => moved.Parameter);
 
-        // The walk's order is topological: every feeder of a placed module
-        // is placed before it.
+        // The walk's order is topological but for loops: every feeder of a
+        // placed module is placed before it, unless the walk came to the
+        // module from that feeder. Such a feeder is the far end of a loop,
+        // and is left out. A loop of undelayed connections is a loop only
+        // as the tree shows the patch: a flow that sends its voices into
+        // the voice sum and takes the sum back for its effects is one
+        // module here (CS-80 CL), feeding the voice sum and fed by it.
         var floor = new Dictionary<uint, int>();
         foreach (var module in order)
             floor[module] = feeders.TryGetValue(module, out var mine)
-                ? mine.Max(f => floor[f.From] + (!f.Parameter || (Modulator(module) && !Modulator(f.From)) ? 1 : 0))
+                ? mine.Where(f => floor.ContainsKey(f.From))
+                    .Select(f => floor[f.From] + (!f.Parameter || (Modulator(module) && !Modulator(f.From)) ? 1 : 0))
+                    .DefaultIfEmpty(0).Max()
                 : 0;
         var layer = new Dictionary<uint, int>(floor);
         for (var at = order.Count - 1; at >= 0; at--)

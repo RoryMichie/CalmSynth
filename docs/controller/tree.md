@@ -30,9 +30,16 @@ A patch loaded from a file is numbered afresh, so after one the tree starts agai
     links: the connections shown, plus each connection into a modulation's
            minimum or maximum counted as a link to what that modulation moves;
            delayed connections are left out, so what is left has no cycle
+           in the patch; but a flow is one module here, and a flow that
+           sends its voices to the voice sum and takes the sum back for its
+           effects (CS-80 CL, Juno-106 CL, Kruudster CL) is a cycle, flow to
+           voice sum to flow
     feeders of m: sorted sound inputs first, then parameters, then by input
                   number, then by connection number (the order made)
-    walk(m): depth first, without recursion, place every feeder before m
+    walk(m): depth first, without recursion, place every feeder before m,
+             but one the walk came to m from, which closes a cycle: that
+             feeder is left out of m's floor, so the voice sum goes above
+             such a flow
     order = walk(MIDI notes), walk(note), walk(each macro), then walk(master)
 
     a modulator feeds only parameters; every other module is on the sound path

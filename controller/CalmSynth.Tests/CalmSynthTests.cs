@@ -2344,6 +2344,22 @@ public sealed partial class PatchTreeTests
                 (8, 6, 1), (9, 7, 1), (10, 5, 1)));
     }
 
+    /// <summary>The CS-80 CL's shape, which would not load (Rory, 6 November
+    /// 2026: "The given key '5' was not present"): a flow sending its voices
+    /// into the voice sum and taking the sum back for its effects is, as the
+    /// tree shows it, a loop of undelayed connections, flow to voice sum to
+    /// flow. The walk leaves out the end that closes it.</summary>
+    [Fact]
+    public void AFlowLoopingThroughTheVoiceSumIsOrdered()
+    {
+        var modules = new[]
+        {
+            Shaped(0, "output", "output"), Shaped(1, "note", "note"), Shaped(2, "voice sum", "summed voices"),
+            Shaped(3, "CS-80", "flows/flow"),
+        };
+        Assert.Equal("note, voice sum, CS-80, output", Rows(modules, (3, 2, 0), (2, 3, 0), (1, 3, 1), (3, 0, 0)));
+    }
+
     [Fact]
     public void OperatorsSoundingIntoOthersAreARowAboveThemAsANetlist()
     {
