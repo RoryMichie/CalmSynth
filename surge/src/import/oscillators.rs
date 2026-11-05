@@ -21,9 +21,11 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
     let heard = |src: &str| {
         if solo { sv.param(&format!("solo_{src}")).value.b() } else { !sv.param(&format!("mute_{src}")).value.b() }
     };
+    // Each carrier hears its FM wherever it is made: a carrier not heard is not made, and in
+    // 3 to 2 to 1 oscillator 2 takes oscillator 3's FM whenever Surge processes it, for itself or
+    // a ring, oscillator 1 heard or not (SurgeVoice::process_block). Sick Impact Hex Hit, its
+    // oscillator 1 muted, lost the 3 to 2 FM when the whole was taken out with oscillator 1.
     let fm = sv.param("fm_switch").value.i();
-    // FM sounds where the carrier, oscillator 1, is heard (or soloed).
-    let fm = if heard("o1") || heard("ring12") { fm } else { 0 };
     let ring12 = heard("ring12");
     let ring23 = heard("ring23");
     let mut needed = [heard("o1"), heard("o2"), heard("o3")];
