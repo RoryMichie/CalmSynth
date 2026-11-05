@@ -73,7 +73,7 @@ Below it are two more lines:
 
 ### 2.2.1. Changing a parameter
 
-Press Alt+Space on a module or a parameter to hear its description.
+Press Alt+Space on a module or a parameter to hear its description. Press Alt+Shift+Space to open it in a text box instead, where you can read it line by line.
 
 Press Enter on a parameter to type an exact value. On a setting with a list of choices, Enter opens the list. An on/off switch flips as soon as you press Enter.
 
@@ -157,7 +157,7 @@ There are four ways to insert a module. Each one is in the command palette and h
 * Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
 * Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.
 
-Each of these opens a list of module kinds. The list is grouped by category, and you can search it by typing. Press Alt+Space to hear a description of the kind under the cursor.
+Each of these opens a list of module kinds. The list is grouped by category, and you can search it by typing. Press Alt+Space to hear a description of the kind under the cursor, or Alt+Shift+Space to open it in a text box.
 
 Some items in the list are shortcuts to a kind with a setting already chosen. For example, "saw" is basic waves, the plain oscillator, with its shape set to saw. "Low pass" is the state-variable filter with its response set to low pass.
 

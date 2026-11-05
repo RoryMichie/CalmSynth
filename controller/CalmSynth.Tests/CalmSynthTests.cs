@@ -828,7 +828,7 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void TheKindsAreATreeOfCategoriesAndAltSpaceSaysWhatAKindIs()
+    public void TheKindsAreATreeOfCategoriesAndAltSpaceSaysWhatAKindIsAltShiftSpaceShowingIt()
     {
         var (ui, link) = Start();
         using var _ui = ui;
@@ -841,6 +841,8 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Expect("Gain");
         ui.Press("alt+space");
+        ui.Expect("Multiplies sound by its gain.");
+        ui.Press("alt+shift+space");
         ui.Expect("edit read only multi line Multiplies sound by its gain.");
         ui.Press("escape");
         Assert.Empty(link.Sent);
@@ -912,35 +914,33 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("Drive");
         ui.Press("alt+space");
-        ui.Expect("edit read only multi line Airwindows' Drive.");
-        ui.Press("escape");
+        ui.Expect("Airwindows' Drive.");
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "drive"), Assert.Single(link.Sent));
     }
 
     [Fact]
-    public void AltSpaceSaysWhatTheModuleThePlayerIsInIs()
+    public void AltSpaceSaysWhatTheModuleThePlayerIsInIsAndAltShiftSpaceShowsIt()
     {
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("alt+space");
-        ui.Expect("edit read only multi line An oscillator.");
-        ui.Press("escape");
+        ui.Expect("An oscillator.");
         // A part with a description of its own says that.
         ui.Press("right");
         ui.Press("alt+space");
-        ui.Expect("edit read only multi line Its sound.");
-        ui.Press("escape");
+        ui.Expect("Its sound.");
         ui.Press("end");
         ui.Press("alt+space");
+        ui.Expect("Which wave it plays.");
+        ui.Press("alt+shift+space");
         ui.Expect("edit read only multi line Which wave it plays.");
         ui.Press("escape");
         // One without says what its module is.
         ui.Press("home");
         ui.Press("down");
         ui.Press("alt+space");
-        ui.Expect("edit read only multi line An oscillator.");
-        ui.Press("escape");
+        ui.Expect("An oscillator.");
         Assert.Empty(link.Sent);
     }
 
@@ -3333,8 +3333,7 @@ public sealed partial class PatchTreeTests
         ui.Press("shift+right");
         ui.Expect("left");
         ui.Press("alt+space");
-        ui.Expect("edit read only multi line Where it turns over.");
-        ui.Press("escape");
+        ui.Expect("Where it turns over.");
         ui.Up(KeyCombo.Plain(Key.Shift));
         Assert.Equal(new Connect(new End(2, 0), new End(8, 1), Side.Left), Assert.Single(link.Sent));
         // The plugin makes a modulation to that side, and its range is asked for.

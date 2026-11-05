@@ -2356,7 +2356,8 @@ internal sealed partial class PatchView(
 
     /// <summary>A kind of module, from a tree of the catalogue's categories
     /// and the kinds in each. Enter on a kind takes it, and on a category
-    /// opens it; Alt+Space says what the kind under the cursor is.</summary>
+    /// opens it; Alt+Space says what the kind under the cursor is, Alt+Shift+Space
+    /// shows it.</summary>
     private void AskKind(Action<Kind> done, Func<string, IReadOnlyList<string>, bool>? fromPatch = null,
         Action<string>? flow = null)
     {
@@ -2454,15 +2455,16 @@ internal sealed partial class PatchView(
                 tree.SelectNode(category.Children[Math.Min(at, category.Children.Count - 1)]);
             }
         });
-        tree.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
-        {
-            if (tree.SelectedNode?.Kind is { Description.Length: > 0 } kind)
-                ShowDescription(kind.Description);
-            else if (tree.SelectedNode?.Recent is { } recent)
-                app.Announce(recent.Path);
-            else if (tree.SelectedNode?.FlowPath is { } path)
-                app.Announce(path);
-        });
+        foreach (var shown in new[] { false, true })
+            tree.BindKey(new KeyCombo(Key.Space, false, true, shown), KeyPhase.Press, () =>
+            {
+                if (tree.SelectedNode?.Kind is { Description.Length: > 0 } kind)
+                    Describe(kind.Description, shown);
+                else if (tree.SelectedNode?.Recent is { } recent)
+                    Describe(recent.Path, shown);
+                else if (tree.SelectedNode?.FlowPath is { } path)
+                    Describe(path, shown);
+            });
         tree.Focus();
         dialog.AnnounceOpened();
     }
@@ -2944,7 +2946,18 @@ internal sealed partial class PatchView(
             Execute = () =>
             {
                 if (Cursor is { } node && Description(node) is { Length: > 0 } text)
-                    ShowDescription(text);
+                    Describe(text, shown: false);
+            },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Show description",
+            Category = "Patch",
+            Binding = new KeyCombo(Key.Space, false, true, true),
+            Execute = () =>
+            {
+                if (Cursor is { } node && Description(node) is { Length: > 0 } text)
+                    Describe(text, shown: true);
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -3271,6 +3284,17 @@ internal sealed partial class PatchView(
         app.SetPrimary(ok);
         author.Focus();
         dialog.AnnounceOpened();
+    }
+
+    /// <summary>A description said in one go, its lines joined (Alt+Space),
+    /// or shown in the box below to be read line by line (Alt+Shift+Space;
+    /// Rory, 6 November 2026).</summary>
+    private void Describe(string text, bool shown)
+    {
+        if (shown)
+            ShowDescription(text);
+        else
+            app.Announce(string.Join(" ", text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)));
     }
 
     /// <summary>A description to be read, in a read-only box of many lines,
