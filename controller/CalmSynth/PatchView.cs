@@ -1680,9 +1680,9 @@ internal sealed partial class PatchView(
         settings.Drag = mode;
         app.Announce(mode switch
         {
-            DragMode.Move => "Shift moves.",
-            DragMode.Swap => "Shift swaps.",
-            _ => "Shift connects.",
+            DragMode.Move => "Move drop",
+            DragMode.Swap => "Swap drop",
+            _ => "Connect drop",
         });
     }
 

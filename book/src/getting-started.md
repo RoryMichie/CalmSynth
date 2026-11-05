@@ -122,7 +122,7 @@ Shift can also move things and swap them. Three keys choose what Shift does, and
 * Period: Shift moves.
 * Slash: Shift swaps.
 
-Each key says the choice aloud. CalmSynth starts on connect every time it opens.
+Each key says the choice aloud: "Connect drop", "Move drop" or "Swap drop". CalmSynth starts on connect every time it opens.
 
 To move or swap, hold Shift on the first thing, move to the second, and release Shift, just as you do to connect. When it is done, CalmSynth says so.
 

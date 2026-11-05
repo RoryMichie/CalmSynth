@@ -3053,7 +3053,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("/");
-        ui.Expect("Shift swaps.");
+        ui.Expect("Swap drop");
         // osc 1, with Shift held down to gain 1.
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+down");
@@ -3062,7 +3062,7 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SwapModules(1, 4), Assert.Single(link.Sent));
         link.Sent.Clear();
         ui.Press(".");
-        ui.Expect("Shift moves.");
+        ui.Expect("Move drop");
         // gain 1, where the swap left the cursor, with Shift held down to voice
         // sum: before its one sound input.
         ui.Down(KeyCombo.WithShift(Key.Shift));
@@ -3080,7 +3080,7 @@ public sealed partial class PatchTreeTests
         ui.Expect("Can only move a module or a connection.");
         ui.Up(KeyCombo.Plain(Key.Shift));
         ui.Press(",");
-        ui.Expect("Shift connects.");
+        ui.Expect("Connect drop");
         Assert.Empty(link.Sent);
     }
 
