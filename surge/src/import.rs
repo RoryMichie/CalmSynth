@@ -577,6 +577,24 @@ impl Builder<'_> {
             if f == 0 || !sv.param("f2_link_resonance").value.b() {
                 self.target(&n(&format!("filter{}_resonance", f + 1)), block, &format!("resonance {}", f + 1), Conv::Line(1.0, 0.0));
             }
+            // Key tracking routed: the block's own is a setting, so what the routings add is a
+            // modulation from the note's pitch into the cutoff, resting at nothing, whose ends
+            // the routings move: Surge's cutoff takes keytrack times (its pitch less the root),
+            // the pitch here running from -69 at the lowest key to 58 at the highest, so a
+            // keytrack moved by k moves the ends k (shift - root) and k (127 + shift - root).
+            // Fifths 6's amp envelope takes its key tracking from -1 to 0.4, 26 semitones of
+            // cutoff that ours, without it, left bright (the sweep, 5 November 2026).
+            let keytrack_param = n(&format!("filter{}_keytrack", f + 1));
+            if patch.routings.iter().any(|r| r.target == index(&keytrack_param) && !r.muted) {
+                let sp = sv.param("pitch");
+                let scene_shift = sp.value.f() as f64 * if sp.extend_range { 12.0 } else { 1.0 }
+                    + 12.0 * sv.param("octave").value.i() as f64;
+                let (a, z) = (scene_shift - root, 127.0 + scene_shift - root);
+                let name = self.fresh(&format!("{} key tracking to cutoff {}", made.letter, f + 1));
+                self.modulate(&made.note, "pitch", block, &cutoff, 0.0, 0.0, &name);
+                self.mark(&keytrack_param, &name, "minimum", Conv::Line(a, 0.0), 0.0);
+                self.mark(&keytrack_param, &name, "maximum", Conv::Line(z, 0.0), 0.0);
+            }
             // FEG Mod Amount: the filter envelope into the cutoff by so many semitones; a routing
             // onto the amount moves the modulation's maximum, Surge's envmod times the envelope.
             let envmod_param = n(&format!("filter{}_envmod", f + 1));
