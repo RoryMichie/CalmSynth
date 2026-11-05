@@ -46,6 +46,14 @@
 //! Surge works out its targets once a block of 32; so does this, at its own count of samples from
 //! when it was made, so that it is the same whatever the host's blocks.
 //!
+//! Its controls are taken as they come, modulated past their ranges, as Surge's `processBlock`
+//! takes them; only the saturation is held to 0 to 1, as Surge holds it. For safety alone the
+//! rest are held where Surge's arithmetic would break: the bass distortion below 1.45 (at 1.5 a
+//! clipper's level reaches 0, and Surge divides by it), the noise sensitivity to -2 to 4 and the
+//! dull to 4 either way (past them a one-pole's coefficient passes 1 and it runs away), the gains
+//! to 96 dB and the bass boost to 144 dB either way, and the mix to 8 either way; something not a
+//! number is the default.
+//!
 //! Where it differs from Surge: its one-poles run over whole blocks, a stage at a time; here each
 //! runs a sample at a time, which is the same arithmetic. Surge's mixed float and double
 //! arithmetic is followed where it is double; `logf`, `sqrtf`, `sinf` and `expf` come from libm.
@@ -316,12 +324,12 @@ impl Bonsai {
     fn control(&mut self, c: &Controls) {
         let co = self.c;
         let t = &mut self.t;
-        t.gain_in = db_to_linear(finite(c.gain_in, 0.0).clamp(-24.0, 24.0) - 24.0);
-        t.gain_out = db_to_linear(finite(c.gain_out, 0.0).clamp(-24.0, 24.0) + 20.0);
-        t.mix = finite(c.mix, 1.0).clamp(0.0, 1.0);
+        t.gain_in = db_to_linear(finite(c.gain_in, 0.0).clamp(-96.0, 96.0) - 24.0);
+        t.gain_out = db_to_linear(finite(c.gain_out, 0.0).clamp(-96.0, 96.0) + 20.0);
+        t.mix = finite(c.mix, 1.0).clamp(-8.0, 8.0);
 
-        let boost = db_to_linear(finite(c.bass_boost, -6.0).clamp(-72.0, 72.0));
-        let dist = finite(c.bass_distort, 0.25).clamp(0.0, 1.0) * 3.0;
+        let boost = db_to_linear(finite(c.bass_boost, -6.0).clamp(-144.0, 144.0));
+        let dist = finite(c.bass_distort, 0.25).clamp(-4.0, 1.45) * 3.0;
         let dist01 = (f64::from(dist) * 0.333_333_333_333_333_3) as f32;
         let distsq = dist * dist;
         let distinvsq = invsq(dist01);
@@ -343,8 +351,8 @@ impl Bonsai {
             db_to_linear(rerange01(sat, 0.0, 12.0)),
         ];
 
-        let sens = finite(c.noise_sensitivity, 0.5).clamp(0.0, 1.0);
-        let gain = db_to_linear(finite(c.noise_gain, 0.0).clamp(-24.0, 24.0));
+        let sens = finite(c.noise_sensitivity, 0.5).clamp(-2.0, 4.0);
+        let gain = db_to_linear(finite(c.noise_gain, 0.0).clamp(-96.0, 96.0));
         let sens_isq = invsq(sens);
         t.noise = [
             gain * 0.25,
@@ -354,7 +362,7 @@ impl Bonsai {
         ];
         t.sr_scaled = (0.001 * f64::from(self.sr)) as f32;
 
-        let dull = finite(c.dull, 0.25).clamp(0.0, 1.0);
+        let dull = finite(c.dull, 0.25).clamp(-4.0, 4.0);
         let dull_sq = dull * dull;
         let dull_isq = invsq(dull);
         t.age = [

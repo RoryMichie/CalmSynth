@@ -18,6 +18,9 @@
 //! out        = dry (1 - mix) + widened(wet) mix
 //! ```
 //!
+//! The mix is taken as it comes, modulated past 0 to 1, as Surge's takes it: past 1 the dry
+//! sound is taken out of phase, below 0 the wet; for safety alone it is held to 8 either way.
+//!
 //! The drive's waveshaper is one of eight of Surge's, scaled by Surge's own empirical gain
 //! tweaks and compensations. Its controls are worked out once a block of 32, at its own count of
 //! samples, so that it is the same whatever the host's blocks.
@@ -167,7 +170,7 @@ impl Rotary {
         let drive = f(c.drive, 0.0);
         self.drive.set(drive);
         let width = super::db_to_linear(f(c.width, 0.0).clamp(-96.0, 96.0));
-        let mix = f(c.mix, 0.33).clamp(0.0, 1.0);
+        let mix = f(c.mix, 0.33).clamp(-8.0, 8.0);
         if self.started {
             self.width.set_target_smoothed(width);
             self.mix.set_target_smoothed(mix);

@@ -29,6 +29,13 @@
 //! mode, the voices, and the mix. All of it worked out once a block of 32 at its own count of
 //! samples, its controls moved in a line across each block, so that it is the same whatever the
 //! host's blocks.
+//!
+//! The feedback, damping, and mix are taken as they come, modulated past their ranges, as Surge
+//! takes them: a feedback past 1 is no longer square-rooted and drives the feedback's clip
+//! harder, and below 0 there is none; the damping is held to 0.01 to 0.99 only where it is used,
+//! as Surge holds it; a mix past 1 adds more of the combs, below 0 takes them out of phase. For
+//! safety alone the mix is held to 8 either way, the feedback and damping to 64, and something
+//! not a number is the default.
 
 use super::common::{Lag, Random};
 use super::fx_modulated::{self as fx, BLOCK, Fader, Ramp};
@@ -311,7 +318,7 @@ impl Flanger {
 
         let approx = rate * self.rate as f32 / BLOCK as f32 * average * depth;
         self.depth.new_value(depth);
-        self.mix.new_value(f(c.mix, 0.8).clamp(-1.0, 1.0));
+        self.mix.new_value(f(c.mix, 0.8).clamp(-8.0, 8.0));
         let voices = f(c.voices, 4.0).clamp(1.0, 4.0);
         self.voices.new_value(voices);
         let mut scale = 0.4 * libm::sqrtf((approx.clamp(2.0, 60.0) + 30.0) / 100.0);
@@ -321,7 +328,7 @@ impl Flanger {
             Mode::ArpSolo => scale += 0.2 + 0.3,
             Mode::ArpMix => scale += 0.3,
         }
-        let mut fbv = f(c.feedback, 0.0).clamp(0.0, 1.0);
+        let mut fbv = f(c.feedback, 0.0).clamp(-64.0, 64.0);
         if matches!(self.wave, Wave::Saw | Wave::SampleAndHold) {
             scale *= 0.7;
         }
@@ -329,7 +336,7 @@ impl Flanger {
             fbv = libm::sqrtf(fbv);
         }
         self.feedback.new_value(scale * fbv);
-        self.damping.new_value(0.4 * f(c.damping, 0.1).clamp(0.0, 1.0));
+        self.damping.new_value(0.4 * f(c.damping, 0.1).clamp(-64.0, 64.0));
 
         for ch in 0..2 {
             self.weights[ch] = [0.0; COMBS];

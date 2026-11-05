@@ -14,6 +14,10 @@
 //! in a line across each block, a quarter of the way to where they are asked each block (Surge's
 //! smoothed lines). A filter switched off is not run, and its coefficients wait where they were.
 //!
+//! The band gains and the mid and side gains are taken as they come, modulated past their ranges
+//! (24 dB either way; -48 to 12 dB), as Surge takes them; for safety alone they are held to 96 dB
+//! either way.
+//!
 //! Where it differs from Surge: nothing but its frequencies being in hertz. Surge begins its
 //! balance's left gain at -1 and smooths it to 1, so its left side starts upside down and turns
 //! over within the first twenty or so blocks (about 13 ms at 48 kHz); that is kept, as are its
@@ -154,14 +158,14 @@ impl MsTool {
             self.omega(c.side_band_frequency, d.side_band_frequency),
             self.omega(c.side_high_cut, d.side_high_cut),
         ];
-        let band = |g: f32| f64::from(finite(g, 0.0).clamp(-24.0, 24.0));
+        let band = |g: f32| f64::from(finite(g, 0.0).clamp(-96.0, 96.0));
         self.filters[0].high_pass(omegas[0], 0.4);
         self.filters[1].peak_eq(omegas[1], 1.0, band(c.mid_band_gain));
         self.filters[2].low_pass(omegas[2], 0.4);
         self.filters[3].high_pass(omegas[3], 0.4);
         self.filters[4].peak_eq(omegas[4], 1.0, band(c.side_band_gain));
         self.filters[5].low_pass(omegas[5], 0.4);
-        let gain = |g: f32| db_to_linear(finite(g, 0.0).clamp(-48.0, 12.0));
+        let gain = |g: f32| db_to_linear(finite(g, 0.0).clamp(-96.0, 96.0));
         self.amp_m.set_target_smoothed(gain(c.mid_gain));
         self.amp_s.set_target_smoothed(gain(c.side_gain));
         let balance = finite(c.balance, 0.0);

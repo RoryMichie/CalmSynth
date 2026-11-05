@@ -20,6 +20,13 @@
 //! The right side's shift is the left's times `right`; at exactly 1 its oscillators are pulled a
 //! hundredth of the way to the left's each block, so that the two stay locked in phase.
 //!
+//! The feedback, the right's share, and the delay are taken as they come, modulated past their
+//! ranges, as Surge's `setvars` takes them: the feedback stops only at 0 (Surge's
+//! `amp_to_linear`) and is held by the soft clip in the loop; the right's share may pass -1 to 1;
+//! the delay below 1/256 s shortens down to the line's own floor of a block and the sinc's taps,
+//! where Surge's reading holds it. For safety alone the feedback is held to 4 and the right's
+//! share to 64 either way.
+//!
 //! Where it differs from Surge: the delay is in seconds rather than Surge's powers of two, the
 //! shift in hertz (tempo sync is the engine's, on the module's seconds); not ported, Surge's stopping the effect once its
 //! tail has rung out (here it runs on, its tail falling below hearing). The line is Surge's
@@ -46,11 +53,11 @@ pub const MOST_SHIFT: f32 = 10_000.0;
 pub struct Controls {
     /// Hertz, the left's shift.
     pub shift: f32,
-    /// The right's shift as a share of the left's, -1 to 1.
+    /// The right's shift as a share of the left's, -1 to 1 (past it where modulated).
     pub right: f32,
     /// Seconds.
     pub delay: f32,
-    /// 0 to 1, cubed as Surge's amp_to_linear.
+    /// 0 to 1, cubed as Surge's amp_to_linear; below 0 is none.
     pub feedback: f32,
     pub mix: f32,
 }
@@ -127,8 +134,8 @@ impl FrequencyShifter {
 
     fn setvars(&mut self, c: &Controls) {
         let d = Controls::default();
-        self.feedback.new_value(amp_to_linear(finite(c.feedback, d.feedback).clamp(0.0, 1.0)));
-        let delay = finite(c.delay, d.delay).clamp(SHORTEST, LONGEST);
+        self.feedback.new_value(amp_to_linear(finite(c.feedback, d.feedback).clamp(0.0, 4.0)));
+        let delay = finite(c.delay, d.delay).clamp(0.0, LONGEST);
         // Surge's samplerate * note_to_pitch(12 log2 s) - FIRoffset.
         self.time.set((self.rate as f32) * delay - FIR_OFFSET as f32);
         self.mix.set_target_smoothed(finite(c.mix, d.mix));
@@ -137,7 +144,7 @@ impl FrequencyShifter {
         let quarter = std::f64::consts::PI * 0.5;
         self.o1l.set_rate((quarter - omega.min(0.0)) as f32);
         self.o2l.set_rate((quarter + omega.max(0.0)) as f32);
-        let right = finite(c.right, 1.0).clamp(-1.0, 1.0);
+        let right = finite(c.right, 1.0).clamp(-64.0, 64.0);
         if right == 1.0 {
             let a = 0.01f64;
             let pull = |r: &mut f32, l: f32| *r = (a * f64::from(l) + (1.0 - a) * f64::from(*r)) as f32;

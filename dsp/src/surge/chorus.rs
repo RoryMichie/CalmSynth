@@ -16,6 +16,9 @@
 //! out        = dry (1 - mix) + widened(wet) mix
 //! ```
 //!
+//! The mix is taken as it comes, modulated past 0 to 1, as Surge's takes it: past 1 the dry
+//! sound is taken out of phase, below 0 the wet; for safety alone it is held to 8 either way.
+//!
 //! The time is read as Surge reads it, without the six samples of the sinc's middle that its delay
 //! takes off, so that a voice is heard six samples after its time.
 //!
@@ -148,7 +151,7 @@ impl Chorus {
             x * x * x
         };
         let feedback = 0.5 * cube(f(c.feedback, 0.0).min(2.0));
-        let mix = f(c.mix, 1.0).clamp(0.0, 1.0);
+        let mix = f(c.mix, 1.0).clamp(-8.0, 8.0);
         let width = super::db_to_linear(f(c.width, 0.0).clamp(-96.0, 96.0));
         if init {
             self.feedback.set_target(feedback);

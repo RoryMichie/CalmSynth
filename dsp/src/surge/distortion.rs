@@ -33,6 +33,9 @@
 //! the host's blocks. As Surge does, it begins with its drive and gain a quarter of the way up
 //! from nothing.
 //!
+//! The feedback is taken as it comes, modulated past -1 to 1, as Surge takes it; for safety
+//! alone it is held to 4 either way.
+//!
 //! Where it differs from Surge: Surge's stateful shapes keep an `init` flag Surge never sets for
 //! this effect; here it begins clear, as zeroed memory leaves it. Surge fades its output over its
 //! last 320 blocks of ringing out once its input is silent and then stops; this always runs. A
@@ -64,7 +67,7 @@ pub struct Controls {
     pub pre_high_cut: f32,
     /// The drive in dB.
     pub drive: f32,
-    /// What of the last output is added to the next input, -1 to 1.
+    /// What of the last output is added to the next input, -1 to 1 (modulated past it, taken so).
     pub feedback: f32,
     pub post_gain: f32,
     pub post_frequency: f32,
@@ -191,7 +194,7 @@ impl Distortion {
         let d_e = db_to_linear(drive_db);
         self.drive.set_target_smoothed(d_e);
         self.outgain.set_target_smoothed(db_to_linear(gain_db));
-        self.feedback = finite(c.feedback, 0.0).clamp(-1.0, 1.0);
+        self.feedback = finite(c.feedback, 0.0).clamp(-4.0, 4.0);
         self.d_now = d_s;
         self.d_step = 0.0;
         self.dc = 0.0;

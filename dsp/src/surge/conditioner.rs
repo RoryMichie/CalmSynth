@@ -26,7 +26,9 @@
 //! are not kept. Its output is the sound 128 samples late.
 //!
 //! Surge works out its controls once a block of 32; so does this, at its own count of samples
-//! from when it was made, so that it is the same whatever the host's blocks.
+//! from when it was made, so that it is the same whatever the host's blocks. The attack and
+//! release rates are taken as they come, modulated past -1 to 1, as Surge takes them; for safety
+//! alone they are held to 16 either way.
 //!
 //! Where it differs from Surge: the reciprocal of the gain is a division, where Surge's is the
 //! processor's approximation (to 12 bits); Surge stops processing an effect a while after its
@@ -126,8 +128,10 @@ impl Conditioner {
     }
 
     fn control(&mut self, c: &Controls) {
-        let am = 1.0 + 0.9 * finite(c.attack, 0.0).clamp(-1.0, 1.0);
-        let rm = 1.0 + 0.9 * finite(c.release, 0.0).clamp(-1.0, 1.0);
+        // Taken as they come past -1 to 1, as Surge takes them; for safety alone held to 16 either
+        // way, well short of where a rate's coefficient would pass 1.
+        let am = 1.0 + 0.9 * finite(c.attack, 0.0).clamp(-16.0, 16.0);
+        let rm = 1.0 + 0.9 * finite(c.release, 0.0).clamp(-16.0, 16.0);
         self.attack = 0.001 * am * am;
         self.release = 0.0001 * rm * rm;
         let w = |octaves: f32| omega(440.0 * f64::from(libm::exp2f(octaves)), self.rate);

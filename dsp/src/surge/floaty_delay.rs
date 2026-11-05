@@ -20,6 +20,9 @@
 //! out        = dry (1 - mix) + highpass(heard) mix          (the low cut, resonance 0.55)
 //! ```
 //!
+//! The mix is taken as it comes, modulated past 0 to 1, as Surge's takes it: past 1 the dry
+//! sound is taken out of phase, below 0 the wet; for safety alone it is held to 8 either way.
+//!
 //! The line is 2^19 samples, as Surge's, read between samples through Surge's 12-tap sinc. Its
 //! controls are worked out once a block of 32, at its own count of samples, so that it is the same
 //! whatever the host's blocks; the filters' coefficients move in a line across each block.
@@ -357,7 +360,7 @@ impl FloatyDelay {
         let (ml, mr) = (ml * scale, mr * scale);
         let playrate = f(c.playrate, 1.0).clamp(-16.0, 16.0);
         let feedback = f(c.feedback, 0.5);
-        let mix = f(c.mix, 0.3).clamp(0.0, 1.0);
+        let mix = f(c.mix, 0.3).clamp(-8.0, 8.0);
         self.mod_l.set_target(ml);
         self.mod_r.set_target(mr);
         if self.started {
