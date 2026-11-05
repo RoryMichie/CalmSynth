@@ -1306,7 +1306,7 @@ impl Shortcut {
             })
             .collect::<Vec<_>>()
             .join(", and ");
-        format!("A shortcut to the {} module, with {chosen}. {}", kind.title, description_of(kind.key))
+        format!("A shortcut to the {} module, with {chosen}.\n\n{}", kind.title, description_of(kind.key))
     }
 }
 
