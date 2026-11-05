@@ -43,8 +43,9 @@ pub fn default_patch() -> Document {
     bare(calmsynth_engine::kinds::entry("wavetable").expect("a kind of the list").make())
 }
 
-/// What the effect starts with (plugin/src/lib.rs): the host's main input into the voice sum,
-/// and on to the output, so that what comes in goes out as it came, keys or none.
+/// What the effect starts with (plugin/src/lib.rs): the host's main input straight into the output,
+/// after the voice sum, which feeds the output too with nothing yet in it (Rory, 6 November 2026:
+/// the input after the voices shows what goes on). What comes in goes out as it came, keys or none.
 pub fn effect_patch() -> Document {
     let mut patch = Document::new();
     let output = patch.output();
@@ -54,8 +55,8 @@ pub fn effect_patch() -> Document {
     let name = patch.first_free_name(input.short_name());
     let input = patch.add_named(Arc::new(input), name);
     let end_of_voice = patch.add(SummedVoices { amplitude: 0.25 });
-    patch.connect(input.port(0), end_of_voice.port(SummedVoices::AUDIO)).expect("the patch's own ports");
     patch.connect(end_of_voice.port(0), output.port(0)).expect("the patch's own ports");
+    patch.connect(input.port(0), output.port(0)).expect("the patch's own ports");
     patch
 }
 

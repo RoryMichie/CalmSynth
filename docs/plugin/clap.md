@@ -31,7 +31,7 @@ The init patch is a patch file at %LOCALAPPDATA%\CalmSynth\init.calmsynth (`prot
 
 ### 1.3. The effect
 
-A new effect starts from the host's main input straight into the voice sum and on to the output (`calmsynth_editing::effect_patch`), with the note and MIDI notes as every patch has them; what comes in goes out as it came, keys or none. It does not read the init patch, which is an instrument's. Initialize in an effect still loads the init patch (docs/engine/host-input.md, section 7).
+A new effect starts from the host's main input straight into the output, after the voice sum, which feeds the output too with nothing yet in it, so the tree shows the input after the voices (`calmsynth_editing::effect_patch`, Rory, 6 November 2026), with the note and MIDI notes as every patch has them; what comes in goes out as it came, keys or none. It does not read the init patch, which is an instrument's. Initialize in an effect still loads the init patch (docs/engine/host-input.md, section 7).
 
 ## 2. Threads
 

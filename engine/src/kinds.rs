@@ -602,12 +602,6 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Phaser::default()),
         },
         Kind {
-            key: "effects/unison",
-            title: "unison",
-            insertable: true,
-            make: || Arc::new(UnisonEffect::default()),
-        },
-        Kind {
             key: "effects/compressor",
             title: "compressor",
             insertable: true,
@@ -864,6 +858,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "three-band compressor",
             insertable: true,
             make: || Arc::new(ThreeBandCompressor::default()),
+        },
+        Kind {
+            key: "effects/serum/hyper",
+            title: "hyper",
+            insertable: true,
+            make: || Arc::new(UnisonEffect::default()),
         },
         Kind {
             key: "mixing/gain",
@@ -1667,7 +1667,9 @@ pub const RENAMED: &[(&str, &str)] = &[
     ("chorus", "effects/chorus"),
     ("flanger", "effects/flanger"),
     ("phaser", "effects/phaser"),
-    ("unison effect", "effects/unison"),
+    ("unison effect", "effects/serum/hyper"),
+    // Serum's Hyper, where it is (Rory, 6 November 2026).
+    ("effects/unison", "effects/serum/hyper"),
     ("compressor", "effects/compressor"),
     ("multiband compressor", "effects/multiband compressor"),
     ("spectral compressor", "effects/spectral compressor"),
@@ -1791,7 +1793,7 @@ pub const RENAMED: &[(&str, &str)] = &[
     ("stages", "filters/serum/phaser"),
     ("vowel", "filters/serum/vowel"),
     ("distortion xt", "distortion/surge xt/distortion"),
-    ("unison", "effects/unison"),
+    ("unison", "effects/serum/hyper"),
     ("multiband", "effects/multiband compressor"),
     ("ring", "effects/ring modulator"),
     ("delay xt", "effects/surge xt/delay"),

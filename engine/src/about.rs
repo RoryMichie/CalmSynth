@@ -3443,7 +3443,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "effects/unison",
+        name: "effects/serum/hyper",
         text: "It lays up to seven detuned copies of the sound over it. Each copy is held a steady amount sharp, then turns at once to the same amount flat, and back, so the copies beat against the sound like detuned unison voices rather than wobbling like a chorus. A high pass at 240 Hz in front of the copies keeps the bass solid, and the Dimension after them spreads the result wide.\n\nIt is Serum's Hyper and Dimension, from Serum's code, and Serum's patches import them as this. As in Serum, the copies aren't shared out between themselves, so seven are louder than one. It thickens a single note toward a supersaw-like wall; the chorus beside it, with many copies and a rate spread, is a smoother micro-delay take on the same idea.",
         inputs: &[
             ("audio", "The sound to be thickened."),

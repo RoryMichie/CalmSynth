@@ -25,7 +25,7 @@ Its voicing is global, and fixed: the host sends one signal, whatever the keys. 
 
 ## 4. The effect
 
-The plugin file holds a second plugin, CalmSynth Effect, the same code with features audio effect and stereo, which starts from the host's input straight into the voice sum and on to the output (`calmsynth_editing::effect_patch`), not the player's init patch (docs/plugin/clap.md, section 1.3).
+The plugin file holds a second plugin, CalmSynth Effect, the same code with features audio effect and stereo, which starts from the host's input straight into the output, after the voice sum (`calmsynth_editing::effect_patch`), not the player's init patch (docs/plugin/clap.md, section 1.3).
 
 ## 5. What is arriving
 
