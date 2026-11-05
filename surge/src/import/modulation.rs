@@ -46,6 +46,17 @@ pub(super) fn routings(b: &mut Builder) {
     let mut unmade: Vec<String> = Vec::new();
     let mut cubes: Vec<Cubed> = Vec::new();
     let all = with_pitch_echoes(patch);
+    // Surge runs a voice LFO whose step sequencer retriggers the envelopes though nothing is
+    // routed from it (prepareModsourceDoProcess), so it is made, before the routings onto it.
+    for s in 0..2 {
+        let Some(made) = b.scenes[s].clone() else { continue };
+        for lfo in 0..6 {
+            let stepped = patch.scene(s).lfo(lfo).param("shape").value.i() == crate::patch::LT_STEPSEQ;
+            if stepped && patch.scenes[s].lfos[lfo].steps.trigmask != 0 {
+                let _ = super::lfo_source(b, s, &made, lfo);
+            }
+        }
+    }
     // The sources first, over and over until no more targets come of them: an LFO made for one
     // routing may be the target of another.
     loop {
@@ -59,6 +70,7 @@ pub(super) fn routings(b: &mut Builder) {
             break;
         }
     }
+    retriggers(b);
     for r in &all {
         let spec = &specs()[r.target];
         let label = format!("{} to {}", MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"), spec.name);
@@ -229,6 +241,48 @@ fn scene_only(name: &str) -> bool {
         .and_then(|r| r.split('_').next())
         .and_then(|n| n.parse::<usize>().ok())
         .is_some_and(|n| n >= 6)
+}
+
+/// Each voice LFO made whose steps or MSEG segments retrigger the envelopes, its triggers into the
+/// scene's amp and filter envelopes, as SurgeVoice retriggers them a block at a time
+/// (`retriggerFrom`): from where each is for a voice per key, or a mono voice that restarts from
+/// its latest, and from nothing otherwise. Disco!'s steps retrigger its amp envelope each beat,
+/// which ours held as one long note (the sweep, 5 November 2026). Surge's scene LFOs retrigger
+/// nothing.
+fn retriggers(b: &mut Builder) {
+    let patch = b.patch;
+    for s in 0..2 {
+        let Some(made) = b.scenes[s].clone() else { continue };
+        let data = &patch.scenes[s];
+        let poly = patch.scene(s).param("polymode").value.i() == 0;
+        let from_level = if poly { data.poly_repeated_key == 1 } else { data.mono_envelope == 1 };
+        for lfo in 0..6 {
+            let Some((name, _)) = b.sources.get(&format!("lfo {s} {lfo}")).cloned() else { continue };
+            let shape = patch.scene(s).lfo(lfo).param("shape").value.i();
+            let lfo_data = &patch.scenes[s].lfos[lfo];
+            let (feg, aeg) = if shape == crate::patch::LT_STEPSEQ {
+                let m = lfo_data.steps.trigmask;
+                (m & 0xffff != 0 || m >> 16 & 0xffff != 0, m & 0xffff != 0 || m >> 32 & 0xffff != 0)
+            } else if shape == crate::patch::LT_MSEG {
+                let segs = &lfo_data.mseg.segments;
+                (segs.iter().any(|g| g.retrigger_feg), segs.iter().any(|g| g.retrigger_aeg))
+            } else {
+                (false, false)
+            };
+            for (wanted, which, output) in [(aeg, 0, "amp EG trigger"), (feg, 1, "filter EG trigger")] {
+                if !wanted {
+                    continue;
+                }
+                let env = made.name(if which == 0 { "Amp EG" } else { "Filter EG" });
+                if !b.taken(&env) {
+                    // An envelope nothing hears needs no retriggering.
+                    continue;
+                }
+                b.connect(&name, output, &env, "retrigger");
+                b.setting(&env, "retrigger from", if from_level { "where it is" } else { "nothing" });
+            }
+        }
+    }
 }
 
 /// The routings onto one cubed input (a level), and Surge's value it rests at.

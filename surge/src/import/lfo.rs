@@ -107,19 +107,14 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
         }
         b.setting(&name, "step loop start", &(steps.loop_start.clamp(0, 15) + 1).to_string());
         b.setting(&name, "step loop end", &(steps.loop_end.clamp(0, 15) + 1).to_string());
-        let mut triggers = false;
         for k in 0..16 {
             let both = steps.trigmask >> k & 1 != 0;
             let feg = steps.trigmask >> (16 + k) & 1 != 0;
             let aeg = steps.trigmask >> (32 + k) & 1 != 0;
             let chosen = if both || (feg && aeg) { 3 } else if aeg { 2 } else if feg { 1 } else { 0 };
             if chosen != 0 {
-                triggers = true;
                 b.setting(&name, &format!("step {} trigger", k + 1), &option("lfo", &[], "step 1 trigger", chosen));
             }
-        }
-        if triggers {
-            b.say(format!("{name}: its steps' envelope triggers are made, but nothing retriggers the envelopes by them yet."));
         }
     }
     if shape == crate::patch::LT_MSEG as usize {

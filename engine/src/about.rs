@@ -1587,6 +1587,7 @@ static ABOUT: &[About] = &[
             ("decay", "How long it takes to fall, in seconds. In digital mode this is the time for the whole fall from 1 to 0 in the decay's curve, so it reaches a sustain above 0 sooner than this."),
             ("sustain", "Where it stays while the key is held, from 0 to 1."),
             ("release", "How long it takes to fall away after the key is let go, in seconds."),
+            ("retrigger", "Begins the envelope again each time this opens while the key is held, as a Surge LFO's step sequencer or MSEG retriggers its envelopes: connect an LFO XT's amp or filter EG trigger here. Once released, it is left to fall."),
         ],
         outputs: &[("level", "The envelope, from 0 to 1.")],
         settings: &[
@@ -1595,6 +1596,7 @@ static ABOUT: &[About] = &[
             ("decay shape", "Linear, quadratic, or cubic: how the decay curves down to the sustain. Digital mode only."),
             ("release shape", "Linear, quadratic, or cubic: how the release curves away, cubic dying fastest at first. Surge's amp envelope is cubic by default. Digital mode only."),
             ("freeze release", "Surge's Freeze Release at Sustain Level: when the key is let go, the level holds where it was for the release's time, then stops."),
+            ("retrigger from", "Where a retrigger begins it again: from nothing, rising from silence as at a new note; or from where it is, rising on from its level, as Surge does for a voice per key or a mono voice that restarts from its latest."),
         ],
     },
     About {

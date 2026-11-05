@@ -169,6 +169,19 @@ impl SurgeEnvelope {
         self.at = 0;
     }
 
+    /// Begun again from `start` where it has not yet been released, as Surge's `retriggerFrom`
+    /// does for a step sequencer's or an MSEG's trigger; released or idle, left as it is.
+    pub fn retrigger(&mut self, start: f32, controls: Controls) {
+        if matches!(self.stage, Stage::Attack | Stage::Decay) {
+            self.attack(start, controls);
+        }
+    }
+
+    /// Where it is, as Surge's `get_output` reads it: the value the last block worked out.
+    pub fn level(&self) -> f32 {
+        self.output
+    }
+
     /// The gate closes: Surge's `release`.
     pub fn release(&mut self) {
         if matches!(self.stage, Stage::Attack | Stage::Decay) {
@@ -334,6 +347,30 @@ mod tests {
 
     fn seconds(s: f32) -> f32 {
         libm::log2f(s)
+    }
+
+    /// A retrigger in the decay begins the attack again from where it is asked to; released, it
+    /// is left to fall, as Surge's retriggerFrom leaves an envelope past its decay.
+    #[test]
+    fn a_retrigger_begins_it_again_until_released() {
+        let controls = Controls { attack: seconds(0.1), decay: seconds(0.1), sustain: 0.2, ..Controls::default() };
+        let mut env = SurgeEnvelope::new(Setup::default(), RATE);
+        env.attack(0.0, controls);
+        let mut last = 0.0;
+        for _ in 0..24_000 {
+            if env.at_block_start() {
+                env.begin_block(controls);
+            }
+            last = env.next();
+        }
+        assert!((last - 0.2).abs() < 0.01, "{last}");
+        env.retrigger(0.0, controls);
+        env.begin_block(controls);
+        assert!(env.next() < 0.05, "from nothing it starts at the bottom");
+        env.release();
+        let falling = env.level();
+        env.retrigger(0.0, controls);
+        assert_eq!(env.level(), falling, "released, a retrigger leaves it");
     }
 
     /// A linear attack of half a second reaches 1 in half a second, halfway at a quarter.
