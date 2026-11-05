@@ -1,7 +1,11 @@
 //! Surge XT's envelope, ported from Surge's ADSRModulationSource.h (GPL-3.0-or-later; CREDITS.md,
 //! section 1): attack, decay, sustain, release, worked out once a block of 32 samples.
 //!
-//! Its times are Surge's: log2 of seconds, from -8 to 5. An attack within 0.01 of -8 is none.
+//! Its times are Surge's: log2 of seconds, set from -8 to 5 but taken as they come, modulated past
+//! either end, as Surge's envelope reads them; only the digital mode's stage rate holds the time
+//! to -16 to 16, as Surge's table of rates runs, where a stage is far under a block or most of a
+//! day. An attack within 0.01 of -8, or
+//! modulated below it, is none.
 //!
 //! **Digital** (Surge's default) moves a phase by `rate = 32 / (rate * 2^time)` a block, the
 //! blocks in the stage's time, and gives it through a curve:
@@ -26,7 +30,8 @@
 
 use super::BLOCK;
 
-/// The shortest and longest times, in log2 of seconds.
+/// The shortest and longest times a stored time is set to, in log2 of seconds; modulation goes
+/// past them.
 pub const SHORTEST: f32 = -8.0;
 pub const LONGEST: f32 = 5.0;
 
@@ -62,10 +67,10 @@ impl Controls {
         let d = Self::default();
         let pick = |x: f32, rest: f32| if x.is_finite() { x } else { rest };
         Self {
-            attack: pick(self.attack, d.attack).clamp(SHORTEST, LONGEST),
-            decay: pick(self.decay, d.decay).clamp(SHORTEST, LONGEST),
+            attack: pick(self.attack, d.attack),
+            decay: pick(self.decay, d.decay),
             sustain: pick(self.sustain, d.sustain),
-            release: pick(self.release, d.release).clamp(SHORTEST, LONGEST),
+            release: pick(self.release, d.release),
         }
     }
 }

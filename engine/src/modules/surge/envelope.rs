@@ -3,7 +3,8 @@
 //! The arithmetic is calmsynth_dsp::surge::envelope; here are the module's ports.
 //!
 //! Its times are in seconds, where Surge's are log2 of seconds: Surge's -8 to 5 is 1/256 s to
-//! 32 s, and an attack of 1/256 s or less, Surge's shortest, is none at all. It opens with the key
+//! 32 s, and an attack of 1/256 s or less, Surge's shortest, is none at all. Modulated past those
+//! ends, they are taken as they come, as Surge takes its own. It opens with the key
 //! and its gate input together, as CalmSynth's own envelope does, and each opening begins its
 //! blocks afresh; a closing is heard at the next block, as Surge hears a key let go.
 //!
@@ -13,7 +14,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::surge::envelope::{Controls, LONGEST, SHORTEST, Setup, SurgeEnvelope};
+use calmsynth_dsp::surge::envelope::{Controls, SHORTEST, Setup, SurgeEnvelope};
 
 use crate::document::EditError;
 use crate::module::{
@@ -62,7 +63,7 @@ struct EnvelopeVoice {
 
 /// Seconds as Surge's log2 of seconds.
 fn surge_time(seconds: f32) -> f32 {
-    libm::log2f(seconds.max(1e-9)).clamp(SHORTEST, LONGEST)
+    libm::log2f(seconds.max(1e-9))
 }
 
 impl ModuleSpec for SurgeEnvelopeModule {
