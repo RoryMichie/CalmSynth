@@ -20,6 +20,8 @@
 //! Tested in testing/tests/airwindows.rs (every kind the same whatever the host's blocks with its
 //! inputs moved, heard, and finite) and in each effect's dsp file.
 
+pub mod library;
+
 use std::sync::{Arc, OnceLock};
 
 use calmsynth_dsp::airwindows::{self, EFFECTS, Info, MOST_PARAMETERS, Parameter, Runner, Unit};
@@ -123,6 +125,104 @@ pub fn renamed(old: &str) -> Option<&'static str> {
     EFFECTS.iter().position(|info| info.name == old || info.key == old).map(|place| shortnames()[place])
 }
 
+/// Each port by its key, and the effect of the library it was ported from, whose post is its
+/// description too (Rory, 5 November 2026: Chris's prefaces, verbatim).
+const PORTED_FROM: &[(&str, &str)] = &[
+    ("ad clip", "ADClip7"),
+    ("air", "Air"),
+    ("apicolypse", "Apicolypse"),
+    ("bass drive", "BassDrive"),
+    ("bit glitter", "BitGlitter"),
+    ("block party", "BlockParty"),
+    ("bright ambience", "BrightAmbience2"),
+    ("buss colors", "BussColors4"),
+    ("butter comp", "ButterComp2"),
+    ("cabs", "Cabs"),
+    ("capacitor", "Capacitor"),
+    ("chamber", "Chamber"),
+    ("chrome oxide", "ChromeOxide"),
+    ("cojones", "Cojones"),
+    ("compresaturator", "Compresaturator"),
+    ("crunchy groove wear", "CrunchyGrooveWear"),
+    ("de-bess", "DeBess"),
+    ("deck wrecka", "Deckwrecka"),
+    ("density", "Density"),
+    ("derez", "DeRez2"),
+    ("drive", "Drive"),
+    ("drum slam", "DrumSlam"),
+    ("dub center", "DubCenter"),
+    ("dub sub", "DubSub"),
+    ("dust bunny", "DustBunny"),
+    ("fire amp", "FireAmp"),
+    ("focus", "Focus"),
+    ("fracture", "Fracture"),
+    ("galactic", "Galactic"),
+    ("glitch shifter", "GlitchShifter"),
+    ("groove wear", "GrooveWear"),
+    ("hard vacuum", "HardVacuum"),
+    ("hombre", "Hombre"),
+    ("infinity", "Infinity"),
+    ("iron oxide", "IronOxide5"),
+    ("logical", "Logical4"),
+    ("loud", "Loud"),
+    ("mackeq", "MackEQ"),
+    ("mackity", "Mackity"),
+    ("matrixverb", "MatrixVerb"),
+    ("melt", "Melt"),
+    ("mojo", "Mojo"),
+    ("nc-17", "NCSeventeen"),
+    ("airwindows noise", "Noise"),
+    ("nonlinear space", "NonlinearSpace"),
+    ("one corner clip", "OneCornerClip"),
+    ("pafnuty", "Pafnuty"),
+    ("pocket verbs", "PocketVerbs"),
+    ("point", "Point"),
+    ("pop", "Pop"),
+    ("power sag", "PowerSag"),
+    ("pressure", "Pressure4"),
+    ("pye wacket", "Pyewacket"),
+    ("single-ended triode", "SingleEndedTriode"),
+    ("slew 1", "Slew"),
+    ("slew 2", "Slew2"),
+    ("spiral", "Spiral2"),
+    ("star child", "StarChild"),
+    ("surge", "Surge"),
+    ("tape dust", "TapeDust"),
+    ("to tape", "ToTape6"),
+    ("to vinyl", "ToVinyl4"),
+    ("triple spread", "TripleSpread"),
+    ("unbox", "UnBox"),
+    ("vari-mu", "VariMu"),
+    ("verbity", "Verbity"),
+    ("voice of the starship", "VoiceOfTheStarship"),
+    ("ylowpass", "YLowpass"),
+    ("ybandpass", "YBandpass"),
+    ("yhighpass", "YHighpass"),
+    ("ynotch", "YNotch"),
+    ("zlowpass", "ZLowpass2"),
+    ("zbandpass", "ZBandpass2"),
+    ("zhighpass", "ZHighpass2"),
+    ("znotch", "ZNotch2"),
+];
+
+/// What a port is: the dsp side's words for it, then Chris Johnson's post about the effect it
+/// was ported from, word for word, where the library has one.
+fn ported_about(info: &Info) -> &'static str {
+    let post = PORTED_FROM
+        .iter()
+        .find(|&&(key, _)| key == info.key)
+        .and_then(|&(_, name)| calmsynth_airwin::effects().iter().find(|effect| effect.name == name))
+        .and_then(|effect| effect.doc);
+    match post {
+        Some(post) => {
+            let post = post.trim();
+            let post = post.strip_prefix("# ").unwrap_or(post).replace("\r\n", "\n");
+            Box::leak(format!("{}\n\nChris Johnson's post about it:\n\n{post}", info.about).into_boxed_str())
+        }
+        None => info.about,
+    }
+}
+
 /// What the effect the engine calls `name` is, and each of its parts, for
 /// [`about`](crate::about): made from what the dsp side says of it, once.
 pub fn about(name: &str) -> Option<&'static About> {
@@ -142,7 +242,7 @@ pub fn about(name: &str) -> Option<&'static About> {
                 }
                 About {
                     name: shortname,
-                    text: info.about,
+                    text: ported_about(info),
                     inputs: Vec::leak(inputs),
                     outputs: &[("audio", "The sound, through the effect.")],
                     settings: Vec::leak(settings),

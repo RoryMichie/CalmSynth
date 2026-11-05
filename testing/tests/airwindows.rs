@@ -1,7 +1,9 @@
 //! Airwindows' effects as Surge XT carries them (engine/src/modules/airwindows/): every one,
 //! after a saw played as notes come and go, is the same whatever the host's blocks with each of
 //! its inputs moved as it plays and in every option of each choice, heard, and finite; and each
-//! is named in its branch of the airwindows category, in the order of Surge's menu.
+//! is named in its branch of the airwindows ports category, in the order of Surge's menu. And the
+//! library's, every Airwindows effect (engine/src/modules/airwindows/library.rs): each a kind in
+//! its branch, described by Chris Johnson's post, the same whatever the blocks, and finite.
 
 use std::sync::Arc;
 
@@ -110,4 +112,70 @@ fn each_effect_is_a_kind_in_its_branch_in_surges_order() {
         assert_eq!(made.settings().len(), choices, "{}", kind.key);
         assert_eq!(made.own_inputs().len(), 1 + info.parameters.len() - choices, "{}", kind.key);
     }
+}
+
+/// Every effect of the library (engine/src/modules/airwindows/library.rs) is a kind in its
+/// branch of the airwindows category, Airwindows Consolidated's category, its description Chris's
+/// post about it where airwin2rack has one, and each port's description ends in the post of the
+/// effect it was ported from.
+#[test]
+fn every_library_effect_is_a_kind_in_its_branch_described_by_chris_s_post() {
+    use calmsynth_engine::modules::airwindows::library::Library;
+    let effects = calmsynth_airwin::effects();
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows").collect();
+    assert_eq!(listed.len(), effects.len());
+    for kind in &listed {
+        let made = (kind.make)();
+        let effect = effects.iter().find(|e| e.name == kind.title).expect("an effect");
+        assert_eq!(made.name(), kind.key);
+        assert_eq!(kind.category(), format!("airwindows/{}", effect.category.to_lowercase()));
+        assert_eq!(made.own_inputs().len(), 1 + effect.parameters.len(), "{}", kind.key);
+        let text = calmsynth_engine::kinds::description_of(kind.key);
+        match effect.doc {
+            Some(doc) => {
+                let end: String = text.chars().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect();
+                assert!(doc.replace("\r\n", "\n").contains(&end), "{}", kind.key);
+            }
+            None => assert_eq!(text, effect.what),
+        }
+        assert!(!made.short_name().ends_with(|c: char| c.is_ascii_digit()), "{}", kind.key);
+        let _ = Library::AUDIO;
+    }
+    let density = calmsynth_engine::kinds::by_name("airwindows/distortion/density").unwrap();
+    assert!(calmsynth_engine::kinds::description_of(density.key).starts_with("Density is a Swiss Army Knife"));
+    for kind in kinds().iter().filter(|kind| kind.top() == "airwindows ports") {
+        let text = calmsynth_engine::kinds::description_of(kind.key);
+        assert!(text.contains("Chris Johnson's post about it:"), "{}", kind.key);
+    }
+}
+
+/// Every effect of the library is the same whatever the host's blocks with its inputs moved as
+/// it plays, and finite; and nearly all are heard after a saw (a meter or a tool may rightly be
+/// silent on one).
+#[test]
+fn every_library_effect_is_the_same_whatever_the_blocks() {
+    const SHORT: usize = 6_000;
+    let mut silent = Vec::new();
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows").collect();
+    for kind in &listed {
+        let effect = (kind.make)();
+        let (patch, module) = after_a_saw(effect.clone());
+        // The same moves as the ports', in a quarter of the time.
+        let played: Vec<Event> = played(&*effect, module)
+            .into_iter()
+            .map(|mut e| {
+                e.at = e.at * SHORT / 24_000;
+                e
+            })
+            .collect();
+        let whole = render(&patch, CONFIG, &[SHORT], &played);
+        let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 500, SHORT - 597], &played);
+        assert_eq!(whole.left, cut.left, "{}", kind.key);
+        assert_eq!(whole.right, cut.right, "{}", kind.key);
+        assert!(whole.left.iter().chain(&whole.right).all(|x| x.is_finite()), "{}", kind.key);
+        if rms(&whole.left).max(rms(&whole.right)) < 1e-4 {
+            silent.push(kind.key);
+        }
+    }
+    assert!(silent.len() * 20 < listed.len(), "silent: {silent:?}");
 }

@@ -40,6 +40,7 @@ CATEGORIES = [
     ("logic", "Logic"),
     ("notes", "Notes"),
     ("flows", "Flows"),
+    ("airwindows", "Airwindows"),
     ("airwindows ports", "Airwindows ports"),
     ("debugging", "Debugging"),
     ("rory's specials", "Rory's Specials"),

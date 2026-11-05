@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-airwin"
+description = "Every Airwindows effect, Chris Johnson's, through airwin2rack's registry (Paul Walker's Airwindows Consolidated), built from C++ and given to Rust."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+build = "build.rs"
+links = "calmsynth_airwin"
+
+[build-dependencies]
+cc = { version = "1", features = ["parallel"] }

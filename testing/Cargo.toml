@@ -15,6 +15,7 @@ libm.workspace = true
 proptest.workspace = true
 
 [dev-dependencies]
+calmsynth-airwin.workspace = true
 base64 = "0.22"
 calmsynth-editing.workspace = true
 calmsynth-protocol.workspace = true

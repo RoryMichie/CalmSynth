@@ -6,5 +6,6 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+calmsynth-airwin.workspace = true
 calmsynth-dsp.workspace = true
 libm.workspace = true

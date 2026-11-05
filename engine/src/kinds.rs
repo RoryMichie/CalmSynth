@@ -67,7 +67,8 @@ pub struct Kind {
 /// shortnames of the kinds in it. Kits hold a whole way of making sound
 /// (engine/src/modules/kits/); physical is physical modelling, what excites and what rings;
 /// flows are docs/engine/flows.md; notes are sources of notes and what works on notes before
-/// they are voices; airwindows ports are Airwindows' effects as Surge XT carries them, ported
+/// they are voices; airwindows is every Airwindows effect, from airwin2rack's library
+/// (engine/src/modules/airwindows/library.rs); airwindows ports are Airwindows' effects as Surge XT carries them, ported
 /// (engine/src/modules/airwindows/); rory's specials are modules made for the fun of them.
 /// Within a category, a branch "surge xt" or "serum" holds what was ported from that synth.
 pub const CATEGORIES: &[&str] = &[
@@ -82,6 +83,7 @@ pub const CATEGORIES: &[&str] = &[
     "logic",
     "notes",
     "flows",
+    "airwindows",
     "airwindows ports",
     "debugging",
     "rory's specials",
@@ -1155,11 +1157,18 @@ pub fn kinds() -> &'static [Kind] {
     with_airwindows(KINDS)
 }
 
-/// The kinds listed above, then Airwindows' effects, each a kind made from the list of them
-/// (engine/src/modules/airwindows/), put together once.
+/// The kinds listed above, then Airwindows' effects from the library, then the ports of Surge's,
+/// each a kind made from the list of them (engine/src/modules/airwindows/), put together once.
 fn with_airwindows(kinds: &'static [Kind]) -> &'static [Kind] {
     static ALL: OnceLock<Vec<Kind>> = OnceLock::new();
-    ALL.get_or_init(|| kinds.iter().copied().chain(crate::modules::airwindows::kinds()).collect())
+    ALL.get_or_init(|| {
+        kinds
+            .iter()
+            .copied()
+            .chain(crate::modules::airwindows::library::kinds())
+            .chain(crate::modules::airwindows::kinds())
+            .collect()
+    })
 }
 
 /// The kind whose shortname is `key`, exactly: what the engine calls it, and what a patch saved in

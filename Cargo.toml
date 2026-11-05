@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["cli", "dsp", "dx7", "editing", "engine", "patchfile", "plugin", "protocol", "render", "serum", "steps", "surge", "testing", "wavetables"]
+members = ["airwin", "cli", "dsp", "dx7", "editing", "engine", "patchfile", "plugin", "protocol", "render", "serum", "steps", "surge", "testing", "wavetables"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ publish = false
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
+calmsynth-airwin = { path = "airwin" }
 calmsynth-dsp = { path = "dsp" }
 calmsynth-editing = { path = "editing" }
 calmsynth-engine = { path = "engine" }
