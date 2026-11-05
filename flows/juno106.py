@@ -25,6 +25,10 @@ DCO = "DCO"
 saw, saw_b, pulse = f.pulse_pair("dco")
 sub = f.wave_osc(f"sub", ["if(x < 0.5, 1, -1)"])
 f.set(sub, "pitch", -12)
+# The sub is a flip-flop on the DCO, so locked to the saw, its edges halfway between the saw's
+# resets: a quarter of its own cycle on. Aligned with the resets, a sub as loud as the saw would
+# sum to a saw an octave down exactly (Rory, 6 November 2026).
+f.set(sub, "phase", 0.25)
 noise = f.module("white noise", "noise", "per-voice")
 pitched = (saw, saw_b, sub)
 

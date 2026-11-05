@@ -62,6 +62,7 @@ setting "juno sub" "key tracking" 1
 setting "juno sub" retrigger "free running"
 table wave "juno sub" "if(x < 0.5, 1, -1)" --frames 1
 set "juno sub" "pitch" -- -12
+set "juno sub" "phase" -- 0.25
 insert "white noise" free --name "juno noise" --flow "Juno-106"
 voicing "juno noise" per-voice
 insert "control" free --name "juno range control" --flow "Juno-106"

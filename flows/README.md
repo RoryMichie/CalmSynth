@@ -104,7 +104,7 @@ juno106.py, juno106.calmflow: the Roland Juno-106, its panel's sections as categ
 
 ### 3.2. How it is made
 
-* The DCO is a saw and a pulse from analog.py's pulse pair, the sub a one-frame square table 12 semitones down, all running free. The mixer sums the saw and pulse, each at full when on, the sub at up to the saw's level, and the noise at up to 0.6 of it.
+* The DCO is a saw and a pulse from analog.py's pulse pair, the sub a one-frame square table 12 semitones down, all running free. The sub is a quarter of its cycle on from the saw, its edges halfway between the saw's resets, as the Juno's flip-flop puts them (Rory, 6 November 2026, by ear): its harmonics and the saw's never meet, so any offset gives the same spectrum, but with its edges on the resets the two sum to a saw an octave down, at full sub exactly, and between they come unevenly, a roughness at half the note. Only the even spacing sounds like the Juno. The mixer sums the saw and pulse, each at full when on, the sub at up to the saw's level, and the noise at up to 0.6 of it.
 * The HPF's places are a map to the cutoff of a one-pole high pass (10, 10, 240, 720 Hz) and the first place's level into a low shelf at 100 Hz.
 * The VCF is the ladder's 24 dB low pass (engine/src/modules/filters/ladder.rs), clean at no drive, as the Juno's OTA filter is; its cutoff summed in octaves from 20 Hz. The envelope's depth is a gain, the polarity giving it 1 or -1 and the slider multiplying.
 * The LFO reaches each voice through a gain its own envelope opens, attack the delay time, so each voice brings it in from its own key.
