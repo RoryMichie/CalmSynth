@@ -128,6 +128,9 @@ pub struct Target {
     pub conv: Conv,
     /// Added to Surge's value before the conversion, as an oscillator's pitch takes the scene's.
     pub base: f64,
+    /// Where Surge's DSP holds the value as modulated, in Surge's units before the base, where it
+    /// holds it at all: the routings' curves hold the sum there before converting.
+    pub hold: Option<(f64, f64)>,
 }
 
 /// The place of a parameter in `Patch::params`, by streaming name.
@@ -276,7 +279,15 @@ impl<'a> Builder<'a> {
             input: input.into(),
             conv,
             base,
+            hold: None,
         });
+    }
+
+    /// Holds a parameter's last target where Surge's DSP holds its value as modulated.
+    pub fn hold(&mut self, param: &str, lo: f64, hi: f64) {
+        if let Some(t) = self.targets.get_mut(&index(param)).and_then(|t| t.last_mut()) {
+            t.hold = Some((lo, hi));
+        }
     }
 }
 

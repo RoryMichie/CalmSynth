@@ -131,7 +131,17 @@ pub(super) fn routings(b: &mut Builder) {
                         None => ("max(u, 0) ^ 3".to_string(), false),
                     };
                     let (a, c) = (d * source.surge_lo, d * (source.surge_hi - source.surge_lo));
-                    let formula = formula.replace('u', &format!("({} + {} * x)", number(a), number(c)));
+                    // Where Surge holds the value as modulated, what the routing adds is held so
+                    // that the value stays there (one routing exactly; several each alone).
+                    let v0 = patch.params[r.target].value.f() as f64;
+                    let added = match t.hold {
+                        Some((lo, hi)) => format!(
+                            "(min(max({} + ({} + {} * x), {}), {}) - {})",
+                            number(v0), number(a), number(c), number(lo), number(hi), number(v0)
+                        ),
+                        None => format!("({} + {} * x)", number(a), number(c)),
+                    };
+                    let formula = formula.replace('u', &added);
                     // Held within a factor of 10^9 either way, as a depth far past its range (a
                     // delay time routed 130 octaves) would otherwise give no number.
                     let formula = format!("min(max({formula}, {}), {})", number(LEAST), number(MOST));
@@ -141,7 +151,10 @@ pub(super) fn routings(b: &mut Builder) {
                     let into = b.fresh(&format!("{name} in"));
                     b.modulate(&source.module, &source.output, &f, "x", 0.0, 1.0, &into);
                     let at = |x: f64| {
-                        let u = a + c * x;
+                        let u = match t.hold {
+                            Some((lo, hi)) => (v0 + a + c * x).clamp(lo, hi) - v0,
+                            None => a + c * x,
+                        };
                         let v = if multiplies { conv.ratio(rest, u) } else { u.max(0.0).powi(3) };
                         v.clamp(LEAST, MOST)
                     };

@@ -588,6 +588,9 @@ fn spring(b: &mut Builder, fx: &Fx) {
     // the port's counts the whole trip.
     let (k, base) = spring_decay(size);
     fx.tb(b, 1, "decay", Conv::Exp2(k), base);
+    // Surge holds the decay to 0 to 1 as modulated (SpringReverbEffect's clamp01) before its
+    // time; the module, CalmSynth's own, reaches far further, so the hold is the routings'.
+    b.hold(&fx.name(1), 0.0, 1.0);
     fx.t(b, 2, "reflections", Conv::Line(1.0, 0.0));
     // 4 kHz times 4.5 to the power of one less Surge's damping.
     let l = 4.5f64.log2();
