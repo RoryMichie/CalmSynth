@@ -2317,8 +2317,8 @@ internal sealed partial class PatchView(
         });
         tree.BindKey(KeyCombo.WithAlt(Key.Space), KeyPhase.Press, () =>
         {
-            if (tree.SelectedNode?.Kind is { } kind)
-                app.Announce(kind.Description);
+            if (tree.SelectedNode?.Kind is { Description.Length: > 0 } kind)
+                ShowDescription(kind.Description);
             else if (tree.SelectedNode?.Recent is { } recent)
                 app.Announce(recent.Path);
             else if (tree.SelectedNode?.FlowPath is { } path)
@@ -2805,7 +2805,7 @@ internal sealed partial class PatchView(
             Execute = () =>
             {
                 if (Cursor is { } node && Description(node) is { Length: > 0 } text)
-                    app.Announce(text);
+                    ShowDescription(text);
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -3131,6 +3131,23 @@ internal sealed partial class PatchView(
         };
         app.SetPrimary(ok);
         author.Focus();
+        dialog.AnnounceOpened();
+    }
+
+    /// <summary>A description to be read, in a read-only box of many lines,
+    /// so that a long one can be read line by line and word by word; Escape
+    /// or Close goes back to where it was asked for.</summary>
+    private void ShowDescription(string text)
+    {
+        var dialog = app.OpenDialog();
+        var box = new EditBox(dialog, "Description", text.Replace("\r\n", "\n").Replace("\n", "\r\n"), multiline: true)
+        {
+            ReadOnly = true,
+        };
+        var close = new Button(dialog, "Close");
+        close.Activated += dialog.Close;
+        app.SetCancel(close);
+        box.Focus();
         dialog.AnnounceOpened();
     }
 
