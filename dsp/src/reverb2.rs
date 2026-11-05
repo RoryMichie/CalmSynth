@@ -17,6 +17,13 @@
 //! Surge works out its control values once a block of 32, and moves them in a line over the
 //! block; so does this, at its own count of samples. Surge's low damping is never moved from
 //! the first value it was given, an oversight; here it follows its input as the rest do.
+//!
+//! The size, diffusion, buildup, and modulation are taken as they come, modulated past their
+//! ranges, as Surge's `processBlock` takes them: a size past 0.5 to 2 shrinks or stretches every
+//! length further, a modulation below 0 swings the other way. For safety alone the size is held
+//! to 0.25 to 4 and the modulation to four times its range either way (the lines are made long
+//! enough for both), and the diffusion and buildup to 1.4 either way, short of where an
+//! allpass's coefficient reaches 1 and it runs away.
 
 use crate::line::Line;
 use crate::reverb1::{CONTROL, pole};
@@ -43,6 +50,13 @@ pub const MOST_SWING: f64 = 0.005;
 /// percent is 2 to the -1 to 1.
 pub const LEAST_SIZE: f32 = 0.5;
 pub const MOST_SIZE: f32 = 2.0;
+/// The least and most size and swing taken, modulated past those ranges: the lines are this
+/// long.
+const LEAST_REACH: f32 = 0.25;
+const MOST_REACH: f32 = 4.0;
+const MOST_SWING_REACH: f64 = 4.0 * MOST_SWING;
+/// The most diffusion and buildup taken either way, short of an allpass coefficient of 1.
+const MOST_DIFFUSION: f32 = 1.4;
 /// The longest pre-delay, in seconds: Surge's 2.
 pub const LONGEST_PRE_DELAY: f64 = 2.0;
 
@@ -50,7 +64,7 @@ pub const LONGEST_PRE_DELAY: f64 = 2.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub pre_delay: f32,
-    /// A multiplier of every length, from 0.5 to 2.
+    /// A multiplier of every length, from 0.5 to 2 (modulated past it, taken so).
     pub size: f32,
     /// Seconds to fall 60 dB.
     pub decay: f32,
@@ -140,7 +154,7 @@ fn samples(ms: f64, scale: f64, rate: f64) -> usize {
 
 impl Reverb2 {
     fn longest(ms: f64, rate: f64) -> usize {
-        samples(ms, f64::from(MOST_SIZE), rate) + 2
+        samples(ms, f64::from(MOST_REACH), rate) + 2
     }
 
     fn pre_longest(rate: f64) -> usize {
@@ -148,7 +162,7 @@ impl Reverb2 {
     }
 
     fn swing_longest(rate: f64) -> usize {
-        (MOST_SWING * rate).ceil() as usize + 2
+        (MOST_SWING_REACH * rate).ceil() as usize + 2
     }
 
     /// Samples of storage a reverb takes at `rate`.
@@ -225,7 +239,7 @@ impl Reverb2 {
 
     fn control(&mut self, s: &Settings) {
         let finite = |x: f32, or: f32| if x.is_finite() { x } else { or };
-        let scale = f64::from(finite(s.size, 1.0).clamp(LEAST_SIZE, MOST_SIZE));
+        let scale = f64::from(finite(s.size, 1.0).clamp(LEAST_REACH, MOST_REACH));
         let rate = self.rate;
         self.input_lengths = INPUT_ALLPASSES.map(|ms| samples(ms, scale, rate));
         self.block_lengths = BLOCK_ALLPASSES.map(|pair| pair.map(|ms| samples(ms, scale, rate)));
@@ -233,13 +247,13 @@ impl Reverb2 {
         self.taps = [TAPS_LEFT.map(|ms| samples(ms, scale, rate)), TAPS_RIGHT.map(|ms| samples(ms, scale, rate))];
         let decay = f64::from(finite(s.decay, 1.0)).clamp(0.01, 1000.0);
         self.decay.aim(0.001f64.powf(LOOP_SECONDS * scale / (4.0 * decay)) as f32);
-        self.diffusion.aim(0.7 * finite(s.diffusion, 1.0).clamp(0.0, 1.0));
-        self.buildup.aim(0.7 * finite(s.buildup, 1.0).clamp(0.0, 1.0));
+        self.diffusion.aim(0.7 * finite(s.diffusion, 1.0).clamp(-MOST_DIFFUSION, MOST_DIFFUSION));
+        self.buildup.aim(0.7 * finite(s.buildup, 1.0).clamp(-MOST_DIFFUSION, MOST_DIFFUSION));
         // Surge's low pass keeps c of what it held and takes 1 - c of the sound, c its pole; its
         // high pass takes away a low pass that keeps 1 - c', c' its own coefficient.
         self.damping.aim(pole(s.damping, rate));
         self.low_damping.aim(1.0 - pole(s.low_damping, rate));
-        let swing = f64::from(finite(s.modulation, 0.0)).clamp(0.0, MOST_SWING) * rate;
+        let swing = f64::from(finite(s.modulation, 0.0)).clamp(-MOST_SWING_REACH, MOST_SWING_REACH) * rate;
         self.modulation.aim(swing as f32);
         self.width.aim(finite(s.width, 1.0));
         let pre = f64::from(finite(s.pre_delay, 0.0)).clamp(0.0, LONGEST_PRE_DELAY);

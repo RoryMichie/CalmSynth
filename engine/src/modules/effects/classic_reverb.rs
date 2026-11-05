@@ -35,7 +35,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::reverb1;
 
-use super::surge::{hertz, mixed, seconds};
+use super::surge::{hertz, mixed_past, seconds};
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
@@ -203,8 +203,8 @@ impl Voice for Reverb1Voice {
                 width: width[at],
             };
             let wet = self.0.next(x, &settings);
-            left[at] = mixed(x[0], wet[0], mix[at]);
-            right[at] = mixed(x[1], wet[1], mix[at]);
+            left[at] = mixed_past(x[0], wet[0], mix[at]);
+            right[at] = mixed_past(x[1], wet[1], mix[at]);
         }
     }
 }

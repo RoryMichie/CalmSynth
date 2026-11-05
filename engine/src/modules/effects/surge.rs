@@ -6,10 +6,20 @@
 
 use crate::module::{Combines, Input};
 
-/// The sound mixed with the wet sound by `mix`, held from 0 to 1.
+/// The sound mixed with the wet sound by `mix`, held from 0 to 1, as Surge's spring reverb holds
+/// it.
 #[inline(always)]
 pub(super) fn mixed(dry: f32, wet: f32, mix: f32) -> f32 {
     let m = if mix.is_finite() { mix.clamp(0.0, 1.0) } else { 0.0 };
+    dry * (1.0 - m) + wet * m
+}
+
+/// The sound mixed with the wet sound by `mix` as it comes, modulated past 0 to 1, as Surge's
+/// classic and lush reverbs take it (past 1 the dry is taken out of phase, below 0 the wet); for
+/// safety alone held to 8 either way.
+#[inline(always)]
+pub(super) fn mixed_past(dry: f32, wet: f32, mix: f32) -> f32 {
+    let m = if mix.is_finite() { mix.clamp(-8.0, 8.0) } else { 0.0 };
     dry * (1.0 - m) + wet * m
 }
 
