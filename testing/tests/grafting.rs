@@ -8,7 +8,7 @@ use calmsynth_engine::gestures::Insert;
 use calmsynth_engine::modules::{Filter, NoteSignals, Oscillator, Shape, SummedVoices};
 use calmsynth_engine::{Document, ModuleId};
 
-/// The saw patch: a saw, VA1, into the voice sum.
+/// The saw patch: a saw, waves1, into the voice sum.
 fn starting() -> Document {
     calmsynth_editing::saw_patch()
 }
@@ -71,23 +71,23 @@ fn an_oscillator_and_two_filters_before_the_voice_sum_are_the_filters_in_paralle
     let from = parallel();
     let mut here = starting();
     let sum = voice_sum(&here);
-    let chosen = by_names(&from, &["VA1", "filter1", "filter2", "VA2"]);
+    let chosen = by_names(&from, &["waves1", "filter1", "filter2", "waves2"]);
     let done = graft(&mut here, &from, &chosen, Graft::Insert(Insert::Before(sum.port(0)))).unwrap();
     assert_eq!(
         wiring(&here),
         [
-            "VA1:0 voice sum:0",
-            "VA2:0 filter1:0",
-            "VA2:0 filter2:0",
-            "VA3:0 mod1:0",
             "filter1:0 voice sum:0",
             "filter2:0 voice sum:0",
             "mod1:0 filter1:1",
             "voice sum:0 master:0",
+            "waves1:0 voice sum:0",
+            "waves2:0 filter1:0",
+            "waves2:0 filter2:0",
+            "waves3:0 mod1:0",
         ]
     );
     assert_eq!(done.made.len(), 4);
-    assert_eq!(done.said, ["VA1 is VA2 here.", "VA2 is VA3 here."]);
+    assert_eq!(done.said, ["waves1 is waves2 here.", "waves2 is waves3 here."]);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
     let mut from = starting();
     let filter = from.add(Filter::low_pass(800.0));
     let second = from.add(Oscillator::ratio(1.5));
-    let (saw, sum) = (named(&from, "VA1"), voice_sum(&from));
+    let (saw, sum) = (named(&from, "waves1"), voice_sum(&from));
     let into_sum = from.connections().find(|(_, c)| c.from.module == saw).unwrap().0;
     from.disconnect(into_sum).unwrap();
     from.connect(saw.port(0), filter.port(Filter::AUDIO)).unwrap();
@@ -103,11 +103,11 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
     from.connect(filter.port(0), sum.port(0)).unwrap();
     let mut here = starting();
     let sum = voice_sum(&here);
-    let chosen = by_names(&from, &["VA1", "VA2", "filter1"]);
+    let chosen = by_names(&from, &["waves1", "waves2", "filter1"]);
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Before(sum.port(0)))).unwrap();
     assert_eq!(
         wiring(&here),
-        ["VA1:0 voice sum:0", "VA2:0 filter1:0", "VA3:0 filter1:0", "filter1:0 voice sum:0", "voice sum:0 master:0",]
+        ["filter1:0 voice sum:0", "voice sum:0 master:0", "waves1:0 voice sum:0", "waves2:0 filter1:0", "waves3:0 filter1:0",]
     );
 }
 
@@ -121,20 +121,20 @@ fn two_filters_between_both_take_the_sound_and_both_give_it_on() {
     assert_eq!(
         wiring(&here),
         [
-            "VA1:0 filter1:0",
-            "VA1:0 filter2:0",
             "filter1:0 voice sum:0",
             "filter2:0 voice sum:0",
             "voice sum:0 master:0",
+            "waves1:0 filter1:0",
+            "waves1:0 filter2:0",
         ]
     );
     // The first filter's cutoff was moved by a sine not chosen; the saw that fed both is
     // stood for by the place, and not said.
-    assert_eq!(done.said, ["filter1's cutoff loses its modulation from VA2, which was not chosen."]);
+    assert_eq!(done.said, ["filter1's cutoff loses its modulation from waves2, which was not chosen."]);
     // Oscillators alone take no sound, and so go nowhere between.
     let mut here = starting();
     let into_sum = here.connections().find(|(_, c)| c.to.module == voice_sum(&here)).unwrap().0;
-    let chosen = by_names(&from, &["VA2"]);
+    let chosen = by_names(&from, &["waves2"]);
     assert!(graft(&mut here, &from, &chosen, Graft::Insert(Insert::Between(into_sum))).is_err());
 }
 
@@ -145,7 +145,7 @@ fn two_modulators_before_a_parameter_each_modulate_it() {
     from.add(Oscillator::hertz(5.0));
     let mut here = starting();
     let filter = here.add(Filter::low_pass(800.0));
-    let chosen = by_names(&from, &["VA2", "VA3"]);
+    let chosen = by_names(&from, &["waves2", "waves3"]);
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Before(filter.port(Filter::CUTOFF)))).unwrap();
     let moving: Vec<String> = wiring(&here).into_iter().filter(|w| w.ends_with("filter1:1")).collect();
     assert_eq!(moving, ["mod1:0 filter1:1", "mod2:0 filter1:1"]);
@@ -155,20 +155,20 @@ fn two_modulators_before_a_parameter_each_modulate_it() {
 fn free_it_keeps_its_own_connections_to_the_note_and_the_voice_sum() {
     let mut from = starting();
     let note = named(&from, "note");
-    let saw = named(&from, "VA1");
+    let saw = named(&from, "waves1");
     from.connect(note.port(NoteSignals::GATE), saw.port(Oscillator::PHASE)).unwrap();
     let mut here = starting();
-    let chosen = by_names(&from, &["VA1"]);
+    let chosen = by_names(&from, &["waves1"]);
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Free)).unwrap();
     let wiring = wiring(&here);
-    assert!(wiring.contains(&"VA2:0 voice sum:0".to_string()), "{wiring:?}");
-    assert!(wiring.contains(&"note:1 VA2:1".to_string()), "{wiring:?}");
+    assert!(wiring.contains(&"waves2:0 voice sum:0".to_string()), "{wiring:?}");
+    assert!(wiring.contains(&"note:1 waves2:1".to_string()), "{wiring:?}");
 }
 
 #[test]
 fn a_cycle_chosen_whole_keeps_its_delay() {
     let mut from = starting();
-    let saw = named(&from, "VA1");
+    let saw = named(&from, "waves1");
     let filter = from.add(Filter::low_pass(800.0));
     let sum = voice_sum(&from);
     let into_sum = from.connections().find(|(_, c)| c.from.module == saw).unwrap().0;
@@ -182,7 +182,7 @@ fn a_cycle_chosen_whole_keeps_its_delay() {
     let sum = here.add(SummedVoices { amplitude: 0.25 });
     let output = here.output();
     here.connect(sum.port(0), output.port(0)).unwrap();
-    let chosen = by_names(&from, &["VA1", "filter1"]);
+    let chosen = by_names(&from, &["waves1", "filter1"]);
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Free)).unwrap();
     assert!(here.connections().any(|(_, c)| c.delayed), "{:?}", wiring(&here));
     assert!(wiring(&here).contains(&"filter1:0 voice sum:0".to_string()));
@@ -197,9 +197,9 @@ fn replacing_a_module_its_sound_goes_through_the_chosen_and_what_else_reached_it
     let done = graft(&mut here, &from, &chosen, Graft::Replace(low)).unwrap();
     let wiring = wiring(&here);
     assert!(!wiring.iter().any(|w| w.contains("filter1")), "{wiring:?}");
-    assert!(wiring.contains(&"VA1:0 filter3:0".to_string()), "{wiring:?}");
+    assert!(wiring.contains(&"waves1:0 filter3:0".to_string()), "{wiring:?}");
     assert!(wiring.contains(&"filter3:0 voice sum:0".to_string()), "{wiring:?}");
-    assert_eq!(done.said, ["filter2 is filter3 here.", "VA2 no longer reaches filter1's cutoff, which goes."]);
+    assert_eq!(done.said, ["filter2 is filter3 here.", "waves2 no longer reaches filter1's cutoff, which goes."]);
 }
 
 #[test]

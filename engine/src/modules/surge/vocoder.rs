@@ -99,7 +99,7 @@ struct VocoderVoice(Vocoder);
 
 impl ModuleSpec for SurgeVocoder {
     fn name(&self) -> &'static str {
-        "vocoder XT"
+        "effects/surge xt/vocoder"
     }
 
     fn settings(&self) -> Vec<Setting> {

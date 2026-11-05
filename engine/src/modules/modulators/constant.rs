@@ -54,7 +54,7 @@ struct ConstantVoice {
 
 impl ModuleSpec for Constant {
     fn name(&self) -> &'static str {
-        "constant"
+        "modulators/constant"
     }
 
     fn short_name(&self) -> &'static str {

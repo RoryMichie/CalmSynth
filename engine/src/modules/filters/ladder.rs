@@ -82,7 +82,7 @@ struct LadderVoice {
 
 impl ModuleSpec for Ladder {
     fn name(&self) -> &'static str {
-        "ladder filter"
+        "filters/ladder"
     }
 
     fn short_name(&self) -> &'static str {

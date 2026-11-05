@@ -30,7 +30,7 @@ fn wiring(patch: &Document) -> Vec<(ModuleId, usize, ModuleId, usize)> {
     patch.connections().map(|(_, c)| (c.from.module, c.from.port, c.to.module, c.to.port)).collect()
 }
 
-/// VA1 into gain1 into the output.
+/// waves1 into gain1 into the output.
 fn chain() -> (Document, ModuleId, ModuleId) {
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
@@ -93,7 +93,7 @@ fn the_core_modules_are_neither_deleted_nor_added() {
 
 #[test]
 fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
-    // VA1 into gain1 into the output: cutting VA1 from gain1 leaves VA1 feeding
+    // waves1 into gain1 into the output: cutting waves1 from gain1 leaves waves1 feeding
     // nothing, so it goes where gain1 went.
     let (mut patch, osc, gain) = chain();
     let cut = patch.connections().next().unwrap().0;
@@ -101,7 +101,7 @@ fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
     let output = patch.output();
     assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
 
-    // With VA1 also feeding the output straight, cutting it from gain1 adds nothing.
+    // With waves1 also feeding the output straight, cutting it from gain1 adds nothing.
     let (mut patch, osc, gain) = chain();
     let output = patch.output();
     patch.connect(osc.port(0), output.port(0)).unwrap();
@@ -110,7 +110,7 @@ fn unthreading_a_lonely_source_joins_it_on_and_one_that_is_not_is_left() {
     assert_eq!(wiring(&patch), [(gain, 0, output, 0), (osc, 0, output, 0)]);
 }
 
-/// VA1 into the voice sum into the output, VA1 as `voicing` says.
+/// waves1 into the voice sum into the output, waves1 as `voicing` says.
 fn voiced(voicing: Voicing) -> (Document, ModuleId, ModuleId) {
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
@@ -139,8 +139,8 @@ fn a_per_voice_source_cut_from_the_voice_sum_is_not_joined_past_it() {
 
 #[test]
 fn deleting_a_module_joins_nothing_across_the_voices() {
-    // A per-voice VA1 into a global gain into the output: the gain heard the voices summed,
-    // and VA1 is not joined to the output in its place.
+    // A per-voice waves1 into a global gain into the output: the gain heard the voices summed,
+    // and waves1 is not joined to the output in its place.
     let (mut patch, osc, gain) = chain();
     patch.set_voicing(osc, Voicing::PerVoice).unwrap();
     patch.set_voicing(gain, Voicing::Global).unwrap();
@@ -169,7 +169,7 @@ fn deleting_a_connection_through_a_modulation_deletes_the_modulation() {
     assert!(!patch.modules().any(|(_, spec)| spec.is_modulation()));
 }
 
-/// VA1 into gain1 into the output; an envelope opening gain1's gain through a modulation; and
+/// waves1 into gain1 into the output; an envelope opening gain1's gain through a modulation; and
 /// an LFO moving that modulation's maximum through a modulation of its own. Gives the patch, the
 /// oscillator, the gain, the envelope, and the LFO.
 fn depth_modulated() -> (Document, ModuleId, ModuleId, ModuleId, ModuleId) {
@@ -257,8 +257,8 @@ fn insert_before_takes_every_connection_into_the_input() {
 
 #[test]
 fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
-    // VA1, per voice, into the voice sum: a second oscillator before the voice sum has
-    // nowhere to take VA1's sound in, so it goes in beside it, and plays as it does.
+    // waves1, per voice, into the voice sum: a second oscillator before the voice sum has
+    // nowhere to take waves1's sound in, so it goes in beside it, and plays as it does.
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::ratio(1.0));
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
@@ -269,7 +269,7 @@ fn insert_before_with_no_input_for_sound_joins_what_the_input_hears() {
     let second =
         gestures::insert(&mut patch, Insert::Before(sum.port(SummedVoices::AUDIO)), Arc::new(Oscillator::ratio(2.0)))
             .unwrap();
-    assert_eq!(patch.name(second), Some("VA2"));
+    assert_eq!(patch.name(second), Some("waves2"));
     assert_eq!(patch.voicing(second), Some(Voicing::Global));
     assert_eq!(
         wiring(&patch),
@@ -329,7 +329,7 @@ fn insert_before_an_output_connected_to_nothing_is_connected_to_it_alone() {
 fn insert_beside_goes_where_the_module_goes() {
     let (mut patch, osc, gain) = chain();
     let second = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::hertz(330.0))).unwrap();
-    assert_eq!(patch.name(second), Some("VA2"));
+    assert_eq!(patch.name(second), Some("waves2"));
     assert!(wiring(&patch).contains(&(second, 0, gain, Gain::AUDIO)));
 }
 
@@ -338,7 +338,7 @@ fn insert_free_connects_nothing_and_says_so_in_the_name() {
     let (mut patch, ..) = chain();
     let before = patch.connections().count();
     let lfo = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
-    assert_eq!(patch.name(lfo), Some("free VA1"));
+    assert_eq!(patch.name(lfo), Some("free waves1"));
     assert_eq!(patch.connections().count(), before);
 }
 
@@ -379,7 +379,7 @@ fn insert_before_a_parameter_makes_a_free_modulator_of_it_and_keeps_what_was_the
         gestures::insert(&mut patch, Insert::Before(osc.port(Oscillator::PITCH)), Arc::new(Oscillator::ratio(1.0)))
             .unwrap();
     // Made as Insert free makes it, free running and for all voices, but not named free.
-    assert_eq!(patch.name(lfo), Some("VA3"));
+    assert_eq!(patch.name(lfo), Some("waves3"));
     assert_eq!(patch.voicing(lfo), Some(Voicing::Global));
     let spec = patch.module(lfo).unwrap();
     let tracking = spec.settings().into_iter().find(|s| s.name == "key tracking").unwrap();
@@ -410,8 +410,8 @@ fn a_refused_insert_leaves_the_patch_as_it_was() {
     assert_eq!(patch.modules().count(), modules);
 }
 
-/// VA1 into gain1 into the output, with lfo 1 moving VA1's pitch through a modulation, and
-/// VA1's pitch resting a fifth up.
+/// waves1 into gain1 into the output, with lfo 1 moving waves1's pitch through a modulation, and
+/// waves1's pitch resting a fifth up.
 fn modulated() -> (Document, ModuleId, ModuleId, ModuleId) {
     let (mut patch, osc, gain) = chain();
     let lfo = patch.add(Oscillator::hertz(2.0));
@@ -499,7 +499,7 @@ fn a_duplicate_is_connected_to_the_same_modules_with_its_modulations_copied() {
     patch.set_voicing(osc, Voicing::PerVoice).unwrap();
     let before = wiring(&patch);
     let copy = gestures::duplicate(&mut patch, osc).unwrap();
-    assert_eq!(patch.name(copy), Some("VA3"));
+    assert_eq!(patch.name(copy), Some("waves3"));
     assert!(Arc::ptr_eq(&patch.spec(copy).unwrap(), &patch.spec(osc).unwrap()));
     assert_eq!(patch.voicing(copy), Some(Voicing::PerVoice));
     assert_eq!(patch.rest(copy.port(Oscillator::PITCH)), Some(7.0));
@@ -546,7 +546,7 @@ fn a_duplicate_s_modulations_keep_what_moves_their_depth() {
 
 #[test]
 fn a_duplicate_sounds_as_the_original_does() {
-    // VA1, its pitch moved by an LFO, into the output: duplicated, the output hears exactly twice
+    // waves1, its pitch moved by an LFO, into the output: duplicated, the output hears exactly twice
     // what it did.
     let mut patch = Document::new();
     let osc = patch.add(Oscillator::hertz(220.0));
@@ -578,7 +578,7 @@ fn a_duplicate_takes_the_next_number_or_one_of_its_own() {
     assert_eq!((patch.name(first), patch.name(second)), (Some("Bass 2"), Some("Bass 3")));
     let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
     let copy = gestures::duplicate(&mut patch, free).unwrap();
-    assert_eq!(patch.name(copy), Some("free VA2"));
+    assert_eq!(patch.name(copy), Some("free waves2"));
     let output = patch.output();
     assert_eq!(gestures::duplicate(&mut patch, output), Err(EditError::Core));
 }
@@ -601,7 +601,7 @@ fn an_oscillator_inserted_free_is_ready_to_modulate() {
 #[test]
 fn an_oscillator_inserted_beside_another_plays_as_it_does() {
     let (mut patch, osc, _) = chain();
-    // VA1 has no key tracking, so plays for all voices; one that follows the keyboard would
+    // waves1 has no key tracking, so plays for all voices; one that follows the keyboard would
     // play per voice.
     assert_eq!(patch.voicing(osc), Some(Voicing::Global));
     let beside = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Oscillator::ratio(2.0))).unwrap();

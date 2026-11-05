@@ -233,7 +233,7 @@ impl Superfilter {
 
 impl ModuleSpec for Superfilter {
     fn name(&self) -> &'static str {
-        "superfilter"
+        "filters/superfilter"
     }
 
     fn settings(&self) -> Vec<Setting> {

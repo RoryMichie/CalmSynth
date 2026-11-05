@@ -80,7 +80,7 @@ struct ImagerVoice {
 
 impl ModuleSpec for Imager {
     fn name(&self) -> &'static str {
-        "imager"
+        "mixing/imager"
     }
 
     fn settings(&self) -> Vec<Setting> {

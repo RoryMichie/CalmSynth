@@ -308,7 +308,7 @@ fn a_detune_or_blend_law_named_for_vital_or_serum_takes_the_name_of_what_it_does
     ))
     .unwrap();
     let now = migrated(&then);
-    let wavetables = || now.modules.iter().filter(|m| m.kind == "wavetable oscillator");
+    let wavetables = || now.modules.iter().filter(|m| m.kind == "oscillators/wavetable");
     let named: Vec<&str> = wavetables().map(|m| m.settings["detune law"].as_str().unwrap()).collect();
     assert_eq!(named, ["by the detune curve", "super", "towards the middle", "towards the edges", "scattered"]);
     let blends: Vec<&str> = wavetables().map(|m| m.settings["blend law"].as_str().unwrap()).collect();
@@ -318,7 +318,7 @@ fn a_detune_or_blend_law_named_for_vital_or_serum_takes_the_name_of_what_it_does
     let laws: Vec<&str> = saved
         .modules
         .iter()
-        .filter(|m| m.kind == "wavetable oscillator")
+        .filter(|m| m.kind == "oscillators/wavetable")
         .map(|m| m.settings["detune law"].as_str().unwrap())
         .collect();
     assert_eq!(laws, named);

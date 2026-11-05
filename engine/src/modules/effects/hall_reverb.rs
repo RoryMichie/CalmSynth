@@ -74,7 +74,7 @@ struct HallVoice(Hall);
 
 impl ModuleSpec for HallReverb {
     fn name(&self) -> &'static str {
-        "hall reverb"
+        "effects/serum/hall reverb"
     }
 
     fn short_name(&self) -> &'static str {

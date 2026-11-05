@@ -120,11 +120,11 @@ struct OscillatorVoice {
 
 impl ModuleSpec for Oscillator {
     fn name(&self) -> &'static str {
-        "VA oscillator"
+        "oscillators/basic waves"
     }
 
     fn short_name(&self) -> &'static str {
-        "VA"
+        "waves"
     }
 
     fn is_oscillator(&self) -> bool {

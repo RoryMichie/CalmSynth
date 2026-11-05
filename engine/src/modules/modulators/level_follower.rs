@@ -37,7 +37,7 @@ impl Follower {
 
 impl ModuleSpec for Follower {
     fn name(&self) -> &'static str {
-        "level follower"
+        "modulators/level follower"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

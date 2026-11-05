@@ -55,11 +55,11 @@ impl SurgeSampleAndHold {
 
 impl ModuleSpec for SurgeSampleAndHold {
     fn name(&self) -> &'static str {
-        "sample and hold XT"
+        "filters/surge xt/sample and hold"
     }
 
     fn short_name(&self) -> &'static str {
-        "hold XT"
+        "hold"
     }
 
     fn settings(&self) -> Vec<Setting> {

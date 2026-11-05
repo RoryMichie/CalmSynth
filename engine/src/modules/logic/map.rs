@@ -119,7 +119,7 @@ struct MapVoice {
 
 impl ModuleSpec for Map {
     fn name(&self) -> &'static str {
-        "map"
+        "logic/map"
     }
 
     fn settings(&self) -> Vec<Setting> {

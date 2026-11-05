@@ -45,7 +45,7 @@ struct DelayVoice {
 
 impl ModuleSpec for Delay {
     fn name(&self) -> &'static str {
-        "delay"
+        "effects/delay"
     }
 
     fn settings(&self) -> Vec<Setting> {

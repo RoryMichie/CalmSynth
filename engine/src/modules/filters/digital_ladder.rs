@@ -71,11 +71,11 @@ struct DigitalLadderVoice {
 
 impl ModuleSpec for DigitalLadderFilter {
     fn name(&self) -> &'static str {
-        "digital ladder"
+        "filters/serum/mg ladder"
     }
 
     fn short_name(&self) -> &'static str {
-        "dladder"
+        "MG ladder"
     }
 
     fn settings(&self) -> Vec<Setting> {

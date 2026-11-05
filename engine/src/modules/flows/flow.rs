@@ -60,7 +60,7 @@ impl Module for FlowState {
 
 impl ModuleSpec for Flow {
     fn name(&self) -> &'static str {
-        "flow"
+        "flows/flow"
     }
 
     fn short_name(&self) -> &'static str {

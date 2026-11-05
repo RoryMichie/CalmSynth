@@ -125,7 +125,7 @@ internal sealed partial class PatchView
     /// control by its rest, an exposed input by the input's.</summary>
     private void SeedFitPicks(Patch patch)
     {
-        var flows = patch.Modules.Where(m => m.Kind == "flow" && m.Flow == InFlow).Select(m => m.Id).ToList();
+        var flows = patch.Modules.Where(m => m.Kind == "flows/flow" && m.Flow == InFlow).Select(m => m.Id).ToList();
         foreach (var control in patch.Modules)
         {
             if (control is not { Flow: { } flow, Face: { Fit: { } fit } face } || !flows.Contains(flow) || _fitSeeded.Contains(flow))

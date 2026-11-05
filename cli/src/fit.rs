@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn a_range_by_ratio_is_searched_in_octaves() {
-        let p = rest("VA1", "frequency", 100.0, 1600.0, 400.0);
+        let p = rest("waves1", "frequency", 100.0, 1600.0, 400.0);
         assert!(p.ratio);
         assert!((p.place(400.0) - 0.5).abs() < 1e-12);
         assert!((p.value(0.75) - 800.0).abs() < 1e-9);

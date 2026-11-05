@@ -159,7 +159,7 @@ struct StringVoice {
 
 impl ModuleSpec for StringResonator {
     fn name(&self) -> &'static str {
-        "string"
+        "physical/string"
     }
 
     fn settings(&self) -> Vec<Setting> {

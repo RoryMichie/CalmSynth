@@ -63,7 +63,7 @@ struct PhaserVoice(Box<phaser::Phaser>);
 
 impl ModuleSpec for SurgePhaser {
     fn name(&self) -> &'static str {
-        "phaser XT"
+        "effects/surge xt/phaser"
     }
 
     fn settings(&self) -> Vec<Setting> {

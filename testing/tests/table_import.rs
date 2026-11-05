@@ -50,11 +50,11 @@ fn a_filter_table_sliced_by_time_is_brought_to_0_db_and_lined_up() {
     assert_eq!(document.rest(filter.port(FilterTable::REFERENCE)), Some(1.0));
     let first = document.rest(filter.port(FilterTable::CUTOFF)).unwrap();
     assert!((first - 44_100.0 / 2048.0).abs() < 1e-3, "{first}");
-    assert!(!document.modules().any(|(_, spec)| spec.name() == "MSEG"), "no MSEG without play through");
+    assert!(!document.modules().any(|(_, spec)| spec.name() == "oscillators/mseg"), "no MSEG without play through");
 
     // Played through: an MSEG rising over the file's 0.371 seconds, modulating the position.
     edit(&mut document, command(false, true)).unwrap();
-    let (ramp, spec) = document.modules().find(|(_, spec)| spec.name() == "MSEG").expect("an MSEG");
+    let (ramp, spec) = document.modules().find(|(_, spec)| spec.name() == "oscillators/mseg").expect("an MSEG");
     let length = document.rest(ramp.port(Mseg::length(0))).unwrap_or(spec.inputs()[Mseg::length(0)].rest);
     assert!((length - 8.0 * 2048.0 / 44_100.0).abs() < 1e-4, "{length}");
     let position = End { module: filter, port: FilterTable::POSITION };
@@ -68,7 +68,7 @@ fn a_filter_table_sliced_by_time_is_brought_to_0_db_and_lined_up() {
 fn a_per_voice_filter_tables_mseg_is_per_voice() {
     let path = recording("voices", 10.0, 0.25);
     let mut document = calmsynth_editing::saw_patch();
-    let saw = document.modules().find(|(_, spec)| spec.name() == "VA oscillator").unwrap().0;
+    let saw = document.modules().find(|(_, spec)| spec.name() == "oscillators/basic waves").unwrap().0;
     let between = document.connections().find(|(_, c)| c.from.module == saw).unwrap().0;
     let filter = calmsynth_engine::gestures::insert(
         &mut document,
@@ -87,7 +87,7 @@ fn a_per_voice_filter_tables_mseg_is_per_voice() {
         play_through: true,
     };
     edit(&mut document, command).unwrap();
-    let ramp = document.modules().find(|(_, spec)| spec.name() == "MSEG").unwrap().0;
+    let ramp = document.modules().find(|(_, spec)| spec.name() == "oscillators/mseg").unwrap().0;
     assert_eq!(document.voicing(ramp), Some(Voicing::PerVoice));
 }
 

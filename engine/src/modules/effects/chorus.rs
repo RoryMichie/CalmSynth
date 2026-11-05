@@ -67,7 +67,7 @@ impl Default for Chorus {
 
 impl ModuleSpec for Chorus {
     fn name(&self) -> &'static str {
-        "chorus"
+        "effects/chorus"
     }
 
     fn settings(&self) -> Vec<Setting> {

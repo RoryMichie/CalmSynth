@@ -361,7 +361,7 @@ fn a_synced_supertap_s_latency_does_not_follow_the_tempo() {
 fn a_supertap_with_a_latency_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
     for tape in [Tape::Separate, Tape::One] {
         let mut patch = swinging(tape);
-        let taps = patch.modules().find(|(_, spec)| spec.name() == "supertap").unwrap().0;
+        let taps = patch.modules().find(|(_, spec)| spec.name() == "effects/supertap").unwrap().0;
         let spec = patch.module(taps).unwrap();
         let late = spec.with_setting("latency", &SettingChange::Number(0.015)).unwrap();
         patch.replace(taps, late).unwrap();

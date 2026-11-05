@@ -97,11 +97,7 @@ fn octaves(name: &'static str, rest: f32) -> Input {
 
 impl ModuleSpec for SurgeDistortion {
     fn name(&self) -> &'static str {
-        "distortion XT"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "distortion XT"
+        "distortion/surge xt/distortion"
     }
 
     fn settings(&self) -> Vec<Setting> {

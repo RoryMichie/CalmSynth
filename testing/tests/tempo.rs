@@ -58,7 +58,7 @@ fn a_synced_rate_is_multiplied_by_the_tempo_over_120() {
 
 #[test]
 fn a_synced_time_is_divided_by_the_tempo_over_120() {
-    let envelope = (kinds().iter().find(|kind| kind.key == "envelope").unwrap().make)();
+    let envelope = (calmsynth_engine::kinds::by_key("envelope").unwrap().make)();
     let mut patch = Document::new();
     let module = patch.add_named(envelope, "env".into());
     patch.set_rest(module.port(1), 0.25).unwrap();
@@ -105,7 +105,7 @@ fn the_same_in_blocks_of_any_size() {
     let note = patch.add(NoteSignals::default());
     let voice = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let vibrato = patch.add(Oscillator::hertz(5.0));
-    let envelope = (kinds().iter().find(|kind| kind.key == "envelope").unwrap().make)();
+    let envelope = (calmsynth_engine::kinds::by_key("envelope").unwrap().make)();
     let envelope = patch.add_named(envelope, "env".into());
     // The envelope's level multiplies the gain's amplitude, which rests at 1.
     let gain = patch.add(Gain { amplitude: 1.0 });
@@ -154,7 +154,7 @@ fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
             .inputs()
             .iter()
             .any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds") && !input.pitched);
-        assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.name);
+        assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.key);
     }
 }
 

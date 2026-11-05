@@ -110,7 +110,7 @@ impl StepSequencer {
 
 impl ModuleSpec for StepSequencer {
     fn name(&self) -> &'static str {
-        "step sequencer"
+        "notes/step sequencer"
     }
 
     fn short_name(&self) -> &'static str {

@@ -307,7 +307,7 @@ fn a_flow_saved_to_a_file_and_inserted_plays_as_it_did_with_its_controls_as_they
 
     // Into the barest patch, beside a saw of its own, which is taken out to hear the flow alone.
     let mut other = calmsynth_editing::saw_patch();
-    let saw = named(&other, "VA1");
+    let saw = named(&other, "waves1");
     other.remove(saw).unwrap();
     let made = insert_flow(&mut other, &path, None).unwrap().made[0];
     assert_eq!(other.name(made), Some("Mini"));
@@ -645,7 +645,7 @@ fn a_flow_with_no_out_goes_beside_where_it_was_saved_to_go_and_is_refused_betwee
     let path = scratch("beside.calmflow");
     save_flow(&mut synth.document, flow, &path).unwrap();
     let mut patch = calmsynth_editing::saw_patch();
-    let saw = named(&patch, "VA1");
+    let saw = named(&patch, "waves1");
     let made = calmsynth_editing::flows::insert_flow_at(&mut patch, &path, None, Insert::Beside(saw)).unwrap().made[0];
     let sum = named(&patch, "voice sum");
     assert!(patch.connections().any(|(_, c)| patch.flow(c.from.module) == Some(made) && c.to.module == sum));

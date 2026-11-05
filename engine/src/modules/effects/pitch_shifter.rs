@@ -48,7 +48,7 @@ struct PitchShifterVoice {
 
 impl ModuleSpec for PitchShifter {
     fn name(&self) -> &'static str {
-        "pitch shifter"
+        "effects/pitch shifter"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

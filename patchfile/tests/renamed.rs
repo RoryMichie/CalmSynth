@@ -89,7 +89,9 @@ fn a_worst_interpolator_is_read_as_a_sample_interleaver_its_smoothing_polyblep()
     let mut document = Document::new();
     document.add(SampleInterleaver { smoothing: InterleaverSmoothing::PolyBlep, ..SampleInterleaver::default() });
     let now = save(&document, None);
+    // As a patch saved before kinds had shortnames has it.
     let mut then = now.clone();
+    then.calmsynth = 8;
     then.modules[1].kind = "worst interpolator".into();
     then.modules[1].settings.insert("smoothing".into(), Value::Bool(true));
     assert_eq!(save(&load(&then).unwrap(), None), now);

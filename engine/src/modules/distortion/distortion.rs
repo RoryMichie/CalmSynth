@@ -116,7 +116,7 @@ struct DistortionVoice {
 
 impl ModuleSpec for Distortion {
     fn name(&self) -> &'static str {
-        "distortion"
+        "distortion/distortion"
     }
 
     fn settings(&self) -> Vec<Setting> {

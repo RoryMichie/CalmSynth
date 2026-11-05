@@ -40,9 +40,9 @@
       },
       {
         "id": 1,
-        "name": "VA1",
-        "kind": "VA oscillator",
-        "description": "A virtual analogue oscillator.",
+        "name": "waves1",
+        "kind": "oscillators/basic waves",
+        "description": "Clean sine, triangle, saw, and square waves.",
         "core": false,
         "modulation": false,
         "voicing": "per_voice",
@@ -177,7 +177,7 @@
       {
         "id": 2,
         "name": "sampler1",
-        "kind": "sampler",
+        "kind": "oscillators/sampler",
         "description": "A sampler.",
         "core": false,
         "modulation": false,
@@ -253,7 +253,7 @@
       {
         "id": 3,
         "name": "Mini",
-        "kind": "flow",
+        "kind": "flows/flow",
         "description": "A flow.",
         "core": false,
         "modulation": false,
@@ -280,7 +280,7 @@
       {
         "id": 4,
         "name": "control1",
-        "kind": "control",
+        "kind": "flows/control",
         "description": "A control of a flow.",
         "core": false,
         "modulation": false,
@@ -330,7 +330,7 @@
       {
         "id": 5,
         "name": "control2",
-        "kind": "control",
+        "kind": "flows/control",
         "description": "A control of a flow.",
         "core": false,
         "modulation": false,

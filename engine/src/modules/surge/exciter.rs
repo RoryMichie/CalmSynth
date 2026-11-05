@@ -54,7 +54,7 @@ struct ExciterVoice(Exciter);
 
 impl ModuleSpec for SurgeExciter {
     fn name(&self) -> &'static str {
-        "exciter"
+        "effects/surge xt/exciter"
     }
 
     fn settings(&self) -> Vec<Setting> {

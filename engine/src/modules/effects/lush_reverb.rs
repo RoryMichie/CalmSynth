@@ -89,7 +89,7 @@ struct Reverb2Voice(Box<reverb2::Reverb2>);
 
 impl ModuleSpec for Reverb2 {
     fn name(&self) -> &'static str {
-        "lush reverb"
+        "effects/surge xt/lush reverb"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

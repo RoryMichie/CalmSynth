@@ -74,7 +74,7 @@ impl UnisonEffect {
 
 impl ModuleSpec for UnisonEffect {
     fn name(&self) -> &'static str {
-        "unison effect"
+        "effects/unison"
     }
 
     fn short_name(&self) -> &'static str {

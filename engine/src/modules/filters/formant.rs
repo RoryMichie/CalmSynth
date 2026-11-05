@@ -44,7 +44,7 @@ struct FormantVoice {
 
 impl ModuleSpec for Formant {
     fn name(&self) -> &'static str {
-        "formant filter"
+        "filters/formant"
     }
 
     fn short_name(&self) -> &'static str {

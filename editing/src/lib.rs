@@ -369,7 +369,7 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
 
 /// Fills a polyphonic sequencer with a MIDI file's notes (clip.rs), and says what it took.
 fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result<String, String> {
-    if document.module(id).map(|spec| spec.name()) != Some("polyphonic sequencer") {
+    if document.module(id).map(|spec| spec.name()) != Some("notes/polyphonic sequencer") {
         return Err("only a polyphonic sequencer takes a MIDI clip".into());
     }
     let bytes = std::fs::read(path).map_err(|error| format!("could not read {path}: {error}"))?;
@@ -583,8 +583,13 @@ fn edit_waiting(
             let made = make();
             let made = made.threaded().unwrap_or(made);
             if through && !made.inputs().iter().any(|input| input.audio && input.used) {
+                // Titles are names now, not phrases ("basic waves"), so it is not "the" one.
+                let mut title = title.to_string();
+                if let Some(first) = title.get(..1) {
+                    title.replace_range(..1, &first.to_uppercase());
+                }
                 return Err(format!(
-                    "The {title} has no sound input; insert it before an input, beside, or free instead."
+                    "{title} has no sound input; insert it before an input, beside, or free instead."
                 ));
             }
             if let Some(flow) = flow

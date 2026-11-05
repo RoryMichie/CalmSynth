@@ -56,7 +56,7 @@ struct RotaryVoice(Box<rotary::Rotary>);
 
 impl ModuleSpec for SurgeRotary {
     fn name(&self) -> &'static str {
-        "rotary speaker"
+        "effects/surge xt/rotary speaker"
     }
 
     fn short_name(&self) -> &'static str {

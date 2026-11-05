@@ -654,7 +654,7 @@ fn key_of(hertz: f32) -> i32 {
 
 impl ModuleSpec for FmKit {
     fn name(&self) -> &'static str {
-        "classic FM kit"
+        "kits/classic fm"
     }
 
     fn short_name(&self) -> &'static str {

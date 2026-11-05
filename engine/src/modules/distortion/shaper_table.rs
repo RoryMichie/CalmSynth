@@ -119,7 +119,7 @@ pub fn default_table() -> Arc<Wavetable> {
 
 impl ModuleSpec for ShaperTable {
     fn name(&self) -> &'static str {
-        "shaper table"
+        "distortion/shaper table"
     }
 
     fn tables(&self) -> Vec<(&'static str, Arc<Wavetable>)> {

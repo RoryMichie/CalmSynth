@@ -96,16 +96,31 @@ pub fn kinds() -> Vec<crate::kinds::Kind> {
         .into_iter()
         .map(|info| {
             let place = EFFECTS.iter().position(|other| other.key == info.key).expect("listed from EFFECTS");
-            crate::kinds::Kind {
-                key: info.key,
-                name: info.name,
-                title: info.title,
-                insertable: true,
-                category: info.category,
-                make: MAKERS[place],
-            }
+            crate::kinds::Kind { key: shortnames()[place], title: info.title, insertable: true, make: MAKERS[place] }
         })
         .collect()
+}
+
+/// Each effect's shortname, by its place in [`EFFECTS`]: "airwindows ports/", Surge's group, and
+/// its name in lower case, "airwindows ports/saturation/density". Its name and not its title,
+/// as its name never ends in a number, which a new one in a patch is numbered after.
+pub fn shortnames() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        EFFECTS
+            .iter()
+            .map(|info| {
+                let group = info.category.strip_prefix("airwindows/").unwrap_or(info.category);
+                &*Box::leak(format!("airwindows ports/{group}/{}", info.name.to_lowercase()).into_boxed_str())
+            })
+            .collect()
+    })
+}
+
+/// The shortname of the effect a patch or request named `old` by before kinds had shortnames
+/// (5 November 2026): its name, as "Density", or its key, "density".
+pub fn renamed(old: &str) -> Option<&'static str> {
+    EFFECTS.iter().position(|info| info.name == old || info.key == old).map(|place| shortnames()[place])
 }
 
 /// What the effect the engine calls `name` is, and each of its parts, for
@@ -115,7 +130,8 @@ pub fn about(name: &str) -> Option<&'static About> {
     let abouts = ABOUTS.get_or_init(|| {
         EFFECTS
             .iter()
-            .map(|info| {
+            .zip(shortnames())
+            .map(|(info, &shortname)| {
                 let mut inputs = vec![("audio", "The sound it works on, stereo.")];
                 let mut settings = Vec::new();
                 for parameter in info.parameters {
@@ -125,7 +141,7 @@ pub fn about(name: &str) -> Option<&'static About> {
                     }
                 }
                 About {
-                    name: info.name,
+                    name: shortname,
                     text: info.about,
                     inputs: Vec::leak(inputs),
                     outputs: &[("audio", "The sound, through the effect.")],
@@ -139,7 +155,7 @@ pub fn about(name: &str) -> Option<&'static About> {
 
 impl ModuleSpec for Airwindows {
     fn name(&self) -> &'static str {
-        self.info().name
+        shortnames()[self.effect]
     }
 
     fn settings(&self) -> Vec<Setting> {

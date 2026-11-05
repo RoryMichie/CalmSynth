@@ -51,7 +51,7 @@ struct CounterVoice {
 
 impl ModuleSpec for Counter {
     fn name(&self) -> &'static str {
-        "counter"
+        "logic/counter"
     }
 
     fn settings(&self) -> Vec<Setting> {

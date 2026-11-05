@@ -48,7 +48,7 @@ struct DiodeVoice {
 
 impl ModuleSpec for DiodeLadder {
     fn name(&self) -> &'static str {
-        "diode ladder"
+        "filters/surge xt/diode ladder"
     }
 
     fn short_name(&self) -> &'static str {

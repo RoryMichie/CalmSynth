@@ -349,7 +349,7 @@ fn a_function_with_a_memory_is_saved_and_loaded_as_it_was() {
     let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
     assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), saved);
-    let (_, spec) = loaded.modules().find(|(_, spec)| spec.name() == "function").unwrap();
+    let (_, spec) = loaded.modules().find(|(_, spec)| spec.name() == "logic/function").unwrap();
     let words: Vec<String> = spec
         .settings()
         .iter()
@@ -499,7 +499,7 @@ fn a_maps_range_is_its_entries_outs_as_they_rest_and_a_modulation_takes_it() {
     assert_eq!((number("lowest"), number("highest")), (-28.8, 3.0));
     // The patch message says the range as it stands.
     let message = calmsynth_editing::patch_message(&patch, None, 0, 0);
-    let said = message.patch.modules.iter().find(|m| m.kind == "map").unwrap();
+    let said = message.patch.modules.iter().find(|m| m.kind == "logic/map").unwrap();
     assert_eq!((said.outputs[0].lowest, said.outputs[0].highest), (-28.8, 3.0));
     // An entry typed afterwards moves the map's range, and the modulation takes the new ends
     // while its minimum and maximum stay as they were set, so the map's numbers still pass.

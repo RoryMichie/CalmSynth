@@ -40,7 +40,7 @@ struct WidthVoice {
 
 impl ModuleSpec for Width {
     fn name(&self) -> &'static str {
-        "width"
+        "mixing/width"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

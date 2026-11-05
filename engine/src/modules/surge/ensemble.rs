@@ -80,7 +80,7 @@ struct EnsembleVoice(Box<ensemble::Ensemble>);
 
 impl ModuleSpec for SurgeEnsemble {
     fn name(&self) -> &'static str {
-        "ensemble"
+        "effects/surge xt/ensemble"
     }
 
     fn settings(&self) -> Vec<Setting> {

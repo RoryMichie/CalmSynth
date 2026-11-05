@@ -59,7 +59,7 @@ impl LegacyLadder {
 
 impl ModuleSpec for LegacyLadder {
     fn name(&self) -> &'static str {
-        "legacy ladder"
+        "filters/surge xt/legacy ladder"
     }
 
     fn short_name(&self) -> &'static str {

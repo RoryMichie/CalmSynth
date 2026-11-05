@@ -31,6 +31,7 @@ SRC = os.path.join(BOOK, "src")
 CATEGORIES = [
     ("oscillators", "Oscillators"),
     ("kits", "Kits"),
+    ("physical", "Physical"),
     ("filters", "Filters"),
     ("distortion", "Distortion"),
     ("effects", "Effects"),
@@ -39,8 +40,7 @@ CATEGORIES = [
     ("logic", "Logic"),
     ("notes", "Notes"),
     ("flows", "Flows"),
-    ("surge xt", "Surge XT"),
-    ("airwindows", "Airwindows"),
+    ("airwindows ports", "Airwindows ports"),
     ("debugging", "Debugging"),
     ("rory's specials", "Rory's Specials"),
 ]
@@ -61,10 +61,10 @@ TUTORIALS = [
 
 # A branch within a category, where its title is not its key with a capital: a category whose
 # kinds are in branches ("airwindows/lo-fi") has a section for each branch, in the order first met.
-BRANCH_TITLES = {"lo-fi": "Lo-Fi"}
+BRANCH_TITLES = {"lo-fi": "Lo-Fi", "surge xt": "Surge XT"}
 
 # A kind whose own title says too little where its shortcuts are listed under it.
-KIND_HEADINGS = {"filter": "State variable filter", "logic": "Logic gates", "math": "Math"}
+KIND_HEADINGS = {"logic": "Logic gates"}
 
 # Commands a tutorial runs for the reader that change nothing; the copied commands leave them
 # out.
@@ -210,12 +210,14 @@ def module_section(group, depth=2):
 
 
 def branch_of(group):
-    """The branch of its category a kind is in, "lo-fi" of "airwindows/lo-fi", or "" for none.
-    Only a kind's own category has one: a shortcut's branch ("filters/ladder") names its kind,
-    which the kind's section already is."""
+    """The branch of its category a kind is in, "surge xt" of "filters/surge xt", or "" for none.
+    A shortcut's category ends in a step naming its kind ("filters/surge xt/Korg 35"), which the
+    kind's section already is, so its branch is the step before that, where there is one."""
     first = group[0]
     steps = first["category"].split("/")
-    return steps[1] if len(steps) > 1 and not first["shortcut_of"] else ""
+    if first["shortcut_of"]:
+        steps = steps[:-1]
+    return steps[1] if len(steps) > 1 else ""
 
 
 def module_pages(entries):
@@ -499,7 +501,7 @@ def statistics_page(entries, factory, tutorials):
         f"* {factory['flows']} flows and {factory['wavetables']} wavetables.",
         f"* The largest patch: {factory['largest'][1]}, {thousands(factory['largest'][0])} modules.",
         "* The kinds of module the library uses most, after the ones every patch has: "
-        + "; ".join(f"{name}, {thousands(count)}" for name, count in most_used)
+        + "; ".join(f"{name.rsplit('/', 1)[-1]}, {thousands(count)}" for name, count in most_used)
         + ".",
         "",
         "## 14.3. The tutorials",

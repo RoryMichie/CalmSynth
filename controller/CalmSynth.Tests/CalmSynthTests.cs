@@ -474,7 +474,7 @@ public sealed partial class PatchTreeTests
             Osc(2, "lfo 1"),
             new Module(3, "mod 1", "modulation", "", false, true, Voicing.Follow, false,
                 [Sound("signal"), Parameter("minimum", -1), Parameter("maximum", 1)], [Out("out", audio: false)], []),
-            new Module(4, "gain 1", "gain", "", false, false, Voicing.Follow, false,
+            new Module(4, "gain 1", "mixing/gain", "", false, false, Voicing.Follow, false,
                 [Sound("audio"), Parameter("gain", 0.5f)], [Out("audio")], []),
             new Module(5, "voice sum", "voice sum", "", true, false, Voicing.Global, true, [Sound("audio")], [Out("audio")], []),
             new Module(6, "output", "output", "", true, false, Voicing.Global, true, [Sound("audio")], [], []),
@@ -518,7 +518,7 @@ public sealed partial class PatchTreeTests
     /// <summary>A kit of two operators: its pitch, output, and count at the
     /// module's level, and each operator's ports and settings in a category
     /// named for it, spoken without the category's name inside it.</summary>
-    private static Module Kit() => new(7, "fm 1", "classic FM kit", "", false, false, Voicing.PerVoice, false,
+    private static Module Kit() => new(7, "fm 1", "kits/classic fm", "", false, false, Voicing.PerVoice, false,
         [
             Parameter("pitch", 0, "semitones", 1),
             Parameter("operator 1 ratio", 3, "times") with { Category = "operator 1" },
@@ -535,7 +535,7 @@ public sealed partial class PatchTreeTests
     /// geometric line, and a level in decibels, on the straight one, each one
     /// line with its bass and treble inside; and a bass with no treble, which
     /// is left as it is.</summary>
-    private static Module Paired() => new(7, "kit 1", "instrument kit", "A kit.", false, false, Voicing.PerVoice, true,
+    private static Module Paired() => new(7, "kit 1", "kits/instrument", "A kit.", false, false, Voicing.PerVoice, true,
         [
             Parameter("pitch", 0, "semitones", 1),
             Parameter("bass hardness", 450, "Hz") with { Category = "exciter", Description = "How hard the hammer is at the bass end." },
@@ -585,7 +585,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A distortion whose minimixer's auto gain, an input that is a
     /// choice, rests on measured.</summary>
-    private static Module Shaper(float autoGain = 1) => new(7, "dist 1", "distortion", "", false, false, Voicing.Follow, false,
+    private static Module Shaper(float autoGain = 1) => new(7, "dist 1", "distortion/distortion", "", false, false, Voicing.Follow, false,
         [
             Parameter("drive", 6, "dB", 1),
             Parameter("minimixer auto gain", autoGain, "", 1) with { Category = "minimixer", Options = ["off", "measured", "static"] },
@@ -999,7 +999,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid()
     {
-        var speed = new Module(7, "speed", "macro", "", false, false, Voicing.Global, true,
+        var speed = new Module(7, "speed", "modulators/macro", "", false, false, Voicing.Global, true,
             [], [Out("value", audio: false)],
             [new Setting("macro", new WholeValue(1, 1, 1024)), new Setting("range", new ChoiceValue(1, ["0 to 1", "-1 to 1"]))]);
         var (ui, link) = Start(speed);
@@ -2313,7 +2313,7 @@ public sealed partial class PatchTreeTests
             Shaped(0, "output", "output"), Shaped(1, "mixer"), Shaped(2, "pan A"), Shaped(3, "pan B"),
             Shaped(4, "volume A"), Shaped(5, "volume B"), Shaped(6, "osc A", "oscillator"),
             Shaped(7, "osc B", "oscillator"), Shaped(8, "lfo 1", "LFO"), Shaped(9, "lfo 2", "LFO"),
-            Shaped(10, "macro 1", "macro"), Shaped(11, "note", "note"),
+            Shaped(10, "macro 1", "modulators/macro"), Shaped(11, "note", "note"),
         };
         Assert.Equal(
             "note, macro 1, lfo 1, lfo 2, osc A, osc B, volume A, volume B, pan A, pan B, mixer, output",
@@ -2351,7 +2351,7 @@ public sealed partial class PatchTreeTests
         var modules = new[]
         {
             Shaped(0, "output", "output"), Shaped(1, "osc A", "oscillator"), Shaped(2, "osc B", "oscillator"),
-            Shaped(3, "probe", "probe") with { Outputs = [] },
+            Shaped(3, "probe", "debugging/probe") with { Outputs = [] },
         };
         Assert.Equal("osc A, osc B, probe, output", Rows(modules, (1, 0, 0), (2, 0, 0), (1, 3, 0)));
     }
@@ -2407,7 +2407,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>An MSEG of so many points, each a category of its start,
     /// its length, and its curve; the first point's curve a formula.</summary>
-    private static Module Mseg(int points = 2) => new(7, "MSEG1", "MSEG", "", false, false, Voicing.Global, false,
+    private static Module Mseg(int points = 2) => new(7, "MSEG1", "oscillators/mseg", "", false, false, Voicing.Global, false,
         [
             Parameter("speed", 1, "times"),
             .. Enumerable.Range(1, points).SelectMany(n => new[]
@@ -2485,7 +2485,7 @@ public sealed partial class PatchTreeTests
     }
 
     /// <summary>A function module: its formula says it is a function of x.</summary>
-    private static Module FunctionModule() => new(7, "fn1", "function", "", false, false, Voicing.Follow, false,
+    private static Module FunctionModule() => new(7, "fn1", "logic/function", "", false, false, Voicing.Follow, false,
         [Parameter("x", 0, "")],
         [Out("out")],
         [new Setting("formula", new FormulaValue("x", FormulaAbout.Function))]);
@@ -2514,7 +2514,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A code module: x in, y out, y = x.</summary>
     private static Module CodeModule(string text = "y = x", string? problem = null, IReadOnlyList<string>? conversions = null) =>
-        new(7, "code1", "code", "", false, false, Voicing.Follow, false,
+        new(7, "code1", "logic/code", "", false, false, Voicing.Follow, false,
             [Parameter("x", 0, "")],
             [Out("y")],
             [new Setting("code", new CodeValue(text, problem, conversions))]);
@@ -2522,7 +2522,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void TheInspectorKeepsWhatIsWatchedAndResetsTheVariableSelected()
     {
-        var module = new Module(7, "code1", "code", "", false, false, Voicing.Follow, false,
+        var module = new Module(7, "code1", "logic/code", "", false, false, Voicing.Follow, false,
             [Parameter("x", 0, ""), Parameter("inspector reset", 0, used: false)],
             [Out("y")],
             [
@@ -2644,7 +2644,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A resonator whose modes a formula places: its two formulas,
     /// each of which says what it is a formula of.</summary>
-    private static Module Resonator() => new(7, "resonator1", "resonator", "", false, false, Voicing.PerVoice, false,
+    private static Module Resonator() => new(7, "resonator1", "physical/resonator", "", false, false, Voicing.PerVoice, false,
         [Parameter("decay", 2, "seconds")],
         [Out("audio")],
         [
@@ -2722,10 +2722,10 @@ public sealed partial class PatchTreeTests
     /// <summary>A step sequencer of two steps, or a polyphonic sequencer,
     /// named Zed.</summary>
     private static Module Sequencer(bool polyphonic) => polyphonic
-        ? new(7, "Zed", "polyphonic sequencer", "", false, false, Voicing.Global, true, [],
+        ? new(7, "Zed", "notes/polyphonic sequencer", "", false, false, Voicing.Global, true, [],
             [Out("pitch"), Out("gate"), Out("velocity")],
             [new Setting("loop length", new NumberValue(4, "beats"))])
-        : new(7, "Zed", "step sequencer", "", false, false, Voicing.Global, true,
+        : new(7, "Zed", "notes/step sequencer", "", false, false, Voicing.Global, true,
             [Parameter("step length", 0.25f, "beats")],
             [Out("pitch"), Out("gate"), Out("velocity")],
             [
@@ -2782,7 +2782,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A filter table named Quill.</summary>
     private static Module FilterTable() =>
-        new(9, "Quill", "filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
+        new(9, "Quill", "filters/filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
             [new Setting("table", new TableValue("init"))]);
 
     /// <summary>Ctrl+V puts the file on Lightspeed's file clipboard where
@@ -2877,7 +2877,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A wavetable oscillator with only its remap curve's points
     /// and how many there are.</summary>
-    private static Module RemapCurve() => new(8, "WT1", "wavetable oscillator", "", false, false, Voicing.PerVoice, false,
+    private static Module RemapCurve() => new(8, "WT1", "oscillators/wavetable", "", false, false, Voicing.PerVoice, false,
         [
             .. Enumerable.Range(1, 2).SelectMany(n => new[]
             {
@@ -2909,7 +2909,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A superfilter of two filters at two snapshots, named Sift:
     /// each port in its filter, and across in its snapshot.</summary>
-    private static Module Superfilter() => new(7, "Sift", "superfilter", "", false, false, Voicing.Global, true,
+    private static Module Superfilter() => new(7, "Sift", "filters/superfilter", "", false, false, Voicing.Global, true,
         [
             Sound("audio"),
             Parameter("morph", 0),
@@ -3011,9 +3011,9 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void FromAnOutputAModuleWithOneAudioInputTakesItThere()
     {
-        var two = new Module(7, "vocoder 1", "vocoder", "", false, false, Voicing.Follow, false,
+        var two = new Module(7, "vocoder 1", "effects/vocoder", "", false, false, Voicing.Follow, false,
             [Sound("carrier"), Sound("modulator")], [Out("audio")], []);
-        var none = new Module(8, "lfo 2", "LFO", "", false, false, Voicing.Follow, false,
+        var none = new Module(8, "lfo 2", "modulators/surge xt/lfo", "", false, false, Voicing.Follow, false,
             [Parameter("rate", 1)], [Out("out", audio: false)], []);
         var (ui, link) = Start(two, none);
         using var _ui = ui;
@@ -3226,7 +3226,7 @@ public sealed partial class PatchTreeTests
     private static Input Stereo(string name, float rest, string unit, float nudge) =>
         new(name, true, false, rest, unit, nudge, true, Combines.Adds, "Where it turns over.");
 
-    private static Module Filter(uint id, string name) => new(id, name, "filter", "A filter.", false, false, Voicing.Follow, false,
+    private static Module Filter(uint id, string name) => new(id, name, "filters/state variable", "A filter.", false, false, Voicing.Follow, false,
         [Sound("audio"), Stereo("cutoff", 800, "Hz", 100)], [Out("audio")], []);
 
     [Fact]
@@ -3476,7 +3476,7 @@ public sealed class ReadingTests
     private static readonly string[] ReadsOptions = ["value", "mean", "range", "peak", "RMS", "note", "frequency"];
 
     private static Module Probe(uint id, string name, string reads, bool everyVoice = false) =>
-        new(id, name, "probe", "", false, false, Voicing.Follow, false,
+        new(id, name, "debugging/probe", "", false, false, Voicing.Follow, false,
             [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)],
             [new Output("audio", true, true, -1, 1)],
             [
@@ -3564,7 +3564,7 @@ public sealed class ReadingTests
     [Fact]
     public void AModuleFoundNotANumberIsSaidByName()
     {
-        var module = new Module(7, "filter1", "filter", "", false, false, Voicing.Global, false, [], [], []);
+        var module = new Module(7, "filter1", "filters/state variable", "", false, false, Voicing.Global, false, [], [], []);
         Assert.Equal("filter1 not a number, made anew", Readings.SayUnsound(module));
     }
 
@@ -3614,7 +3614,7 @@ public sealed class SampleTests
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
-            new Module(1, "sampler 1", "sampler", "", false, false, Voicing.PerVoice, false,
+            new Module(1, "sampler 1", "oscillators/sampler", "", false, false, Voicing.PerVoice, false,
                 [new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds)], [new Output("audio", true, true, -1, 1)],
                 [new Setting("sample", sample)]),
         ],

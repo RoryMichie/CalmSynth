@@ -73,7 +73,7 @@ struct VocoderBand {
 
 impl ModuleSpec for Vocoder {
     fn name(&self) -> &'static str {
-        "vocoder"
+        "effects/vocoder"
     }
 
     fn settings(&self) -> Vec<Setting> {

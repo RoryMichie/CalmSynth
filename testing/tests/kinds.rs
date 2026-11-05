@@ -58,14 +58,14 @@ fn patched(make: fn() -> Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
 #[test]
 fn every_kind_is_named_as_the_list_says_and_is_found_by_key_and_name() {
     for kind in kinds() {
-        assert_eq!((kind.make)().name(), kind.name, "{}", kind.key);
+        assert_eq!((kind.make)().name(), kind.key, "{}", kind.key);
         assert!(std::ptr::eq(by_key(kind.key).unwrap(), kind), "{}", kind.key);
-        assert!(std::ptr::eq(by_name(kind.name).unwrap(), kind), "{}", kind.key);
+        assert!(std::ptr::eq(by_name(kind.key).unwrap(), kind), "{}", kind.key);
         assert_eq!((kind.make)().is_core(), !kind.insertable && kind.key != "modulation", "{}", kind.key);
     }
 }
 
-/// A new module's number follows its kind's short name with no space, "VA1": one that ended in
+/// A new module's number follows its kind's short name with no space, "waves1": one that ended in
 /// a digit would be heard as part of the number, as "K351" was.
 #[test]
 fn no_kind_is_named_by_something_that_ends_in_a_digit() {
@@ -80,7 +80,7 @@ fn no_kind_is_named_by_something_that_ends_in_a_digit() {
 fn a_shortcut_makes_its_kind_with_its_choice_made() {
     for shortcut in shortcuts() {
         let made = shortcut.make();
-        assert_eq!(made.name(), shortcut.kind().name, "{}", shortcut.key);
+        assert_eq!(made.name(), shortcut.kind().key, "{}", shortcut.key);
         for &(name, option) in shortcut.choices {
             let setting = made.settings().into_iter().find(|s| s.name == name).unwrap();
             match setting.value {

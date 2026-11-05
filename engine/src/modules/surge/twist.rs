@@ -123,7 +123,7 @@ impl SurgeTwist {
 
 impl ModuleSpec for SurgeTwist {
     fn name(&self) -> &'static str {
-        "twist oscillator"
+        "oscillators/surge xt/twist"
     }
 
     fn short_name(&self) -> &'static str {

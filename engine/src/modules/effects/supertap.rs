@@ -363,7 +363,7 @@ struct SupertapVoice {
 
 impl ModuleSpec for Supertap {
     fn name(&self) -> &'static str {
-        "supertap"
+        "effects/supertap"
     }
 
     fn settings(&self) -> Vec<Setting> {

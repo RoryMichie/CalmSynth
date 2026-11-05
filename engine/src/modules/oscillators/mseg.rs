@@ -481,7 +481,7 @@ impl Mseg {
 
 impl ModuleSpec for Mseg {
     fn name(&self) -> &'static str {
-        "MSEG"
+        "oscillators/mseg"
     }
 
     fn is_oscillator(&self) -> bool {

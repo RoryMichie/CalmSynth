@@ -353,7 +353,7 @@ impl Builder<'_> {
         self.step(Step::Author(author));
         self.say(format!("\"{name}\", a Surge XT patch of revision {}.", patch.revision));
         // The saw patch's oscillator goes; the voice sum stays, unheard, as every patch has one.
-        self.step(Step::Remove("VA1".into()));
+        self.step(Step::Remove("waves1".into()));
         self.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
         // The patch's own note is for all voices: the wheels, the pressures, and the pedal, as
         // Surge's scene-level sources are, heard by the scenes' voices and the effects alike.

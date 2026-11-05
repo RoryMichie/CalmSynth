@@ -94,7 +94,7 @@ impl Stack {
 
 impl ModuleSpec for Stack {
     fn name(&self) -> &'static str {
-        "stack"
+        "notes/stack"
     }
 
     fn settings(&self) -> Vec<Setting> {

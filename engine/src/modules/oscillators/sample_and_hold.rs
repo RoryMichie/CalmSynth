@@ -126,7 +126,7 @@ impl HoldVoice {
 
 impl ModuleSpec for SampleAndHold {
     fn name(&self) -> &'static str {
-        "sample and hold"
+        "oscillators/sample and hold"
     }
 
     fn short_name(&self) -> &'static str {

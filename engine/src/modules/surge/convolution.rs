@@ -150,7 +150,7 @@ struct ConvolutionVoice(Dsp);
 
 impl ModuleSpec for SurgeConvolution {
     fn name(&self) -> &'static str {
-        "convolution"
+        "effects/surge xt/convolution"
     }
 
     fn samples(&self) -> Vec<CarriedSample> {

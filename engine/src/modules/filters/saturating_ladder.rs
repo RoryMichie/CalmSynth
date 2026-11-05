@@ -60,11 +60,11 @@ struct SaturatingLadderVoice {
 
 impl ModuleSpec for SaturatingLadderFilter {
     fn name(&self) -> &'static str {
-        "saturating ladder"
+        "filters/serum/german lp"
     }
 
     fn short_name(&self) -> &'static str {
-        "sladder"
+        "German LP"
     }
 
     fn settings(&self) -> Vec<Setting> {

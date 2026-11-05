@@ -36,7 +36,7 @@ struct DcBlockerVoice {
 
 impl ModuleSpec for DcBlocker {
     fn name(&self) -> &'static str {
-        "DC blocker"
+        "mixing/dc blocker"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

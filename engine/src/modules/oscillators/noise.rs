@@ -103,7 +103,7 @@ struct NoiseVoice {
 
 impl ModuleSpec for Noise {
     fn name(&self) -> &'static str {
-        "noise"
+        "oscillators/noise"
     }
 
     fn short_name(&self) -> &'static str {

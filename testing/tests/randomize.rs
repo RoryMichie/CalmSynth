@@ -14,7 +14,7 @@ fn named(document: &Document, name: &str) -> ModuleId {
 /// A saw through a ladder, its cutoff modulated by an envelope, into the voice sum.
 fn patch() -> (Document, ModuleId, ModuleId, ModuleId) {
     let mut document = saw_patch();
-    let saw = named(&document, "VA1");
+    let saw = named(&document, "waves1");
     let (from, to) = document.connections().map(|(_, c)| (c.from, c.to)).find(|(from, _)| from.module == saw).unwrap();
     let id = document.connections().find(|(_, c)| c.from == from && c.to == to).unwrap().0;
     document.disconnect(id).unwrap();
@@ -153,7 +153,7 @@ fn what_costs_or_reshapes_is_never_rolled() {
 /// A saw into a gain whose dB alone may roll.
 fn gain_patch() -> (Document, ModuleId) {
     let mut document = saw_patch();
-    let saw = named(&document, "VA1");
+    let saw = named(&document, "waves1");
     let to = document.connections().map(|(_, c)| c).find(|c| c.from.module == saw).unwrap();
     let id = document.connections().find(|(_, c)| *c == to).unwrap().0;
     document.disconnect(id).unwrap();
@@ -208,7 +208,7 @@ fn pins_are_saved_unlike_their_defaults_and_loaded() {
     let saved = text(&document);
     assert!(!saved.contains("\"Q\": false"));
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
-    let (saw, ladder) = (named(&loaded, "VA1"), named(&loaded, "filter1"));
+    let (saw, ladder) = (named(&loaded, "waves1"), named(&loaded, "filter1"));
     assert!(loaded.pinned(ladder, &PinPart::Setting("response".into())));
     assert!(!loaded.pinned(saw, &PinPart::Input("pitch".into())));
     assert!(loaded.pinned(saw, &PinPart::Module));

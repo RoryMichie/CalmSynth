@@ -255,7 +255,7 @@ pub(crate) enum Action {
     /// module's place instead.
     InsertFrom {
         file: PathBuf,
-        /// The modules' names in that patch, comma-separated: "VA1,VA2,filter1".
+        /// The modules' names in that patch, comma-separated: "waves1,waves2,filter1".
         modules: String,
         /// The module of this patch they replace, instead of a place.
         #[arg(long)]
@@ -1295,7 +1295,7 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     std::fs::write(&batch, made.batch.join("\n") + "\n")
         .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
     // The file keeps the macros where the preset has them, as a host loading it puts them.
-    // The steps begin by removing the saw patch's VA1.
+    // The steps begin by removing the saw patch's waves1.
     let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
     session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
     build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
@@ -2700,7 +2700,7 @@ fn kinds_json(category: Option<&str>) -> Result<(), String> {
             "key": entry.key(),
             "shortcut_of": matches!(entry, calmsynth_engine::kinds::Entry::Shortcut(_)).then_some(kind.key),
             "kind_title": kind.title,
-            "about": calmsynth_engine::kinds::description_of(kind.name),
+            "about": calmsynth_engine::kinds::description_of(kind.key),
             "title": entry.title(),
             "category": entry.category(),
             "description": entry.description(),
@@ -2755,13 +2755,13 @@ mod tests {
     #[test]
     fn a_choice_is_every_option_or_those_named() {
         let patch = calmsynth_editing::patch_message(&calmsynth_editing::saw_patch(), None, 0, 0).patch;
-        let all = fit_choice(&patch, "VA1 shape").unwrap();
+        let all = fit_choice(&patch, "waves1 shape").unwrap();
         let words: Vec<&str> = all.options.iter().map(|o| o.0.as_str()).collect();
         assert_eq!(words, ["sine", "triangle", "saw", "square"]);
-        let some = fit_choice(&patch, "VA1 shape=saw, square").unwrap();
+        let some = fit_choice(&patch, "waves1 shape=saw, square").unwrap();
         assert_eq!(some.options.len(), 2);
-        assert!(fit_choice(&patch, "VA1 shape=kazoo").is_err());
-        assert!(fit_choice(&patch, "VA1 nothing").is_err());
+        assert!(fit_choice(&patch, "waves1 shape=kazoo").is_err());
+        assert!(fit_choice(&patch, "waves1 nothing").is_err());
     }
 
     #[test]
@@ -2781,7 +2781,7 @@ mod tests {
         let steps = vec![
             Step::Name(s("Built")),
             Step::Author(s("Someone (from Serum)")),
-            Step::Remove(s("VA1")),
+            Step::Remove(s("waves1")),
             Step::Insert { kind: s("va"), name: s("Osc A") },
             Step::Voicing { module: s("Osc A"), per_voice: true },
             Step::Insert { kind: s("filter"), name: s("Filter") },
@@ -2852,11 +2852,11 @@ mod tests {
 
     #[test]
     fn a_batch_is_read_without_the_byte_order_mark_powershell_pipes() {
-        let lines = batch_lines("\u{feff}rename VA1 osc\n# a comment\n\nshow").unwrap();
+        let lines = batch_lines("\u{feff}rename waves1 osc\n# a comment\n\nshow").unwrap();
         assert_eq!(lines.len(), 2);
-        assert_eq!((lines[0].0, lines[0].1.as_str()), (1, "rename VA1 osc"));
+        assert_eq!((lines[0].0, lines[0].1.as_str()), (1, "rename waves1 osc"));
         assert_eq!(lines[1].0, 4);
-        let refused = batch_lines("rename VA1 osc\nnot-a-command").map(|_| ()).unwrap_err();
+        let refused = batch_lines("rename waves1 osc\nnot-a-command").map(|_| ()).unwrap_err();
         assert!(refused.starts_with("line 2:"), "{refused}");
     }
 
@@ -2868,7 +2868,7 @@ mod tests {
         let written = std::fs::read_to_string(&path).unwrap();
         let before = show::lines(&session.patch(), None);
         let edits = path.with_extension("txt");
-        std::fs::write(&edits, "rename VA1 osc\nset osc pitch 12\nrename nothing other\n").unwrap();
+        std::fs::write(&edits, "rename waves1 osc\nset osc pitch 12\nrename nothing other\n").unwrap();
         let refused = on_session(&mut session, Action::Batch { file: edits.clone() }).unwrap_err();
         assert!(refused.starts_with("line 3: rename nothing other:"), "{refused}");
         assert!(refused.ends_with("The patch is as it was before the batch."), "{refused}");

@@ -89,7 +89,7 @@ struct MidiControllerState {
 
 impl ModuleSpec for MidiController {
     fn name(&self) -> &'static str {
-        "MIDI controller"
+        "modulators/midi controller"
     }
 
     fn short_name(&self) -> &'static str {

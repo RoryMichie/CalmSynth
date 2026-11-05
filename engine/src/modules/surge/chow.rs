@@ -53,7 +53,7 @@ struct ChowVoice(Chow, bool);
 
 impl ModuleSpec for SurgeChow {
     fn name(&self) -> &'static str {
-        "chow"
+        "effects/surge xt/chow"
     }
 
     fn settings(&self) -> Vec<Setting> {

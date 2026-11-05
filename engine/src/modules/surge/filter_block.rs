@@ -188,7 +188,7 @@ impl Default for SurgeFilterBlock {
 
 impl ModuleSpec for SurgeFilterBlock {
     fn name(&self) -> &'static str {
-        "filter block"
+        "filters/surge xt/filter block"
     }
 
     fn short_name(&self) -> &'static str {

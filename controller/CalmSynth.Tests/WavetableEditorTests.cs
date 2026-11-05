@@ -23,7 +23,7 @@ public sealed class WavetableEditorTests
 
     private const uint Table = 2;
 
-    private static Module Wavetable() => new(Table, "wavetable 1", "wavetable oscillator", "", false, false, Voicing.PerVoice, false,
+    private static Module Wavetable() => new(Table, "wavetable 1", "oscillators/wavetable", "", false, false, Voicing.PerVoice, false,
         [
             new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds),
             new Input("frame", false, false, 0, "", 0.1f, true, Combines.Adds),

@@ -8,7 +8,7 @@ use crate::settings::SettingValue;
 
 /// What a control is, read from its settings, or none for a module that is not a control.
 pub fn control_type(spec: &dyn ModuleSpec) -> Option<ControlType> {
-    if spec.name() != "control" {
+    if spec.name() != "flows/control" {
         return None;
     }
     spec.settings().into_iter().find_map(|setting| match setting.value {

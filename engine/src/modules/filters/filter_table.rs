@@ -130,7 +130,7 @@ pub fn default_table() -> Arc<Wavetable> {
 
 impl ModuleSpec for FilterTable {
     fn name(&self) -> &'static str {
-        "filter table"
+        "filters/filter table"
     }
 
     fn tables(&self) -> Vec<(&'static str, Arc<Wavetable>)> {

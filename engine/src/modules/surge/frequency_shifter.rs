@@ -49,7 +49,7 @@ struct ShifterVoice {
 
 impl ModuleSpec for SurgeFrequencyShifter {
     fn name(&self) -> &'static str {
-        "frequency shifter XT"
+        "effects/surge xt/frequency shifter"
     }
 
     fn settings(&self) -> Vec<Setting> {

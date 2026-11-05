@@ -138,7 +138,7 @@ fn between(space: MorphSpace, a: f64, b: f64, u: f64) -> f64 {
 
 impl ModuleSpec for Morph {
     fn name(&self) -> &'static str {
-        "morph"
+        "flows/morph"
     }
 
     fn short_name(&self) -> &'static str {

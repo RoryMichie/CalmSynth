@@ -104,11 +104,7 @@ impl Default for SurgeFilter {
 
 impl ModuleSpec for SurgeFilter {
     fn name(&self) -> &'static str {
-        "filter XT"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "filter XT"
+        "filters/surge xt/filter"
     }
 
     fn settings(&self) -> Vec<Setting> {

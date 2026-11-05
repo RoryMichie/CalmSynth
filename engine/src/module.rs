@@ -1986,11 +1986,12 @@ pub trait ModuleSpec: Debug + Send + Sync {
         false
     }
 
-    /// What a module of this kind is called when it is added, before its number: "VA", of
-    /// "VA1". The number follows with no space (Rory, 2 October 2026), so it does not end in a
-    /// digit, which would be heard as part of the number.
+    /// What a module of this kind is called when it is added, before its number: "waves", of
+    /// "waves1". The number follows with no space (Rory, 2 October 2026), so it does not end in a
+    /// digit, which would be heard as part of the number. Unless a kind says otherwise, the last
+    /// step of its shortname: "ladder" of "filters/ladder".
     fn short_name(&self) -> &'static str {
-        self.name()
+        crate::kinds::last_step(self.name())
     }
 
     /// Its settings, as they stand.

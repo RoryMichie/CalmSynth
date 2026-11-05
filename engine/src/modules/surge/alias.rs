@@ -154,7 +154,7 @@ struct AliasVoice {
 
 impl ModuleSpec for SurgeAlias {
     fn name(&self) -> &'static str {
-        "alias oscillator"
+        "oscillators/surge xt/alias"
     }
 
     fn short_name(&self) -> &'static str {

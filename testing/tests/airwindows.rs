@@ -93,17 +93,19 @@ fn every_airwindows_effect_is_the_same_whatever_the_blocks() {
 /// are in Surge's order: by group, and within one by Surge's display order.
 #[test]
 fn each_effect_is_a_kind_in_its_branch_in_surges_order() {
-    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows").collect();
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows ports").collect();
     assert_eq!(listed.len(), EFFECTS.len());
     let mut last = (0, 0);
     for kind in listed {
-        let info = EFFECTS.iter().find(|info| info.key == kind.key).expect("an effect");
-        assert_eq!((kind.name, kind.title, kind.category), (info.name, info.title, info.category));
+        let place = calmsynth_engine::modules::airwindows::shortnames().iter().position(|&s| s == kind.key);
+        let info = &EFFECTS[place.expect("an effect")];
+        let group = info.category.strip_prefix("airwindows/").unwrap();
+        assert_eq!((kind.title, kind.category()), (info.title, &*format!("airwindows ports/{group}")));
         let place = (GROUPS.iter().position(|&g| g == info.category).unwrap(), info.order);
         assert!(place > last, "{} out of order", kind.key);
         last = place;
         let made = (kind.make)();
-        assert_eq!(made.name(), info.name);
+        assert_eq!(made.name(), kind.key);
         let choices = info.parameters.iter().filter(|p| matches!(p.unit, Unit::Choice(_))).count();
         assert_eq!(made.settings().len(), choices, "{}", kind.key);
         assert_eq!(made.own_inputs().len(), 1 + info.parameters.len() - choices, "{}", kind.key);

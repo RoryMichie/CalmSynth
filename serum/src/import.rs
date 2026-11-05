@@ -750,7 +750,7 @@ impl Builder {
         if !patch.author.is_empty() {
             self.step(Step::Author(format!("{} (from Serum)", patch.author)));
         }
-        self.step(Step::Remove("VA1".into()));
+        self.step(Step::Remove("waves1".into()));
         // Serum's bend range, up and down, each 0.5 + semitones / 48 (its default 2 either way
         // is 0.5417 and 0.4583): CalmSynth's is one range both ways, the larger.
         let (up, down) = ((p(patch, "Bend U") - 0.5) * 48.0, (0.5 - p(patch, "Bend D")) * 48.0);

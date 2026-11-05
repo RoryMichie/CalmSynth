@@ -32,7 +32,7 @@ struct PanVoice;
 
 impl ModuleSpec for Pan {
     fn name(&self) -> &'static str {
-        "pan"
+        "mixing/pan"
     }
 
     fn short_name(&self) -> &'static str {

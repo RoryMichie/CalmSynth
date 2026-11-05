@@ -53,7 +53,7 @@ struct Dx7LfoState {
 
 impl crate::module::ModuleSpec for Dx7Lfo {
     fn name(&self) -> &'static str {
-        "DX7 LFO"
+        "modulators/dx7 lfo"
     }
 
     fn short_name(&self) -> &'static str {

@@ -57,11 +57,7 @@ struct DistortedCombVoice {
 
 impl ModuleSpec for DistortedCombFilter {
     fn name(&self) -> &'static str {
-        "distorted comb"
-    }
-
-    fn short_name(&self) -> &'static str {
-        "dcomb"
+        "filters/serum/distorted comb"
     }
 
     fn settings(&self) -> Vec<Setting> {

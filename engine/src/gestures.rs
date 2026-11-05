@@ -638,7 +638,7 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
     if document.is_core(module) || new.is_core() {
         return Err(EditError::Core);
     }
-    if document.is_flow(module) || new.name() == "flow" {
+    if document.is_flow(module) || new.name() == "flows/flow" {
         return Err(EditError::FlowReplaced);
     }
     let flow = document.flow(module);

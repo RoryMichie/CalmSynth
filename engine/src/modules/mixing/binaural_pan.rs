@@ -97,7 +97,7 @@ struct BinauralVoice {
 
 impl ModuleSpec for BinauralPan {
     fn name(&self) -> &'static str {
-        "binaural pan"
+        "mixing/binaural pan"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

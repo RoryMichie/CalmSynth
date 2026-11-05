@@ -5,7 +5,7 @@
     "kind": "insert_from",
     "path": "C:\\Patches\\Wobble.calmsynth",
     "modules": [
-      "VA1",
+      "waves1",
       "filter1",
       "filter2"
     ],

@@ -1117,7 +1117,7 @@ mod tests {
         let mut macros = vec![0.0; MACROS];
         macros[0] = 0.25;
         macros[1023] = 1.0;
-        let slots = vec![SavedSlot { slot: 7, module: "VA1".into(), rest: Some("pitch".into()), setting: None }];
+        let slots = vec![SavedSlot { slot: 7, module: "waves1".into(), rest: Some("pitch".into()), setting: None }];
         let (loaded, values, kept) = load_state(&save_state(&patch, &macros, &slots)).unwrap();
         assert_eq!(loaded, Some(patch));
         assert_eq!(values, macros);

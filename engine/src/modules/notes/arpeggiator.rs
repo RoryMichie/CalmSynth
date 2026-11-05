@@ -118,7 +118,7 @@ impl Arpeggiator {
 
 impl ModuleSpec for Arpeggiator {
     fn name(&self) -> &'static str {
-        "arpeggiator"
+        "notes/arpeggiator"
     }
 
     fn short_name(&self) -> &'static str {

@@ -61,11 +61,11 @@ struct LoopedLowPassVoice {
 
 impl ModuleSpec for LoopedLowPassFilter {
     fn name(&self) -> &'static str {
-        "looped low pass"
+        "filters/serum/french lp"
     }
 
     fn short_name(&self) -> &'static str {
-        "looped"
+        "French LP"
     }
 
     fn settings(&self) -> Vec<Setting> {

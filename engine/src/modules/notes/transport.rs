@@ -27,7 +27,7 @@ impl TransportSignals {
 
 impl ModuleSpec for TransportSignals {
     fn name(&self) -> &'static str {
-        "transport"
+        "notes/transport"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

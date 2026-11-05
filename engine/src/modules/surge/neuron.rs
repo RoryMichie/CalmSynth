@@ -92,7 +92,7 @@ struct NeuronVoice(Neuron);
 
 impl ModuleSpec for SurgeNeuron {
     fn name(&self) -> &'static str {
-        "neuron"
+        "effects/surge xt/neuron"
     }
 
     fn settings(&self) -> Vec<Setting> {

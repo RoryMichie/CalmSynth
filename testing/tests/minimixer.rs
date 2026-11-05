@@ -427,8 +427,7 @@ fn a_bypass_passes_the_minimixer_by_with_its_module() {
 fn what_makes_sound_has_the_outputs_part_alone_though_it_takes_sound_in() {
     // The wavetable oscillator's copy FM is an input for sound, and a way of modulating it, not a
     // sound it works on; the sample and hold's is.
-    use calmsynth_engine::kinds::kinds;
-    let made = |key: &str| (kinds().iter().find(|kind| kind.key == key).unwrap().make)();
+    let made = |key: &str| (calmsynth_engine::kinds::by_key(key).unwrap().make)();
     let wavetable = made("wavetable");
     assert!(wavetable.own_inputs().iter().any(|input| input.audio));
     let shape = wavetable.minimixer().unwrap();

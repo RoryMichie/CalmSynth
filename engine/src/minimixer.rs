@@ -35,12 +35,25 @@ pub const CATEGORY: &str = "minimixer";
 
 /// The kinds of module that have a minimixer, by their category in the player's list: what makes
 /// or works on sound. Not modulators, logic, notes, flows, debugging, or the core.
-const MIXED: &[&str] = &["oscillators", "kits", "filters", "distortion", "effects", "mixing"];
+const MIXED: &[&str] = &["oscillators", "kits", "physical", "filters", "distortion", "effects", "mixing"];
 
 /// Kinds in those categories that have none: the MSEG, a modulator first; and those whose sound
 /// is more than one, whose first output or input is not the whole of it: the band splitter, the
-/// mid side split and join, and the dry wet, which is a mixer already.
-const UNMIXED: &[&str] = &["MSEG", "band splitter", "mid side split", "mid side join", "dry wet"];
+/// mid side split and join, and the dry wet, which is a mixer already. And Surge XT's scene parts,
+/// which the Surge import places as Surge has them and which were in a category of their own
+/// until 5 November 2026: the noise, filter block, low cut, hard clip, and combinator.
+const UNMIXED: &[&str] = &[
+    "oscillators/mseg",
+    "filters/band splitter",
+    "mixing/mid side split",
+    "mixing/mid side join",
+    "mixing/dry wet",
+    "oscillators/surge xt/noise",
+    "filters/surge xt/filter block",
+    "filters/surge xt/low cut",
+    "distortion/surge xt/hard clip",
+    "mixing/surge xt/combinator",
+];
 
 /// Auto gain's options, by its values from 0: off; measured, the wet's loudness metered and
 /// matched to the dry's; static, the input's gain undone and, for a shaper, its curve's loudness
@@ -73,7 +86,7 @@ impl AutoGain {
 /// The kinds that work out their own static auto gain from their curve: the shapers. Where the
 /// minimixer is in use, the module hears the input's gain and gives its makeup by hidden
 /// connections ([`Shape::reckons`]).
-const RECKONING: &[&str] = &["distortion", "shaper table", "pickup", "bit crusher"];
+const RECKONING: &[&str] = &["distortion/distortion", "distortion/shaper table", "distortion/pickup", "distortion/bit crusher"];
 
 /// What a minimixer input does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -305,7 +318,10 @@ impl Shape {
 /// breath's back, the object-based kit's objects), so their minimixer is its output's alone:
 /// the oscillators and the kits, but for the sample and hold, which holds the sound it is given.
 const MAKERS: &[&str] = &["oscillators", "kits"];
-const MAKER_THAT_TAKES_SOUND: &str = "sample and hold";
+/// The physical category's makers, which excite what rings and take no sound: the rest of it
+/// rings with the sound put in, as a filter does.
+const PHYSICAL_MAKERS: &[&str] = &["physical/bow", "physical/breath", "physical/mallet"];
+const MAKER_THAT_TAKES_SOUND: &str = "oscillators/sample and hold";
 
 /// Whether modules of kind `name` have a minimixer, and whether it has an input's part.
 fn mixed(name: &str) -> Option<bool> {
@@ -313,8 +329,11 @@ fn mixed(name: &str) -> Option<bool> {
     let kinds = MIXED_KINDS.get_or_init(|| {
         crate::kinds::kinds()
             .iter()
-            .filter(|kind| MIXED.contains(&kind.top()) && !UNMIXED.contains(&kind.name))
-            .map(|kind| (kind.name, !MAKERS.contains(&kind.top()) || kind.name == MAKER_THAT_TAKES_SOUND))
+            .filter(|kind| MIXED.contains(&kind.top()) && !UNMIXED.contains(&kind.key))
+            .map(|kind| {
+                let maker = MAKERS.contains(&kind.top()) || PHYSICAL_MAKERS.contains(&kind.key);
+                (kind.key, !maker || kind.key == MAKER_THAT_TAKES_SOUND)
+            })
             .collect()
     });
     kinds.get(name).copied()

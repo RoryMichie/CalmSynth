@@ -95,7 +95,7 @@ struct Fm2Voice {
 
 impl ModuleSpec for SurgeFm2 {
     fn name(&self) -> &'static str {
-        "FM2 oscillator"
+        "oscillators/surge xt/fm2"
     }
 
     fn short_name(&self) -> &'static str {

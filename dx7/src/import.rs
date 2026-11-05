@@ -29,7 +29,7 @@ pub fn import(voice: &Voice, flow_file: &str) -> Made {
     let mut steps = Vec::new();
     let name = voice.name();
     steps.push(Step::Name(if name.is_empty() { "DX7 voice".into() } else { name.clone() }));
-    steps.push(Step::Remove("VA1".into()));
+    steps.push(Step::Remove("waves1".into()));
     steps.push(Step::InsertFlow { file: flow_file.into() });
     let set = |steps: &mut Vec<Step>, module: &str, input: String, value: f64| {
         steps.push(Step::Set { module: module.into(), input, value });

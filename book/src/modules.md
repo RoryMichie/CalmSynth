@@ -2,7 +2,7 @@
 
 This part of the book lists every kind of module, with all of its inputs, outputs and settings. Each one is described as Alt+Space describes it in the controller. The reference is generated from the engine, so it matches the release it was built from.
 
-Some modules can be inserted under several names. Each name is a different starting point. For example, saw and square are both the VA oscillator, with a different shape chosen. These modules are described once, under the module's own name.
+Some modules can be inserted under several names. Each name is a different starting point. For example, saw and square are both basic waves, with a different shape chosen. These modules are described once, under the module's own name.
 
 Each input rests at a value, in its own units. Connections to the input add to that value or multiply it. Each output gives out a signal, usually within the range shown.
 

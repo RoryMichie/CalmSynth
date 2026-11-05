@@ -641,7 +641,7 @@ impl CodeModule {
 
 impl ModuleSpec for CodeModule {
     fn name(&self) -> &'static str {
-        "code"
+        "logic/code"
     }
 
     fn settings(&self) -> Vec<Setting> {

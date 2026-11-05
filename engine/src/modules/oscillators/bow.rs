@@ -72,7 +72,7 @@ fn friction(difference: f32, slope: f32) -> f32 {
 
 impl ModuleSpec for Bow {
     fn name(&self) -> &'static str {
-        "bow"
+        "physical/bow"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

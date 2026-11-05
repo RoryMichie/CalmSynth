@@ -11,7 +11,7 @@ use calmsynth_engine::settings::{SettingChange, SettingValue};
 fn print_parts() {
     for kind in kinds() {
         let spec = (kind.make)();
-        println!("{}", kind.name);
+        println!("{}", kind.key);
         for input in spec.inputs() {
             println!("  in {} rest {} {} nudge {}", input.name, input.rest, input.unit, input.nudge());
         }
@@ -28,11 +28,11 @@ fn print_parts() {
 fn every_part_of_a_described_kind_is_described() {
     let mut missing = Vec::new();
     for kind in kinds() {
-        let Some(described) = about::of(kind.name) else {
-            missing.push(format!("{}, the kind itself", kind.name));
+        let Some(described) = about::of(kind.key) else {
+            missing.push(format!("{}, the kind itself", kind.key));
             continue;
         };
-        assert!(!described.text.is_empty(), "{} has no description", kind.name);
+        assert!(!described.text.is_empty(), "{} has no description", kind.key);
         // The kind as the list makes it, as each shortcut to it does, and with each of its
         // choices made: a setting one choice offers and another does not is described all the
         // same.
@@ -82,8 +82,8 @@ fn every_part_of_a_described_kind_is_described() {
             }
         }
         for (which, name) in &parts {
-            if about::part(kind.name, *which, name).is_none() {
-                missing.push(format!("{} {which:?} {name}", kind.name));
+            if about::part(kind.key, *which, name).is_none() {
+                missing.push(format!("{} {which:?} {name}", kind.key));
             }
         }
         // Nothing described that the kind does not have, which a renamed port would leave.
@@ -92,7 +92,7 @@ fn every_part_of_a_described_kind_is_described() {
         {
             for (pattern, _) in list {
                 let there = parts.iter().any(|(each, name)| *each == which && about::matches(pattern, name));
-                assert!(there, "{} describes {which:?} {pattern}, which it does not have", kind.name);
+                assert!(there, "{} describes {which:?} {pattern}, which it does not have", kind.key);
             }
         }
     }

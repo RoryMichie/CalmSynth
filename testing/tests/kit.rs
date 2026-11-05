@@ -811,10 +811,14 @@ fn a_kit_saved_with_its_old_sympathetic_level_sounds_as_it_did() {
     let output = patch.output();
     patch.connect(kit.port(InstrumentKit::AUDIO), output.port(0)).unwrap();
     patch.set_rest(kit.port(InstrumentKit::SYMPATHETIC_LEVEL), -50.0).unwrap();
+    // As a file of format 3 has it, the kit by its name then.
     let mut saved = calmsynth_patchfile::save(&patch, None);
     saved.calmsynth = 3;
+    for module in saved.modules.iter_mut().filter(|module| module.kind == "kits/instrument") {
+        module.kind = "instrument kit".into();
+    }
     let loaded = calmsynth_patchfile::load(&saved).unwrap();
-    let (id, _) = loaded.modules().find(|(_, spec)| spec.name() == "instrument kit").unwrap();
+    let (id, _) = loaded.modules().find(|(_, spec)| spec.name() == "kits/instrument").unwrap();
     assert_eq!(loaded.rest(id.port(InstrumentKit::SYMPATHETIC_LEVEL)), Some(-5.5));
 }
 

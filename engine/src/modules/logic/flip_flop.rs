@@ -88,7 +88,7 @@ struct FlipFlopVoice {
 
 impl ModuleSpec for FlipFlop {
     fn name(&self) -> &'static str {
-        "flip-flop"
+        "logic/flip-flop"
     }
 
     fn short_name(&self) -> &'static str {

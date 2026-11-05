@@ -35,7 +35,7 @@ struct DryWetVoice;
 
 impl ModuleSpec for DryWet {
     fn name(&self) -> &'static str {
-        "dry wet"
+        "mixing/dry wet"
     }
 
     fn short_name(&self) -> &'static str {

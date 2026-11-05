@@ -249,7 +249,7 @@ fn zones_play_the_same_bits_in_any_blocks_among_shards_and_as_the_reference() {
 fn a_zone_turned_off_plays_as_no_zone_to_the_bit() {
     let mut document = busy();
     let played = playing();
-    let flows: Vec<ModuleId> = document.modules().filter(|(_, spec)| spec.name() == "flow").map(|(id, _)| id).collect();
+    let flows: Vec<ModuleId> = document.modules().filter(|(_, spec)| spec.name() == "flows/flow").map(|(id, _)| id).collect();
     for &flow in &flows {
         oversample(&mut document, flow, "off");
     }
@@ -313,7 +313,7 @@ fn the_oversampling_is_saved_and_loaded_and_a_patch_without_it_is_as_the_flow_ar
     let mut value: serde_json::Value = serde_json::to_value(&saved).unwrap();
     let mut taken = 0;
     for module in value["modules"].as_array_mut().unwrap() {
-        if module["kind"] == "flow" {
+        if module["kind"] == "flows/flow" {
             assert!(module["settings"].as_object_mut().unwrap().remove("oversampling").is_some());
             taken += 1;
         }
@@ -321,7 +321,7 @@ fn the_oversampling_is_saved_and_loaded_and_a_patch_without_it_is_as_the_flow_ar
     assert_eq!(taken, 2);
     let old = calmsynth_patchfile::load(&serde_json::from_value(value).unwrap()).unwrap();
     assert!(old.with_zones().is_none(), "every flow as the flow around it, and so off");
-    for (id, spec) in old.modules().filter(|(_, spec)| spec.name() == "flow") {
+    for (id, spec) in old.modules().filter(|(_, spec)| spec.name() == "flows/flow") {
         assert_eq!(spec.oversamples_within(), None, "{}", old.name(id).unwrap());
     }
 }
@@ -350,7 +350,7 @@ fn nothing_is_allocated_while_a_zone_plays() {
 
 /// The kind `name`, its own "oversampling" set to `own` where it has one.
 fn kind(name: &str, own: Option<&str>) -> std::sync::Arc<dyn calmsynth_engine::ModuleSpec> {
-    let made = (calmsynth_engine::kinds::by_name(name).unwrap_or_else(|| panic!("no kind {name}")).make)();
+    let made = (calmsynth_engine::kinds::by_key(name).unwrap_or_else(|| panic!("no kind {name}")).make)();
     let Some(own) = own else { return made };
     let options = made
         .settings()

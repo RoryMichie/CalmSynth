@@ -733,7 +733,7 @@ struct Wavetables {
 
 impl ModuleSpec for WavetableOscillator {
     fn name(&self) -> &'static str {
-        "wavetable oscillator"
+        "oscillators/wavetable"
     }
 
     fn short_name(&self) -> &'static str {

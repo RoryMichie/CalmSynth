@@ -282,7 +282,7 @@ fn segment_type_choice(kind: SegmentType) -> usize {
 
 impl ModuleSpec for SurgeLfo {
     fn name(&self) -> &'static str {
-        "LFO"
+        "modulators/surge xt/lfo"
     }
 
     fn short_name(&self) -> &'static str {

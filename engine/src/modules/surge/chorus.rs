@@ -53,7 +53,7 @@ struct ChorusVoice(Box<chorus::Chorus>);
 
 impl ModuleSpec for SurgeChorus {
     fn name(&self) -> &'static str {
-        "chorus XT"
+        "effects/surge xt/chorus"
     }
 
     fn settings(&self) -> Vec<Setting> {

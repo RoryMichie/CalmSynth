@@ -44,12 +44,12 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
         return Some(about);
     }
     // The code module's ports are its variables, named by the player.
-    if name == "code" && which == Part::Input && part == crate::modules::CodeModule::INSPECTOR_RESET {
+    if name == "logic/code" && which == Part::Input && part == crate::modules::CodeModule::INSPECTOR_RESET {
         return Some(
             "Hidden: the inspector sets it to forget a watched variable's statistics, its rest set anew each time.",
         );
     }
-    if name == "code" && which != Part::Setting {
+    if name == "logic/code" && which != Part::Setting {
         return Some(match which {
             Part::Input => CODE_INPUT,
             _ => CODE_OUTPUT,
@@ -153,7 +153,7 @@ const GATE_B: &str = "The second gate, open at 0.5 and above.";
 
 static ABOUT: &[About] = &[
     About {
-        name: "envelope",
+        name: "modulators/envelope",
         text: "An ADSR envelope: attack, decay, sustain, and release. It rises over its attack, falls to its sustain level, holds there while the key is down, and dies away when the key is released. It can also play straight through whatever the key does, or loop for as long as the key is held. Use it to shape a note's loudness, sweep a filter, or move anything else once per note.",
         inputs: &[
             (
@@ -221,7 +221,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "filter XT",
+        name: "filters/surge xt/filter",
         text: "Surge XT's standard filters, as Surge plays them: low pass, high pass, and band pass at 12 or 24 dB an octave, notch at 12 or 24, and the allpass, each type with Surge's subtypes. It runs at twice the sample rate as Surge's filters do, and works out its cutoff and resonance every 32 samples, easing between them as Surge does. Use it for any Surge-style subtractive sound: the standard subtype is smooth and musical, driven grits up as it is pushed and rings of itself at high resonance, and clean is the plain textbook filter.",
         inputs: &[
             ("audio", FILTERED),
@@ -236,7 +236,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "legacy ladder",
+        name: "filters/surge xt/legacy ladder",
         text: "Surge XT's Legacy Ladder, the Moog-style low pass Surge has had from the start: four stages in a row, the first saturating, fed back from the last for resonance, heard after the first, second, third, or fourth stage for 6 to 24 dB an octave. It runs at twice the sample rate as Surge's filters do. Use it for warm, round basses and leads with a thick, slightly gritty resonance.",
         inputs: &[
             ("audio", FILTERED),
@@ -250,7 +250,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "vintage ladder",
+        name: "filters/surge xt/vintage ladder",
         text: "Surge XT's Vintage Ladder: three models of the Moog transistor ladder, a 24 dB an octave low pass that saturates in every stage, its resonance singing and taking the bass away as it rises. It runs at twice the sample rate as Surge's filters do. Use it for classic analog basses, leads, and sweeps; type 1 is the roundest, types 2 and 3 the more detailed models of the circuit.",
         inputs: &[
             ("audio", FILTERED),
@@ -265,7 +265,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "comb XT",
+        name: "filters/surge xt/comb",
         text: "Surge XT's comb filters, Comb + and Comb -: a short delay a period of the cutoff long, fed back into itself, which rings at a pitch and gives a sound a metallic, tuned resonance. It runs at twice the sample rate as Surge's filters do. Use it with key tracking at 1 to pitch noise or a pluck to the note, or swept for flanging and resonant effects.",
         inputs: &[
             ("audio", FILTERED),
@@ -281,7 +281,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sample and hold XT",
+        name: "filters/surge xt/sample and hold",
         text: "Surge XT's Sample & Hold filter: it takes a sample of the sound at a rate set by its cutoff and holds it until the next, a sample-rate reducer whose steps can follow the note. It runs at twice the sample rate as Surge's filters do. Use it for crunchy, aliased, lo-fi tones, or with key tracking so the grit stays in tune across the keyboard.",
         inputs: &[
             ("audio", FILTERED),
@@ -293,7 +293,7 @@ static ABOUT: &[About] = &[
     },
     // Surge XT's EQ and tone effects.
     About {
-        name: "EQ XT",
+        name: "effects/surge xt/eq",
         text: "Surge XT's EQ: three bell-shaped bands, each lifting or cutting the sound around its own frequency, one after the other, then a gain and a mix. Each band can be switched off. Use it to shape a tone, carve room for other parts, or with a narrow band and a big boost for resonant, nasal colour.",
         inputs: &[
             ("audio", "The sound to be equalised."),
@@ -317,7 +317,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "graphic EQ",
+        name: "effects/surge xt/graphic eq",
         text: "Surge XT's Graphic EQ: eleven bands at fixed frequencies from 30 Hz to 16 kHz, each half an octave wide, lifting or cutting the sound around its frequency, then a gain. Each band can be switched off. Use it for broad tone shaping, like the sliders of a hi-fi EQ.",
         inputs: &[
             ("audio", "The sound to be equalised."),
@@ -350,7 +350,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "conditioner",
+        name: "effects/surge xt/conditioner",
         text: "Surge XT's Conditioner, a master-bus tidier: a bass and a treble band, a stereo width with a low cut on the side, a balance, and a limiter that looks ahead to catch peaks before they arrive, so its sound is 128 samples late. Use it at the end of a patch to brighten or warm it, keep the low end in mono, and hold it under full scale while making it louder.",
         inputs: &[
             ("audio", PROCESSED),
@@ -372,7 +372,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "distortion XT",
+        name: "distortion/surge xt/distortion",
         text: "Surge XT's Distortion: an EQ band to shape what goes in, a choice of eight waveshapers driven hard with feedback, high cuts either side of the shaper to tame its fizz, and an EQ band to shape what comes out. It runs four times oversampled. Use it for warm saturation at low drive, fuzz and grit at high, or with feedback for snarling, unstable tones.",
         inputs: &[
             ("audio", PROCESSED),
@@ -396,7 +396,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "waveshaper effect",
+        name: "distortion/surge xt/waveshaper effect",
         text: "Surge XT's WaveShaper effect: any of Surge's waveshapers, with a bias and a drive, between low and high cuts before and after, then a gain and a mix. It runs twice oversampled. Unlike the waveshaper, which sits in each voice as Surge's scene waveshaper does, this one works on the whole sound as an effect. Use it for saturation, folding, rectifying, or harmonic colour on a bus, with the mix for parallel distortion.",
         inputs: &[
             ("audio", PROCESSED),
@@ -419,7 +419,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "exciter",
+        name: "effects/surge xt/exciter",
         text: "Surge XT's Exciter, by Jatin Chowdhury, after the Aphex Aural Exciter: it takes the top of the sound, saturates it, shapes it by its own loudness, and adds it back, for presence and sparkle without simply turning up the treble. It runs twice oversampled. Use it to bring a dull pad or vocal forward, or to add bite to a bass's upper harmonics.",
         inputs: &[
             ("audio", PROCESSED),
@@ -433,7 +433,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "neuron",
+        name: "effects/surge xt/neuron",
         text: "Surge XT's Neuron, by Jatin Chowdhury: a distortion built from the gated recurrent unit of a neural network, whose memory of its last output is a short delay, so that besides saturating it rings like a comb filter. An LFO can sweep the comb. It runs four times oversampled. Use it for strange, vocal, metallic distortion, from gentle grit to resonant howling.",
         inputs: &[
             ("audio", PROCESSED),
@@ -457,7 +457,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "treemonster",
+        name: "effects/surge xt/treemonster",
         text: "Surge XT's Treemonster: it listens for the pitch of the sound by counting the time between its rising zero crossings, and plays a sine at that pitch, either shaped by the sound's loudness or ring-modulating the sound. Use it to add a tracking sub or octave to a monophonic line, or for robotic, metallic ring modulation that follows the notes.",
         inputs: &[
             ("audio", PROCESSED),
@@ -477,7 +477,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "bonsai",
+        name: "effects/surge xt/bonsai",
         text: "Surge XT's Bonsai: a tape-ish saturator in four stages, one after the other. A bass boost that can distort, a saturation with a filter either side of its clipper, a hiss that rises with the sound's sudden changes, and a dull that rolls away the top and bottom as an old recording does. Use it to warm, thicken and age a sound; its gains in and out are set so that at 0 dB the sound comes out a little quieter than it went in.",
         inputs: &[
             ("audio", PROCESSED),
@@ -500,7 +500,7 @@ static ABOUT: &[About] = &[
     },
     // End of Surge XT's EQ and tone effects.
     About {
-        name: "gain",
+        name: "mixing/gain",
         text: "A gain, which turns a sound up or down. It has two controls that work together. dB is the volume control: 0 leaves the sound unchanged, and every 6 down roughly halves it. Amplitude is a plain multiplier: 1 is unchanged, 0 is silent. Use dB to set a sound's level, or for tremolo with an LFO; use amplitude as a VCA with an envelope connected, or for amplitude modulation from an oscillator.",
         inputs: &[
             ("audio", "The sound to be turned up or down."),
@@ -517,7 +517,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "dry wet",
+        name: "mixing/dry wet",
         text: "Mixes a dry sound and a wet one, each at its own level. Put the sound before an effect into dry and the effect's output into wet, and set how much of each you hear. Bypassed, the dry sound goes straight through, so an effect built from several modules that ends here can be switched off with one bypass.",
         inputs: &[
             ("dry", "The sound before the effect. A bypass lets this through unchanged."),
@@ -529,7 +529,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "pan",
+        name: "mixing/pan",
         text: "A pan, which places a sound between left and right. Use it to position a sound in the stereo field, or to move it from side to side with an LFO.",
         inputs: &[
             ("audio", "The sound to be placed."),
@@ -539,7 +539,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "binaural pan",
+        name: "mixing/binaural pan",
         text: "A pan that places a sound as a head hears it, rather than by turning one side down. Moved to one side, the sound reaches the far ear a fraction of a millisecond later and duller, in the head's shadow, while the near ear hears it brighter. On headphones it sounds outside your head; on speakers, wider and more natural than a plain pan. Each ear's delay can drift slowly, so the sound meanders a little, as through analog gear. Summed to mono it combs slightly, as any delay between the sides does.",
         inputs: &[
             (
@@ -568,7 +568,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "level follower",
+        name: "modulators/level follower",
         text: "A peak envelope follower: it measures how loud a sound is and gives that out from 0 to 1. It follows the peaks rather than the average loudness, so at fast settings it traces the waveform itself. Use it to duck one sound under another, open a filter on each drum hit, build an auto-wah, or turn any sound's dynamics into a modulator.",
         inputs: &[
             ("audio", "The sound whose loudness is measured. It is not passed through."),
@@ -582,7 +582,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "macro",
+        name: "modulators/macro",
         text: "A macro: one of the 1024 controls the host can see and automate. It gives out the value the host sets, from 0 to 1 or from -1 to 1, gliding to each new value over 5 milliseconds so nothing clicks. You can set it here as well as in the host. Use it to put a patch's important controls within reach of host automation or a hardware controller.",
         inputs: &[],
         outputs: &[("value", "The macro's value, from 0 to 1, or from -1 to 1 where its range says.")],
@@ -598,7 +598,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "flow",
+        name: "flows/flow",
         text: "A flow: a patch within the patch, played as one module. Outside, it shows only its controls, each named, ranged, and described by its maker, in categories of their own: a whole synthesizer behind its own panel, or one knob that does the work of many. Open it to see and change how it is built. Save it as a flow file to use in other patches; each patch keeps its own copy, which Update flow brings up to date from the file.",
         inputs: &[],
         outputs: &[],
@@ -620,7 +620,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "control",
+        name: "flows/control",
         text: "A control of a flow: one of the ports the flow shows outside, passing what it is given from one side to the other. A number is set and modulated from outside and used inside, held to its range. A choice gives the option chosen and, for each option, a level of 1 while it is chosen and 0 otherwise, fading over 5 milliseconds, so each option's modules can be faded in and out. Sound in brings sound into the flow, and out takes sound or any signal out of it. Outside the flow it shows by its label, under its category.",
         inputs: &[
             (
@@ -712,7 +712,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "morph",
+        name: "flows/morph",
         text: "A morph: one position that moves many things, each along a path of its own. Each target holds a value for each of several snapshots, spaced evenly from the first at 0 to the last at 1, and gives out its value at the position straight into whatever it is connected to, in that input's units. Connecting a target copies the input's value into every snapshot and rests the input at 0, so nothing changes until you change a snapshot. Modulate the position to sweep the whole set at once.",
         inputs: &[("position", "Where the morph is, from 0 at the first snapshot to 1 at the last.")],
         outputs: &[("target #", "The target's value at the position, in the units of what it is connected to.")],
@@ -728,7 +728,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "alternator",
+        name: "modulators/alternator",
         text: "A note alternator. It counts the notes played on the whole instrument and gives each note a step of its own, in turn or at random. With two steps, alternate notes get 0 and 1. Use it to vary each note, such as switching between two timbres, or panning notes left and right in turn.",
         inputs: &[],
         outputs: &[(
@@ -744,7 +744,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "flip-flop",
+        name: "logic/flip-flop",
         text: "A flip-flop, which jumps between -1 and 1 each time its trigger opens. Its jumps are smoothed so it doesn't alias, so it can be heard as sound. Fed a square wave, it gives a square an octave lower, which is how classic synthesizers made their sub-oscillators. Use it for sub-oscillators, or to halve the rate of any rhythm or gate.",
         inputs: &[("trigger", TRIGGER)],
         outputs: &[(
@@ -757,7 +757,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "Lorenz",
+        name: "modulators/lorenz",
         text: "A Lorenz attractor, the classic system of chaos theory, run in real time. Its three outputs wander endlessly and smoothly, never repeating yet never running away. Use it as an LFO that never loops, for slow organic drift, or at high speeds for a chaotic, buzzing tone.",
         inputs: &[(
             "speed",
@@ -774,7 +774,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "comparator",
+        name: "logic/comparator",
         text: "A comparator. It gives out 1 while one signal is at or above another, and 0 once it falls clearly below, so it doesn't chatter when the two are close. Use it to turn any signal into a gate: open whenever an LFO is above a level, or whenever one sound is louder than another.",
         inputs: &[("a", "The signal being compared."), ("b", "The level it is compared against.")],
         outputs: &[("out", "1 while a is at or above b, and 0 once a falls more than the hysteresis below b.")],
@@ -784,7 +784,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "logic",
+        name: "logic/logic",
         text: "A logic gate, which combines two gates: and, or, xor, or simply the first, each of which can be inverted. It gives out 1 or 0. Use it to build rhythms from simpler ones, or to open something only when two conditions are both met.",
         inputs: &[("a", GATE_A), ("b", GATE_B)],
         outputs: &[("out", "The result, 1 or 0.")],
@@ -800,7 +800,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "math",
+        name: "logic/math",
         text: "A math module, which combines or changes signals: the smaller or larger of two, their difference, the absolute value of one, or a crossfade between two. Use it to limit a modulation, combine two modulators, or crossfade between two sounds. On sound, the absolute value doubles the pitch, an octave up.",
         inputs: &[
             ("a", "The first signal."),
@@ -814,7 +814,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "function",
+        name: "logic/function",
         text: "A function, which gives out a formula of its input. You type a formula of x, such as x ^ 2 or 0.0001 * 100 ^ x, and the output is that formula of whatever comes in. Use it to bend a straight modulation into a curve: a velocity curve, or a number that should change a hundredfold across the keyboard, as a piano's inharmonicity does. To bring a key or velocity to 0 to 1, modulate x with a minimum of 0 and a maximum of 1; the output then declares the formula's lowest and highest over its range, so a modulation from it knows its ends too. Where the formula has no finite answer, as the square root of a negative has none, the output is 0.",
         inputs: &[
             (
@@ -850,7 +850,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "code",
+        name: "logic/code",
         text: "Code, which runs a program you type, of as many lines as you like, once every sample. Each line gives a variable a value, such as y = y + 0.1 * (x - y) for a gentle low pass, and a variable's past is read as a textbook writes it, y[n-1] for one sample back. You declare the variables as its settings: how many, then each one's name, whether it is an input, a state kept from sample to sample, or an output, and its type. Inputs and outputs are the module's ports. Use it to learn DSP by writing filters, oscillators and delays from their equations, or to try an idea out before it has a module of its own. sr is the sample rate; for k in 0..4, its lines, and end repeat them; # begins a comment. fn name(a, b), its lines, return and a value, and end define a function, which name(x, y) then calls, so a filter written once may be used many times; #! use and a name lends the code the functions of a .ccm file beside the code's own file or in the library folder. A code module is saved as a .ccm file and loaded from one, its variables and settings said above its code in lines beginning #!.",
         inputs: &[],
         outputs: &[],
@@ -992,7 +992,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "map",
+        name: "logic/map",
         text: "A map, which looks its input up in a table of entries and gives out the entry's value: the table for steps, as the function is the formula for curves. Each entry's in and out are inputs, so a macro or a sequencer can move them while the patch plays. Fed a pitch in semitones, entries at the notes of a scale make a pitch quantizer; entries at velocities make velocity layers; entries at keys make key splits; entries at drum keys, with a sampler's start points as their outs, make a drum map.",
         inputs: &[
             ("in", "The signal to look up, taken as it is."),
@@ -1012,7 +1012,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "constant",
+        name: "modulators/constant",
         text: "A constant: a number given out, resting at 1. Its value is an input, so it is also an offset and a summing point: connect two modulators to its value and the output is their sum, or modulate it to move a number nothing else drives. A modulation from it maps its range onto its minimum and maximum, so a constant of 0.3 over 0 to 1 gives 0.3 of the way.",
         inputs: &[
             ("value", "The number given out, resting at 1. Whatever is connected adds to it."),
@@ -1028,7 +1028,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "counter",
+        name: "logic/counter",
         text: "A counter, or clock divider. It counts the times its trigger opens and lets through one in every so many, and gives out where it is in the count. Use it to make slower rhythms from faster ones, or to step through a sequence of values.",
         inputs: &[
             ("trigger", TRIGGER),
@@ -1050,7 +1050,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "probability gate",
+        name: "logic/probability gate",
         text: "A probability gate, often called a Bernoulli gate. Each time its trigger opens, it sends the gate to one output or the other, by chance. Use it to make rhythms that vary, with hits skipped or moved at random, or to choose between two sounds at random.",
         inputs: &[
             ("trigger", TRIGGER),
@@ -1066,7 +1066,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "filter wheel",
+        name: "rory's specials/filter wheel",
         text: "A filter wheel, one of Rory's Specials: filters of one kind spaced evenly around a wheel, turning together, each fading in as it starts and out as it ends, so the sweep rises or falls for ever without a jump, the way a Shepard tone climbs. A filter that reaches the end of its span wraps to the start only while it is silent, so you never hear the wrap. Low passes, band passes, combs, vowels: anything that sweeps can spin. Two filters are the least it needs; more make the wheel smoother and the pulse of the fading less heard.",
         inputs: &[
             ("audio", "The sound to filter."),
@@ -1086,7 +1086,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sample interleaver",
+        name: "rory's specials/sample interleaver",
         text: "A sample interleaver, one of Rory's Specials, which began as the worst interpolator ever. It plays one sample of sound a, then one of sound b, then a again, back and forth. Hold says how many samples each gets before handing over. At a hold of 1 you hear the two sounds mixed, with their difference mirrored up around half the sample rate as a harsh, aliased fizz; longer holds chop between them faster than any gate, folding that difference into a buzzing comb. A level follower inside it listens to a and can turn b up and down with it, so b only speaks as loud as a does. Smoothing softens each handover: polyBLEP takes out the aliasing and the clicks of long holds while leaving the chop, at the cost of one sample of delay; fade crossfades instead, as long as fade says, from a hard chop at 0 to a smooth sine-shaped swing between the two at 1.",
         inputs: &[
             ("a", "The first sound."),
@@ -1107,7 +1107,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "classic oscillator",
+        name: "oscillators/surge xt/classic",
         text: "Surge XT's Classic oscillator, as Surge plays it: one wave that turns from a pulse through a saw by its shape, with a sub an octave down mixed in, hard sync, and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down, so it sounds as Surge does with nothing after it. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place in it with retrigger off, as Surge's does by default.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1132,7 +1132,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "LFO",
+        name: "modulators/surge xt/lfo",
         text: "Surge XT's LFO, as Surge plays it: a modulator of ten shapes, sine, triangle, square, saw, noise, sample and hold, envelope, step sequencer, MSEG, and formula, each bent by its deform, with its own delay, attack, hold, decay, sustain, and release that it is multiplied by. Like Surge's, it works itself out once every 32 samples and glides from one value to the next. As a voice LFO each note starts its own; as a scene LFO one plays for every voice, started by the first key after silence. Its step sequencer has 16 steps that can retrigger envelopes through its trigger outputs, and its MSEG is Surge's own, segment for segment. The formula shape is not ported and gives nothing.",
         inputs: &[
             ("rate", "How fast it cycles, in hertz: 1 is once a second. Surge shows the same rate. With tempo sync on, it follows the host's tempo, 1 Hz being a minim at 120."),
@@ -1187,7 +1187,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "filter block",
+        name: "filters/surge xt/filter block",
         text: "Surge XT's whole filter section, as each Surge voice has it: two filters and a waveshaper wired in one of Surge's eight configurations, with a feedback loop around them and the amp's gain inside the loop, then the scene's pan and width. It runs at twice the sample rate, a sample at a time, as Surge's does, so its feedback rings and screams as Surge's does. Use it to rebuild a Surge patch, or as a pair of Surge's filters with feedback between them. Connect your oscillators to its two inputs and an envelope to its gain.",
         inputs: &[
             ("to filter 1", "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs, except in Serial 1 to 3, where it goes to this one alone, as filter 2 hears filter 1 there anyway. In Wide only its left side is heard."),
@@ -1220,7 +1220,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sine oscillator",
+        name: "oscillators/surge xt/sine",
         text: "Surge XT's Sine oscillator, as Surge plays it: a sine read through one of 32 shapes, halves and quarters of the sine kept, folded, or doubled, the TX81Z's eight waves among them, with feedback that bends it toward a saw or a square, a low and a high cut, and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place with it off.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1248,7 +1248,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "FM2 oscillator",
+        name: "oscillators/surge xt/fm2",
         text: "Surge XT's FM2 oscillator, as Surge plays it: a sine whose phase two more sines bend, each at a whole-number multiple of its pitch, for the bells, electric pianos, and basses of two-operator FM. An offset pushes the first modulator up and the second down so that they beat, and feedback of the sine's own sound leans it toward a saw or a square. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1271,7 +1271,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "FM3 oscillator",
+        name: "oscillators/surge xt/fm3",
         text: "Surge XT's FM3 oscillator, as Surge plays it: a sine whose phase three more sines bend. The first two follow the pitch at any ratio, whole or not, or each stays at a fixed frequency; the third is always at a fixed frequency, for clangs and metallic sidebands that do not move with the note. Feedback of the sine's own sound leans it toward a saw or a square. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1298,7 +1298,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "twist oscillator",
+        name: "oscillators/surge xt/twist",
         text: "Surge XT's Twist oscillator, which is Mutable Instruments' Plaits: sixteen engines, each a whole little instrument played by three controls, harmonics, timbre and morph, whose meaning changes with the engine. Each engine has a second output, AUX, a variation on the main one, and aux mix blends between them. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it. With the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. The engines, by the names Surge gives them and what harmonics, timbre and morph do in each: Waveforms, two classic oscillators detuned by harmonics, timbre the square's width and sync, morph the saw's shape; Waveshaper, a triangle through a waveshaper chosen by harmonics and a wavefolder by timbre, morph its symmetry; 2-Operator FM, harmonics the ratio, timbre the amount, morph the feedback; Formant/PD, formants whose ratio is harmonics, frequency timbre and shape morph, AUX phase distortion; Harmonic, 24 harmonics peaking at timbre, morph the peak's width, harmonics its bumps, AUX drawbar-organ harmonics; Wavetable, harmonics the bank, timbre and morph moving across it, AUX at 5 bits; Chords, harmonics the chord, timbre its inversion, morph from string-machine waves into wavetables, AUX the root alone; Vowels/Speech, harmonics from formant vowels to SAM to spoken words, timbre the species, morph the vowel or word; Granular Cloud, a swarm of eight saws, harmonics their pitch spread, timbre their density, morph their length, AUX sines; Filtered Noise, clocked noise through a filter at the note, harmonics moving it from low pass to high pass, timbre the noise's clock, morph the resonance, AUX two band passes; Particle Noise, random clicks ringing resonant filters around the note, harmonics how far their pitches spread, timbre how dense they are, morph from a smeared, reverberant haze below the middle to sharper ringing above, AUX the raw clicks; Inharmonic String, a modelled string, harmonics its inharmonicity, timbre the brightness, morph the decay; Modal Resonator, a struck modal body, harmonics its material, timbre the brightness, morph the decay; Analog Kick, Analog Snare and Analog Hi-Hat, drums modelled on the 808's circuits, harmonics their character (the kick's punch and drive, the snare's and hat's noisiness), timbre their tone, morph their decay, AUX a second, more synthetic model. With the LPG on, each note strikes the drums, the string and the resonator, and they ring out as they will; with it off they sound all the time, the drums as a steady tone and the string and resonator excited by a stream of dust, as on Plaits with nothing patched into its trigger.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1324,7 +1324,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "string oscillator",
+        name: "oscillators/surge xt/string",
         text: "Surge XT's String oscillator, as Surge plays it: two plucked strings, each a delay line as long as one cycle of its pitch, filled at the start of the note by a burst of noise or a wave and then fed back on itself, so that it rings and dies away like a plucked string. The constant exciters keep exciting the strings all through the note, for bowed and blown sounds, and audio in lets another sound drive them. The second string is detuned from the first for chorus and beating, and stiffness darkens or thins the tone each time round. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1355,7 +1355,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "S&H noise oscillator",
+        name: "oscillators/surge xt/s&h noise",
         text: "Surge XT's S&H Noise oscillator, as Surge plays it: random levels, each held for a while, two to a cycle at the pitch, a pitched, stepped noise, from a rough buzz to a bitcrushed hiss as the pitch rises. Correlation makes neighbouring levels alike or opposite, width moves where the second step of each cycle falls, and hard sync restarts the cycle at the note's own rate. Up to 16 unison copies, and a low and a high cut. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1382,7 +1382,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "wavetable oscillator XT",
+        name: "oscillators/surge xt/wavetable",
         text: "Surge XT's Wavetable oscillator, as Surge plays it: it steps through a frame of the table a sample at a time, at the frame's own length, so a short frame keeps the gritty, stepped sound of Surge's older tables. Morph moves through the frames, and the skews, saturation, and formant bend each frame on the way. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Load any table into it; a Surge .wt or WAV is read back at the frame length it was made at.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1410,7 +1410,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "window oscillator",
+        name: "oscillators/surge xt/window",
         text: "Surge XT's Window oscillator, as Surge plays it: each cycle of the note is a grain, a frame of the table played through one of Surge's nine windows, in Surge's own 16-bit integer arithmetic, which gives it a slightly grainy, digital edge. Formant plays the frame faster inside each window, so its harmonics climb while the pitch stays put, the classic formant sweep; morph picks the frame. It runs at twice the sample rate and is brought down as Surge brings its scenes down. Load any table into it.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1439,7 +1439,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "modern oscillator",
+        name: "oscillators/surge xt/modern",
         text: "Surge XT's Modern oscillator, as Surge plays it: a sawtooth, a pulse, and a third wave, a triangle, square, or sine, mixed together, each drawn so cleanly that little aliasing gets through even when swept or synced. The third wave can instead be a sub an octave or two down. With hard sync and up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1471,7 +1471,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "alias oscillator",
+        name: "oscillators/surge xt/alias",
         text: "Surge XT's Alias oscillator, as Surge plays it: deliberately crude 8-bit waves made from the top byte of a counter, with no care taken over aliasing, for the harsh, fizzing, chip-like tones of old digital hardware. Wrap, mask, threshold, and bit crush bend the bytes in their own ways; the memory shapes play bytes of the oscillator's own workings as a wave. With up to 16 unison copies. It runs at twice the sample rate and is brought down as Surge brings its scenes down.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
@@ -1514,7 +1514,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "mid-side tool",
+        name: "mixing/surge xt/mid-side tool",
         text: "Surge XT's Mid-Side Tool: it splits a stereo sound into its mid, what both sides share, and its side, what differs between them, gives each its own low cut, bell, high cut, and level, and puts them back together. Use it to keep the low end mono, brighten or darken only the width, narrow or widen a sound, or lean it left or right. With the matrix set to encode or decode, it turns left and right into mid and side, or back, for other modules to work on between.",
         inputs: &[
             ("audio", "The stereo sound."),
@@ -1542,7 +1542,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "frequency shifter XT",
+        name: "effects/surge xt/frequency shifter",
         text: "Surge XT's Frequency Shifter: it moves every frequency of the sound up or down by the same number of hertz. Unlike a pitch shifter it does not keep harmonics in tune with one another, so a small shift makes a slow, swirling phasing beat, and a large one turns a note metallic and bell-like or clangorous. Its delay and feedback shift each echo further, for rising or falling spirals of echoes.",
         inputs: &[
             ("audio", "The sound to shift."),
@@ -1556,7 +1556,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "ring modulator XT",
+        name: "effects/surge xt/ring modulator",
         text: "Surge XT's Ring Modulator: it multiplies the sound by a carrier through a model of an analog diode ring, giving the sum and difference of every frequency in the two, the clangorous, bell-like, robotic sound of ring modulation, with the diodes' grit. The carrier is a sine or one of the sine oscillator's other waves, in up to 16 detuned copies spread across the stereo field, or any sound put into its carrier input. Its output is mono unless unison spreads the copies, as Surge's is.",
         inputs: &[
             ("audio", "The sound to modulate."),
@@ -1579,7 +1579,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "envelope XT",
+        name: "modulators/surge xt/envelope",
         text: "Surge XT's envelope, as Surge's amp and filter envelopes play: attack, decay, sustain, and release, with Surge's curves, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, its decay settling at the sustain squared, for the softer, rounder movement of an analog synth. It begins when the key goes down and its gate is open, and lets the voice ring until its release ends.",
         inputs: &[
             ("gate", "Opens and closes the envelope together with the key. It rests open, so the key alone plays it; connect a rhythm to open it in time while the key is held."),
@@ -1600,7 +1600,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "delay XT",
+        name: "effects/surge xt/delay",
         text: "Surge XT's Dual Delay, the delay most of Surge's presets use: a left and a right echo, each fed back into itself and across into the other, through a clipper, a low cut, and a high cut, so that the repeats grow darker and thinner as they fade. A slow modulation sways the time for a tape-like wobble or a chorused echo. Use it for slapback, ping-pong echoes with the crossfeed up, or long, dark, self-oscillating dub delays with the feedback high.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -1626,7 +1626,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "chorus XT",
+        name: "effects/surge xt/chorus",
         text: "Surge XT's chorus: four voices reading one short delay, each swept by a slow triangle of its own and spread across the stereo field, for the classic shimmering, widening chorus. Feedback thickens it towards a flanger's ring, and a low and high cut shape what the voices add. Use it on pads, keys, and clean guitars, or with a short time and high feedback for metallic swirls.",
         inputs: &[
             ("audio", "The sound to be chorused."),
@@ -1643,7 +1643,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "flanger XT",
+        name: "effects/surge xt/flanger",
         text: "Surge XT's flanger: up to four combs tuned to a pitch, each swept by an LFO, for jet-plane whooshes, metallic, pitched swirls, and with feedback, ringing, resonant chords. In its arpeggiated modes the combs take turns, stepping through a chord at the rate. Use it on drums, pads, and synth lines, or with the combs alone and the spacing up for strange pitched echoes.",
         inputs: &[
             ("audio", "The sound to be flanged."),
@@ -1664,7 +1664,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "phaser XT",
+        name: "effects/surge xt/phaser",
         text: "Surge XT's phaser: a chain of all-pass filters swept by an LFO and mixed with the dry sound, so that notches move through the spectrum in the classic swirling, whooshing phase sound. More stages make more notches; feedback sharpens them into a ringing, resonant sweep; spread moves them apart. Use it on pads, keys, and guitars, slowly for movement or quickly for a watery wobble.",
         inputs: &[
             ("audio", "The sound to be phased."),
@@ -1689,7 +1689,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "rotary speaker",
+        name: "effects/surge xt/rotary speaker",
         text: "Surge XT's rotary speaker, a Leslie cabinet: the top end is thrown about by a spinning horn, its pitch bending as it comes and goes and its level swinging as it turns, while a slower rotor swings the low mids, and the drive can push it through one of eight waveshapers like an overdriven organ amp. Use it on organs and electric pianos, slow for a chorale, fast for a tremolo, or on anything that wants that swirling, spinning motion.",
         inputs: &[
             ("audio", "The sound to be spun."),
@@ -1708,7 +1708,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "floaty delay",
+        name: "effects/surge xt/floaty delay",
         text: "Surge XT's Floaty Delay: a dreamy, drifting delay whose echoes can play back faster, slower, or backwards, warbled by a slow wander of the time and a filter on the input, with darkened, softly clipped repeats. Use it for tape-like wow and flutter, octave-up or reversed echoes, and hazy, floating ambience.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -1728,7 +1728,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "ensemble",
+        name: "effects/surge xt/ensemble",
         text: "Surge XT's Ensemble, the lush, shimmering chorus of the string machines of the 1970s: three short delays, shared between left and right, each swept by a slow and a fast wobble, built on a model of the bucket-brigade chips those machines used, with their gritty saturation and dark filtering. Use it to turn a plain saw into a classic string ensemble, or for a warm, wide, vintage chorus on pads and keys.",
         inputs: &[
             ("audio", "The sound to be thickened."),
@@ -1750,7 +1750,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "tape XT",
+        name: "effects/surge xt/tape",
         text: "Surge XT's Tape, Jatin Chowdhury's model of an analog tape machine, in three sections that can each be switched off. Hysteresis is the tape's magnetism, solved as the physics has it: a warm, rounded saturation that thickens the low end and softens transients, with a tone tilt before it. Loss is the playback head, which dulls the highs more the slower the tape and the wider the gap, and adds a head bump. Degrade wears the tape out: dropouts that come and go, hiss, a darker top, and wobbling level. Use it to warm and glue a mix, or, pushed, for lo-fi and worn cassette sounds.",
         inputs: &[
             ("audio", "The sound to be put on tape."),
@@ -1776,7 +1776,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "chow",
+        name: "effects/surge xt/chow",
         text: "Surge XT's CHOW, Jatin Chowdhury's truculent distortion: a compressor with no attack or release, which flattens one side of the wave wherever it passes the threshold, by the ratio. It makes a lopsided, buzzy, gated-sounding grit, rich in even harmonics. Use it for rude basses and leads, or with a high threshold for a touch of asymmetry.",
         inputs: &[
             ("audio", "The sound to be squashed."),
@@ -1788,7 +1788,7 @@ static ABOUT: &[About] = &[
         settings: &[("flip", "Whether it squashes the negative side of the wave instead of the positive.")],
     },
     About {
-        name: "resonator XT",
+        name: "effects/surge xt/resonator",
         text: "Surge XT's Resonator: three resonant filters side by side, a low, a middle, and a high band, each ringing at its own frequency, after a waveshaper that bends the sound a little more on one side than the other, as the Polymoog's power supply did. It gives a sound the hollow, vocal ring of a body or a formant: on drums and plucks it makes three pitched tones sing out, and swept it talks. It runs at twice the rate inside. Based on Surge XT's Resonator effect.",
         inputs: &[
             ("audio", "The sound to be rung."),
@@ -1810,7 +1810,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "combulator",
+        name: "effects/surge xt/combulator",
         text: "Surge XT's Combulator: three comb filters side by side, each a short echo fed back into itself so that it rings at its frequency and every harmonic of it, the second and third tuned around the first and panned apart. It turns any sound, even a drum or a burst of noise, into a pitched, metallic or plucked chord, from a gentle shimmer to a buzzing drone; with extra noise, the combs are excited by noise that rises and falls with the sound. It runs at twice the rate inside. Based on Surge XT's Combulator effect.",
         inputs: &[
             ("audio", "The sound to be rung."),
@@ -1831,7 +1831,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "vocoder XT",
+        name: "effects/surge xt/vocoder",
         text: "Surge XT's vocoder: the sound it is on, the carrier, split into up to 20 bands, each band as loud as the same band of a second sound, the modulator. Talk or sing into the modulator and play a bright pad or saw through the audio input, and the pad speaks. Each band is a narrow band pass; the bands are spread evenly in pitch from the min frequency to the max. CalmSynth's own vocoder is another design; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The carrier: the sound to be shaped, best bright and steady, a saw or a noisy pad."),
@@ -1853,7 +1853,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "convolution",
+        name: "effects/surge xt/convolution",
         text: "Surge XT's convolution: the sound played through an impulse response, a WAV file of a room, a hall, a cabinet, or anything struck once, so that it takes on that space or body. The response can be stretched or squeezed, trimmed from the front, or turned back to front for a swelling, reversed reverb, then tilted brighter or darker and cut low and high. With no response loaded, the sound passes as it is. CalmSynth's convolver is the plainer cousin; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The sound to be convolved."),
@@ -1878,7 +1878,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "probe",
+        name: "debugging/probe",
         text: "A probe, which listens to a signal and tells you what it hears. It passes the signal through untouched and speaks a reading, such as the level, peak, pitch, or frequency: once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing: how loud a sound is, how far an LFO reaches, or what note an oscillator is really playing.",
         inputs: &[
             ("audio", "The signal to be measured, passed through untouched."),
@@ -1912,7 +1912,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "step sequencer",
+        name: "notes/step sequencer",
         text: "A loop of steps that plays notes of its own while a key is held, in time with the host: one note at a time, each step a note, a rest, or a glide, from the key you hold or from a key of its own. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys; or use them anywhere a signal goes. It starts from its first step when a key goes down with none held, and stops when the last key comes up.",
         inputs: &[
             (
@@ -1955,7 +1955,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "polyphonic sequencer",
+        name: "notes/polyphonic sequencer",
         text: "Notes placed in a loop, each with its own start, length, pitch, and velocity, as many sounding at once as overlap, played while a key is held, in time with the host, from the key you hold or from a key of its own. Each note sounds on a channel of its own, so whatever you connect after it is copied for each channel, as for each key held. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys. Import MIDI clip fills it from a MIDI file. It starts from the loop's start when a key goes down with none held, and stops when the last key comes up.",
         inputs: &[],
         outputs: &[
@@ -1988,7 +1988,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "arpeggiator",
+        name: "notes/arpeggiator",
         text: "An arpeggiator: it plays the keys you hold one at a time, a step each, in time with the host, in the order you pressed them, every key at each octave before the next octave up. Each note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding starts it again. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys. It starts again when a key goes down with none held.",
         inputs: &[
             (
@@ -2033,7 +2033,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "stack",
+        name: "notes/stack",
         text: "Joins sources of notes into one. Each source, such as the keys or a sequencer, has a block of inputs: connect its pitch, gate, and velocity there. Every note that begins in any block takes the stack's lowest free channel until it ends, its pitch moved by its block's semitones, so what follows the stack is copied for each channel and a note's voices play them all. Three blocks of the keys at 0, 4, and 7 semitones play every key you hold as a major chord; a sequencer's block beside the keys' plays both together.",
         inputs: &[
             ("source # pitch", "The pitch of the block's source, in semitones from the A at 440 Hz."),
@@ -2060,7 +2060,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "transport",
+        name: "notes/transport",
         text: "Where the host's song is, as signals: its position, how far through the bar and the beat it is, whether it is playing, and its tempo. Use it to lock an LFO or a sequence to the song, or to change a sound as the song plays.",
         inputs: &[],
         outputs: &[
@@ -2226,7 +2226,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "MIDI controller",
+        name: "modulators/midi controller",
         text: "A MIDI controller as a signal, from 0 to 1: whatever your keyboard or controller sends on one controller number, such as a breath controller, an expression pedal, or a knob you've mapped. It glides a few milliseconds to each new value so it doesn't click, and reads controllers 0 to 31 at fourteen-bit resolution when the fine parts are sent. The mod wheel is already on the note.",
         inputs: &[],
         outputs: &[("value", "Where the controller is, from 0 to 1.")],
@@ -2283,7 +2283,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "delay",
+        name: "effects/delay",
         text: "A plain delay line: the sound again, a set time later, and nothing more. Any time is exact, and moving the time bends the pitch the way tape does. It's a building block rather than a finished effect: use it for feedback loops of your own, to offset one sound against another, or for flanging and vibrato when its time is modulated.",
         inputs: &[
             ("audio", "The sound to be delayed."),
@@ -2296,7 +2296,7 @@ static ABOUT: &[About] = &[
         settings: &[("longest", LONGEST)],
     },
     About {
-        name: "echo",
+        name: "effects/echo",
         text: "An echo, or feedback delay. Each repeat is quieter than the last and passes through a low cut and a high cut, so the repeats thin and darken as they fade, like a tape echo, and they can bounce between the sides in ping pong. Use it for rhythmic echoes, dub throws, slapback, and a sense of space behind a sound.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -2329,7 +2329,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "supertap",
+        name: "effects/supertap",
         text: "A multi-tap delay: any number of taps, each an echo with its own time, feedback, filters, level and pan, heard together and each at an output of its own. A tap can play backwards. Set the lines to one tape and the taps become heads on a single tape, as on a Space Echo: every head hears the others' repeats, and the echoes build into rhythms no single echo makes. Use it for stereo delays with a different time on each side, rhythmic patterns, reverse echoes, and tape-echo textures. Based on REAPER's ReaDelay.",
         inputs: &[
             ("audio", "The sound to be echoed."),
@@ -2397,7 +2397,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "tape",
+        name: "effects/tape",
         text: "A tape machine, recording and playing back: the warm saturation and soft compression of driven tape, the gentle pitch wander of wow and flutter, and the darker, softer top end of slow or worn tape, with the swell in the bass that tape heads give. Modelled on the physics of magnetic tape. Use it on a whole mix for glue, drive it on drums and bass for weight, or turn up the wow and flutter for a lo-fi or cassette wobble. Its sound is a fraction of a millisecond late, and the rest of the patch is kept in step with it.",
         inputs: &[
             ("audio", "The sound recorded to tape."),
@@ -2439,7 +2439,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "chorus",
+        name: "effects/chorus",
         text: "A chorus: up to sixteen copies of the sound, each delayed by a slowly swinging time, drifting in and out of tune with one another and spread wide. Use it to thicken pads and strings, widen a mono sound, or give an electric piano its shimmer. Based on Serum's chorus.",
         inputs: &[
             ("audio", PROCESSED),
@@ -2459,7 +2459,7 @@ static ABOUT: &[About] = &[
         settings: &[("copies", "How many delayed copies play, from 1 to 16. More copies sound richer and smoother.")],
     },
     About {
-        name: "flanger",
+        name: "effects/flanger",
         text: "A flanger: one copy of the sound, delayed by a few swinging milliseconds and fed back into itself. Mixed with the original, it carves a comb of notches that sweep up and down: the classic jet-plane whoosh. Use it on pads, guitars, drums, and anything that wants movement.",
         inputs: &[
             ("audio", PROCESSED),
@@ -2476,7 +2476,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "reverb",
+        name: "effects/reverb",
         text: "A dense, smooth reverb. It has no early reflections, so it sounds more like the tail of a space than its walls, and its echoes drift slowly so long tails don't ring. Use it for atmosphere, rooms and halls, widening, or, with a short decay, to smear transients and change a sound's colour. Based on Jean-Marc Jot's feedback delay network.",
         inputs: &[
             ("audio", "The sound to be placed in the room."),
@@ -2502,7 +2502,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "classic reverb",
+        name: "effects/surge xt/classic reverb",
         text: "A classic digital reverb in four room shapes, each with a colour of its own, metallic in some and woody in others, and an EQ on the reverb. Its echoes are sparser and grainier than the reverb's. Use it for small rooms and chambers, a bright, lively space on drums and plucks, or, with a long decay and the low cut up, a thin, airy wash. Based on Surge XT's Reverb 1.",
         inputs: &[
             ("audio", "The sound to be placed in the room."),
@@ -2529,7 +2529,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "lush reverb",
+        name: "effects/surge xt/lush reverb",
         text: "A lush reverb that builds up densely and smoothly into a soft tail with a gentle shimmer. Its slowly swinging delays keep long tails from ringing on one pitch. Use it for halls and plates, big pads and leads, and long ambient tails. Based on Surge XT's Reverb 2.",
         inputs: &[
             ("audio", "The sound to be placed in the room."),
@@ -2557,7 +2557,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "spring reverb",
+        name: "effects/surge xt/spring reverb",
         text: "A spring reverb, like the springs in a guitar amplifier, with the drip and chirp a spring makes as its high notes arrive before its low. It can wander, and it can be knocked, as if the amplifier were bumped. Use it for surf guitar, dub, and vintage organs, on drums for a boing, or knocked on its own as a sound. Based on Jatin Chowdhury's spring reverb in Surge XT.",
         inputs: &[
             ("audio", "The sound sent into the springs."),
@@ -2583,7 +2583,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "nimbus",
+        name: "effects/surge xt/nimbus",
         text: "A granular texture processor. It keeps recording the last second or so of what goes in and plays it back as a cloud of grains, a pitch shifter and time stretcher, a looping delay, or a spectral processor, then through its own diffuser, filters, reverb, and feedback. Freeze stops the recording and plays on over what it holds. Most controls do something different in each mode. Use it for clouds and pads from anything, frozen textures, stretched and shifted voices, glitchy loops, and smeared washes. Based on Mutable Instruments' Clouds, by Emilie Gillet, as Surge XT's Nimbus runs it.",
         inputs: &[
             ("audio", "The sound recorded and played back."),
@@ -2633,7 +2633,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "phaser",
+        name: "effects/phaser",
         text: "A phaser: a chain of filters sweeping up and down, mixed with the original so that notches glide through the sound. It is softer and more liquid than a flanger, because its notches are spaced unevenly. Use it on electric pianos, pads and guitars, and anything that wants a slow, swirling movement.",
         inputs: &[
             ("audio", PROCESSED),
@@ -2653,7 +2653,7 @@ static ABOUT: &[About] = &[
         settings: &[("stages", "How many filters are in the chain, from 2 to 12. Every two stages make one notch.")],
     },
     About {
-        name: "width",
+        name: "mixing/width",
         text: "A stereo width control. It can narrow a sound to mono, leave it as it is, or make it wider, and it can keep everything below a chosen frequency in mono so the bass stays centred. Use it to widen pads, tighten basses, and check how a patch sounds in mono.",
         inputs: &[
             ("audio", PROCESSED),
@@ -2664,7 +2664,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "imager",
+        name: "mixing/imager",
         text: "A stereo widener that leaves the mono sum exactly as it was: summed to mono, nothing is lost, combed, or quieter. In the lows both sides stay equally loud and bright and only their phase is spread; in the highs, ranges of frequencies lean left and right in turn, and drift can let them wander slowly. Because it is exact, on a fully mono sound it is a bold move, all the width its own; it works best accentuating side content a sound already has, and a unison effect before it is the gentlest way to give a mono sound some. Either way, there's no worry about how it'll sound on a club system or a phone.",
         inputs: &[
             ("audio", "The sound to widen. A stereo sound keeps its own width, and the imager's is added to it."),
@@ -2692,7 +2692,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "DC blocker",
+        name: "mixing/dc blocker",
         text: "A DC blocker: it takes out a constant offset, where the sound swings about some value other than 0. You can't hear the offset, but it uses up headroom, thumps where a note starts or stops, and changes what a compressor or distortion after it does; a frozen granular cloud can make one. It's a gentle high pass, so nothing you can hear is lost.",
         inputs: &[
             ("audio", PROCESSED),
@@ -2705,7 +2705,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "mid side split",
+        name: "mixing/mid side split",
         text: "Splits a stereo sound into its mid, what the two sides have in common, and its side, how they differ. Put a mid side join after it, and whatever you connect between them works on the mid or the side alone: an EQ on the side, a compressor on the mid, a reverb on the side only.",
         inputs: &[("audio", PROCESSED)],
         outputs: &[
@@ -2715,7 +2715,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "mid side join",
+        name: "mixing/mid side join",
         text: "Turns a mid and a side back into a stereo sound: the other end of a mid side split. The mid alone is heard in the middle; the side alone has no middle and vanishes in mono. A stereo sound connected to either input is heard as the average of its two sides.",
         inputs: &[
             ("mid", "What the two sides are to have in common."),
@@ -2725,14 +2725,14 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "phase inverter",
+        name: "mixing/phase inverter",
         text: "Flips the sound upside down. Alone it sounds the same; added to the sound it came from, it cancels it, so it can take one sound away from another, or, after a filter, leave only what the filter took out. On one side alone it makes a sound with no middle, which vanishes in mono.",
         inputs: &[("audio", PROCESSED)],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[("sides", "Which sides are flipped: both, the left, or the right.")],
     },
     About {
-        name: "distortion",
+        name: "distortion/distortion",
         text: "A distortion, or waveshaper, with a choice of curves from warm saturation to hard clipping, folding, and rectifying. It's oversampled, so even heavy drive stays free of harsh aliasing. Use it to add warmth and grit, turn a sine into something rich, or make a sound snarl. Many of its shapes are based on Serum's.",
         inputs: &[
             ("audio", "The sound to be distorted."),
@@ -2763,7 +2763,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "bit crusher",
+        name: "distortion/bit crusher",
         text: "A bit crusher: it rounds every sample to a coarser set of steps, as old samplers and game consoles did, adding a gritty digital buzz that grows harsher as the bits go down. Use it for lo-fi drums, chiptune textures, and digital grit. For a lower sample rate as well, put a sample and hold before it.",
         inputs: &[
             ("audio", "The sound to be crushed."),
@@ -2777,7 +2777,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "waveshaper",
+        name: "distortion/surge xt/waveshaper",
         text: "Surge XT's scene waveshaper, as a Surge voice runs it between its two filters, with every one of its shapes: saturators, harmonic and additive shapers, rectifiers, wavefolders, fuzzes, and trigonometric curves. It runs at twice the sample rate and is brought down as Surge brings its scenes down, so a shape sounds as it does in Surge. Use it to recreate a Surge patch, or for any of its many characters of distortion.",
         inputs: &[
             ("audio", "The sound to be shaped."),
@@ -2799,7 +2799,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "frequency shifter",
+        name: "effects/frequency shifter",
         text: "A frequency shifter: it moves every frequency in the sound up or down by the same number of hertz. Unlike a pitch shifter, this breaks the harmonic relationships, so tones turn clangorous and bell-like; small shifts, a few hertz different on each side, make a slow, swirling phasing. Use it for metallic and alien sounds, barber-pole effects, or subtle stereo movement.",
         inputs: &[
             ("audio", "The sound to be shifted."),
@@ -2813,7 +2813,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "compressor",
+        name: "effects/compressor",
         text: "A compressor with a soft knee: above the threshold it turns the sound down by the ratio, and makeup gain brings the whole back up. It can also compress upward, raising quiet sound below a second threshold, which is half of what OTT does, and it can listen to a sidechain instead of its own sound. Use it to even out dynamics, add punch, glue sounds together, or duck one sound under another. Based on the design of Giannoulis, Massberg, and Reiss.",
         inputs: &[
             ("audio", "The sound to be compressed."),
@@ -2862,7 +2862,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "pitch shifter",
+        name: "effects/pitch shifter",
         text: "A pitch shifter: it moves a sound up or down in pitch while keeping its timing. It has a slightly grainy, shimmering character, more so at large shifts. Use it for octave doubling, harmonies, and shimmering textures, above all in a feedback loop with a reverb.",
         inputs: &[
             ("audio", "The sound to be shifted."),
@@ -2880,7 +2880,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "vocoder",
+        name: "effects/vocoder",
         text: "A vocoder: it makes one sound speak with the shape of another. With a voice as the modulator and a bright synth as the carrier, the synth seems to talk. Use it for robot voices, talking synths, and rhythmic textures with a drum loop as the modulator.",
         inputs: &[
             (
@@ -2906,7 +2906,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "filter",
+        name: "filters/state variable",
         text: "A clean resonant filter: low pass, band pass, high pass, notch, or peak, plus gentle one-pole low and high passes. It never adds saturation of its own and stays smooth however fast its cutoff and Q are swept, even at audio rate. Use it for classic subtractive sweeps, thinning or darkening a sound, or a resonant, vocal edge. Based on Andrew Simper's state-variable filter.",
         inputs: &[
             ("audio", FILTERED),
@@ -2926,7 +2926,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "ladder filter",
+        name: "filters/ladder",
         text: "A Moog-style ladder filter, with 24 and 12 dB low passes, a band pass, and a high pass. It sounds warm and round, and turning up the drive thickens it without making it louder. Use it for fat basses, smooth leads, and anything that wants the weight of a classic analogue filter.",
         inputs: &[
             ("audio", FILTERED),
@@ -2950,7 +2950,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "Chamberlin filter",
+        name: "filters/serum/chamberlin",
         text: "A resonant filter with a dozen responses, from low pass to blends that change their kind as you sweep the morph. It saturates as it rings, so a high Q sings at a steady level instead of growing without end, and pushed past that it whistles on its own. Use it for bright, slightly gritty sweeps and screaming resonance. Based on Hal Chamberlin's state-variable filter, as Serum builds it.",
         inputs: &[
             ("audio", FILTERED),
@@ -2986,7 +2986,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "three-band compressor",
+        name: "effects/serum/three-band compressor",
         text: "A multiband compressor that splits the sound into lows, mids and highs, and both squashes the loud parts and lifts the quiet ones in each. The result is dense, bright and even, with the quiet edges of every band brought forward: the over-the-top sound of so much modern electronic music. Based on Serum's multiband compressor.",
         inputs: &[
             ("audio", "The sound to be compressed."),
@@ -3016,7 +3016,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "hall reverb",
+        name: "effects/serum/hall reverb",
         text: "A hall reverb: a bright, slightly metallic room that builds up quickly and fades evenly. Use it to put a synth in a space, from a small room to a long hall. Based on Serum's Hall reverb.",
         inputs: &[
             ("audio", "The sound to be placed in the room."),
@@ -3036,7 +3036,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "plate reverb",
+        name: "effects/serum/plate reverb",
         text: "A plate reverb: dense from the first moment, smooth and a little chorused, with no distinct early echoes. Use it for vocal-style plates on leads and plucks, and for long washes. Based on Serum's Plate reverb.",
         inputs: &[
             ("audio", "The sound to be placed on the plate."),
@@ -3055,7 +3055,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "saturating ladder",
+        name: "filters/serum/german lp",
         text: "A Moog-style 24 dB low pass in which every stage saturates, so it stays in tune and its resonance sings round and warm when pushed. It grows thicker as it's driven. Use it for fat analogue basses and leads and squelchy resonant sweeps. Based on Serum's German LP filter.",
         inputs: &[
             ("audio", "The sound to be filtered."),
@@ -3069,7 +3069,7 @@ static ABOUT: &[About] = &[
         settings: &[("key tracking", FILTER_TRACKING)],
     },
     About {
-        name: "ring modulator",
+        name: "effects/ring modulator",
         text: "A ring modulator: it multiplies the sound by a steady sine, so it comes out at new, inharmonic frequencies, metallic and bell-like, or as a tremolo when the frequency is very low. Use it for clangorous bells, robot voices, and harsh sci-fi textures, and with key tracking for tones that stay in tune. Based on Serum's Ring Mod filters.",
         inputs: &[
             ("audio", "The sound to be multiplied."),
@@ -3086,7 +3086,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "looped low pass",
+        name: "filters/serum/french lp",
         text: "A 24 dB low pass with a short echo of its own output fed back in, tuned to the cutoff. The returning sound thickens the resonance and adds a hollow, slightly vocal colour that follows the cutoff. Use it for warm, vintage-sounding basses and pads, and for a resonance with more body than a plain filter's. Based on Serum's French LP filter.",
         inputs: &[
             ("audio", "The sound to be filtered."),
@@ -3101,7 +3101,7 @@ static ABOUT: &[About] = &[
         settings: &[("key tracking", FILTER_TRACKING)],
     },
     About {
-        name: "distorted comb",
+        name: "filters/serum/distorted comb",
         text: "A comb filter fed back on itself and driven hard into a clip, then shaped by a resonant filter. It snarls and buzzes at its frequency, a gritty pitched distortion that follows the note when the frequency does. Use it for aggressive basses, growls, and metallic leads. Based on Serum's Dist.Comb filters.",
         inputs: &[
             ("audio", "The sound to be combed."),
@@ -3127,7 +3127,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "scream",
+        name: "filters/serum/scream",
         text: "A screaming distortion: the sound is fed round a phase-smearing filter, clipped hard, and shaped by a resonant filter. It shrieks and howls, a harsh, vocal distortion that moves with the frequency. Use it for screaming leads, aggressive basses, and wild sweeps. Based on Serum's Scream filters.",
         inputs: &[
             ("audio", "The sound to scream."),
@@ -3142,7 +3142,7 @@ static ABOUT: &[About] = &[
         settings: &[("response", "Low pass or band pass: which part of the filter after the scream is heard.")],
     },
     About {
-        name: "vowel filter",
+        name: "filters/serum/vowel",
         text: "A talking filter: several band passes set where a voice's formants sit, so a buzzy sound speaks or sings a vowel. Raising the frequency glides through the vowels, and the voice changes who seems to be singing. Use it on saws and basses for a vocal growl, swept by an envelope or LFO for a wah or a yoi, and on pads for a choir. Based on Serum's Formant filters.",
         inputs: &[
             ("audio", "The sound to be shaped."),
@@ -3163,7 +3163,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "stage phaser",
+        name: "filters/serum/phaser",
         text: "A phaser that stands still: notches carved at a frequency you set, rather than swept by its own LFO. Feedback sharpens the notches and the peaks between them, and negative feedback moves them. Use it for hollow, vocal colours, sweeping the frequency for a phaser you play by hand, or tracking the note for a growl. Based on Serum's Phs filters.",
         inputs: &[
             ("audio", "The sound to be phased."),
@@ -3181,7 +3181,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "comb reverb",
+        name: "filters/serum/reverb comb",
         text: "A small, tuned reverb: at a low frequency it is a small room, at a high one a metal box, ringing at pitches the frequency sets. Use it for short tuned ambience, metallic and boxy resonances, and, swept, a whooshing change of space. Based on Freeverb, as Serum's Reverb filter builds it.",
         inputs: &[
             ("audio", "The sound to be reverberated."),
@@ -3205,7 +3205,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "feedback comb",
+        name: "filters/serum/comb",
         text: "A comb filter that rings at a frequency and its harmonics, with a filter inside its loop to darken or thin each return. Negative feedback rings at the odd harmonics an octave lower, hollow like a clarinet. Use it to make plucked strings and metallic tones from noise, and to give any sound a pitch. Based on Serum's comb filters.",
         inputs: &[
             ("audio", "The sound to be combed."),
@@ -3233,7 +3233,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "digital ladder",
+        name: "filters/serum/mg ladder",
         text: "A four-pole ladder low pass, an early digital copy of the Moog ladder. As the feedback rises the low end thins and a peak grows at the cutoff, until it whistles on its own. Use it for classic basses and leads, a warm low pass that thins as it resonates, and whistling self-oscillating sweeps. Based on Serum's MG filters.",
         inputs: &[
             ("audio", FILTERED),
@@ -3258,7 +3258,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sweep flanger",
+        name: "effects/serum/flanger",
         text: "A flanger: a very short delay sweeping up and down, mixed with the sound so a comb of notches sweeps through it. With feedback the notches turn into ringing peaks, for a jet-plane whoosh. Use it on pads, guitars, and drums, slowly for a swirl or fast for a metallic warble. Based on Serum's flanger.",
         inputs: &[
             ("audio", "The sound to be flanged."),
@@ -3276,7 +3276,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "spread phaser",
+        name: "effects/serum/phaser",
         text: "A phaser: notches that glide up and down through the sound. With feedback the notches sharpen and ring. Use it on pads, keys, and guitars for a slow swirl, or quickly for a bubbling warble. Based on Serum's phaser.",
         inputs: &[
             ("audio", "The sound to be phased."),
@@ -3295,7 +3295,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "quad chorus",
+        name: "effects/serum/chorus",
         text: "A four-voice chorus: slowly swinging delays that make the sound swim gently in pitch and spread across the stereo field, darkened before they're mixed back in. Use it to widen pads and leads, thicken a single voice, or, with feedback and short delays, for metallic, flanger-like colour. Based on Serum's chorus.",
         inputs: &[
             ("audio", "The sound to be chorused."),
@@ -3312,7 +3312,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "unison effect",
+        name: "effects/unison",
         text: "A unison effect: up to seven detuned copies of the sound laid over it, beating against it like unison voices rather than wobbling like a chorus, then spread wide. The bass stays solid, since the copies leave the lows alone. Use it to thicken a single note into a supersaw-like wall, widen pads, or, with few copies and a slow rate, add a gentle shimmer. Based on Serum's Hyper and Dimension.",
         inputs: &[
             ("audio", "The sound to be thickened."),
@@ -3339,7 +3339,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "Korg 35",
+        name: "filters/surge xt/korg 35",
         text: "The filter of the Korg MS-20, with a 12 dB low pass and a high pass. Its resonance and saturation give it an aggressive, screaming character. Use it for acid lines, snarling leads, and anything that wants to sound raw. Based on Surge XT's Korg 35.",
         inputs: &[
             ("audio", FILTERED),
@@ -3360,7 +3360,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "diode ladder",
+        name: "filters/surge xt/diode ladder",
         text: "The diode ladder filter of the Roland TB-303. Its resonance is thinner and squelchier than a Moog ladder's, with slopes of 6 to 24 dB an octave. Use it for acid basslines above all, and for any sound that wants a rubbery, liquid resonance. Based on Surge XT's diode ladder.",
         inputs: &[("audio", FILTERED), ("cutoff", CUTOFF), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3373,7 +3373,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "OB-Xd 12 dB filter",
+        name: "filters/surge xt/ob-xd 12 db",
         text: "The 2-pole filter of the Oberheim SEM and OB-X, as OB-Xd and Surge XT have it: a state variable filter that is smooth and open, its resonance gently pulled by a diode pair, so it rounds off rather than whistles. Use it for warm pads, brass, and polysynth sounds. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
@@ -3389,7 +3389,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "OB-Xd 24 dB filter",
+        name: "filters/surge xt/ob-xd 24 db",
         text: "The 4-pole filter of OB-Xd, as Surge XT has it: four stages in a loop like a ladder, the first softly limited, so that its resonance is full and round. Use it for fat basses, sweeps, and classic polysynth leads. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
@@ -3404,7 +3404,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "Xpander filter",
+        name: "filters/surge xt/xpander",
         text: "The OB-Xd 4-pole filter read as the Oberheim Xpander reads its own: the input and its four stages mixed in fifteen ways, so that one filter is a low pass, high pass, band pass, notch, or phaser, each with the same resonance. Use it to find a voice for a sound that a low pass alone does not give. It runs at twice the sample rate, as in Surge XT.",
         inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3414,7 +3414,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "cutoff warp filter",
+        name: "filters/surge xt/cutoff warp",
         text: "Jatin Chowdhury's cutoff warp filter, as Surge XT has it: one to four resonant filters in a row, each with a saturator in its feedback, so that the louder the sound the further its cutoff is pushed, and a loud note bends the filter as it plays. Quiet, it is a clean filter; driven, it growls and smears. It runs at twice the sample rate, as in Surge.",
         inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3426,7 +3426,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "resonance warp filter",
+        name: "filters/surge xt/resonance warp",
         text: "Jatin Chowdhury's resonance warp filter, as Surge XT has it: one to four resonant filters in a row, each saturated inside, so that the louder the sound the more its resonance is eaten away. Quiet notes ring and loud ones stay round and thick. It runs at twice the sample rate, as in Surge.",
         inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3438,7 +3438,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "tri-pole filter",
+        name: "filters/surge xt/tri-pole",
         text: "Surge XT's tri-pole, after Ian Fritz's Threeler: three simple filter stages, each low or high pass, with a loop of resonance around them that saturates as an analog circuit does. It is wild and unstable at high resonance, screaming and chirping, and gritty when driven. It runs at twice the sample rate, as in Surge.",
         inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3449,7 +3449,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "fast SVF filter",
+        name: "filters/surge xt/fast svf",
         text: "Surge XT's Fast SVF: Andrew Simper's state variable filter, clean, light, and precise, its resonance smooth up to a sharp peak but never singing by itself. Use it wherever you want a plain, well-behaved filter, or a bell or shelf to shape tone. It runs at twice the sample rate, as in Surge.",
         inputs: &[
             ("audio", FILTERED),
@@ -3464,7 +3464,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "cascade SVF filter",
+        name: "filters/surge xt/cascade svf",
         text: "Surge XT's Cascade SVF: two state variable filters in a row with one resonance looped around both, 24 dB an octave, its resonance full and even. Driven, the loop saturates, so the resonance grows thick and can sing by itself at full. It runs at twice the sample rate, as in Surge.",
         inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
         outputs: &[("audio", FILTERED_OUT)],
@@ -3476,7 +3476,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "EQ band",
+        name: "filters/eq band",
         text: "One band of a parametric EQ: a bell, a low shelf, or a high shelf. It is clean and transparent, and leaves the sound untouched at 0 gain. Use it to shape tone, cut a harsh frequency, or add weight or air; several in a row make a full equalizer.",
         inputs: &[
             ("audio", FILTERED),
@@ -3494,7 +3494,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "filter table",
+        name: "filters/filter table",
         text: "A filter drawn as a wavetable: each frame's harmonics are a filter's shape, harmonic 24 at the cutoff, and the position moves through the frames, morphing smoothly from one filter to the next. A frame can be any shape at all: a low pass, a vowel, a comb, a curve you draw by formula, or the tone of a recorded sound. Use it for filter sweeps no ordinary filter makes, talking and vowel movement, and evolving tone; edit its table with Ctrl+Shift+W. A new one sweeps from a resonant low pass through a band pass to a high pass. It cannot ring or self-oscillate, as a resonant analog filter does. Based on Kilohearts' Filter Table.",
         inputs: &[
             ("audio", FILTERED),
@@ -3540,7 +3540,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "shaper table",
+        name: "distortion/shaper table",
         text: "A distortion drawn as a wavetable: each frame is a curve from the sound going in to the sound coming out, and the position morphs from one curve to the next. A new one goes from clean through soft clipping and hard clipping to wavefolding, so turning the position up drives it harder. Use it for distortion that changes over time, from gentle warmth to aggressive folds, and for curves you draw yourself; edit its table with Ctrl+Shift+W. Based on Kilohearts' Shaper Table.",
         inputs: &[
             ("audio", PROCESSED),
@@ -3587,7 +3587,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "superfilter",
+        name: "filters/superfilter",
         text: "Many filters in a row, each a bell, a shelf, a comb, or a vowel, set differently at each of its snapshots, and a morph that moves the whole chain smoothly from one snapshot to the next. With many random bells and the morph moving slowly, a sound seems to talk, its tone always shifting. Use it for moving, vocal textures on basses and pads, slow evolving colour, and with an LFO on the morph, a wobble no single filter makes. Randomize it to draw a new chain. The tree shows it by filter; Change view, in the palette, shows it by snapshot and back, and Delete or Ctrl+L on a filter or a snapshot removes or splits it. Inspired by an idea of Virtual Riot's.",
         inputs: &[
             ("audio", FILTERED),
@@ -3641,7 +3641,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "formant filter",
+        name: "filters/formant",
         text: "A formant filter that makes a sound sing a vowel, gliding smoothly between a, e, i, o, and u. A bright sound put through it seems to speak or sing. Use it for talking basses, choral pads, and vowel sweeps.",
         inputs: &[
             ("audio", "The sound to be shaped. Bright sounds with many harmonics, like a saw, work best."),
@@ -3652,7 +3652,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "comb",
+        name: "filters/comb",
         text: "A comb filter that rings at a pitch and all its harmonics, with a metallic, resonant tone. Turned negative it rings at only the odd harmonics an octave lower, hollow like a clarinet; as a flange it cuts deep notches between its peaks. Use it to tune noise into pitched tones, add resonances to a bass that follow its notes, make metallic and flanged textures, or give a sound a resonant body. Its flange is based on Serum's comb and flange.",
         inputs: &[
             ("audio", PROCESSED),
@@ -3679,7 +3679,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "static phaser",
+        name: "filters/static phaser",
         text: "A phaser that stands still: notches and peaks at a fixed pitch, made by a chain of allpass stages mixed back with the sound, with feedback to make the peaks ring. Two stages make a single notch, or turned negative a single ringing peak; more stages add more notches and peaks around it. Played with key tracking, its resonances follow the notes, which makes a growl bass more interesting while keeping it in tune.",
         inputs: &[
             ("audio", PROCESSED),
@@ -3708,7 +3708,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "string",
+        name: "physical/string",
         text: "A plucked, struck, or bowed string, physically modelled. It rings at the note's pitch when sound is put into it: a short burst of noise plucks it, a short pulse strikes it like a piano's hammer, and a steady sound bows it. It dies away as a real string does, highs first, and made stiff, its partials stretch sharp as a piano's do. Use it for pianos, guitars, harps, and bowed textures, or as a resonator that gives any sound a pitched body. Based on the Karplus-Strong algorithm.",
         inputs: &[
             (
@@ -3766,7 +3766,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "resonator",
+        name: "physical/resonator",
         text: "A resonator: the ringing body of an instrument, as a bar, a tine, a drum skin, a plate, a string, a tube, or pitches set by a formula. It makes no sound of its own: strike it with a mallet, scrape it with noise, or play any sound through it and the sound takes on its ring. Struck, a bar sounds like a marimba or a chime, a tine like an electric piano, a membrane like a drum, and a plate like a gong. Use it for mallets, bells, and drums, as the body of another sound, or to build an instrument that could not exist.",
         inputs: &[
             (
@@ -3837,7 +3837,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "mallet",
+        name: "physical/mallet",
         text: "A mallet or hammer: one short pulse for each note. By itself it is a click or a thump; put into a resonator or a string, it strikes them as a stick or a piano hammer would, and its hardness sets how bright the note is. Louder notes strike harder and brighter without anything connected. Use it for pianos, mallet percussion, bells, and drums, or to ping a filter.",
         inputs: &[
             ("amplitude", "How strong the blow is, as a plain multiplier."),
@@ -3885,7 +3885,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "tube",
+        name: "physical/tube",
         text: "A tube, the bore of a clarinet or a flute, to be blown by a breath. Connect a breath into it and its back output to the breath's back input, and the two sound at the tube's pitch: with the mouth closed, a clarinet's hollow odd harmonics; open, a flute's every harmonic. It rings on a little after the breath stops. Use it for clarinets, flutes, and pipes, or blow it with noise or a saw for a tube that is not an instrument.",
         inputs: &[
             ("audio", "The wave going into the mouth: a breath's output, or any sound to send down the tube."),
@@ -3915,7 +3915,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "breath",
+        name: "physical/breath",
         text: "A breath that blows a tube: a clarinet's reed or a flute's jet of air across an edge. Connect it to a tube's audio input, and the tube's back output to its back input. It blows while the key is held, starting and stopping over 15 milliseconds as a tongue does, so it needs no envelope. Blown harder, the tube overblows by itself: a flute jumps the octave, a clarinet the twelfth, and beyond come squeals and multiphonics. Without a tube, a jet gives only a faint breath and a reed nothing worth hearing, so always blow one into a tube.",
         inputs: &[
             (
@@ -3949,7 +3949,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "bow",
+        name: "physical/bow",
         text: "A bow for a string. Connect it to the string's audio input, and the string's output to the bow's string input. While the key is held the bow drags across the string, which sticks and tears loose over and over, and that is how a bowed note sustains. Too light or too slow and it whistles on a harmonic; too hard, it growls and crunches; too fast, it slips and falls silent. It bows at the string's end, so leave the string's strike and pickup points at 0. Use it for bowed strings, or bow a resonator or anything else that rings.",
         inputs: &[
             (
@@ -3966,7 +3966,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "pickup",
+        name: "distortion/pickup",
         text: "An electric piano's pickup: what a magnet and coil make of a tine swinging past them. A sound that swings a little way comes through nearly as it is; one that swings far, or a pickup brought near, barks with harmonics; a sound swinging right across the middle comes out an octave up, like a bell. Use it after a resonator's tine for electric pianos, or on any sound as a distortion that answers to how loud the sound is.",
         inputs: &[
             ("audio", "The sound that swings past the pickup: a tine, or anything else."),
@@ -3986,7 +3986,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "convolver",
+        name: "effects/convolver",
         text: "A convolution reverb: the sound played through an impulse response, a recording of how a room, a speaker cabinet, a spring, or anything else answers a single click. A recording of a hall puts the sound in that hall. It adds no latency; a response of a second or two is light on processing, and the longest, 30 seconds, is heavy. Use it after the voice sum for real rooms and halls, guitar and bass cabinets, the colour of old equipment, or, with any short sound as the response, strange resonances and smears.",
         inputs: &[
             ("audio", "The sound to be convolved."),
@@ -4013,7 +4013,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "spectral compressor",
+        name: "effects/spectral compressor",
         text: "A compressor on every frequency at once: the sound is split into thousands of narrow bands, and each is compressed on its own, turned down where it is loud and up where it is quiet. Pushed hard, it evens any sound toward pink noise: it tames resonances, brings up quiet harmonics, and turns anything into a roaring wash. With a sidechain, it can give the sound another sound's tone colour, or duck it only at the frequencies where the sidechain is loud. It adds latency, which the host is told about. Based on Robbert van der Helm's Spectral Compressor.",
         inputs: &[
             ("audio", "The sound to be compressed."),
@@ -4081,7 +4081,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "buffer glitch",
+        name: "effects/buffer glitch",
         text: "A buffer glitch: when a note begins, it catches one cycle of the incoming sound at the note's pitch and repeats it for as long as the note is held. Lightly used on a beat or a loop, it is an in-tune glitch, a CD skipping on the note; played as an instrument, its wave is whatever was sounding when the key went down. With the feedback below 1 and the tone turned down, each repeat fades and darkens, like a plucked string struck by the sound it caught. Low notes catch long stretches, so a note a few hertz up repeats a rhythmic fragment. Based on Robbert van der Helm's Buffr Glitch.",
         inputs: &[
             ("audio", "The sound to catch, usually from outside the voices: a loop, a beat, or another instrument."),
@@ -4121,7 +4121,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "granular oscillator",
+        name: "oscillators/granular",
         text: "A granular oscillator: it plays a sample as a cloud of short overlapping grains, each a fragment faded in and out. A playhead moves through the sample and the grains are taken from around it, so the recording can be slowed, frozen, or scrubbed without changing its pitch, and played at any pitch without changing its speed. The cloud mode scatters grains at random for textures, pads, and shimmering clouds. The pitch synchronous mode plays a voice at any note with its formants where they were, so a vocal stays a person rather than a chipmunk high up; the formant input moves them on their own. It does not hold a note by itself: put an envelope on it.",
         inputs: &[
             (
@@ -4195,7 +4195,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "granulator",
+        name: "effects/granulator",
         text: "A granular effect: it keeps the last few seconds of the sound going through it and plays them back as a cloud of short overlapping grains, each a fragment faded in and out. The grains can be pitched, reversed, and spread in time, pitch, and stereo at random. Freeze stops it taking in more, so the grains play on over what it held: a pad from a single moment. Use it for smeared, shimmering textures after a pluck or a voice, stuttering rhythms from a few long grains, clouds of pitched echoes, or drones from whatever was playing.",
         inputs: &[
             ("audio", "The sound to be granulated."),
@@ -4243,7 +4243,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "multiband compressor",
+        name: "effects/multiband compressor",
         text: "A multiband compressor that splits the sound into bands and both squashes the loud parts and lifts the quiet ones in each. Each band is evened out on its own, so the result is dense, bright, and very even, and a note out of silence comes through with a short, bright edge; heavily used, it is the hyper-compressed sound of modern bass music. It starts with three bands set as OTT is, and can have up to 1024. Use it on basses and leads for aggression and detail, on pads and drums to bring up their tails, and when resampling a wavetable over and over, to stop the spectrum drifting. Based on Xfer's OTT.",
         inputs: &[
             ("audio", "The sound to be compressed."),
@@ -4296,7 +4296,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "band splitter",
+        name: "filters/band splitter",
         text: "A band splitter, or crossover: it divides a sound into two or more bands by frequency, each with its own output. Use it to treat the lows, mids, and highs differently, such as distorting only the mids or widening only the highs, then add the bands back together.",
         inputs: &[
             ("audio", "The sound to be split."),
@@ -4322,7 +4322,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "disperser",
+        name: "filters/disperser",
         text: "A disperser: a chain of allpass filters that leaves the level of every frequency alone and changes only when each one arrives. Frequencies near the chosen one are delayed the most, so a sharp attack is drawn out into a chirp: a laser zap or a springy smear. Mixed with the dry sound, it carves still notches like a phaser. Use it on drums and plucks for zaps and lasers, on basses to soften or reshape the attack, and on anything to change its character without changing its tone.",
         inputs: &[
             ("audio", PROCESSED),
@@ -4343,7 +4343,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "VA oscillator",
+        name: "oscillators/basic waves",
         text: "A virtual analogue oscillator with four classic waves: sine, triangle, saw, and square. It sounds bright and exact, like a clean analogue synthesizer that never drifts, and its edges are smoothed so high notes do not alias. Use it for basses, leads, and pads, or turn its key tracking off and use it as an LFO.",
         inputs: &[("pitch", PITCH), ("phase", PHASE), ("frequency", FREQUENCY), ("trigger", RESTART)],
         outputs: &[("audio", "The oscillator's sound, from -1 to 1, in stereo.")],
@@ -4361,7 +4361,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sampler",
+        name: "oscillators/sampler",
         text: "A sampler: it plays a recording once or in a loop, following the keyboard from its root key, trimmed to its start and end points. A loop can crossfade into itself so its seam does not click. The points are inputs, so they can move while a note plays: sweep the loop through the recording, or give each note its own start. It does not hold a note by itself: put an envelope after it, and to let a one-shot play out after the key is released, add its remaining output to the envelope's release. Use it for drums, sampled instruments, vocal chops, and textures.",
         inputs: &[
             (
@@ -4444,7 +4444,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "wavetable oscillator",
+        name: "oscillators/wavetable",
         text: "A wavetable oscillator: it plays a table of single-cycle waves and moves smoothly from one to the next, the classic sound of a morphing timbre. It plays up to 16 detuned copies in unison, has phase and spectral warps that reshape the wave, and never aliases unless you ask it to. It loads tables from Serum and Surge files. Use it for supersaws, evolving pads, growling basses, and almost anything that needs a moving timbre. Based on Vital's wavetable oscillator.",
         inputs: &[
             ("pitch", PITCH),
@@ -4606,7 +4606,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "noise",
+        name: "oscillators/noise",
         text: "A noise generator in three colours, all equally loud. White noise is even at every frequency and sounds like hiss. Pink falls 3 dB an octave and sounds like rain or a waterfall. Brown falls 6 dB an octave and sounds like surf or distant thunder. Use it for breath in a pad, the snap of a snare, wind and ocean effects, or to pluck a string.",
         inputs: &[],
         outputs: &[("audio", "The noise, from -1 to 1, in stereo.")],
@@ -4622,7 +4622,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "sample and hold",
+        name: "oscillators/sample and hold",
         text: "A sample and hold: at a steady rate it takes a new value and holds it until the next. The value is random or taken from its sound input. Slow and random, it gives the stepped, wandering modulation of classic analogue synthesizers. Put in the path of a sound, it lowers the sample rate for a gritty, lo-fi effect.",
         inputs: &[
             (
@@ -4658,7 +4658,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "MSEG",
+        name: "oscillators/mseg",
         text: "A multi-segment envelope you draw as points, which works as an LFO, an envelope, or an oscillator. Each point has a level, a length in seconds, and a curve to the next point. Looping, it repeats as a custom LFO; as a oneshot it plays through once, an envelope with any number of stages. With key tracking on, one second of the drawing becomes one cycle of the note, so a loop whose lengths add up to 1 plays in tune as a waveform you drew: two square points make a square wave, two linear points a triangle. Split a point to add one halfway along its segment, and remove one with Delete. Turn on its release section to give it points for after the key is let go as well as while it is held: a multi-stage envelope with a looping sustain, or a waveform that changes when the key comes up.",
         inputs: &[
             (
@@ -4741,7 +4741,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "classic FM kit",
+        name: "kits/classic fm",
         text: "A classic FM synthesizer in one module, like the DX7: a set of sine operators, each at a ratio of the note, feeding the phase of an operator below it or the output, with feedback. It makes the bells, electric pianos, basses, brass, and glassy pads FM is known for, and instead of fixed algorithms you choose how many operators there are and what each one feeds. Every operator also has its own phase input and output, so anything the settings do not reach can be connected, and two kits can be joined. Switched to the DX7's laws, it plays a DX7 voice as the DX7 did, in the DX7's own numbers.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note being played, which every operator's ratio multiplies."),
@@ -4924,7 +4924,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "DX7 LFO",
+        name: "modulators/dx7 lfo",
         text: "The Yamaha DX7's LFO, for a classic FM kit under the DX7's laws: connect its LFO and fade outputs to the kit's inputs of the same names. It is shared by every voice, as on the DX7, so every note of a chord moves together and a new key pressed while others are held does not restart it. Its depths and sensitivities are set on the kit, and its numbers are the DX7's own. Based on Dexed's LFO.",
         inputs: &[
             (
@@ -4951,7 +4951,7 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
-        name: "object-based kit",
+        name: "kits/object-based",
         text: "Physically modelled objects in a room: bars, tines, plates, balls, shells, rods, and boxes of steel, glass, wood, rubber, and more, struck or thrown by the notes, bouncing off the floor, the walls, and one another, and heard by a pair of microphones standing in the room. Each object rings by its own modes, which its shape, size, and material set, and a blow is as hard as its speed makes it: twice as fast is louder and a little brighter, and there is no limit, so an object can be struck harder than any hand could. Struck past its strength an object fails as its material does: metal dents out of tune, glass shatters into pieces that fly and clatter, wood cracks and goes dead, until the repair input mends them. Walls can be open, and what goes out through one is heard from outside. Use it for mallet instruments, bells, and percussion in a real space, for impacts and falling debris, and for sounds that could only happen with superhuman force.",
         inputs: &[
             ("level", "The volume of everything the microphones hear, in dB."),
@@ -5110,7 +5110,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "instrument kit",
+        name: "kits/instrument",
         text: "A physically modelled acoustic instrument in one module: an exciter, such as a hammer, a pluck, a bow, a reed, or a jet of air, acting on a part for each note, such as strings, a bar, a tine, a drum skin, a plate, or a bore, all heard through a shared soundboard. It starts as a piano, a marimba, a clarinet, a flute, a pan flute, or a bowed string, and any exciter will act on any part, which is how instruments that could not exist are made. Most numbers come in pairs, one for the bass end of the keyboard and one for the treble, with the keys between following the line between them, so the bass can have heavy, dull strings that ring for seconds and the treble light, bright ones that stop. A chord costs little more than a single note. Use it for pianos, harpsichords, harps, dulcimers, mallets, winds, and bowed strings.",
         inputs: &[
             ("pitch", PITCH),
@@ -5371,7 +5371,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "combinator",
+        name: "mixing/surge xt/combinator",
         text: "Surge XT's ring modulator between two of a scene's oscillators, with all of Surge's combinator modes. Ring modulation multiplies the two sounds, giving their sum and difference frequencies, the clangorous, bell-like sound of a ring modulator. The other modes combine them with minimums, maximums, sums, and differences instead: continuous XOR is like an exclusive or of their signs, and the gradient modes are Surge's scale-invariant linear modulations, harsher and buzzier mixtures that keep each sound's loudness. It works at twice the sample rate, so the products do not fold back. Use it to recreate a Surge patch's Ring Modulation 1x2 or 2x3, or for metallic and digital tones of your own.",
         inputs: &[
             ("audio 1", "The first sound: Surge's oscillator 1 for ring 1x2, or 2 for ring 2x3."),
@@ -5385,7 +5385,7 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
-        name: "noise XT",
+        name: "oscillators/surge xt/noise",
         text: "Surge XT's scene noise, the noise source in a scene's mixer, with both its generators. The colour runs from red, dark and rumbling, through white to violet, thin and hissing. The legacy generator is Surge's from before version 1.4, a rough filtered noise; the tilt generator, Surge's newer one, tilts white noise smoothly by up to 6 dB an octave either way. It plays a fresh noise for each voice, and the same noise each time a patch is rendered. Use it to recreate a Surge patch, or for breath, wind, and the noisy part of a percussive sound.",
         inputs: &[
             ("colour", "The noise's colour, -1 to 1: red at -1, white at 0, violet at 1, as Surge's Noise Color."),
@@ -5398,7 +5398,7 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
-        name: "low cut",
+        name: "filters/surge xt/low cut",
         text: "Surge XT's scene high pass, the low cut on a scene's output after its voices are summed: one to four gentle high passes, one after another, which take away rumble and mud below the frequency. Use it to recreate a Surge patch's Highpass, or as a simple low cut of 12 to 48 dB an octave.",
         inputs: &[
             ("audio", "The sound to be cut."),
@@ -5408,7 +5408,7 @@ static ABOUT: &[About] = &[
         settings: &[("slope", "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.")],
     },
     About {
-        name: "hard clip",
+        name: "distortion/surge xt/hard clip",
         text: "Surge XT's hard clip, at the end of a scene and of the whole synth: every sample is held within a limit, and nothing else is done to the sound. At +18 dBFS it only catches what has gone far too loud; at 0 dBFS it clips anything above full level flat. Use it to recreate a Surge patch's clipping, or as a plain safety clip.",
         inputs: &[("audio", "The sound to be held within the limit.")],
         outputs: &[("audio", "The sound, clipped.")],

@@ -12,7 +12,7 @@ fn patch() -> (Document, ModuleId) {
         .patch
         .modules
         .iter()
-        .find(|module| module.kind == "VA oscillator")
+        .find(|module| module.kind == "oscillators/basic waves")
         .expect("the saw patch's oscillator")
         .id;
     let made = edit(&mut document, Command::Replace { module: oscillator, module_kind: "wavetable".into() })

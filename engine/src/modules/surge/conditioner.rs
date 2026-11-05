@@ -76,7 +76,7 @@ struct ConditionerVoice(Conditioner);
 
 impl ModuleSpec for SurgeConditioner {
     fn name(&self) -> &'static str {
-        "conditioner"
+        "effects/surge xt/conditioner"
     }
 
     fn short_name(&self) -> &'static str {

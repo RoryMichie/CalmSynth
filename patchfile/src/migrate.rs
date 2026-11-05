@@ -38,6 +38,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 8 {
         to_format_8(&mut patch);
     }
+    if patch.calmsynth < 9 {
+        to_format_9(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -65,6 +68,27 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// From format 8 to format 9, the change of 5 November 2026: a module's kind is its shortname,
+/// its category and its name, "filters/surge xt/korg 35", where it was its name alone, "Korg 35"
+/// (calmsynth_engine::kinds::Kind::key). A kind this synthesizer does not have is left as it is,
+/// for the loader to say so. The sample interleaver's smoothing, a switch while it was the worst
+/// interpolator, becomes the choice it is now, as its new name no longer says what it was.
+fn to_format_9(patch: &mut SavedPatch) {
+    use calmsynth_engine::kinds::{by_name, renamed};
+    for module in &mut patch.modules {
+        if module.kind == "worst interpolator"
+            && let Some(on) = module.settings.get("smoothing").and_then(Value::as_bool)
+        {
+            module.settings.insert("smoothing".into(), Value::from(if on { "polyBLEP" } else { "off" }));
+        }
+        if by_name(&module.kind).is_none()
+            && let Some(now) = renamed(crate::old_kind(&module.kind))
+        {
+            module.kind = now.to_string();
+        }
+    }
 }
 
 /// From format 7 to format 8, the change of 14 October 2026: every patch has MIDI notes, the keys

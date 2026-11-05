@@ -442,7 +442,7 @@ impl Session for LiveSession {
         };
         let mut read: Vec<(usize, f32)> = Vec::new();
         for module in &self.connected.patch.patch.modules {
-            if module.kind != "macro" {
+            if module.kind != "modulators/macro" {
                 continue;
             }
             let number = module.settings.iter().find_map(|setting| match setting.value {
@@ -599,14 +599,14 @@ mod tests {
     fn a_command_on_the_copy_reaches_the_module_of_that_name_in_the_instance() {
         let mut document = calmsynth_editing::saw_patch();
         let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
-        let va = instance.modules.iter().find(|m| m.name == "VA1").unwrap().id;
+        let va = instance.modules.iter().find(|m| m.name == "waves1").unwrap().id;
         calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() })
             .unwrap();
         let instance = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
         let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
         let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
         let copy = calmsynth_editing::patch_message(&read, None, 0, 0).patch;
-        let id = |patch: &Patch| patch.modules.iter().find(|m| m.kind == "wavetable oscillator").unwrap().id;
+        let id = |patch: &Patch| patch.modules.iter().find(|m| m.kind == "oscillators/wavetable").unwrap().id;
         assert_ne!(id(&copy), id(&instance), "the copy is numbered as the instance is, so this tests nothing");
         let command = Command::SetRest { module: id(&copy), port: 2, value: 0.5 };
         assert_eq!(

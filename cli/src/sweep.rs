@@ -629,13 +629,13 @@ mod tests {
 
     #[test]
     fn against_a_target_the_distance_is_lowest_at_its_value() {
-        let target = &steps("VA1", "pitch", &[0.5])[0];
+        let target = &steps("waves1", "pitch", &[0.5])[0];
         let rendered = play::render(&target.document, 48_000, &played(), &[], Tail::Seconds(0.1), &[]).unwrap();
         let target = Sound { rate: rendered.rate, left: rendered.left, right: rendered.right };
         let values: Vec<f64> = (0..9).map(|n| -1.0 + 0.25 * f64::from(n)).collect();
         let measures = [Measure::Distance];
         let swept =
-            sweep(&steps("VA1", "pitch", &values), 48_000, &played(), Tail::Seconds(0.1), &measures, Some(&target))
+            sweep(&steps("waves1", "pitch", &values), 48_000, &played(), Tail::Seconds(0.1), &measures, Some(&target))
                 .unwrap();
         let distance: Vec<f64> = swept.steps.iter().map(|s| s.values[0].unwrap()).collect();
         assert!(distance[6] < 1e-3, "{distance:?}");

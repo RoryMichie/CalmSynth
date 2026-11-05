@@ -57,7 +57,7 @@ struct AlternatorModule {
 
 impl ModuleSpec for Alternator {
     fn name(&self) -> &'static str {
-        "alternator"
+        "modulators/alternator"
     }
 
     fn short_name(&self) -> &'static str {

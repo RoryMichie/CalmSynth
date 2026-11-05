@@ -49,7 +49,7 @@ struct ScreamVoice {
 
 impl ModuleSpec for ScreamFilter {
     fn name(&self) -> &'static str {
-        "scream"
+        "filters/serum/scream"
     }
 
     fn short_name(&self) -> &'static str {

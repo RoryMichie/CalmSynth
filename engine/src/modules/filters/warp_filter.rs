@@ -73,8 +73,8 @@ impl WarpFilter {
 impl ModuleSpec for WarpFilter {
     fn name(&self) -> &'static str {
         match self.warp {
-            Warp::Cutoff => "cutoff warp filter",
-            Warp::Resonance => "resonance warp filter",
+            Warp::Cutoff => "filters/surge xt/cutoff warp",
+            Warp::Resonance => "filters/surge xt/resonance warp",
         }
     }
 

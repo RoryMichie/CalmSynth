@@ -125,7 +125,7 @@ There are four ways to insert a module. Each one is in the command palette and h
 
 Each of these opens a list of module kinds. The list is grouped by category, and you can search it by typing. Press Alt+Space to hear a description of the kind under the cursor.
 
-Some items in the list are shortcuts to a kind with a setting already chosen. For example, "saw" is the VA oscillator with its shape set to saw. "Low pass" is the state-variable filter with its response set to low pass.
+Some items in the list are shortcuts to a kind with a setting already chosen. For example, "saw" is basic waves, the plain oscillator, with its shape set to saw. "Low pass" is the state-variable filter with its response set to low pass.
 
 ### 2.3.1. Bringing in modules from a patch or a flow
 

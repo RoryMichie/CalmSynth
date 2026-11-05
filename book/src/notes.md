@@ -120,7 +120,7 @@ To keep a pad playing the keys underneath, put the arpeggiated part in a flow wi
 
 These modules restart on each note, as their retrigger setting says:
 
-* the VA oscillator
+* basic waves
 * the wavetable oscillator
 * the MSEG
 * sample and hold

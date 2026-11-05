@@ -55,7 +55,7 @@ pub use migrate::{input_now, migrated, module_now};
 /// since 14 October 2026, when how the notes become voices, the polyphony and all with it, came to
 /// be the note module's settings (docs/ideas.md, section 2.6), where it had been the patch's own;
 /// and 8 since the same day, when every patch came to have MIDI notes (section 2).
-pub const FORMAT: u32 = 8;
+pub const FORMAT: u32 = 9;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
@@ -260,7 +260,8 @@ fn glide_by_word(by: GlideBy) -> String {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedModule {
-    /// The kind, as the engine names it: "VA oscillator", "wavetable oscillator".
+    /// The kind, as the engine names it, its shortname: "oscillators/basic waves",
+    /// "filters/surge xt/korg 35".
     pub kind: String,
     pub name: String,
     pub voicing: SavedVoicing,
@@ -369,7 +370,15 @@ fn decompress(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 /// settings and rests on; or nothing for a kind this synthesizer does not have. The output is not
 /// among them: every document makes its own, and a loaded patch takes that one.
 pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
-    let kind = match kind {
+    use calmsynth_engine::kinds::{by_name, renamed};
+    by_name(kind).or_else(|| renamed(old_kind(kind)).and_then(by_name)).map(|kind| (kind.make)())
+}
+
+/// What a kind a patch names by an older name still was called before kinds had shortnames (5
+/// November 2026), for [`calmsynth_engine::kinds::renamed`] to take on to its shortname: itself,
+/// unless it was renamed before then.
+pub(crate) fn old_kind(kind: &str) -> &str {
+    match kind {
         // Called "oscillator" until 29 September 2026.
         "oscillator" => "VA oscillator",
         // Called "follower" until 30 September 2026.
@@ -425,8 +434,7 @@ pub fn blank(kind: &str) -> Option<Arc<dyn ModuleSpec>> {
         "SXT low cut" => "low cut",
         "SXT hard clip" => "hard clip",
         kind => kind,
-    };
-    calmsynth_engine::kinds::by_name(kind).map(|kind| (kind.make)())
+    }
 }
 
 /// The patch as a file would hold it.
@@ -737,17 +745,17 @@ pub fn load_finding(
                         module.settings.iter().map(|(n, v)| (n.clone(), v.clone())).collect();
                     // A wavetable oscillator saved before it had a choice of interpolation
                     // crossfaded, which a new one no longer does.
-                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("interpolation") {
+                    if module.kind == "oscillators/wavetable" && !module.settings.contains_key("interpolation") {
                         settings.push(("interpolation".into(), Value::from("crossfade")));
                     }
                     // And one saved before it had a choice of random seed drew by note, which a
                     // new one no longer does.
-                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("random seed") {
+                    if module.kind == "oscillators/wavetable" && !module.settings.contains_key("random seed") {
                         settings.push(("random seed".into(), Value::from("by note")));
                     }
                     // And one saved before it had a rebuild time rebuilt every 7 ms, where a new
                     // one rebuilds every 3.
-                    if module.kind == "wavetable oscillator" && !module.settings.contains_key("rebuild time") {
+                    if module.kind == "oscillators/wavetable" && !module.settings.contains_key("rebuild time") {
                         settings.push((
                             "rebuild time".into(),
                             Value::from(calmsynth_engine::modules::WavetableOscillator::OLD_REBUILD_MILLISECONDS),
@@ -755,7 +763,7 @@ pub fn load_finding(
                     }
                     // An object-based kit saved before it had postprocessing gave out what the
                     // room gave, where a new one limits and softens it.
-                    if module.kind == "object-based kit" && !module.settings.contains_key("postprocessing") {
+                    if module.kind == "kits/object-based" && !module.settings.contains_key("postprocessing") {
                         settings.push(("postprocessing".into(), Value::from("none")));
                     }
                     settings.sort_by_key(|(name, _)| listed.iter().position(|&l| l == name).unwrap_or(usize::MAX));
@@ -921,7 +929,7 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
     let mut rests = module.rests.clone();
     // A multiband compressor's ratio, upward ratio, attack, and release were shared by its bands
     // until 4 October 2026, when each band was given its own: each band takes the shared one.
-    if module.kind == "multiband compressor" {
+    if module.kind == "effects/multiband compressor" {
         let bands = module.settings.get("bands").and_then(Value::as_u64).unwrap_or(3);
         for name in MULTIBAND_SHARED {
             if let Some(value) = rests.remove(*name) {
@@ -944,7 +952,7 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
         }
     }
     // A sampler's start offset was seconds after its start point, which it has become.
-    if module.kind == "sampler" {
+    if module.kind == "oscillators/sampler" {
         if let Some(offset) = rests.remove("start offset").and_then(|v| v.as_f64()) {
             let start = rests.get("start point").and_then(Value::as_f64).unwrap_or(0.0);
             rests.insert("start point".into(), Value::from(start + offset));
@@ -974,7 +982,7 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
     // The instrument kit's "instrument" became "preset" on 3 October 2026, at Rory's word that
     // a list of presets is what it is, and its soundboard's "modes" and "aspect" took the
     // soundboard's name, as its inputs did.
-    if kind == "instrument kit" {
+    if kind == "kits/instrument" {
         let now = match name {
             "instrument" => "preset",
             "modes" => "soundboard modes",
@@ -986,19 +994,13 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
     // The wavetable oscillator's warp choices became "warp mode" and "spectral warp mode" on 5
     // October 2026, at Rory's asking, when each went beside its amount in a category of its own:
     // the setting and the input had had one name.
-    if kind == "wavetable oscillator" {
+    if kind == "oscillators/wavetable" {
         let now = match name {
             "warp" => "warp mode",
             "spectral warp" => "spectral warp mode",
             other => other,
         };
         return (now.to_string(), value.clone());
-    }
-    // The worst interpolator's smoothing was a switch, polyBLEP on or off, until it became the
-    // sample interleaver on 3 November 2026 and its smoothing a choice, with fade.
-    if kind == "worst interpolator" && name == "smoothing" {
-        let on = value.as_bool().unwrap_or(false);
-        return (name.to_string(), Value::from(if on { "polyBLEP" } else { "off" }));
     }
     match (name, value) {
         ("runs free", Value::Bool(free)) => {
@@ -1330,17 +1332,17 @@ pub fn from_text(text: &str) -> Result<SavedPatch, String> {
 /// and hold's output was "random" until it became an oscillator, on 29 September 2026; a
 /// sampler's start offset became its start point on 30 September 2026, its rest the two added.
 const RENAMED_PORTS: &[(&str, &str, &str)] = &[
-    ("sample and hold", "random", "audio"),
-    ("sampler", "start offset", "start point"),
+    ("oscillators/sample and hold", "random", "audio"),
+    ("oscillators/sampler", "start offset", "start point"),
     // The instrument kit's soundboard, 3 October 2026: its inputs take its name, so that
     // "decay" is not beside "bass decay" on the command line.
-    ("instrument kit", "frequency", "soundboard frequency"),
-    ("instrument kit", "decay", "soundboard decay"),
-    ("instrument kit", "top decay", "soundboard top decay"),
-    ("instrument kit", "strike point", "soundboard strike point"),
-    ("instrument kit", "pickup point", "soundboard pickup point"),
-    ("instrument kit", "level", "soundboard level"),
-    ("instrument kit", "strings level", "soundboard strings level"),
+    ("kits/instrument", "frequency", "soundboard frequency"),
+    ("kits/instrument", "decay", "soundboard decay"),
+    ("kits/instrument", "top decay", "soundboard top decay"),
+    ("kits/instrument", "strike point", "soundboard strike point"),
+    ("kits/instrument", "pickup point", "soundboard pickup point"),
+    ("kits/instrument", "level", "soundboard level"),
+    ("kits/instrument", "strings level", "soundboard strings level"),
 ];
 
 /// Inputs there are no longer, the kind and the name, whose rests and connections a saved patch
@@ -1350,11 +1352,11 @@ const RENAMED_PORTS: &[(&str, &str, &str)] = &[
 /// 4 October 2026 and each band's own since: a saved rest is every band's, and a connection to
 /// one is lost.
 const GONE_INPUTS: &[(&str, &str)] = &[
-    ("string", "brightness"),
-    ("multiband compressor", "ratio"),
-    ("multiband compressor", "upward ratio"),
-    ("multiband compressor", "attack"),
-    ("multiband compressor", "release"),
+    ("physical/string", "brightness"),
+    ("effects/multiband compressor", "ratio"),
+    ("effects/multiband compressor", "upward ratio"),
+    ("effects/multiband compressor", "attack"),
+    ("effects/multiband compressor", "release"),
 ];
 
 /// The multiband compressor's inputs that were shared and are each band's.
@@ -1364,13 +1366,13 @@ const MULTIBAND_SHARED: &[&str] = &["ratio", "upward ratio", "attack", "release"
 /// rests. An envelope's times and sustain were settings until 30 September 2026, and a
 /// sampler's points until later that day.
 const SETTINGS_NOW_INPUTS: &[(&str, &str)] = &[
-    ("envelope", "attack"),
-    ("envelope", "decay"),
-    ("envelope", "sustain"),
-    ("envelope", "release"),
-    ("sampler", "start point"),
-    ("sampler", "end point"),
-    ("sampler", "loop start"),
-    ("sampler", "loop end"),
-    ("sampler", "crossfade"),
+    ("modulators/envelope", "attack"),
+    ("modulators/envelope", "decay"),
+    ("modulators/envelope", "sustain"),
+    ("modulators/envelope", "release"),
+    ("oscillators/sampler", "start point"),
+    ("oscillators/sampler", "end point"),
+    ("oscillators/sampler", "loop start"),
+    ("oscillators/sampler", "loop end"),
+    ("oscillators/sampler", "crossfade"),
 ];

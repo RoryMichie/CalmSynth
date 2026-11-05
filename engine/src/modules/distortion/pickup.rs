@@ -81,7 +81,7 @@ struct PickupVoice {
 
 impl ModuleSpec for Pickup {
     fn name(&self) -> &'static str {
-        "pickup"
+        "distortion/pickup"
     }
 
     fn settings(&self) -> Vec<Setting> {

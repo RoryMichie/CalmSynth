@@ -1228,8 +1228,8 @@ mod tests {
     #[test]
     fn a_paragraph_before_commands_is_the_steps_text() {
         let tutorial = parse(
-            "# Title\n\nOpening.\n\n## 1. First\n\nDo this.\nAnd this.\n\n```calmsynth\nset VA1 pitch 12\n```\n\n\
-             A closing comment.\n\n```calmsynth\nrename VA1 osc\n```\n",
+            "# Title\n\nOpening.\n\n## 1. First\n\nDo this.\nAnd this.\n\n```calmsynth\nset waves1 pitch 12\n```\n\n\
+             A closing comment.\n\n```calmsynth\nrename waves1 osc\n```\n",
         );
         assert_eq!(tutorial.title, "Title");
         let lines: Vec<(&str, bool, Option<usize>)> =
@@ -1244,21 +1244,21 @@ mod tests {
                 ("A closing comment.", false, Some(2)),
             ]
         );
-        assert_eq!(tutorial.steps[0].commands, [(11, "set VA1 pitch 12".to_string())]);
+        assert_eq!(tutorial.steps[0].commands, [(11, "set waves1 pitch 12".to_string())]);
         assert!(!tutorial.lines[3].starts);
         assert!(parse("Afresh.\n\n```calmsynth\nnew\n```\n").lines[0].starts);
     }
 
     #[test]
     fn a_heading_alone_before_commands_is_the_steps_text() {
-        let tutorial = parse("## 1. First\n\n```calmsynth\nset VA1 pitch 12\n```\n");
+        let tutorial = parse("## 1. First\n\n```calmsynth\nset waves1 pitch 12\n```\n");
         assert_eq!(tutorial.lines[0].text, "1. First");
         assert_eq!(tutorial.lines[0].step, Some(1));
     }
 
     #[test]
     fn commands_after_commands_have_a_line_made() {
-        let tutorial = parse("Do this.\n\n```calmsynth\nset VA1 pitch 12\n```\n\n```calmsynth\nset VA1 pitch 7\n```\n");
+        let tutorial = parse("Do this.\n\n```calmsynth\nset waves1 pitch 12\n```\n\n```calmsynth\nset waves1 pitch 7\n```\n");
         assert_eq!(tutorial.lines[1].text, "Step 2.");
         assert_eq!(tutorial.lines[1].step, Some(2));
     }

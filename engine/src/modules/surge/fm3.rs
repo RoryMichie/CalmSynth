@@ -126,7 +126,7 @@ fn frequency_input(name: &'static str, rest: f32, lowest: f32, highest: f32) -> 
 
 impl ModuleSpec for SurgeFm3 {
     fn name(&self) -> &'static str {
-        "FM3 oscillator"
+        "oscillators/surge xt/fm3"
     }
 
     fn short_name(&self) -> &'static str {

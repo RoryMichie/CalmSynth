@@ -78,7 +78,7 @@ struct TreemonsterVoice(Treemonster);
 
 impl ModuleSpec for SurgeTreemonster {
     fn name(&self) -> &'static str {
-        "treemonster"
+        "effects/surge xt/treemonster"
     }
 
     fn short_name(&self) -> &'static str {

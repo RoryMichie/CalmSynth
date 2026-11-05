@@ -73,9 +73,9 @@ fn sample_patch() -> Patch {
             },
             Module {
                 id: 1,
-                name: "VA1".into(),
-                kind: "VA oscillator".into(),
-                description: "A virtual analogue oscillator.".into(),
+                name: "waves1".into(),
+                kind: "oscillators/basic waves".into(),
+                description: "Clean sine, triangle, saw, and square waves.".into(),
                 core: false,
                 modulation: false,
                 voicing: Voicing::PerVoice,
@@ -157,7 +157,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 2,
                 name: "sampler1".into(),
-                kind: "sampler".into(),
+                kind: "oscillators/sampler".into(),
                 description: "A sampler.".into(),
                 core: false,
                 modulation: false,
@@ -228,7 +228,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 3,
                 name: "Mini".into(),
-                kind: "flow".into(),
+                kind: "flows/flow".into(),
                 description: "A flow.".into(),
                 core: false,
                 modulation: false,
@@ -257,7 +257,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 4,
                 name: "control1".into(),
-                kind: "control".into(),
+                kind: "flows/control".into(),
                 description: "A control of a flow.".into(),
                 core: false,
                 modulation: false,
@@ -291,7 +291,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 5,
                 name: "control2".into(),
-                kind: "control".into(),
+                kind: "flows/control".into(),
                 description: "A control of a flow.".into(),
                 core: false,
                 modulation: false,
@@ -354,14 +354,14 @@ fn hello() {
             name: Some("Bass".into()),
             catalogue: vec![
                 Kind {
-                    key: "va".into(),
-                    title: "VA oscillator".into(),
+                    key: "oscillators/basic waves".into(),
+                    title: "basic waves".into(),
                     category: "oscillators".into(),
-                    description: "A virtual analogue oscillator.".into(),
+                    description: "Clean sine, triangle, saw, and square waves.".into(),
                 },
                 Kind {
-                    key: "filter".into(),
-                    title: "filter".into(),
+                    key: "filters/state variable".into(),
+                    title: "state variable".into(),
                     category: "filters".into(),
                     description: "A state-variable filter.".into(),
                 },
@@ -567,7 +567,7 @@ fn replies() {
             made: Some(9),
             table: None,
             said: vec![
-                "VA1 is VA2 here.".into(),
+                "waves1 is waves2 here.".into(),
                 "filter1's cutoff loses its modulation from LFO1, which was not chosen.".into(),
             ],
             read: None,
@@ -848,7 +848,7 @@ fn requests() {
             13,
             Command::InsertFrom {
                 path: r"C:\Patches\Wobble.calmsynth".into(),
-                modules: vec!["VA1".into(), "filter1".into(), "filter2".into()],
+                modules: vec!["waves1".into(), "filter1".into(), "filter2".into()],
                 place: Place::Before { module: 3, port: 0 },
             },
         ),

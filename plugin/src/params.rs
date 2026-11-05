@@ -335,7 +335,7 @@ fn macros_read(document: &Document) -> (Vec<Option<String>>, Vec<bool>) {
     let mut names: Vec<Option<String>> = (0..MACROS).map(|_| None).collect();
     let mut bipolar = vec![false; MACROS];
     for (id, spec) in document.modules() {
-        if spec.name() != "macro" {
+        if spec.name() != "modulators/macro" {
             continue;
         }
         let settings = spec.settings();
@@ -558,7 +558,7 @@ impl Params {
     pub fn named_in(saved: &calmsynth_patchfile::SavedPatch) -> Vec<bool> {
         let mut named = vec![false; MACROS];
         for module in &saved.modules {
-            if module.kind != "macro" {
+            if module.kind != "modulators/macro" {
                 continue;
             }
             if let Some(number) = module.settings.get("macro").and_then(|v| v.as_u64()) {
@@ -710,7 +710,7 @@ fn wanted(document: &Document, folders: &Folders) -> Vec<Wanted> {
             }
             continue;
         }
-        if matches!(spec.name(), "flow" | "control") {
+        if matches!(spec.name(), "flows/flow" | "flows/control") {
             continue;
         }
         wanted.extend(module_slots(document, folders, id, spec, &|part| format!("{module_name} {part}"), None));

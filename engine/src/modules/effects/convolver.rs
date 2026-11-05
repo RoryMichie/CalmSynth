@@ -127,7 +127,7 @@ struct ConvolverVoice {
 
 impl ModuleSpec for Convolver {
     fn name(&self) -> &'static str {
-        "convolver"
+        "effects/convolver"
     }
 
     fn samples(&self) -> Vec<CarriedSample> {

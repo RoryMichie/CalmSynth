@@ -107,7 +107,7 @@ struct SampleHoldVoice {
 
 impl ModuleSpec for SurgeSampleHold {
     fn name(&self) -> &'static str {
-        "S&H noise oscillator"
+        "oscillators/surge xt/s&h noise"
     }
 
     fn short_name(&self) -> &'static str {

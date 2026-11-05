@@ -7,14 +7,14 @@
   "name": "Bass",
   "catalogue": [
     {
-      "key": "va",
-      "title": "VA oscillator",
+      "key": "oscillators/basic waves",
+      "title": "basic waves",
       "category": "oscillators",
-      "description": "A virtual analogue oscillator."
+      "description": "Clean sine, triangle, saw, and square waves."
     },
     {
-      "key": "filter",
-      "title": "filter",
+      "key": "filters/state variable",
+      "title": "state variable",
       "category": "filters",
       "description": "A state-variable filter."
     }

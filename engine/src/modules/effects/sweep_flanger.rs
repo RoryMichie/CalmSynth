@@ -55,7 +55,7 @@ impl SweepFlangerEffect {
 
 impl ModuleSpec for SweepFlangerEffect {
     fn name(&self) -> &'static str {
-        "sweep flanger"
+        "effects/serum/flanger"
     }
 
     fn short_name(&self) -> &'static str {

@@ -379,7 +379,7 @@ fn by_note(in_channels: bool, cabled: bool, ringing: bool, late: bool) -> Docume
     }
     let saw = patch
         .modules()
-        .find(|(id, spec)| spec.name() == "VA oscillator" && patch.group_of(*id).is_some())
+        .find(|(id, spec)| spec.name() == "oscillators/basic waves" && patch.group_of(*id).is_some())
         .map(|(id, _)| id)
         .unwrap();
     let output = patch.output();
