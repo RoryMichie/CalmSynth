@@ -45,11 +45,12 @@ pub(super) fn routings(b: &mut Builder) {
     let patch = b.patch;
     let mut unmade: Vec<String> = Vec::new();
     let mut cubes: Vec<Cubed> = Vec::new();
+    let all = with_pitch_echoes(patch);
     // The sources first, over and over until no more targets come of them: an LFO made for one
     // routing may be the target of another.
     loop {
         let before = b.targets.len();
-        for r in &patch.routings {
+        for r in &all {
             if !r.muted && b.targets.contains_key(&r.target) {
                 let _ = source(b, r);
             }
@@ -58,7 +59,7 @@ pub(super) fn routings(b: &mut Builder) {
             break;
         }
     }
-    for r in &patch.routings {
+    for r in &all {
         let spec = &specs()[r.target];
         let label = format!("{} to {}", MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"), spec.name);
         let Some(targets) = b.targets.get(&r.target).cloned() else {
@@ -157,6 +158,48 @@ pub(super) fn routings(b: &mut Builder) {
     if !unmade.is_empty() {
         b.say(format!("Routings onto parts not made left out: {}.", unmade.join(", ")));
     }
+}
+
+/// The patch's routings, with those a routing onto a scene's pitch makes besides. Surge's voice
+/// pitch is the note with the scene's pitch as modulated (SurgeVoice's state.pitch), and the key
+/// track source and the filters' key tracking read it; here the note's pitch is the bare note
+/// and the scene's pitch reaches only the oscillators. So for each routing onto a scene's pitch
+/// (in semitones, 12 to a unit extended), each key track routing of that scene takes the same
+/// source at its depth times the pitch routing's over 12, and each filter with key tracking its
+/// cutoff at the key tracking times the pitch routing's depth. Lost Lead's envelope LFO raises the
+/// scene an octave, and so its window oscillator's key-tracked formant 32 semitones; without it
+/// ours sang an octave of formant too high (the sweep, 5 November 2026).
+fn with_pitch_echoes(patch: &crate::patch::Patch) -> Vec<Routing> {
+    let mut out = patch.routings.clone();
+    for (s, l) in ["a", "b"].into_iter().enumerate() {
+        let pitch = index(&format!("{l}_pitch"));
+        let ext = if patch.params[pitch].extend_range { 12.0 } else { 1.0 };
+        let moves: Vec<Routing> = patch.routings.iter().filter(|r| r.target == pitch && !r.muted).cloned().collect();
+        if moves.is_empty() {
+            continue;
+        }
+        let ours = |r: &Routing| match r.list {
+            RoutingList::Scene(x) | RoutingList::Voice(x) => x == s,
+            RoutingList::Global => r.source_scene == s as i32,
+        };
+        for k in patch.routings.iter().filter(|r| r.source == 2 && !r.muted && ours(r)) {
+            for m in &moves {
+                let list = if matches!(k.list, RoutingList::Global) { RoutingList::Global } else { m.list };
+                out.push(Routing { target: k.target, depth: k.depth * m.depth * ext / 12.0, list, ..m.clone() });
+            }
+        }
+        for f in 1..=2 {
+            let keytrack = patch.params[index(&format!("{l}_filter{f}_keytrack"))].value.f();
+            if keytrack == 0.0 {
+                continue;
+            }
+            let cutoff = index(&format!("{l}_filter{f}_cutoff"));
+            for m in &moves {
+                out.push(Routing { target: cutoff, depth: keytrack * m.depth * ext, ..m.clone() });
+            }
+        }
+    }
+    out
 }
 
 /// A scene's parameter Surge works out once for the scene (per_voice_processing false): the low
