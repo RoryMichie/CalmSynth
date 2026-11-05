@@ -1219,26 +1219,43 @@ impl Engine {
 
     /// As [`Engine::process`], with the shards of the voices run side by side by `parallel`.
     pub fn process_with(&mut self, events: &[Event], left: &mut [f32], right: &mut [f32], parallel: &dyn Parallel) {
-        self.process_listening(events, left, right, parallel, None);
+        self.process_listening(events, &[], left, right, parallel, None);
+    }
+
+    /// As [`Engine::process_with`], with what the host sends in over the block: each channel's
+    /// samples, as many as the block's, in the order of [`HOST_INPUT_CHANNELS`](crate::HOST_INPUT_CHANNELS),
+    /// for the host input module. A channel not given is silence.
+    pub fn process_with_input(
+        &mut self,
+        events: &[Event],
+        input: &[&[f32]],
+        left: &mut [f32],
+        right: &mut [f32],
+        parallel: &dyn Parallel,
+    ) {
+        self.process_listening(events, input, left, right, parallel, None);
     }
 
     /// As [`Engine::process`], handing `heard` what each of `taps` gave over every span: a
     /// per-voice module's once for each voice sounding, a global module's once. A tap the patch
     /// has no port for is passed over. For rendering offline: nothing here is for the plugin.
+    /// `input` is what the host sends in, as [`Engine::process_with_input`] has it.
     pub fn process_tapped(
         &mut self,
         events: &[Event],
+        input: &[&[f32]],
         left: &mut [f32],
         right: &mut [f32],
         taps: &[Tapped],
         heard: &mut dyn FnMut(TapHeard<'_>),
     ) {
-        self.process_listening(events, left, right, &Serial, Some((taps, heard)));
+        self.process_listening(events, input, left, right, &Serial, Some((taps, heard)));
     }
 
     fn process_listening(
         &mut self,
         events: &[Event],
+        input: &[&[f32]],
         left: &mut [f32],
         right: &mut [f32],
         parallel: &dyn Parallel,
@@ -1263,6 +1280,7 @@ impl Engine {
             None => {}
         }
         let block = left.len();
+        let host_input = crate::module::HostInput { start: self.now, channels: input };
         let mut events = events.iter().peekable();
         let mut done = 0;
         let groups = self.groups;
@@ -1327,7 +1345,7 @@ impl Engine {
                 let playing = playing_of(&self.boards, &self.keys, self.sources, groups);
                 running.run(
                     span,
-                    &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false, self.now),
+                    &with_host(&playing[..groups], &self.boards, &self.keys, &self.host, false, self.now, host_input),
                     parallel,
                 );
             } else {
@@ -1340,6 +1358,7 @@ impl Engine {
                     span,
                     chunk_begins,
                     self.now,
+                    host_input,
                     parallel,
                 );
             }
@@ -1514,6 +1533,7 @@ fn with_host<'a>(
     host: &'a Host,
     keyed: bool,
     now: u64,
+    host_input: crate::module::HostInput<'a>,
 ) -> Playing<'a> {
     Playing {
         groups,
@@ -1525,6 +1545,7 @@ fn with_host<'a>(
         now,
         keys_held: keys.sounding(),
         keys: &keys.heard,
+        host_input,
     }
 }
 
@@ -1548,6 +1569,7 @@ fn run_cabled(
     span: usize,
     chunk_begins: bool,
     now: u64,
+    host_input: crate::module::HostInput<'_>,
     parallel: &dyn Parallel,
 ) {
     let notes_group = sources.keys;
@@ -1558,7 +1580,7 @@ fn run_cabled(
     }
     {
         let playing = playing_of(boards, keys, sources, groups);
-        running.run_before(span, &with_host(&playing[..groups], boards, keys, host, keyed, now), parallel);
+        running.run_before(span, &with_host(&playing[..groups], boards, keys, host, keyed, now, host_input), parallel);
     }
     let cabled_count = running.cabled().len();
     // What a channel's cable brings at a sample: a part connected, or its source's own note's.
@@ -1668,7 +1690,7 @@ fn run_cabled(
                 board.hear(host, keys);
             }
             let playing = playing_of(boards, keys, sources, groups);
-            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed, now), parallel);
+            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed, now, host_input), parallel);
         }
         if next == span {
             break;

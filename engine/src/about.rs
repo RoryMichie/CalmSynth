@@ -2847,6 +2847,22 @@ static ABOUT: &[About] = &[
         settings: &[("sides", "Which sides are flipped: both, the left, or the right.")],
     },
     About {
+        name: "mixing/host input",
+        text: "What the host sends into CalmSynth, as sound: the track it sits on, or a sidechain routed to it. Put it into the voice sum, or after it, and it sounds all the time, so CalmSynth works as an effect; put it into a module that runs for every voice, as a filter or a resonator before the voice sum, and every voice hears it while its key sounds, so it plays only through the notes you hold. It is silent where the host sends nothing on its port, when a patch is rendered without an input, and inside an oversampled flow.",
+        inputs: &[],
+        outputs: &[("audio", "The sound the host sends in on the chosen port.")],
+        settings: &[
+            (
+                "port",
+                "Which of the plugin's four stereo inputs it takes: the main input, or sidechain 1, 2, or 3. In REAPER, the plugin's pins choose which of the track's channels reach each.",
+            ),
+            (
+                "channels",
+                "What it makes of the port's two channels: both as they are, the left or the right alone on both sides, or their mid (the two added, halved) or side (their difference, halved), on both sides.",
+            ),
+        ],
+    },
+    About {
         name: "distortion/distortion",
         text: "It's a waveshaper: the sound, turned up by the drive, is bent through a curve, and the result is mixed back with the dry sound. There are four curves of its own (soft clipping, hard clipping, wavefolding, and a lopsided shaper) and a dozen modelled on Serum's, from tube and tape saturation through a diode clipper and a stomp box to sine shapers and a rectifier.\n\nBending a wave makes new harmonics, and the harder you drive it, the higher they reach; anything above half the sample rate folds back down as tones that aren't harmonics of anything, which is the harsh, inharmonic fizz of cheap digital distortion (aliasing). This module fights it twice: its own four curves are worked out by their antiderivatives, which smooths away most of what would fold, and it runs oversampled, four times by default. The dry sound goes through the same oversampling, so a partial mix doesn't comb.\n\nThe lopsided shaper, like any curve that isn't symmetrical, leaves a DC offset; put a DC blocker after it. And oversampled, the output can peak a little above 1 even when the curve itself can't, so if you need a hard ceiling, put a limiter after it.",
         inputs: &[

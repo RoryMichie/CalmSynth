@@ -79,6 +79,21 @@ pub fn render(
     tail: Tail,
     taps: &[Tapped],
 ) -> Result<Rendered, String> {
+    render_with_input(document, rate, played, macros, tail, taps, &[])
+}
+
+/// As [`render`], with what the host sends in, each channel's samples from the start, in the
+/// order of [`HOST_INPUT_CHANNELS`](calmsynth_engine::HOST_INPUT_CHANNELS): the rendering lasts
+/// at least as long as the longest, and the tail is counted from its end as from the last note's.
+pub fn render_with_input(
+    document: &Document,
+    rate: u32,
+    played: &[Timed],
+    macros: &[(usize, f32)],
+    tail: Tail,
+    taps: &[Tapped],
+    input: &[Vec<f32>],
+) -> Result<Rendered, String> {
     const BLOCK: usize = 512;
     // As the plugin's audio thread has them: a board or a filter dying away is otherwise a
     // hundred times slower (docs/engine/performance.md, section 7).
@@ -104,7 +119,8 @@ pub fn render(
     let mut sorted = played.to_vec();
     sorted.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
     events.extend(sorted.iter().map(|t| Event { at: sample(t.seconds), played: t.played }));
-    let end = events.last().map_or(0, |e| e.at) + 1;
+    let longest = input.iter().map(Vec::len).max().unwrap_or(0);
+    let end = (events.last().map_or(0, |e| e.at) + 1).max(longest);
 
     let mut engine = Engine::new();
     // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md),
@@ -133,7 +149,15 @@ pub fn render(
             block_events.push(Event { at: event.at - done, played: event.played });
         }
         let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
-        engine.process_tapped(&block_events, &mut l[..block], &mut r[..block], taps, &mut |heard| {
+        // What the host sends in over the block, silence past each channel's end.
+        let mut sent = [[0.0f32; BLOCK]; calmsynth_engine::HOST_INPUT_CHANNELS];
+        for (channel, samples) in input.iter().take(sent.len()).enumerate() {
+            let from = samples.len().min(done);
+            let to = samples.len().min(done + block);
+            sent[channel][..to - from].copy_from_slice(&samples[from..to]);
+        }
+        let sent: Vec<&[f32]> = sent[..input.len().min(sent.len())].iter().map(|channel| &channel[..block]).collect();
+        engine.process_tapped(&block_events, &sent, &mut l[..block], &mut r[..block], taps, &mut |heard| {
             let key = (heard.tap, heard.voice.map(|voice| voice.press));
             let index = *trace_of.entry(key).or_insert_with(|| {
                 traces.push(Trace {

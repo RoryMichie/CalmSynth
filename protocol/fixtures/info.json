@@ -20,5 +20,11 @@
   ],
   "worst_after": 0.25,
   "worst_sounding": 3,
-  "worst_debt": 0.004
+  "worst_debt": 0.004,
+  "inputs": [
+    0.5,
+    0.0,
+    0.0,
+    0.0
+  ]
 }

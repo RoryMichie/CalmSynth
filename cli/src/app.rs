@@ -777,6 +777,12 @@ pub struct Playing {
     /// analyze to read.
     #[arg(long, requires = "taps")]
     tap_wav: Option<PathBuf>,
+    /// A WAV file the host sends in, for the patch's host inputs: its channels in order onto the
+    /// main input's left and right, then sidechain 1's, 2's, and 3's; a mono file onto both of
+    /// the main input's. Played from the start at its own rate, which the rendering takes unless
+    /// --rate says otherwise, when the two must agree. With no notes, the patch plays it alone.
+    #[arg(long)]
+    input: Option<PathBuf>,
 }
 
 fn parse_macro(text: &str) -> Result<(usize, f32), String> {
@@ -792,7 +798,8 @@ impl Playing {
         let mut played = match (&self.notes, &self.midi) {
             (Some(notes), None) => play::notes(notes, self.length, self.gap, self.velocity),
             (None, Some(midi)) => play::midi(midi),
-            _ => Err("say what to play, with --notes or --midi".into()),
+            (None, None) if self.input.is_some() => Ok(Vec::new()),
+            _ => Err("say what to play, with --notes, --midi, or --input".into()),
         }?;
         if let Some(bpm) = self.tempo {
             if calmsynth_engine::pace_of(bpm).is_none() {
@@ -819,7 +826,7 @@ impl Playing {
 
     /// Refuses what is to be played where a file is measured instead.
     fn nothing_to_play(&self, command: &str) -> Result<(), String> {
-        if self.notes.is_some() || self.midi.is_some() || !self.taps.is_empty() {
+        if self.notes.is_some() || self.midi.is_some() || self.input.is_some() || !self.taps.is_empty() {
             return Err(format!(
                 "{command} measures the file given, or plays the patch with --notes or --midi; not both"
             ));
@@ -846,7 +853,21 @@ impl Playing {
         macros.extend_from_slice(&self.macros);
         calmsynth_render::notes::set_time_seed(self.seed.unwrap_or(0));
         calmsynth_render::notes::set_no_limiter(self.no_limiter);
-        let rendered = play::render(&document, rate, &self.played()?, &macros, self.tail(), &tapped)?;
+        let input = match &self.input {
+            Some(path) => {
+                let (input_rate, channels) = play::input(path)?;
+                if input_rate != rate {
+                    return Err(format!(
+                        "{} is at {input_rate} Hz and the rendering at {rate} Hz; give --rate {input_rate}",
+                        path.display()
+                    ));
+                }
+                channels
+            }
+            None => Vec::new(),
+        };
+        let rendered =
+            play::render_with_input(&document, rate, &self.played()?, &macros, self.tail(), &tapped, &input)?;
         let heard = tap::said(&taps, &rendered.traces, rendered.rate);
         if let Some(folder) = &self.tap_wav {
             tap::write(folder, &taps, &rendered.traces, rendered.rate)?;
@@ -869,7 +890,12 @@ impl Playing {
     }
 
     fn rate(&self, session: &dyn Session) -> u32 {
-        self.rate.or(session.rate()).unwrap_or(48_000)
+        let input_rate = self
+            .input
+            .as_deref()
+            .and_then(|path| hound::WavReader::open(path).ok())
+            .map(|reader| reader.spec().sample_rate);
+        self.rate.or(input_rate).or(session.rate()).unwrap_or(48_000)
     }
 }
 

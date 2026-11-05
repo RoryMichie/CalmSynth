@@ -112,6 +112,19 @@ pub fn render_one_sample_at_a_time(
     samples: usize,
     played: &[Event],
 ) -> [Vec<f32>; 2] {
+    render_one_sample_at_a_time_with_input(document, config, samples, played, &[])
+}
+
+/// FOR TESTS ONLY. As [`render_one_sample_at_a_time`], with what the host sends in, each
+/// channel's samples from the start, for the host input module.
+pub fn render_one_sample_at_a_time_with_input(
+    document: &Document,
+    config: EngineConfig,
+    samples: usize,
+    played: &[Event],
+    input: &[&[f32]],
+) -> [Vec<f32>; 2] {
+    let host_input = calmsynth_engine::HostInput { start: 0, channels: input };
     let up_at_presses = up_at_presses(played);
     // Oversampled flows: a crossing between every two modules at two rates, as the planner has
     // them, and every body within a flow laid out and built at its rate.
@@ -1623,7 +1636,8 @@ pub fn render_one_sample_at_a_time(
                         &Voices::of_patch(&[voice], heard, &macros, group.sounding, group.notes)
                             .with_pace(pace)
                             .with_transport(transport, time as u64)
-                            .with_keys(&keys.sounding, &keys.notes),
+                            .with_keys(&keys.sounding, &keys.notes)
+                            .with_host_input(host_input),
                         Inputs::new(&inputs[module], Layout::new(&here.input_firsts, here.voices), 0, 1),
                         Outputs::new(&mut outputs[module], Layout::new(&here.output_firsts, here.voices), 0, 1),
                     );

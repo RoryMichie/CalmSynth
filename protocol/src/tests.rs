@@ -392,6 +392,7 @@ fn info() {
             worst_after: Some(0.25),
             worst_sounding: 3,
             worst_debt: 0.004,
+            inputs: vec![0.5, 0.0, 0.0, 0.0],
         }),
     );
 }

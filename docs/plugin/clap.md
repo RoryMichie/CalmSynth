@@ -1,6 +1,8 @@
 # The CLAP plugin
 
-The crate calmsynth-plugin, in plugin/, is the engine as a CLAP instrument, built with clack (github.com/prokopyl/clack, from git at a fixed revision; plugin/Cargo.toml has it). It has one stereo output, one note input that takes CLAP notes and MIDI, and no audio input. Plugin ID "com.calmcomputers.calmsynth", features instrument, synthesizer, stereo.
+The crate calmsynth-plugin, in plugin/, is the engine as a CLAP instrument, built with clack (github.com/prokopyl/clack, from git at a fixed revision; plugin/Cargo.toml has it). It has one stereo output, four stereo inputs (the main input and three sidechains, section 3.1), and one note input that takes CLAP notes and MIDI.
+
+The file holds two plugins, one code (`Factory`, Rory, 6 November 2026): the instrument, ID "com.calmcomputers.calmsynth", "CalmSynth", features instrument, synthesizer, stereo; and the effect, ID "com.calmcomputers.calmsynth.effect", "CalmSynth Effect", features audio effect, stereo, so that a host which keeps instruments off its effect chains lists it among effects. They differ only in their descriptors and the patch a new one starts with (section 1.3). A host keeps an instance's state under the ID it was made as, so a project's instrument does not reopen as the effect; a patch file loads into either.
 
 Its interface is not a plugin window: the plugin talks to the controller over a socket (docs/plugin/protocol.md), because every host has its own focus quirks inside plugin windows, and a window of our own has none.
 
@@ -11,7 +13,7 @@ The files:
 * plugin/src/editing.rs: the editing side, which holds the patch, makes plans, carries out requests, and keeps table undo.
 * plugin/src/link.rs: the thread that talks to the controller.
 * plugin/src/playing.rs: keys a client of the controller plays.
-* plugin/src/patch.rs: the patch a new instance starts with: the player's init patch, or calmsynth_editing::default_patch.
+* plugin/src/patch.rs: the patch a new instance starts with: the player's init patch, or calmsynth_editing::default_patch; for the effect, calmsynth_editing::effect_patch.
 
 ## 1. The starting patch
 
@@ -26,6 +28,10 @@ The init patch is a patch file at %LOCALAPPDATA%\CalmSynth\init.calmsynth (`prot
 ### 1.2. Unsaved
 
 `Editing::saved_revision` is the revision at which the patch was last saved to a file, set as the init patch, opened, imported, initialized, or loaded by the host; the patch message's `unsaved` is whether the revision has moved since, which the controller's Initialize asks about. Renaming the instance and its velocity add, which initializing keeps, move the revision without making a saved patch unsaved. A change of rate rebuilds the editing side and keeps whether the patch was unsaved.
+
+### 1.3. The effect
+
+A new effect starts from the host's main input straight into the voice sum and on to the output (`calmsynth_editing::effect_patch`), with the note and MIDI notes as every patch has them; what comes in goes out as it came, keys or none. It does not read the init patch, which is an instrument's. Initialize in an effect still loads the init patch (docs/engine/host-input.md, section 7).
 
 ## 2. Threads
 
@@ -50,10 +56,15 @@ Each block, on the audio thread:
 3. A macro set off the audio thread since the last block becomes an event at sample 0, and so does the host's tempo, from the block's transport, where it has one and it changed (docs/engine/tempo.md); and, every block, where the host's song is, where its transport has a timeline in beats (`position_of`; `Transport` in engine/src/module.rs). A transport event within a block brings its tempo, not its position.
 4. The host's events: note on and off by CLAP or by MIDI (status 0x90 with velocity above 0 presses, 0x80 or 0x90 at 0 releases); every MIDI controller (0xB0) with its channel, controller 64 also the sustain pedal (down from 64); the pitch wheel (0xE0, its two bytes fine then coarse, 8192 the middle, -1 and 1 both reached: `bend_of`); channel pressure (0xD0) and poly aftertouch (0xA0); CLAP's pressure expression on a note whose key it names; parameter values; and a transport event's tempo where it changed. A note's MIDI channel is not kept (docs/engine/voices.md, section 9). A note for "every key" (CLAP's wildcard) is ignored. The velocity add (section 7) is applied to every note-on.
 5. Keys a client plays are scheduled (section 9). Everything is sorted by sample; at most 1024 events a block, more dropped.
-6. The engine runs, on the host's thread pool where there is one and the plan has more than one shard (section 5), otherwise on the audio thread.
-7. Probe readings go into a queue of 1024 for the link; more are dropped. Modules the engine found unsound (docs/engine/state.md, section 7) go into a queue of 64 for the link, which has the editing side build them anew with the rings at their ports; with the queue full they are told of again in a second.
-8. Any sample that is not finite is replaced by 0, for the host's sake.
-9. The block is counted for the instance's info (section 10).
+6. What the host sent on each input port is copied out of its buffers (section 3.1), and the loudest sample of each counted for the instance's info.
+7. The engine runs, with the input, on the host's thread pool where there is one and the plan has more than one shard (section 5), otherwise on the audio thread.
+8. Probe readings go into a queue of 1024 for the link; more are dropped. Modules the engine found unsound (docs/engine/state.md, section 7) go into a queue of 64 for the link, which has the editing side build them anew with the rings at their ports; with the queue full they are told of again in a second.
+9. Any sample that is not finite is replaced by 0, for the host's sake.
+10. The block is counted for the instance's info (section 10).
+
+### 3.1. The inputs
+
+Four stereo input ports, "Input" (the main, `IS_MAIN`) and "Sidechain 1" to "Sidechain 3", IDs 1 to 4, a fixed layout (Rory, 6 November 2026): what reaches each is the host's choice, by REAPER's pins, and CLAP gives the plugin no reliable word of which are routed, so what arrives is measured instead. Each block their channels are copied, in order, into room made at activation for the largest block (`Processor::input`), so that the output may be written while they are read; a channel the host does not give, or a block past the room, is silence. The engine hears them as the host input module's ports (docs/engine/host-input.md).
 
 ## 4. Host parameters
 
@@ -157,7 +168,7 @@ A client of the controller (the command line's `play`) sends keys with times. Th
 
 ## 10. What the instance tells the controller
 
-Once a second, `info` (link::Running): the host's name and version, rate, largest block, latency, whether there is a thread pool and how many tasks, voices and voices sounding, memory, blocks since the last info, mean and worst load as a share of real time, every macro not at 0, and for the worst block, how long sound had been made when it began (`worst_after`, seconds from the first of the voices then sounding) and how many voices were sounding (`worst_sounding`); and the furthest behind it fell (`worst_debt`).
+Once a second, `info` (link::Running): the host's name and version, rate, largest block, latency, whether there is a thread pool and how many tasks, voices and voices sounding, memory, blocks since the last info, mean and worst load as a share of real time, every macro not at 0, the loudest sample the host sent on each input port (`inputs`, `Running::count_inputs`), and for the worst block, how long sound had been made when it began (`worst_after`, seconds from the first of the voices then sounding) and how many voices were sounding (`worst_sounding`); and the furthest behind it fell (`worst_debt`).
 
 The debt is what can be heard of lateness. A driver holds some audio ahead of the sound card, so a block late by a little is covered, and the quick blocks after it make the time up; only lateness that piles up past what the driver holds is a dropout. Each block adds the time it took and takes away the time it sounds for, and the debt never goes below 0, kept in nanoseconds by the audio thread alone (`Running::count_block`). A block of 150 percent followed by blocks of 13 percent is half a block behind and paid off by the next; a patch too heavy for the machine adds every block. Played live in REAPER, blocks of 150 percent were heard as nothing, where one sample of silence in a held chord was heard.
 
@@ -181,11 +192,11 @@ A patch loaded in place of another carries none of the old patch's module state:
 
 The plugin crate depends on calmsynth-render, for rendering a patch to a file.
 
-clap-validator (github.com/free-audio/clap-validator) under clack: 44 checks, 34 passed, none failed, 10 skipped. Under NIH-plug four had failed, all NIH-plug's own: three of state saved and reloaded with parameters set while processing coming back at their defaults, and a crash on random bytes as state.
+clap-validator (github.com/free-audio/clap-validator) under clack: when first run, 44 checks, 34 passed, none failed, 10 skipped. On 6 November 2026, each of the two plugins: 44 checks, 29 passed, 10 skipped, and 5 failed alike for both, all of the parameters and state (docs/bugs/clap-validator-parameters-and-state.md); the instrument alone failed the same 5 on the commit before the effect and the inputs were added. Under NIH-plug four had failed, all NIH-plug's own: three of state saved and reloaded with parameters set while processing coming back at their defaults, and a crash on random bytes as state.
 
 ## 14. Tests
 
-* patch.rs: the default patch sounds at a quarter while its key is held and plays a chord below full scale.
+* patch.rs: the default patch sounds at a quarter while its key is held and plays a chord below full scale; the effect's starting patch passes its input straight through, keys or none.
 * lib.rs: the default patch saved and loaded to the bit; the velocity add at its ends; the macros' IDs; the state saved and loaded with slots; a state NIH-plug saved loads, and nonsense is refused.
 * params.rs: no macro ID is a slot ID; every rest and setting takes a slot named after its module with its range and text; a gone module frees its slots and they are not reused until the pool goes round; a renamed module renames its slots; a macro is named after its reader; a macro whose range changes goes to its middle or 0 and the host is told, once, and one restored with a state keeps its value; slots saved by name are found again; a setting slot makes the change the host asks; a wavetable folder gives each table a slot over its files; a modulation takes the range of what it moves; named macros, then slots, then the rest; number text.
 * editing.rs: initializing with no init patch gives the wavetable sine and keeps the instance's name and velocity add; the patch set as init is what initializing loads, credited, until it is reset, and resetting twice is no fault; an init patch that cannot be read gives the sine and says so; what makes a patch unsaved and saved again; a value from the host moves a rest or changes a setting, and a load keeps the slots; an edit that changes the latency is kept for the host; a rest builds no plan; a velocity add reaches the audio thread and builds no plan; the author is saved and comes from a patch loaded; table edits and undo; a table renamed and undone; the patch rendered to a file and left as it was; inserts, replace, and refusals.

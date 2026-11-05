@@ -36,7 +36,7 @@ fn heard(patch: &Document, module: ModuleId, port: usize, played: &[Event], samp
     engine.install(Planner::new(CONFIG).plan(patch));
     let (mut left, mut right) = (vec![0.0; samples], vec![0.0; samples]);
     let mut trace = Vec::new();
-    engine.process_tapped(played, &mut left, &mut right, &[Tapped::Input(module.port(port))], &mut |heard| {
+    engine.process_tapped(played, &[], &mut left, &mut right, &[Tapped::Input(module.port(port))], &mut |heard| {
         trace.extend_from_slice(heard.left)
     });
     trace

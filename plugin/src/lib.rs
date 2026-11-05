@@ -1,4 +1,6 @@
-//! The plugin: the engine, as a CLAP instrument a host loads, by way of clack.
+//! The plugin: the engine, as a CLAP instrument a host loads, by way of clack; and the same as
+//! an effect, a second plugin in the same file (`Factory`), which starts from the host's input
+//! straight through.
 //!
 //! It starts from one patch, made here, with every one of its macros shown to the host as a
 //! parameter, and a controller connected over its socket may change it. The host saves the patch
@@ -39,6 +41,9 @@ use clack_extensions::params::{
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
 use clack_plugin::events::event_types::{NoteExpressionType, ParamValueEvent, TransportEvent, TransportFlags};
+use clack_plugin::entry::prelude::{
+    EntryFactories, EntryLoadError, HostInfo, PluginFactoryImpl, PluginFactoryWrapper, PluginInstance,
+};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::events::{Match, Pckn};
 use clack_plugin::prelude::*;
@@ -74,6 +79,13 @@ const TO_AUDIO_WAITING: usize = 256;
 
 /// How many events a block can carry; any beyond are dropped.
 const MOST_EVENTS: usize = 1024;
+
+/// The input ports, each stereo: the main input and three sidechains (Rory, 6 November 2026),
+/// their channels in order the engine's (`calmsynth_engine::HOST_INPUT_CHANNELS`).
+pub const INPUT_PORTS: usize = calmsynth_engine::HOST_INPUT_CHANNELS / 2;
+
+/// The input ports' names, as the host shows them.
+const INPUT_PORT_NAMES: [&[u8]; INPUT_PORTS] = [b"Input", b"Sidechain 1", b"Sidechain 2", b"Sidechain 3"];
 
 /// How many readings may wait for the link to send them; more are dropped.
 const READINGS_WAITING: usize = 1024;
@@ -240,57 +252,131 @@ impl Plugin for CalmSynth {
     }
 }
 
-impl DefaultPluginFactory for CalmSynth {
-    fn get_descriptor() -> PluginDescriptor {
-        use clack_plugin::plugin::features::{INSTRUMENT, STEREO, SYNTHESIZER};
-        PluginDescriptor::new("com.calmcomputers.calmsynth", "CalmSynth")
-            .with_vendor("CalmComputers")
-            .with_url("https://rmichie.com")
-            .with_version(env!("CARGO_PKG_VERSION"))
-            .with_description("A screen-reader-first modular synthesizer")
-            .with_features([INSTRUMENT, SYNTHESIZER, STEREO])
+/// The instrument's ID, which hosts have saved projects under: never changed.
+const INSTRUMENT_ID: &str = "com.calmcomputers.calmsynth";
+/// The effect's: the same plugin, starting from the host's input straight through, listed by
+/// hosts among effects.
+const EFFECT_ID: &str = "com.calmcomputers.calmsynth.effect";
+
+/// What the plugin file gives a host: two plugins, the instrument and the effect, one code
+/// (Rory, 6 November 2026). They differ in their descriptors and the patch a new one starts with,
+/// and each has its own ID, so a host keeps an instance's state under the one it was made as; a
+/// patch file loads into either.
+pub struct Factory {
+    instrument: PluginDescriptor,
+    effect: PluginDescriptor,
+}
+
+impl Factory {
+    fn new() -> Self {
+        use clack_plugin::plugin::features::{AUDIO_EFFECT, INSTRUMENT, STEREO, SYNTHESIZER};
+        let described = |id, name, description| {
+            PluginDescriptor::new(id, name)
+                .with_vendor("CalmComputers")
+                .with_url("https://rmichie.com")
+                .with_version(env!("CARGO_PKG_VERSION"))
+                .with_description(description)
+        };
+        Self {
+            instrument: described(INSTRUMENT_ID, "CalmSynth", "A screen-reader-first modular synthesizer")
+                .with_features([INSTRUMENT, SYNTHESIZER, STEREO]),
+            effect: described(
+                EFFECT_ID,
+                "CalmSynth Effect",
+                "A screen-reader-first modular synthesizer, as an effect on what the host sends in",
+            )
+            .with_features([AUDIO_EFFECT, STEREO]),
+        }
+    }
+}
+
+impl PluginFactoryImpl for Factory {
+    fn plugin_count(&self) -> u32 {
+        2
     }
 
-    fn new_shared(host: HostSharedHandle) -> Result<Instance, PluginError> {
-        // SAFETY: the host outlives the plugin instance, as CLAP has it, and the link, the only
-        // other thread that uses the handle, is joined when the main thread's side is dropped,
-        // before the instance goes; so the handle is never used past the host's lifetime, which
-        // the 'static only stands in for.
-        let host_for_link: HostSharedHandle<'static> = unsafe { std::mem::transmute(host) };
-        Ok(Instance {
-            link: Arc::new(Shared {
-                editing: Mutex::new(None),
-                stopping: AtomicBool::new(false),
-                instance: instance_name(),
-                loaded: Mutex::new(None),
-                running: Running::default(),
-                readings: Mutex::new(None),
-                unsound: Mutex::new(None),
-                velocity_add: Arc::new(AtomicI32::new(0)),
-                tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
-                host: Some(host_for_link),
-                params: Arc::new(Params::default()),
-                from_host: Mutex::new(None),
-            }),
-            macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
-            job: AtomicPtr::new(std::ptr::null_mut()),
-            thread_pool: host.get_extension::<HostThreadPool>(),
-            host_latency: host.get_extension::<HostLatency>(),
-            host: [host.name(), host.version()]
-                .into_iter()
-                .flatten()
-                .map(|part| part.to_string_lossy().into_owned())
-                .collect::<Vec<_>>()
-                .join(" "),
-        })
+    fn plugin_descriptor(&self, index: u32) -> Option<&PluginDescriptor> {
+        match index {
+            0 => Some(&self.instrument),
+            1 => Some(&self.effect),
+            _ => None,
+        }
     }
 
-    fn new_main_thread<'a>(
-        host: HostMainThreadHandle<'a>,
-        shared: &'a Instance,
-    ) -> Result<MainThread<'a>, PluginError> {
-        Ok(MainThread { host, instance: shared, link: None, latency: 0 })
+    fn create_plugin<'a>(&'a self, host_info: HostInfo<'a>, plugin_id: &CStr) -> Option<PluginInstance<'a>> {
+        let (descriptor, effect) = if plugin_id == self.instrument.id().unwrap_or_default() {
+            (&self.instrument, false)
+        } else if plugin_id == self.effect.id().unwrap_or_default() {
+            (&self.effect, true)
+        } else {
+            return None;
+        };
+        Some(PluginInstance::new::<CalmSynth>(
+            host_info,
+            descriptor,
+            move |host| CalmSynth::new_shared(host, effect),
+            CalmSynth::new_main_thread,
+        ))
     }
+}
+
+/// The plugin file's entry.
+pub struct CalmSynthEntry {
+    factory: PluginFactoryWrapper<Factory>,
+}
+
+impl clack_plugin::entry::Entry for CalmSynthEntry {
+    fn new(_bundle_path: Option<&CStr>) -> Result<Self, EntryLoadError> {
+        Ok(Self { factory: PluginFactoryWrapper::new(Factory::new()) })
+    }
+
+    fn declare_factories<'a>(&'a self, builder: &mut EntryFactories<'a>) {
+        builder.register_factory(&self.factory);
+    }
+}
+
+impl CalmSynth {
+fn new_shared(host: HostSharedHandle, effect: bool) -> Result<Instance, PluginError> {
+    // SAFETY: the host outlives the plugin instance, as CLAP has it, and the link, the only
+    // other thread that uses the handle, is joined when the main thread's side is dropped,
+    // before the instance goes; so the handle is never used past the host's lifetime, which
+    // the 'static only stands in for.
+    let host_for_link: HostSharedHandle<'static> = unsafe { std::mem::transmute(host) };
+    Ok(Instance {
+        link: Arc::new(Shared {
+            editing: Mutex::new(None),
+            stopping: AtomicBool::new(false),
+            instance: instance_name(),
+            loaded: Mutex::new(None),
+            running: Running::default(),
+            readings: Mutex::new(None),
+            unsound: Mutex::new(None),
+            velocity_add: Arc::new(AtomicI32::new(0)),
+            tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
+            host: Some(host_for_link),
+            params: Arc::new(Params::default()),
+            from_host: Mutex::new(None),
+            effect,
+        }),
+        macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
+        job: AtomicPtr::new(std::ptr::null_mut()),
+        thread_pool: host.get_extension::<HostThreadPool>(),
+        host_latency: host.get_extension::<HostLatency>(),
+        host: [host.name(), host.version()]
+            .into_iter()
+            .flatten()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join(" "),
+    })
+}
+
+fn new_main_thread<'a>(
+    host: HostMainThreadHandle<'a>,
+    shared: &'a Instance,
+) -> Result<MainThread<'a>, PluginError> {
+    Ok(MainThread { host, instance: shared, link: None, latency: 0 })
+}
 }
 
 /// The plugin on the host's main thread.
@@ -374,6 +460,10 @@ pub struct Processor<'a> {
     schedule: playing::Schedule,
     /// Values the host set for slots, for the link to put into the patch.
     from_host: rtrb::Producer<(u32, f32)>,
+    /// What the host sent in over the block, each channel in order the engine's, copied out of
+    /// the host's buffers so that the output may be written while it is read. Its room is made
+    /// for the largest block when the plugin is activated.
+    input: Vec<Vec<f32>>,
 }
 
 impl Processor<'_> {
@@ -439,7 +529,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             (None, Some(before)) => (before.document, (before.name, before.about), before.tables_before),
             (None, None) => {
                 // The init patch's macros go where it had them, as a patch file's do.
-                let (document, about, macros) = patch::starting();
+                let (document, about, macros) = patch::starting(shared.effect);
                 for (number, value) in macros {
                     if (1..=calmsynth_engine::MACROS).contains(&number) && value.is_finite() {
                         shared.params.move_macro(number - 1, value);
@@ -530,6 +620,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             to_play,
             schedule: playing::Schedule::default(),
             from_host,
+            input: vec![vec![0.0; audio_config.max_frames_count as usize]; calmsynth_engine::HOST_INPUT_CHANNELS],
         })
     }
 
@@ -688,6 +779,34 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // beforehand are at 0.
         self.played.sort_by_key(|event| event.at);
 
+        // What the host sent in: each port's channels, as many as it gave, copied; any it did not
+        // give are silence. A block longer than the host said it would ask for is not copied past
+        // the room made, and what is past it is silence too.
+        let copied = block.min(self.input.first().map_or(0, Vec::len));
+        let mut peaks = [0.0f32; INPUT_PORTS];
+        for (port_index, peak) in peaks.iter_mut().enumerate() {
+            let port = audio.input_port(port_index);
+            let channels = port.as_ref().and_then(|port| port.channels().ok()).and_then(|channels| channels.into_f32());
+            for side in 0..2 {
+                let into = &mut self.input[port_index * 2 + side];
+                let from = channels.as_ref().and_then(|channels| channels.channel(side as u32));
+                match from {
+                    Some(from) => {
+                        let length = copied.min(from.len());
+                        into[..length].copy_from_slice(&from[..length]);
+                        into[length..copied].fill(0.0);
+                    }
+                    None => into[..copied].fill(0.0),
+                }
+                *peak = into[..copied].iter().fold(*peak, |most, sample| most.max(sample.abs()));
+            }
+        }
+        self.instance.link.running.count_inputs(peaks);
+        let mut sent = [&[][..]; calmsynth_engine::HOST_INPUT_CHANNELS];
+        for (channel, samples) in sent.iter_mut().zip(&self.input) {
+            *channel = &samples[..copied];
+        }
+
         let mut port = audio.output_port(0).ok_or(PluginError::Message("no output port"))?;
         let mut channels = port.channels()?.into_f32().ok_or(PluginError::Message("the output is not f32"))?;
         let (mut left, mut right) = channels.split_at_mut(1);
@@ -696,9 +815,9 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         match self.instance.thread_pool {
             Some(pool) if self.engine.shards() > 1 => {
                 let parallel = HostPool { host: RefCell::new(&mut self.host), pool, instance: self.instance };
-                self.engine.process_with(&self.played, left, right, &parallel);
+                self.engine.process_with_input(&self.played, &sent, left, right, &parallel);
             }
-            _ => self.engine.process(&self.played, left, right),
+            _ => self.engine.process_with_input(&self.played, &sent, left, right, &Serial),
         }
         // Readings the link sends on; with the queue full, the rest are dropped.
         let (readings, _) = self.engine.take_readings();
@@ -738,11 +857,24 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
 
 impl PluginAudioPortsImpl for MainThread<'_> {
     fn count(&mut self, is_input: bool) -> u32 {
-        if is_input { 0 } else { 1 }
+        if is_input { INPUT_PORTS as u32 } else { 1 }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
-        if !is_input && index == 0 {
+        if is_input {
+            // The main input, then the sidechains, each stereo; the host chooses what reaches
+            // each, as REAPER's pins do.
+            if let Some(&name) = INPUT_PORT_NAMES.get(index as usize) {
+                writer.set(&AudioPortInfo {
+                    id: ClapId::new(index + 1),
+                    name,
+                    channel_count: 2,
+                    flags: if index == 0 { AudioPortFlags::IS_MAIN } else { AudioPortFlags::empty() },
+                    port_type: Some(AudioPortType::STEREO),
+                    in_place_pair: None,
+                });
+            }
+        } else if index == 0 {
             writer.set(&AudioPortInfo {
                 id: ClapId::new(0),
                 name: b"Output",
@@ -1045,7 +1177,7 @@ fn load_state(bytes: &[u8]) -> Result<(Option<SavedPatch>, Vec<f32>, Vec<SavedSl
     Ok((patch, macros, slots))
 }
 
-clack_export_entry!(SinglePluginEntry<CalmSynth>);
+clack_export_entry!(CalmSynthEntry);
 
 /// Appends a line to CalmSynth's log, in the user's local application data. Never called on the
 /// audio thread.

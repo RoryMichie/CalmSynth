@@ -4,8 +4,12 @@ use calmsynth_engine::Document;
 
 /// What a new instance starts with: the player's init patch, with what it says of itself and where it has
 /// its macros, or the default patch where none is set. Where the one set cannot be read it is
-/// the default patch, and why goes to the log, there being nobody yet to tell.
-pub fn starting() -> (Document, calmsynth_patchfile::About, Vec<(usize, f32)>) {
+/// the default patch, and why goes to the log, there being nobody yet to tell. The effect starts
+/// from its own patch, the host's input straight through, the init patch being an instrument's.
+pub fn starting(effect: bool) -> (Document, calmsynth_patchfile::About, Vec<(usize, f32)>) {
+    if effect {
+        return (calmsynth_editing::effect_patch(), Default::default(), Vec::new());
+    }
     let (document, saved, unreadable) = calmsynth_editing::init_patch(calmsynth_protocol::init_patch_path().as_deref());
     if let Some(error) = unreadable {
         crate::log(&format!("the init patch could not be read: {error}"));
@@ -42,6 +46,24 @@ mod tests {
         // Voices are let go where a chunk begins, so the note may sound one chunk past its
         // release, and no more.
         assert!(left[4800 + calmsynth_engine::CHUNK..].iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn the_effect_starts_with_its_input_straight_through_keys_or_none() {
+        let (document, _, macros) = starting(true);
+        assert!(macros.is_empty());
+        let config = EngineConfig::at(48_000.0);
+        let mut engine = Engine::new();
+        engine.set_safety(true);
+        engine.install(Planner::new(config).plan(&document));
+        let sent: Vec<Vec<f32>> =
+            (0..2).map(|side| (0..4800).map(|n| 0.5 * ((n * (side + 1)) as f32 * 0.01).sin()).collect()).collect();
+        let input: Vec<&[f32]> = sent.iter().map(Vec::as_slice).collect();
+        let played = [Event { at: 2400, played: Played::Pressed { key: 57, velocity: 1.0 } }];
+        let (mut left, mut right) = (vec![0.0; 4800], vec![0.0; 4800]);
+        engine.process_with_input(&played, &input, &mut left, &mut right, &calmsynth_engine::Serial);
+        assert_eq!(left, sent[0]);
+        assert_eq!(right, sent[1]);
     }
 
     #[test]

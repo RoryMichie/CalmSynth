@@ -37,7 +37,7 @@ pub use engine::{
     random_place,
 };
 pub use module::{
-    Buffer, CHUNK, Combines, Each, EngineConfig, Half, HalfPorts, Input, Inputs, Layout, MACROS, MIDI_CONTROLS,
+    Buffer, CHUNK, Combines, Each, EngineConfig, HOST_INPUT_CHANNELS, Half, HalfPorts, HostInput, Input, Inputs, Layout, MACROS, MIDI_CONTROLS,
     MOST_GROUPS, MOST_NOTE_SOURCES, MOST_RUNNING_VOICES, MOST_VOICE_GROUPS, MOST_VOICES, Map, Module, ModuleSpec, Note,
     NoteSeed, Numbering, Output, Outputs, Pace, REST_GLIDE_SECONDS, RandomRange, Report, Rest, SPARE_VOICES,
     SYNC_TEMPO, Signal, Transport, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing, body_ports, half_ports, lasting,

@@ -370,7 +370,10 @@ impl Module for Zoned {
                     }
                 }
             }
-            let within = voices.with_transport(transport, (now + start as u64) * factor as u64);
+            // The host's input is at the host's rate, and is not heard within (docs/engine/host-input.md).
+            let within = voices
+                .with_transport(transport, (now + start as u64) * factor as u64)
+                .with_host_input(crate::module::HostInput::NONE);
             self.inner.process(
                 &within,
                 Inputs::new(&self.inner_in, Layout::new(&self.in_firsts, self.voices), 0, length),

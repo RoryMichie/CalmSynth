@@ -790,6 +790,8 @@ pub(crate) struct Playing<'a> {
     /// The keys held, by MIDI notes' channels, and every key's note.
     pub(crate) keys_held: &'a [usize],
     pub(crate) keys: &'a [Note],
+    /// What the host sends in.
+    pub(crate) host_input: crate::module::HostInput<'a>,
 }
 
 /// What one group's voices are playing.
@@ -1662,6 +1664,7 @@ struct Given<'a> {
     now: u64,
     keys_held: &'a [usize],
     keys: &'a [Note],
+    host_input: crate::module::HostInput<'a>,
 }
 
 impl<'a> Given<'a> {
@@ -1674,6 +1677,7 @@ impl<'a> Given<'a> {
             now: playing.now,
             keys_held: playing.keys_held,
             keys: playing.keys,
+            host_input: playing.host_input,
         }
     }
 }
@@ -2273,7 +2277,8 @@ fn step_voices(
                     .with_midi(given.midi)
                     .with_pace(given.pace)
                     .with_transport(given.transport, given.now + from as u64)
-                    .with_keys(given.keys_held, given.keys),
+                    .with_keys(given.keys_held, given.keys)
+                    .with_host_input(given.host_input),
                 Inputs::new(
                     &inputs[place.inputs.clone()],
                     Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),
@@ -2466,7 +2471,8 @@ fn step_global(
             .with_midi(playing.midi)
             .with_pace(playing.pace)
             .with_transport(playing.transport, playing.now + from as u64)
-            .with_keys(playing.keys_held, playing.keys),
+            .with_keys(playing.keys_held, playing.keys)
+            .with_host_input(playing.host_input),
             Inputs::new(
                 &inputs[place.inputs.clone()],
                 Layout::new(&plan.firsts[place.input_firsts.clone()], place.voices),

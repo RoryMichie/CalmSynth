@@ -416,6 +416,28 @@ public sealed class ControllerTests
         ui.Expect("Bass: fell 11 milliseconds behind, with nothing sounding.");
     }
 
+    /// <summary>The host input's ports are offered with what the host sent
+    /// on each in the last second, and the instance's information says the
+    /// same; another module's choices are offered as they are.</summary>
+    [Fact]
+    public void TheHostInputsPortsSayWhatTheyHear()
+    {
+        var info = new Info("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 750, 0.1f, 0.2f,
+            Inputs: [0.5f, 0f, 1e-7f, 1f]);
+        string[] ports = ["main", "sidechain 1", "sidechain 2", "sidechain 3"];
+        var port = new Setting("port", new ChoiceValue(0, ports));
+        Module Of(string kind) => new(5, "host input 1", kind, "", false, false, Voicing.Global, true, [], [], [port]);
+        Assert.Equal(
+            ["main, peak -6 dB", "sidechain 1, silent", "sidechain 2, silent", "sidechain 3, peak 0 dB"],
+            PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, info));
+        Assert.Equal(ports, PatchView.HeardOptions(Of("mixing/gain"), port, ports, info));
+        Assert.Equal(ports, PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, null));
+        Assert.Contains(
+            "inputs: main peak -6 dB, sidechain 1 silent, sidechain 2 silent, sidechain 3 peak 0 dB",
+            PatchView.InfoLines(info, null));
+        Assert.DoesNotContain(PatchView.InfoLines(info with { Inputs = null }, null), line => line.StartsWith("inputs"));
+    }
+
     [Fact]
     public void AnInstanceThatLeavesTakesItsTreeWithIt()
     {

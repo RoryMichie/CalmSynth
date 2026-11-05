@@ -1092,6 +1092,35 @@ pub struct Voices<'a> {
     /// arpeggiator, which plays them (engine/src/modules/notes/arpeggiator.rs).
     keys_held: &'a [usize],
     keys: &'a [Note],
+    /// What the host sends in, for the host input module.
+    host_input: HostInput<'a>,
+}
+
+/// How many channels the host may send in: the plugin's four stereo ports, the main and three
+/// sidechains, in order, left then right (Rory, 6 November 2026).
+pub const HOST_INPUT_CHANNELS: usize = 8;
+
+/// What the host sends in over a stretch of the stream: for each channel it sends, its samples
+/// from sample `start` of the stream. A channel the host does not send is not here, and is
+/// silence; so is anything outside the stretch, which an oversampled flow, counting its own
+/// samples, always is (docs/engine/host-input.md).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HostInput<'a> {
+    pub start: u64,
+    pub channels: &'a [&'a [f32]],
+}
+
+impl<'a> HostInput<'a> {
+    /// Nothing sent in.
+    pub const NONE: HostInput<'static> = HostInput { start: 0, channels: &[] };
+
+    /// Channel `channel`'s `length` samples from sample `at` of the stream, where the host sent
+    /// them all.
+    pub fn at(&self, channel: usize, at: u64, length: usize) -> Option<&'a [f32]> {
+        let samples = *self.channels.get(channel)?;
+        let from = usize::try_from(at.checked_sub(self.start)?).ok()?;
+        samples.get(from..from.checked_add(length)?)
+    }
 }
 
 /// Where the host's song is: the beat it was at at sample `at` of the stream, an anchor from which,
@@ -1188,6 +1217,17 @@ impl<'a> Voices<'a> {
         (&self.transport, self.now)
     }
 
+    /// The same, with what the host sends in.
+    pub fn with_host_input(self, host_input: HostInput<'a>) -> Self {
+        Self { host_input, ..self }
+    }
+
+    /// Channel `channel` of what the host sends in, over the `length` samples of the span from
+    /// its first, where the host sent them all ([`HostInput::at`]).
+    pub fn host_input(&self, channel: usize, length: usize) -> Option<&'a [f32]> {
+        self.host_input.at(channel, self.now, length)
+    }
+
     /// The same, the keys held, by their channels, rising, and every key's note.
     pub fn with_keys(self, keys_held: &'a [usize], keys: &'a [Note]) -> Self {
         Self { keys_held, keys, ..self }
@@ -1223,6 +1263,7 @@ impl<'a> Voices<'a> {
             now: 0,
             keys_held: &[],
             keys: &[],
+            host_input: HostInput::NONE,
         }
     }
 
@@ -1247,6 +1288,7 @@ impl<'a> Voices<'a> {
             now: 0,
             keys_held: &[],
             keys: &[],
+            host_input: HostInput::NONE,
         }
     }
 

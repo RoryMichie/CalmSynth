@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 53;
+pub const PROTOCOL: u32 = 54;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +149,10 @@ pub struct Info {
     /// cover, grows.
     #[serde(default)]
     pub worst_debt: f32,
+    /// The loudest sample the host sent on each of the plugin's input ports since the last, the
+    /// main input and then the three sidechains, from 0; empty where the plugin has none.
+    #[serde(default)]
+    pub inputs: Vec<f32>,
 }
 
 /// A macro's value: its number, from 1, and where it is, from 0 to 1.

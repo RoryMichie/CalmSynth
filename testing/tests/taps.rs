@@ -41,7 +41,7 @@ fn listened(
             .map(|e| Event { at: e.at - done, played: e.played })
             .collect();
         let (mut left, mut right) = (vec![0.0; length], vec![0.0; length]);
-        engine.process_tapped(&events, &mut left, &mut right, taps, &mut |tapped| {
+        engine.process_tapped(&events, &[], &mut left, &mut right, taps, &mut |tapped| {
             let press = tapped.voice.map(|voice| voice.press);
             let found = heard.iter().position(|h| h.tap == tapped.tap && h.voice.map(|v| v.press) == press);
             let index = found.unwrap_or_else(|| {

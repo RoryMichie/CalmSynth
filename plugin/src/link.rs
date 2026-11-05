@@ -48,6 +48,9 @@ pub struct Shared {
     /// Values the host set through the audio thread, each a slot and where it is from 0 to 1,
     /// for the link to put into the patch.
     pub from_host: Mutex<Option<rtrb::Consumer<(u32, f32)>>>,
+    /// Whether the instance is the effect, which starts from the effect's patch
+    /// (`calmsynth_editing::effect_patch`) where the instrument starts from the player's init patch.
+    pub effect: bool,
 }
 
 impl Shared {
@@ -158,6 +161,9 @@ pub struct Running {
     /// most it reached since the link last read.
     debt: AtomicU64,
     worst_debt: AtomicU64,
+    /// The loudest sample the host sent on each input port since the link last read, as the
+    /// bits of an f32: whether anything is reaching each, for the controller to say.
+    input_peaks: [AtomicU32; crate::INPUT_PORTS],
 }
 
 /// What the host set the instance up with, when it last activated it.
@@ -213,6 +219,14 @@ impl Running {
         }
     }
 
+    /// Counts the loudest sample of each input port over a block, by the audio thread.
+    pub fn count_inputs(&self, peaks: [f32; crate::INPUT_PORTS]) {
+        for (kept, peak) in self.input_peaks.iter().zip(peaks) {
+            // Positive floats order as their bits do.
+            kept.fetch_max(peak.to_bits(), Ordering::Relaxed);
+        }
+    }
+
     /// What there is to tell, the counts started afresh.
     pub fn info(&self) -> protocol::Info {
         let setup = self.setup.lock().expect("never poisoned").clone();
@@ -239,6 +253,7 @@ impl Running {
             worst_after: (worst > 0 && worst_after != u32::MAX).then(|| worst_after as f32 / 1000.0),
             worst_sounding,
             worst_debt: worst_debt as f32 / 1e9,
+            inputs: self.input_peaks.iter().map(|peak| f32::from_bits(peak.swap(0, Ordering::Relaxed))).collect(),
         }
     }
 }
@@ -256,7 +271,7 @@ impl Shared {
         match self.editing.lock().expect("never poisoned").as_ref() {
             Some(editing) => editing.saved(),
             None => {
-                let (document, about, _) = crate::patch::starting();
+                let (document, about, _) = crate::patch::starting(self.effect);
                 calmsynth_patchfile::save(&document, None).with_about(&about)
             }
         }
@@ -629,6 +644,7 @@ mod tests {
             host: None,
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),
+            effect: false,
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);

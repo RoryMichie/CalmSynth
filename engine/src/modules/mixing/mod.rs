@@ -1,12 +1,13 @@
 //! Mixing: each a module of its own, in a file of its own. Levels (the gain, the dry wet), placing
 //! (the pan, the binaural pan), the stereo field (the width, the imager, the mid side split and
-//! join), and clean-up (the DC blocker, the phase inverter). None keeps a line or a note of its own
-//! beyond what its arithmetic needs, and every one follows its inputs' voicing.
+//! join), clean-up (the DC blocker, the phase inverter), and what the host sends in (the host input). None keeps a line or a note of its own
+//! beyond what its arithmetic needs, and every one but the host input follows its inputs' voicing.
 
 mod binaural_pan;
 mod dc_blocker;
 mod dry_wet;
 mod gain;
+mod host_input;
 mod imager;
 mod mid_side;
 mod pan;
@@ -18,6 +19,7 @@ pub use dc_blocker::DcBlocker;
 pub use dry_wet::DryWet;
 pub use gain::Gain;
 pub(crate) use gain::GainVoice;
+pub use host_input::{HOST_INPUT_CHANNELS_TAKEN, HOST_INPUT_PORTS, HostInputSignals};
 pub use imager::Imager;
 pub use mid_side::{MidSideJoin, MidSideSplit};
 pub use pan::Pan;

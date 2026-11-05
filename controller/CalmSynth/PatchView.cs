@@ -250,6 +250,31 @@ internal sealed partial class PatchView(
         return $"{named}fell {behind} milliseconds behind{where}.";
     }
 
+    /// <summary>The kind of the host input, whose port is chosen among the
+    /// plugin's inputs.</summary>
+    public const string HostInputKind = "mixing/host input";
+
+    /// <summary>The names of the plugin's input ports, as the host input's
+    /// port setting has them.</summary>
+    private static readonly string[] InputPortNames = ["main", "sidechain 1", "sidechain 2", "sidechain 3"];
+
+    /// <summary>A setting's options as the list offers them: the host
+    /// input's ports each with what the host sent on it in the last second
+    /// (Rory, 6 November 2026), the plugin having no other way to know which
+    /// it has routed; any other's as they are.</summary>
+    public static IReadOnlyList<string> HeardOptions(
+        Module module, Setting setting, IReadOnlyList<string> options, Info? info) =>
+        module.Kind == HostInputKind && setting.Name == "port" && info?.Inputs is { Count: > 0 } inputs
+            ? options.Select((option, i) => i < inputs.Count ? $"{option}, {InputLevel(inputs[i])}" : option).ToList()
+            : options;
+
+    /// <summary>How loud an input was at its loudest: "silent" below 120 dB
+    /// down, otherwise its peak in dB.</summary>
+    public static string InputLevel(float peak) =>
+        peak < 1e-6f
+            ? "silent"
+            : $"peak {(20 * Math.Log10(peak)).ToString("0", CultureInfo.InvariantCulture)} dB";
+
     /// <summary>What the instance last said of how it runs, a line to a
     /// fact, the numbers first, and then who the patch is credited to and
     /// what it is: "description", then its lines, or "no description".</summary>
@@ -271,6 +296,13 @@ internal sealed partial class PatchView(
             $"memory {(info.Memory / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture)} megabytes",
             $"{info.SampleRate.ToString("0", CultureInfo.InvariantCulture)} hertz, blocks up to {info.LargestBlock} samples",
             $"latency {info.Latency} samples",
+            .. (info.Inputs is { Count: > 0 } inputs
+                ? new[]
+                {
+                    "inputs: " + string.Join(", ", inputs.Take(InputPortNames.Length)
+                        .Select((peak, i) => $"{InputPortNames[i]} {InputLevel(peak)}")),
+                }
+                : []),
             $"{info.Blocks} blocks in the last second",
             info.Host == "" ? "host unnamed" : $"host {info.Host}",
             (patch?.Author, patch?.AuthorTag) switch
@@ -1960,7 +1992,8 @@ internal sealed partial class PatchView(
                 });
                 break;
             case ChoiceValue choice:
-                AskChoice("", choice.Options, (int)choice.Chosen, chosen => Change(new ChoiceChange((uint)chosen)));
+                AskChoice("", HeardOptions(module, setting, choice.Options, _info), (int)choice.Chosen,
+                    chosen => Change(new ChoiceChange((uint)chosen)));
                 break;
             case KeyValue key:
                 AskText(setting.Name, KeyNames.Name(key.Value), text =>

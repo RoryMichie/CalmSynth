@@ -92,7 +92,7 @@ Each change says the table after it in a line.
 
 ## 7. Playing
 
-What is played, for `render`, `compare`, `play`, `sweep`:
+What is played, for `render`, `compare`, `play`, `sweep` (`--input` offline only):
 
 * `--notes "<steps>"` (`-n`): steps one after another, a chord's keys joined by `+`, `_` a rest, `:seconds` after a step to hold it longer or shorter than `--length`, and `*` after a step, or before its colon, for the sustain pedal, down from the first marked step until the step after the last of a run of them: "C3+E3+G3 F3+A3+C4:2 _ G2", "C3* E3* G3* C4". Notes as C3 or C sharp 3; middle C is C4, key 60.
 * `--midi <file>` (`-m`): a MIDI file instead, every track, by its tempo map (midly): its notes, the sustain pedal, every other controller (the mod wheel among them), the pitch wheel, channel pressure, and each key's pressure; `play` on a live instance sends its notes and pedal alone.
@@ -103,6 +103,7 @@ What is played, for `render`, `compare`, `play`, `sweep`:
 * `--seed <n>`: where the notes' random values begin for a patch whose note seeds them by time, as a new instance draws from the clock; 0 where not given, so a rendering is the same every time (engine/src/modules/core/note.rs).
 * `--no-limiter`: renders without the safety limiter on the final output (docs/engine/safety.md), so that a patch over full scale comes out as it is, for measuring it against a synth that does not limit, such as Surge; the file may then go over full scale, and it is not for listening at volume.
 * `--tempo <bpm>`: the host's tempo, which modules with tempo sync on follow (docs/engine/tempo.md); 120 where not given, at which they play as unsynced.
+* `--input <file.wav>`: what the host sends in, for the patch's host inputs (docs/engine/host-input.md): the file's channels in order onto the main input's left and right, then sidechain 1's, 2's, and 3's, at most eight; a mono file onto both of the main input's. Played from the start at the file's rate, which the rendering takes unless `--rate` says otherwise, when the two must agree. The rendering lasts at least as long as the file; with no `--notes` or `--midi`, the patch plays the file alone, as an effect would.
 * `--tap "<module> <port>"`, again for more, the module's name quoted within where it has spaces and could be misread (`--tap "'kick gate' out"`), and `--tap-wav <folder>`: listen to a module's input or output through the rendering (docs/cli/analysis.md, section 2).
 
 Commands:
