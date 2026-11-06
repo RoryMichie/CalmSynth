@@ -682,6 +682,36 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "additive/wavetable",
+        text: "An additive source: a wavetable's harmonics as partials, from the frame the frame input chooses. Rendered straight, it is the wavetable played without aliasing, but as partials it can then be filtered, stretched, morphed, spread, or given an envelope per partial, which a wavetable oscillator cannot. Between two frames each harmonic's level moves in a straight line and its phase turns the shorter way, so no harmonic dips in the middle of a frame sweep.\n\nA table's frames hold 1024 harmonics; the partials setting keeps fewer, for a darker sound and less work.",
+        inputs: &[
+            ("pitch", "The note's pitch, in semitones from the key played."),
+            ("level", "What every partial's level is multiplied by."),
+            ("frame", "Which frame, from 0 at the first to 1 at the last; between two frames, a blend of them."),
+        ],
+        outputs: &[("partials", "The frame's harmonics.")],
+        settings: &[
+            ("table", "The wavetable, loaded as the wavetable oscillator's is."),
+            ("partials", "How many harmonics it gives, from 1 to 1024."),
+        ],
+    },
+    About {
+        name: "additive/modes",
+        text: "An additive source: the modes of a struck body as partials, at the frequencies a bar, a tine, a round membrane, a plate, a string, or a tube closed at one end rings at, the resonator's bodies. Each mode is as loud as a strike at one place moves it and as a pickup at another hears it, so moving the strike or pickup changes the tone as on the real thing: a string struck in the middle has no even modes.\n\nNothing here decays. Put the envelopes module after it, its ratio around 0.5 to 0.8, so the high modes die first; with the rest of the additive modules the body can then be stretched, filtered, or morphed into another, which a physical model cannot do.",
+        inputs: &[
+            ("pitch", "The note's pitch, the lowest mode's, in semitones from the key played."),
+            ("level", "What every mode's level is multiplied by."),
+            ("strike", "Where the body is struck, from 0 at one end, the centre of a membrane or the held end of a tine, to 1 at the other."),
+            ("pickup", "Where the body is heard from, along it as the strike is."),
+        ],
+        outputs: &[("partials", "The body's modes.")],
+        settings: &[
+            ("body", "What rings: bar, tine, membrane, plate, string, or closed tube."),
+            ("modes", "How many modes it gives, from 1 to 1024."),
+            ("aspect", "For a plate, how many times as long as it is wide, from 1 to 16."),
+        ],
+    },
+    About {
         name: "additive/level",
         text: "Turns partials up or down, as the gain module does sound. On its own it moves every partial alike; with its choosing it is the way to lift or cut a band, take out the even partials, or swell partials 2 to 5 with an envelope on its amplitude while the rest stay put.",
         inputs: &[

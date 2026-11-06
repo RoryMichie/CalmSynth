@@ -553,3 +553,51 @@ fn formulas_place_and_level_the_partials() {
         assert!((level(&heard.left[24_000..], f) - 1.0 / (n * n) as f64).abs() < 3e-3, "partial {n} at {f}");
     }
 }
+
+// Sources from tables and bodies.
+
+use calmsynth_dsp::wavetable::{FRAME, Wavetable};
+use calmsynth_engine::modules::{ModeBody, ModePartials, WavetablePartials};
+
+#[test]
+fn a_wavetable_s_harmonics_are_its_wave_at_each_frame_and_between() {
+    // Frame 0 a sine, frame 1 its second harmonic at half and starting a quarter cycle on (a
+    // cosine).
+    let frames: Vec<Vec<f32>> = vec![
+        (0..FRAME).map(|j| (std::f64::consts::TAU * j as f64 / FRAME as f64).sin() as f32).collect(),
+        (0..FRAME).map(|j| (0.5 * (2.0 * std::f64::consts::TAU * j as f64 / FRAME as f64).cos()) as f32).collect(),
+    ];
+    let table = Arc::new(Wavetable::from_frames(&frames));
+    for (position, one, two) in [(0.0f32, 1.0, 0.0), (1.0, 0.0, 0.5), (0.5, 0.5, 0.25)] {
+        let mut patch = chain(Harmonics::default(), Render::default());
+        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let wavetable = WavetablePartials::new(Arc::clone(&table), "two frames");
+        patch.replace(source, Arc::new(wavetable)).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FRAME), position).unwrap();
+        let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
+        let f = hertz_of(57);
+        let worst = (192..9600)
+            .map(|t| {
+                let c = std::f64::consts::TAU * f * (t + 1) as f64 / RATE;
+                let wave = one * c.sin() + two * (2.0 * c).cos();
+                (f64::from(heard.left[t]) - wave).abs()
+            })
+            .fold(0.0, f64::max);
+        assert!(worst < 2e-3, "at {position}: out by {worst}");
+    }
+}
+
+#[test]
+fn a_string_struck_in_the_middle_has_no_even_modes() {
+    let (mut patch, _) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![]);
+    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    patch.replace(source, Arc::new(ModePartials::new(ModeBody::String, 8, 1.0))).unwrap();
+    patch.set_rest(source.port(ModePartials::STRIKE), 0.5).unwrap();
+    patch.set_rest(source.port(ModePartials::PICKUP), 0.3).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[24_000..];
+    for n in 1..=8 {
+        let expected = ((std::f64::consts::PI * n as f64 * 0.5).sin() * (std::f64::consts::PI * n as f64 * 0.3).sin()).abs();
+        assert!((level(tail, 220.0 * n as f64) - expected).abs() < 3e-3, "mode {n}");
+    }
+}
