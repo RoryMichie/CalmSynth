@@ -38,7 +38,7 @@ pub use flows::{
     CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph,
     MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential,
 };
-pub use granular::GrainRests;
+pub use granular::{GrainRests, Quantize};
 pub use kits::{
     Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings, ObjectKit,
     Operator, Part, dx7, objects, presets,

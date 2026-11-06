@@ -51,7 +51,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).
 * randomize.rs: Randomize outside a flow, pins, the check, and undoing (docs/engine/randomize.md, section 8).
 * grafting.rs: inserting from another patch.
-* granular.rs: the granular oscillator and the granulator.
+* granular.rs: the granular oscillator and the granulator, and the pitch spread quantized.
 * halves.rs: modules of two halves against the reference, in any blocks and among shards.
 * instrument.rs: resonators, mallets, pickups, strings; a part holding its voice and being stilled.
 * kinds.rs: section 2.

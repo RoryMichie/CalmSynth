@@ -193,7 +193,7 @@ fn message(
                 // Within a flow for all voices, the flow says the voicing, and the module cannot.
                 voicing_fixed: spec.voicing_is_fixed() || document.for_all_voices(id),
                 settings: {
-                    let unused = spec.unused_settings();
+                    let unused = spec.unused_settings_resting(&document.rests_of(id));
                     document
                         .settings(id)
                         .into_iter()

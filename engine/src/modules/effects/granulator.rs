@@ -1,6 +1,7 @@
 //! The granulator: grains of the sound going through it, read from a buffer of its last seconds,
 //! the memory, and mixed with the sound. Each grain begins the position back in the buffer, and
-//! further by the position spread, its pitch moved in semitones; while the freeze is open nothing
+//! further by the position spread, its pitch moved in semitones, and further by the pitch spread,
+//! quantized as crate::modules::granular says, the pitch input never quantized; while the freeze is open nothing
 //! more is taken in, so the grains play what the buffer held. It shares its grain engine and grain
 //! inputs with the granular oscillator, which reads a sample instead (crate::modules::granular,
 //! over calmsynth_dsp::grains).
@@ -53,6 +54,8 @@ pub struct Granulator {
     pub memory: f64,
     /// The most grains that sound at once: 64, 128, or 256.
     pub most_grains: usize,
+    /// What the pitch spread is quantized to.
+    pub quantize: Quantize,
     pub position: f32,
     pub pitch: f32,
     pub freeze: f32,
@@ -82,6 +85,7 @@ impl Default for Granulator {
         Self {
             memory: 8.0,
             most_grains: MOST_GRAINS,
+            quantize: Quantize::default(),
             position: 0.1,
             pitch: 0.0,
             freeze: 0.0,
@@ -110,10 +114,21 @@ impl ModuleSpec for Granulator {
             },
             grain_limit(self.most_grains),
         ]
+        .into_iter()
+        .chain(self.quantize.settings())
+        .collect()
+    }
+
+    fn unused_settings_resting(&self, rests: &[f32]) -> Vec<&'static str> {
+        self.quantize.unreached(rests.get(Self::PITCH_SPREAD).copied().unwrap_or(self.rests.pitch_spread))
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
+        if let Some(quantize) = self.quantize.with_setting(name, change) {
+            changed.quantize = quantize?;
+            return Ok(Arc::new(changed));
+        }
         match name {
             "memory" => match change.number()? {
                 seconds if (1.0..=Self::MOST_MEMORY).contains(&seconds) => changed.memory = seconds,
@@ -170,6 +185,7 @@ impl ModuleSpec for Granulator {
             sample_rate: config.sample_rate,
             cloud: Cloud::new(self.most_grains),
             births: Births::default(),
+            quantize: self.quantize,
             freeze: Gate::default(),
             written: 0,
         })
@@ -181,6 +197,7 @@ struct GranulatorVoice {
     sample_rate: f64,
     cloud: Cloud,
     births: Births,
+    quantize: Quantize,
     freeze: Gate,
     /// Samples taken into the buffer, the newest being the one before this.
     written: u64,
@@ -218,7 +235,7 @@ impl Voice for GranulatorVoice {
             if self.written > 0
                 && self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || uniform(random))
             {
-                let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
+                let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n], &self.quantize);
                 let speed = pitch::exp2((number(pitch_in[n], 0.0) + d.semitones) / 12.0);
                 let seconds = number(length[n], 0.1).max(0.0);
                 // A grain is at most half the buffer long.

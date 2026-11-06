@@ -62,6 +62,11 @@ pub fn setting_rolls(setting: &Setting) -> bool {
     if NEVER.contains(&setting.name) || setting.name.ends_with("preset") {
         return false;
     }
+    // Nor a granular module's custom semitones, a scale of the player's that a hundred coins
+    // tossed would make a chromatic mess of; the choice of scale is rolled.
+    if setting.category.starts_with("octave ") {
+        return false;
+    }
     match &setting.value {
         SettingValue::Choice { options, .. } => drawn_options(options).len() > 1,
         SettingValue::Switch(_) => true,

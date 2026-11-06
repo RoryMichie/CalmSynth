@@ -88,6 +88,8 @@ pub struct GranularOscillator {
     pub retrigger: Retrigger,
     /// The most grains that sound at once, in the cloud.
     pub most_grains: usize,
+    /// What the pitch spread is quantized to.
+    pub quantize: Quantize,
     /// Where the pitch, position, points, scan, and formant rest.
     pub pitch: f32,
     pub position: f32,
@@ -132,6 +134,7 @@ impl GranularOscillator {
             synchronous: false,
             retrigger: Retrigger::EveryNote,
             most_grains: MOST_GRAINS,
+            quantize: Quantize::default(),
             pitch: 0.0,
             position: 0.0,
             start: 0.0,
@@ -251,11 +254,20 @@ impl ModuleSpec for GranularOscillator {
         ];
         // Pitch synchronous grains of many periods overlap as many, so the limit is both modes'.
         settings.insert(2, grain_limit(self.most_grains));
+        settings.extend(self.quantize.settings());
         settings
+    }
+
+    fn unused_settings_resting(&self, rests: &[f32]) -> Vec<&'static str> {
+        self.quantize.unreached(rests.get(Self::PITCH_SPREAD).copied().unwrap_or(self.rests.pitch_spread))
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
+        if let Some(quantize) = self.quantize.with_setting(name, change) {
+            changed.quantize = quantize?;
+            return Ok(Arc::new(changed));
+        }
         match name {
             "sample" => match change {
                 SettingChange::Sample(sample) => {
@@ -355,6 +367,8 @@ impl ModuleSpec for GranularOscillator {
             sample_rate: config.sample_rate,
             cloud: Cloud::new(self.most_grains),
             births: Births::default(),
+            quantize: self.quantize,
+            ratio: 1.0,
             phase: 1.0,
             travelled: 0.0,
             playing: false,
@@ -373,8 +387,12 @@ struct GranularVoice {
     sample_rate: f64,
     cloud: Cloud,
     births: Births,
+    quantize: Quantize,
     /// How far through the note's period, pitch synchronous: a pulse at each 1.
     phase: f64,
+    /// The pitch the period begun last is at, pitch synchronous, as a share of the note's, as
+    /// the pitch spread drew it.
+    ratio: f64,
     /// Frames the playhead has moved from the position since the note began it, not brought
     /// round, as the points may move.
     travelled: f64,
@@ -409,6 +427,7 @@ impl Voice for GranularVoice {
                 self.playing = true;
                 self.travelled = 0.0;
                 self.phase = 1.0;
+                self.ratio = 1.0;
                 self.births.restart();
             }
             if !self.playing || frames < 1.0 {
@@ -428,13 +447,17 @@ impl Voice for GranularVoice {
             if self.synchronous {
                 let note = f64::from(hertz[0][n]);
                 if note.is_finite() && note > 0.0 {
-                    self.phase += note / self.sample_rate;
+                    self.phase += note * self.ratio / self.sample_rate;
                 }
                 if self.phase >= 1.0 {
                     self.phase -= libm::floor(self.phase);
-                    let d = drawn(&mut self.random, spread[n], 0.0, pan_spread[n], 0.0);
+                    // The pitch spread moves each period on its own: the next pulse comes
+                    // sooner or later, so the pitch wanders period by period, a rough or
+                    // broken buzz rather than a chord, the formant where it was.
+                    let d = drawn(&mut self.random, spread[n], pitch_spread[n], pan_spread[n], 0.0, &self.quantize);
+                    self.ratio = pitch::exp2(d.semitones / 12.0);
                     let jitter = draw(&mut self.random);
-                    let hop = self.sample_rate / note.max(1.0);
+                    let hop = self.sample_rate / (note * self.ratio).max(1.0);
                     let step = rate_ratio * pitch::exp2(number(formant[n], 0.0) / 12.0);
                     let at = round(playhead + d.later * rate);
                     // PSOLA's loudness holds a smooth spectrum's power; a narrow formant met by
@@ -457,7 +480,7 @@ impl Voice for GranularVoice {
                 let density = number(density[n], 20.0).max(0.01);
                 let random = &mut self.random;
                 if self.births.tick(density, number(regularity[n], 0.0), self.sample_rate, || uniform(random)) {
-                    let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n]);
+                    let d = drawn(random, spread[n], pitch_spread[n], pan_spread[n], reverse[n], &self.quantize);
                     let speed = f64::from(hertz[0][n]) * self.per_hertz * pitch::exp2(d.semitones / 12.0);
                     let speed = if speed.is_finite() { speed.abs() } else { 0.0 };
                     let seconds = number(length[n], 0.1).max(0.0);

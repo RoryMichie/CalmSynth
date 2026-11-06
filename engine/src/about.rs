@@ -7,7 +7,7 @@
 //! waves', set the voice; every text was checked against its module's source).
 //!
 //! A part's name may hold `#`, which stands for any whole number: "band # up to" describes "band
-//! 1 up to" and "band 7 up to" alike.
+//! 1 up to" and "band 7 up to" alike, and "octave # fifth" "octave -2 fifth".
 
 /// A kind of module, described.
 pub struct About {
@@ -80,11 +80,15 @@ pub fn matches(pattern: &str, name: &str) -> bool {
             let Some(rest) = name.strip_prefix(before) else {
                 return false;
             };
+            let rest = rest.strip_prefix('-').unwrap_or(rest);
             let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
             digits > 0 && matches(after, &rest[digits..])
         }
     }
 }
+
+const QUANTIZE: &str = "What the pitch spread moves grains to, counted up from each grain's own pitch. Off, anywhere within the spread. Otherwise only to the pitches allowed within it, each as likely as the others: every semitone, the octaves, the octaves and fifths, one of the seven modes, a pentatonic, or harmonic or melodic minor. Custom is a scale of your own, the semitones of each octave from four down to four up ticked one by one; it begins as the choice it was chosen from, and Copy octave to all copies the octave the cursor is in to the others. Only the octaves the pitch spread reaches are shown. The pitch input is never quantized, so it can still be vibrato or a tuning.";
+const SEMITONE: &str = "In a custom scale, whether grains may be moved to this semitone of this octave: octave 0 is the grain's own, 1 the one above, -1 the one below.";
 
 const CODE_INPUT: &str = "One of the code's variables, declared an input: what is connected here is what the code reads by its name, taken as it is.";
 const CODE_OUTPUT: &str = "One of the code's variables, declared an output: what the code gives it at each sample, from -1 to 1 for sound, though nothing holds it there.";
@@ -4297,7 +4301,10 @@ static ABOUT: &[About] = &[
                 "position spread",
                 "Each grain begins up to this many seconds later in the sample than the position, at random. 0 takes every grain from one place.",
             ),
-            ("pitch spread", "Each grain's pitch is moved up to this many semitones either way, at random."),
+            (
+                "pitch spread",
+                "Each grain's pitch is moved up to this many semitones either way, at random, to any pitch or, quantized, to the pitches the pitch quantize allows.",
+            ),
             (
                 "pan spread",
                 "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other.",
@@ -4310,7 +4317,7 @@ static ABOUT: &[About] = &[
             ("sample", "The recording the grains are taken from. Enter chooses one."),
             (
                 "mode",
-                "Cloud begins grains at the density, scattered as the spreads say. Pitch synchronous begins one each cycle of the note, keeping the recording's formants.",
+                "Cloud begins grains at the density, scattered as the spreads say. Pitch synchronous begins one each cycle of the note, keeping the recording's formants; there the pitch spread moves each cycle on its own, a rough or broken buzz rather than a chord.",
             ),
             (
                 "grain limit",
@@ -4323,6 +4330,19 @@ static ABOUT: &[About] = &[
                 "Every note starts the playhead from the position again. First note starts it only when no other key is held, so a legato line carries on through the recording. Every trigger starts it each time its trigger input opens and never for a note, so it is silent until then.",
             ),
             ("embedded", "On, a saved patch carries the recording itself, not only where it was found."),
+            ("pitch quantize", QUANTIZE),
+            ("octave # root", SEMITONE),
+            ("octave # minor second", SEMITONE),
+            ("octave # major second", SEMITONE),
+            ("octave # minor third", SEMITONE),
+            ("octave # major third", SEMITONE),
+            ("octave # fourth", SEMITONE),
+            ("octave # tritone", SEMITONE),
+            ("octave # fifth", SEMITONE),
+            ("octave # minor sixth", SEMITONE),
+            ("octave # major sixth", SEMITONE),
+            ("octave # minor seventh", SEMITONE),
+            ("octave # major seventh", SEMITONE),
         ],
     },
     About {
@@ -4357,7 +4377,10 @@ static ABOUT: &[About] = &[
                 "position spread",
                 "Each grain begins up to this many seconds further back than the position, at random. 0 takes every grain from one place.",
             ),
-            ("pitch spread", "Each grain's pitch is moved up to this many semitones either way, at random."),
+            (
+                "pitch spread",
+                "Each grain's pitch is moved up to this many semitones either way, at random, to any pitch or, quantized, to the pitches the pitch quantize allows.",
+            ),
             (
                 "pan spread",
                 "How far each grain is panned at random, from 0, the centre, to 1, anywhere from one side to the other.",
@@ -4371,6 +4394,19 @@ static ABOUT: &[About] = &[
                 "grain limit",
                 "The most grains that sound at once: 64, the default, 128, or 256. A grain begun while this many sound is not played. Twice the limit can be twice the processing.",
             ),
+            ("pitch quantize", QUANTIZE),
+            ("octave # root", SEMITONE),
+            ("octave # minor second", SEMITONE),
+            ("octave # major second", SEMITONE),
+            ("octave # minor third", SEMITONE),
+            ("octave # major third", SEMITONE),
+            ("octave # fourth", SEMITONE),
+            ("octave # tritone", SEMITONE),
+            ("octave # fifth", SEMITONE),
+            ("octave # minor sixth", SEMITONE),
+            ("octave # major sixth", SEMITONE),
+            ("octave # minor seventh", SEMITONE),
+            ("octave # major seventh", SEMITONE),
         ],
     },
     About {

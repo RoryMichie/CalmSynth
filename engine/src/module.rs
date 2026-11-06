@@ -2124,6 +2124,14 @@ pub trait ModuleSpec: Debug + Send + Sync {
         Vec::new()
     }
 
+    /// As [`ModuleSpec::unused_settings`], with those passed over as its inputs rest in the
+    /// patch, `rests` in the order of its inputs: a granular module's custom octaves its pitch
+    /// spread does not reach.
+    fn unused_settings_resting(&self, rests: &[f32]) -> Vec<&'static str> {
+        let _ = rests;
+        self.unused_settings()
+    }
+
     /// How far Ctrl+Up and Ctrl+Down move a number setting, by its name; none for one they do
     /// not move.
     fn setting_nudge(&self, name: &str) -> Option<f64> {

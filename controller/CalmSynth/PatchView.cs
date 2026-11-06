@@ -1881,6 +1881,18 @@ internal sealed partial class PatchView(
     /// named by: "point ", "remap point ", a step sequencer's "step ", or a
     /// superfilter's "filter ", or shown by snapshot, "snapshot ", which is
     /// across.</summary>
+    /// <summary>The octave of a granular module's custom scale the node
+    /// is, or is a semitone of: its module and its category, "octave 2".</summary>
+    private (Module Module, string Octave)? OctaveOf(PatchNode node)
+    {
+        var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
+        if (category?.Value is not { } named || ModuleOf(category) is not { } module)
+            return null;
+        return named.StartsWith("octave ", StringComparison.Ordinal) && module.Settings.Any(s => s.Category == named)
+            ? (module, named)
+            : null;
+    }
+
     private (Module Module, uint Point, string Prefix, bool Across)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
@@ -3136,6 +3148,21 @@ internal sealed partial class PatchView(
         commands.Add(new Lightspeed.Core.Command { Name = "Movement", Category = "Analysis", Execute = Movement });
         commands.Add(new Lightspeed.Core.Command { Name = "Show report", Category = "Analysis", Execute = ShowLastReport });
         commands.Add(new Lightspeed.Core.Command { Name = "Open report", Category = "Analysis", Execute = OpenReport });
+        // A granular module's custom scale (Rory, 6 November 2026): the octave the cursor is in, or
+        // on, copied to every other, in one step. Palette only.
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Copy octave to all",
+            Category = "Patch",
+            Execute = () =>
+            {
+                if (Cursor is { } node && OctaveOf(node) is var (module, octave))
+                    SendSaying(new SetSetting(module.Id, $"{octave} to all", new SwitchChange(true)), $"Copied {octave} to every octave.");
+                else
+                    app.Announce("Only in an octave of a custom scale.");
+            },
+            Here = () => Cursor is { } node && OctaveOf(node) is not null,
+        });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Rename instance",

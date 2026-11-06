@@ -2,14 +2,16 @@
 //! for and at its own level; pitch synchronous, it moves a voice's pitch, keeps its formants and
 //! its loudness from key to key; the granulator moves a sound's pitch, is the sound at a mix of
 //! 0, and plays on over what it held while frozen; both are the same whatever the host's blocks;
-//! and a saved patch carries the oscillator's sample.
+//! a saved patch carries the oscillator's sample; and the pitch spread quantized: to the pitches
+//! allowed alone, each as likely, the pitch input not quantized, a custom scale begun from the
+//! choice before it, copied octave to octave, shown as far as the spread reaches, and saved.
 
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
-use calmsynth_engine::modules::{GranularOscillator, Granulator, Sampler};
+use calmsynth_engine::modules::{GranularOscillator, Granulator, Quantize, Sampler};
 use calmsynth_engine::samples::{SampleAudio, SampleReference};
-use calmsynth_engine::settings::SettingChange;
+use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_render::render;
 
@@ -272,6 +274,9 @@ fn the_oscillator_is_the_same_whatever_the_blocks() {
     for mode in [0, 1] {
         let (mut patch, module) = patch_of(G::playing(audio(voice(130.0, 700.0, 30_000), 48), reference()));
         set(&mut patch, module, "mode", SettingChange::Choice(mode));
+        // Quantized, in both modes: dorian, made custom.
+        set(&mut patch, module, "pitch quantize", SettingChange::Choice(5));
+        set(&mut patch, module, "pitch quantize", SettingChange::Choice(15));
         for (input, value) in [
             (G::POSITION_SPREAD, 0.05),
             (G::PITCH_SPREAD, 3.0),
@@ -374,4 +379,140 @@ fn an_embedded_sample_is_saved_and_loaded_whole() {
     let a = render(&patch, CONFIG, &[9600], &played).left;
     let b = render(&loaded, CONFIG, &[9600], &played).left;
     assert_eq!(a, b);
+}
+
+/// The choices of the pitch quantize, by their number.
+const OFF: usize = 0;
+const OCTAVES: usize = 2;
+const OCTAVES_AND_FIFTHS: usize = 3;
+const DORIAN: usize = 5;
+const CUSTOM: usize = 15;
+
+#[test]
+fn quantized_each_pitch_allowed_within_the_spread_is_as_likely() {
+    let draws = 10_000;
+    let moved = |quantize: &Quantize, spread: f64| -> Vec<f64> {
+        (0..draws).map(|k| quantize.semitones(-1.0 + 2.0 * (k as f64 + 0.5) / draws as f64, spread)).collect()
+    };
+    let fifths = Quantize { chosen: OCTAVES_AND_FIFTHS, ..Quantize::default() };
+    let moves = moved(&fifths, 12.0);
+    for pitch in [-12.0, -5.0, 0.0, 7.0, 12.0] {
+        let count = moves.iter().filter(|&&m| m == pitch).count();
+        assert_eq!(count, draws / 5, "{pitch}");
+    }
+    // Short of the nearest pitch allowed but the grain's own, nothing moves.
+    assert!(moved(&Quantize { chosen: OCTAVES, ..Quantize::default() }, 11.0).iter().all(|&m| m == 0.0));
+    // Nothing allowed, nothing moves either.
+    let none = Quantize { chosen: CUSTOM, octaves: [0; 9] };
+    assert!(moved(&none, 24.0).iter().all(|&m| m == 0.0));
+    // Off, the spread is the draw's, anywhere within it.
+    let off = Quantize { chosen: OFF, ..Quantize::default() };
+    assert_eq!(off.semitones(0.25, 12.0), 3.0);
+}
+
+/// A granulator on a 500 Hz sine with the pitch spread an octave, quantized as `chosen`, its
+/// pitch input at `pitch`: its sound after a quarter of a second.
+fn spread_an_octave(chosen: usize, pitch: f32) -> Vec<f32> {
+    let granulator = Granulator {
+        mix: 1.0,
+        pitch,
+        quantize: Quantize { chosen, ..Quantize::default() },
+        rests: calmsynth_engine::modules::GrainRests { pitch_spread: 12.0, ..Default::default() },
+        ..Granulator::default()
+    };
+    let (patch, _) = granulated(500.0, granulator);
+    render(&patch, CONFIG, &[96_000], &[pressed(0, 69)]).left[12_000..].to_vec()
+}
+
+#[test]
+fn quantized_to_octaves_the_grains_are_at_octaves_alone() {
+    let tritone = 500.0 * libm::exp2(6.0 / 12.0);
+    let octaves = spread_an_octave(OCTAVES, 0.0);
+    let off = spread_an_octave(OFF, 0.0);
+    for hz in [250.0, 500.0, 1000.0] {
+        assert!(heard(&octaves, hz) > 30.0 * heard(&octaves, tritone), "{hz}");
+    }
+    // Off, the tritone between is heard as any pitch within the octave is.
+    assert!(heard(&off, tritone) > 10.0 * heard(&octaves, tritone));
+}
+
+#[test]
+fn the_pitch_input_is_not_quantized() {
+    // Moved a minor third and spread by octaves, the grains are at the third and its octaves,
+    // not brought back to the sound's own.
+    let third = spread_an_octave(OCTAVES, 3.0);
+    let hz = 500.0 * libm::exp2(3.0 / 12.0);
+    for at in [hz / 2.0, hz, hz * 2.0] {
+        assert!(heard(&third, at) > 10.0 * heard(&third, 500.0), "{at}");
+    }
+}
+
+/// Whether each custom semitone of a module is ticked, by its name.
+fn ticked(patch: &Document, module: ModuleId, name: &str) -> bool {
+    match patch.module(module).unwrap().settings().into_iter().find(|s| s.name == name).unwrap().value {
+        SettingValue::Switch(on) => on,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn custom_begins_as_the_choice_before_it_and_copies_an_octave_to_all() {
+    let (mut patch, module) = patch_of(GranularOscillator::playing(audio(sine(440.0, 4800), 69), reference()));
+    // Not custom, it lists no semitones.
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(DORIAN));
+    assert!(!patch.module(module).unwrap().settings().iter().any(|s| s.category.starts_with("octave ")));
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(CUSTOM));
+    for octave in [-4, 0, 3] {
+        assert!(ticked(&patch, module, &format!("octave {octave} minor third")));
+        assert!(!ticked(&patch, module, &format!("octave {octave} major third")));
+    }
+    set(&mut patch, module, "octave 1 major third", SettingChange::Switch(true));
+    set(&mut patch, module, "octave 1 minor third", SettingChange::Switch(false));
+    assert!(ticked(&patch, module, "octave 0 minor third"));
+    set(&mut patch, module, "octave 1 to all", SettingChange::Switch(true));
+    for octave in -4..=4 {
+        assert!(ticked(&patch, module, &format!("octave {octave} major third")), "{octave}");
+        assert!(!ticked(&patch, module, &format!("octave {octave} minor third")), "{octave}");
+    }
+    // Chosen again, custom keeps what it was.
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(CUSTOM));
+    assert!(ticked(&patch, module, "octave 0 major third"));
+}
+
+#[test]
+fn only_the_octaves_the_spread_reaches_are_shown() {
+    let (mut patch, module) = patch_of(GranularOscillator::playing(audio(sine(440.0, 4800), 69), reference()));
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(CUSTOM));
+    patch.set_rest(module.port(GranularOscillator::PITCH_SPREAD), 12.0).unwrap();
+    let spec = patch.module(module).unwrap();
+    let hidden = spec.unused_settings_resting(&patch.rests_of(module));
+    let shown: Vec<&str> = spec
+        .settings()
+        .into_iter()
+        .filter(|s| s.category.starts_with("octave ") && !hidden.contains(&s.name))
+        .map(|s| s.category)
+        .collect();
+    assert_eq!(shown.len(), 36);
+    for octave in ["octave -1", "octave 0", "octave 1"] {
+        assert!(shown.contains(&octave), "{octave}");
+    }
+}
+
+#[test]
+fn a_custom_scale_is_saved_and_loaded() {
+    let (mut patch, module) = granulated(500.0, Granulator::default());
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(OCTAVES_AND_FIFTHS));
+    set(&mut patch, module, "pitch quantize", SettingChange::Choice(CUSTOM));
+    set(&mut patch, module, "octave -2 tritone", SettingChange::Switch(true));
+    set(&mut patch, module, "octave 2 fifth", SettingChange::Switch(false));
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load_finding(
+        &calmsynth_patchfile::from_text(&text).unwrap(),
+        calmsynth_patchfile::blank,
+        &|_| None,
+    )
+    .unwrap();
+    let (_, granulator) = loaded.modules().find(|(_, spec)| spec.name() == "effects/granulator").unwrap();
+    let before = patch.module(module).unwrap().settings();
+    assert_eq!(granulator.settings(), before);
 }
