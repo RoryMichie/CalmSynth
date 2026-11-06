@@ -39,7 +39,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 // Surge XT's EQ and tone effects.
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
-use crate::modules::{PartialMix, PartialMorph};
+use crate::modules::{PartialMix, PartialMorph, Sidebands};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -328,6 +328,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "spread",
             insertable: true,
             make: || Arc::new(Spread::default()),
+        },
+        Kind {
+            key: "additive/fm",
+            title: "FM",
+            insertable: true,
+            make: || Arc::new(Sidebands::default()),
         },
         Kind {
             key: "additive/mix",

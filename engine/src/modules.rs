@@ -17,7 +17,7 @@ pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use additive::{
     Choose, ChooseMode, Envelopes, Mix as PartialMix, Morph as PartialMorph, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
     NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, PartialResponse, Placing, PartialShape, Render, Shaper,
-    Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape,
+    Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape, Sidebands, SidebandModulation,
 };
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};

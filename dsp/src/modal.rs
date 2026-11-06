@@ -272,7 +272,7 @@ fn bar_shape(body: Body, b: f64, x: f64) -> f64 {
 /// The Bessel functions J_0 to J_(n - 1) at `x`, for `out` of n places, by Miller's recurrence
 /// downward from far above both, which is stable where the upward one is not, made the right
 /// size by J_0 + 2 (J_2 + J_4 + ...) = 1.
-fn bessel(x: f64, out: &mut [f64]) {
+pub fn bessel(x: f64, out: &mut [f64]) {
     out.fill(0.0);
     if out.is_empty() {
         return;

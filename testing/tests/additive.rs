@@ -449,3 +449,85 @@ fn two_lists_are_the_same_in_any_blocks_and_as_the_reference() {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+// Modulation by a sine, as sidebands.
+
+use calmsynth_engine::modules::{SidebandModulation, Sidebands};
+
+/// A sine at A 220 through the sidebands module, rendered: the patch with its rests set.
+fn modulated(sidebands: Sidebands, ratio: f32, index: f32) -> Vec<f32> {
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Sine, partials: 1 }, vec![Arc::new(sidebands)]);
+    patch.set_rest(ids[0].port(Sidebands::RATIO), ratio).unwrap();
+    patch.set_rest(ids[0].port(Sidebands::INDEX), index).unwrap();
+    render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left
+}
+
+/// How far a rendering is from a wave worked out sample by sample, from the third frame, when
+/// every sideband has come in.
+fn worst(heard: &[f32], wave: impl Fn(f64, f64) -> f64, ratio: f64) -> f64 {
+    let f = hertz_of(57);
+    (192..heard.len())
+        .map(|t| {
+            // The carrier and the modulator where they are at sample t, both from 0 at the note.
+            let time = (t + 1) as f64 / RATE;
+            let (c, m) = (std::f64::consts::TAU * f * time, std::f64::consts::TAU * ratio * f * time);
+            (f64::from(heard[t]) - wave(c, m)).abs()
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn fm_rendered_is_fm_worked_out_on_the_wave() {
+    // Harmonic, its low sidebands folded below 0 Hz, and not harmonic.
+    for (ratio, index) in [(1.0f32, 2.0f32), (2.5, 1.5), (0.5, 3.0)] {
+        let heard = modulated(Sidebands { sidebands: 8, ..Sidebands::default() }, ratio, index);
+        let out = worst(&heard, |c, m| (c + f64::from(index) * m.sin()).sin(), f64::from(ratio));
+        assert!(out < 2e-3, "ratio {ratio}, index {index}: out by {out}");
+    }
+}
+
+#[test]
+fn am_and_ring_rendered_are_the_wave_times_the_modulator() {
+    let am = Sidebands { modulation: SidebandModulation::Amplitude, ..Sidebands::default() };
+    let heard = modulated(am, 0.25, 0.8);
+    assert!(worst(&heard, |c, m| c.sin() * (1.0 + 0.8 * m.cos()), 0.25) < 2e-3);
+    let ring = Sidebands { modulation: SidebandModulation::Ring, ..Sidebands::default() };
+    let heard = modulated(ring, 1.5, 0.0);
+    assert!(worst(&heard, |c, m| c.sin() * m.cos(), 1.5) < 2e-3);
+}
+
+#[test]
+fn fm_chosen_by_number_modulates_only_those_carriers() {
+    // A saw of 8 partials, FM only on partial 1: partials 2 to 8 as they were.
+    let fm = Sidebands { choose: by_number("1"), sidebands: 3, ..Sidebands::default() };
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(fm)]);
+    // Ratio 0.25, index 1: partial 1's sidebands at 165, 110, 55, 275, 330, 385 Hz, none on a
+    // harmonic of 220.
+    patch.set_rest(ids[0].port(Sidebands::RATIO), 0.25).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[24_000..];
+    for n in 2..=8 {
+        assert!((level(tail, 220.0 * n as f64) - saw(n)).abs() < 3e-3, "harmonic {n}");
+    }
+    // The carrier at J_0(1) and its first sidebands at J_1(1).
+    assert!((level(tail, 220.0) - saw(1) * 0.765_197_7).abs() < 3e-3);
+    assert!((level(tail, 275.0) - saw(1) * 0.440_050_6).abs() < 3e-3);
+}
+
+#[test]
+fn sidebands_are_the_same_in_any_blocks_and_as_the_reference() {
+    for modulation in [SidebandModulation::Frequency, SidebandModulation::Amplitude, SidebandModulation::Ring] {
+        let fm = Sidebands { modulation, sidebands: 5, ..Sidebands::default() };
+        let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Square, partials: 40 }, vec![Arc::new(fm)]);
+        patch.set_rest(ids[0].port(Sidebands::RATIO), 1.41).unwrap();
+        let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+            let total: usize = blocks.iter().sum();
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left[..total], &cut.left[..total]);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

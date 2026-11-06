@@ -775,6 +775,21 @@ static ABOUT: &[About] = &[
         settings: &[("placing", "How the partials are placed: alternate, random, or rotate.")],
     },
     About {
+        name: "additive/fm",
+        text: "Frequency, amplitude, or ring modulation of partials by a sine, worked out exactly: every partial becomes the sidebands the modulation would make of it, so even the brightest FM never aliases. The modulator is a sine at the ratio times the note's pitch. Its depth can differ partial by partial with the choosing, for example heavy FM on the low partials and none above 3 kHz, which FM on sound cannot do.\n\nFor FM, the index is the depth, and about index plus one sidebands each side carry nearly all of the sound, so set sidebands to the most the index reaches plus one or two: too few and the sound thins rather than aliases. Each carrier's sidebands take their own slots, so it keeps as many carriers as fit in 1024: 113 with 4 sidebands, 60 with 8, so FM a sine or a few partials for the brightest. Whole-number ratios put every sideband on a harmonic, the classic FM sounds; others give bells and clangs. An index envelope gives FM its life.",
+        inputs: &[
+            ("partials", "The partials to modulate, the carriers."),
+            ("pitch", "The note's pitch, which the modulator's frequency is the ratio times, in semitones."),
+            ("ratio", "The modulator's frequency as a multiple of the pitch: whole numbers harmonic, others clangorous."),
+            ("index", "For FM, the index, how deep the modulation goes: 0 none, 1 gentle, 5 bright; for AM the depth, 1 full."),
+        ],
+        outputs: &[("partials", "The carriers' sidebands.")],
+        settings: &[
+            ("modulation", "Frequency (FM), amplitude (AM), or ring modulation. Ring is AM with the carrier itself taken out."),
+            ("sidebands", "For FM, how many sidebands each side of every carrier, from 1 to 16: the most the index reaches plus one or two."),
+        ],
+    },
+    About {
         name: "additive/mix",
         text: "Puts two lists of partials together, every partial of both kept, each list at its own level: up to 512 from each, the lowest ones a source gives. Every partial keeps its number, so a module after it that chooses by number chooses from both lists alike. Two inputs for partials hear one connection each, so this is how two sources become one sound before the render.",
         inputs: &[

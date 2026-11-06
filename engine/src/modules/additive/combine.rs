@@ -41,7 +41,7 @@ use super::choose::{Choose, Ports};
 
 /// A slot's partial as last heard.
 #[inline(always)]
-fn stored(slots: &Slots, at: usize) -> Partial {
+pub(super) fn stored(slots: &Slots, at: usize) -> Partial {
     Partial {
         frequency: slots.frequency[at],
         amplitude: slots.amplitude[at],
@@ -57,19 +57,19 @@ fn empty(p: &Partial) -> bool {
 
 /// What a span's output will be, sample by sample and lane by lane, before it is written out
 /// field by field.
-struct Made {
-    groups: [f32; CHUNK],
-    partials: Box<[[Partial; LANES]; CHUNK]>,
+pub(super) struct Made {
+    pub(super) groups: [f32; CHUNK],
+    pub(super) partials: Box<[[Partial; LANES]; CHUNK]>,
 }
 
 impl Made {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self { groups: [0.0; CHUNK], partials: Box::new([[Partial::default(); LANES]; CHUNK]) }
     }
 
-    const MEMORY: usize = std::mem::size_of::<[[Partial; LANES]; CHUNK]>();
+    pub(super) const MEMORY: usize = std::mem::size_of::<[[Partial; LANES]; CHUNK]>();
 
-    fn write(&self, outputs: &mut VoiceOutputs<'_>, span: usize) {
+    pub(super) fn write(&self, outputs: &mut VoiceOutputs<'_>, span: usize) {
         outputs.channel(0, GROUP).copy_from_slice(&self.groups[..span]);
         for lane in 0..LANES {
             for field in Field::ALL {
