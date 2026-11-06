@@ -4,7 +4,9 @@ What the host sends into the plugin, heard in the patch as sound (Rory, 6 Novemb
 
 ## 1. The ports
 
-The plugin has four stereo input ports: the main input and sidechains 1 to 3. Eight channels in all (`HOST_INPUT_CHANNELS`), in that order, left then right. The host decides what reaches each, as REAPER's pin connector does. CLAP gives a plugin no reliable way to know which ports the host has routed, so the layout is fixed, and the plugin measures what arrives instead (section 5).
+The engine has five stereo input ports: the main input, sidechains 1 to 3, and the track's channels 1 and 2. Ten channels in all (`HOST_INPUT_CHANNELS`), in that order, left then right. The host decides what reaches each, as REAPER's pin connector does. CLAP gives a plugin no reliable way to know which ports the host has routed, so the layout is fixed, and the plugin measures what arrives instead (section 5).
+
+REAPER plays whatever is on a track's channels through an instrument as well as into it, and no pin setting keeps it out (Rory, 7 November 2026, from the Cockos forum, "VSTi acting as an audio pass-through, even with no output"): audio sent to an instrument's channels 1 and 2 is heard dry on top of the instrument's output. So the instrument shows the host its channels 1 and 2 port first, where its output replaces them, then the main input, which REAPER's default pins put on channels 3 and 4, and the sidechains on 5 to 10, which a stereo track does not send on. The effect has no such trouble, its output replacing its input, and keeps its main input on channels 1 and 2; there the engine's channels 1 and 2 port is the main input again. Channels 1 and 2 come last among the engine's ports so that a patch saved with four keeps its port, and the controller says them with a warning (docs/plugin/clap.md, section 3.1).
 
 ## 2. How the input reaches a module
 
@@ -16,7 +18,7 @@ The renderer takes the input as whole channels from the start (`render_with_inpu
 
 ## 3. The module
 
-The host input's settings are the port, main or sidechain 1 to 3, and the channels: stereo, the left or the right alone on both sides, or the mid, (left + right) / 2, or the side, (left - right) / 2, on both sides, as the mid side split has them. They are settings and not inputs: which wire comes in is a choice, and an input would want a crossfade between wires. It is not late. A patch may have as many as it likes.
+The host input's settings are the port, main, sidechain 1 to 3, or channels 1 and 2, and the channels: stereo, the left or the right alone on both sides, or the mid, (left + right) / 2, or the side, (left - right) / 2, on both sides, as the mid side split has them. They are settings and not inputs: which wire comes in is a choice, and an input would want a crossfade between wires. It is not late. A patch may have as many as it likes.
 
 Its voicing is global, and fixed: the host sends one signal, whatever the keys. So where it goes decides when it is heard:
 
@@ -33,7 +35,7 @@ The audio thread keeps the loudest sample of each port since the link last read 
 
 ## 6. Tests
 
-testing/tests/host_input.rs: the main input into the voice sum is heard as sent to the bit, with no key held and under a chord; every port with every choice of channels gives what it says; nothing sent is silence; through a gain per voice it sounds only while a voice does; and the same in any blocks as the reference, into the sum and through the voices. plugin/src/patch.rs: the effect's starting patch passes its input straight through, keys or none.
+testing/tests/host_input.rs: the main input into the voice sum is heard as sent to the bit, with no key held and under a chord; every port, channels 1 and 2 among them, with every choice of channels gives what it says; nothing sent is silence; through a gain per voice it sounds only while a voice does; and the same in any blocks as the reference, into the sum and through the voices. plugin/src/patch.rs: the effect's starting patch passes its input straight through, keys or none. plugin/src/lib.rs: the instrument shows the host channels 1 and 2 first and the effect its main input, each port with the ID it had.
 
 ## 7. Open
 

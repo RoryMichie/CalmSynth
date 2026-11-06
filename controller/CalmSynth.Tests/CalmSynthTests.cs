@@ -423,17 +423,21 @@ public sealed class ControllerTests
     public void TheHostInputsPortsSayWhatTheyHear()
     {
         var info = new Info("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 750, 0.1f, 0.2f,
-            Inputs: [0.5f, 0f, 1e-7f, 1f]);
-        string[] ports = ["main", "sidechain 1", "sidechain 2", "sidechain 3"];
+            Inputs: [0.5f, 0f, 1e-7f, 1f, 0f]);
+        string[] ports = ["main", "sidechain 1", "sidechain 2", "sidechain 3", "channels 1 and 2"];
         var port = new Setting("port", new ChoiceValue(0, ports));
         Module Of(string kind) => new(5, "host input 1", kind, "", false, false, Voicing.Global, true, [], [], [port]);
+        var warned = $"channels 1 and 2, {PatchView.Channels1And2Warning}";
         Assert.Equal(
-            ["main, peak -6 dB", "sidechain 1, silent", "sidechain 2, silent", "sidechain 3, peak 0 dB"],
+            ["main, peak -6 dB", "sidechain 1, silent", "sidechain 2, silent", "sidechain 3, peak 0 dB",
+             $"channels 1 and 2, silent, {PatchView.Channels1And2Warning}"],
             PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, info));
         Assert.Equal(ports, PatchView.HeardOptions(Of("mixing/gain"), port, ports, info));
-        Assert.Equal(ports, PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, null));
+        Assert.Equal(
+            ["main", "sidechain 1", "sidechain 2", "sidechain 3", warned],
+            PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, null));
         Assert.Contains(
-            "inputs: main peak -6 dB, sidechain 1 silent, sidechain 2 silent, sidechain 3 peak 0 dB",
+            "inputs: main peak -6 dB, sidechain 1 silent, sidechain 2 silent, sidechain 3 peak 0 dB, channels 1 and 2 silent",
             PatchView.InfoLines(info, null));
         Assert.DoesNotContain(PatchView.InfoLines(info with { Inputs = null }, null), line => line.StartsWith("inputs"));
     }

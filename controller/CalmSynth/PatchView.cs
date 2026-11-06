@@ -256,17 +256,31 @@ internal sealed partial class PatchView(
 
     /// <summary>The names of the plugin's input ports, as the host input's
     /// port setting has them.</summary>
-    private static readonly string[] InputPortNames = ["main", "sidechain 1", "sidechain 2", "sidechain 3"];
+    private static readonly string[] InputPortNames =
+        ["main", "sidechain 1", "sidechain 2", "sidechain 3", "channels 1 and 2"];
+
+    /// <summary>What the host input's channels 1 and 2 are said with:
+    /// REAPER plays a track's channels through an instrument as well as into
+    /// it, so what is sent there is heard dry too (Rory, 7 November 2026).</summary>
+    public const string Channels1And2Warning = "warning: in the instrument, REAPER also plays these dry";
 
     /// <summary>A setting's options as the list offers them: the host
     /// input's ports each with what the host sent on it in the last second
     /// (Rory, 6 November 2026), the plugin having no other way to know which
-    /// it has routed; any other's as they are.</summary>
+    /// it has routed, and channels 1 and 2 with their warning; any other's as
+    /// they are.</summary>
     public static IReadOnlyList<string> HeardOptions(
-        Module module, Setting setting, IReadOnlyList<string> options, Info? info) =>
-        module.Kind == HostInputKind && setting.Name == "port" && info?.Inputs is { Count: > 0 } inputs
-            ? options.Select((option, i) => i < inputs.Count ? $"{option}, {InputLevel(inputs[i])}" : option).ToList()
-            : options;
+        Module module, Setting setting, IReadOnlyList<string> options, Info? info)
+    {
+        if (module.Kind != HostInputKind || setting.Name != "port")
+            return options;
+        var inputs = info?.Inputs ?? [];
+        return options.Select((option, i) =>
+        {
+            var said = i < inputs.Count ? $"{option}, {InputLevel(inputs[i])}" : option;
+            return option == "channels 1 and 2" ? $"{said}, {Channels1And2Warning}" : said;
+        }).ToList();
+    }
 
     /// <summary>How loud an input was at its loudest: "silent" below 120 dB
     /// down, otherwise its peak in dB.</summary>

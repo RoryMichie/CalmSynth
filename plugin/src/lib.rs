@@ -80,12 +80,48 @@ const TO_AUDIO_WAITING: usize = 256;
 /// How many events a block can carry; any beyond are dropped.
 const MOST_EVENTS: usize = 1024;
 
-/// The input ports, each stereo: the main input and three sidechains (Rory, 6 November 2026),
-/// their channels in order the engine's (`calmsynth_engine::HOST_INPUT_CHANNELS`).
+/// The engine's input ports, each stereo: the main input, three sidechains, and the track's
+/// channels 1 and 2 (Rory, 6 and 7 November 2026), their channels in order the engine's
+/// (`calmsynth_engine::HOST_INPUT_CHANNELS`).
 pub const INPUT_PORTS: usize = calmsynth_engine::HOST_INPUT_CHANNELS / 2;
 
-/// The input ports' names, as the host shows them.
-const INPUT_PORT_NAMES: [&[u8]; INPUT_PORTS] = [b"Input", b"Sidechain 1", b"Sidechain 2", b"Sidechain 3"];
+/// An input port as the host is shown it: its ID, its name, and which of the engine's it is.
+struct InputPort {
+    id: u32,
+    name: &'static [u8],
+    engine: usize,
+}
+
+/// The instrument's input ports, in the order the host is shown them, which is the order REAPER's
+/// pins lay them over a track's channels. REAPER plays what is on a track's channels through an
+/// instrument as well as into it, and no pin keeps it out (Rory, 7 November 2026: "an actual
+/// REAPER limitation"); so channels 1 and 2 come first, where the instrument's output replaces
+/// them, and the main input is on channels 3 and 4 and the sidechains on 5 to 10, which a stereo
+/// track does not send on. The IDs are those they had before channels 1 and 2 came.
+const INSTRUMENT_INPUTS: [InputPort; 5] = [
+    InputPort { id: 5, name: b"Channels 1 and 2", engine: 4 },
+    InputPort { id: 1, name: b"Input", engine: 0 },
+    InputPort { id: 2, name: b"Sidechain 1", engine: 1 },
+    InputPort { id: 3, name: b"Sidechain 2", engine: 2 },
+    InputPort { id: 4, name: b"Sidechain 3", engine: 3 },
+];
+
+/// The effect's: its main input on channels 1 and 2, which its output replaces, and is heard on
+/// the engine's channels 1 and 2 too.
+const EFFECT_INPUTS: [InputPort; 4] = [
+    InputPort { id: 1, name: b"Input", engine: 0 },
+    InputPort { id: 2, name: b"Sidechain 1", engine: 1 },
+    InputPort { id: 3, name: b"Sidechain 2", engine: 2 },
+    InputPort { id: 4, name: b"Sidechain 3", engine: 3 },
+];
+
+/// The engine's port that is the track's channels 1 and 2.
+const CHANNELS_1_AND_2: usize = 4;
+
+/// The input ports the host is shown, the instrument's or the effect's.
+fn input_ports(effect: bool) -> &'static [InputPort] {
+    if effect { &EFFECT_INPUTS } else { &INSTRUMENT_INPUTS }
+}
 
 /// How many readings may wait for the link to send them; more are dropped.
 const READINGS_WAITING: usize = 1024;
@@ -782,13 +818,15 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // What the host sent in: each port's channels, as many as it gave, copied; any it did not
         // give are silence. A block longer than the host said it would ask for is not copied past
         // the room made, and what is past it is silence too.
+        // Each port the host is shown goes to the engine's port it is; the effect's main input is
+        // its channels 1 and 2 as well.
         let copied = block.min(self.input.first().map_or(0, Vec::len));
-        let mut peaks = [0.0f32; INPUT_PORTS];
-        for (port_index, peak) in peaks.iter_mut().enumerate() {
+        let effect = self.instance.link.effect;
+        for (port_index, shown) in input_ports(effect).iter().enumerate() {
             let port = audio.input_port(port_index);
             let channels = port.as_ref().and_then(|port| port.channels().ok()).and_then(|channels| channels.into_f32());
             for side in 0..2 {
-                let into = &mut self.input[port_index * 2 + side];
+                let into = &mut self.input[shown.engine * 2 + side];
                 let from = channels.as_ref().and_then(|channels| channels.channel(side as u32));
                 match from {
                     Some(from) => {
@@ -798,7 +836,18 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     }
                     None => into[..copied].fill(0.0),
                 }
-                *peak = into[..copied].iter().fold(*peak, |most, sample| most.max(sample.abs()));
+            }
+        }
+        if effect {
+            for side in 0..2 {
+                let (main, rest) = self.input.split_at_mut(CHANNELS_1_AND_2 * 2);
+                rest[side][..copied].copy_from_slice(&main[side][..copied]);
+            }
+        }
+        let mut peaks = [0.0f32; INPUT_PORTS];
+        for (port, peak) in peaks.iter_mut().enumerate() {
+            for channel in &self.input[port * 2..port * 2 + 2] {
+                *peak = channel[..copied].iter().fold(*peak, |most, sample| most.max(sample.abs()));
             }
         }
         self.instance.link.running.count_inputs(peaks);
@@ -857,19 +906,21 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
 
 impl PluginAudioPortsImpl for MainThread<'_> {
     fn count(&mut self, is_input: bool) -> u32 {
-        if is_input { INPUT_PORTS as u32 } else { 1 }
+        if is_input { input_ports(self.instance.link.effect).len() as u32 } else { 1 }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
         if is_input {
-            // The main input, then the sidechains, each stereo; the host chooses what reaches
-            // each, as REAPER's pins do.
-            if let Some(&name) = INPUT_PORT_NAMES.get(index as usize) {
+            // Each stereo; the host chooses what reaches each, as REAPER's pins do. Only the
+            // effect's main input is the main: CLAP has the main port first, and the
+            // instrument's first is channels 1 and 2.
+            let effect = self.instance.link.effect;
+            if let Some(port) = input_ports(effect).get(index as usize) {
                 writer.set(&AudioPortInfo {
-                    id: ClapId::new(index + 1),
-                    name,
+                    id: ClapId::new(port.id),
+                    name: port.name,
                     channel_count: 2,
-                    flags: if index == 0 { AudioPortFlags::IS_MAIN } else { AudioPortFlags::empty() },
+                    flags: if effect && port.engine == 0 { AudioPortFlags::IS_MAIN } else { AudioPortFlags::empty() },
                     port_type: Some(AudioPortType::STEREO),
                     in_place_pair: None,
                 });
@@ -1204,6 +1255,19 @@ mod tests {
     use calmsynth_engine::{Event, Played};
 
     use super::*;
+
+    #[test]
+    fn the_instrument_shows_channels_1_and_2_first_and_the_effect_its_main_input() {
+        let engine_ports = |effect| input_ports(effect).iter().map(|port| port.engine).collect::<Vec<_>>();
+        assert_eq!(engine_ports(false), [CHANNELS_1_AND_2, 0, 1, 2, 3]);
+        assert_eq!(engine_ports(true), [0, 1, 2, 3]);
+        assert_eq!(calmsynth_engine::modules::HOST_INPUT_PORTS[CHANNELS_1_AND_2], "channels 1 and 2");
+        assert_eq!(INPUT_PORTS, calmsynth_engine::modules::HOST_INPUT_PORTS.len());
+        // The ports' IDs are those they had before, so a host's routing of them is kept.
+        for (effect, ids) in [(false, vec![5, 1, 2, 3, 4]), (true, vec![1, 2, 3, 4])] {
+            assert_eq!(input_ports(effect).iter().map(|port| port.id).collect::<Vec<_>>(), ids);
+        }
+    }
 
     #[test]
     fn the_patch_the_plugin_starts_with_is_saved_and_loaded_to_the_bit() {

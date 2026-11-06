@@ -2858,7 +2858,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "port",
-                "Which of the plugin's four stereo inputs it takes: the main input, or sidechain 1, 2, or 3. In REAPER, the plugin's pins choose which of the track's channels reach each.",
+                "Which of the plugin's stereo inputs it takes: the main input, sidechain 1, 2, or 3, or the track's channels 1 and 2. In REAPER, the plugin's pins choose which of the track's channels reach each; by default the instrument's main input is channels 3 and 4 and its sidechains 5 and 6, 7 and 8, and 9 and 10. That is because REAPER plays whatever is on a track's channels through an instrument as well as into it, and no pin setting stops it: audio sent to channels 1 and 2 is heard dry on top of what CalmSynth makes of it. Send audio to channels 3 and up instead. In the effect, the main input is channels 1 and 2, which the effect's output replaces, and channels 1 and 2 are the main input.",
             ),
             (
                 "channels",

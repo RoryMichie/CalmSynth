@@ -241,9 +241,9 @@ mod tests {
 }
 
 /// A WAV file as what the host sends in (`--input`): its sample rate, and its channels in order
-/// onto the plugin's, the main input's left and right, then each sidechain's
-/// (`calmsynth_engine::HOST_INPUT_CHANNELS`); one channel is heard on both of the main input's,
-/// and any past the eighth are refused.
+/// onto the plugin's, the main input's left and right, then each sidechain's, then the track's
+/// channels 1 and 2 (`calmsynth_engine::HOST_INPUT_CHANNELS`); one channel is heard on both of
+/// the main input's, and any past the tenth are refused.
 pub fn input(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
     let reader = hound::WavReader::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let spec = reader.spec();
@@ -263,7 +263,7 @@ pub fn input(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
     let count = usize::from(spec.channels.max(1));
     if count > calmsynth_engine::HOST_INPUT_CHANNELS {
         return Err(format!(
-            "{} has {count} channels, and the plugin takes {}: the main input and three sidechains, two each",
+            "{} has {count} channels, and the plugin takes {}: the main input, three sidechains, and channels 1 and 2, two each",
             path.display(),
             calmsynth_engine::HOST_INPUT_CHANNELS
         ));

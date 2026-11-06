@@ -1,6 +1,6 @@
 # The CLAP plugin
 
-The crate calmsynth-plugin, in plugin/, is the engine as a CLAP instrument, built with clack (github.com/prokopyl/clack, from git at a fixed revision; plugin/Cargo.toml has it). It has one stereo output, four stereo inputs (the main input and three sidechains, section 3.1), and one note input that takes CLAP notes and MIDI.
+The crate calmsynth-plugin, in plugin/, is the engine as a CLAP instrument, built with clack (github.com/prokopyl/clack, from git at a fixed revision; plugin/Cargo.toml has it). It has one stereo output, stereo inputs (the main input, three sidechains, and in the instrument channels 1 and 2 ahead of them, section 3.1), and one note input that takes CLAP notes and MIDI.
 
 The file holds two plugins, one code (`Factory`, Rory, 6 November 2026): the instrument, ID "com.calmcomputers.calmsynth", "CalmSynth", features instrument, synthesizer, stereo; and the effect, ID "com.calmcomputers.calmsynth.effect", "CalmSynth Effect", features audio effect, stereo, so that a host which keeps instruments off its effect chains lists it among effects. They differ only in their descriptors and the patch a new one starts with (section 1.3). A host keeps an instance's state under the ID it was made as, so a project's instrument does not reopen as the effect; a patch file loads into either.
 
@@ -64,7 +64,7 @@ Each block, on the audio thread:
 
 ### 3.1. The inputs
 
-Four stereo input ports, "Input" (the main, `IS_MAIN`) and "Sidechain 1" to "Sidechain 3", IDs 1 to 4, a fixed layout (Rory, 6 November 2026): what reaches each is the host's choice, by REAPER's pins, and CLAP gives the plugin no reliable word of which are routed, so what arrives is measured instead. Each block their channels are copied, in order, into room made at activation for the largest block (`Processor::input`), so that the output may be written while they are read; a channel the host does not give, or a block past the room, is silence. The engine hears them as the host input module's ports (docs/engine/host-input.md).
+Stereo input ports in a fixed layout (Rory, 6 and 7 November 2026): what reaches each is the host's choice, by REAPER's pins, and CLAP gives the plugin no reliable word of which are routed, so what arrives is measured instead. The instrument has five: "Channels 1 and 2" (ID 5), then "Input" (ID 1), and "Sidechain 1" to "Sidechain 3" (IDs 2 to 4), none of them `IS_MAIN`, as CLAP has the main port first. REAPER lays ports over a track's channels in order, so its main input is channels 3 and 4: REAPER plays a track's channels through an instrument as well as into it, and audio on channels 1 and 2 would be heard dry on top of the output (docs/engine/host-input.md, section 1). The effect has four, "Input" (`IS_MAIN`, ID 1) and the sidechains, its output replacing its input; its main input is the engine's channels 1 and 2 too (`input_ports`). Each block their channels are copied into the engine's, the port's own (`InputPort::engine`), in room made at activation for the largest block (`Processor::input`), so that the output may be written while they are read; a channel the host does not give, or a block past the room, is silence. The engine hears them as the host input module's ports (docs/engine/host-input.md).
 
 ## 4. Host parameters
 

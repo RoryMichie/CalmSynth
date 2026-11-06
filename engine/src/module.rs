@@ -1096,9 +1096,10 @@ pub struct Voices<'a> {
     host_input: HostInput<'a>,
 }
 
-/// How many channels the host may send in: the plugin's four stereo ports, the main and three
-/// sidechains, in order, left then right (Rory, 6 November 2026).
-pub const HOST_INPUT_CHANNELS: usize = 8;
+/// How many channels the host may send in: the plugin's stereo ports, the main and three
+/// sidechains, then the track's channels 1 and 2, in order, left then right (Rory, 6 and 7
+/// November 2026).
+pub const HOST_INPUT_CHANNELS: usize = 10;
 
 /// What the host sends in over a stretch of the stream: for each channel it sends, its samples
 /// from sample `start` of the stream. A channel the host does not send is not here, and is

@@ -1,6 +1,6 @@
-//! The host input: what the host sends into the plugin, as sound. The plugin has four stereo
-//! ports, the main and three sidechains (plugin/src/lib.rs); a host input gives one of them, its
-//! two channels, either alone, or their mid or side. With it CalmSynth is an effect, a vocoder's
+//! The host input: what the host sends into the plugin, as sound. The plugin has five stereo
+//! ports, the main, three sidechains, and the track's channels 1 and 2 (plugin/src/lib.rs); a host
+//! input gives one of them, its two channels, either alone, or their mid or side. With it CalmSynth is an effect, a vocoder's
 //! modulator, or anything else that works on sound from outside (docs/engine/host-input.md).
 //!
 //! Its voicing is global, and fixed: the host sends one signal, whatever the keys. Into the voice
@@ -23,8 +23,12 @@ use crate::document::EditError;
 use crate::module::{EngineConfig, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// The plugin's input ports, in the order of their channels (`HOST_INPUT_CHANNELS`).
-pub const HOST_INPUT_PORTS: &[&str] = &["main", "sidechain 1", "sidechain 2", "sidechain 3"];
+/// The plugin's input ports, in the order of their channels (`HOST_INPUT_CHANNELS`). Channels 1
+/// and 2 come last so that a patch saved before keeps its port: the instrument shows them to the
+/// host first, ahead of the main input on channels 3 and 4, as REAPER plays what is on a track's
+/// channels through an instrument as well as into it, and cannot be told not to (Rory, 7 November
+/// 2026); in the effect they are the main input's.
+pub const HOST_INPUT_PORTS: &[&str] = &["main", "sidechain 1", "sidechain 2", "sidechain 3", "channels 1 and 2"];
 
 /// What a host input makes of its port's two channels.
 pub const HOST_INPUT_CHANNELS_TAKEN: &[&str] = &["stereo", "left", "right", "mid", "side"];

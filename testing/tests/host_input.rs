@@ -12,9 +12,9 @@ use calmsynth_testing::reference::render_one_sample_at_a_time_with_input;
 const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
 const LENGTH: usize = 3000;
 
-/// Eight channels, each its own tone at its own level, below full scale.
+/// Ten channels, each its own tone at its own level, below full scale.
 fn sent() -> Vec<Vec<f32>> {
-    (0..8)
+    (0..calmsynth_engine::HOST_INPUT_CHANNELS)
         .map(|channel| {
             let hertz = 110.0 * (channel + 1) as f32;
             let level = 0.5 - 0.05 * channel as f32;
@@ -65,7 +65,7 @@ fn the_main_input_into_the_voice_sum_is_heard_as_sent_with_no_key_held() {
 #[test]
 fn each_port_and_choice_of_channels_gives_what_it_says() {
     let input = sent();
-    for port in 0..4 {
+    for port in 0..calmsynth_engine::modules::HOST_INPUT_PORTS.len() {
         let (l, r) = (&input[port * 2], &input[port * 2 + 1]);
         let mid: Vec<f32> = l.iter().zip(r).map(|(a, b)| (a + b) * 0.5).collect();
         let side: Vec<f32> = l.iter().zip(r).map(|(a, b)| (a - b) * 0.5).collect();

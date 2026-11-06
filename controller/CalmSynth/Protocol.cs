@@ -109,7 +109,8 @@ public sealed record Info(
     // the time it sounds for, never below 0, so only lateness that piles up grows.
     float WorstDebt = 0,
     // The loudest sample the host sent on each input port since the last, the main input and
-    // then the three sidechains; empty where the plugin has none.
+    // then the three sidechains, then the track's channels 1 and 2; empty where the plugin has
+    // none.
     IReadOnlyList<float>? Inputs = null) : FromPlugin;
 
 /// <summary>A macro not at 0: its number, from 1, and its value, from 0

@@ -150,7 +150,8 @@ pub struct Info {
     #[serde(default)]
     pub worst_debt: f32,
     /// The loudest sample the host sent on each of the plugin's input ports since the last, the
-    /// main input and then the three sidechains, from 0; empty where the plugin has none.
+    /// main input, then the three sidechains, then the track's channels 1 and 2, from 0; empty where
+    /// the plugin has none.
     #[serde(default)]
     pub inputs: Vec<f32>,
 }
