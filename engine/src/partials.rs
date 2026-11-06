@@ -236,7 +236,8 @@ impl Partial {
 
 /// A stream heard, each partial changed by `change` and written to output `port`: given the
 /// sample, the lane, the slot, and the partial, it changes the partial in place. The group goes
-/// through as it came, so the output carries the same slots in the same samples.
+/// through as it came, so the output carries the same slots in the same samples. An empty slot,
+/// number 0 at no amplitude, is passed on as it came without `change` seeing it.
 pub fn reshape(
     heard: &Heard<'_>,
     outputs: &mut VoiceOutputs<'_>,
@@ -245,19 +246,32 @@ pub fn reshape(
 ) {
     let span = heard.span();
     outputs.channel(port, GROUP).copy_from_slice(heard.group);
-    let mut made = [[0.0f32; crate::module::CHUNK]; FIELDS];
     for lane in 0..LANES {
+        let [frequency, amplitude, pan, phase, number] = Field::ALL.map(|field| heard.field(field, lane));
+        let [out_frequency, out_amplitude, out_pan, out_phase, out_number] =
+            outputs.channels(Field::ALL.map(|field| (port, channel(field, lane))));
+        out_frequency.copy_from_slice(&frequency[..span]);
+        out_amplitude.copy_from_slice(&amplitude[..span]);
+        out_pan.copy_from_slice(&pan[..span]);
+        out_phase.copy_from_slice(&phase[..span]);
+        out_number.copy_from_slice(&number[..span]);
         for k in 0..span {
-            let mut partial = Partial::of(heard, lane, k);
+            if amplitude[k] == 0.0 && number[k] == 0.0 {
+                continue;
+            }
+            let mut partial = Partial {
+                frequency: frequency[k],
+                amplitude: amplitude[k],
+                pan: pan[k],
+                phase: phase[k],
+                number: number[k],
+            };
             change(k, lane, slot(group_of(heard.group[k]), lane), &mut partial);
-            made[0][k] = partial.frequency;
-            made[1][k] = partial.amplitude;
-            made[2][k] = partial.pan;
-            made[3][k] = partial.phase;
-            made[4][k] = partial.number;
-        }
-        for field in Field::ALL {
-            outputs.channel(port, channel(field, lane)).copy_from_slice(&made[field as usize][..span]);
+            out_frequency[k] = partial.frequency;
+            out_amplitude[k] = partial.amplitude;
+            out_pan[k] = partial.pan;
+            out_phase[k] = partial.phase;
+            out_number[k] = partial.number;
         }
     }
 }

@@ -106,6 +106,14 @@ impl Bank {
         self.top = 0;
     }
 
+    /// Whether partial `at` is silent and moving nowhere: told silence, it would stay so.
+    #[inline(always)]
+    pub fn quiet(&self, at: usize) -> bool {
+        let (block, lane) = (at / WIDTH, at % WIDTH);
+        let b = &self.blocks[block];
+        b.left[lane] == 0.0 && b.right[lane] == 0.0 && b.left_to[lane] == 0.0 && b.right_to[lane] == 0.0
+    }
+
     /// Tells partial `at` its frequency, in cycles a sample, its gains on the left and right, and
     /// its phase in cycles; its gains reach those told in `ramp` samples, at least 1.
     pub fn tell(&mut self, at: usize, cycles: f64, left: f32, right: f32, phase: f32, ramp: f32) {

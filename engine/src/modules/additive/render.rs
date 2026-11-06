@@ -96,14 +96,22 @@ impl Voice for RenderVoice {
         let ramp = GROUPS as f32;
         let half = 0.5 * self.rate;
         let period = 1.0 / f64::from(self.rate);
+        let fields = |field| -> [&[f32]; LANES] { std::array::from_fn(|lane| heard.field(field, lane)) };
+        let (frequencies, amplitudes, pans, phases) =
+            (fields(Field::Frequency), fields(Field::Amplitude), fields(Field::Pan), fields(Field::Phase));
         for k in 0..heard.span() {
             let group = group_of(heard.group[k]);
             let top = ceiling[k].min(half);
             for lane in 0..LANES {
-                let mut frequency = heard.field(Field::Frequency, lane)[k];
-                let mut amplitude = heard.field(Field::Amplitude, lane)[k];
-                let mut pan = heard.field(Field::Pan, lane)[k];
-                let mut phase = heard.field(Field::Phase, lane)[k];
+                let mut amplitude = amplitudes[lane][k];
+                // Silence told to a sine already silent changes nothing: the commonest case, every
+                // slot past what a source gives.
+                if amplitude == 0.0 && self.bank.quiet(slot(group, lane)) {
+                    continue;
+                }
+                let mut frequency = frequencies[lane][k];
+                let mut pan = pans[lane][k];
+                let mut phase = phases[lane][k];
                 // A partial that is not all numbers is silence, as the plugin makes such a sample.
                 if !(frequency.is_finite() && amplitude.is_finite() && pan.is_finite() && phase.is_finite()) {
                     (frequency, amplitude, pan, phase) = (0.0, 0.0, 0.0, 0.0);
