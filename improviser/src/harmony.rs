@@ -22,7 +22,7 @@
 use std::collections::VecDeque;
 
 use crate::rng::Rng;
-use crate::theory::{CHORD_COUNT, Chord, Key, key_misfit, motion_cost};
+use crate::theory::{CHORD_COUNT, Chord, Key, M6, M7, MAJ7, SIX, key_misfit, motion_cost};
 use crate::voicing::{Ranges, Voicing, voice};
 
 #[derive(Clone, Debug)]
@@ -31,6 +31,8 @@ pub enum Want {
     /// any one chord can.
     Tones(u16),
     Key(Key),
+    /// A chord to arrive on: a cadence.
+    Chord(Chord),
 }
 
 #[derive(Clone, Debug)]
@@ -57,6 +59,7 @@ impl Goal {
         match self.want {
             Want::Tones(mask) => misses(chord, mask) <= fewest_misses(mask),
             Want::Key(key) => key.is_tonic(chord),
+            Want::Chord(c) => c == chord,
         }
     }
 }
@@ -111,6 +114,7 @@ pub struct Harmony {
 
 /// What the harmony takes from the settings in choosing.
 pub struct Leaning {
+    pub cadences: bool,
     pub adventure: f64,
     pub restlessness: f64,
     pub chord_seconds: f64,
@@ -146,8 +150,9 @@ impl Harmony {
         }
     }
 
-    /// Chooses the next chord and voicing, and returns what happened, for the log.
-    pub fn next(&mut self, now: f64, lean: &Leaning, r: Ranges, rng: &mut Rng) -> String {
+    /// Chooses the next chord and voicing, to come a little later, and says what led there, for
+    /// the log; `commit` makes it the chord.
+    pub fn choose(&mut self, now: f64, lean: &Leaning, r: Ranges, rng: &mut Rng) -> (Chord, Voicing, String) {
         let mut said = String::new();
         // Boredom may set off for a new key of its own.
         if self.key_goal().is_none() && rng.chance(0.5 * self.boredom * self.boredom) {
@@ -253,6 +258,12 @@ impl Harmony {
             }
         }
 
+        (chord, voicing, said)
+    }
+
+    /// Makes the chord chosen the chord: its goals met are let go, its key arrived in.
+    pub fn commit(&mut self, chord: Chord, voicing: Voicing, now: f64, lean: &Leaning, rng: &mut Rng) -> String {
+        let mut said = String::new();
         self.chord = chord;
         self.voicing = voicing;
         self.history.push_back(chord);
@@ -279,6 +290,34 @@ impl Harmony {
             said += &format!(" [arrived in {}]", k.name());
         } else if key_misfit(chord, key) == 0.0 && chord.root == key.tonic {
             self.boredom *= 0.7;
+        }
+        // With nothing else to aim for, a cadence: a home chord of the key, a few chords on, so that
+        // the harmony has somewhere to go and leans into it.
+        if lean.cadences && self.goals.is_empty() && rng.chance(0.45) {
+            let k = self.key;
+            let degree = |steps: u8, quality: usize| Chord { root: (k.tonic + steps) % 12, quality };
+            let homes: [(Chord, f64); 5] = if k.minor {
+                [
+                    (degree(0, M7), 0.35),
+                    (degree(0, M6), 0.15),
+                    (degree(5, M7), 0.2),
+                    (degree(8, MAJ7), 0.15),
+                    (degree(3, MAJ7), 0.15),
+                ]
+            } else {
+                [
+                    (degree(0, MAJ7), 0.3),
+                    (degree(0, SIX), 0.15),
+                    (degree(5, MAJ7), 0.15),
+                    (degree(9, M7), 0.25),
+                    (degree(2, M7), 0.15),
+                ]
+            };
+            let weights: Vec<f64> = homes.iter().map(|(c, w)| if c.root == self.chord.root { 0.0 } else { *w }).collect();
+            let target = homes[rng.weighted(&weights)].0;
+            let due = now + rng.range(2.0, 4.0) * lean.chord_seconds;
+            said += &format!(" [aiming for {}]", target.name());
+            self.goals.push(Goal::new(Want::Chord(target), now, due));
         }
         said
     }

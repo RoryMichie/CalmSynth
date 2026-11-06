@@ -77,6 +77,7 @@ pub struct Played {
 
 /// What a hand hears of the music when it plays.
 pub struct Context<'a> {
+    pub now: f64,
     pub chord: Chord,
     pub voicing: &'a Voicing,
     pub key: Key,
@@ -110,6 +111,9 @@ impl Pink {
 pub struct Quote {
     pub notes: Vec<(f64, i32, f64, f64)>,
     pub next: usize,
+    /// Whether each note is fitted to the chord as it comes (a phrase recalled), or played as it
+    /// is (a line already made for the chords it crosses).
+    pub fitted: bool,
 }
 
 pub struct Hand {
@@ -117,7 +121,7 @@ pub struct Hand {
     pub gesture: Gesture,
     excitation: f64,
     last: f64,
-    stride_low: bool,
+    pub stride_low: bool,
     broken: usize,
     broken_rising: bool,
     pub pedal: Option<u8>,
@@ -126,6 +130,17 @@ pub struct Hand {
     pub quote: Option<Quote>,
     pub fresh: bool,
     norm: (f64, f64),
+    /// Chords played under the present gesture.
+    chords_held: u32,
+    /// The melody's phrase: notes left, notes in all, where it peaks (0 to 1), how far it climbs
+    /// (down, if less than 0), and the rest after it.
+    phrase_left: u32,
+    phrase_length: u32,
+    phrase_peak: f64,
+    phrase_height: f64,
+    pub rest_until: f64,
+    /// The hand keeps quiet until then, for a line into the next chord.
+    pub quiet_until: f64,
 }
 
 impl Hand {
@@ -144,12 +159,19 @@ impl Hand {
             quote: None,
             fresh: true,
             norm: (-1.0, 1.0),
+            chords_held: 0,
+            phrase_left: 0,
+            phrase_length: 0,
+            phrase_peak: 0.5,
+            phrase_height: 0.0,
+            rest_until: 0.0,
+            quiet_until: 0.0,
         };
         h.gesture = GESTURES[rng.weighted(&s.gestures)];
         h
     }
 
-    fn grid(&self, s: &HandSettings) -> f64 {
+    pub fn grid(&self, s: &HandSettings) -> f64 {
         const GRIDS: [f64; 6] = [0.25, 1.0 / 3.0, 0.5, 1.0, 2.0, 4.0];
         let wanted = 1.0 / s.density.max(0.05);
         let g =
@@ -213,16 +235,19 @@ impl Hand {
         {
             self.pedal = None;
         }
-        if rng.chance(0.15 + 0.5 * restlessness) {
+        // A gesture is kept for a phrase or two, as a player keeps a pattern.
+        self.chords_held += 1;
+        if self.chords_held >= 2 && rng.chance(0.08 + 0.35 * restlessness) {
             let g = GESTURES[rng.weighted(&s.gestures)];
             if g != self.gesture {
                 self.pedal = None;
+                self.chords_held = 0;
             }
             self.gesture = g;
         }
     }
 
-    fn velocity(&self, s: &HandSettings, c: &Context, strong: bool, rng: &mut Rng) -> f64 {
+    pub fn velocity(&self, s: &HandSettings, c: &Context, strong: bool, rng: &mut Rng) -> f64 {
         let base = match c.player_velocity {
             Some(v) => 0.6 * s.velocity + 0.4 * v,
             None => s.velocity,
@@ -316,10 +341,28 @@ impl Hand {
                 }
             }
             Gesture::Melody => {
-                let note = self.melody_note(s, c, strong, rng);
-                let mut played =
-                    vec![Played { after: 0.0, note, velocity: vel + 0.05, length: gap * rng.range(0.9, 1.6) }];
-                if strong && rng.chance(0.3) {
+                if c.now < self.rest_until {
+                    return Vec::new();
+                }
+                if self.phrase_left == 0 {
+                    self.phrase_length = 4 + rng.below(7) as u32;
+                    self.phrase_left = self.phrase_length;
+                    self.phrase_peak = rng.range(0.3, 0.75);
+                    self.phrase_height = if rng.chance(0.75) { rng.range(3.0, 9.0) } else { rng.range(-5.0, -2.0) };
+                }
+                let x = (self.phrase_length - self.phrase_left) as f64 / (self.phrase_length - 1).max(1) as f64;
+                let arch =
+                    if x < self.phrase_peak { x / self.phrase_peak } else { (1.0 - x) / (1.0 - self.phrase_peak) };
+                self.phrase_left -= 1;
+                let last = self.phrase_left == 0;
+                let target = self.centre(s, c) - 2.0 + self.phrase_height * arch + 3.0 * self.pink.next(rng);
+                let note = self.melody_note(s, c, strong || last, target, rng);
+                let length = if last { gap * rng.range(2.0, 3.5) } else { gap * rng.range(0.9, 1.4) };
+                if last {
+                    self.rest_until = c.now + length * 0.8 + rng.range(0.3, 1.5) / c.beats_per_second;
+                }
+                let mut played = vec![Played { after: 0.0, note, velocity: vel + 0.05, length }];
+                if (strong || last) && rng.chance(0.3) {
                     for &n in part.iter().filter(|&&n| n + 2 < note) {
                         played.push(Played {
                             after: rng.range(0.0, 0.01),
@@ -334,13 +377,26 @@ impl Hand {
         }
     }
 
-    /// The melody's next note: the 1/f walk's pitch, taken to the nearest key that fits.
-    pub fn melody_note(&mut self, s: &HandSettings, c: &Context, strong: bool, rng: &mut Rng) -> u8 {
-        let mut centre = (s.low as f64 + s.high as f64) / 2.0 + 2.0;
-        if let Some(p) = c.player_centre {
-            centre = 0.5 * centre + 0.5 * p;
+    /// The middle the melody wanders about: the hand's, drawn towards the player's.
+    fn centre(&self, s: &HandSettings, c: &Context) -> f64 {
+        let centre = (s.low as f64 + s.high as f64) / 2.0 + 2.0;
+        match c.player_centre {
+            Some(p) => 0.5 * centre + 0.5 * p,
+            None => centre,
         }
-        let target = centre + 9.0 * self.pink.next(rng);
+    }
+
+    /// The last note of the melody, or of a line, for the next line to start from.
+    pub fn last_note(&self) -> Option<u8> {
+        self.melody_last
+    }
+
+    pub fn set_last_note(&mut self, note: u8) {
+        self.melody_last = Some(note);
+    }
+
+    /// The melody's next note: the nearest to the target that fits, by step rather than leap.
+    pub fn melody_note(&mut self, s: &HandSettings, c: &Context, strong: bool, target: f64, rng: &mut Rng) -> u8 {
         let mut best = (f64::INFINITY, s.low);
         for note in s.low..=s.high {
             let p = pc(note);
@@ -358,8 +414,12 @@ impl Hand {
             if c.player_mask & 1 << p != 0 {
                 cost -= 0.8;
             }
-            if Some(note) == self.melody_last {
-                cost += 1.5;
+            if let Some(last) = self.melody_last {
+                let leap = (note as i32 - last as i32).abs();
+                if leap == 0 {
+                    cost += 1.5;
+                }
+                cost += 0.2 * (leap - 2).max(0) as f64;
             }
             cost += rng.range(0.0, 0.6);
             if cost < best.0 {
@@ -394,4 +454,47 @@ pub fn fit(pitch: i32, chord: Chord, key: Key, strong: bool, low: u8, high: u8) 
         }
     }
     p as u8
+}
+
+/// A line from one note into the next chord's top note, to land on it at the change: up to `slots`
+/// notes before it, the last a neighbour of the target (a semitone below or above, or the step of
+/// the scale), those before walking there from `from` through the present chord's notes and the
+/// key's, or by its chord tones alone where the way is wide, an arpeggio.
+pub fn approach(from: u8, to: u8, slots: usize, now: Chord, next: Chord, key: Key, rng: &mut Rng) -> Vec<u8> {
+    if slots == 0 {
+        return Vec::new();
+    }
+    let (from, to) = (from as i32, to as i32);
+    let up = to >= from;
+    let fits = |n: i32| key.contains(pc(n as u8)) || next.accepts(pc(n as u8));
+    let scale_below = (1..=2).map(|d| to - d).find(|&n| fits(n)).unwrap_or(to - 1);
+    let scale_above = (1..=2).map(|d| to + d).find(|&n| fits(n)).unwrap_or(to + 1);
+    let options = [
+        (to - 1, if up { 0.45 } else { 0.15 }),
+        (scale_below, if up { 0.35 } else { 0.15 }),
+        (to + 1, if up { 0.1 } else { 0.35 }),
+        (scale_above, if up { 0.1 } else { 0.35 }),
+    ];
+    let weights: Vec<f64> = options.iter().map(|o| o.1).collect();
+    let neighbour = options[rng.weighted(&weights)].0;
+    let mut line = vec![neighbour];
+    let k = slots - 1;
+    let span = neighbour - from;
+    let wide = span.abs() as f64 / (k + 1) as f64 > 3.0;
+    let ok = |n: i32| {
+        let p = pc(n.clamp(0, 127) as u8);
+        if wide { now.is_tone(p) } else { now.accepts(p) || key.contains(p) }
+    };
+    for i in (1..=k).rev() {
+        let ideal = (from as f64 + span as f64 * i as f64 / (k + 1) as f64).round() as i32;
+        let found = (0..=6).flat_map(|d| [ideal - d, ideal + d]).find(|&q| ok(q));
+        if let Some(q) = found
+            && q != line[0]
+            && q != to
+            && q != from
+        {
+            line.insert(0, q);
+        }
+    }
+    line.into_iter().map(|n| n.clamp(0, 127) as u8).collect()
 }

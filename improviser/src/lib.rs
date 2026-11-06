@@ -29,13 +29,14 @@ mod voicing;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, VecDeque};
 
-use hands::{Context, Hand, Quote, fit};
+use hands::{Context, Hand, Quote, approach, fit};
 pub use hands::{GESTURES, Gesture, HandSettings, TICK};
 use harmony::{Harmony, Leaning};
 use rng::Rng;
 pub use theory::{Chord, Key};
 use theory::{key_correlation, note_name, pc};
 use voicing::Ranges;
+use voicing::Voicing;
 
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -53,6 +54,12 @@ pub struct Settings {
     pub deja_vu: f64,
     /// Whether the player's own notes are heard, or only steer.
     pub player_heard: bool,
+    /// Whether the right hand plays back the player's phrases.
+    pub echoes: bool,
+    /// Whether the key the player plays in becomes the harmony's goal.
+    pub follows_keys: bool,
+    /// Whether, with nothing else to aim for, the harmony aims for cadences.
+    pub cadences: bool,
     pub key: Key,
 }
 
@@ -85,6 +92,9 @@ impl Default for Settings {
             longest_deferral: 4.0,
             deja_vu: 0.4,
             player_heard: false,
+            echoes: true,
+            follows_keys: true,
+            cadences: true,
             key: Key { tonic: 0, minor: false },
         }
     }
@@ -174,6 +184,14 @@ pub struct Improviser {
     hands: [Hand; 2],
     next_change: f64,
     last_change: f64,
+    /// How far ahead of a change the next chord is chosen, in beats, for the hands to lead into it.
+    lookahead: f64,
+    /// The next chord, chosen ahead, and what led there.
+    upcoming: Option<(Chord, Voicing, String)>,
+    /// Whether the right hand is playing a line into the next chord, to land on its top note.
+    line_into: bool,
+    /// Keys held on past their ends, by the voice leading: until when.
+    hold: [f64; 128],
     queue: BinaryHeap<Pending>,
     seq: u64,
     sounding: [Option<(u64, Part)>; 128],
@@ -200,6 +218,10 @@ impl Improviser {
             hands,
             next_change: settings_chord_beats,
             last_change: 0.0,
+            lookahead: 1.0,
+            upcoming: None,
+            line_into: false,
+            hold: [0.0; 128],
             queue: BinaryHeap::new(),
             seq: 0,
             sounding: [None; 128],
@@ -286,8 +308,9 @@ impl Improviser {
                     out.push(NoteEvent { on: false, velocity: 0.0, ..p.event });
                 }
                 self.sounding[key] = Some((p.id, p.event.part));
+                self.hold[key] = 0.0;
                 out.push(p.event);
-            } else if self.sounding[key].is_some_and(|(id, _)| id == p.id) {
+            } else if self.sounding[key].is_some_and(|(id, _)| id == p.id) && self.hold[key] <= p.event.time + 1e-9 {
                 self.sounding[key] = None;
                 out.push(p.event);
             }
@@ -308,12 +331,30 @@ impl Improviser {
         }
     }
 
-    /// Ends whatever sounds on a key, at a time.
+    /// Ends whatever sounds on a key, at a time, a hold on it let go.
     fn end(&mut self, at: f64, note: u8) {
         if let Some((id, part)) = self.sounding[note as usize] {
+            self.hold[note as usize] = 0.0;
             self.seq += 1;
             let off = NoteEvent { time: at, note, velocity: 0.0, on: false, part };
             self.queue.push(Pending { event: off, id, seq: self.seq });
+        }
+    }
+
+    /// Holds a sounding key on to a time, past the end it had, as a voice that stays.
+    fn extend(&mut self, note: u8, until: f64) -> bool {
+        match self.sounding[note as usize] {
+            Some((id, part)) if part != Part::Player => {
+                let k = note as usize;
+                if until > self.hold[k] {
+                    self.hold[k] = until;
+                    self.seq += 1;
+                    let off = NoteEvent { time: until, note, velocity: 0.0, on: false, part };
+                    self.queue.push(Pending { event: off, id, seq: self.seq });
+                }
+                true
+            }
+            _ => false,
         }
     }
 
@@ -354,6 +395,9 @@ impl Improviser {
 
     /// The key the player's recent notes suggest, made a goal if it is clearly not the present one.
     fn consider_key(&mut self, t: f64) {
+        if !self.settings.follows_keys {
+            return;
+        }
         while self.player.recent.front().is_some_and(|(at, _, _)| t - at > 8.0) {
             self.player.recent.pop_front();
         }
@@ -392,8 +436,9 @@ impl Improviser {
         if phrase.len() < 2 {
             return;
         }
-        let echo = !self.settings.player_heard || self.rng.chance(self.settings.deja_vu);
+        let echo = self.settings.echoes && (!self.settings.player_heard || self.rng.chance(self.settings.deja_vu));
         if echo && self.hands[1].quote.is_none() {
+            self.line_into = false;
             let start = t.max(phrase.last().unwrap().at + 0.2) + self.rng.range(0.05, 0.4);
             let first = phrase[0].at;
             let jitter = (1.0 - self.settings.right.pulse) * 0.02;
@@ -401,7 +446,7 @@ impl Improviser {
                 .iter()
                 .map(|n| (start + n.at - first + jitter * self.rng.normal(), n.pitch as i32, n.velocity, n.length))
                 .collect();
-            self.hands[1].quote = Some(Quote { notes, next: 0 });
+            self.hands[1].quote = Some(Quote { notes, next: 0, fitted: true });
             self.log.push(format!("beat {:.1}: echoing the player's {} notes", self.beat, phrase.len()));
         }
         self.player.phrases.push_back(phrase);
@@ -438,7 +483,7 @@ impl Improviser {
                 )
             })
             .collect();
-        self.hands[1].quote = Some(Quote { notes, next: 0 });
+        self.hands[1].quote = Some(Quote { notes, next: 0, fitted: true });
         self.log.push(format!(
             "beat {:.1}: recalling a phrase{}{}",
             self.beat,
@@ -455,8 +500,17 @@ impl Improviser {
 
         // A goal falling due brings the change forward to the next beat.
         let seconds_to_change = (self.next_change - self.beat) / bps;
-        if self.harmony.goals.iter().any(|g| g.progress(t) > 0.6 && t + seconds_to_change > g.due) {
+        if self.upcoming.is_none()
+            && self.harmony.goals.iter().any(|g| g.progress(t) > 0.6 && t + seconds_to_change > g.due)
+        {
             self.next_change = self.next_change.min((self.beat.floor() + 1.0).max(self.last_change + 2.0));
+        }
+        // A little before the change, the next chord is chosen, and the hands set out for it.
+        if self.upcoming.is_none() && self.beat >= self.next_change - self.lookahead && self.beat < self.next_change {
+            let lean = self.leaning(bps);
+            let ranges = Self::ranges(&self.settings);
+            self.upcoming = Some(self.harmony.choose(t, &lean, ranges, &mut self.rng));
+            self.lead_into(t, bps);
         }
         if self.beat >= self.next_change {
             self.change_chord(t, bps);
@@ -465,34 +519,45 @@ impl Improviser {
         let recent_player = t - self.player.last_down < 0.6 && self.player.last_down > 0.0;
         let while_player = if self.settings.player_heard && recent_player { 0.25 } else { 1.0 };
 
-        // The quote, if the right hand has one, plays instead of the right hand's own notes.
+        // A hand's quote or line, if it has one, plays instead of its own notes.
         let mut due = Vec::new();
-        if let Some(q) = self.hands[1].quote.as_mut() {
-            let s = &self.settings.right;
+        for h in 0..2 {
+            let s = if h == 0 { &self.settings.left } else { &self.settings.right };
+            let Some(q) = self.hands[h].quote.as_mut() else { continue };
             while q.next < q.notes.len() && q.notes[q.next].0 <= t {
                 let (at, pitch, velocity, length) = q.notes[q.next];
                 q.next += 1;
-                let strong = q.next == 1 || (self.beat.fract() < 0.12 || self.beat.fract() > 0.88);
-                let note = fit(pitch, self.harmony.chord, self.harmony.key, strong, s.low, s.high);
-                due.push((at.max(t), note, velocity, length.max(0.08)));
+                let note = if q.fitted {
+                    let strong = q.next == 1 || (self.beat.fract() < 0.12 || self.beat.fract() > 0.88);
+                    fit(pitch, self.harmony.chord, self.harmony.key, strong, s.low, s.high)
+                } else {
+                    pitch.clamp(0, 127) as u8
+                };
+                due.push((at.max(t), note, velocity, length.max(0.06), h));
             }
             if q.next >= q.notes.len() {
-                self.hands[1].quote = None;
+                self.hands[h].quote = None;
             }
         }
-        for (at, note, velocity, length) in due {
-            self.pending_note(at, note, velocity, length, Part::Right);
+        for (at, note, velocity, length, h) in due {
+            self.pending_note(at, note, velocity, length, if h == 0 { Part::Left } else { Part::Right });
+            if h == 1 {
+                self.hands[1].set_last_note(note);
+            }
         }
 
         for h in 0..2 {
             let s = if h == 0 { &self.settings.left } else { &self.settings.right };
-            let damp = if h == 1 { while_player } else { 1.0 };
-            let playing_quote = h == 1 && self.hands[1].quote.is_some();
-            if !self.hands[h].plays(s, t, self.beat, bps, if playing_quote { 0.0 } else { damp }, &mut self.rng) {
+            let mut damp = if h == 1 { while_player } else { 1.0 };
+            if self.hands[h].quote.is_some() || t < self.hands[h].quiet_until {
+                damp = 0.0;
+            }
+            if !self.hands[h].plays(s, t, self.beat, bps, damp, &mut self.rng) {
                 continue;
             }
             if h == 1
                 && self.hands[1].gesture == Gesture::Melody
+                && self.settings.echoes
                 && !self.player.phrases.is_empty()
                 && self.rng.chance(self.settings.deja_vu * 0.12)
             {
@@ -529,6 +594,7 @@ impl Improviser {
     fn play_hand(&mut self, h: usize, t: f64, bps: f64) {
         let (player_mask, player_centre, player_velocity) = self.context(bps);
         let c = Context {
+            now: t,
             chord: self.harmony.chord,
             voicing: &self.harmony.voicing,
             key: self.harmony.key,
@@ -546,16 +612,85 @@ impl Improviser {
         }
     }
 
-    fn change_chord(&mut self, t: f64, bps: f64) {
-        let lean = Leaning {
+    fn leaning(&self, bps: f64) -> Leaning {
+        Leaning {
+            cadences: self.settings.cadences,
             adventure: self.settings.adventure,
             restlessness: self.settings.restlessness,
             chord_seconds: self.settings.chord_beats / bps,
-        };
+        }
+    }
+
+    /// The hands set out for the chord coming: the right, a line from its last note to the new top
+    /// note, landing on it at the change; the left, a bass note leading to the new bass a beat
+    /// ahead. Each keeps quiet otherwise until the change.
+    fn lead_into(&mut self, t: f64, bps: f64) {
+        let Some((next, voicing, _)) = self.upcoming.clone() else { return };
+        let window = (self.next_change - self.beat).clamp(0.0, 1.0);
+        let change = t + (self.next_change - self.beat) / bps;
+        let (chord, key) = (self.harmony.chord, self.harmony.key);
+
+        let right = &self.hands[1];
+        let pedalling = right.gesture == Gesture::Pedal && right.pedal.is_some();
+        if right.quote.is_none() && !pedalling && window >= 0.25 && self.rng.chance(0.65) {
+            let from = right.last_note().unwrap_or(self.harmony.voicing.top());
+            let to = voicing.top();
+            let size = [0.5, 1.0 / 3.0, 0.25][self.rng.weighted(&[0.45, 0.2, 0.35])];
+            let slots = ((window + 1e-6) / size).floor() as usize;
+            let line = approach(from, to, slots, chord, next, key, &mut self.rng);
+            if !line.is_empty() {
+                let s = &self.settings.right;
+                let step = size / bps;
+                let jitter = (1.0 - s.pulse) * 0.015;
+                let m = line.len();
+                let notes = line
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &n)| {
+                        let at = change - (m - i) as f64 * step + jitter * self.rng.normal();
+                        let velocity = s.velocity - 0.05 + 0.04 * i as f64 + 0.04 * self.rng.normal();
+                        (at, n as i32, velocity, step * 1.05)
+                    })
+                    .collect();
+                self.hands[1].quote = Some(Quote { notes, next: 0, fitted: false });
+                self.hands[1].quiet_until = change;
+                self.line_into = true;
+            }
+        }
+
+        let left = &self.hands[0];
+        let pedalling = left.gesture == Gesture::Pedal && left.pedal.is_some();
+        if left.quote.is_none() && !pedalling && window >= 0.5 && self.rng.chance(0.45) {
+            let b = voicing.bass as i32;
+            let mut options = vec![(b - 1, 0.35), (b + 1, 0.25), (b + 7, 0.2), (b - 5, 0.2)];
+            for d in [-2, 2] {
+                if key.contains(pc((b + d) as u8)) {
+                    options.push((b + d, 0.2));
+                }
+            }
+            let s = &self.settings.left;
+            options.retain(|(n, _)| (s.low as i32..=s.high as i32).contains(n));
+            if !options.is_empty() {
+                let weights: Vec<f64> = options.iter().map(|o| o.1).collect();
+                let note = options[self.rng.weighted(&weights)].0;
+                let span = window.min(1.0) / bps;
+                let notes = vec![(change - span, note, s.velocity, span * 0.95)];
+                self.hands[0].quote = Some(Quote { notes, next: 0, fitted: false });
+                self.hands[0].quiet_until = change;
+            }
+        }
+    }
+
+    fn change_chord(&mut self, t: f64, bps: f64) {
+        let lean = self.leaning(bps);
         let ranges = Self::ranges(&self.settings);
-        let said = self.harmony.next(t, &lean, ranges, &mut self.rng);
-        let chord = self.harmony.chord;
-        let notes: Vec<String> = self.harmony.voicing.notes().iter().map(|&n| note_name(n)).collect();
+        let old = self.harmony.voicing.clone();
+        let (chord, voicing, mut said) = match self.upcoming.take() {
+            Some(u) => u,
+            None => self.harmony.choose(t, &lean, ranges, &mut self.rng),
+        };
+        said += &self.harmony.commit(chord, voicing.clone(), t, &lean, &mut self.rng);
+        let notes: Vec<String> = voicing.notes().iter().map(|&n| note_name(n)).collect();
         self.log.push(format!(
             "beat {:.1}: {} in {} ({}){}",
             self.beat,
@@ -564,16 +699,6 @@ impl Improviser {
             notes.join(" "),
             said
         ));
-
-        // What the new chord will not take stops; what it takes rings on.
-        for note in 0..128u8 {
-            if let Some((_, part)) = self.sounding[note as usize]
-                && part != Part::Player
-                && !chord.accepts(pc(note))
-            {
-                self.end(t + 0.004, note);
-            }
-        }
         for h in 0..2 {
             let s = if h == 0 { &self.settings.left } else { &self.settings.right };
             self.hands[h].on_chord(chord, s, self.settings.restlessness, &mut self.rng);
@@ -586,15 +711,80 @@ impl Improviser {
         let length = LENGTHS[self.rng.weighted(&weights)];
         self.last_change = self.beat.round();
         self.next_change = self.last_change + length;
+        self.lookahead = if length >= 2.0 { 1.0 } else { 0.5 };
 
-        // The change is heard: the left hand likely plays on it, the right perhaps.
-        let left_p = 0.6 + 0.4 * self.settings.left.pulse;
-        if self.rng.chance(left_p) {
-            self.play_hand(0, t, bps);
+        // The voices, old to new, each part's in order from the bottom. A right-hand voice moving
+        // by a step may come late, a suspension resolving: its old note held on until then.
+        let gap_left = 1.0 / (self.settings.left.density.max(0.05) * bps);
+        let gap_right = 1.0 / (self.settings.right.density.max(0.05) * bps);
+        let mut late = [0.0f64; 4];
+        let right_hits = self.line_into || (self.hands[1].quote.is_none() && self.rng.chance(0.55));
+        for (i, l) in late.iter_mut().enumerate().take(3) {
+            let (o, n) = (old.upper[i], voicing.upper[i]);
+            if right_hits && o != n && (o as i32 - n as i32).abs() <= 2 && self.rng.chance(0.3) {
+                *l = self.rng.range(0.1, 0.35) / bps;
+                self.extend(o, t + *l);
+            }
         }
-        if self.hands[1].quote.is_none() && self.rng.chance(0.4) {
-            self.play_hand(1, t, bps);
+
+        // What the new chord will not take lets go, as the pedal is changed, a little after; what
+        // it takes rings on.
+        for note in 0..128u8 {
+            if let Some((_, part)) = self.sounding[note as usize]
+                && part != Part::Player
+                && !chord.accepts(pc(note))
+                && !late.iter().zip(&old.upper).any(|(l, &o)| *l > 0.0 && o == note)
+            {
+                let lift = self.rng.range(0.02, 0.07);
+                self.end(t + lift, note);
+            }
         }
+
+        // The left: the voices that move are struck, the ones that stay held; in stride, the bass.
+        let left = &self.hands[0];
+        let pedal_held = left.gesture == Gesture::Pedal && left.pedal.is_some_and(|p| chord.accepts(pc(p)));
+        if self.rng.chance(0.6 + 0.3 * self.settings.left.pulse) {
+            let stride = left.gesture == Gesture::Stride;
+            let velocity = self.settings.left.velocity + 0.05 + 0.05 * self.rng.normal();
+            let (o, n) = (old.left(), voicing.left());
+            for i in 0..3 {
+                if (i == 0 && pedal_held) || (stride && i > 0) {
+                    continue;
+                }
+                let length = gap_left * self.rng.range(1.0, 1.4) * if stride { 0.9 } else { 1.0 };
+                if n[i] == o[i] && self.extend(n[i], t + length) {
+                    continue;
+                }
+                let after = if i == 0 { 0.0 } else { self.rng.range(0.0, 0.02) };
+                self.pending_note(t + after, n[i], velocity - 0.05 * i as f64, length, Part::Left);
+            }
+            if stride {
+                self.hands[0].stride_low = false;
+            }
+        }
+
+        // The right: landing a line on the new top note, the inner voices that move perhaps with
+        // it; or the moving voices alone, the rest held.
+        if right_hits {
+            let velocity = self.settings.right.velocity + 0.05 * self.rng.normal();
+            let (o, n) = (old.upper, voicing.upper);
+            for i in 0..4 {
+                let top = i == 3;
+                let length = gap_right * if top { self.rng.range(1.5, 2.5) } else { self.rng.range(1.0, 1.6) };
+                if n[i] == o[i] {
+                    self.extend(n[i], t + length);
+                    continue;
+                }
+                if !top && self.line_into && self.rng.chance(0.5) {
+                    continue;
+                }
+                let after = late[i] + if top { 0.0 } else { self.rng.range(0.0, 0.02) };
+                let v = if top { velocity + 0.06 } else { velocity - 0.06 };
+                self.pending_note(t + after, n[i], v, length, Part::Right);
+            }
+            self.hands[1].set_last_note(voicing.top());
+        }
+        self.line_into = false;
     }
 }
 
