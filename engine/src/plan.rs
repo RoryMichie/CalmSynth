@@ -2006,8 +2006,34 @@ fn take_ports(
         if !step.takes(port) {
             continue;
         }
+        // One connection that adds, voice for voice, straight from where it was made, into a
+        // still rest with no map, no pace, and nothing multiplying: the rest and what it brings
+        // added in one pass, which is the rest filled in and the connection added to it, to the
+        // bit. A port of partials is 81 channels of just this, and the two passes each a call
+        // for every channel and voice were most of what an additive module cost.
+        let lone = (port.sources.len() == 1
+            && port.multiplying == port.sources.end
+            && port.map == Map::Nothing
+            && port.pace == Pace::Free
+            && !rest.moving())
+        .then(|| &plan.sources[port.sources.start])
+        .filter(|source| {
+            source.across == Across::Level
+                && source.ring.is_none()
+                && source.by_note.is_none()
+                && source.block.is_none()
+                && source.combines == Combines::Adds
+        });
         for channel in 0..port.channels {
             let first = port.first + channel * place.voices;
+            if let Some(source) = lone.filter(|source| source.reaches(channel)) {
+                let resting = rest.target();
+                for &voice in voices {
+                    let heard = &mut inputs[first + voice][from..to];
+                    source.tap.rest_and_voice(resting, heard, made.buffers, (channel, port.channels), voice, from);
+                }
+                continue;
+            }
             for &voice in voices {
                 fill_rest(&mut inputs[first + voice][from..to], rest, from);
             }
@@ -3004,6 +3030,34 @@ impl Tap {
     /// Takes what one voice of the port brings to one channel of an input straight up into it,
     /// as [`Tap::voice`] and then [`Source::take_up`] would, to the bit, but without the buffer
     /// between.
+    /// As [`Tap::take_up_voice`] adding into a rest of `rest` filled in first, in one pass: the
+    /// same arithmetic, rest + brought, in the same order.
+    fn rest_and_voice(
+        &self,
+        rest: f32,
+        heard: &mut [f32],
+        outputs: &[Buffer],
+        channels: (usize, usize),
+        voice: usize,
+        from: usize,
+    ) {
+        let to = from + heard.len();
+        let of = |channel: usize| &outputs[self.first + channel * self.voices + voice][from..to];
+        match self.reach(channels) {
+            (one, None) => {
+                for (heard, &brought) in heard.iter_mut().zip(of(one)) {
+                    *heard = rest + brought;
+                }
+            }
+            (left, Some(right)) => {
+                let both = of(left).iter().zip(of(right));
+                for (heard, (&left, &right)) in heard.iter_mut().zip(both) {
+                    *heard = rest + (left + right) * 0.5;
+                }
+            }
+        }
+    }
+
     fn take_up_voice(
         &self,
         combines: Combines,

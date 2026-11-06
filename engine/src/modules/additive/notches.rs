@@ -121,7 +121,10 @@ impl Shape for NotchesShape {
         for k in 0..span {
             let moved = state.run + f64::from(own[POSITION][k]);
             state.position[k] = moved.rem_euclid(1.0) as f32;
-            state.run = (state.run + f64::from(own[RATE][k]) * state.period).rem_euclid(1.0);
+            state.run += f64::from(own[RATE][k]) * state.period;
+            if !(0.0..1.0).contains(&state.run) {
+                state.run = state.run.rem_euclid(1.0);
+            }
         }
     }
 

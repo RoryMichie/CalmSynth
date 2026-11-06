@@ -110,6 +110,10 @@ impl Bank {
     #[inline(always)]
     pub fn quiet(&self, at: usize) -> bool {
         let (block, lane) = (at / WIDTH, at % WIDTH);
+        // Every block from the top up is silent and still, by `tell` and `tidy`.
+        if block >= self.top {
+            return true;
+        }
         let b = &self.blocks[block];
         b.left[lane] == 0.0 && b.right[lane] == 0.0 && b.left_to[lane] == 0.0 && b.right_to[lane] == 0.0
     }

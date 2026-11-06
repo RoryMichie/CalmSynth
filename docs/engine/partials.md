@@ -48,7 +48,7 @@ A module that hears or gives partials plays at the host's rate wherever it is, a
 
 The render costs a turn of a sine (four multiplies and two adds) and two gains a sample for each partial, eight at once, up to the highest block of eight that sounds; a source of 32 partials costs a sixteenth of one of 512. Telling a sine its frequency costs a sine and a cosine of its own (calmsynth_dsp::oscillator's, the same on every machine), worked only when the frequency moves. A module working on partials does its arithmetic for 16 partials a sample, every slot once a frame, whether or not they sound; an empty slot is copied through untouched, and the render passes over silence told to a silent sine before reading anything else of it.
 
-Measured on the command line (7 November 2026), 16 voices for 10.5 seconds, where an ordinary patch of a wavetable sine renders in 0.34 s: harmonics into the render, one partial a voice, 1.2 s; each shaper added between them with nothing to do, 0.42 s more, about 4 percent of a core for 16 voices, nearly all of it the 81 channels of a connection taken up and copied on; 1024 partials a voice, 3,550 sounding below the ceiling, 1.1 s more in the bank of sines, 0.6 ns a partial a sample; and two shapers working on all 1024, about 7 ns a partial a frame each. So an additive module costs, before it does anything, about what a heavy filter does, and the connection is the most of it.
+Measured by the profile example (render/examples/profile.rs, every voice held, one task; 7 November 2026), 16 voices: harmonics of one partial a voice through a tilt and a spread into the render, a mean block of 12.8 percent, about 0.2 percent a module a voice before it does anything; the same of 1024 partials a voice, 3,550 sounding below the ceiling, 52.1 percent. Of the first, VTune finds the planner taking up the ports 2.6 percent, the harmonics 1.9, the shapers' copying about 1 each, the render 1: nearly all of it is in proportion to the 81 channels. The bank of sines costs about 0.6 ns a partial a sample; a shaper working on a partial a few nanoseconds a frame. The one lever left of any size is fewer lanes, which would make a frame longer than the 1.3 ms that lets a partial's attack through.
 
 ## 7. Kinds
 
@@ -84,7 +84,7 @@ testing/tests/additive.rs: the saw rendered is its series below the ceiling, to 
 
 ## 9. Open
 
-* **A connection taken up without a copy.** A single connection with no delay, no voices to sum, nothing else adding, a rest of 0, and no map could hand the input the output's own buffers, where now it adds them into the input's. That is most of what an additive module costs before it does anything, and would cut every patch's copying, not only partials'.
+* **A connection taken up without a copy.** A single connection taken up in one pass (docs/engine/planning.md, section 5.3) could hand the input the output's own buffers instead, with no pass at all; every module reads its inputs through one array of its own buffers, so it would take an indirection there.
 
 * The controller shows an input of partials as one for sound ("partials in") and lets the engine refuse a wrong connection; with `partials` on every port of the protocol (since version 55) it could offer only what joins.
 * A rest set on an input of partials, by the command line's `set`, is heard on all 81 channels; nothing sets one, and nothing should.

@@ -103,10 +103,46 @@ impl Harmonics {
 
 struct HarmonicsVoice {
     shape: HarmonicShape,
-    partials: usize,
-    ratios: Option<Arc<[f32]>>,
-    levels: Option<Arc<[f32]>>,
+    laws: Arc<Laws>,
     round: Round,
+}
+
+/// What every slot carries but for the level and the pitch, which multiply it: worked out once
+/// when the module is built, and shared by its voices. The pulse's levels and phases move with its
+/// width, and are worked out as it plays.
+struct Laws {
+    ratio: Box<[f32; MOST]>,
+    amplitude: Box<[f32; MOST]>,
+    phase: Box<[f32; MOST]>,
+    number: Box<[f32; MOST]>,
+}
+
+impl Laws {
+    const MEMORY: usize = 4 * MOST * std::mem::size_of::<f32>();
+
+    fn of(spec: &Harmonics) -> Self {
+        let ratios = spec.ratios.as_ref().map(|(_, table)| table);
+        let levels = spec.levels.as_ref().map(|(_, table)| table);
+        let mut laws = Self {
+            ratio: Box::new([0.0; MOST]),
+            amplitude: Box::new([0.0; MOST]),
+            phase: Box::new([0.0; MOST]),
+            number: Box::new([0.0; MOST]),
+        };
+        for at in 0..MOST {
+            let n = at + 1;
+            laws.ratio[at] = ratios.map_or(n as f32, |ratios| ratios[at]);
+            let (amplitude, phase) = match spec.shape {
+                HarmonicShape::Formula => (levels.map_or(1.0 / n as f32, |levels| levels[at]), 0.0),
+                shape => law(shape, n),
+            };
+            let given = n <= spec.partials;
+            laws.amplitude[at] = if given { amplitude } else { 0.0 };
+            laws.phase[at] = phase;
+            laws.number[at] = if given { n as f32 } else { 0.0 };
+        }
+        laws
+    }
 }
 
 impl ModuleSpec for Harmonics {
@@ -194,17 +230,12 @@ impl ModuleSpec for Harmonics {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<HarmonicsVoice>::memory(voices)
+        Each::<HarmonicsVoice>::memory(voices) + Laws::MEMORY
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || HarmonicsVoice {
-            shape: self.shape,
-            partials: self.partials,
-            ratios: self.ratios.as_ref().map(|(_, table)| Arc::clone(table)),
-            levels: self.levels.as_ref().map(|(_, table)| Arc::clone(table)),
-            round: Round::default(),
-        })
+        let laws = Arc::new(Laws::of(self));
+        Each::build(numbering.count, || HarmonicsVoice { shape: self.shape, laws: Arc::clone(&laws), round: Round::default() })
     }
 }
 
@@ -235,40 +266,47 @@ fn pulse(n: usize, width: f32) -> (f32, f32) {
 impl Voice for HarmonicsVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let (hertz, level, width) = (inputs.mono(Harmonics::PITCH), inputs.mono(Harmonics::LEVEL), inputs.mono(Harmonics::WIDTH));
+        let span = hertz.len();
         let first = self.round.first();
         self.round.write(outputs.channel(0, crate::partials::GROUP));
-        let (shape, partials) = (self.shape, self.partials);
-        let (ratios, levels) = (self.ratios.as_deref(), self.levels.as_deref());
+        let laws = &*self.laws;
+        let pulsing = self.shape == HarmonicShape::Pulse;
+        // The slot each sample of the span carries in lane 0; lane l's is that plus l.
+        let mut at = [0usize; crate::module::CHUNK];
+        for (k, at) in at.iter_mut().enumerate().take(span) {
+            *at = slot((first + k) % GROUPS, 0);
+        }
+        let at = &at[..span];
         for lane in 0..LANES {
-            let at = |k: usize| slot((first + k) % GROUPS, lane);
             let out = outputs.channel(0, channel(Field::Frequency, lane));
-            for (k, out) in out.iter_mut().enumerate() {
-                let ratio = ratios.map_or((at(k) + 1) as f32, |ratios| ratios[at(k)]);
-                *out = ratio * hertz[k];
+            for ((out, &at), &hertz) in out.iter_mut().zip(at).zip(hertz) {
+                *out = laws.ratio[at + lane] * hertz;
             }
             let out = outputs.channel(0, channel(Field::Amplitude, lane));
-            for (k, out) in out.iter_mut().enumerate() {
-                let n = at(k) + 1;
-                *out = if n > partials {
-                    0.0
-                } else if shape == HarmonicShape::Pulse {
-                    pulse(n, width[k]).0 * level[k]
-                } else if shape == HarmonicShape::Formula {
-                    levels.map_or(1.0 / n as f32, |levels| levels[n - 1]) * level[k]
-                } else {
-                    law(shape, n).0 * level[k]
-                };
+            if pulsing {
+                for (k, (out, &at)) in out.iter_mut().zip(at).enumerate() {
+                    let n = at + lane + 1;
+                    *out = if laws.number[at + lane] == 0.0 { 0.0 } else { pulse(n, width[k]).0 * level[k] };
+                }
+            } else {
+                for ((out, &at), &level) in out.iter_mut().zip(at).zip(level) {
+                    *out = laws.amplitude[at + lane] * level;
+                }
             }
             outputs.channel(0, channel(Field::Pan, lane)).fill(0.0);
             let out = outputs.channel(0, channel(Field::Phase, lane));
-            for (k, out) in out.iter_mut().enumerate() {
-                let n = at(k) + 1;
-                *out = if shape == HarmonicShape::Pulse { pulse(n, width[k]).1 } else { law(shape, n).1 };
+            if pulsing {
+                for (k, (out, &at)) in out.iter_mut().zip(at).enumerate() {
+                    *out = pulse(at + lane + 1, width[k]).1;
+                }
+            } else {
+                for (out, &at) in out.iter_mut().zip(at) {
+                    *out = laws.phase[at + lane];
+                }
             }
             let out = outputs.channel(0, channel(Field::Number, lane));
-            for (k, out) in out.iter_mut().enumerate() {
-                let n = at(k) + 1;
-                *out = if n > partials { 0.0 } else { n as f32 };
+            for (out, &at) in out.iter_mut().zip(at) {
+                *out = laws.number[at + lane];
             }
         }
     }

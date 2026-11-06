@@ -104,7 +104,10 @@ impl Shape for SpreadShape {
     fn begin(&self, state: &mut SpreadState, _: &Note, own: &[&[f32]], span: usize) {
         for k in 0..span {
             state.turn[k] = state.run as f32;
-            state.run = (state.run + f64::from(own[RATE][k]) * state.period).rem_euclid(1.0);
+            state.run += f64::from(own[RATE][k]) * state.period;
+            if !(0.0..1.0).contains(&state.run) {
+                state.run = state.run.rem_euclid(1.0);
+            }
         }
     }
 
