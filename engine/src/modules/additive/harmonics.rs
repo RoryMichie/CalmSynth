@@ -8,11 +8,18 @@
 //! triangle:  amp(n) = (8 / pi^2) / n^2,    odd n only, every other one turned over
 //! pulse:     amp(n) = (2 / pi) |sin(pi n w)| / n,   each a cosine (phase 1/4), turned over where
 //!                                                   sin(pi n w) is below 0; w the width
+//! formula:   amp(n) = the level formula of n, 1 / n unless it says otherwise, every one at phase 0
 //! ```
 //!
 //! each times the level. So the saw rises from -1 to 1 and falls at once, as the VA oscillator's,
 //! the square is 1 for the first half and -1 for the second, and the pulse is high for the width of
 //! each cycle less its mean, as a pulse with its offset taken off.
+//!
+//! Where each partial sits is the ratio formula of n times the pitch, n unless it says otherwise: a
+//! formula other than n moves the partials off the harmonics, as a resonator's formula moves its
+//! modes, and a partial keeps its number n wherever it sits. Both formulas are worked out for every
+//! n from 1 to 1024 off the audio thread, in the wavetables' formula language, as the resonator's
+//! are (docs/files/wavetables.md, section 2.1). A level below 0 is a sine turned over.
 //!
 //! Partial n is slot n - 1 and is numbered n; slots past the partials setting are empty, so it
 //! costs nothing downstream and in the renderer above them. Partials above half the sample rate are
@@ -33,7 +40,7 @@ use crate::module::{
     VoiceOutputs, Voicing,
 };
 use crate::partials::{Field, GROUPS, LANES, MOST, Round, channel, slot};
-use crate::settings::{Setting, SettingChange, SettingValue};
+use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue};
 
 /// Which wave's harmonics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,23 +50,48 @@ pub enum HarmonicShape {
     Square,
     Triangle,
     Pulse,
+    Formula,
 }
 
-const SHAPES: [HarmonicShape; 5] =
-    [HarmonicShape::Sine, HarmonicShape::Saw, HarmonicShape::Square, HarmonicShape::Triangle, HarmonicShape::Pulse];
-const SHAPE_NAMES: &[&str] = &["sine", "saw", "square", "triangle", "pulse"];
+const SHAPES: [HarmonicShape; 6] = [
+    HarmonicShape::Sine,
+    HarmonicShape::Saw,
+    HarmonicShape::Square,
+    HarmonicShape::Triangle,
+    HarmonicShape::Pulse,
+    HarmonicShape::Formula,
+];
+const SHAPE_NAMES: &[&str] = &["sine", "saw", "square", "triangle", "pulse", "formula"];
+
+/// A formula as it was typed, and its value at every n from 1 to [`MOST`].
+pub type Formula = Option<(Arc<str>, Arc<[f32]>)>;
+
+fn text(formula: &Formula, otherwise: &str) -> String {
+    formula.as_ref().map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
+}
 
 /// The harmonics of a classic wave, as partials.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Harmonics {
     pub shape: HarmonicShape,
     /// How many partials it gives, from 1 to [`MOST`].
     pub partials: usize,
+    /// Where partial n sits, as a multiple of the pitch; n where none.
+    pub ratios: Formula,
+    /// Partial n's level, for the formula shape; 1 / n where none.
+    pub levels: Formula,
 }
 
 impl Default for Harmonics {
     fn default() -> Self {
-        Self { shape: HarmonicShape::Saw, partials: 256 }
+        Self { shape: HarmonicShape::Saw, partials: 256, ratios: None, levels: None }
+    }
+}
+
+impl Harmonics {
+    /// So many partials of a shape, on the harmonics.
+    pub fn of(shape: HarmonicShape, partials: usize) -> Self {
+        Self { shape, partials, ..Self::default() }
     }
 }
 
@@ -72,6 +104,8 @@ impl Harmonics {
 struct HarmonicsVoice {
     shape: HarmonicShape,
     partials: usize,
+    ratios: Option<Arc<[f32]>>,
+    levels: Option<Arc<[f32]>>,
     round: Round,
 }
 
@@ -103,14 +137,37 @@ impl ModuleSpec for Harmonics {
                 name: "partials",
                 value: SettingValue::Whole { value: self.partials as i64, least: 1, most: MOST as i64 },
             },
+            Setting {
+                category: "",
+                name: "ratio formula",
+                value: SettingValue::Formula { text: text(&self.ratios, "n"), about: FormulaAbout::ModeRatio },
+            },
+            Setting {
+                category: "",
+                name: "level formula",
+                value: SettingValue::Formula { text: text(&self.levels, "1/n"), about: FormulaAbout::ModeLevel },
+            },
         ]
     }
 
+    fn unused_settings(&self) -> Vec<&'static str> {
+        if self.shape == HarmonicShape::Formula { Vec::new() } else { vec!["level formula"] }
+    }
+
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
-        let mut changed = *self;
+        let formula = |about: FormulaAbout| match change {
+            SettingChange::Formula(table, text) if table.len() == about.places() && about.places() == MOST => {
+                Ok(Some((Arc::from(text.as_str()), Arc::clone(table))))
+            }
+            SettingChange::Formula(..) => Err(EditError::OutOfRange),
+            _ => Err(EditError::WrongKindOfValue),
+        };
+        let mut changed = self.clone();
         match name {
             "shape" => changed.shape = SHAPES[change.choice(SHAPE_NAMES)?],
             "partials" => changed.partials = change.whole(1, MOST as i64)? as usize,
+            "ratio formula" => changed.ratios = formula(FormulaAbout::ModeRatio)?,
+            "level formula" => changed.levels = formula(FormulaAbout::ModeLevel)?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -144,6 +201,8 @@ impl ModuleSpec for Harmonics {
         Each::build(numbering.count, || HarmonicsVoice {
             shape: self.shape,
             partials: self.partials,
+            ratios: self.ratios.as_ref().map(|(_, table)| Arc::clone(table)),
+            levels: self.levels.as_ref().map(|(_, table)| Arc::clone(table)),
             round: Round::default(),
         })
     }
@@ -161,7 +220,7 @@ fn law(shape: HarmonicShape, n: usize) -> (f32, f32) {
         HarmonicShape::Triangle => {
             (if odd { 8.0 / (PI * PI) / (k * k) } else { 0.0 }, if n % 4 == 3 { 0.5 } else { 0.0 })
         }
-        HarmonicShape::Pulse => (0.0, 0.0),
+        HarmonicShape::Pulse | HarmonicShape::Formula => (0.0, 0.0),
     }
 }
 
@@ -179,11 +238,13 @@ impl Voice for HarmonicsVoice {
         let first = self.round.first();
         self.round.write(outputs.channel(0, crate::partials::GROUP));
         let (shape, partials) = (self.shape, self.partials);
+        let (ratios, levels) = (self.ratios.as_deref(), self.levels.as_deref());
         for lane in 0..LANES {
             let at = |k: usize| slot((first + k) % GROUPS, lane);
             let out = outputs.channel(0, channel(Field::Frequency, lane));
             for (k, out) in out.iter_mut().enumerate() {
-                *out = (at(k) + 1) as f32 * hertz[k];
+                let ratio = ratios.map_or((at(k) + 1) as f32, |ratios| ratios[at(k)]);
+                *out = ratio * hertz[k];
             }
             let out = outputs.channel(0, channel(Field::Amplitude, lane));
             for (k, out) in out.iter_mut().enumerate() {
@@ -192,6 +253,8 @@ impl Voice for HarmonicsVoice {
                     0.0
                 } else if shape == HarmonicShape::Pulse {
                     pulse(n, width[k]).0 * level[k]
+                } else if shape == HarmonicShape::Formula {
+                    levels.map_or(1.0 / n as f32, |levels| levels[n - 1]) * level[k]
                 } else {
                     law(shape, n).0 * level[k]
                 };

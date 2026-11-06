@@ -93,7 +93,7 @@ fn nothing_sounds_above_half_the_rate_however_high_it_plays() {
 #[test]
 fn the_ceiling_leaves_out_what_is_above_it() {
     let key = 57; // 220 Hz
-    let patch = chain(Harmonics { shape: HarmonicShape::Square, partials: 64 }, Render { ceiling: 1000.0 });
+    let patch = chain(Harmonics::of(HarmonicShape::Square, 64), Render { ceiling: 1000.0 });
     let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, key)]);
     let tail = &heard.left[4800..];
     assert!((level(tail, 660.0) - 4.0 / std::f64::consts::PI / 3.0).abs() < 2e-3);
@@ -111,7 +111,7 @@ fn each_shape_peaks_where_its_wave_does() {
         (HarmonicShape::Triangle, 0.98, 1.02),
         (HarmonicShape::Pulse, 0.5, 1.2),
     ] {
-        let patch = chain(Harmonics { shape, partials: 1024 }, Render::default());
+        let patch = chain(Harmonics::of(shape, 1024), Render::default());
         let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 45)]);
         let peak = heard.left[4800..].iter().fold(0.0f32, |p, s| p.max(s.abs()));
         assert!((low..high).contains(&peak), "{shape:?} peaks at {peak}");
@@ -120,7 +120,7 @@ fn each_shape_peaks_where_its_wave_does() {
 
 #[test]
 fn a_chain_of_partials_is_the_same_in_any_blocks_and_as_the_reference() {
-    let patch = chain(Harmonics { shape: HarmonicShape::Pulse, partials: 300 }, Render { ceiling: 9000.0 });
+    let patch = chain(Harmonics::of(HarmonicShape::Pulse, 300), Render { ceiling: 9000.0 });
     let played = [pressed(0, 40), pressed(700, 52), Event { at: 2500, played: Played::Released { key: 40 } }];
     let whole = render(&patch, CONFIG, &[6000], &played);
     for blocks in [&[1usize; 6000][..], &[7, 64, 1000, 4929], &[33; 182]] {
@@ -152,7 +152,7 @@ fn partials_join_only_partials_and_from_one_connection() {
 
 #[test]
 fn partials_into_one_voice_are_the_newest_voice_s_never_their_sum() {
-    let mut patch = chain(Harmonics { shape: HarmonicShape::Sine, partials: 1 }, Render::default());
+    let mut patch = chain(Harmonics::of(HarmonicShape::Sine, 1), Render::default());
     let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
     patch.set_voicing(renderer, Voicing::Global).unwrap();
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57), pressed(24_000, 64)]);
@@ -193,7 +193,7 @@ fn through(harmonics: Harmonics, between: Vec<Arc<dyn ModuleSpec>>) -> (Document
 /// A saw of `partials` at A 220 through the modules, its levels at each harmonic up to 8 after
 /// half a second, left and right.
 fn harmonic_levels(partials: usize, between: Vec<Arc<dyn ModuleSpec>>, rests: &[(usize, usize, f32)]) -> [Vec<f64>; 2] {
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials }, between);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, partials), between);
     for &(module, port, rest) in rests {
         patch.set_rest(ids[module].port(port), rest).unwrap();
     }
@@ -262,7 +262,7 @@ fn a_tilt_slopes_the_levels_by_octaves_and_turns_odd_from_even() {
 #[test]
 fn a_stiff_string_s_partials_sharpen_as_they_rise() {
     let b = 0.001f32;
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(Stretch::default())]);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![Arc::new(Stretch::default())]);
     patch.set_rest(ids[0].port(1), b).unwrap();
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
     let tail = &heard.left[24_000..];
@@ -290,7 +290,7 @@ fn notches_cut_where_the_comb_has_them() {
 
 #[test]
 fn envelopes_let_the_high_partials_die_first() {
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(Envelopes::default())]);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![Arc::new(Envelopes::default())]);
     // Ports: partials, attack, decay, sustain, release, pivot, ratio. A decay of 1 s at 220 Hz,
     // halving each octave up.
     for (port, rest) in [(2, 1.0), (5, 220.0), (6, 0.5)] {
@@ -329,7 +329,7 @@ fn every_shaper_in_a_chain_is_the_same_in_any_blocks_and_as_the_reference() {
         Arc::new(Envelopes::default()),
         Arc::new(spread),
     ];
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 200 }, between);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 200), between);
     // Something moving in each: the notches rising, the stretch stiff.
     patch.set_rest(ids[4].port(3), 0.7).unwrap();
     patch.set_rest(ids[3].port(1), 0.0005).unwrap();
@@ -349,7 +349,7 @@ fn every_shaper_in_a_chain_is_the_same_in_any_blocks_and_as_the_reference() {
 #[test]
 fn envelopes_hold_the_voice_through_the_release_and_then_let_it_go() {
     let (mut patch, ids) =
-        through(Harmonics { shape: HarmonicShape::Sine, partials: 1 }, vec![Arc::new(Envelopes::default())]);
+        through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Envelopes::default())]);
     // A sustain of 1, a release of 0.6 s at 220 Hz, and a ratio of 1.
     for (port, rest) in [(3, 1.0), (4, 0.6), (5, 220.0), (6, 1.0)] {
         patch.set_rest(ids[0].port(port), rest).unwrap();
@@ -372,8 +372,8 @@ use calmsynth_engine::modules::{PartialMix, PartialMorph};
 /// 220, through a render; the patch and the two-input module's id.
 fn two_lists(two: Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
     let mut patch = Document::new();
-    let a = patch.add(Harmonics { shape: HarmonicShape::Saw, partials: 8 });
-    let b = patch.add(Harmonics { shape: HarmonicShape::Square, partials: 8 });
+    let a = patch.add(Harmonics::of(HarmonicShape::Saw, 8));
+    let b = patch.add(Harmonics::of(HarmonicShape::Square, 8));
     let both = patch.add_named(two, "two".into());
     let renderer = patch.add(Render::default());
     let output = patch.output();
@@ -420,8 +420,8 @@ fn a_morph_halfway_moves_frequency_evenly_in_pitch() {
     // The same saw twice, the second stretched an octave higher through power 2 on partial 2
     // alone, would be roundabout; a morph of a saw at 220 into one at 880 halfway is at 440.
     let mut patch = Document::new();
-    let a = patch.add(Harmonics { shape: HarmonicShape::Sine, partials: 1 });
-    let b = patch.add(Harmonics { shape: HarmonicShape::Sine, partials: 1 });
+    let a = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+    let b = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
     let morph = patch.add(PartialMorph::default());
     let renderer = patch.add(Render::default());
     let output = patch.output();
@@ -456,7 +456,7 @@ use calmsynth_engine::modules::{SidebandModulation, Sidebands};
 
 /// A sine at A 220 through the sidebands module, rendered: the patch with its rests set.
 fn modulated(sidebands: Sidebands, ratio: f32, index: f32) -> Vec<f32> {
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Sine, partials: 1 }, vec![Arc::new(sidebands)]);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(sidebands)]);
     patch.set_rest(ids[0].port(Sidebands::RATIO), ratio).unwrap();
     patch.set_rest(ids[0].port(Sidebands::INDEX), index).unwrap();
     render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left
@@ -500,7 +500,7 @@ fn am_and_ring_rendered_are_the_wave_times_the_modulator() {
 fn fm_chosen_by_number_modulates_only_those_carriers() {
     // A saw of 8 partials, FM only on partial 1: partials 2 to 8 as they were.
     let fm = Sidebands { choose: by_number("1"), sidebands: 3, ..Sidebands::default() };
-    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(fm)]);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![Arc::new(fm)]);
     // Ratio 0.25, index 1: partial 1's sidebands at 165, 110, 55, 275, 330, 385 Hz, none on a
     // harmonic of 220.
     patch.set_rest(ids[0].port(Sidebands::RATIO), 0.25).unwrap();
@@ -518,7 +518,7 @@ fn fm_chosen_by_number_modulates_only_those_carriers() {
 fn sidebands_are_the_same_in_any_blocks_and_as_the_reference() {
     for modulation in [SidebandModulation::Frequency, SidebandModulation::Amplitude, SidebandModulation::Ring] {
         let fm = Sidebands { modulation, sidebands: 5, ..Sidebands::default() };
-        let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Square, partials: 40 }, vec![Arc::new(fm)]);
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Square, 40), vec![Arc::new(fm)]);
         patch.set_rest(ids[0].port(Sidebands::RATIO), 1.41).unwrap();
         let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
         let whole = render(&patch, CONFIG, &[6000], &played);
@@ -529,5 +529,27 @@ fn sidebands_are_the_same_in_any_blocks_and_as_the_reference() {
         }
         let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
         assert_same_bits(&whole.left, &left);
+    }
+}
+
+#[test]
+fn formulas_place_and_level_the_partials() {
+    use calmsynth_engine::settings::{FormulaAbout, SettingChange};
+    // Partials at n^1.5 times the pitch, each at 1 / n^2.
+    let table = |f: &dyn Fn(f32) -> f32| -> Arc<[f32]> { (1..=1024).map(|n| f(n as f32)).collect() };
+    let mut patch = chain(Harmonics::of(HarmonicShape::Formula, 4), Render::default());
+    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    for (name, about, made, text) in [
+        ("ratio formula", FormulaAbout::ModeRatio, table(&|n| n.powf(1.5)), "n^1.5"),
+        ("level formula", FormulaAbout::ModeLevel, table(&|n| 1.0 / (n * n)), "1/n^2"),
+    ] {
+        let _ = about;
+        let changed = patch.module(source).unwrap().with_setting(name, &SettingChange::Formula(made, text.into())).unwrap();
+        patch.replace(source, changed).unwrap();
+    }
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    for n in 1..=4 {
+        let f = 220.0 * (n as f64).powf(1.5);
+        assert!((level(&heard.left[24_000..], f) - 1.0 / (n * n) as f64).abs() < 3e-3, "partial {n} at {f}");
     }
 }

@@ -667,7 +667,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "additive/harmonics",
-        text: "An additive source: the harmonics of the note as separate sine partials, at the levels that make a sine, saw, square, triangle, or pulse. It gives partials, not sound, so it goes into other additive modules and ends in a render, which turns the partials into sound. Rendered straight, it is the wave it names with no aliasing however high it plays, since the render leaves out every partial above half the sample rate.\n\nThe partials setting says how many harmonics it gives: a low bass note needs hundreds to reach the top of hearing, a high note a few dozen, and fewer is darker and cheaper. Each partial is numbered by its harmonic, 1 for the fundamental, which modules that pick partials by number go by.",
+        text: "An additive source: the harmonics of the note as separate sine partials, at the levels that make a sine, saw, square, triangle, or pulse. It gives partials, not sound, so it goes into other additive modules and ends in a render, which turns the partials into sound. With the formula shape and the ratio formula, it is any spectrum you can write down, harmonic or not. Rendered straight, it is the wave it names with no aliasing however high it plays, since the render leaves out every partial above half the sample rate.\n\nThe partials setting says how many harmonics it gives: a low bass note needs hundreds to reach the top of hearing, a high note a few dozen, and fewer is darker and cheaper. Each partial is numbered by its harmonic, 1 for the fundamental, which modules that pick partials by number go by.",
         inputs: &[
             ("pitch", "The note's pitch, in semitones from the key played."),
             ("level", "What every partial's level is multiplied by: 1 makes the wave peak at about 1."),
@@ -675,8 +675,10 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The harmonics, for other additive modules and the render.")],
         settings: &[
-            ("shape", "Which wave's harmonics: sine, saw, square, triangle, or pulse."),
+            ("shape", "Which wave's harmonics: sine, saw, square, triangle, or pulse; or formula, each partial at the level the level formula gives."),
             ("partials", "How many harmonics it gives, from 1 to 1024."),
+            ("ratio formula", "Where each partial sits, as a multiple of the pitch, a formula of n, the partial's number from 1: n is the harmonics, n*sqrt(1+0.001*n^2) a stiff string, n^1.4 a bell-like stretch. The partials keep their numbers wherever they sit."),
+            ("level formula", "For the formula shape, each partial's level, a formula of n: 1/n is a saw's, 1/n^2 darker, 1 all alike; a level below 0 turns the partial over."),
         ],
     },
     About {
