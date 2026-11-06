@@ -363,3 +363,89 @@ fn envelopes_hold_the_voice_through_the_release_and_then_let_it_go() {
     // A second after it, 100 dB down and more, the voice gone: silence to the bit.
     assert!(heard.left[released + 60_000..].iter().all(|&s| s == 0.0));
 }
+
+// Two lists made one.
+
+use calmsynth_engine::modules::{PartialMix, PartialMorph};
+
+/// A saw into the first input of `two` and a square into its second, both of 8 partials at A
+/// 220, through a render; the patch and the two-input module's id.
+fn two_lists(two: Arc<dyn ModuleSpec>) -> (Document, ModuleId) {
+    let mut patch = Document::new();
+    let a = patch.add(Harmonics { shape: HarmonicShape::Saw, partials: 8 });
+    let b = patch.add(Harmonics { shape: HarmonicShape::Square, partials: 8 });
+    let both = patch.add_named(two, "two".into());
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    patch.connect(a.port(0), both.port(0)).unwrap();
+    patch.connect(b.port(0), both.port(1)).unwrap();
+    patch.connect(both.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), output.port(0)).unwrap();
+    (patch, both)
+}
+
+fn square(n: usize) -> f64 {
+    if n % 2 == 1 { 4.0 / std::f64::consts::PI / n as f64 } else { 0.0 }
+}
+
+#[test]
+fn a_mix_keeps_every_partial_of_both() {
+    let (patch, _) = two_lists(Arc::new(PartialMix));
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    // The two sines at each harmonic start in phase, so they add.
+    for n in 1..=8 {
+        let expected = saw(n) + square(n);
+        assert!((level(&heard.left[24_000..], 220.0 * n as f64) - expected).abs() < 3e-3, "harmonic {n}");
+    }
+}
+
+#[test]
+fn a_morph_chosen_by_frequency_is_the_second_list_only_there() {
+    let morph = PartialMorph { choose: Choose { mode: ChooseMode::ByFrequency, ..Choose::default() } };
+    let (mut patch, id) = two_lists(Arc::new(morph));
+    // Ports: a, b, morph, from, to, edge. All the way, from 400 to 1000 Hz, hard edges.
+    for (port, rest) in [(2, 1.0), (3, 400.0), (4, 1000.0), (5, 0.0)] {
+        patch.set_rest(id.port(port), rest).unwrap();
+    }
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    for n in 1..=8 {
+        let hertz = 220.0 * n as f64;
+        let expected = if (400.0..1000.0).contains(&hertz) { square(n) } else { saw(n) };
+        assert!((level(&heard.left[24_000..], hertz) - expected).abs() < 3e-3, "harmonic {n}");
+    }
+}
+
+#[test]
+fn a_morph_halfway_moves_frequency_evenly_in_pitch() {
+    // The same saw twice, the second stretched an octave higher through power 2 on partial 2
+    // alone, would be roundabout; a morph of a saw at 220 into one at 880 halfway is at 440.
+    let mut patch = Document::new();
+    let a = patch.add(Harmonics { shape: HarmonicShape::Sine, partials: 1 });
+    let b = patch.add(Harmonics { shape: HarmonicShape::Sine, partials: 1 });
+    let morph = patch.add(PartialMorph::default());
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    patch.set_rest(b.port(Harmonics::PITCH), 24.0).unwrap();
+    patch.connect(a.port(0), morph.port(0)).unwrap();
+    patch.connect(b.port(0), morph.port(1)).unwrap();
+    patch.connect(morph.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), output.port(0)).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    assert!((level(&heard.left[24_000..], 440.0) - 1.0).abs() < 3e-3);
+}
+
+#[test]
+fn two_lists_are_the_same_in_any_blocks_and_as_the_reference() {
+    for two in [Arc::new(PartialMix) as Arc<dyn ModuleSpec>, Arc::new(PartialMorph::default())] {
+        let (patch, _) = two_lists(two);
+        let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+            let total: usize = blocks.iter().sum();
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left[..total], &cut.left[..total]);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

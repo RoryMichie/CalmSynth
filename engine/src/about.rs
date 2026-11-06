@@ -775,6 +775,29 @@ static ABOUT: &[About] = &[
         settings: &[("placing", "How the partials are placed: alternate, random, or rotate.")],
     },
     About {
+        name: "additive/mix",
+        text: "Puts two lists of partials together, every partial of both kept, each list at its own level: up to 512 from each, the lowest ones a source gives. Every partial keeps its number, so a module after it that chooses by number chooses from both lists alike. Two inputs for partials hear one connection each, so this is how two sources become one sound before the render.",
+        inputs: &[
+            ("a", "The first list of partials."),
+            ("b", "The second list of partials."),
+            ("a level", "What the first list's levels are multiplied by."),
+            ("b level", "What the second list's levels are multiplied by."),
+        ],
+        outputs: &[("partials", "Both lists as one.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/morph",
+        text: "Moves each partial of one list toward the same partial of another: its frequency evenly in pitch, its level, pan, and phase in straight lines. At 0 it is the first list, at 1 the second, and between it is a true blend of the two timbres rather than a crossfade of two sounds, partial by partial. A partial only one list has fades in or out where it is.\n\nWith its choosing, the morph happens only where chosen: a saw into a and a square into b, the morph at 1 and chosen from 1 to 2 kHz, gives a sound that is square-like in that band and a saw everywhere else, with soft edges between.",
+        inputs: &[
+            ("a", "The list it starts from."),
+            ("b", "The list it moves toward."),
+            ("morph", "How far each chosen partial moves toward b: 0 none, 1 all the way."),
+        ],
+        outputs: &[("partials", "The list, morphed.")],
+        settings: &[],
+    },
+    About {
         name: "additive/render",
         text: "Turns partials into sound: the end of every chain of additive modules. Each partial becomes a sine at its frequency, level, pan, and phase, and the sines are added. A partial's level moves smoothly from one update to the next, about 1.3 ms apart at 48 kHz, so nothing steps or clicks.\n\nPartials at or above the ceiling are left out, and so is everything at or above half the sample rate, so additive sound never aliases. The ceiling is also a perfect brick-wall low pass: lower it to darken a sound with nothing ringing at the edge. It costs in proportion to the highest partial that sounds.",
         inputs: &[

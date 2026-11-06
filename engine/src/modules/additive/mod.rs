@@ -7,6 +7,7 @@
 //! and chooses which partials it works on the same way (choose.rs).
 
 mod choose;
+mod combine;
 mod envelopes;
 mod filter;
 mod harmonics;
@@ -19,6 +20,7 @@ mod stretch;
 mod tilt;
 
 pub use choose::{Choose, Mode as ChooseMode, Numbers};
+pub use combine::{Mix, Morph};
 pub use envelopes::{Envelopes, EnvelopesShape};
 pub use filter::{FilterShape, PartialFilter, Response as PartialResponse};
 pub use harmonics::{HarmonicShape, Harmonics};

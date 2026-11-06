@@ -15,7 +15,7 @@ pub use calmsynth_dsp::superfilter::{Point as SuperfilterPoint, Response as Supe
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
 pub use additive::{
-    Choose, ChooseMode, Envelopes, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
+    Choose, ChooseMode, Envelopes, Mix as PartialMix, Morph as PartialMorph, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
     NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, PartialResponse, Placing, PartialShape, Render, Shaper,
     Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape,
 };
