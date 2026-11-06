@@ -1,0 +1,12 @@
+[package]
+name = "calmsynth-improviser"
+description = "A meandering two-handed chord improviser, steered by the notes played to it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+midly = "0.5"

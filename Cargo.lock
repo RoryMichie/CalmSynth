@@ -171,6 +171,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "calmsynth-improviser"
+version = "0.1.0"
+dependencies = [
+ "midly",
+]
+
+[[package]]
 name = "calmsynth-patchfile"
 version = "0.1.0"
 dependencies = [
