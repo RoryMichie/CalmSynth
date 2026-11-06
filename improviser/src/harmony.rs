@@ -313,7 +313,8 @@ impl Harmony {
                     (degree(2, M7), 0.15),
                 ]
             };
-            let weights: Vec<f64> = homes.iter().map(|(c, w)| if c.root == self.chord.root { 0.0 } else { *w }).collect();
+            let weights: Vec<f64> =
+                homes.iter().map(|(c, w)| if c.root == self.chord.root { 0.0 } else { *w }).collect();
             let target = homes[rng.weighted(&weights)].0;
             let due = now + rng.range(2.0, 4.0) * lean.chord_seconds;
             said += &format!(" [aiming for {}]", target.name());

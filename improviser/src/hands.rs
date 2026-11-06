@@ -77,6 +77,7 @@ pub struct Played {
 
 /// What a hand hears of the music when it plays.
 pub struct Context<'a> {
+    pub phrases: bool,
     pub now: f64,
     pub chord: Chord,
     pub voicing: &'a Voicing,
@@ -227,9 +228,16 @@ impl Hand {
         self.fresh || (s.pulse > 0.3 && !(0.12..=0.88).contains(&b))
     }
 
-    pub fn on_chord(&mut self, chord: Chord, s: &HandSettings, restlessness: f64, rng: &mut Rng) {
+    /// The hand has just played, at a change, as if by its own clock.
+    pub fn mark_played(&mut self, now: f64) {
+        self.last = now;
+        self.fresh = false;
+    }
+
+    pub fn on_chord(&mut self, chord: Chord, s: &HandSettings, restlessness: f64, phrases: bool, rng: &mut Rng) {
         self.fresh = true;
-        self.broken = 0;
+        // A broken chord carries on from where it was, up or down, rather than starting again
+        // from the bottom at every chord.
         if let Some(p) = self.pedal
             && !chord.accepts(pc(p))
         {
@@ -237,7 +245,12 @@ impl Hand {
         }
         // A gesture is kept for a phrase or two, as a player keeps a pattern.
         self.chords_held += 1;
-        if self.chords_held >= 2 && rng.chance(0.08 + 0.35 * restlessness) {
+        let change = if phrases {
+            self.chords_held >= 2 && rng.chance(0.08 + 0.35 * restlessness)
+        } else {
+            rng.chance(0.15 + 0.5 * restlessness)
+        };
+        if change {
             let g = GESTURES[rng.weighted(&s.gestures)];
             if g != self.gesture {
                 self.pedal = None;
@@ -340,6 +353,23 @@ impl Hand {
                     vec![Played { after: 0.0, note: held, velocity: vel, length: 30.0 }]
                 }
             }
+            Gesture::Melody if !c.phrases => {
+                let target = self.centre(s, c) + 9.0 * self.pink.next(rng);
+                let note = self.melody_note(s, c, strong, target, rng);
+                let mut played =
+                    vec![Played { after: 0.0, note, velocity: vel + 0.05, length: gap * rng.range(0.9, 1.6) }];
+                if strong && rng.chance(0.3) {
+                    for &n in part.iter().filter(|&&n| n + 2 < note) {
+                        played.push(Played {
+                            after: rng.range(0.0, 0.01),
+                            note: n,
+                            velocity: vel * 0.8,
+                            length: gap * 1.5,
+                        });
+                    }
+                }
+                played
+            }
             Gesture::Melody => {
                 if c.now < self.rest_until {
                     return Vec::new();
@@ -417,7 +447,7 @@ impl Hand {
             if let Some(last) = self.melody_last {
                 let leap = (note as i32 - last as i32).abs();
                 if leap == 0 {
-                    cost += 1.5;
+                    cost += 4.0;
                 }
                 cost += 0.2 * (leap - 2).max(0) as f64;
             }

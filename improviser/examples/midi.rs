@@ -4,7 +4,8 @@
 //!
 //! cargo run -p calmsynth-improviser --example midi -- --out x.mid [--seconds 90] [--seed 1]
 //!     [--bpm 100] [--steer played.mid] [--adventure 0.4] [--chord-beats 4] [--restlessness 0.4]
-//!     [--deferral 4] [--deja-vu 0.4] [--heard] [--no-echoes] [--no-keys] [--no-cadences] [--key C|Am|F#...]
+//!     [--deferral 4] [--deja-vu 0.4] [--heard] [--no-echoes] [--no-keys] [--no-cadences]
+//!     [--no-lines] [--no-voice-leading] [--no-phrases] [--key C|Am|F#...]
 //!     [--left-pulse 0.6] [--right-pulse 0.35] [--left-density 1] [--right-density 2]
 //!     [--left-flurry 0.2] [--right-flurry 0.5]
 //!     [--left-gestures b,s,st,br,p,m] [--right-gestures b,s,st,br,p,m]
@@ -75,7 +76,7 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         let name = args[i].trim_start_matches("--").to_string();
-        if matches!(name.as_str(), "heard" | "no-echoes" | "no-keys" | "no-cadences") {
+        if matches!(name.as_str(), "heard" | "no-echoes" | "no-keys" | "no-cadences" | "no-lines" | "no-voice-leading" | "no-phrases") {
             flags.insert(name, "true".into());
             i += 1;
         } else {
@@ -101,6 +102,9 @@ fn main() {
     s.echoes = !flags.contains_key("no-echoes");
     s.follows_keys = !flags.contains_key("no-keys");
     s.cadences = !flags.contains_key("no-cadences");
+    s.lines = !flags.contains_key("no-lines");
+    s.voice_leading = !flags.contains_key("no-voice-leading");
+    s.phrases = !flags.contains_key("no-phrases");
     if let Some(k) = flags.get("key") {
         s.key = parse_key(k);
     }
