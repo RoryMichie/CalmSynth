@@ -147,6 +147,10 @@ pub enum EditError {
     OneChannel,
     /// An oscillator's copies were to join an input that does not take them, or the other way.
     Copies,
+    /// Partials were to join an input that does not take them, or the other way.
+    Partials,
+    /// An input for partials hears one connection; it has one already.
+    PartialsTaken,
     /// A point was to be split or removed in a module that has no points.
     NoPoints,
     /// The module has no point of that number.
@@ -215,6 +219,8 @@ impl fmt::Display for EditError {
             Self::OutOfRange => "that setting does not go so far",
             Self::OneChannel => "that input has one channel, and no left or right",
             Self::Copies => "an oscillator's copies join only an input that takes copies",
+            Self::Partials => "partials join only an input that takes partials",
+            Self::PartialsTaken => "an input for partials hears one connection; to mix two, use a partials mixer",
             Self::NoPoints => "that module has no points",
             Self::NoSuchPoint => "the module has no such point",
             Self::FewestPoints => "an MSEG has at least two points",
@@ -318,9 +324,13 @@ fn fixed_per_voice(spec: &dyn ModuleSpec) -> bool {
 /// Where a bypassed module's sound goes past it: its first sound input and its first sound output,
 /// or nothing for a module without both.
 fn bypass_ports(spec: &dyn ModuleSpec) -> Option<(usize, usize)> {
-    let input = spec.inputs().iter().position(|input| input.audio)?;
-    let output = spec.outputs().iter().position(|output| output.audio)?;
-    Some((input, output))
+    let (inputs, outputs) = (spec.inputs(), spec.outputs());
+    let input = inputs.iter().position(|input| input.audio)?;
+    let output = outputs.iter().position(|output| output.audio)?;
+    // Partials go past only into partials, and sound only into sound: the partials renderer has
+    // partials in and sound out, and nothing to join past it.
+    ((inputs[input].signal == Signal::Partials) == (outputs[output].signal == Signal::Partials))
+        .then_some((input, output))
 }
 
 /// The setting every module with an input in hertz, seconds, or milliseconds offers after its
@@ -1128,6 +1138,7 @@ impl Document {
             || spec.name() == crate::zones::CROSSING
             || spec.note_channels().is_some()
             || spec.plays_keys()
+            || crate::partials::carries(&*spec)
         {
             return 1;
         }
@@ -1691,6 +1702,14 @@ impl Document {
             || (matches!(output.signal, Signal::Many(_)) && output.signal != input.signal)
         {
             return Err(EditError::Copies);
+        }
+        // Partials join only partials, and from one connection: two lists of partials added
+        // channel by channel are no list (docs/engine/partials.md).
+        if (output.signal == Signal::Partials) != (input.signal == Signal::Partials) {
+            return Err(EditError::Partials);
+        }
+        if input.signal == Signal::Partials && self.connections.values().any(|connection| connection.to == to) {
+            return Err(EditError::PartialsTaken);
         }
         if side != Side::Both && input.signal != Signal::Stereo {
             return Err(EditError::OneChannel);

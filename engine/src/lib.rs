@@ -19,6 +19,7 @@ pub mod kinds;
 pub mod minimixer;
 mod module;
 pub mod modules;
+pub mod partials;
 mod plan;
 pub mod polyphony;
 pub mod rolling;

@@ -33,7 +33,7 @@ fn played() -> Vec<Event> {
 /// Whether a port carries so many channels, an oscillator's copies, which join only another
 /// such port (wavetable.rs tests them).
 fn many(signal: Signal) -> bool {
-    matches!(signal, Signal::Many(_))
+    matches!(signal, Signal::Many(_) | Signal::Partials)
 }
 
 /// The kind in a patch, every input moved by a slow oscillator, every output heard.
@@ -219,7 +219,7 @@ fn every_kind_s_outputs_are_the_same_whether_its_others_are_heard_or_not() {
                     let nowhere = patch.add(Gain { amplitude: 1.0 });
                     for port in (0..outputs.len()).filter(|&port| port != alone) {
                         let to = match outputs[port].signal {
-                            Signal::Many(_) => {
+                            Signal::Many(_) | Signal::Partials => {
                                 let Some(at) = inputs.iter().position(|input| input.signal == outputs[port].signal)
                                 else {
                                     continue;

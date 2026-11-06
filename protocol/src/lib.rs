@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 54;
+pub const PROTOCOL: u32 = 55;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -408,6 +408,10 @@ pub struct Input {
     /// called by its name, which commands and files still use. Since version 53.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Whether it takes partials (CalmSynth's docs/engine/partials.md), which join only partials,
+    /// from one connection. Since version 55.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partials: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -425,6 +429,9 @@ pub struct Output {
     /// The category the controller's tree shows it under, or empty for none, as an input's.
     #[serde(default)]
     pub category: String,
+    /// Whether it gives partials, as an input's. Since version 55.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partials: bool,
 }
 
 /// One of a module's settings, as it stands.

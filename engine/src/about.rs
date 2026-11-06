@@ -648,6 +648,30 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "additive/harmonics",
+        text: "An additive source: the harmonics of the note as separate sine partials, at the levels that make a sine, saw, square, triangle, or pulse. It gives partials, not sound, so it goes into other additive modules and ends in a render, which turns the partials into sound. Rendered straight, it is the wave it names with no aliasing however high it plays, since the render leaves out every partial above half the sample rate.\n\nThe partials setting says how many harmonics it gives: a low bass note needs hundreds to reach the top of hearing, a high note a few dozen, and fewer is darker and cheaper. Each partial is numbered by its harmonic, 1 for the fundamental, which modules that pick partials by number go by.",
+        inputs: &[
+            ("pitch", "The note's pitch, in semitones from the key played."),
+            ("level", "What every partial's level is multiplied by: 1 makes the wave peak at about 1."),
+            ("width", "The pulse's width, the share of each cycle it is high: 0.5 is a square."),
+        ],
+        outputs: &[("partials", "The harmonics, for other additive modules and the render.")],
+        settings: &[
+            ("shape", "Which wave's harmonics: sine, saw, square, triangle, or pulse."),
+            ("partials", "How many harmonics it gives, from 1 to 1024."),
+        ],
+    },
+    About {
+        name: "additive/render",
+        text: "Turns partials into sound: the end of every chain of additive modules. Each partial becomes a sine at its frequency, level, pan, and phase, and the sines are added. A partial's level moves smoothly from one update to the next, about 1.3 ms apart at 48 kHz, so nothing steps or clicks.\n\nPartials at or above the ceiling are left out, and so is everything at or above half the sample rate, so additive sound never aliases. The ceiling is also a perfect brick-wall low pass: lower it to darken a sound with nothing ringing at the edge. It costs in proportion to the highest partial that sounds.",
+        inputs: &[
+            ("partials", "The partials to sound."),
+            ("ceiling", "The frequency at and above which partials are left out, in Hz."),
+        ],
+        outputs: &[("audio", "The partials as sound.")],
+        settings: &[],
+    },
+    About {
         name: "mixing/pan",
         text: "It places a sound between left and right by turning the other side down. It's a balance control rather than an equal-power pan: at the centre both sides are as they are, and a sound panned fully to one side is exactly as loud on that side as it was in the middle. The near side never gets louder, so a sound panned hard is a little quieter overall than at the centre, where an equal-power pan would keep its loudness the same.\n\nThe pan itself is stereo, the left side of the sound following the left of whatever drives it and the right the right, so a stereo modulator can move the two sides differently. To place a sound by time and tone, as your ears hear it, use the binaural pan.",
         inputs: &[

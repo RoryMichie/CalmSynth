@@ -1,0 +1,64 @@
+# Partials
+
+Additive synthesis with cables (Rory, 7 November 2026): modules joined not by sound but by a list of sines, each with its own frequency, level, pan, and phase. A source makes the list, the modules after it change it partial by partial, and one renderer at the end turns it into sound. Working on a partial costs a few operations a frame; sounding it costs a sine a sample. So the cable is what lets a chain of additive modules render once, at the end, rather than each module rendering its own sines.
+
+The kinds are engine/src/modules/additive/; the stream is engine/src/partials.rs; the bank of sines is dsp/src/additive.rs.
+
+## 1. A partial
+
+Each partial has five fields:
+
+* **frequency,** in hertz;
+* **amplitude,** the sine's peak: 1 is a sine from -1 to 1, and 0 a slot with nothing in it;
+* **pan,** from -1 to 1, a balance as the pan module's: at 0 both sides at the amplitude;
+* **phase,** in cycles, added to where the sine is;
+* **number,** which partial it is, 1 for the fundamental, and 0 for an empty slot. A partial keeps its number wherever its frequency goes, so a module choosing partials by number chooses the same ones after a stretch or a shift.
+
+A list holds up to 1024 partials, each in a slot. A source puts partial n in slot n - 1, but a slot is only a place: what a module goes by is the number.
+
+## 2. The stream
+
+Every port carries numbers at the host's rate (docs/principles.md, section 4), so a list of partials is streamed: cut into 64 groups of 16 partials, one group to a sample. A port of partials (`Signal::Partials`) has 81 channels: channel 0 says which group the sample carries, and the rest carry each field of each of its 16 partials, field by field. A source counts its groups round and round, so every partial is said again every 64 samples, a frame: 1.3 ms at 48 kHz, 0.67 ms at 96 kHz.
+
+What hears a stream reads each slot by the group a sample says it carries, never by when it came. So a stream may be delayed by a cycle's sample, held back by the planner to meet a later path, or cut into any spans, and every slot still lands where it belongs. A module that needs a whole frame, or two streams at once, keeps every slot as it last heard it (`partials::Slots`).
+
+Why a stream and not a frame handed from module to module: the planner, the reference, latency, cycles, shards, and the same bits in any blocks all work on samples, and a stream of samples needs none of them changed. A frame would need its own kind of buffer, its own rate, and its own rules in each.
+
+Why 16 lanes: a frame of 64 samples is quick enough that a level moved frame by frame is heard as moved smoothly, an envelope's attack of a millisecond or two coming through, while 81 channels a connection is cheap to copy. Fewer lanes would make the frame longer; more would make every connection dearer.
+
+## 3. Connections
+
+* A port of partials joins only another, and is refused with anything else (`EditError::Partials`): two lists added channel by channel are no list, and neither is sound read as one.
+* An input of partials hears one connection (`EditError::PartialsTaken`). Two lists are mixed by a module that knows they are lists.
+* From every voice into a module with one, partials are the newest voice's, as a modulation is (docs/principles.md, section 6), and never their sum. The same from one group's voices into another's. A global render after per-voice sources plays the latest note.
+* A module whose first input and first output for sound are both partials is bypassed as any other, its partials passing straight through. The render, partials in and sound out, cannot be bypassed.
+* An input of partials is never randomized, and takes no host slot, as an input for sound does not.
+
+## 4. Sources and the render
+
+A source writes every slot every frame, empty ones included, so a partial it stops giving falls silent within a frame.
+
+The render (engine/src/modules/additive/render.rs) tells each partial's sine what it hears once a frame. A gain moves in a straight line to what it was told over the frame and stops there, so a level changed frame by frame is a line through its frames, never a step, and a partial not heard from again holds still. A frequency takes effect at once, and the sine's phase carries on unbroken, so glides and vibrato are smooth. A partial that starts from silence starts where it would be had it sounded since the note began, plus its phase, so partials that start together line up as the wave their phases say. A partial at or above the ceiling, or half the sample rate, is told silence and fades out over the frame: nothing aliases, and a partial gliding past the ceiling fades rather than clicks. The bank begins again, every partial silent, on a key pressed with none held and when the voice ends.
+
+## 5. Oversampled flows
+
+A module that hears or gives partials plays at the host's rate wherever it is, as a source of notes does (`Document::zone_factor`). A frame's 64 samples cannot all cross a zone's edge, where anything but sound is held going in and taken once a sample coming out. So no connection of partials ever crosses an edge: within an oversampled flow, the additive chain runs at the host's rate, and the render's sound crosses into the zone as any sound does.
+
+## 6. What it costs
+
+The render costs a turn of a sine (four multiplies and two adds) and two gains a sample for each partial, eight at once, up to the highest block of eight that sounds; a source of 32 partials costs a sixteenth of one of 512. Telling a sine its frequency costs a sine and a cosine of its own (calmsynth_dsp::oscillator's, the same on every machine), worked only when the frequency moves. A module working on partials does its arithmetic for 16 partials a sample, every slot once a frame, whether or not they sound.
+
+## 7. Kinds
+
+* **harmonics** (additive/harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels; up to 1024.
+* **render** (additive/render): partials into sound, with a ceiling.
+
+## 8. Tests
+
+testing/tests/additive.rs: the saw rendered is its series below the ceiling, to 2e-3; nothing sounds above half the rate however high a note plays; the ceiling leaves out what is above it; each shape peaks where its wave does; a chain is the same bits in any blocks and as the reference; partials join only partials and from one connection, and the render cannot be bypassed; partials from every voice into a global render are the newest voice's. dsp/src/additive.rs: a partial is a sine at its frequency and level; a gain moves in a line and holds; the size stays 1; a partial starting late lines up with one sounding; silent blocks at the top are left out. testing/tests/kinds.rs holds every kind to its rules, a port of partials being left unconnected there.
+
+## 9. Open
+
+* The controller shows an input of partials as one for sound ("partials in") and lets the engine refuse a wrong connection; with `partials` on every port of the protocol (since version 55) it could offer only what joins.
+* A rest set on an input of partials, by the command line's `set`, is heard on all 81 channels; nothing sets one, and nothing should.
+* The modules to come, roughly in this order: choosing partials (by number, list, or frequency, with soft edges, built into every module that works on some); a formula over n and frequency; filter curves, tilt, odd and even; per-partial envelopes and shimmer; stretch, shift, spread, detune; pan; mix, morph, and imprint; per-partial compression; wavetables, modes, and FM operator stacks as sources; FM by a sine, AM, ring modulation, and unison, which make more partials; a phase modulation input on the render; a partial follower.

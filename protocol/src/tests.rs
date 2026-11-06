@@ -44,6 +44,7 @@ fn sample_patch() -> Patch {
         pinned: name == "pitch",
         options: Vec::new(),
         label: String::new(),
+        partials: false,
     };
     Patch {
         name: Some("Bass".into()),
@@ -108,6 +109,7 @@ fn sample_patch() -> Patch {
                     highest: 1.0,
                     description: "The oscillator's sound.".into(),
                     category: String::new(),
+                    partials: false,
                 }],
                 settings: vec![
                     Setting {

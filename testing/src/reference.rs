@@ -267,7 +267,8 @@ pub fn render_one_sample_at_a_time_with_input(
                     && (!placed[to.0].per_voice
                         || placed[from.0].group != placed[to.0].group
                         || specs[placed[to.0].module].hears_its_voices_as_one())
-                    && specs[placed[from.0].module].is_modulation(),
+                    && (specs[placed[from.0].module].is_modulation()
+                        || calmsynth_engine::partials::gives(&*specs[placed[from.0].module], connection.from.port)),
                 on_the_way: Vec::new(),
                 by_note: placed[from.0].gives_voices()
                     && placed[to.0].per_voice

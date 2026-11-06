@@ -39,6 +39,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 // Surge XT's EQ and tone effects.
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
+use crate::modules::{Harmonics, Render};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module, by two names (Rory, 5 November 2026): its shortname, which says what it is
@@ -75,6 +76,7 @@ pub const CATEGORIES: &[&str] = &[
     "oscillators",
     "kits",
     "physical",
+    "additive",
     "filters",
     "distortion",
     "effects",
@@ -277,6 +279,18 @@ pub fn kinds() -> &'static [Kind] {
             title: "resonator",
             insertable: true,
             make: || Arc::new(Resonator::new(ResonatorKind::Bar, 24)),
+        },
+        Kind {
+            key: "additive/harmonics",
+            title: "harmonics",
+            insertable: true,
+            make: || Arc::new(Harmonics::default()),
+        },
+        Kind {
+            key: "additive/render",
+            title: "render",
+            insertable: true,
+            make: || Arc::new(Render::default()),
         },
         Kind {
             key: "filters/state variable",

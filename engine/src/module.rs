@@ -108,6 +108,12 @@ pub enum Signal {
     /// never a port the patch sees, and a connection copies channel for channel between two
     /// ports of the same number.
     Many(usize),
+    /// Partials (docs/engine/partials.md, engine/src/partials.rs): a list of up to
+    /// [`crate::partials::MOST`] sines, streamed [`crate::partials::LANES`] to a sample in
+    /// [`crate::partials::CHANNELS`] channels. It joins only another such port, and is never
+    /// added: a second connection into it, and the voices of one into a module with fewer, are
+    /// refused or take the newest voice, as the sum of two lists of partials is no list.
+    Partials,
     /// A port of so many channels within a flow oversampled by so much (docs/engine/flows.md,
     /// section 10): never a port the patch sees, but how the planner lays out a body in an
     /// oversampled flow. Each of the host's samples carries the flow's samples within it, the
@@ -123,6 +129,7 @@ impl Signal {
             Self::Stereo => 2,
             Self::Mono => 1,
             Self::Many(channels) => channels,
+            Self::Partials => crate::partials::CHANNELS,
             Self::Phased(channels, factor) => channels * factor,
         }
     }
@@ -397,6 +404,12 @@ impl Input {
     /// connected to it is heard as their average.
     pub const fn mono_audio(name: &'static str) -> Self {
         Self { signal: Signal::Mono, ..Self::audio(name) }
+    }
+
+    /// An input for partials (docs/engine/partials.md): heard as it comes, from one connection.
+    /// With nothing connected it hears no partials.
+    pub const fn partials(name: &'static str) -> Self {
+        Self { signal: Signal::Partials, straight: true, ..Self::audio(name) }
     }
 
     /// A parameter: a setting of the module that may be connected to. It has one channel. A
@@ -763,6 +776,11 @@ impl Output {
     /// Sound, swinging from -1 to 1.
     pub const fn audio(name: &'static str) -> Self {
         Self { audio: true, ..Self::stereo(name, -1.0, 1.0) }
+    }
+
+    /// Partials (docs/engine/partials.md), for an input that takes them.
+    pub const fn partials(name: &'static str) -> Self {
+        Self { audio: true, signal: Signal::Partials, ..Self::stereo(name, 0.0, 1.0) }
     }
 
     /// A signal for parameters, in two channels.

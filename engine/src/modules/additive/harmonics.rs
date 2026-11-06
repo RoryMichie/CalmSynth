@@ -1,0 +1,212 @@
+//! The harmonics: an additive source of the harmonics of the note, each at the level a classic
+//! wave has it, so that rendered as they are they are that wave, without aliasing:
+//!
+//! ```text
+//! sine:      partial 1 alone
+//! saw:       amp(n) = (2 / pi) / n,        every n, the even ones turned over (phase 1/2)
+//! square:    amp(n) = (4 / pi) / n,        odd n only
+//! triangle:  amp(n) = (8 / pi^2) / n^2,    odd n only, every other one turned over
+//! pulse:     amp(n) = (2 / pi) |sin(pi n w)| / n,   each a cosine (phase 1/4), turned over where
+//!                                                   sin(pi n w) is below 0; w the width
+//! ```
+//!
+//! each times the level. So the saw rises from -1 to 1 and falls at once, as the VA oscillator's,
+//! the square is 1 for the first half and -1 for the second, and the pulse is high for the width of
+//! each cycle less its mean, as a pulse with its offset taken off.
+//!
+//! Partial n is slot n - 1 and is numbered n; slots past the partials setting are empty, so it
+//! costs nothing downstream and in the renderer above them. Partials above half the sample rate are
+//! given as they are, as something after may bring them down, and the renderer leaves out what is
+//! still above it.
+//!
+//! Tested in testing/tests/additive.rs: the saw rendered is the wave its series says, and has no
+//! partial above half the rate however high it is played.
+
+use std::f32::consts::PI;
+use std::sync::Arc;
+
+use calmsynth_dsp::oscillator::{phase_of_cycles, sin_of_phase};
+
+use crate::document::EditError;
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
+use crate::partials::{Field, GROUPS, LANES, MOST, Round, channel, slot};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+/// Which wave's harmonics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HarmonicShape {
+    Sine,
+    Saw,
+    Square,
+    Triangle,
+    Pulse,
+}
+
+const SHAPES: [HarmonicShape; 5] =
+    [HarmonicShape::Sine, HarmonicShape::Saw, HarmonicShape::Square, HarmonicShape::Triangle, HarmonicShape::Pulse];
+const SHAPE_NAMES: &[&str] = &["sine", "saw", "square", "triangle", "pulse"];
+
+/// The harmonics of a classic wave, as partials.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Harmonics {
+    pub shape: HarmonicShape,
+    /// How many partials it gives, from 1 to [`MOST`].
+    pub partials: usize,
+}
+
+impl Default for Harmonics {
+    fn default() -> Self {
+        Self { shape: HarmonicShape::Saw, partials: 256 }
+    }
+}
+
+impl Harmonics {
+    pub const PITCH: usize = 0;
+    pub const LEVEL: usize = 1;
+    pub const WIDTH: usize = 2;
+}
+
+struct HarmonicsVoice {
+    shape: HarmonicShape,
+    partials: usize,
+    round: Round,
+}
+
+impl ModuleSpec for Harmonics {
+    fn name(&self) -> &'static str {
+        "additive/harmonics"
+    }
+
+    fn short_name(&self) -> &'static str {
+        "harmonics"
+    }
+
+    fn is_oscillator(&self) -> bool {
+        true
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![
+            Setting {
+                category: "",
+                name: "shape",
+                value: SettingValue::Choice {
+                    chosen: SHAPES.iter().position(|&shape| shape == self.shape).unwrap_or(0),
+                    options: SHAPE_NAMES,
+                },
+            },
+            Setting {
+                category: "",
+                name: "partials",
+                value: SettingValue::Whole { value: self.partials as i64, least: 1, most: MOST as i64 },
+            },
+        ]
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "shape" => changed.shape = SHAPES[change.choice(SHAPE_NAMES)?],
+            "partials" => changed.partials = change.whole(1, MOST as i64)? as usize,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn own_inputs(&self) -> Vec<Input> {
+        vec![
+            Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, 1.0) },
+            Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
+            Input::parameter("width", 0.5, Combines::Adds).range(0.0, 1.0).used(self.shape == HarmonicShape::Pulse),
+        ]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::partials("partials")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::PerVoice
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<HarmonicsVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        Each::build(numbering.count, || HarmonicsVoice {
+            shape: self.shape,
+            partials: self.partials,
+            round: Round::default(),
+        })
+    }
+}
+
+/// Partial n's level and phase in cycles, for a shape other than the pulse.
+#[inline]
+fn law(shape: HarmonicShape, n: usize) -> (f32, f32) {
+    let k = n as f32;
+    let odd = n % 2 == 1;
+    match shape {
+        HarmonicShape::Sine => (if n == 1 { 1.0 } else { 0.0 }, 0.0),
+        HarmonicShape::Saw => (2.0 / PI / k, if odd { 0.0 } else { 0.5 }),
+        HarmonicShape::Square => (if odd { 4.0 / PI / k } else { 0.0 }, 0.0),
+        HarmonicShape::Triangle => {
+            (if odd { 8.0 / (PI * PI) / (k * k) } else { 0.0 }, if n % 4 == 3 { 0.5 } else { 0.0 })
+        }
+        HarmonicShape::Pulse => (0.0, 0.0),
+    }
+}
+
+/// Partial n of a pulse of width w: its level and phase.
+#[inline]
+fn pulse(n: usize, width: f32) -> (f32, f32) {
+    // sin(pi n w) = sin of n w / 2 cycles.
+    let s = sin_of_phase(phase_of_cycles(f64::from(width) * n as f64 * 0.5));
+    (2.0 / PI * s.abs() / n as f32, if s < 0.0 { 0.75 } else { 0.25 })
+}
+
+impl Voice for HarmonicsVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let (hertz, level, width) = (inputs.mono(Harmonics::PITCH), inputs.mono(Harmonics::LEVEL), inputs.mono(Harmonics::WIDTH));
+        let first = self.round.first();
+        self.round.write(outputs.channel(0, crate::partials::GROUP));
+        let (shape, partials) = (self.shape, self.partials);
+        for lane in 0..LANES {
+            let at = |k: usize| slot((first + k) % GROUPS, lane);
+            let out = outputs.channel(0, channel(Field::Frequency, lane));
+            for (k, out) in out.iter_mut().enumerate() {
+                *out = (at(k) + 1) as f32 * hertz[k];
+            }
+            let out = outputs.channel(0, channel(Field::Amplitude, lane));
+            for (k, out) in out.iter_mut().enumerate() {
+                let n = at(k) + 1;
+                *out = if n > partials {
+                    0.0
+                } else if shape == HarmonicShape::Pulse {
+                    pulse(n, width[k]).0 * level[k]
+                } else {
+                    law(shape, n).0 * level[k]
+                };
+            }
+            outputs.channel(0, channel(Field::Pan, lane)).fill(0.0);
+            let out = outputs.channel(0, channel(Field::Phase, lane));
+            for (k, out) in out.iter_mut().enumerate() {
+                let n = at(k) + 1;
+                *out = if shape == HarmonicShape::Pulse { pulse(n, width[k]).1 } else { law(shape, n).1 };
+            }
+            let out = outputs.channel(0, channel(Field::Number, lane));
+            for (k, out) in out.iter_mut().enumerate() {
+                let n = at(k) + 1;
+                *out = if n > partials { 0.0 } else { n as f32 };
+            }
+        }
+    }
+}

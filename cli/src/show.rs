@@ -225,7 +225,13 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             lines.push(format!(
                 "\"{name}\" output {}: {}, from {} to {}{}",
                 output.name,
-                if output.audio { "sound" } else { "signal" },
+                if output.partials {
+                    "partials"
+                } else if output.audio {
+                    "sound"
+                } else {
+                    "signal"
+                },
                 number(single(output.lowest)),
                 number(single(output.highest)),
                 if output.stereo { ", stereo" } else { "" },
@@ -235,7 +241,9 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             // A label a setting gave it, as the controller says it; commands still take the name.
             let label = if input.label.is_empty() { String::new() } else { format!(" ({})", input.label) };
             let mut line = format!("\"{name}\" input {}{label}: ", input.name);
-            if input.audio {
+            if input.partials {
+                line += "partials";
+            } else if input.audio {
                 line += "sound";
             } else {
                 // A choice rests on an option, said by its name and its number.

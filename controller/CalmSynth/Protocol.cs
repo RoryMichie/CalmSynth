@@ -218,7 +218,8 @@ public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Partials = false)
 {
     /// <summary>What it is called to the player: the label a setting gave it, Twist's
     /// harmonics being "detune" with one engine and "bank" with another, or else its name,
@@ -227,7 +228,8 @@ public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, str
     public string Shown => Label is { Length: > 0 } label ? label : Name;
 }
 
-public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "");
+public sealed record Output(string Name, bool Stereo, bool Audio, float Lowest, float Highest, string Description = "", string Category = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Partials = false);
 
 /// <summary>A module's setting. Unused, it is kept but not in use as the
 /// module's other settings stand, and is not shown; a number setting with
@@ -834,7 +836,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 54;
+    public const uint Version = 55;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

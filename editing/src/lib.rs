@@ -244,6 +244,7 @@ fn message(
                         pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                         options: input.options.iter().map(|option| (*option).to_string()).collect(),
                         label: input.label.to_string(),
+                        partials: input.signal == Signal::Partials,
                     })
                     .collect(),
                 outputs: spec
@@ -261,6 +262,7 @@ fn message(
                             highest,
                             description: about(spec.name(), Part::Output, output.name),
                             category: output.category.to_string(),
+                            partials: output.signal == Signal::Partials,
                         }
                     })
                     .collect(),

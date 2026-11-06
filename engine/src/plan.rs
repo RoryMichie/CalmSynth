@@ -3869,7 +3869,9 @@ impl Planner {
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
             let summed = source.per_voice && body_spec(from).sums_voices();
-            let modulation = body_spec(from).is_modulation();
+            // Partials into fewer voices are the newest voice's, as a modulation is: a sum of lists
+            // of partials is no list (docs/engine/partials.md).
+            let modulation = body_spec(from).is_modulation() || crate::partials::gives(body_spec(from), from_port);
             // From its own voices into a module that hears them as one, as from another group's.
             let apart = source.group != destination.group || body_spec(to).hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.

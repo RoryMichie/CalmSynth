@@ -14,6 +14,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod additive;
 pub mod air;
 pub mod airwindows;
 pub mod analog;

@@ -14,6 +14,7 @@ pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
 pub use calmsynth_dsp::superfilter::{Point as SuperfilterPoint, Response as SuperfilterResponse};
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
+pub use additive::{HarmonicShape, Harmonics, Render};
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use distortion::{Crusher, Distortion, Pickup, ShaperTable, default_shaper_table};
@@ -95,6 +96,7 @@ pub use oscillators::{
     Smoothing, SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
 };
 
+mod additive;
 mod core;
 mod debugging;
 mod distortion;
