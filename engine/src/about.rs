@@ -51,6 +51,13 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     {
         return Some(about);
     }
+    // Every additive module that works on some partials chooses them the same way.
+    if name.starts_with("additive/")
+        && let Some((_, about)) = CHOOSING.iter().find(|(n, _)| *n == part)
+        && of(name).is_none_or(|own| !own.inputs.iter().chain(own.settings).any(|(own, _)| *own == part))
+    {
+        return Some(about);
+    }
     // The code module's ports are its variables, named by the player.
     if name == "logic/code" && which == Part::Input && part == crate::modules::CodeModule::INSPECTOR_RESET {
         return Some(
@@ -231,6 +238,17 @@ pub const TWIST: [[&str; 4]; 16] = [
         "How long it rings, from a closed hat at 0 to an open one at 1.",
         aux!("AUX here is a cleaner hat whose metal is three ring-modulated pairs of squares."),
     ],
+];
+
+/// The parts every additive module that works on some partials has for choosing them
+/// (engine/src/modules/additive/choose.rs).
+const CHOOSING: &[(&str, &str)] = &[
+    ("choose", "Which partials the module works on: all of them, those whose numbers are listed, or those between two frequencies, with soft edges. A partial only partly chosen is changed only partly."),
+    ("numbers", "The partials worked on, by number: numbers and runs, such as 1, 3, 5-9, and the words odd, even, primes, all, every 3 (1, 4, 7 and on) and every 3 from 2 (2, 5, 8 and on), joined by commas. Partial 1 is the fundamental, and a partial keeps its number wherever its frequency moves."),
+    ("invert", "On, the module works on every partial but those chosen."),
+    ("from", "The lowest frequency worked on, in Hz, the middle of its soft edge."),
+    ("to", "The highest frequency worked on, in Hz, the middle of its soft edge."),
+    ("edge", "How wide each soft edge is, in octaves: a partial gliding across one fades in or out over it. 0 is a hard edge."),
 ];
 
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";
@@ -660,6 +678,101 @@ static ABOUT: &[About] = &[
             ("shape", "Which wave's harmonics: sine, saw, square, triangle, or pulse."),
             ("partials", "How many harmonics it gives, from 1 to 1024."),
         ],
+    },
+    About {
+        name: "additive/level",
+        text: "Turns partials up or down, as the gain module does sound. On its own it moves every partial alike; with its choosing it is the way to lift or cut a band, take out the even partials, or swell partials 2 to 5 with an envelope on its amplitude while the rest stay put.",
+        inputs: &[
+            ("partials", "The partials to change."),
+            ("amplitude", "What the chosen partials' levels are multiplied by: 1 leaves them, 0 silences them. An envelope goes here."),
+            ("dB", "How far the chosen partials are turned up or down, in dB."),
+        ],
+        outputs: &[("partials", "The partials, the chosen ones turned up or down.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/tilt",
+        text: "Slopes the partials' levels across the spectrum, so many dB an octave about a pivot, and turns the odd and even partials apart. A tilt of -6 dB an octave makes a flat spectrum into a saw's, -3 into pink noise's; above 0 it brightens, below it darkens, with none of a filter's resonance or rolloff shape. Turning the even partials right down hollows any sound toward a square or clarinet; turning the odd ones down lifts it an octave.",
+        inputs: &[
+            ("partials", "The partials to change."),
+            ("tilt", "The slope, in dB an octave: below 0 darker, above brighter."),
+            ("pivot", "The frequency the slope turns about, left as it was, in Hz."),
+            ("odd", "How far the odd partials, 1, 3, 5 and on, are turned up or down, in dB."),
+            ("even", "How far the even partials, 2, 4, 6 and on, are turned up or down, in dB."),
+        ],
+        outputs: &[("partials", "The partials, sloped.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/filter",
+        text: "An analog filter's shape laid over the partials: each partial's level is multiplied by how much a low pass, high pass, band pass, notch, peak, or shelf would pass at its frequency. It shapes tone as a filter does, but nothing rings and nothing self-oscillates, since a resonance is only a peak in the curve, and a cutoff swept as fast as you like is exact. It leaves phases alone, which changes the waveform a little but not the sound.\n\nStages multiply in more of the same: a low or high pass gets 12 dB an octave steeper with each, the resonance staying on the first, and any other shape gets sharper.",
+        inputs: &[
+            ("partials", "The partials to filter."),
+            ("cutoff", "The filter's frequency, in Hz: where a pass starts to fall, a band or notch or peak is centred, or a shelf is halfway."),
+            ("resonance", "The filter's Q: 0.71 is flat to the cutoff, higher peaks there and narrows a band or notch."),
+            ("gain", "For the peak and shelves, how far they lift or cut, in dB."),
+        ],
+        outputs: &[("partials", "The partials, filtered.")],
+        settings: &[
+            ("response", "The filter's shape: low pass, high pass, band pass, notch, peak, low shelf, or high shelf."),
+            ("stages", "How many filters in a row, from 1 to 8: each makes a pass 12 dB an octave steeper."),
+        ],
+    },
+    About {
+        name: "additive/notches",
+        text: "A phaser's or flanger's notches laid over the partials, and moved. Octaves apart, the notches are spaced evenly in pitch, a phaser's sound; hertz apart, evenly in frequency, a flanger's comb. The position slides every notch along, and the rate keeps them sliding by itself, so a rate above 0 rises for ever: the notches fade in at the lowest frequency and out at the highest, the endlessly rising barber pole phaser.\n\nOn sound a phaser has a few notches and a flanger a fixed comb; here there are as many as the spacing fits between the lowest and highest, and they can be made sharp or wide.",
+        inputs: &[
+            ("partials", "The partials to notch."),
+            ("spacing", "How far apart the notches are: in octaves for a phaser, in hertz for a flanger."),
+            ("position", "Where the notches are, as a share of the spacing: from 0 to 1 slides each to where the next was."),
+            ("rate", "How many spacings a second the notches move by themselves: above 0 they rise for ever, below 0 fall."),
+            ("depth", "How deep the notches are: 1 cuts to silence at their middles, 0 none."),
+            ("sharpness", "How narrow the notches are: 1 as a phaser's, above narrower, below wider."),
+            ("lowest", "Where the notches fade in, in Hz: none below."),
+            ("highest", "Where the notches fade out, in Hz: none above."),
+            ("fade", "How much of the way from lowest to highest the notches fade in and out over: 0 whole notches throughout, 1 a fade the whole way, for the endless rise of the barber pole."),
+        ],
+        outputs: &[("partials", "The partials, notched.")],
+        settings: &[("spacing", "Octaves apart, as a phaser's notches, or hertz apart, as a flanger's.")],
+    },
+    About {
+        name: "additive/stretch",
+        text: "Moves partials off the harmonic series, by their numbers. Stiffness sharpens the upper partials as a stiff string's are, the slight stretch that makes a piano a piano, or at higher settings a clang. Power spreads them as their numbers to that power: above 1 stretched wide and metallic, below 1 squeezed together and gong-like, and sweeping it moves between harmonic and not. Shift adds hertz to every partial, as a frequency shifter does, so no two stay in a whole-number ratio: from a little detuned beating to clangorous.",
+        inputs: &[
+            ("partials", "The partials to move."),
+            ("stiffness", "How stiff the string is: 0 harmonic, 0.0004 a grand piano's middle, 0.01 a clang."),
+            ("power", "The partials spread as their numbers to this power: 1 harmonic."),
+            ("shift", "Hertz added to every partial."),
+        ],
+        outputs: &[("partials", "The partials, moved.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/envelopes",
+        text: "An envelope for every partial, its decay and release scaled by the partial's frequency, so the high partials die before the low ones as they do in anything struck or plucked: one module gives a pluck or a bell its life, which on sound takes a filter envelope and luck. At the pivot the times are as set; each octave above multiplies them by the ratio and each below divides, so a ratio of 0.5 halves them every octave up and 1 keeps every partial alike.\n\nThe decay and release are times to fall 60 dB. A key pressed starts every envelope again.",
+        inputs: &[
+            ("partials", "The partials to shape."),
+            ("attack", "How long each partial takes to rise, in seconds."),
+            ("decay", "How long a partial at the pivot takes to fall 60 dB toward the sustain, in seconds."),
+            ("sustain", "Where each partial's level settles while the key is held, from 0 to 1."),
+            ("release", "How long a partial at the pivot takes to fall 60 dB after the key comes up, in seconds."),
+            ("pivot", "The frequency whose partials have the decay and release as set, in Hz."),
+            ("ratio", "What the times are multiplied by for each octave above the pivot, divided by for each below: below 1 the highs die first."),
+        ],
+        outputs: &[("partials", "The partials, each shaped in time.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/spread",
+        text: "Places each partial across the stereo field, for width with no copy of the sound and no delay, so it loses nothing summed to mono. Alternate puts the odd partials left and the even right; random gives each its own fixed place; rotate swings each from side to side at the rate, every one at its own phase, so the sound turns within itself. Partials below the mono below frequency stay centred, so a bass keeps its middle.",
+        inputs: &[
+            ("partials", "The partials to place."),
+            ("width", "How far toward the sides the partials go: 0 none, 1 fully."),
+            ("rate", "For rotate, how many times a second each partial swings from side to side and back."),
+            ("mono below", "Partials below this frequency stay where they were, fading in over the octave above it, in Hz. 0 for none."),
+        ],
+        outputs: &[("partials", "The partials, placed.")],
+        settings: &[("placing", "How the partials are placed: alternate, random, or rotate.")],
     },
     About {
         name: "additive/render",

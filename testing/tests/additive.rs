@@ -162,3 +162,204 @@ fn partials_into_one_voice_are_the_newest_voice_s_never_their_sum() {
     assert!((level(second, hertz_of(64)) - 1.0).abs() < 2e-3);
     assert!(level(second, hertz_of(57)) < 1e-3);
 }
+
+// Shapers: each heard through a source and the render.
+
+use calmsynth_engine::modules::{
+    Choose, ChooseMode, Envelopes, Level, NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, Placing,
+    Spread, SpreadShape, Stretch, Tilt,
+};
+use calmsynth_engine::{ModuleId, ModuleSpec};
+use std::sync::Arc;
+
+/// Harmonics, then each module in turn, then a render into the output; the modules' ids.
+fn through(harmonics: Harmonics, between: Vec<Arc<dyn ModuleSpec>>) -> (Document, Vec<ModuleId>) {
+    let mut patch = Document::new();
+    let mut last = patch.add(harmonics);
+    let mut ids = Vec::new();
+    for (at, spec) in between.into_iter().enumerate() {
+        let id = patch.add_named(spec, format!("shaper{at}"));
+        patch.connect(last.port(0), id.port(0)).unwrap();
+        ids.push(id);
+        last = id;
+    }
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    patch.connect(last.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), output.port(0)).unwrap();
+    (patch, ids)
+}
+
+/// A saw of `partials` at A 220 through the modules, its levels at each harmonic up to 8 after
+/// half a second, left and right.
+fn harmonic_levels(partials: usize, between: Vec<Arc<dyn ModuleSpec>>, rests: &[(usize, usize, f32)]) -> [Vec<f64>; 2] {
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials }, between);
+    for &(module, port, rest) in rests {
+        patch.set_rest(ids[module].port(port), rest).unwrap();
+    }
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let at = |side: &[f32]| (1..=8).map(|n| level(&side[24_000..], 220.0 * n as f64)).collect();
+    [at(&heard.left), at(&heard.right)]
+}
+
+fn saw(n: usize) -> f64 {
+    2.0 / std::f64::consts::PI / n as f64
+}
+
+fn by_number(text: &str) -> Choose {
+    Choose { mode: ChooseMode::ByNumber, numbers: Numbers::parse(text).unwrap(), invert: false }
+}
+
+#[test]
+fn a_level_by_number_turns_only_the_partials_listed() {
+    let level = Level::default().choosing(by_number("2, 4-5"));
+    // Port 1 is the amplitude.
+    let [left, _] = harmonic_levels(8, vec![Arc::new(level)], &[(0, 1, 0.0)]);
+    for n in 1..=8 {
+        let expected = if [2, 4, 5].contains(&n) { 0.0 } else { saw(n) };
+        assert!((left[n - 1] - expected).abs() < 2e-3, "harmonic {n}: {}", left[n - 1]);
+    }
+}
+
+#[test]
+fn choosing_by_frequency_fades_across_its_edges() {
+    // Every partial from 600 Hz up silenced, with an edge of 1 octave centred at 600: the third
+    // harmonic, 660 Hz, a seventh of an octave above, mostly silenced; the second, 440 Hz,
+    // nearly half an octave below, hardly at all; the first and fourth not and wholly.
+    let choose = Choose { mode: ChooseMode::ByFrequency, ..Choose::default() };
+    let level = Level::default().choosing(choose);
+    // Ports: partials, amplitude, dB, from, to, edge.
+    let [left, _] = harmonic_levels(8, vec![Arc::new(level)], &[(0, 1, 0.0), (0, 3, 600.0), (0, 5, 1.0)]);
+    let share = |n: usize| left[n - 1] / saw(n);
+    assert!((share(1) - 1.0).abs() < 2e-3);
+    assert!(share(2) > 0.9 && share(2) < 1.0, "{}", share(2));
+    assert!(share(3) > 0.0 && share(3) < 0.4, "{}", share(3));
+    assert!(share(4) < 2e-3);
+}
+
+#[test]
+fn a_low_pass_is_3_db_down_at_its_cutoff() {
+    // Ports: partials, cutoff, resonance, gain.
+    let [left, _] = harmonic_levels(8, vec![Arc::new(PartialFilter::default())], &[(0, 1, 660.0)]);
+    let share = |n: usize| left[n - 1] / saw(n);
+    assert!((share(3) - std::f64::consts::FRAC_1_SQRT_2).abs() < 2e-3);
+    // Two octaves above, 24 dB down.
+    let down = 20.0 * (share(12.min(8)) / 1.0).log10();
+    assert!(down < -12.0, "{down}");
+}
+
+#[test]
+fn a_tilt_slopes_the_levels_by_octaves_and_turns_odd_from_even() {
+    // -6 dB an octave about 220 Hz, and the even partials at -60 dB.
+    let [left, _] = harmonic_levels(8, vec![Arc::new(Tilt::default())], &[(0, 1, -6.0), (0, 2, 220.0), (0, 4, -60.0)]);
+    let db = |n: usize| 20.0 * (left[n - 1] / saw(n)).log10();
+    assert!(db(1).abs() < 0.02);
+    assert!((db(4) + 72.0).abs() < 1.0, "{}", db(4));
+    let expected = -6.0 * (3.0f64).log2();
+    assert!((db(3) - expected).abs() < 0.05, "{} against {expected}", db(3));
+}
+
+#[test]
+fn a_stiff_string_s_partials_sharpen_as_they_rise() {
+    let b = 0.001f32;
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(Stretch::default())]);
+    patch.set_rest(ids[0].port(1), b).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[24_000..];
+    for n in [1usize, 4, 8] {
+        let moved = 220.0 * n as f64 * (1.0 + f64::from(b) * (n * n) as f64).sqrt();
+        assert!((level(tail, moved) - saw(n)).abs() < 3e-3, "partial {n} at {moved}");
+    }
+}
+
+#[test]
+fn notches_cut_where_the_comb_has_them() {
+    // Hertz apart, every 440 Hz: at position 0, as a flanger's, at 220, 660, and on, the odd
+    // harmonics of 220, the even between them, and no fade.
+    let notches = Notches::new(NotchesShape { spacing: NotchSpacing::Hertz });
+    // Ports: partials, spacing, position, rate, depth, sharpness, lowest, highest, fade.
+    let [left, _] = harmonic_levels(8, vec![Arc::new(notches)], &[(0, 1, 440.0), (0, 6, 20.0), (0, 7, 20_000.0), (0, 8, 0.0)]);
+    let share = |n: usize| left[n - 1] / saw(n);
+    for n in [1, 3, 5] {
+        assert!(share(n) < 0.01, "harmonic {n}: {}", share(n));
+    }
+    for n in [2, 4] {
+        assert!(share(n) > 0.9, "harmonic {n}: {}", share(n));
+    }
+}
+
+#[test]
+fn envelopes_let_the_high_partials_die_first() {
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 8 }, vec![Arc::new(Envelopes::default())]);
+    // Ports: partials, attack, decay, sustain, release, pivot, ratio. A decay of 1 s at 220 Hz,
+    // halving each octave up.
+    for (port, rest) in [(2, 1.0), (5, 220.0), (6, 0.5)] {
+        patch.set_rest(ids[0].port(port), rest).unwrap();
+    }
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    // Half a second in, around 0.5 s: the fundamental 30 dB down, the fourth harmonic (two
+    // octaves up, its decay a quarter second) 120 dB down.
+    let piece = &heard.left[22_800..25_200];
+    let db = |n: usize| 20.0 * (level(piece, 220.0 * n as f64) / saw(n)).log10();
+    assert!((db(1) + 30.0).abs() < 1.5, "{}", db(1));
+    assert!(db(4) < -80.0, "{}", db(4));
+}
+
+#[test]
+fn spread_alternate_puts_odd_partials_left_and_even_right() {
+    let spread = Spread::new(SpreadShape { placing: Placing::Alternate });
+    let [left, right] = harmonic_levels(8, vec![Arc::new(spread)], &[]);
+    for n in 1..=8 {
+        let (heard, unheard) = if n % 2 == 1 { (&left, &right) } else { (&right, &left) };
+        assert!((heard[n - 1] - saw(n)).abs() < 2e-3);
+        assert!(unheard[n - 1] < 1e-4);
+    }
+}
+
+#[test]
+fn every_shaper_in_a_chain_is_the_same_in_any_blocks_and_as_the_reference() {
+    let spread = Spread::new(SpreadShape { placing: Placing::Rotate });
+    let notches = Notches::default();
+    let between: Vec<Arc<dyn ModuleSpec>> = vec![
+        Arc::new(Level::default().choosing(by_number("odd"))),
+        Arc::new(Tilt::default()),
+        Arc::new(PartialFilter::default()),
+        Arc::new(Stretch::default()),
+        Arc::new(notches),
+        Arc::new(Envelopes::default()),
+        Arc::new(spread),
+    ];
+    let (mut patch, ids) = through(Harmonics { shape: HarmonicShape::Saw, partials: 200 }, between);
+    // Something moving in each: the notches rising, the stretch stiff.
+    patch.set_rest(ids[4].port(3), 0.7).unwrap();
+    patch.set_rest(ids[3].port(1), 0.0005).unwrap();
+    let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+    let whole = render(&patch, CONFIG, &[6000], &played);
+    for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+        let total: usize = blocks.iter().sum();
+        let cut = render(&patch, CONFIG, &blocks, &played);
+        assert_same_bits(&whole.left[..total], &cut.left[..total]);
+        assert_same_bits(&whole.right[..total], &cut.right[..total]);
+    }
+    let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+    assert_same_bits(&whole.left, &left);
+    assert_same_bits(&whole.right, &right);
+}
+
+#[test]
+fn envelopes_hold_the_voice_through_the_release_and_then_let_it_go() {
+    let (mut patch, ids) =
+        through(Harmonics { shape: HarmonicShape::Sine, partials: 1 }, vec![Arc::new(Envelopes::default())]);
+    // A sustain of 1, a release of 0.6 s at 220 Hz, and a ratio of 1.
+    for (port, rest) in [(3, 1.0), (4, 0.6), (5, 220.0), (6, 1.0)] {
+        patch.set_rest(ids[0].port(port), rest).unwrap();
+    }
+    let released = 12_000;
+    let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57), Event { at: released, played: Played::Released { key: 57 } }]);
+    // 0.3 s after the key, half the release: 30 dB down, still sounding.
+    let at = released + 14_400;
+    let db = 20.0 * level(&heard.left[at - 1200..at + 1200], 220.0).log10();
+    assert!((db + 30.0).abs() < 1.5, "{db}");
+    // A second after it, 100 dB down and more, the voice gone: silence to the bit.
+    assert!(heard.left[released + 60_000..].iter().all(|&s| s == 0.0));
+}

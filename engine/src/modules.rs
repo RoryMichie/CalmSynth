@@ -14,7 +14,11 @@ pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
 pub use calmsynth_dsp::superfilter::{Point as SuperfilterPoint, Response as SuperfilterResponse};
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
-pub use additive::{HarmonicShape, Harmonics, Render};
+pub use additive::{
+    Choose, ChooseMode, Envelopes, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
+    NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, PartialResponse, Placing, PartialShape, Render, Shaper,
+    Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape,
+};
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use distortion::{Crusher, Distortion, Pickup, ShaperTable, default_shaper_table};

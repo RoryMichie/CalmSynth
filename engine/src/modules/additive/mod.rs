@@ -2,9 +2,30 @@
 //! rather than by sound. A source makes a list of sines, what follows changes their frequencies,
 //! levels, pans, and phases, and the renderer turns the list into sound once, at the end. Working
 //! on a partial costs a few operations a frame; sounding it is the renderer's, a sine a sample.
+//!
+//! Every module that changes partials one at a time is a [`Shaper`] of a [`Shape`] (shaper.rs),
+//! and chooses which partials it works on the same way (choose.rs).
 
+mod choose;
+mod envelopes;
+mod filter;
 mod harmonics;
+mod level;
+mod notches;
 mod render;
+mod shaper;
+mod spread;
+mod stretch;
+mod tilt;
 
+pub use choose::{Choose, Mode as ChooseMode, Numbers};
+pub use envelopes::{Envelopes, EnvelopesShape};
+pub use filter::{FilterShape, PartialFilter, Response as PartialResponse};
 pub use harmonics::{HarmonicShape, Harmonics};
+pub use level::{Level, LevelShape};
+pub use notches::{Notches, NotchesShape, Spacing as NotchSpacing};
 pub use render::Render;
+pub use shaper::{Shape as PartialShape, Shaper};
+pub use spread::{Placing, Spread, SpreadShape};
+pub use stretch::{Stretch, StretchShape};
+pub use tilt::{Tilt, TiltShape};

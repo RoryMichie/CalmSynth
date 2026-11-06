@@ -190,3 +190,74 @@ impl Slots {
         }
     }
 }
+
+/// One partial's fields, as a module working on partials one at a time reads and changes them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Partial {
+    pub frequency: f32,
+    pub amplitude: f32,
+    pub pan: f32,
+    pub phase: f32,
+    pub number: f32,
+}
+
+impl Partial {
+    /// Partial `lane` of sample `k` of a stream.
+    #[inline(always)]
+    pub fn of(heard: &Heard<'_>, lane: usize, k: usize) -> Self {
+        Self {
+            frequency: heard.field(Field::Frequency, lane)[k],
+            amplitude: heard.field(Field::Amplitude, lane)[k],
+            pan: heard.field(Field::Pan, lane)[k],
+            phase: heard.field(Field::Phase, lane)[k],
+            number: heard.field(Field::Number, lane)[k],
+        }
+    }
+
+    /// This partial moved `weight` of the way to `to`: 0 is this one, 1 the other.
+    #[inline(always)]
+    pub fn towards(self, to: Self, weight: f32) -> Self {
+        if weight >= 1.0 {
+            return to;
+        }
+        if weight <= 0.0 {
+            return self;
+        }
+        let between = |a: f32, b: f32| a + (b - a) * weight;
+        Self {
+            frequency: between(self.frequency, to.frequency),
+            amplitude: between(self.amplitude, to.amplitude),
+            pan: between(self.pan, to.pan),
+            phase: between(self.phase, to.phase),
+            number: self.number,
+        }
+    }
+}
+
+/// A stream heard, each partial changed by `change` and written to output `port`: given the
+/// sample, the lane, the slot, and the partial, it changes the partial in place. The group goes
+/// through as it came, so the output carries the same slots in the same samples.
+pub fn reshape(
+    heard: &Heard<'_>,
+    outputs: &mut VoiceOutputs<'_>,
+    port: usize,
+    mut change: impl FnMut(usize, usize, usize, &mut Partial),
+) {
+    let span = heard.span();
+    outputs.channel(port, GROUP).copy_from_slice(heard.group);
+    let mut made = [[0.0f32; crate::module::CHUNK]; FIELDS];
+    for lane in 0..LANES {
+        for k in 0..span {
+            let mut partial = Partial::of(heard, lane, k);
+            change(k, lane, slot(group_of(heard.group[k]), lane), &mut partial);
+            made[0][k] = partial.frequency;
+            made[1][k] = partial.amplitude;
+            made[2][k] = partial.pan;
+            made[3][k] = partial.phase;
+            made[4][k] = partial.number;
+        }
+        for field in Field::ALL {
+            outputs.channel(port, channel(field, lane)).copy_from_slice(&made[field as usize][..span]);
+        }
+    }
+}

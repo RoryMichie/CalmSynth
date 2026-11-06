@@ -53,12 +53,26 @@ The render costs a turn of a sine (four multiplies and two adds) and two gains a
 * **harmonics** (additive/harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels; up to 1024.
 * **render** (additive/render): partials into sound, with a ceiling.
 
+Every module that changes partials one at a time is a shaper (engine/src/modules/additive/shaper.rs): it says what it does to one partial, and the shaper weighs each partial by how far it is chosen (section 7.1) and moves it that share of the way. An empty slot is passed on untouched.
+
+* **level** (additive/level): an amplitude and dB, as the gain's.
+* **tilt** (additive/tilt): dB an octave about a pivot, and the odd and even partials apart.
+* **filter** (additive/filter): an analog filter's magnitude, the cookbook's seven responses, in up to 8 stages; no phase, no ringing, exact however fast it moves.
+* **notches** (additive/notches): a phaser's notches octaves apart or a flanger's hertz apart, moved by a position and a rate, faded in and out at the ends of their range: the barber pole.
+* **stretch** (additive/stretch): a stiff string's stretch, a power of n, and a shift in hertz.
+* **envelopes** (additive/envelopes): an envelope for each partial, its decay and release scaled by its frequency; it holds the voice through the longest release.
+* **spread** (additive/spread): each partial placed in the stereo field, alternate, random, or rotating, the lows kept centred.
+
+### 7.1. Choosing
+
+Every shaper chooses the partials it works on the same way (engine/src/modules/additive/choose.rs): all of them; by number, from a list such as "1, 3, 5-9, primes, every 3 from 2"; or by frequency, from and to, each with a soft edge some octaves wide and centred on it, so that a partial gliding across fades rather than switches. Invert takes the rest. A partial chosen partly is changed partly.
+
 ## 8. Tests
 
-testing/tests/additive.rs: the saw rendered is its series below the ceiling, to 2e-3; nothing sounds above half the rate however high a note plays; the ceiling leaves out what is above it; each shape peaks where its wave does; a chain is the same bits in any blocks and as the reference; partials join only partials and from one connection, and the render cannot be bypassed; partials from every voice into a global render are the newest voice's. dsp/src/additive.rs: a partial is a sine at its frequency and level; a gain moves in a line and holds; the size stays 1; a partial starting late lines up with one sounding; silent blocks at the top are left out. testing/tests/kinds.rs holds every kind to its rules, a port of partials being left unconnected there.
+testing/tests/additive.rs: the saw rendered is its series below the ceiling, to 2e-3; nothing sounds above half the rate however high a note plays; the ceiling leaves out what is above it; each shape peaks where its wave does; a chain is the same bits in any blocks and as the reference; partials join only partials and from one connection, and the render cannot be bypassed; partials from every voice into a global render are the newest voice's. Of the shapers: a level by number turns only the partials listed; choosing by frequency fades across its edges; a low pass is 3 dB down at its cutoff; a tilt slopes by octaves and turns odd from even; a stiff string's partials sharpen as sqrt(1 + B n^2); a comb's notches cut where it has them; envelopes let the high partials die first, and hold the voice through the release and then let it go; spread alternate puts odd partials left and even right; every shaper in one chain is the same bits in any blocks and as the reference. engine/src/modules/additive/choose.rs and filter.rs test the lists, the edges, and each response at its cutoff and far off. dsp/src/additive.rs: a partial is a sine at its frequency and level; a gain moves in a line and holds; the size stays 1; a partial starting late lines up with one sounding; silent blocks at the top are left out. testing/tests/kinds.rs holds every kind to its rules, a port of partials being left unconnected there.
 
 ## 9. Open
 
 * The controller shows an input of partials as one for sound ("partials in") and lets the engine refuse a wrong connection; with `partials` on every port of the protocol (since version 55) it could offer only what joins.
 * A rest set on an input of partials, by the command line's `set`, is heard on all 81 channels; nothing sets one, and nothing should.
-* The modules to come, roughly in this order: choosing partials (by number, list, or frequency, with soft edges, built into every module that works on some); a formula over n and frequency; filter curves, tilt, odd and even; per-partial envelopes and shimmer; stretch, shift, spread, detune; pan; mix, morph, and imprint; per-partial compression; wavetables, modes, and FM operator stacks as sources; FM by a sine, AM, ring modulation, and unison, which make more partials; a phase modulation input on the render; a partial follower.
+* The modules to come, roughly in this order: mix, morph, and imprint; a formula over n and frequency; shimmer and detune; per-partial compression; wavetables, modes, and FM operator stacks as sources; FM by a sine, AM, ring modulation, and unison, which make more partials; a phase modulation input on the render; a partial follower.

@@ -39,7 +39,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 // Surge XT's EQ and tone effects.
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
-use crate::modules::{Harmonics, Render};
+use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module, by two names (Rory, 5 November 2026): its shortname, which says what it is
@@ -285,6 +285,48 @@ pub fn kinds() -> &'static [Kind] {
             title: "harmonics",
             insertable: true,
             make: || Arc::new(Harmonics::default()),
+        },
+        Kind {
+            key: "additive/level",
+            title: "level",
+            insertable: true,
+            make: || Arc::new(Level::default()),
+        },
+        Kind {
+            key: "additive/tilt",
+            title: "tilt",
+            insertable: true,
+            make: || Arc::new(Tilt::default()),
+        },
+        Kind {
+            key: "additive/filter",
+            title: "filter",
+            insertable: true,
+            make: || Arc::new(PartialFilter::default()),
+        },
+        Kind {
+            key: "additive/notches",
+            title: "notches",
+            insertable: true,
+            make: || Arc::new(Notches::default()),
+        },
+        Kind {
+            key: "additive/stretch",
+            title: "stretch",
+            insertable: true,
+            make: || Arc::new(Stretch::default()),
+        },
+        Kind {
+            key: "additive/envelopes",
+            title: "envelopes",
+            insertable: true,
+            make: || Arc::new(Envelopes::default()),
+        },
+        Kind {
+            key: "additive/spread",
+            title: "spread",
+            insertable: true,
+            make: || Arc::new(Spread::default()),
         },
         Kind {
             key: "additive/render",
