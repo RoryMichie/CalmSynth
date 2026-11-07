@@ -944,3 +944,107 @@ fn intervals_are_the_same_in_any_blocks_and_as_the_reference() {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod resynthesis {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{Render, Resynthesis};
+    use calmsynth_engine::samples::{SampleAudio, SampleReference};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::{Document, ModuleId, ModuleSpec};
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, RATE, level, pressed};
+
+    /// A recording, left and right, of sines each `(hertz, left, right)`: the first list for the
+    /// first second, the second for the next.
+    fn recording(first: &[(f64, f32, f32)], second: &[(f64, f32, f32)]) -> Arc<SampleAudio> {
+        let mut channels = vec![Vec::new(), Vec::new()];
+        for (part, sines) in [first, second].into_iter().enumerate() {
+            for n in 0..RATE as usize {
+                let t = (part * RATE as usize + n) as f64 / RATE;
+                for (side, channel) in channels.iter_mut().enumerate() {
+                    let sum: f64 = sines
+                        .iter()
+                        .map(|&(hertz, l, r)| f64::from(if side == 0 { l } else { r }) * (std::f64::consts::TAU * hertz * t).sin())
+                        .sum();
+                    channel.push(sum as f32);
+                }
+            }
+        }
+        Arc::new(SampleAudio::new(channels, RATE, Some(60), None))
+    }
+
+    /// The recording resynthesized into the render, with its settings changed so.
+    fn patch(audio: Arc<SampleAudio>, settings: &[(&str, SettingChange)]) -> (Document, ModuleId) {
+        let mut spec: Arc<dyn ModuleSpec> =
+            Arc::new(Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() }));
+        for (name, change) in settings {
+            spec = spec.with_setting(name, change).unwrap();
+        }
+        let mut patch = Document::new();
+        let source = patch.add_named(spec, "resynthesis".into());
+        let renderer = patch.add(Render::default());
+        let output = patch.output();
+        patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        (patch, source)
+    }
+
+    /// Levels left and right at `hertz` over the samples from `from` to `to`.
+    fn heard(patch: &Document, key: u8, from: usize, to: usize, hertz: f64) -> (f64, f64) {
+        let sound = render(patch, CONFIG, &[to], &[pressed(0, key)]);
+        (level(&sound.left[from..to], hertz), level(&sound.right[from..to], hertz))
+    }
+
+    #[test]
+    fn a_recording_resynthesized_is_its_sines_at_their_levels_and_places() {
+        let audio = recording(&[(300.0, 0.4, 0.2), (1200.0, 0.3, 0.3)], &[(300.0, 0.4, 0.2), (1200.0, 0.3, 0.3)]);
+        let (patch, _) = patch(audio, &[]);
+        for (hertz, left, right) in [(300.0, 0.4, 0.2), (1200.0, 0.3, 0.3)] {
+            let (l, r) = heard(&patch, 60, 48_000, 52_800, hertz);
+            assert!((l - left).abs() < 0.01 && (r - right).abs() < 0.01, "{l} and {r} at {hertz}");
+        }
+    }
+
+    #[test]
+    fn an_octave_up_doubles_every_partial_and_tracking_off_keeps_them() {
+        let audio = recording(&[(300.0, 0.4, 0.4)], &[(300.0, 0.4, 0.4)]);
+        let (tracked, _) = patch(Arc::clone(&audio), &[]);
+        assert!((heard(&tracked, 72, 48_000, 52_800, 600.0).0 - 0.4).abs() < 0.01);
+        assert!(heard(&tracked, 72, 48_000, 52_800, 300.0).0 < 1e-3);
+        let (kept, _) = patch(audio, &[("key tracking", SettingChange::Number(0.0))]);
+        assert!((heard(&kept, 72, 48_000, 52_800, 300.0).0 - 0.4).abs() < 0.01);
+    }
+
+    #[test]
+    fn time_moves_at_the_speed_and_the_pitch_stays() {
+        // 300 Hz for a second, then 1200: at half speed, the second half second is still 300.
+        let audio = recording(&[(300.0, 0.4, 0.4)], &[(1200.0, 0.4, 0.4)]);
+        let (whole, _) = patch(Arc::clone(&audio), &[]);
+        assert!(heard(&whole, 60, 72_000, 76_800, 1200.0).0 > 0.38);
+        let (mut half, source) = patch(audio, &[]);
+        half.set_rest(source.port(Resynthesis::SPEED), 0.5).unwrap();
+        let (slow, fast) = (heard(&half, 60, 72_000, 76_800, 300.0).0, heard(&half, 60, 72_000, 76_800, 1200.0).0);
+        assert!((slow - 0.4).abs() < 0.01 && fast < 1e-3, "{slow} and {fast}");
+    }
+
+    #[test]
+    fn resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let audio = recording(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], &[(450.0, 0.2, 0.4)]);
+        let (mut patch, source) = patch(audio, &[]);
+        patch.set_rest(source.port(Resynthesis::POSITION), 0.4).unwrap();
+        let played = [pressed(0, 64)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+            assert_same_bits(&whole.right, &cut.right);
+        }
+        let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+        assert_same_bits(&whole.right, &right);
+    }
+}

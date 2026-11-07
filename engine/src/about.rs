@@ -696,6 +696,26 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "additive/resynthesis",
+        text: "An additive source made from a recording: the recording analysed into the sines it is made of, each followed from moment to moment as a track, and played back as partials. Anything can go in, a note, a voice, a loop, or a whole song, and everything after it in the chain works on it as on any partials: filter it, stretch it, morph it, give it envelopes, or move its pitch and time apart. The analysis is made once, the first time the patch plays with the recording, which for a whole song takes some seconds, and is kept in memory.\n\nIn speed mode it starts where the position says when its note begins and moves at the speed: 1 as recorded, 0.5 half as fast at the same pitch, 0 frozen on a moment, below 0 backwards. In position mode the position alone says where, for an envelope or an LFO to scan. Pitch and time are apart: with key tracking at 1 the recording plays as it was at the root key and moves with the note; at 0 it stays as recorded.\n\nWhat is not a steady sine, breath, noise, the crack of a drum, comes out as many short partials, a glassy, sparkling version of it. Where more sound at once than the render holds, the loudest are kept: raise the render's partials for dense material.",
+        inputs: &[
+            ("pitch", "The note's pitch, in semitones from the key played."),
+            ("level", "What every partial's level is multiplied by."),
+            ("speed", "In speed mode, how fast it moves through the recording: 1 as recorded, 0 still, below 0 backwards."),
+            ("position", "Where in the recording, from 0 at the start to 1 at the end: in speed mode where each note starts, in position mode where it is."),
+        ],
+        outputs: &[("partials", "The recording's partials at the moment reached.")],
+        settings: &[
+            ("sample", "The recording: a WAV file, one channel or two. Left and right are kept as each partial's place between them."),
+            ("time", "Speed, moving through the recording from where each note starts, or position, the position input saying where."),
+            ("loop", "Off, silence past either end; on, it comes round again."),
+            ("root key", "The key at which the recording plays at its own pitch; taken from the file where it says."),
+            ("key tracking", "How far the pitch follows the keys: 1 fully from the root key, 0 not at all, so the recording stays at its own pitch."),
+            ("floor", "How far below the loudest partial at each moment a partial is still kept, in dB: lower for a cleaner, sparser sound, higher for more of the detail and the noise. Changing it analyses the recording again."),
+            ("embedded", "Whether a saved patch carries the recording itself, rather than where its file was."),
+        ],
+    },
+    About {
         name: "additive/modes",
         text: "An additive source: the modes of a struck body as partials, at the frequencies a bar, a tine, a round membrane, a plate, a string, or a tube closed at one end rings at, the resonator's bodies. Each mode is as loud as a strike at one place moves it and as a pickup at another hears it, so moving the strike or pickup changes the tone as on the real thing: a string struck in the middle has no even modes.\n\nNothing here decays. Put the envelopes module after it, its ratio around 0.5 to 0.8, so the high modes die first; with the rest of the additive modules the body can then be stretched, filtered, or morphed into another, which a physical model cannot do.",
         inputs: &[
@@ -948,7 +968,10 @@ static ABOUT: &[About] = &[
             ("phase", "Phase modulation of the whole sound, in cycles of the fundamental: each partial is moved its number times as far, as an oscillator's phase input moves its wave. An LFO here is vibrato of the wave's position; an oscillator, PM. Unlike the rest of additive, the sidebands this makes are made in the render, so fast deep modulation can alias as it does on sound."),
         ],
         outputs: &[("audio", "The partials as sound.")],
-        settings: &[],
+        settings: &[(
+            "partials",
+            "How many partials the chain of modules feeding it may hold, from 64 to 8192; 1024 unless set. A source on its own rarely needs more than 1024, as that many harmonics reach the top of hearing from the lowest bass note up; what needs more is what multiplies partials, the stack, the intervals, and FM, and resynthesis of a full mix. Every voice pays for the partials that sound, about 12 percent of a core for 4096 at 48 kHz.",
+        )],
     },
     About {
         name: "mixing/pan",

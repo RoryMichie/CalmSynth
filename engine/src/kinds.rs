@@ -40,7 +40,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
-use crate::modules::{Flutter, Imprint, Intervals, Operators, PartialCompressor, PartialFollower, PartialStack};
+use crate::modules::{Flutter, Imprint, Intervals, Operators, PartialCompressor, PartialFollower, PartialStack, Resynthesis};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -293,6 +293,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "wavetable",
             insertable: true,
             make: || Arc::new(WavetablePartials::new(default_table(), "wavetable")),
+        },
+        Kind {
+            key: "additive/resynthesis",
+            title: "resynthesis",
+            insertable: true,
+            make: || Arc::new(Resynthesis::default()),
         },
         Kind {
             key: "additive/modes",

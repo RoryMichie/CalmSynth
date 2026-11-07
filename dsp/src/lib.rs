@@ -56,6 +56,7 @@ pub mod plaits;
 pub mod plate;
 pub mod program;
 pub mod quad_chorus;
+pub mod resynthesis;
 pub mod reverb;
 pub mod reverb1;
 pub mod reverb2;
