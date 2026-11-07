@@ -22,6 +22,22 @@ fn main() {
         analysis.memory() as f64 / 1e6,
         started.elapsed().as_secs_f64()
     );
+    // Partials sounding at once, every 5 ms: each band's peaks at the moment nearest.
+    let mut counts: Vec<usize> = (0..(analysis.seconds / 0.005) as usize)
+        .map(|step| {
+            let t = step as f64 * 0.005;
+            analysis.bands.iter().map(|band| band.at((t / band.hop).round() as isize).len()).sum()
+        })
+        .collect();
+    counts.sort_unstable();
+    let quantile = |q: f64| counts.get(((counts.len() - 1) as f64 * q) as usize).copied().unwrap_or(0);
+    println!(
+        "partials at once: median {}, 95th percentile {}, most {}; above 1024 {:.1} percent of the time",
+        quantile(0.5),
+        quantile(0.95),
+        counts.last().copied().unwrap_or(0),
+        100.0 * counts.iter().filter(|&&c| c > 1024).count() as f64 / counts.len().max(1) as f64
+    );
     let n = analysis.tracks as usize;
     let (mut first, mut last) = (vec![(0usize, usize::MAX); n], vec![0usize; n]);
     let (mut f_first, mut f_last, mut energy) = (vec![0.0f32; n], vec![0.0f32; n], vec![0.0f64; n]);
