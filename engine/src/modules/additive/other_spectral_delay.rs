@@ -249,7 +249,8 @@ impl Unit for OtherDelayUnit {
         let seconds = context.seconds;
         let frames_a_second = 1.0 / seconds;
         let longest = (self.frames - 2) as f32;
-        let given = heard.len.min(self.half);
+        // Once the voice is let go and nothing before still holds it, what comes in is not heard.
+        let given = if context.live { heard.len.min(self.half) } else { 0 };
 
         // The gate, by the flux over the last 5 ms against the levels now.
         if self.transients {

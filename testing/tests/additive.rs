@@ -1822,6 +1822,21 @@ mod spectral_delay {
     }
 
     #[test]
+    fn a_source_giving_on_after_its_key_is_cut_there_and_its_echoes_ring_out() {
+        // A sine with no envelope, which gives on for as long as it is asked: once its key is up
+        // the delay hears no more of it, echoes what came before, and lets the voice go.
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(SpectralDelay::default())]);
+        for (port, rest) in [(SpectralDelay::TIME, 0.3), (SpectralDelay::TILT, 0.0), (SpectralDelay::FEEDBACK, 0.0), (SpectralDelay::MIX, 1.0)] {
+            patch.set_rest(ids[0].port(port), rest).unwrap();
+        }
+        let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
+        let heard = render(&patch, CONFIG, &[48_000 * 4], &played).left.to_vec();
+        let (dry, after, echo) = (at(&heard, 0.02, 0.08), at(&heard, 0.15, 0.25), at(&heard, 0.32, 0.38));
+        assert!((dry - 1.0).abs() < 0.01 && after < 1e-3 && (echo - 1.0).abs() < 0.01, "{dry} {after} {echo}");
+        assert!(heard[48_000 * 3..].iter().all(|&s| s == 0.0), "the voice is let go");
+    }
+
+    #[test]
     fn the_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay::default())];
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
@@ -1939,6 +1954,19 @@ mod other_spectral_delay {
         let echoed = at(&heard, 0.3, 0.32);
         let once = at(&delayed(OtherSpectralDelay { echoed: false, ..gated }, &rests, 0.6), 0.3, 0.32);
         assert!(echoed > 0.5 && once < 0.5 * echoed, "{echoed} {once}");
+    }
+
+    #[test]
+    fn a_source_giving_on_after_its_key_lets_the_voice_go_after_the_longest() {
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(OtherSpectralDelay::default())]);
+        patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.3).unwrap();
+        patch.set_rest(ids[0].port(OtherSpectralDelay::SLOPE), 0.0).unwrap();
+        let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
+        let heard = render(&patch, CONFIG, &[48_000 * 4], &played).left.to_vec();
+        let echo = level(&heard[(0.32 * 48_000.0) as usize..(0.38 * 48_000.0) as usize], 220.0);
+        let after = level(&heard[(0.45 * 48_000.0) as usize..(0.55 * 48_000.0) as usize], 220.0);
+        assert!((echo - 1.0).abs() < 0.01 && after < 1e-3, "{echo} {after}");
+        assert!(heard[48_000 * 3..].iter().all(|&s| s == 0.0), "the voice is let go");
     }
 
     #[test]

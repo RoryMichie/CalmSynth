@@ -69,6 +69,8 @@ struct DelayUnit {
     half: usize,
     /// Frame after frame, each `half` slots.
     kept: Box<[Kept]>,
+    /// Each slot's frequency when it was last given a partial: its time once nothing is given.
+    last: Box<[f32]>,
     /// The frame to be written next.
     at: usize,
     /// Frames since anything was given, and whether an echo sounded last frame.
@@ -132,6 +134,7 @@ impl ModuleSpec for SpectralDelay {
             frames,
             half,
             kept: vec![Kept::default(); frames * half].into_boxed_slice(),
+            last: vec![0.0; half].into_boxed_slice(),
             at: 0,
             quiet: usize::MAX,
             sounding: false,
@@ -139,7 +142,9 @@ impl ModuleSpec for SpectralDelay {
     }
 
     fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
-        std::mem::size_of::<DelayUnit>() + self.frames(config.sample_rate) * (capacity / 2) * std::mem::size_of::<Kept>()
+        std::mem::size_of::<DelayUnit>()
+            + self.frames(config.sample_rate) * (capacity / 2) * std::mem::size_of::<Kept>()
+            + (capacity / 2) * std::mem::size_of::<f32>()
     }
 }
 
@@ -156,16 +161,20 @@ impl Unit for DelayUnit {
         let (feedback, mix) = (feedback.clamp(0.0, 0.99), mix.clamp(0.0, 1.0));
         let frames_a_second = 1.0 / context.seconds;
         let longest = (self.frames - 2) as f32;
-        let given = heard.len.min(self.half);
+        // Once the voice is let go and nothing before still holds it, what comes in is not heard.
+        let given = if context.live { heard.len.min(self.half) } else { 0 };
         let mut gave = false;
         let mut top = 0;
         for slot in 0..self.half {
             let p = if slot < given { heard.get(slot) } else { Partial::default() };
             // Given is heard: a partial at no level, as envelopes leave one, is nothing.
             gave |= p.amplitude.abs() >= SILENT;
-            // The time by the partial's frequency, or where it has none, the last kept's.
-            let before = self.kept((self.at + self.frames - 1) % self.frames, slot);
-            let f = if p.empty() { before.frequency } else { p.frequency }.abs().max(1.0);
+            // The time by the partial's frequency, or where it has none, the last it was given:
+            // a partial gone, or not heard once the key is up, echoes at the time it had.
+            if !p.empty() {
+                self.last[slot] = p.frequency;
+            }
+            let f = self.last[slot].abs().max(1.0);
             let seconds = time.max(0.0) * libm::exp2f(tilt * libm::log2f(f / PIVOT));
             let delay = (seconds * frames_a_second).clamp(1.0, longest);
             let whole = delay.floor();
@@ -210,6 +219,7 @@ impl Unit for DelayUnit {
     fn note_on(&mut self, first: bool) {
         if first {
             self.kept.fill(Kept::default());
+            self.last.fill(0.0);
             self.at = 0;
             self.sounding = false;
         }
