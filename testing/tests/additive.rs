@@ -1197,6 +1197,66 @@ mod resynthesis {
     }
 
     #[test]
+    fn as_bins_a_note_after_one_let_go_is_the_first_again() {
+        // A chord with a gap at 0.2 s, at half speed, where the bins keep the phases they were
+        // born with: its tracks are born again after the gap, well into the first note. Played
+        // again on the same voice, once the first has ended or while it rings, the second note is
+        // the first again; its sines are not the first's, born by the first's clock, sounding on.
+        let wave: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                if (0.2..0.3).contains(&t) {
+                    return 0.0;
+                }
+                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], RATE, Some(60), None));
+        for reuse in [false, true] {
+            let mut spec: Arc<dyn ModuleSpec> =
+                Arc::new(Resynthesis::with(audio.clone(), SampleReference { name: "test".into(), ..SampleReference::default() }));
+            spec = spec.with_setting("model", &SettingChange::Choice(1)).unwrap();
+            let mut patch = Document::new();
+            let source = patch.add_named(spec, "resynthesis".into());
+            patch.set_rest(source.port(Resynthesis::SPEED), 0.5).unwrap();
+            let renderer = patch.add(Render { partials: 4096, ..Render::default() });
+            let output = patch.output();
+            patch.connect(renderer.port(0), output.port(0)).unwrap();
+            if reuse {
+                // Envelopes hold the voice through a release of a second, and the key played
+                // again takes it while it rings.
+                let envelopes = patch.add(calmsynth_engine::modules::Envelopes::default());
+                for (port, rest) in [(1, 0.0), (3, 1.0), (4, 1.0), (6, 1.0)] {
+                    patch.set_rest(envelopes.port(port), rest).unwrap();
+                }
+                patch.connect(source.port(0), envelopes.port(0)).unwrap();
+                patch.connect(envelopes.port(0), renderer.port(Render::PARTIALS)).unwrap();
+                patch.set_polyphony(calmsynth_engine::polyphony::Polyphony::Poly(1)).unwrap();
+                let note = patch.group_note(None).unwrap();
+                let changed = patch
+                    .module(note)
+                    .unwrap()
+                    .with_setting("reuse old voice if key is played again", &SettingChange::Switch(true))
+                    .unwrap();
+                patch.replace(note, changed).unwrap();
+            } else {
+                patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+            }
+            // One voice, so the second note is played by the voice that played the first.
+            patch.set_voices(1).unwrap();
+            let again = 40_000;
+            let released = calmsynth_engine::Event { at: again, played: calmsynth_engine::Played::Released { key: 60 } };
+            let played = [pressed(0, 60), released, pressed(again, 60)];
+            let heard = render(&patch, CONFIG, &[80_000], &played).left;
+            // From a tenth of a second in, the first note's sines faded and the envelope steady.
+            let (first, second) = (&heard[4_800..again], &heard[again + 4_800..]);
+            let worst = first.iter().zip(second).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+            // Carried on, the clock runs on from the first note, which rounds a little differently.
+            assert!(worst < 5e-3, "reusing {reuse}: the second note strays {worst} from the first");
+        }
+    }
+
+    #[test]
     fn slowed_with_attacks_it_keeps_the_speed_s_time() {
         // Clicks every 250 ms over a tone that goes from 1 to 2 kHz at 1.5 s: at half speed, six
         // attacks played at their own speed before the change would bring it 120 ms early, but

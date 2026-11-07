@@ -911,8 +911,36 @@ impl Unit for ResynthesisUnit {
         out.len = base + self.noise.len();
     }
 
-    fn note_on(&mut self, _: bool) {
+    fn note_on(&mut self, first: bool) {
         self.fresh = true;
         self.draws = 0;
+        if first {
+            self.forget();
+        } else {
+            // A voice carried on, its key played again while it rang: the render's sines run on,
+            // but the playing starts over. Every track takes a new slot, its phase set for where
+            // it now is, the slots it had fading out over the frame as the new fade in; kept,
+            // each would sound on with the phase it had, which where the bins are not steered to
+            // the recording's, by position or at another speed, they would keep the note through.
+            self.slots.clear();
+            self.next.clear();
+        }
+    }
+
+    fn ended(&mut self) {
+        self.forget();
+    }
+}
+
+impl ResynthesisUnit {
+    /// The render begins its sines afresh, on a voice's first note and at its end: so every track
+    /// takes a slot anew, its phase set by the clock begun again. Kept, a track still sounding
+    /// when the last note let go would sound on in its slot with the phase it had then, and the
+    /// render, begun again, would play it out of step with the recording.
+    fn forget(&mut self) {
+        self.slots.clear();
+        self.next.clear();
+        self.used.fill(false);
+        self.was_used.fill(false);
     }
 }
