@@ -22,7 +22,7 @@ pub use additive::{
 };
 pub use additive::{
     Algorithm as OperatorAlgorithm, IntervalMode, Intervals, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
-    OtherSpectralDelay, Resynthesis, ResynthesisLocking, Stack as PartialStack, ExcitableMorph, Saturator, SpectralDelay, SyncPartials, SyncShape, Lag, Loudest, LoudestShape, Magnet, MagnetTargets, Phase, PhaseShape, Phasing,
+    NotHarmonic, OtherSpectralDelay, Resynthesis, ResynthesisLocking, Stack as PartialStack, ExcitableMorph, Saturator, SpectralDelay, SyncPartials, SyncShape, Lag, Loudest, LoudestShape, Magnet, MagnetTargets, Phase, PhaseShape, Phasing,
 };
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};

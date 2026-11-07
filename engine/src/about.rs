@@ -855,10 +855,11 @@ static ABOUT: &[About] = &[
         text: "Copies partials at intervals: octaves, fifths, chords, or anything between, in semitones. In chord mode every chosen partial sounds at every interval all the time, so one voice plays an octave and a fifth, or a whole chord, and everything after shapes it as one spectrum. Each copy takes a slot of its own, so with more intervals fewer partials are kept.\n\nIn particles mode the copies come and go: little grains, each a single chosen partial at an interval drawn from the list, swelling and fading over about the duration, placed at random within the spread, as many beginning each second as the density says. A particle follows its partial while it lives, so it shares its envelope and its flutter. Sparse and short is glitter on a sound; dense and long, a shimmering cloud of harmony around it.",
         inputs: &[
             ("partials", "The partials to copy."),
-            ("level", "How loud the copies are against the partials they copy; a copy at 0 semitones in chord mode is at the partial's own level."),
+            ("level", "How loud the copies are against the partials they copy; a copy at 0 semitones in chord mode is at the dry level instead."),
             ("density", "For particles, how many begin each second; at most 64 sound at once."),
             ("duration", "For particles, about how long each lasts, in seconds."),
             ("spread", "For particles, how far from their partial's place they may sit between left and right."),
+            ("dry", "How loud the chosen partials are as they came: in chord mode the copy at 0 semitones, in particles mode the partials the particles are drawn from. At 0 only the copies sound, so a list of \"-1\" moves the chosen partials down a semitone. Partials not chosen are always as they came."),
         ],
         outputs: &[("partials", "The partials and their copies.")],
         settings: &[
@@ -977,6 +978,17 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The partials, then their echoes.")],
         settings: &[("longest", "The longest delay any partial may have, in seconds: what is kept in memory.")],
+    },
+    About {
+        name: "additive/absolutely not the harmonic series",
+        text: "Moves the chosen partials by so many semitones, and then by so many hertz: the overtones you want rather than the ones the harmonic series gives you. Choose a square wave's fifth harmonic by number, its major third two octaves up, and move it down a semitone, and the square has a minor third in it instead; choose a bass's upper partials by frequency and move them a quarter tone for a sour, beating growl. A partial keeps its number, so whatever comes after still finds it as the same partial.\n\nSemitones keep a sound harmonic if every partial moves, as a transposition; hertz never do, as a frequency shifter. Chosen part way, by a soft edge, a partial moves that share of the way.\n\nOn a resynthesis it moves the frequencies but not the phases the resynthesis steers its bins by, so in the unnecessarily high-quality model a sine drifts apart, as a cheap pitch shifter does; to move a whole recording, use the resynthesis's own pitch, which keeps its bins together.",
+        inputs: &[
+            ("partials", "The partials to move."),
+            ("semitones", "How far the chosen partials move in pitch: 12 is an octave up."),
+            ("hertz", "How many hertz are then added to each chosen partial."),
+        ],
+        outputs: &[("partials", "The partials, the chosen ones moved.")],
+        settings: &[],
     },
     About {
         name: "additive/the other spectral delay",

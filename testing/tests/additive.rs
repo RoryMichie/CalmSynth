@@ -1956,3 +1956,82 @@ mod other_spectral_delay {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod not_harmonic {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{HarmonicShape, Harmonics, NotHarmonic};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, level, pressed, through};
+
+    /// The shifter choosing by number the partials listed.
+    fn by_number(numbers: &str) -> Arc<dyn ModuleSpec> {
+        NotHarmonic::default()
+            .with_setting("choose", &SettingChange::Choice(1))
+            .unwrap()
+            .with_setting("numbers", &SettingChange::Text(numbers.into()))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_square_s_major_third_moved_down_a_semitone_is_a_minor_third() {
+        let square = || Harmonics::of(HarmonicShape::Square, 16);
+        let (plain, _) = through(square(), vec![]);
+        let was = render(&plain, CONFIG, &[24_000], &[pressed(0, 57)]).left[4800..].to_vec();
+        let (mut patch, ids) = through(square(), vec![by_number("5")]);
+        patch.set_rest(ids[0].port(NotHarmonic::SEMITONES), -1.0).unwrap();
+        let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left[4800..].to_vec();
+        let minor = 1100.0 * 2f64.powf(-1.0 / 12.0);
+        let (third, moved, gone, fifth) = (level(&was, 1100.0), level(&heard, minor), level(&heard, 1100.0), level(&heard, 660.0));
+        assert!(third > 0.05 && (moved - third).abs() < 3e-3 && gone < 1e-3, "{third} {moved} {gone}");
+        assert!((fifth - level(&was, 660.0)).abs() < 3e-3, "the rest as it was");
+    }
+
+    #[test]
+    fn hertz_are_added_after_the_semitones() {
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(NotHarmonic::default())]);
+        patch.set_rest(ids[0].port(NotHarmonic::SEMITONES), 12.0).unwrap();
+        patch.set_rest(ids[0].port(NotHarmonic::HERTZ), 50.0).unwrap();
+        let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left[4800..].to_vec();
+        assert!((level(&heard, 490.0) - 1.0).abs() < 3e-3 && level(&heard, 220.0) < 1e-3);
+    }
+
+    #[test]
+    fn absolutely_not_the_harmonic_series_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), vec![by_number("odd")]);
+        patch.set_rest(ids[0].port(NotHarmonic::SEMITONES), 0.5).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            assert_same_bits(&whole.left, &render(&patch, CONFIG, &blocks, &played).left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
+
+#[test]
+fn the_intervals_dry_level_sets_the_chosen_partials_as_they_came() {
+    // Chord: a copy at 0 at the dry level, the fifth at the copies'.
+    let intervals = Intervals::default()
+        .with_setting("intervals", &calmsynth_engine::settings::SettingChange::Text("0, 7".into()))
+        .unwrap();
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![intervals]);
+    patch.set_rest(ids[0].port(Intervals::LEVEL), 0.5).unwrap();
+    patch.set_rest(ids[0].port(Intervals::DRY), 0.25).unwrap();
+    let tail = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left[9600..].to_vec();
+    assert!((level(&tail, 220.0) - 0.25).abs() < 3e-3 && (level(&tail, 220.0 * 2f64.powf(7.0 / 12.0)) - 0.5).abs() < 3e-3);
+    // Particles: at a dry of 0, only the particles.
+    let intervals = Intervals { mode: IntervalMode::Particles, ..Intervals::default() }
+        .with_setting("intervals", &calmsynth_engine::settings::SettingChange::Text("7, 12".into()))
+        .unwrap();
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![intervals]);
+    patch.set_rest(ids[0].port(Intervals::DRY), 0.0).unwrap();
+    let tail = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]).left[9600..].to_vec();
+    assert!(level(&tail, 220.0) < 2e-3 && level(&tail, 440.0) > 0.01);
+}

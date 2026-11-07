@@ -6,7 +6,8 @@
 //!
 //! * **chord:** every chosen partial is copied at every interval, all the time: so a voice plays
 //!   an octave and a fifth, or a whole chord, through whatever comes after as one spectrum. A copy
-//!   at 0 semitones is the partial at its own level; every other copy is at the copies' level. Each
+//!   at 0 semitones is the partial at the dry level; every other copy is at the copies' level. With
+//!   no 0 in the list, a chosen partial is only its copies: "-1" alone moves it down a semitone. Each
 //!   partial's copies take slots of their own, so a list keeps 1024 / n partials for n intervals.
 //!   A partial not chosen is kept whole in its first slot, its other copies silent.
 //! * **particles:** copies come and go: each a single chosen partial, drawn at random, moved to an
@@ -16,7 +17,8 @@
 //!   up to 64 sounding at once; the list's own partials sound as they came, at their own level.
 //!   A particle follows its partial as it lives, its frequency, level, and pan moving with it, so a
 //!   partial dying under an envelope takes its particles with it. Each note draws afresh, from its
-//!   own random value, so a rendering is the same every time.
+//!   own random value, so a rendering is the same every time. The chosen partials as they came are at
+//!   the dry level, so at 0 only their particles sound.
 //!
 //! Particles sit in the list's last 64 slots, and a list given to it is kept to the slots below.
 
@@ -87,6 +89,9 @@ impl Intervals {
     pub const DENSITY: usize = 2;
     pub const DURATION: usize = 3;
     pub const SPREAD: usize = 4;
+    /// The chosen partials as they came, as a share of their level (Rory, 8 November 2026: "make
+    /// it remove the dry partials rather than keep them there alongside the ones it added").
+    pub const DRY: usize = 5;
 }
 
 /// A particle: which slot it copies, its ratio, where it is placed, its phase, and how far it is
@@ -183,6 +188,7 @@ impl ModuleSpec for Intervals {
                 .depth(-0.02, 0.02)
                 .used(particles),
             Input::parameter("spread", 0.5, Combines::Adds).range(0.0, 1.0).used(particles),
+            Input::parameter("dry", 1.0, Combines::Multiplies).range(0.0, 2.0),
         ];
         inputs.extend(self.choose.inputs());
         inputs
@@ -238,7 +244,7 @@ impl ModuleSpec for Intervals {
 impl IntervalsUnit {
     fn chord(&mut self, context: &Context<'_>, out: &mut List) {
         let heard = context.list();
-        let [level, from, to, edge] = [0, 4, 5, 6].map(|at| context.values[at]);
+        let [level, dry, from, to, edge] = [0, 4, 5, 6, 7].map(|at| context.values[at]);
         let n = self.count;
         let room = out.capacity() / n;
         // The lowest copy's share of its partial's frequency, the partial itself where it is lower.
@@ -264,7 +270,7 @@ impl IntervalsUnit {
             for copy in 0..n {
                 let copied = Partial {
                     frequency: p.frequency * self.ratios[copy],
-                    amplitude: if self.unison[copy] { p.amplitude } else { p.amplitude * level },
+                    amplitude: if self.unison[copy] { p.amplitude * dry } else { p.amplitude * level },
                     ..p
                 };
                 let alone = if copy == 0 { p } else { Partial { amplitude: 0.0, ..p } };
@@ -276,7 +282,7 @@ impl IntervalsUnit {
 
     fn particles(&mut self, context: &Context<'_>, out: &mut List) {
         let heard = context.list();
-        let [level, density, duration, spread, from, to, edge] = [0, 1, 2, 3, 4, 5, 6].map(|at| context.values[at]);
+        let [level, density, duration, spread, dry, from, to, edge] = [0, 1, 2, 3, 4, 5, 6, 7].map(|at| context.values[at]);
         if self.fresh {
             self.fresh = false;
             self.seed = u64::from(context.note.random.to_bits()) << 32 | u64::from(context.note.random_2.to_bits());
@@ -284,11 +290,15 @@ impl IntervalsUnit {
             self.owed = 0.0;
             self.particles = [None; MOST_PARTICLES];
         }
-        // The list's own partials as they came, below the particles' slots.
+        // The list's own partials as they came, the chosen at the dry level, below the particles'
+        // slots.
         let base = out.capacity() - MOST_PARTICLES;
         let kept = heard.len.min(base);
         for at in 0..kept {
-            out.set(at, heard.get(at));
+            let mut p = heard.get(at);
+            let chosen = self.choose.weight(&p, from, to, edge);
+            p.amplitude *= 1.0 - chosen + chosen * dry;
+            out.set(at, p);
         }
         for at in kept..base {
             out.set(at, Partial::default());
