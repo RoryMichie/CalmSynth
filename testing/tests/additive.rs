@@ -73,11 +73,29 @@ fn the_saw_rendered_is_its_series_below_the_ceiling() {
 }
 
 #[test]
+fn a_render_holds_as_many_partials_as_it_is_set_to() {
+    // A saw of 2000 harmonics on the lowest key, 8.2 Hz, so all of them sound below the ceiling:
+    // harmonic 1500 is heard where the render holds 4096 and not where it holds the 1024 it holds
+    // unless set.
+    let key = 0;
+    let f = hertz_of(key);
+    let at = |partials| {
+        let patch = chain(Harmonics::of(HarmonicShape::Saw, 2000), Render { partials, ..Render::default() });
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, key)]);
+        level(&heard.left[..], 1500.0 * f)
+    };
+    let expected = 2.0 / std::f64::consts::PI / 1500.0;
+    let (many, few) = (at(4096), at(1024));
+    assert!((many - expected).abs() < 0.1 * expected, "{many} where {expected} was expected");
+    assert!(few < 0.02 * expected, "{few} where nothing was expected");
+}
+
+#[test]
 fn nothing_sounds_above_half_the_rate_however_high_it_plays() {
     // A saw at 5.3 kHz, its fourth harmonic past 20 kHz and its fifth past half the rate, with
     // the ceiling opened up to it: only the first four are heard.
     let key = 112;
-    let patch = chain(Harmonics::default(), Render { ceiling: 24_000.0 });
+    let patch = chain(Harmonics::default(), Render { ceiling: 24_000.0, ..Render::default() });
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, key)]);
     let f = hertz_of(key);
     let tail = &heard.left[4800..];
@@ -93,7 +111,7 @@ fn nothing_sounds_above_half_the_rate_however_high_it_plays() {
 #[test]
 fn the_ceiling_leaves_out_what_is_above_it() {
     let key = 57; // 220 Hz
-    let patch = chain(Harmonics::of(HarmonicShape::Square, 64), Render { ceiling: 1000.0 });
+    let patch = chain(Harmonics::of(HarmonicShape::Square, 64), Render { ceiling: 1000.0, ..Render::default() });
     let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, key)]);
     let tail = &heard.left[4800..];
     assert!((level(tail, 660.0) - 4.0 / std::f64::consts::PI / 3.0).abs() < 2e-3);
@@ -120,7 +138,7 @@ fn each_shape_peaks_where_its_wave_does() {
 
 #[test]
 fn a_chain_of_partials_is_the_same_in_any_blocks_and_as_the_reference() {
-    let patch = chain(Harmonics::of(HarmonicShape::Pulse, 300), Render { ceiling: 9000.0 });
+    let patch = chain(Harmonics::of(HarmonicShape::Pulse, 300), Render { ceiling: 9000.0, ..Render::default() });
     let played = [pressed(0, 40), pressed(700, 52), Event { at: 2500, played: Played::Released { key: 40 } }];
     let whole = render(&patch, CONFIG, &[6000], &played);
     for blocks in [&[1usize; 6000][..], &[7, 64, 1000, 4929], &[33; 182]] {

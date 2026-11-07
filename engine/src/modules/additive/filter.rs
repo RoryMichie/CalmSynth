@@ -136,7 +136,7 @@ impl Shape for FilterShape {
         Some(made.map(|()| changed))
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {}
+    fn state(&self, _: &EngineConfig, _capacity: usize) -> Self::State {}
 
     #[inline]
     fn change(&self, _: &mut (), own: &[f32], _: usize, p: &mut Partial) {

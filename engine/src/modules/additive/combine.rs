@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
-use crate::partials::{Context, List, MOST, Partial, Unit, alone};
+use crate::partials::{Context, List, Partial, Unit, alone};
 use crate::settings::{Setting, SettingChange};
 
 use super::choose::Choose;
@@ -80,7 +80,7 @@ impl ModuleSpec for Mix {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(MixUnit))
     }
 }
@@ -89,7 +89,7 @@ impl Unit for MixUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let (a, b) = (context.lists[0], context.lists[1]);
         let levels = [context.values[0], context.values[1]];
-        let len = (2 * a.len.max(b.len)).min(MOST);
+        let len = (2 * a.len.max(b.len)).min(out.capacity());
         for at in 0..len {
             let (from, level) = if at % 2 == 0 { (a, levels[0]) } else { (b, levels[1]) };
             let mut p = from.get(at / 2);
@@ -170,11 +170,11 @@ impl ModuleSpec for Morph {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(MorphUnit { choose: self.choose.clone() }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<MorphUnit>() + self.choose.memory()
     }
 }

@@ -89,11 +89,11 @@ impl ModuleSpec for Follower {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(FollowerUnit { choose: self.choose.clone(), now: [0.0; 2], step: [0.0; 2] }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<FollowerUnit>() + self.choose.memory()
     }
 }

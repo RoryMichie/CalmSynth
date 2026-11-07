@@ -25,8 +25,11 @@ use crate::module::{
     VoiceOutputs, Voicing,
 };
 
-/// The most partials a list holds.
-pub const MOST: usize = 1024;
+/// The most partials a list may hold: the most a render may be set to (docs/engine/partials.md,
+/// section 10.1).
+pub const MOST: usize = 8192;
+/// How many a list holds where no render says otherwise.
+pub const DEFAULT: usize = 1024;
 /// Samples to a frame: how often a chain works its partials out.
 pub const FRAME: usize = 64;
 
@@ -88,37 +91,39 @@ impl Partial {
 }
 
 /// A list of partials, field by field: slot `at` of each array is one partial. Slots from `len`
-/// on are empty, and are never read.
+/// on are empty, and are never read. Every list of a chain holds as many slots, its capacity.
 #[derive(Clone, Debug)]
 pub struct List {
-    pub frequency: Box<[f32; MOST]>,
-    pub amplitude: Box<[f32; MOST]>,
-    pub pan: Box<[f32; MOST]>,
-    pub phase: Box<[f32; MOST]>,
-    pub number: Box<[f32; MOST]>,
+    pub frequency: Box<[f32]>,
+    pub amplitude: Box<[f32]>,
+    pub pan: Box<[f32]>,
+    pub phase: Box<[f32]>,
+    pub number: Box<[f32]>,
     pub len: usize,
 }
 
 impl Default for List {
     fn default() -> Self {
-        Self::new()
+        Self::new(DEFAULT)
     }
 }
 
 impl List {
-    /// Bytes a list allocates.
-    pub const MEMORY: usize = 5 * MOST * std::mem::size_of::<f32>();
+    /// Bytes a list of `capacity` slots allocates.
+    pub const fn memory(capacity: usize) -> usize {
+        5 * capacity * std::mem::size_of::<f32>()
+    }
 
-    /// An empty list. It allocates, and is made only when a module is built.
-    pub fn new() -> Self {
-        Self {
-            frequency: Box::new([0.0; MOST]),
-            amplitude: Box::new([0.0; MOST]),
-            pan: Box::new([0.0; MOST]),
-            phase: Box::new([0.0; MOST]),
-            number: Box::new([0.0; MOST]),
-            len: 0,
-        }
+    /// An empty list of `capacity` slots. It allocates, and is made only when a module is built.
+    pub fn new(capacity: usize) -> Self {
+        let slots = || vec![0.0; capacity].into_boxed_slice();
+        Self { frequency: slots(), amplitude: slots(), pan: slots(), phase: slots(), number: slots(), len: 0 }
+    }
+
+    /// How many slots it holds.
+    #[inline(always)]
+    pub fn capacity(&self) -> usize {
+        self.frequency.len()
     }
 
     #[inline(always)]
@@ -150,12 +155,13 @@ impl List {
     /// list keeps its lowest slots alike. Every partial keeps its number.
     pub fn merge_from<'a>(&mut self, count: usize, list: impl Fn(usize) -> &'a List) {
         let longest = (0..count).map(|k| list(k).len).max().unwrap_or(0);
+        let most = self.capacity();
         let mut at = 0;
         'rounds: for slot in 0..longest {
             for k in 0..count {
                 let from = list(k);
                 if slot < from.len {
-                    if at == MOST {
+                    if at == most {
                         break 'rounds;
                     }
                     self.set(at, from.get(slot));
@@ -256,6 +262,9 @@ impl Member {
 pub struct Chain {
     pub members: Vec<Member>,
     pub voicing: Voicing,
+    /// How many slots each of its lists holds: the most any render among its members is set to,
+    /// and [`DEFAULT`] where none says.
+    pub capacity: usize,
     /// Where each member's ports are among the chain's, worked out once with it.
     shape: Arc<Shape>,
 }
@@ -263,7 +272,13 @@ pub struct Chain {
 impl Chain {
     pub fn new(members: Vec<Member>, voicing: Voicing) -> Self {
         let shape = Arc::new(Shape::of(&members));
-        Self { members, voicing, shape }
+        let capacity = members
+            .iter()
+            .filter_map(|member| member.spec.partials_capacity())
+            .max()
+            .unwrap_or(DEFAULT)
+            .clamp(1, MOST);
+        Self { members, voicing, capacity, shape }
     }
 
     /// The chain's port of member `member`'s input `port`, where it is one of the chain's.
@@ -315,8 +330,10 @@ impl ModuleSpec for Chain {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        let units: usize = self.members.iter().map(|member| member.spec.partial_unit_memory(config)).sum();
-        let lists = (self.members.len() + 2 + self.shape.merges) * List::MEMORY;
+        let capacity = self.capacity;
+        let units: usize =
+            self.members.iter().map(|member| member.spec.partial_unit_memory(config, capacity)).sum();
+        let lists = (self.members.len() + 2 + self.shape.merges) * List::memory(capacity);
         let scratch = (self.shape.inputs + self.shape.most_out) * std::mem::size_of::<f32>();
         let boxes = self.members.len() * (std::mem::size_of::<Box<dyn Unit>>() + std::mem::size_of::<List>());
         Each::<ChainVoice>::memory(voices) + voices * (units + lists + scratch + boxes)
@@ -325,16 +342,17 @@ impl ModuleSpec for Chain {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let shape = &self.shape;
         let seconds = (FRAME as f64 / config.sample_rate) as f32;
+        let capacity = self.capacity;
         Each::build(numbering.count, || ChainVoice {
             units: self
                 .members
                 .iter()
-                .map(|member| member.spec.partial_unit(config).unwrap_or_else(|| Box::new(Silent)))
+                .map(|member| member.spec.partial_unit(config, capacity).unwrap_or_else(|| Box::new(Silent)))
                 .collect(),
-            lists: self.members.iter().map(|_| List::new()).collect(),
-            spare: List::new(),
-            empty: List::new(),
-            merged: (0..shape.merges).map(|_| List::new()).collect(),
+            lists: self.members.iter().map(|_| List::new(capacity)).collect(),
+            spare: List::new(capacity),
+            empty: List::new(capacity),
+            merged: (0..shape.merges).map(|_| List::new(capacity)).collect(),
             values: vec![0.0; shape.inputs].into_boxed_slice(),
             made: vec![0.0; shape.most_out].into_boxed_slice(),
             shape: Arc::clone(shape),
@@ -536,11 +554,11 @@ impl Voice for SilentVoice {
 
 #[cfg(test)]
 mod tests {
-    use super::{List, MOST, Partial};
+    use super::{List, DEFAULT, Partial};
 
     /// A list of `len` partials, each numbered from `first`.
     fn numbered(first: usize, len: usize) -> List {
-        let mut list = List::new();
+        let mut list = List::new(DEFAULT);
         for at in 0..len {
             list.set(at, Partial { frequency: 1.0, amplitude: 1.0, number: (first + at) as f32, ..Partial::default() });
         }
@@ -552,7 +570,7 @@ mod tests {
     fn a_merge_takes_each_list_in_turn_and_passes_over_one_with_no_more() {
         let (a, b, c) = (numbered(100, 3), numbered(200, 1), numbered(300, 2));
         let lists = [&a, &b, &c];
-        let mut merged = List::new();
+        let mut merged = List::new(DEFAULT);
         merged.merge_from(3, |k| lists[k]);
         let numbers: Vec<f32> = (0..merged.len).map(|at| merged.get(at).number).collect();
         assert_eq!(numbers, [100.0, 200.0, 300.0, 101.0, 301.0, 102.0]);
@@ -560,14 +578,14 @@ mod tests {
 
     #[test]
     fn a_merge_too_long_keeps_each_list_s_lowest_alike() {
-        let (a, b) = (numbered(1, MOST), numbered(5000, 600));
+        let (a, b) = (numbered(1, DEFAULT), numbered(5000, 600));
         let lists = [&a, &b];
-        let mut merged = List::new();
+        let mut merged = List::new(DEFAULT);
         merged.merge_from(2, |k| lists[k]);
-        assert_eq!(merged.len, MOST);
-        let from_b = (0..MOST).filter(|&at| merged.get(at).number >= 5000.0).count();
-        assert_eq!(from_b, MOST / 2);
-        assert_eq!(merged.get(MOST - 1).number, 5000.0 + (MOST / 2 - 1) as f32);
+        assert_eq!(merged.len, DEFAULT);
+        let from_b = (0..DEFAULT).filter(|&at| merged.get(at).number >= 5000.0).count();
+        assert_eq!(from_b, DEFAULT / 2);
+        assert_eq!(merged.get(DEFAULT - 1).number, 5000.0 + (DEFAULT / 2 - 1) as f32);
     }
 
     #[test]

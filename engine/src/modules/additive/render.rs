@@ -22,26 +22,44 @@
 //! while it moves, and nothing while it is still. Partials are turned by their numbers, so on a
 //! list off the harmonics it moves each by its number, not its frequency.
 //!
+//! Its partials setting, from 64 to 8192 and 1024 unless set, is how many slots every list of its
+//! chain holds, the most of any render in it (docs/engine/partials.md, section 10.1). A source
+//! alone seldom needs more than 1024, as 1024 harmonics reach half of 48 kHz from 23.4 Hz up;
+//! what needs more is what multiplies partials, the stack and the intervals keeping the slots
+//! over the copies and the sidebands only the carriers that fit. The wavetable and a formula of
+//! the harmonics give at most 1024, as their tables have.
+//!
 //! It costs a sine a sample for each block of eight partials up to the highest that sounds: a
-//! source of 32 partials costs a sixteenth of one of 512.
+//! source of 32 partials costs a sixteenth of one of 512, and 4096 sounding at 48 kHz some 12
+//! percent of a core.
 //!
 //! Tested in testing/tests/additive.rs.
 
 use calmsynth_dsp::additive::Bank;
 
+use std::sync::Arc;
+
+use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
-use crate::partials::{Context, FRAME, List, MOST, Unit, alone};
+use crate::partials::{Context, DEFAULT, FRAME, List, MOST, Unit, alone};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+/// The fewest slots a render may ask for: the intervals keep their particles in the last 64.
+pub const FEWEST: usize = 64;
 
 /// Partials made sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Render {
     /// Where the ceiling rests, in hertz.
     pub ceiling: f32,
+    /// How many slots its chain's lists hold, from [`FEWEST`] to [`MOST`] (docs/engine/partials.md,
+    /// section 10.1).
+    pub partials: usize,
 }
 
 impl Default for Render {
     fn default() -> Self {
-        Self { ceiling: 20_000.0 }
+        Self { ceiling: 20_000.0, partials: DEFAULT }
     }
 }
 
@@ -56,7 +74,7 @@ struct RenderUnit {
     /// How many slots the last frame told: those it told and this one does not are told silence.
     told: usize,
     /// Each slot's number as last told, and where the phase input was a sample ago.
-    numbers: Box<[f32; MOST]>,
+    numbers: Box<[f32]>,
     phase: f32,
 }
 
@@ -67,6 +85,21 @@ impl ModuleSpec for Render {
 
     fn short_name(&self) -> &'static str {
         "render"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting {
+            category: "",
+            name: "partials",
+            value: SettingValue::Whole { value: self.partials as i64, least: FEWEST as i64, most: MOST as i64 },
+        }]
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "partials" => Ok(Arc::new(Self { partials: change.whole(FEWEST as i64, MOST as i64)? as usize, ..*self })),
+            _ => Err(EditError::NoSuchSetting),
+        }
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -97,18 +130,22 @@ impl ModuleSpec for Render {
         alone(numbering)
     }
 
-    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, config: &EngineConfig, capacity: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(RenderUnit {
-            bank: Bank::new(MOST),
+            bank: Bank::new(capacity),
             rate: config.sample_rate as f32,
             told: 0,
-            numbers: Box::new([0.0; MOST]),
+            numbers: vec![0.0; capacity].into_boxed_slice(),
             phase: 0.0,
         }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
-        std::mem::size_of::<RenderUnit>() + Bank::memory(MOST) + MOST * std::mem::size_of::<f32>()
+    fn partial_unit_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
+        std::mem::size_of::<RenderUnit>() + Bank::memory(capacity) + capacity * std::mem::size_of::<f32>()
+    }
+
+    fn partials_capacity(&self) -> Option<usize> {
+        Some(self.partials)
     }
 }
 

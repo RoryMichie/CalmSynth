@@ -128,12 +128,19 @@ impl Laws {
         };
         for at in 0..MOST {
             let n = at + 1;
-            laws.ratio[at] = ratios.map_or(n as f32, |ratios| ratios[at]);
+            // A formula is worked out for the resonator's modes, fewer than a list may hold: past
+            // its end, nothing is given.
+            let ratio = ratios.map_or(Some(n as f32), |ratios| ratios.get(at).copied());
             let (amplitude, phase) = match spec.shape {
-                HarmonicShape::Formula => (levels.map_or(1.0 / n as f32, |levels| levels[at]), 0.0),
-                shape => law(shape, n),
+                HarmonicShape::Formula => (levels.map_or(Some(1.0 / n as f32), |levels| levels.get(at).copied()), 0.0),
+                shape => {
+                    let (amplitude, phase) = law(shape, n);
+                    (Some(amplitude), phase)
+                }
             };
-            let given = n <= spec.partials;
+            let given = n <= spec.partials && ratio.is_some() && amplitude.is_some();
+            laws.ratio[at] = ratio.unwrap_or(0.0);
+            let amplitude = amplitude.unwrap_or(0.0);
             laws.amplitude[at] = if given { amplitude } else { 0.0 };
             laws.phase[at] = phase;
             laws.number[at] = if given { n as f32 } else { 0.0 };
@@ -189,7 +196,7 @@ impl ModuleSpec for Harmonics {
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let formula = |about: FormulaAbout| match change {
-            SettingChange::Formula(table, text) if table.len() == about.places() && about.places() == MOST => {
+            SettingChange::Formula(table, text) if table.len() == about.places() => {
                 Ok(Some((Arc::from(text.as_str()), Arc::clone(table))))
             }
             SettingChange::Formula(..) => Err(EditError::OutOfRange),
@@ -234,11 +241,11 @@ impl ModuleSpec for Harmonics {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(HarmonicsUnit { shape: self.shape, partials: self.partials, laws: Arc::new(Laws::of(self)) }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<HarmonicsUnit>() + std::mem::size_of::<Laws>() + Laws::MEMORY + 2 * std::mem::size_of::<usize>()
     }
 }
@@ -271,7 +278,7 @@ impl Unit for HarmonicsUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let (hertz, level, width) = (context.values[Harmonics::PITCH], context.values[Harmonics::LEVEL], context.values[Harmonics::WIDTH]);
         let laws = &*self.laws;
-        let count = self.partials;
+        let count = self.partials.min(out.capacity());
         for at in 0..count {
             out.frequency[at] = laws.ratio[at] * hertz;
         }

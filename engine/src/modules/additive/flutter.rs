@@ -19,7 +19,7 @@
 //! random value, so two notes never flutter alike and a rendering is the same every time.
 
 use crate::module::{Combines, EngineConfig, Input, Note, Signal};
-use crate::partials::{MOST, Partial};
+use crate::partials::Partial;
 
 use super::shaper::{Shape, Shaper};
 
@@ -42,10 +42,10 @@ pub struct FlutterState {
     seed: u64,
     fresh: bool,
     seconds: f32,
-    from: Box<[[f32; 2]; MOST]>,
-    to: Box<[[f32; 2]; MOST]>,
-    along: Box<[f32; MOST]>,
-    steps: Box<[u32; MOST]>,
+    from: Box<[[f32; 2]]>,
+    to: Box<[[f32; 2]]>,
+    along: Box<[f32]>,
+    steps: Box<[u32]>,
 }
 
 /// A number from -1 to 1 drawn from a seed, by splitmix's finalizer.
@@ -79,20 +79,20 @@ impl Shape for FlutterShape {
         ]
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {
+    fn state(&self, _: &EngineConfig, capacity: usize) -> Self::State {
         FlutterState {
             seed: 0,
             fresh: true,
             seconds: 0.0,
-            from: Box::new([[0.0; 2]; MOST]),
-            to: Box::new([[0.0; 2]; MOST]),
-            along: Box::new([0.0; MOST]),
-            steps: Box::new([0; MOST]),
+            from: vec![[0.0; 2]; capacity].into_boxed_slice(),
+            to: vec![[0.0; 2]; capacity].into_boxed_slice(),
+            along: vec![0.0; capacity].into_boxed_slice(),
+            steps: vec![0; capacity].into_boxed_slice(),
         }
     }
 
-    fn state_memory(&self, _: &EngineConfig) -> usize {
-        MOST * (4 * std::mem::size_of::<f32>() + std::mem::size_of::<f32>() + std::mem::size_of::<u32>())
+    fn state_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
+        capacity * (4 * std::mem::size_of::<f32>() + std::mem::size_of::<f32>() + std::mem::size_of::<u32>())
     }
 
     fn begin(&self, state: &mut FlutterState, note: &Note, _: &[f32], seconds: f32) {
@@ -102,7 +102,7 @@ impl Shape for FlutterShape {
             state.seed = u64::from(note.random.to_bits()) << 32 | u64::from(note.random_2.to_bits());
             state.steps.fill(0);
             state.along.fill(0.0);
-            for at in 0..MOST {
+            for at in 0..state.from.len() {
                 state.from[at] = [state.value(at, 0, 0), state.value(at, 0, 1)];
                 state.to[at] = [state.value(at, 1, 0), state.value(at, 1, 1)];
             }

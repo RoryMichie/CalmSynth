@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
-use crate::partials::{Context, List, MOST, Partial, Unit, alone, alone_memory};
+use crate::partials::{Context, List, Partial, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 use super::choose::Choose;
@@ -203,7 +203,7 @@ impl ModuleSpec for Intervals {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let mut ratios = [1.0; MOST_INTERVALS];
         let mut unison = [false; MOST_INTERVALS];
         for (at, &semitones) in self.intervals.semitones.iter().enumerate() {
@@ -224,7 +224,7 @@ impl ModuleSpec for Intervals {
         }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<IntervalsUnit>() + self.choose.memory()
     }
 }
@@ -234,7 +234,7 @@ impl IntervalsUnit {
         let heard = context.list();
         let [level, from, to, edge] = [0, 4, 5, 6].map(|at| context.values[at]);
         let n = self.count;
-        let kept = heard.len.min(MOST / n);
+        let kept = heard.len.min(out.capacity() / n);
         for at in 0..kept {
             let p = heard.get(at);
             let first = at * n;
@@ -269,7 +269,7 @@ impl IntervalsUnit {
             self.particles = [None; MOST_PARTICLES];
         }
         // The list's own partials as they came, below the particles' slots.
-        let base = MOST - MOST_PARTICLES;
+        let base = out.capacity() - MOST_PARTICLES;
         let kept = heard.len.min(base);
         for at in 0..kept {
             out.set(at, heard.get(at));
@@ -330,7 +330,7 @@ impl IntervalsUnit {
                 *slot = None;
             }
         }
-        out.len = MOST;
+        out.len = out.capacity();
     }
 }
 

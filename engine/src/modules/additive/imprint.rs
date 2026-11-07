@@ -193,7 +193,7 @@ impl ModuleSpec for Imprint {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(ImprintUnit {
             choose: self.choose.clone(),
             bands: Box::new([0.0; BANDS]),
@@ -201,7 +201,7 @@ impl ModuleSpec for Imprint {
         }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<ImprintUnit>() + 3 * BANDS * std::mem::size_of::<f32>() + self.choose.memory()
     }
 }

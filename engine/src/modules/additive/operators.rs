@@ -186,7 +186,7 @@ impl ModuleSpec for Operators {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let length = 2 * self.harmonics;
         Some(Box::new(OperatorsUnit {
             spec: *self,
@@ -199,7 +199,7 @@ impl ModuleSpec for Operators {
         }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         let length = 2 * self.harmonics;
         std::mem::size_of::<OperatorsUnit>()
             + ComplexFft::memory(length.trailing_zeros())
@@ -263,7 +263,7 @@ impl Unit for OperatorsUnit {
             self.work_out([values[0], values[1], values[2], values[3]], values[4]);
             self.last = values;
         }
-        let harmonics = self.amplitude.len();
+        let harmonics = self.amplitude.len().min(out.capacity());
         for at in 0..harmonics {
             out.frequency[at] = (at + 1) as f32 * hertz;
             out.amplitude[at] = self.amplitude[at] * level;

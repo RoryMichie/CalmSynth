@@ -18,7 +18,7 @@
 //! at a time. A ratio below 1 expands instead. Every partial's gain begins at 0 dB with each note.
 
 use crate::module::{Combines, EngineConfig, Input};
-use crate::partials::{MOST, Partial};
+use crate::partials::Partial;
 
 use super::shaper::{Shape, Shaper};
 
@@ -38,7 +38,7 @@ const MAKEUP: usize = 5;
 
 /// Each partial's gain, in dB, and how long a frame is.
 pub struct CompressorState {
-    gains: Box<[f32; MOST]>,
+    gains: Box<[f32]>,
     seconds: f32,
 }
 
@@ -68,12 +68,12 @@ impl Shape for CompressorShape {
         ]
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {
-        CompressorState { gains: Box::new([0.0; MOST]), seconds: 0.0 }
+    fn state(&self, _: &EngineConfig, capacity: usize) -> Self::State {
+        CompressorState { gains: vec![0.0; capacity].into_boxed_slice(), seconds: 0.0 }
     }
 
-    fn state_memory(&self, _: &EngineConfig) -> usize {
-        MOST * std::mem::size_of::<f32>()
+    fn state_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
+        capacity * std::mem::size_of::<f32>()
     }
 
     fn begin(&self, state: &mut CompressorState, _: &crate::module::Note, _: &[f32], seconds: f32) {

@@ -2432,15 +2432,23 @@ pub trait ModuleSpec: Debug + Send + Sync {
     /// How many samples late the module's output is, for the life of the module.
     /// For a module of partials (docs/engine/partials.md), one voice of what it does within a
     /// chain; nothing for any other.
-    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn crate::partials::Unit>> {
-        let _ = config;
+    /// It is given the capacity of its chain's lists, which any state it keeps for each slot
+    /// is made to hold.
+    fn partial_unit(&self, config: &EngineConfig, capacity: usize) -> Option<Box<dyn crate::partials::Unit>> {
+        let _ = (config, capacity);
         None
     }
 
-    /// Bytes [`ModuleSpec::partial_unit`] allocates.
-    fn partial_unit_memory(&self, config: &EngineConfig) -> usize {
-        let _ = config;
+    /// Bytes [`ModuleSpec::partial_unit`] allocates for a chain of `capacity` slots.
+    fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
+        let _ = (config, capacity);
         0
+    }
+
+    /// For a render of partials, how many slots it asks its chain's lists to hold
+    /// (docs/engine/partials.md, section 10.1); nothing for any other module.
+    fn partials_capacity(&self) -> Option<usize> {
+        None
     }
 
     fn latency(&self, config: &EngineConfig) -> usize;

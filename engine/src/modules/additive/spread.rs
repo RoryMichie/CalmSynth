@@ -96,7 +96,7 @@ impl Shape for SpreadShape {
         }
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {
+    fn state(&self, _: &EngineConfig, _capacity: usize) -> Self::State {
         SpreadState { run: 0.0, turn: 0.0 }
     }
 

@@ -39,10 +39,11 @@ pub trait Shape: Clone + Debug + PartialEq + Send + Sync + 'static {
         Vec::new()
     }
 
-    fn state(&self, config: &EngineConfig) -> Self::State;
+    /// Its state for one voice, for a chain whose lists hold `capacity` slots.
+    fn state(&self, config: &EngineConfig, capacity: usize) -> Self::State;
 
     /// Bytes [`Shape::state`] allocates beyond its own size.
-    fn state_memory(&self, _config: &EngineConfig) -> usize {
+    fn state_memory(&self, _config: &EngineConfig, _capacity: usize) -> usize {
         0
     }
 
@@ -160,16 +161,16 @@ impl<S: Shape> ModuleSpec for Shaper<S> {
         alone(numbering)
     }
 
-    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, config: &EngineConfig, capacity: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(ShaperUnit {
             shape: self.shape.clone(),
             choose: self.choose.clone(),
-            state: self.shape.state(config),
+            state: self.shape.state(config, capacity),
         }))
     }
 
-    fn partial_unit_memory(&self, config: &EngineConfig) -> usize {
-        std::mem::size_of::<ShaperUnit<S>>() + self.shape.state_memory(config) + self.choose.memory()
+    fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
+        std::mem::size_of::<ShaperUnit<S>>() + self.shape.state_memory(config, capacity) + self.choose.memory()
     }
 }
 

@@ -14,7 +14,7 @@ Each partial has five fields:
 * **phase,** in cycles, added to where the sine is;
 * **number,** which partial it is, 1 for the fundamental, and 0 for an empty slot. A partial keeps its number wherever its frequency goes, so a module choosing partials by number chooses the same ones after a stretch or a shift.
 
-A list holds up to 1024 partials, each in a slot. A source puts partial n in slot n - 1, but a slot is only a place: what a module goes by is the number.
+A list holds as many partials as its chain's render says, 1024 unless set and up to 8192 (section 10.1), each in a slot. A source puts partial n in slot n - 1, but a slot is only a place: what a module goes by is the number.
 
 ## 2. Chains
 
@@ -26,7 +26,7 @@ A cable of partials is a cable to the player and to the document, which hold tha
 * **Its voices:** per voice where any member is, and otherwise for all voices; in the group, and the flow, of its first member. So a render for all voices after a source per voice plays every voice.
 * **Its name:** its first member's number with the second highest bit set; its generation a hash of its members, their generations, what feeds what, and its voicing. So the planner carries its state from plan to plan while the chain is unchanged, through any edit elsewhere, and builds it anew when anything in it changes.
 
-A chain keeps a list (`partials::List`, 1024 slots of five fields, the slots in use first) for each member, for each voice. Every 64 samples, a frame, counted from the voice's note, it works out every member in its order: a source fills its list, a shaper reads the list before it and fills its own, the render reads the last and tells its sines. Each member is given its own inputs that are not partials as they stand at the frame's first sample. Between frames only what makes sound runs, a sample at a time: the render's sines. A frame is 1.3 ms at 48 kHz and 0.67 ms at 96 kHz; the note's first frame is its first sample, so nothing is late to the note.
+A chain keeps a list (`partials::List`, of five fields, its capacity in slots, the slots in use first) for each member, for each voice. Every 64 samples, a frame, counted from the voice's note, it works out every member in its order: a source fills its list, a shaper reads the list before it and fills its own, the render reads the last and tells its sines. Each member is given its own inputs that are not partials as they stand at the frame's first sample. Between frames only what makes sound runs, a sample at a time: the render's sines. A frame is 1.3 ms at 48 kHz and 0.67 ms at 96 kHz; the note's first frame is its first sample, so nothing is late to the note.
 
 This is the one place the engine works below the host's rate (docs/principles.md, section 4): partials are worked a frame at a time, as a list of a thousand sines worked every sample would cost a thousand times what the sound gains. What reaches a member at the rate of sound is taken once a frame, and the render's lines between frames make what it changes smooth.
 
@@ -117,11 +117,11 @@ Designed with Rory, 7 November 2026, and not yet built; built in this order, the
 
 ### 10.1. The limit
 
-The render has a setting, partials, from 1 to 8192 and 1024 unless set: how many slots its lists hold. Before a patch is planned, a chain takes the largest of its renders' settings, and every member's lists, and every member's state kept for each slot, are made that size when the chain is built, off the audio thread. A chain's generation hashes the setting, so a change builds it anew.
+Built 7 November 2026. The render has a setting, partials, from 64 to 8192 and 1024 unless set (64 as the intervals keep their particles in the last 64 slots): how many slots its lists hold. Before a patch is planned, a chain takes the largest of its renders' settings, and every member's lists, and every member's state kept for each slot, are made that size when the chain is built, off the audio thread (`Chain::capacity`; `ModuleSpec::partials_capacity`, and `partial_unit` and a shaper's `state` given the capacity). A chain's generation hashes its members', so a change builds it anew. The wavetable gives at most 1024 harmonics, half its frame of 2048, and the harmonics' formulas at most 1024, the resonator's modes, which they share; the classic shapes go to 8192.
 
 What it is for: a harmonic source alone gains little, as 1024 harmonics already reach half of 48 kHz from 23.4 Hz up. What gains is what multiplies partials: the stack and the intervals keeping limit / n, the sidebands keeping only the carriers that fit, the mix keeping half of each. Seven copies of a 40 Hz saw's 600 sounding harmonics is 4,200. Cost: 0.6 ns a sounding partial a sample, so 4,096 sounding at 48 kHz is some 12 percent of a core; a list is 20 bytes a slot, for each member and voice.
 
-The stack, the intervals, and the sidebands have a setting, skip above the ceiling, on unless set: a partial none of whose copies can sound below the render's ceiling, which the chain is also given, takes no slots. Off where a shaper after them lowers frequencies.
+Not yet built: the stack, the intervals, and the sidebands have a setting, skip above the ceiling, on unless set: a partial none of whose copies can sound below the render's ceiling, which the chain is also given, takes no slots. Off where a shaper after them lowers frequencies.
 
 ### 10.2. The phase
 

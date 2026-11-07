@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
-use crate::partials::{Context, List, MOST, Partial, Unit, alone, alone_memory};
+use crate::partials::{Context, List, Partial, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 use super::choose::Choose;
@@ -125,11 +125,11 @@ impl ModuleSpec for Stack {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(StackUnit { copies: self.copies, choose: self.choose.clone() }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<StackUnit>() + self.choose.memory()
     }
 }
@@ -139,7 +139,7 @@ impl Unit for StackUnit {
         let heard = context.list();
         let [detune, spread, from, to, edge] = [0, 1, 2, 3, 4].map(|at| context.values[at]);
         let n = self.copies;
-        let kept = heard.len.min(MOST / n);
+        let kept = heard.len.min(out.capacity() / n);
         let share = 1.0 / (n as f32).sqrt();
         for at in 0..kept {
             let p = heard.get(at);

@@ -112,7 +112,7 @@ impl Shape for NotchesShape {
         }
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {
+    fn state(&self, _: &EngineConfig, _capacity: usize) -> Self::State {
         NotchesState { run: 0.0, position: 0.0 }
     }
 

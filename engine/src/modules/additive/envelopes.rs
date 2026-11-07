@@ -74,7 +74,7 @@ impl Shape for EnvelopesShape {
         ]
     }
 
-    fn state(&self, _: &EngineConfig) -> Self::State {
+    fn state(&self, _: &EngineConfig, _capacity: usize) -> Self::State {
         EnvelopesState { held: 0.0, after: None, started: false, longest: std::cell::Cell::new(0.0) }
     }
 

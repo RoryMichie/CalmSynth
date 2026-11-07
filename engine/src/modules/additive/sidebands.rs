@@ -37,7 +37,7 @@ use calmsynth_dsp::modal::bessel;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
-use crate::partials::{Context, List, MOST, Partial, Unit, alone};
+use crate::partials::{Context, List, Partial, Unit, alone};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 use super::choose::Choose;
@@ -178,13 +178,13 @@ impl ModuleSpec for Sidebands {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let mut bessel = [0.0; MOST_SIDEBANDS + 1];
         bessel[0] = 1.0;
         Some(Box::new(SidebandsUnit { spec: self.clone(), width: self.width(), bessel, index: 0.0 }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<SidebandsUnit>() + self.choose.memory()
     }
 }
@@ -207,7 +207,7 @@ impl Unit for SidebandsUnit {
         let [hertz, ratio, depth, from, to, edge] = [0, 1, 2, 3, 4, 5].map(|at| context.values[at]);
         let modulator = ratio * hertz;
         let (width, sidebands) = (self.width, self.spec.sidebands as isize);
-        let kept = carriers.len.min(MOST / width);
+        let kept = carriers.len.min(out.capacity() / width);
         for carrier in 0..kept {
             let c = carriers.get(carrier);
             let first = carrier * width;

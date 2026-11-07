@@ -39,7 +39,10 @@ use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
-use crate::partials::{Context, List, MOST, Unit, alone};
+use crate::partials::{Context, List, Unit, alone};
+
+/// The most harmonics a wavetable has: half its frame, as its spectrum has them.
+pub const TABLE_HARMONICS: usize = calmsynth_dsp::wavetable::FRAME / 2;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A wavetable's harmonics, as partials.
@@ -76,14 +79,14 @@ struct Frames {
 impl Frames {
     fn of(table: &Wavetable) -> Self {
         let count = table.frames();
-        let mut amplitude = vec![0.0; count * MOST].into_boxed_slice();
-        let mut phase = vec![0.0; count * MOST].into_boxed_slice();
+        let mut amplitude = vec![0.0; count * TABLE_HARMONICS].into_boxed_slice();
+        let mut phase = vec![0.0; count * TABLE_HARMONICS].into_boxed_slice();
         for frame in 0..count {
             let spectrum = table.spectrum(frame);
-            for at in 0..MOST {
+            for at in 0..TABLE_HARMONICS {
                 let bin = spectrum[at + 1];
-                amplitude[frame * MOST + at] = 2.0 * bin.abs() / calmsynth_dsp::wavetable::FRAME as f32;
-                phase[frame * MOST + at] =
+                amplitude[frame * TABLE_HARMONICS + at] = 2.0 * bin.abs() / calmsynth_dsp::wavetable::FRAME as f32;
+                phase[frame * TABLE_HARMONICS + at] =
                     (libm::atan2(f64::from(bin.im), f64::from(bin.re)) / std::f64::consts::TAU + 0.25).rem_euclid(1.0) as f32;
             }
         }
@@ -91,7 +94,7 @@ impl Frames {
     }
 
     fn memory(frames: usize) -> usize {
-        2 * frames * MOST * std::mem::size_of::<f32>()
+        2 * frames * TABLE_HARMONICS * std::mem::size_of::<f32>()
     }
 
     /// Harmonic `at` + 1 at `position`, from 0 to 1 across the frames: its amplitude and phase.
@@ -101,8 +104,8 @@ impl Frames {
         let below = (along as usize).min(self.count - 1);
         let above = (below + 1).min(self.count - 1);
         let share = along - below as f32;
-        let (a, b) = (self.amplitude[below * MOST + at], self.amplitude[above * MOST + at]);
-        let (p, q) = (self.phase[below * MOST + at], self.phase[above * MOST + at]);
+        let (a, b) = (self.amplitude[below * TABLE_HARMONICS + at], self.amplitude[above * TABLE_HARMONICS + at]);
+        let (p, q) = (self.phase[below * TABLE_HARMONICS + at], self.phase[above * TABLE_HARMONICS + at]);
         // A harmonic a frame has not has no phase there: it takes the other frame's.
         let phase = if a < 1e-9 {
             q
@@ -143,7 +146,7 @@ impl ModuleSpec for WavetablePartials {
             Setting {
                 category: "",
                 name: "partials",
-                value: SettingValue::Whole { value: self.partials as i64, least: 1, most: MOST as i64 },
+                value: SettingValue::Whole { value: self.partials as i64, least: 1, most: TABLE_HARMONICS as i64 },
             },
         ]
     }
@@ -156,7 +159,7 @@ impl ModuleSpec for WavetablePartials {
                 changed.table_name = name.clone();
             }
             ("table", _) => return Err(EditError::WrongKindOfValue),
-            ("partials", change) => changed.partials = change.whole(1, MOST as i64)? as usize,
+            ("partials", change) => changed.partials = change.whole(1, TABLE_HARMONICS as i64)? as usize,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -190,11 +193,11 @@ impl ModuleSpec for WavetablePartials {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         Some(Box::new(WavetableUnit { frames: Arc::new(Frames::of(&self.table)), partials: self.partials }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<WavetableUnit>() + std::mem::size_of::<Frames>() + 2 * std::mem::size_of::<usize>()
             + Frames::memory(self.table.frames())
     }
@@ -203,7 +206,8 @@ impl ModuleSpec for WavetablePartials {
 impl Unit for WavetableUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let [hertz, level, frame] = [0, 1, 2].map(|at| context.values[at]);
-        for at in 0..self.partials {
+        let count = self.partials.min(out.capacity());
+        for at in 0..count {
             let (amplitude, phase) = self.frames.at(frame, at);
             out.frequency[at] = (at + 1) as f32 * hertz;
             out.amplitude[at] = amplitude * level;
@@ -211,7 +215,7 @@ impl Unit for WavetableUnit {
             out.phase[at] = phase;
             out.number[at] = (at + 1) as f32;
         }
-        out.len = self.partials;
+        out.len = count;
     }
 }
 
@@ -261,7 +265,7 @@ impl ModePartials {
             ModeBody::String => Body::String,
             ModeBody::ClosedTube => Body::ClosedTube,
         };
-        let modes = modes.clamp(1, MOST);
+        let modes = modes.clamp(1, calmsynth_dsp::modal::MOST_MODES);
         Self { body, modes, aspect, shapes: Arc::new(Modes::new(made, modes)) }
     }
 }
@@ -298,7 +302,7 @@ impl ModuleSpec for ModePartials {
             Setting {
                 category: "",
                 name: "modes",
-                value: SettingValue::Whole { value: self.modes as i64, least: 1, most: MOST as i64 },
+                value: SettingValue::Whole { value: self.modes as i64, least: 1, most: calmsynth_dsp::modal::MOST_MODES as i64 },
             },
             Setting { category: "", name: "aspect", value: SettingValue::Number { value: f64::from(self.aspect), unit: "" } },
         ]
@@ -312,7 +316,7 @@ impl ModuleSpec for ModePartials {
         let (mut body, mut modes, mut aspect) = (self.body, self.modes, self.aspect);
         match name {
             "body" => body = BODIES[change.choice(BODY_NAMES)?],
-            "modes" => modes = change.whole(1, MOST as i64)? as usize,
+            "modes" => modes = change.whole(1, calmsynth_dsp::modal::MOST_MODES as i64)? as usize,
             "aspect" => match change.number()? {
                 value if (1.0..=16.0).contains(&value) => aspect = value as f32,
                 _ => return Err(EditError::OutOfRange),
@@ -351,12 +355,12 @@ impl ModuleSpec for ModePartials {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let ratios = (0..self.modes).map(|k| self.shapes.ratio(k, 0.0) as f32).collect();
         Some(Box::new(ModesUnit { shapes: Arc::clone(&self.shapes), ratios, modes: self.modes }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+    fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
         std::mem::size_of::<ModesUnit>() + self.modes * std::mem::size_of::<f32>()
     }
 }
@@ -364,7 +368,8 @@ impl ModuleSpec for ModePartials {
 impl Unit for ModesUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let [hertz, level, strike, pickup] = [0, 1, 2, 3].map(|at| context.values[at]);
-        for at in 0..self.modes {
+        let count = self.modes.min(out.capacity());
+        for at in 0..count {
             let moved = self.shapes.weight(at) * self.shapes.shape(at, strike) * self.shapes.shape(at, pickup);
             out.frequency[at] = self.ratios[at] * hertz;
             out.amplitude[at] = moved * level;
@@ -372,6 +377,6 @@ impl Unit for ModesUnit {
             out.phase[at] = 0.0;
             out.number[at] = (at + 1) as f32;
         }
-        out.len = self.modes;
+        out.len = count;
     }
 }
