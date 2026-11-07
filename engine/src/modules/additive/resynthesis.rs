@@ -49,8 +49,9 @@ pub const TIME_MODES: &[&str] = &["speed", "position"];
 /// How the spectrum is cut for the analysis.
 pub const BAND_LAYOUTS: &[&str] = &["four", "octaves"];
 
-/// What the analysis keeps: the peaks that are sines, and noise; or every bin.
-pub const MODELS: &[&str] = &["sines", "bins"];
+/// What the analysis keeps: the peaks that are sines, and noise; or every bin. Named by Rory,
+/// 8 November 2026.
+pub const MODELS: &[&str] = &["high-quality", "unnecessarily high-quality"];
 
 /// The longest a track's last peak fades out; and how long its first fades in, short, as a track
 /// begins at its attack.
