@@ -205,6 +205,10 @@ pub struct Context<'a> {
     pub lists: &'a [&'a List],
     /// Seconds a frame lasts.
     pub seconds: f32,
+    /// Samples since the voice's first note, or since it ended: the clock a render's sines begin
+    /// from (calmsynth_dsp::additive), so a member may start a partial at a phase it chooses at a
+    /// time it chooses.
+    pub time: u64,
 }
 
 impl Context<'_> {
@@ -367,6 +371,7 @@ impl ModuleSpec for Chain {
             made: vec![0.0; shape.most_out].into_boxed_slice(),
             shape: Arc::clone(shape),
             since: 0,
+            clock: 0,
             seconds,
         })
     }
@@ -435,8 +440,10 @@ struct ChainVoice {
     values: Box<[f32]>,
     made: Box<[f32]>,
     shape: Arc<Shape>,
-    /// Samples since the voice's note, from which frames are counted.
+    /// Samples since the voice's note, from which frames are counted; and since its first note
+    /// or its end, the render's clock.
     since: usize,
+    clock: u64,
     seconds: f32,
 }
 
@@ -467,17 +474,22 @@ impl Voice for ChainVoice {
                 }
             }
             self.since += 1;
+            self.clock += 1;
         }
     }
 
     fn note_on(&mut self, first: bool) {
         self.since = 0;
+        if first {
+            self.clock = 0;
+        }
         for unit in &mut self.units {
             unit.note_on(first);
         }
     }
 
     fn ended(&mut self) {
+        self.clock = 0;
         for unit in &mut self.units {
             unit.ended();
         }
@@ -523,6 +535,7 @@ impl ChainVoice {
                         values: &self.values[placing.first_in..placing.first_in + placing.ins],
                         lists,
                         seconds: self.seconds,
+                        time: self.clock,
                     };
                     self.units[member].frame(&context, &mut self.spare);
                 }

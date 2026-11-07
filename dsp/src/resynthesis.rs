@@ -38,6 +38,15 @@
 //! and its pan the balance the render undoes, right / left - 1 where left is louder and
 //! 1 - left / right otherwise.
 //!
+//! A peak is a sine where the bins either side of it, within its main lobe, are reassigned to
+//! within a quarter of a bin of where it is: a steady sine's are, to the same place, where the
+//! maxima of noise scatter. Only a sine begins a track; one that is not may go on with a track
+//! already sounding, as a sine's end, a fast decay, or a quick bend will not pass, but for no
+//! more than eight moments running, about a window, so that no track wanders on through noise.
+//! A peak that is not a sine and goes on with no track is the noise's, and so is every peak of a
+//! track with fewer than three that are sines: noise's maxima pass for sines now and then, but
+//! seldom three times on one track.
+//!
 //! A peak's time says whether it belongs to its moment. Energy more than half a hop ahead of it is
 //! an attack the window sees coming, and the peak is dropped: so a partial begins where its
 //! attack is and not half a long window before. Energy behind it is a decay, and the peak is kept,
@@ -55,6 +64,33 @@
 //! three quarters of a bin or 1.5 percent, the larger. A peak joined to none begins a track. A
 //! track found again after a moment or two lost has the gap filled, its frequency moving evenly in
 //! pitch and its level in a line.
+//!
+//! # Phases
+//!
+//! Each peak keeps its phase at its moment, in cycles of a sine, from its louder side: a window
+//! centred on its moment hears a sine's phase there as arg X(k) + pi k, a cosine's, a quarter
+//! cycle from a sine's. Its phase at its own time is that plus its frequency times its offset.
+//!
+//! # Noise
+//!
+//! What the peaks leave is noise, measured in the spectrum rather than by taking the partials from
+//! the recording, which would need their phases exact everywhere. From each window's spectrum,
+//! each side's, every peak kept or dropped as an attack ahead is taken as its own bin k0 says the
+//! bins about it are, X(k0) (-1)^(k - k0) W(k - f) / W(k0 - f) within eight bins, W Hann's
+//! kernel, sinc(d) / (1 - d^2); the power left is summed into the critical bands it falls in, 40 bands each an ERB wide (Glasberg and
+//! Moore, ERB number 21.4 log10(1 + 0.00437 f)), as power, 16 / (3 N^2) times the bins' sum, a
+//! sine's power being a^2 / 2. A band is measured in the analysis band its middle lies in. A peak
+//! the floor drops gives its power to its critical band's noise. The noise is kept every 5 ms,
+//! each critical band read between its analysis band's moments.
+//!
+//! # Attacks
+//!
+//! A long window still hears a sine that has just begun as partly silence: its energy lies ahead
+//! of the window's middle, and its level reads low, until the window is past the attack. So a
+//! track that begins within half a window after an onset is begun at the onset, its phase carried
+//! back along its frequency, and its levels at moments whose windows began before the onset are
+//! raised by the share of the window that heard it, a sine begun u of the way along a Hann window
+//! being heard by 1 - (u - sin(2 pi u) / 2 pi) of it, held to raise at most four times.
 //!
 //! # Onsets
 //!
@@ -80,6 +116,53 @@ const FOUR: [(f32, f64); 4] = [(0.0, 0.170), (200.0, 0.085), (800.0, 0.043), (32
 /// Windows' lengths, as powers of two.
 const SHORTEST_BITS: u32 = 6;
 const LONGEST_BITS: u32 = 16;
+
+/// How far apart, in bins, a peak's neighbours may be reassigned from it and it still be a sine.
+const SINE_BINS: f64 = 0.25;
+/// How many moments running a track may go on by peaks that are not sines: about a window.
+const DOUBT: usize = 8;
+/// The fewest peaks that are sines a track must have to be one, or it is the noise's.
+const SINES: usize = 3;
+
+/// Critical bands of noise, each an ERB wide, from 1 ERB, about 26 Hz.
+pub const NOISE_BANDS: usize = 40;
+/// How often the noise is kept, in seconds.
+pub const NOISE_STEP: f64 = 0.005;
+
+/// The frequency at an ERB number.
+fn erb_frequency(erb: f32) -> f32 {
+    (10f32.powf(erb / 21.4) - 1.0) / 0.00437
+}
+
+/// The critical band of noise a frequency is in.
+fn noise_band(frequency: f32) -> usize {
+    let erb = 21.4 * (1.0 + 0.00437 * frequency.max(0.0)).log10();
+    (erb.floor() as isize - 1).clamp(0, NOISE_BANDS as isize - 1) as usize
+}
+
+/// Critical band `band`'s edges in hertz.
+pub fn noise_edges(band: usize) -> (f32, f32) {
+    (erb_frequency(band as f32 + 1.0), erb_frequency(band as f32 + 2.0))
+}
+
+/// What Hann's window hears of a sine `d` bins away, 1 on it, below 0 where its sidelobes turn
+/// over.
+fn hann_kernel(d: f32) -> f32 {
+    let d = d.abs();
+    if d < 1e-6 {
+        1.0
+    } else if (d - 1.0).abs() < 1e-6 {
+        0.5
+    } else {
+        let x = std::f32::consts::PI * d;
+        x.sin() / x / (1.0 - d * d)
+    }
+}
+
+/// Its size.
+fn hann_hears(d: f32) -> f32 {
+    hann_kernel(d).abs()
+}
 
 /// The quietest a peak may be, as an amplitude: -100 dB.
 const QUIETEST: f32 = 1e-5;
@@ -135,6 +218,8 @@ pub struct Band {
     pub pan: Vec<f32>,
     /// How far each peak's energy lies from its moment, in seconds.
     pub offset: Vec<f32>,
+    /// Each peak's phase at its moment, in cycles of a sine.
+    pub phase: Vec<f32>,
     /// The most peaks at any moment.
     pub most_peaks: usize,
 }
@@ -147,6 +232,7 @@ pub struct Moment<'a> {
     pub amplitude: &'a [f32],
     pub pan: &'a [f32],
     pub offset: &'a [f32],
+    pub phase: &'a [f32],
 }
 
 impl Moment<'_> {
@@ -168,7 +254,7 @@ impl Band {
     /// Moment `k`'s peaks; none outside.
     pub fn at(&self, k: isize) -> Moment<'_> {
         if k < 0 || k as usize + 1 >= self.starts.len() {
-            return Moment { track: &[], frequency: &[], amplitude: &[], pan: &[], offset: &[] };
+            return Moment { track: &[], frequency: &[], amplitude: &[], pan: &[], offset: &[], phase: &[] };
         }
         let k = k as usize;
         let range = self.starts[k] as usize..self.starts[k + 1] as usize;
@@ -177,12 +263,13 @@ impl Band {
             frequency: &self.frequency[range.clone()],
             amplitude: &self.amplitude[range.clone()],
             pan: &self.pan[range.clone()],
-            offset: &self.offset[range],
+            offset: &self.offset[range.clone()],
+            phase: &self.phase[range],
         }
     }
 
     fn memory(&self) -> usize {
-        self.starts.len() * 4 + self.track.len() * 20
+        self.starts.len() * 4 + self.track.len() * 24
     }
 }
 
@@ -196,6 +283,8 @@ pub struct Analysis {
     pub seconds: f64,
     /// Where attacks begin, in seconds, rising.
     pub onsets: Vec<f64>,
+    /// The noise, every [`NOISE_STEP`], each critical band's power on each side.
+    pub noise: Vec<[[f32; 2]; NOISE_BANDS]>,
 }
 
 /// A peak as found, before it is joined.
@@ -206,8 +295,13 @@ struct Peak {
     right: f32,
     /// In seconds from its moment.
     offset: f32,
-    /// The width of a bin of its band, in hertz.
+    /// At its moment, in cycles of a sine.
+    phase: f32,
+    /// The width of a bin of its band, in hertz, and the bin it was found at.
     bin: f32,
+    at: usize,
+    /// Whether it is a sine by its main lobe: only such a peak begins a track.
+    sine: bool,
 }
 
 impl Peak {
@@ -233,6 +327,21 @@ struct Cut {
     lowest: f32,
     highest: f32,
     window: usize,
+}
+
+impl Cut {
+    /// The critical bands of noise whose middles lie in it, from and to.
+    fn noise(&self) -> (usize, usize) {
+        let middle = |band: usize| {
+            let (low, high) = noise_edges(band);
+            (low * high).sqrt()
+        };
+        let inside: Vec<usize> = (0..NOISE_BANDS).filter(|&b| (self.lowest..self.highest).contains(&middle(b))).collect();
+        match (inside.first(), inside.last()) {
+            (Some(&from), Some(&to)) => (from, to + 1),
+            _ => (0, 0),
+        }
+    }
 }
 
 fn cuts(layout: Layout, rate: f64) -> Vec<Cut> {
@@ -271,12 +380,30 @@ fn cuts(layout: Layout, rate: f64) -> Vec<Cut> {
 impl Analysis {
     /// Bytes it holds.
     pub fn memory(&self) -> usize {
-        self.bands.iter().map(Band::memory).sum::<usize>() + self.onsets.len() * 8
+        self.bands.iter().map(Band::memory).sum::<usize>() + self.onsets.len() * 8 + self.noise.len() * NOISE_BANDS * 8
     }
 
     /// The most tracks heard at once in four moments of every band: what playing it sets aside.
     pub fn most_heard(&self) -> usize {
         self.bands.iter().map(|band| 4 * band.most_peaks).sum::<usize>().max(1)
+    }
+
+    /// The noise `seconds` in, each critical band's power on each side, read between its steps.
+    pub fn noise_at(&self, seconds: f64, out: &mut [[f32; 2]; NOISE_BANDS]) {
+        let along = seconds / NOISE_STEP;
+        if along < 0.0 || self.noise.is_empty() {
+            *out = [[0.0; 2]; NOISE_BANDS];
+            return;
+        }
+        let below = along.floor() as usize;
+        let share = (along - below as f64) as f32;
+        let at = |k: usize| self.noise.get(k).copied().unwrap_or([[0.0; 2]; NOISE_BANDS]);
+        let (a, b) = (at(below), at(below + 1));
+        for band in 0..NOISE_BANDS {
+            for side in 0..2 {
+                out[band][side] = a[band][side] + (b[band][side] - a[band][side]) * share;
+            }
+        }
     }
 
     /// A recording of one channel or two, at `rate`, analysed.
@@ -298,6 +425,7 @@ impl Analysis {
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(5).max(1).min(tasks.len().max(1));
         let next = AtomicUsize::new(0);
         let mut found: Vec<Vec<Vec<Peak>>> = moments.iter().map(|&m| vec![Vec::new(); m]).collect();
+        let mut noise: Vec<Vec<Vec<[f32; 2]>>> = moments.iter().map(|&m| vec![Vec::new(); m]).collect();
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..threads)
                 .map(|_| {
@@ -310,7 +438,7 @@ impl Analysis {
                             let Some(&(band, piece)) = tasks.get(task) else { break };
                             let looker = lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate));
                             let range = piece * PIECE..((piece + 1) * PIECE).min(moments[band]);
-                            let peaks: Vec<Vec<Peak>> =
+                            let peaks: Vec<(Vec<Peak>, Vec<[f32; 2]>)> =
                                 range.clone().map(|k| looker.peaks(left, right, k * hops[band], hops[band])).collect();
                             done.push((band, range.start, peaks));
                         }
@@ -320,8 +448,9 @@ impl Analysis {
                 .collect();
             for worker in workers {
                 for (band, start, peaks) in worker.join().expect("an analysis thread finishes") {
-                    for (at, moment) in peaks.into_iter().enumerate() {
+                    for (at, (moment, left_over)) in peaks.into_iter().enumerate() {
                         found[band][start + at] = moment;
+                        noise[band][start + at] = left_over;
                     }
                 }
             }
@@ -350,21 +479,65 @@ impl Analysis {
             for (k, peaks) in moments.iter_mut().enumerate() {
                 let step = ((k * hops[band]) as f64 / rate / LOUDEST_STEP) as usize;
                 let least = (about.get(step).copied().unwrap_or(0.0) * floor).max(QUIETEST);
-                peaks.retain(|p| p.amplitude() >= least);
+                // A peak under the floor is the noise's.
+                let (from, to) = cuts[band].noise();
+                let left_over = &mut noise[band][k];
+                peaks.retain(|p| {
+                    let keep = p.amplitude() >= least;
+                    if !keep && to > from {
+                        let at = noise_band(p.frequency).clamp(from, to - 1) - from;
+                        left_over[at][0] += 0.5 * p.left * p.left;
+                        left_over[at][1] += 0.5 * p.right * p.right;
+                    }
+                    keep
+                });
             }
         }
 
         let mut analysis = Analysis { seconds: frames as f64 / rate, ..Analysis::default() };
+        let mono: Vec<f32> = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect();
+        analysis.onsets = onsets(&mono, rate);
         for (band, moments) in found.iter().enumerate() {
-            let mut joined = join(moments, analysis.tracks);
+            let attacks =
+                Attacks { onsets: &analysis.onsets, hop: hops[band] as f64 / rate, window: cuts[band].window as f64 / rate };
+            let (mut joined, rejected) = join(moments, analysis.tracks, &attacks);
+            // A peak that was no sine and went on with no track gives its power to the noise.
+            let (from, to) = cuts[band].noise();
+            if to > from {
+                for (k, p) in rejected {
+                    let at = noise_band(p.frequency).clamp(from, to - 1) - from;
+                    noise[band][k][at][0] += 0.5 * p.left * p.left;
+                    noise[band][k][at][1] += 0.5 * p.right * p.right;
+                }
+            }
             joined.hop = hops[band] as f64 / rate;
             joined.lowest = cuts[band].lowest;
             joined.window = cuts[band].window;
             analysis.tracks += joined_tracks(&joined, analysis.tracks);
             analysis.bands.push(joined);
         }
-        let mono: Vec<f32> = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect();
-        analysis.onsets = onsets(&mono, rate);
+        // The noise every step, each critical band read between its analysis band's moments.
+        let owners: Vec<Option<(usize, usize)>> = (0..NOISE_BANDS)
+            .map(|b| cuts.iter().enumerate().find_map(|(band, cut)| {
+                let (from, to) = cut.noise();
+                (from..to).contains(&b).then_some((band, b - from))
+            }))
+            .collect();
+        let noise_steps = (analysis.seconds / NOISE_STEP).ceil() as usize + 1;
+        analysis.noise = (0..noise_steps)
+            .map(|step| {
+                let t = step as f64 * NOISE_STEP;
+                std::array::from_fn(|b| {
+                    let Some((band, at)) = owners[b] else { return [0.0; 2] };
+                    let along = t * rate / hops[band] as f64;
+                    let below = along.floor() as usize;
+                    let share = (along - below as f64) as f32;
+                    let read = |k: usize| noise[band].get(k).and_then(|m| m.get(at)).copied().unwrap_or([0.0; 2]);
+                    let (x, y) = (read(below), read(below + 1));
+                    [x[0] + (y[0] - x[0]) * share, x[1] + (y[1] - x[1]) * share]
+                })
+            })
+            .collect();
         analysis
     }
 }
@@ -412,9 +585,35 @@ impl Looker {
         }
     }
 
+    /// Bin `k` reassigned, each side weighed by its power: how far from it its energy lies in
+    /// bins, and in samples from the centre; nothing where it hears nothing.
+    fn reassigned(&self, k: usize) -> Option<(f64, f64)> {
+        let length = self.cut.window as f64;
+        let (mut shift, mut time, mut weight) = (0.0f64, 0.0f64, 0.0f64);
+        for side in &self.sides {
+            let h = side[0][k];
+            let power = f64::from(h.re * h.re + h.im * h.im);
+            if power <= 1e-30 {
+                continue;
+            }
+            // x / h = x conj(h) / |h|^2
+            let over = |x: Complex| {
+                let (re, im) = (
+                    f64::from(x.re) * f64::from(h.re) + f64::from(x.im) * f64::from(h.im),
+                    f64::from(x.im) * f64::from(h.re) - f64::from(x.re) * f64::from(h.im),
+                );
+                (re / power, im / power)
+            };
+            shift += power * (-over(side[1][k]).1 * length / TAU);
+            time += power * over(side[2][k]).0;
+            weight += power;
+        }
+        (weight > 0.0).then(|| (shift / weight, time / weight))
+    }
+
     /// The peaks of the moment centred on frame `centre`, in rising frequency, `hop` samples from
-    /// the next.
-    fn peaks(&mut self, left: &[f32], right: &[f32], centre: usize, hop: usize) -> Vec<Peak> {
+    /// the next; and the noise they leave in the critical bands the band holds, each side's power.
+    fn peaks(&mut self, left: &[f32], right: &[f32], centre: usize, hop: usize) -> (Vec<Peak>, Vec<[f32; 2]>) {
         let length = self.cut.window;
         let half = length / 2;
         let start = centre as isize - half as isize;
@@ -447,52 +646,38 @@ impl Looker {
         let first = ((self.cut.lowest / bin).floor() as usize).max(1);
         let last = ((self.cut.highest / bin).ceil() as usize).min(half - 1);
         let mut peaks = Vec::new();
+        // Peaks dropped as attacks ahead: not partials of this moment, nor its noise.
+        let mut ahead_of: Vec<Peak> = Vec::new();
         for k in first..=last {
             let (a, b, c) = (self.decibels[k - 1], self.decibels[k], self.decibels[k + 1]);
             if !(b > a && b >= c) {
                 continue;
             }
-            // Reassigned, each side weighed by its power.
-            let (mut shift, mut time, mut weight) = (0.0f64, 0.0f64, 0.0f64);
-            for side in &self.sides {
-                let h = side[0][k];
-                let power = f64::from(h.re * h.re + h.im * h.im);
-                if power <= 1e-30 {
-                    continue;
-                }
-                let over = |x: Complex| {
-                    // x / h = x conj(h) / |h|^2
-                    let (re, im) = (
-                        f64::from(x.re) * f64::from(h.re) + f64::from(x.im) * f64::from(h.im),
-                        f64::from(x.im) * f64::from(h.re) - f64::from(x.re) * f64::from(h.im),
-                    );
-                    (re / power, im / power)
-                };
-                shift += power * (-over(side[1][k]).1 * length as f64 / TAU);
-                time += power * over(side[2][k]).0;
-                weight += power;
-            }
-            if weight <= 0.0 {
-                continue;
-            }
-            let shift = (shift / weight).clamp(-1.0, 1.0) as f32;
-            let offset = (time / weight / self.rate) as f32;
-            if offset > ahead {
-                continue;
-            }
+            let Some((shift, time)) = self.reassigned(k) else { continue };
+            // A sine's main lobe: the bins beside it reassigned to where it is. Noise's maxima
+            // scatter, and are left to the noise.
+            let sine = [k - 1, k + 1].iter().all(|&j| {
+                self.reassigned(j).is_some_and(|(beside, _)| (j as f64 + beside - (k as f64 + shift)).abs() <= SINE_BINS)
+            });
+            let shift = shift.clamp(-1.0, 1.0) as f32;
+            let offset = (time / self.rate) as f32;
             let frequency = (k as f32 + shift) * bin;
             if frequency < self.cut.lowest || frequency >= self.cut.highest || frequency <= 0.0 {
                 continue;
             }
             // The bin is `shift` from the sine, where Hann's window hears it at sinc(d) / (1 - d^2).
-            let heard = if shift.abs() < 1e-6 {
-                1.0
-            } else {
-                let d = std::f32::consts::PI * shift;
-                d.sin() / d / (1.0 - shift * shift)
-            };
+            let heard = hann_hears(shift);
             let level = |side: usize| self.sides[side][0][k].abs() * scale / heard;
-            peaks.push(Peak { frequency, left: level(0), right: level(1), offset: offset.max(-ahead), bin });
+            let (l, r) = (level(0), level(1));
+            // Its phase at the moment, from its louder side: arg X(k) + pi k a cosine's.
+            let louder = &self.sides[usize::from(r > l)][0][k];
+            let phase = (f64::from(louder.im).atan2(f64::from(louder.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
+            let peak = Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine };
+            if offset > ahead {
+                ahead_of.push(peak);
+            } else {
+                peaks.push(peak);
+            }
         }
         // Sidelobes: a peak with one within a few bins far louder than it.
         let louder = 10f32.powf(SIDELOBE_DB / 20.0);
@@ -510,12 +695,49 @@ impl Looker {
             at += 1;
             kept[at - 1]
         });
+
+        // The noise: the band's power less what each peak makes of it, by critical band.
+        let (from, to) = self.cut.noise();
+        let mut noise = vec![[0.0f32; 2]; to - from];
+        if to > from {
+            // Each side's spectrum, less each sine as its own bin says the bins about it are:
+            // X(k0) (-1)^(k - k0) W(k - f) / W(k0 - f).
+            let mut left_over: [Vec<Complex>; 2] = std::array::from_fn(|side| self.sides[side][0].clone());
+            for p in peaks.iter().chain(&ahead_of) {
+                let at = p.frequency / bin;
+                let own = hann_kernel(p.at as f32 - at);
+                if own.abs() < 1e-3 {
+                    continue;
+                }
+                let low = (at - 8.0).ceil().max(0.0) as usize;
+                let high = ((at + 8.0).floor() as usize).min(half);
+                for side in 0..2 {
+                    let peak = self.sides[side][0][p.at];
+                    for k in low..=high {
+                        let sign = if (k + p.at) % 2 == 0 { 1.0 } else { -1.0 };
+                        let made = peak.scale(sign * hann_kernel(k as f32 - at) / own);
+                        left_over[side][k] = left_over[side][k] - made;
+                    }
+                }
+            }
+            let power = 16.0 / (3.0 * (length as f32) * (length as f32));
+            for k in first..=last {
+                let band = noise_band(k as f32 * bin);
+                if (from..to).contains(&band) {
+                    for side in 0..2 {
+                        let x = left_over[side][k];
+                        noise[band - from][side] += (x.re * x.re + x.im * x.im) * power;
+                    }
+                }
+            }
+        }
+
         if peaks.len() > MOST_PEAKS {
             peaks.sort_by(|a, b| b.amplitude().total_cmp(&a.amplitude()));
             peaks.truncate(MOST_PEAKS);
             peaks.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
         }
-        peaks
+        (peaks, noise)
     }
 }
 
@@ -527,6 +749,9 @@ struct Kept {
     amplitude: f32,
     pan: f32,
     offset: f32,
+    phase: f32,
+    /// The peak it was, where it was one and not a gap filled.
+    peak: Option<Peak>,
 }
 
 /// A track that may yet be joined: where it was last, and how many moments ago.
@@ -535,10 +760,81 @@ struct Open {
     track: u32,
     last: Kept,
     moment: usize,
+    /// Moments running it has gone on by peaks that were not sines.
+    doubt: usize,
 }
 
-/// One band's moments joined into tracks, numbered from `first`.
-fn join(found: &[Vec<Peak>], first: u32) -> Band {
+/// The attacks a band's tracks are begun at: the onsets, and the band's hop and window in seconds.
+struct Attacks<'a> {
+    onsets: &'a [f64],
+    hop: f64,
+    window: f64,
+}
+
+/// The share of a Hann window's area from `u` of the way along it to its end.
+fn hann_after(u: f64) -> f64 {
+    let u = u.clamp(0.0, 1.0);
+    1.0 - (u - (TAU * u).sin() / TAU)
+}
+
+impl Attacks<'_> {
+    /// Each track that begins within half a window after an attack begun at the attack: its
+    /// levels at moments whose windows began before the attack raised by the share of the window
+    /// that heard it, and its first peak's moved back to the attack, its phase carried back along
+    /// its frequency, the moments between filled.
+    fn begin(&self, moments: &mut [Vec<Kept>], first: u32, next: u32) {
+        if self.onsets.is_empty() || self.hop <= 0.0 {
+            return;
+        }
+        let mut starts: Vec<Option<(usize, usize)>> = vec![None; (next - first) as usize];
+        for (k, moment) in moments.iter().enumerate() {
+            for (i, kept) in moment.iter().enumerate() {
+                let start = &mut starts[(kept.track - first) as usize];
+                if start.is_none() {
+                    *start = Some((k, i));
+                }
+            }
+        }
+        let half = 0.5 * self.window;
+        for (k0, i0) in starts.into_iter().flatten() {
+            let kept = moments[k0][i0];
+            let begun = k0 as f64 * self.hop + f64::from(kept.offset);
+            let before = self.onsets.partition_point(|&o| o <= begun);
+            let Some(&onset) = before.checked_sub(1).and_then(|at| self.onsets.get(at)) else { continue };
+            if begun - onset >= half {
+                continue;
+            }
+            // Levels heard through part of a window raised by the part that heard them.
+            let mut k = k0;
+            while k < moments.len() && (k as f64 * self.hop - half) < onset {
+                let u = (onset - (k as f64 * self.hop - half)) / self.window;
+                let heard = hann_after(u).max(0.25) as f32;
+                if let Some(at) = moments[k].iter_mut().find(|m| m.track == kept.track) {
+                    at.amplitude /= heard;
+                }
+                k += 1;
+            }
+            // Begun at the attack.
+            let first_peak = moments[k0][i0];
+            let k_onset = ((onset / self.hop).round() as usize).min(k0);
+            let offset = (onset - k_onset as f64 * self.hop) as f32;
+            if k_onset == k0 {
+                moments[k0][i0].offset = offset;
+                continue;
+            }
+            for k in k_onset..k0 {
+                let back = (k0 - k) as f64 * self.hop;
+                let phase = (f64::from(first_peak.phase) - f64::from(first_peak.frequency) * back).rem_euclid(1.0) as f32;
+                moments[k].push(Kept { offset: if k == k_onset { offset } else { 0.0 }, phase, peak: None, ..first_peak });
+            }
+        }
+    }
+}
+
+/// One band's moments joined into tracks, numbered from `first`; and the peaks that were not
+/// sines and went on with no track, by their moments, for the noise.
+fn join(found: &[Vec<Peak>], first: u32, attacks: &Attacks<'_>) -> (Band, Vec<(usize, Peak)>) {
+    let mut rejected = Vec::new();
     let mut moments: Vec<Vec<Kept>> = vec![Vec::new(); found.len()];
     let mut open: Vec<Open> = Vec::new();
     let mut next = first;
@@ -566,7 +862,8 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
                     return false;
                 }
                 let lost = k - open[j].moment;
-                if !claimed[j] && best.is_none_or(|(l, d, _)| (lost, distance) < (l, d)) {
+                let doubted = !p.sine && open[j].doubt >= DOUBT;
+                if !claimed[j] && !doubted && best.is_none_or(|(l, d, _)| (lost, distance) < (l, d)) {
                     best = Some((lost, distance, j));
                 }
                 true
@@ -589,6 +886,14 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
         let mut still: Vec<Open> = Vec::with_capacity(open.len() + peaks.len());
         for (at, j) in joined {
             let p = peaks[at];
+            if j.is_none() && !p.sine {
+                rejected.push((k, p));
+                continue;
+            }
+            let doubt = match j {
+                Some(j) if !p.sine => open[j].doubt + 1,
+                _ => 0,
+            };
             let track = match j {
                 Some(j) => open[j].track,
                 None => {
@@ -596,7 +901,15 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
                     next - 1
                 }
             };
-            let kept = Kept { track, frequency: p.frequency, amplitude: p.amplitude(), pan: p.pan(), offset: p.offset };
+            let kept = Kept {
+                track,
+                frequency: p.frequency,
+                amplitude: p.amplitude(),
+                pan: p.pan(),
+                offset: p.offset,
+                phase: p.phase,
+                peak: Some(p),
+            };
             // A track found again after a gap has it filled.
             if let Some(j) = j {
                 let (was, lost) = (open[j].last, k - open[j].moment);
@@ -608,11 +921,14 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
                         amplitude: was.amplitude + (kept.amplitude - was.amplitude) * share,
                         pan: was.pan + (kept.pan - was.pan) * share,
                         offset: 0.0,
+                        // Filled moments are never where a track begins, where phases are read.
+                        phase: 0.0,
+                        peak: None,
                     });
                 }
             }
             moments[k].push(kept);
-            still.push(Open { track, last: kept, moment: k });
+            still.push(Open { track, last: kept, moment: k, doubt });
         }
         for (j, o) in open.iter().enumerate() {
             if !claimed[j] {
@@ -621,6 +937,23 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
         }
         open = still;
     }
+    // Tracks with too few sines are noise.
+    let mut sines = vec![0usize; (next - first) as usize];
+    for kept in moments.iter().flatten() {
+        if kept.peak.is_some_and(|p| p.sine) {
+            sines[(kept.track - first) as usize] += 1;
+        }
+    }
+    for (k, moment) in moments.iter_mut().enumerate() {
+        moment.retain(|kept| {
+            let real = sines[(kept.track - first) as usize] >= SINES;
+            if let (false, Some(p)) = (real, kept.peak) {
+                rejected.push((k, p));
+            }
+            real
+        });
+    }
+    attacks.begin(&mut moments, first, next);
     let mut band = Band { starts: Vec::with_capacity(found.len() + 1), ..Band::default() };
     band.starts.push(0);
     for mut moment in moments {
@@ -632,10 +965,11 @@ fn join(found: &[Vec<Peak>], first: u32) -> Band {
             band.amplitude.push(kept.amplitude);
             band.pan.push(kept.pan);
             band.offset.push(kept.offset);
+            band.phase.push(kept.phase);
         }
         band.starts.push(band.track.len() as u32);
     }
-    band
+    (band, rejected)
 }
 
 /// Where attacks begin in `mono`, by spectral flux.
@@ -816,5 +1150,90 @@ mod tests {
         for (found, expected) in analysis.onsets.iter().zip(expected) {
             assert!((found - expected).abs() < 0.012, "{found} for {expected}");
         }
+    }
+}
+
+#[cfg(test)]
+mod noise_and_phase {
+    use super::{Analysis, NOISE_BANDS, Settings, noise_edges};
+
+    const RATE: f64 = 48_000.0;
+
+    /// White noise from -s to s, by a fixed draw: s^2 / 3 its power.
+    fn white(s: f32, seconds: f64) -> Vec<f32> {
+        let mut z: u64 = 0x1234_5678;
+        (0..(RATE * seconds) as usize)
+            .map(|_| {
+                z ^= z << 13;
+                z ^= z >> 7;
+                z ^= z << 17;
+                s * ((z >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_peak_keeps_the_phase_of_its_sine_at_its_moment() {
+        let (hertz, phase) = (440.0f64, 0.3f64);
+        let wave: Vec<f32> = (0..48_000)
+            .map(|n| (0.5 * (std::f64::consts::TAU * (hertz * n as f64 / RATE + phase)).sin()) as f32)
+            .collect();
+        let analysis = Analysis::of(&[&wave], RATE, &Settings::default());
+        for band in &analysis.bands {
+            for k in [band.moments() / 3, band.moments() / 2] {
+                let moment = band.at(k as isize);
+                for i in 0..moment.len() {
+                    let expected = (hertz * k as f64 * band.hop + phase).rem_euclid(1.0);
+                    let off = (f64::from(moment.phase[i]) - expected + 0.5).rem_euclid(1.0) - 0.5;
+                    assert!(off.abs() < 0.01, "phase {} where {expected} was expected", moment.phase[i]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn white_noise_is_noise_not_partials_and_its_power_is_kept() {
+        // Power s^2 / 3 spread evenly to half the rate: each critical band holds its share, and
+        // hardly anything is taken for a partial.
+        let wave = white(0.5, 2.0);
+        let analysis = Analysis::of(&[&wave], RATE, &Settings::default());
+        let mut heard = [[0.0f32; 2]; NOISE_BANDS];
+        let mut total_by_band = [0.0f64; NOISE_BANDS];
+        let steps = 100;
+        for step in 0..steps {
+            analysis.noise_at(0.5 + step as f64 * 0.01, &mut heard);
+            for band in 0..NOISE_BANDS {
+                total_by_band[band] += f64::from(heard[band][0]) / steps as f64;
+            }
+        }
+        let power = 0.25 / 3.0;
+        for band in [10, 20, 30, 38] {
+            let (low, high) = noise_edges(band);
+            let expected = power * f64::from(high - low) / 24_000.0;
+            let ratio = total_by_band[band] / expected;
+            assert!((0.7..1.3).contains(&ratio), "band {band}, {low} to {high} Hz: {ratio} of its share");
+        }
+        // Peaks kept: few, and quiet beside the noise.
+        let peaks: usize = analysis.bands.iter().map(|b| b.at((1.0 / b.hop) as isize).len()).sum();
+        assert!(peaks < 20, "{peaks} peaks taken from noise");
+    }
+
+    #[test]
+    fn a_sine_in_noise_is_a_partial_and_the_noise_beside_it() {
+        let noise = white(0.05, 1.0);
+        let wave: Vec<f32> =
+            noise.iter().enumerate().map(|(n, x)| x + 0.5 * (std::f64::consts::TAU * 1000.0 * n as f64 / RATE).sin() as f32).collect();
+        let analysis = Analysis::of(&[&wave], RATE, &Settings::default());
+        let band = analysis.bands.iter().find(|b| b.lowest <= 1000.0 && b.window > 0 && b.lowest >= 800.0).unwrap();
+        let moment = band.at((0.5 / band.hop) as isize);
+        let sine = (0..moment.len()).find(|&i| (moment.frequency[i] - 1000.0).abs() < 2.0).expect("the sine");
+        assert!((moment.amplitude[sine] - 0.5).abs() < 0.02, "{}", moment.amplitude[sine]);
+        // The noise in the sine's critical band is about the noise's share, not the sine's power.
+        let mut heard = [[0.0f32; 2]; NOISE_BANDS];
+        analysis.noise_at(0.5, &mut heard);
+        let at = super::noise_band(1000.0);
+        let (low, high) = noise_edges(at);
+        let expected = 0.0025 / 3.0 * f64::from(high - low) / 24_000.0;
+        assert!(f64::from(heard[at][0]) < 3.0 * expected, "{} where about {expected}", heard[at][0]);
     }
 }

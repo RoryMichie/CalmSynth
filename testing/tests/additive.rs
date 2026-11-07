@@ -1054,6 +1054,74 @@ mod resynthesis {
         assert!(with < 0.4 * without, "{with} with attacks, {without} without");
     }
 
+    /// The best correlation, normalized, of `heard` from `at` for `length` samples against
+    /// `wave` from `from`, within `reach` samples either way.
+    fn best_correlation(heard: &[f32], at: usize, wave: &[f32], from: usize, length: usize, reach: usize) -> f64 {
+        (0..=2 * reach)
+            .map(|lag| {
+                let h = &heard[at + lag - reach..at + lag - reach + length];
+                let w = &wave[from..from + length];
+                let dot: f64 = h.iter().zip(w).map(|(a, b)| f64::from(*a) * f64::from(*b)).sum();
+                let size = |x: &[f32]| x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+                dot / (size(h) * size(w)).max(1e-12)
+            })
+            .fold(f64::MIN, f64::max)
+    }
+
+    #[test]
+    fn an_attack_comes_back_in_phase_at_its_own_speed_and_slowed() {
+        // Half a second of silence, then a chord of three sines all starting at 0 at once: an
+        // attack whose shape is its partials' phases. Played back, just after the attack the wave
+        // is the recording's, lined up within a millisecond, at speed 1 and at half speed, where
+        // the attack plays at its own speed.
+        let mut wave = vec![0.0f32; 24_000];
+        for n in 0..24_000 {
+            let t = n as f64 / RATE;
+            let x: f64 = [220.0, 330.0, 550.0].iter().map(|f| (std::f64::consts::TAU * f * t).sin() * 0.2).sum();
+            wave.push(x as f32);
+        }
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave.clone()], RATE, Some(60), None));
+        for speed in [1.0f32, 0.5] {
+            let (mut patch, source) = patch(Arc::clone(&audio), &[("noise density", SettingChange::Whole(0))]);
+            patch.set_rest(source.port(Resynthesis::SPEED), speed).unwrap();
+            let heard = render(&patch, CONFIG, &[72_000], &[pressed(0, 60)]).left;
+            let at = (24_000.0 / speed) as usize;
+            // Where the attack lands is where the onset was found, within a hop of 5.3 ms of it.
+            let correlation = best_correlation(&heard, at + 960, &wave, 24_000 + 960, 960, 480);
+            assert!(correlation > 0.9, "{correlation} at speed {speed}");
+        }
+    }
+
+    #[test]
+    fn noise_comes_back_as_noise_at_its_power() {
+        // White noise, two seconds: played back, its power within 1.5 dB, and as much in each
+        // hertz from 1 to 2 kHz as from 4 to 8 kHz, within a factor of two.
+        let mut z: u64 = 0x2468_ace0;
+        let wave: Vec<f32> = (0..96_000)
+            .map(|_| {
+                z ^= z << 13;
+                z ^= z >> 7;
+                z ^= z << 17;
+                0.3 * ((z >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave.clone()], RATE, Some(60), None));
+        let (patch, _) = patch(audio, &[]);
+        let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 60)]).left;
+        let power = |x: &[f32]| x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64;
+        let (made, was) = (power(&heard[24_000..72_000]), power(&wave[24_000..72_000]));
+        // White noise to half the rate, the critical bands reaching some 18.6 kHz of it.
+        let db = 10.0 * (made / (was * 18_600.0 / 24_000.0)).log10();
+        assert!(db.abs() < 1.5, "{db} dB from the noise's power");
+        // Each hertz's share, by summing the levels of sines every 50 Hz across each band.
+        let band = |low: f64, high: f64| {
+            let steps = ((high - low) / 50.0) as usize;
+            (0..steps).map(|k| level(&heard[24_000..33_600], low + 50.0 * k as f64).powi(2)).sum::<f64>() / steps as f64
+        };
+        let ratio = band(1000.0, 2000.0) / band(4000.0, 8000.0);
+        assert!((0.5..2.0).contains(&ratio), "{ratio}");
+    }
+
     #[test]
     fn resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let audio = recording(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], &[(450.0, 0.2, 0.4)]);
