@@ -57,7 +57,7 @@ pub use harmonics::{HarmonicShape, Harmonics};
 pub use level::{Level, LevelShape};
 pub use notches::{Notches, NotchesShape, Spacing as NotchSpacing};
 pub use render::Render;
-pub use resynthesis::Resynthesis;
+pub use resynthesis::{Locking as ResynthesisLocking, Resynthesis};
 pub use saturator::Saturator;
 pub use spectral_delay::SpectralDelay;
 pub use sync::{Sync as SyncPartials, SyncShape};

@@ -237,7 +237,7 @@ impl Default for Settings {
 }
 
 /// How far, in octaves, two bands of bins cross over each side of their edge.
-const CROSSOVER: f32 = 1.0 / 6.0;
+pub const CROSSOVER: f32 = 1.0 / 6.0;
 
 /// A band of bins's share of a bin at `frequency` about an edge at `edge`, from 0 below the
 /// crossover to 1 above, the band above's: the two shares add to 1.
@@ -269,6 +269,10 @@ pub struct Band {
     pub offset: Vec<f32>,
     /// Each peak's phase at its moment, in cycles of a sine.
     pub phase: Vec<f32>,
+    /// Of bins only, each bin's reassigned time, how far from its moment its energy lies, in
+    /// seconds: its group delay, which says how its phase and its neighbours' are bound together
+    /// (the engine's resynthesis keeps that binding when moving the frequencies). Empty otherwise.
+    pub delay: Vec<f32>,
     /// The most peaks at any moment.
     pub most_peaks: usize,
 }
@@ -282,6 +286,8 @@ pub struct Moment<'a> {
     pub pan: &'a [f32],
     pub offset: &'a [f32],
     pub phase: &'a [f32],
+    /// Empty but of bins.
+    pub delay: &'a [f32],
 }
 
 impl Moment<'_> {
@@ -303,7 +309,7 @@ impl Band {
     /// Moment `k`'s peaks; none outside.
     pub fn at(&self, k: isize) -> Moment<'_> {
         if k < 0 || k as usize + 1 >= self.starts.len() {
-            return Moment { track: &[], frequency: &[], amplitude: &[], pan: &[], offset: &[], phase: &[] };
+            return Moment { track: &[], frequency: &[], amplitude: &[], pan: &[], offset: &[], phase: &[], delay: &[] };
         }
         let k = k as usize;
         let range = self.starts[k] as usize..self.starts[k + 1] as usize;
@@ -313,12 +319,13 @@ impl Band {
             amplitude: &self.amplitude[range.clone()],
             pan: &self.pan[range.clone()],
             offset: &self.offset[range.clone()],
-            phase: &self.phase[range],
+            phase: &self.phase[range.clone()],
+            delay: if self.delay.is_empty() { &[] } else { &self.delay[range] },
         }
     }
 
     fn memory(&self) -> usize {
-        self.starts.len() * 4 + self.track.len() * 24
+        self.starts.len() * 4 + self.track.len() * 24 + self.delay.len() * 4
     }
 }
 
@@ -629,6 +636,7 @@ fn as_bins(found: &[Vec<Peak>], first: u32, bins: usize) -> Band {
             band.amplitude.push(p.amplitude());
             band.pan.push(p.pan());
             band.offset.push(0.0);
+            band.delay.push(p.offset);
             band.phase.push(p.phase);
         }
         band.starts.push(band.track.len() as u32);
@@ -747,7 +755,7 @@ impl Looker {
                 if level <= 0.0 {
                     continue;
                 }
-                let Some((shift, _)) = self.reassigned_of(k, side..side + 1) else { continue };
+                let Some((shift, time)) = self.reassigned_of(k, side..side + 1) else { continue };
                 let frequency = (k as f64 + shift.clamp(-1.0, 1.0)) as f32 * bin;
                 if frequency <= 0.0 {
                     continue;
@@ -758,7 +766,9 @@ impl Looker {
                     (true, 0) => (level, 0.0),
                     _ => (0.0, level),
                 };
-                peaks.push(Peak { frequency, left: l, right: r, offset: 0.0, phase, bin, at: k, sine: true, side: side as u8 });
+                // Its offset its reassigned time, kept as its delay; a bin is heard at its moment.
+                let offset = (time / self.rate) as f32;
+                peaks.push(Peak { frequency, left: l, right: r, offset, phase, bin, at: k, sine: true, side: side as u8 });
             }
         }
         peaks

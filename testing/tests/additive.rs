@@ -1197,6 +1197,37 @@ mod resynthesis {
     }
 
     #[test]
+    fn as_bins_moved_in_pitch_a_steady_sine_stays_one_sine() {
+        // Two sines, one in a band and one on the crossover at 800 Hz, moved up four semitones:
+        // each the one sine at its new pitch and level, all but a little of the power at them, as
+        // the bins of each, and the two bands' halves of the one on the crossover, keep the phases
+        // between them that make it one. Each bin to its peak alone, the locking before, left the
+        // one on the crossover 1.5 dB quiet.
+        let wave: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                [440.0, 800.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], RATE, Some(60), None));
+        let (patch, _) = bins(audio);
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 64)]);
+        let part = &heard.left[12_000..36_000];
+        let ratio = 2f64.powf(4.0 / 12.0);
+        let mut at_them = 0.0;
+        for f in [440.0 * ratio, 800.0 * ratio] {
+            let at = level(part, f);
+            assert!((at - 0.2).abs() < 0.02, "{at} at {f}");
+            at_them += at * at / 2.0;
+        }
+        let all = part.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / part.len() as f64;
+        assert!(at_them / all > 0.98, "{} of the power at the sines", at_them / all);
+        let played = [pressed(0, 64)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        assert_same_bits(&whole.left, &render(&patch, CONFIG, &[7, 64, 1000, 4929], &played).left);
+    }
+
+    #[test]
     fn as_bins_a_note_after_one_let_go_is_the_first_again() {
         // A chord with a gap at 0.2 s, at half speed, where the bins keep the phases they were
         // born with: its tracks are born again after the gap, well into the first note. Played

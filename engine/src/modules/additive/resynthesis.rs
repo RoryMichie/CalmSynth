@@ -35,10 +35,11 @@
 //!
 //! Tested in testing/tests/additive.rs.
 
+use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex};
 
 use calmsynth_dsp::pitch;
-use calmsynth_dsp::resynthesis::{Analysis, Layout, NOISE_BANDS, Settings as Analysing, noise_edges};
+use calmsynth_dsp::resynthesis::{Analysis, Band, CROSSOVER, Layout, Moment, NOISE_BANDS, Settings as Analysing, noise_edges};
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
@@ -71,6 +72,22 @@ pub const MOST_DENSITY: usize = 16;
 /// at least and at most, in seconds.
 const WANDER: (f32, f32) = (0.05, 0.15);
 
+/// How bins keep their phases where the playing does not follow the recording's, moved in pitch
+/// or time: for measuring one way against another (render/examples/resynthesis_shift.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Locking {
+    /// Not at all: each bin runs on at its frequency from the phase it began with, as a phase
+    /// vocoder without locking does.
+    Free,
+    /// Each bin to its peak's (Laroche and Dolson's identity phase locking), the peaks free.
+    Peaks,
+    /// By the phase's gradient (after Prusa and Holighaus's phase gradient heap integration):
+    /// each bin's phase carried on from its last by its own frequency, or across from a louder
+    /// neighbour by the difference the recording had between them, less what moving the
+    /// frequencies does to it, whichever is the louder, so that a bin's energy keeps its time.
+    Gradient,
+}
+
 /// A recording played as partials.
 #[derive(Clone, Debug)]
 pub struct Resynthesis {
@@ -97,6 +114,8 @@ pub struct Resynthesis {
     pub sine_test: f64,
     /// Every bin a partial, rather than the sines and noise.
     pub bins: bool,
+    /// How bins keep their phases moved in pitch or time; not a setting, for measuring.
+    pub locking: Locking,
     /// The analysis, shared by its clones and made afresh for a new recording or floor.
     analysed: Arc<Mutex<Option<Arc<Analysis>>>>,
 }
@@ -120,6 +139,7 @@ impl Default for Resynthesis {
             noise_density: 6,
             sine_test: calmsynth_dsp::resynthesis::SINE_TEST,
             bins: false,
+            locking: Locking::Gradient,
             analysed: Arc::default(),
         }
     }
@@ -313,6 +333,12 @@ impl ModuleSpec for Resynthesis {
         let analysis = self.analysis().unwrap_or_default();
         let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
         let most = analysis.most_heard();
+        let gradient = if self.bins {
+            analysis.bands.iter().map(|band| Gradient::new(band.window + 2)).collect()
+        } else {
+            Vec::new()
+        };
+        let most_peaks = analysis.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0);
         let reference = pitch::tracked(pitch::frequency_of_key(self.root), self.tracking) as f32;
         // Each band's first track, bins to a side, and bin's width: the rate over the window,
         // the hop being an eighth of the window.
@@ -328,9 +354,12 @@ impl ModuleSpec for Resynthesis {
             })
             .collect();
         Some(Box::new(ResynthesisUnit {
+            gradient,
+            scratch: Scratch::new(if self.bins { most_peaks } else { 0 }),
             analysis,
             reference,
             by_position: self.by_position,
+            locking: self.locking,
             looped: self.looped,
             attack: if self.attacks { self.attack } else { 0.0 },
             attacking: 0.0,
@@ -357,9 +386,18 @@ impl ModuleSpec for Resynthesis {
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
-        let most = self.analysis().map_or(1, |a| a.most_heard());
+        let analysis = self.analysis();
+        let most = analysis.as_ref().map_or(1, |a| a.most_heard());
+        let gradient = match (&analysis, self.bins) {
+            (Some(a), true) => {
+                let most_peaks = a.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0);
+                a.bands.iter().map(|band| (band.window + 2) * 20).sum::<usize>() + most_peaks * 34
+            }
+            _ => 0,
+        };
         let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
         std::mem::size_of::<ResynthesisUnit>()
+            + gradient
             + most * (std::mem::size_of::<Heard>() + 2 * std::mem::size_of::<u32>())
             + capacity * std::mem::size_of::<f64>()
             + noise * std::mem::size_of::<Wanderer>()
@@ -393,11 +431,261 @@ struct Wanderer {
     phase: f32,
 }
 
+/// A band's bins' phases by their gradient, as of a moment: each bin's phase there, in cycles, as
+/// the render will sound it, where the moment it was found for is that one.
+struct Gradient {
+    /// The moment they are for, none before the first.
+    moment: Option<isize>,
+    /// When the playing was to reach it, in samples of the render's clock: its phases are the
+    /// bins' then, and are carried along their frequencies to when it is reached, as the playing
+    /// slowed may reach it a little later or sooner than it was to.
+    time: f64,
+    phase: Vec<f64>,
+    /// Each bin's level there, and the moment it was found for.
+    level: Vec<f32>,
+    found: Vec<isize>,
+}
+
+impl Gradient {
+    fn new(tracks: usize) -> Self {
+        Self { moment: None, time: 0.0, phase: vec![0.0; tracks], level: vec![0.0; tracks], found: vec![isize::MIN; tracks] }
+    }
+}
+
+/// What a step of the gradient works in, made once.
+struct Scratch {
+    phase: Vec<f64>,
+    done: Vec<bool>,
+    /// Each bin risen by more than [`RISE`] since the last moment, or new.
+    risen: Vec<bool>,
+    order: Vec<u32>,
+    /// Bins to carry on from, the loudest first: each its level's bits, and its place, the last
+    /// moment's marked by [`LAST`].
+    heap: BinaryHeap<(u32, u32)>,
+}
+
+impl Scratch {
+    fn new(most: usize) -> Self {
+        Self {
+            phase: Vec::with_capacity(most),
+            done: Vec::with_capacity(most),
+            risen: Vec::with_capacity(most),
+            order: Vec::with_capacity(most),
+            heap: BinaryHeap::with_capacity(2 * most + 1),
+        }
+    }
+}
+
+/// How far a bin's level may rise from one moment to the next, as a ratio, and still be carried
+/// on from its last phase: beyond, 6 dB, it is a new sound there, an attack.
+const RISE: f32 = 2.0;
+
+/// A place in the heap that is the last moment's.
+const LAST: u32 = 1 << 31;
+
+/// How far steps of the gradient are taken to catch up the playing, in moments; beyond, as after
+/// a jump, it begins again from the recording.
+const MOST_STEPS: isize = 64;
+
+/// Bin `at`'s phase at its moment, `when` seconds into the recording, moved to `ratio` times its
+/// frequency as though turning from the recording's start: its phase there, carried back to the
+/// start along its frequency and on again at ratio times it. phase + (ratio - 1) f when.
+///
+/// Moving a sine's frequency moves its phase at every time but one, and which one is a choice:
+/// sines begun each from its own time are as a wave moved in time by a different amount each,
+/// (1 - ratio) times its time over the ratio, so a harmonic sound's harmonics, begun in different
+/// bands at different moments, would lose their shape. From one time for all, the recording's
+/// start, every harmonic sound keeps its shape, moved at most a period.
+fn from_start(moment: &Moment<'_>, at: usize, ratio: f64, when: f64) -> f64 {
+    f64::from(moment.phase[at]) + (ratio - 1.0) * f64::from(moment.frequency[at]) * when
+}
+
+/// Bin `at`'s phase at its moment where its energy lies at a time of its own, as an attack's
+/// does: its phase then, carried back to its moment at `ratio` times its frequency, so that it
+/// sounds when it did and an attack's sines meet as they did. phase + f delay - ratio f delay.
+/// Only at an attack: a steady sine's delay means nothing.
+fn at_attack(moment: &Moment<'_>, at: usize, ratio: f64) -> f64 {
+    let delay = moment.delay.get(at).copied().map_or(0.0, f64::from);
+    f64::from(moment.phase[at]) - (ratio - 1.0) * f64::from(moment.frequency[at]) * delay
+}
+
+/// How far bin `to`'s phase is from bin `from`'s, its neighbour, at their moment as moved to
+/// `ratio` times their frequencies: as far as in the recording, less what moving them does. Two
+/// sines in phase when their energy lies, a time t from their moment, are (f_to - f_from) t apart
+/// there, and moved, ratio times that: so the recording's difference less (ratio - 1) times the
+/// difference of their frequencies times their delay. Only the difference of the frequencies:
+/// the bins of one steady sine share its frequency, and their delays, which mean nothing where
+/// energy lies throughout, then count for nothing.
+fn across(moment: &Moment<'_>, from: usize, to: usize, ratio: f64) -> f64 {
+    let delay = |at: usize| moment.delay.get(at).copied().map_or(0.0, f64::from);
+    let apart = f64::from(moment.frequency[to]) - f64::from(moment.frequency[from]);
+    f64::from(moment.phase[to]) - f64::from(moment.phase[from]) - (ratio - 1.0) * apart * 0.5 * (delay(from) + delay(to))
+}
+
+/// The band below a band of bins, as its gradient stands, which the bins it shares with it across
+/// their crossover follow.
+struct Below<'a> {
+    moment: Moment<'a>,
+    gradient: &'a Gradient,
+    first: u32,
+    bins: u32,
+    /// Its bin's width, in hertz.
+    width: f32,
+}
+
+/// The phases of a band's bins at moment `m + 1`, from theirs at `m`, `seconds` of the playing
+/// apart, at `ratio`: the loudest first, each bin heard at m carried on along its own frequency,
+/// its phase's advance in the recording, unwrapped by its frequency, times the ratio, scaled to
+/// the playing's time; and each bin found at m + 1 carrying its neighbours across by the
+/// difference [`across`] has between them. A bin risen by more than [`RISE`] is not carried on,
+/// as it is a new sound; one louder than its neighbours begins its region, [`at_attack`] where
+/// the moment is `at_onset`, so an attack keeps its time, and [`from_start`] otherwise, as does a
+/// region nothing reaches.
+///
+/// With `below`, the band below as it stands, and when this moment is to sound and the render's
+/// rate: the bins in the crossover with it, each a sine that band hears too, take the phase of its
+/// bin there nearest in frequency, within half its bin, carried along its frequency to then, so
+/// the two bands' halves of a sine add as one. The band below is the steadier, its window longer.
+#[allow(clippy::too_many_arguments)]
+fn step(
+    band: &Band,
+    first: u32,
+    bins: u32,
+    m: isize,
+    gradient: &mut Gradient,
+    scratch: &mut Scratch,
+    ratio: f64,
+    seconds: f64,
+    below: Option<(Below<'_>, f64, f64)>,
+    at_onset: bool,
+) {
+    let (last, next) = (band.at(m), band.at(m + 1));
+    let when = (m + 1) as f64 * band.hop;
+    let n = next.len();
+    let Scratch { phase, done, risen, order, heap } = scratch;
+    phase.clear();
+    phase.resize(n, 0.0);
+    done.clear();
+    done.resize(n, false);
+    risen.clear();
+    risen.extend((0..n).map(|j| {
+        let local = (next.track[j] - first) as usize;
+        gradient.found[local] != m || next.amplitude[j] > RISE * gradient.level[local]
+    }));
+    heap.clear();
+    let mut left = n;
+    // The crossover with the band below: as it has them.
+    if let Some((below, time, rate)) = below {
+        let edge = band.lowest * 2f32.powf(CROSSOVER);
+        for j in 0..n {
+            let f = next.frequency[j];
+            if f >= edge {
+                continue;
+            }
+            let side = (next.track[j] - first) / bins;
+            let near = below.first + side * below.bins + (f / below.width).round() as u32;
+            let from = below.moment.track.partition_point(|&t| t + 2 < near);
+            let mut best: Option<(f32, usize)> = None;
+            for i in from..below.moment.len() {
+                let t = below.moment.track[i];
+                if t > near + 2 {
+                    break;
+                }
+                let d = (below.moment.frequency[i] - f).abs();
+                if (t - below.first) / below.bins == side && d < 0.5 * below.width && best.is_none_or(|(e, _)| d < e) {
+                    best = Some((d, i));
+                }
+            }
+            let Some((_, i)) = best else { continue };
+            let local = (below.moment.track[i] - below.first) as usize;
+            if below.gradient.moment != Some(below.gradient.found[local]) {
+                continue;
+            }
+            let carried = ratio * f64::from(below.moment.frequency[i]) * (time - below.gradient.time) / rate;
+            phase[j] = below.gradient.phase[local] + carried;
+            done[j] = true;
+            left -= 1;
+            heap.push((next.amplitude[j].to_bits(), j as u32));
+        }
+    }
+    // Attacks begin their regions.
+    for j in 0..n {
+        let neighbour = |k: usize| k < n && next.track[k].abs_diff(next.track[j]) == 1 && (next.track[k] - first) / bins == (next.track[j] - first) / bins;
+        let louder = |k: usize| neighbour(k) && next.amplitude[k] > next.amplitude[j];
+        if !done[j] && risen[j] && !louder(j.wrapping_sub(1)) && !louder(j + 1) {
+            phase[j] = if at_onset { at_attack(&next, j, ratio) } else { from_start(&next, j, ratio, when) };
+            done[j] = true;
+            left -= 1;
+            heap.push((next.amplitude[j].to_bits(), j as u32));
+        }
+    }
+    for i in 0..last.len() {
+        if gradient.found[(last.track[i] - first) as usize] == m {
+            heap.push((last.amplitude[i].to_bits(), i as u32 | LAST));
+        }
+    }
+    order.clear();
+    order.extend(0..n as u32);
+    order.sort_unstable_by(|a, b| next.amplitude[*b as usize].total_cmp(&next.amplitude[*a as usize]));
+    let mut loudest = 0;
+    let hop = band.hop;
+    while left > 0 {
+        let Some((_, place)) = heap.pop() else {
+            while done[order[loudest] as usize] {
+                loudest += 1;
+            }
+            let j = order[loudest] as usize;
+            phase[j] = from_start(&next, j, ratio, when);
+            done[j] = true;
+            left -= 1;
+            heap.push((next.amplitude[j].to_bits(), j as u32));
+            continue;
+        };
+        if place & LAST != 0 {
+            let i = (place & !LAST) as usize;
+            if let Ok(j) = next.track.binary_search(&last.track[i]) {
+                if !done[j] && !risen[j] {
+                    let turned = f64::from(next.phase[j]) - f64::from(last.phase[i]);
+                    let frequency = 0.5 * (f64::from(last.frequency[i]) + f64::from(next.frequency[j]));
+                    let advance = turned + (frequency * hop - turned).round();
+                    let from = gradient.phase[(last.track[i] - first) as usize];
+                    phase[j] = from + ratio * advance * seconds / hop;
+                    done[j] = true;
+                    left -= 1;
+                    heap.push((next.amplitude[j].to_bits(), j as u32));
+                }
+            }
+        } else {
+            let j = place as usize;
+            let side = (next.track[j] - first) / bins;
+            for k in [j.wrapping_sub(1), j + 1] {
+                if k < n && !done[k] && next.track[k].abs_diff(next.track[j]) == 1 && (next.track[k] - first) / bins == side {
+                    phase[k] = phase[j] + across(&next, j, k, ratio);
+                    done[k] = true;
+                    left -= 1;
+                    heap.push((next.amplitude[k].to_bits(), k as u32));
+                }
+            }
+        }
+    }
+    for j in 0..n {
+        let local = (next.track[j] - first) as usize;
+        gradient.phase[local] = phase[j].rem_euclid(1.0);
+        gradient.level[local] = next.amplitude[j];
+        gradient.found[local] = m + 1;
+    }
+    gradient.moment = Some(m + 1);
+}
+
 struct ResynthesisUnit {
+    /// Each band's bins' phases by their gradient, and what finding them works in.
+    gradient: Vec<Gradient>,
+    scratch: Scratch,
     analysis: Arc<Analysis>,
     /// The pitch at which the recording plays as it was.
     reference: f32,
     by_position: bool,
+    locking: Locking,
     looped: bool,
     /// How long an attack plays at its own speed, 0 for not at all; and how much of one is left.
     attack: f64,
@@ -608,6 +896,69 @@ impl ResynthesisUnit {
         }
     }
 
+    /// Every band's bins' phases by their gradient brought to the moment after `at`, the one the
+    /// bins are steered to meet: stepped on from the last, or begun from the recording, moved,
+    /// after a jump.
+    fn integrate(&mut self, at: f64, attacking: f64, now: f64, ratio: f32, speed: f32) {
+        let analysis = Arc::clone(&self.analysis);
+        for (b, band) in analysis.bands.iter().enumerate() {
+            if band.hop <= 0.0 {
+                continue;
+            }
+            let (first, bins, _) = self.layout[b];
+            let target = (at / band.hop).floor() as isize + 1;
+            let gradient = &mut self.gradient[b];
+            match gradient.moment {
+                Some(m) if m <= target && target - m <= MOST_STEPS => {
+                    for m in m..target {
+                        // When the playing is now to reach the next, from when the last was to be.
+                        let time = now + self.until(at, attacking, (m + 1) as f64 * band.hop, speed) * self.rate;
+                        let last = self.gradient[b].time;
+                        let seconds = if time > last { (time - last) / self.rate } else { band.hop / f64::from(speed) };
+                        let time = last + seconds * self.rate;
+                        let (lower, this) = self.gradient.split_at_mut(b);
+                        let below = match (b.checked_sub(1), lower.last()) {
+                            (Some(a), Some(g)) if g.moment.is_some() => {
+                                let (first, bins, width) = self.layout[a];
+                                let moment = analysis.bands[a].at(g.moment.unwrap_or(0));
+                                Some((Below { moment, gradient: g, first, bins, width }, time, self.rate))
+                            }
+                            _ => None,
+                        };
+                        let when = (m + 1) as f64 * band.hop;
+                        // An onset this moment's window hears.
+                        let reach = 0.5 * band.window as f64 / self.rate;
+                        let onsets = &analysis.onsets;
+                        let at_onset = onsets.get(onsets.partition_point(|&o| o <= when - reach)).is_some_and(|&o| o < when + reach);
+                        step(band, first, bins, m, &mut this[0], &mut self.scratch, f64::from(ratio), seconds, below, at_onset);
+                        self.gradient[b].time = time;
+                    }
+                }
+                _ => {
+                    let next = band.at(target);
+                    for j in 0..next.len() {
+                        let local = (next.track[j] - first) as usize;
+                        gradient.phase[local] = from_start(&next, j, f64::from(ratio), target as f64 * band.hop);
+                        gradient.level[local] = next.amplitude[j];
+                        gradient.found[local] = target;
+                    }
+                    gradient.moment = Some(target);
+                    let time = now + self.until(at, attacking, target as f64 * band.hop, speed) * self.rate;
+                    self.gradient[b].time = time;
+                }
+            }
+        }
+    }
+
+    /// A track's phase by the gradient at the moment it is steered to, where it was found there,
+    /// and when, in samples of the render's clock, it has that phase.
+    fn gradient_phase(&self, track: u32) -> Option<(f64, f64)> {
+        let b = self.layout.partition_point(|l| l.0 <= track).checked_sub(1)?;
+        let gradient = self.gradient.get(b)?;
+        let local = (track - self.layout[b].0) as usize;
+        (gradient.moment? == *gradient.found.get(local)?).then(|| (gradient.phase[local], gradient.time))
+    }
+
     /// A number from 0 to 1, the next of this note's.
     fn draw(&mut self, seed: u64) -> f32 {
         self.draws += 1;
@@ -719,6 +1070,13 @@ impl Unit for ResynthesisUnit {
         }
 
         let ratio = hertz / self.reference;
+        // Bins follow the recording's phases where the playing does, at its own speed and pitch;
+        // elsewhere each keeps its phase by the locking.
+        let follows = !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
+        let gradient = self.analysis.bins && !follows && self.locking == Locking::Gradient && !self.by_position && speed > 1e-3;
+        if gradient {
+            self.integrate(at, attacking_at, context.time as f64, ratio, speed);
+        }
 
         // The loudest the list holds, below the partials of noise, then in the order of their
         // tracks again.
@@ -767,9 +1125,13 @@ impl Unit for ResynthesisUnit {
             // render starts a sine at its frequency times its clock, plus this.
             // The render turns a sine before it sounds each sample, so sample m sounds at its
             // frequency times m + 1, plus its phase.
-            let meets = context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0;
+            // By the gradient, where it has one, its phase at the moment it is steered to.
             let frequency = f64::from(h.frequency * ratio);
-            self.phases[free] = (f64::from(h.phase) - frequency * meets / self.rate).rem_euclid(1.0) as f32;
+            let (meets, phase) = match self.gradient_phase(h.track).filter(|_| gradient) {
+                Some((phase, time)) => (time + 1.0, phase),
+                None => (context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0, f64::from(h.phase)),
+            };
+            self.phases[free] = (phase - frequency * meets / self.rate).rem_euclid(1.0) as f32;
             // Where the render will start it: its frequency times its clock, plus that.
             self.cycles[free] = frequency * context.time as f64 / self.rate + f64::from(self.phases[free]);
         }
@@ -799,9 +1161,6 @@ impl Unit for ResynthesisUnit {
         if self.analysis.bins {
             self.peaks();
         }
-        // Bins follow the recording's phases where the playing does, at its own speed and pitch;
-        // elsewhere each keeps its phase to its peak's, the peaks running free.
-        let follows = !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
         let frame_seconds = f64::from(context.seconds);
         for place in 0..self.heard.len() {
             let slot = self.slot_of[place];
@@ -820,6 +1179,14 @@ impl Unit for ResynthesisUnit {
                     let carried = frequency * (ahead - until);
                     let goal = if follows {
                         Some(f64::from(phase) + carried)
+                    } else if self.locking == Locking::Free {
+                        None
+                    } else if gradient {
+                        // Its phase when it was to be there, carried along its frequency to when it
+                        // will be.
+                        self.gradient_phase(h.track).map(|(p, time)| {
+                            p + frequency * (context.time as f64 + until * self.rate - time) / self.rate + carried
+                        })
                     } else {
                         let peak = self.peak_of[place] as usize;
                         let peak_slot = self.slot_of[peak];
