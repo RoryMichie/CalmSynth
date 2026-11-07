@@ -26,7 +26,7 @@ A cable of partials is a cable to the player and to the document, which hold tha
 * **Its voices:** per voice where any member is, and otherwise for all voices; in the group, and the flow, of its first member. So a render for all voices after a source per voice plays every voice.
 * **Its name:** its first member's number with the second highest bit set; its generation a hash of its members, their generations, what feeds what, and its voicing. So the planner carries its state from plan to plan while the chain is unchanged, through any edit elsewhere, and builds it anew when anything in it changes.
 
-A chain keeps a list (`partials::List`, of five fields, its capacity in slots, the slots in use first) for each member, for each voice. Every 64 samples, a frame, counted from the voice's note, it works out every member in its order: a source fills its list, a shaper reads the list before it and fills its own, the render reads the last and tells its sines. Each member is given its own inputs that are not partials as they stand at the frame's first sample. Between frames only what makes sound runs, a sample at a time: the render's sines. A frame is 1.3 ms at 48 kHz and 0.67 ms at 96 kHz; the note's first frame is its first sample, so nothing is late to the note.
+A chain keeps a list (`partials::List`, five fields of the chain's capacity in slots, the slots in use first) for each member, for each voice. Every 64 samples, a frame, counted from the voice's note, it works out every member in its order: a source fills its list, a shaper reads the list before it and fills its own, the render reads the last and tells its sines. Each member is given its own inputs that are not partials as they stand at the frame's first sample. Between frames only what makes sound runs, a sample at a time: the render's sines. A frame is 1.3 ms at 48 kHz and 0.67 ms at 96 kHz; the note's first frame is its first sample, so nothing is late to the note.
 
 This is the one place the engine works below the host's rate (docs/principles.md, section 4): partials are worked a frame at a time, as a list of a thousand sines worked every sample would cost a thousand times what the sound gains. What reaches a member at the rate of sound is taken once a frame, and the render's lines between frames make what it changes smooth.
 
@@ -35,7 +35,7 @@ Why a chain and not a cable through the planner: a cable through the planner car
 ## 3. Connections
 
 * A port of partials joins only another, and is refused with anything else (`EditError::Partials`): sound read as a list is no list.
-* An input of partials hears every connection to it (Rory, 7 November 2026: the mixer is still useful, but it shouldn't be required). Two or more are merged (`List::merge_from`) in the chain's order of what feeds it: slot 0 of each, then slot 1 of each, a list passed over once it has no more, until all are taken or 1024 are. So every partial of each is kept where they fit, and where they do not, each keeps its lowest slots alike; every partial keeps its number. Unlike the mix, which puts each list's slot s at 2 s and 2 s + 1 and so keeps at most 512 of each, nothing is left out while there is room, and there is no level for each; a merge is worked into a list of the chain's own once a frame, a copy of every partial merged.
+* An input of partials hears every connection to it (Rory, 7 November 2026: the mixer is still useful, but it shouldn't be required). Two or more are merged (`List::merge_from`) in the chain's order of what feeds it: slot 0 of each, then slot 1 of each, a list passed over once it has no more, until all are taken or the list is full. So every partial of each is kept where they fit, and where they do not, each keeps its lowest slots alike; every partial keeps its number. Unlike the mix, which puts each list's slot s at 2 s and 2 s + 1 and so keeps at most half the capacity of each, nothing is left out while there is room, and there is no level for each; a merge is worked into a list of the chain's own once a frame, a copy of every partial merged.
 * A connection of partials between two groups of voices, or delayed, is not played: the input hears no partials. A cycle of partials is so broken where its delay is.
 * A module of partials bypassed is joined past as any other: its partials go straight to what it fed. The render, partials in and sound out, cannot be bypassed.
 * An input of partials is never randomized, and takes no host slot, as an input for sound does not.
@@ -61,7 +61,7 @@ The render costs a turn of a sine (four multiplies and two adds) and two gains a
 
 ## 7. Kinds
 
-* **harmonics** (additive/harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels, or each at a level formula of n; each at a ratio formula of n times the pitch, n unless it says otherwise; up to 1024. The formulas are the resonator's kinds (`FormulaAbout::ModeRatio` and `ModeLevel`), worked out at 1024 places off the audio thread.
+* **harmonics** (additive/harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels, or each at a level formula of n; each at a ratio formula of n times the pitch, n unless it says otherwise; up to 8192, or 1024 with a formula. The formulas are the resonator's kinds (`FormulaAbout::ModeRatio` and `ModeLevel`), worked out at 1024 places off the audio thread.
 * **wavetable** (additive/wavetable): a wavetable's harmonics at the frame the frame input chooses, each frame's amplitudes and phases worked out once from its spectrum; between frames a harmonic's level in a line and its phase the shorter way round, or the frame's that has it.
 * **modes** (additive/modes): a bar's, tine's, membrane's, plate's, string's, or closed tube's modes, the resonator's, each at weight times its shape at the strike times its shape at the pickup, below 0 where a shape is; nothing decays, which the envelopes give.
 * **operators** (additive/operators): four FM operators in a DX7's manner, of whole-number ratios, in four algorithms with feedback on operator 4; one period of their wave worked out and its harmonics read off by a Fourier transform, again only when an input moves.
@@ -81,8 +81,8 @@ Every module that changes partials one at a time is a shaper (engine/src/modules
 
 Unison, which makes more partials (engine/src/modules/additive/stack.rs):
 
-* **stack** (additive/stack): each chosen partial as up to 8 copies, detuned and spread evenly, each at a phase of its own, at 1 / sqrt(n) each; 1024 / n partials kept.
-* **intervals** (additive/intervals): each chosen partial copied at up to 8 intervals in semitones, as a chord, every copy all the time and 1024 / n partials kept; or as particles, single partials at an interval drawn from the list, under a sin^2 window about the duration long, the density a second, up to 64 at once in the list's last 64 slots, each following its partial while it lives.
+* **stack** (additive/stack): each chosen partial as up to 8 copies, detuned and spread evenly, each at a phase of its own, at 1 / sqrt(n) each; capacity / n partials kept.
+* **intervals** (additive/intervals): each chosen partial copied at up to 8 intervals in semitones, as a chord, every copy all the time and capacity / n partials kept; or as particles, single partials at an interval drawn from the list, under a sin^2 window about the duration long, the density a second, up to 64 at once in the list's last 64 slots, each following its partial while it lives.
 
 Two lists become one (engine/src/modules/additive/combine.rs):
 
@@ -94,7 +94,7 @@ Partials read as signals: the **follower** (additive/follower), the chosen parti
 
 Modulation by a sine, worked out as sidebands (engine/src/modules/additive/sidebands.rs):
 
-* **FM** (additive/fm): frequency, amplitude, or ring modulation of every chosen carrier by a sine at the ratio times the pitch. FM's sidebands are J_k(I) each side, k to the sidebands setting; AM's and ring's a pair at half the depth. An amplitude may be below 0, a sine turned over, so an index swept through a sign change of J_k passes through silence smoothly. Sidebands are never merged: each carrier's take slots of their own, and those that coincide add in the render with their phases, as every sine starts where it would have been since the note began. So it keeps only the carriers whose sidebands fit in 1024 slots.
+* **FM** (additive/fm): frequency, amplitude, or ring modulation of every chosen carrier by a sine at the ratio times the pitch. FM's sidebands are J_k(I) each side, k to the sidebands setting; AM's and ring's a pair at half the depth. An amplitude may be below 0, a sine turned over, so an index swept through a sign change of J_k passes through silence smoothly. Sidebands are never merged: each carrier's take slots of their own, and those that coincide add in the render with their phases, as every sine starts where it would have been since the note began. So it keeps only the carriers whose sidebands fit in the list.
 
 ### 7.1. Choosing
 
