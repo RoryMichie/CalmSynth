@@ -1,7 +1,7 @@
 //! Additive synthesis (docs/engine/partials.md): partials streamed between modules and rendered
 //! once. The harmonics rendered are the wave their series says, without aliasing; a patch of them
-//! is the same bits in any blocks and as the reference; partials join only partials, from one
-//! connection; and the voices of partials going into a module with one voice are the newest
+//! is the same bits in any blocks and as the reference; partials join only partials, two or more
+//! into one input merged; and the voices of partials going into a module with one voice are the newest
 //! voice's, never their sum.
 
 use calmsynth_engine::modules::{Gain, HarmonicShape, Harmonics, Render};
@@ -134,7 +134,7 @@ fn a_chain_of_partials_is_the_same_in_any_blocks_and_as_the_reference() {
 }
 
 #[test]
-fn partials_join_only_partials_and_from_one_connection() {
+fn partials_join_only_partials_and_an_input_takes_more_than_one() {
     let mut patch = Document::new();
     let source = patch.add(Harmonics::default());
     let other = patch.add(Harmonics::default());
@@ -145,7 +145,7 @@ fn partials_join_only_partials_and_from_one_connection() {
     assert_eq!(patch.connect(source.port(0), output.port(0)).unwrap_err(), EditError::Partials);
     assert_eq!(patch.connect(gain.port(0), renderer.port(Render::PARTIALS)).unwrap_err(), EditError::Partials);
     patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
-    assert_eq!(patch.connect(other.port(0), renderer.port(Render::PARTIALS)).unwrap_err(), EditError::PartialsTaken);
+    patch.connect(other.port(0), renderer.port(Render::PARTIALS)).unwrap();
     // The render has partials in and sound out: there is nothing to join past it.
     assert_eq!(patch.set_bypassed(renderer, true).unwrap_err(), EditError::CannotBypass);
 }
@@ -432,6 +432,53 @@ fn a_morph_halfway_moves_frequency_evenly_in_pitch() {
     patch.connect(renderer.port(0), output.port(0)).unwrap();
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
     assert!((level(&heard.left[24_000..], 440.0) - 1.0).abs() < 3e-3);
+}
+
+/// A saw and a square, both of 8 partials at A 220, into one input: the render's, or a level's
+/// before it; the patch.
+fn merged(through_a_level: bool) -> Document {
+    let mut patch = Document::new();
+    let a = patch.add(Harmonics::of(HarmonicShape::Saw, 8));
+    let b = patch.add(Harmonics::of(HarmonicShape::Square, 8));
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    let into = if through_a_level {
+        let level = patch.add(Level::default());
+        patch.connect(level.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        level.port(0)
+    } else {
+        renderer.port(Render::PARTIALS)
+    };
+    patch.connect(a.port(0), into).unwrap();
+    patch.connect(b.port(0), into).unwrap();
+    patch.connect(renderer.port(0), output.port(0)).unwrap();
+    patch
+}
+
+#[test]
+fn two_sources_into_one_input_are_both() {
+    for through_a_level in [false, true] {
+        let heard = render(&merged(through_a_level), CONFIG, &[48_000], &[pressed(0, 57)]);
+        for n in 1..=8 {
+            let expected = saw(n) + square(n);
+            let got = level(&heard.left[24_000..], 220.0 * n as f64);
+            assert!((got - expected).abs() < 3e-3, "harmonic {n}, through a level {through_a_level}: {got}");
+        }
+    }
+}
+
+#[test]
+fn two_sources_into_one_input_are_the_same_in_any_blocks_and_as_the_reference() {
+    let patch = merged(true);
+    let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+    let whole = render(&patch, CONFIG, &[6000], &played);
+    for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+        let total: usize = blocks.iter().sum();
+        let cut = render(&patch, CONFIG, &blocks, &played);
+        assert_same_bits(&whole.left[..total], &cut.left[..total]);
+    }
+    let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+    assert_same_bits(&whole.left, &left);
 }
 
 #[test]

@@ -149,8 +149,6 @@ pub enum EditError {
     Copies,
     /// Partials were to join an input that does not take them, or the other way.
     Partials,
-    /// An input for partials hears one connection; it has one already.
-    PartialsTaken,
     /// A point was to be split or removed in a module that has no points.
     NoPoints,
     /// The module has no point of that number.
@@ -220,7 +218,6 @@ impl fmt::Display for EditError {
             Self::OneChannel => "that input has one channel, and no left or right",
             Self::Copies => "an oscillator's copies join only an input that takes copies",
             Self::Partials => "partials join only an input that takes partials",
-            Self::PartialsTaken => "an input for partials hears one connection; to mix two, use a partials mixer",
             Self::NoPoints => "that module has no points",
             Self::NoSuchPoint => "the module has no such point",
             Self::FewestPoints => "an MSEG has at least two points",
@@ -1259,7 +1256,15 @@ impl Document {
                     let outputs = spec.outputs();
                     let fed_by = (0..inputs.len())
                         .filter(|&port| inputs[port].signal == Signal::Partials)
-                        .map(|port| joins.iter().find(|c| c.to == id.port(port)).and_then(|c| place(c.from.module)))
+                        .map(|port| {
+                            let mut from: Vec<usize> = joins
+                                .iter()
+                                .filter(|c| c.to == id.port(port))
+                                .filter_map(|c| place(c.from.module))
+                                .collect();
+                            from.sort_unstable();
+                            from
+                        })
                         .collect();
                     Member {
                         id,
@@ -1288,7 +1293,10 @@ impl Document {
                 mix(self.modules[&member.id].generation);
                 mix(u32::from(member.bypassed));
                 for fed in &member.fed_by {
-                    mix(fed.map_or(u32::MAX, |at| at as u32));
+                    for &at in fed {
+                        mix(at as u32);
+                    }
+                    mix(u32::MAX);
                 }
             }
             for (at, member) in chain.members.iter().enumerate() {
@@ -1899,13 +1907,10 @@ impl Document {
         {
             return Err(EditError::Copies);
         }
-        // Partials join only partials, and from one connection: two lists of partials added
-        // channel by channel are no list (docs/engine/partials.md).
+        // Partials join only partials: sound read as a list is no list. An input fed by two or
+        // more has them merged by the chain (docs/engine/partials.md, section 3).
         if (output.signal == Signal::Partials) != (input.signal == Signal::Partials) {
             return Err(EditError::Partials);
-        }
-        if input.signal == Signal::Partials && self.connections.values().any(|connection| connection.to == to) {
-            return Err(EditError::PartialsTaken);
         }
         if side != Side::Both && input.signal != Signal::Stereo {
             return Err(EditError::OneChannel);

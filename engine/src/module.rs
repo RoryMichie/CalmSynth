@@ -109,7 +109,7 @@ pub enum Signal {
     /// ports of the same number.
     Many(usize),
     /// Partials (docs/engine/partials.md, engine/src/partials.rs): a list of up to
-    /// [`crate::partials::MOST`] sines. It joins only another such port, from one connection, and
+    /// [`crate::partials::MOST`] sines. It joins only another such port, two or more into one input merged, and
     /// never reaches the planner: a chain of modules joined by partials is played as one module,
     /// which keeps the lists in memory of its own.
     Partials,
@@ -406,7 +406,7 @@ impl Input {
         Self { signal: Signal::Mono, ..Self::audio(name) }
     }
 
-    /// An input for partials (docs/engine/partials.md): heard as it comes, from one connection.
+    /// An input for partials (docs/engine/partials.md): heard as it comes, two or more connections merged.
     /// With nothing connected it hears no partials.
     pub const fn partials(name: &'static str) -> Self {
         Self { signal: Signal::Partials, straight: true, ..Self::audio(name) }

@@ -33,21 +33,28 @@ use crate::module::{
 /// spoken without it there.
 pub const CATEGORY: &str = "minimixer";
 
-/// The kinds of module that have a minimixer, by their category in the player's list: what makes
-/// or works on sound. Not modulators, logic, notes, flows, debugging, or the core.
-const MIXED: &[&str] = &["oscillators", "kits", "physical", "filters", "distortion", "effects", "mixing"];
+/// The categories in the player's list whose kinds have no minimixer: those that neither make nor
+/// work on sound. Every other category's kinds have one, so a category new to the list has one
+/// unless it is named here (Rory, 7 November 2026: the filter wheel and the Airwindows effects,
+/// in categories that came after the list of those that had one, had none). Additive has none
+/// yet: its kinds are played within a chain of partials (engine/src/partials.rs), which plays no
+/// member's minimixer. The render, which makes sound, would have the output's part alone, as its
+/// ports of partials are not sound to a minimixer ([`Shape::of`]).
+const UNMIXED_CATEGORIES: &[&str] = &["modulators", "logic", "notes", "flows", "debugging", "additive"];
 
-/// Kinds in those categories that have none: the MSEG, a modulator first; and those whose sound
-/// is more than one, whose first output or input is not the whole of it: the band splitter, the
-/// mid side split and join, and the dry wet, which is a mixer already. And Surge XT's scene parts,
-/// which the Surge import places as Surge has them and which were in a category of their own
-/// until 5 November 2026: the noise, filter block, low cut, hard clip, and combinator.
+/// Kinds in the other categories that have none: the MSEG, a modulator first; and those whose
+/// sound is more than one, whose first output or input is not the whole of it: the band splitter,
+/// the mid side split and join, the dry wet, which is a mixer already, and the sample
+/// interleaver, whose two inputs are heard alike. And Surge XT's scene parts, which the Surge
+/// import places as Surge has them and which were in a category of their own until 5 November
+/// 2026: the noise, filter block, low cut, hard clip, and combinator.
 const UNMIXED: &[&str] = &[
     "oscillators/mseg",
     "filters/band splitter",
     "mixing/mid side split",
     "mixing/mid side join",
     "mixing/dry wet",
+    "rory's specials/sample interleaver",
     "oscillators/surge xt/noise",
     "filters/surge xt/filter block",
     "filters/surge xt/low cut",
@@ -164,12 +171,16 @@ impl Shape {
     /// the kind has one.
     pub fn of(name: &str, own_inputs: &[Input], own_outputs: &[Output]) -> Option<Self> {
         let takes_sound = mixed(name)?;
+        // A port of partials is a list of sines, not sound to be gained or panned.
         let input = own_inputs
             .iter()
-            .position(|input| input.audio)
+            .position(|input| input.audio && input.signal != Signal::Partials)
             .filter(|_| takes_sound)
             .map(|at| (at, own_inputs[at].signal));
-        let output = own_outputs.iter().position(|output| output.audio).map(|at| (at, own_outputs[at].signal));
+        let output = own_outputs
+            .iter()
+            .position(|output| output.audio && output.signal != Signal::Partials)
+            .map(|at| (at, own_outputs[at].signal));
         let stereo = |port: Option<(usize, Signal)>| port.is_some_and(|(_, signal)| signal == Signal::Stereo);
         let mut roles = Vec::new();
         if input.is_some() {
@@ -329,7 +340,7 @@ fn mixed(name: &str) -> Option<bool> {
     let kinds = MIXED_KINDS.get_or_init(|| {
         crate::kinds::kinds()
             .iter()
-            .filter(|kind| MIXED.contains(&kind.top()) && !UNMIXED.contains(&kind.key))
+            .filter(|kind| !UNMIXED_CATEGORIES.contains(&kind.top()) && !UNMIXED.contains(&kind.key))
             .map(|kind| {
                 let maker = MAKERS.contains(&kind.top()) || PHYSICAL_MAKERS.contains(&kind.key);
                 (kind.key, !maker || kind.key == MAKER_THAT_TAKES_SOUND)

@@ -895,7 +895,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "additive/mix",
-        text: "Puts two lists of partials together, every partial of both kept, each list at its own level: up to 512 from each, the lowest ones a source gives. Every partial keeps its number, so a module after it that chooses by number chooses from both lists alike. Two inputs for partials hear one connection each, so this is how two sources become one sound before the render.",
+        text: "Puts two lists of partials together, every partial of both kept, each list at its own level: up to 512 from each, the lowest ones a source gives. Every partial keeps its number, so a module after it that chooses by number chooses from both lists alike. Two sources connected to one input of partials are merged with no levels of their own; this is the way to set each list's level.",
         inputs: &[
             ("a", "The first list of partials."),
             ("b", "The second list of partials."),

@@ -438,3 +438,38 @@ fn what_makes_sound_has_the_outputs_part_alone_though_it_takes_sound_in() {
     }
     assert!(made("sample and hold").minimixer().unwrap().dry());
 }
+
+/// Which roles a kind's minimixer has, by its shortname; none where it has no minimixer.
+fn roles_of(key: &str) -> Option<Vec<Role>> {
+    let kind = calmsynth_engine::kinds::kinds().iter().find(|kind| kind.key == key).expect(key);
+    (kind.make)().minimixer().map(|shape| shape.roles.clone())
+}
+
+#[test]
+fn every_category_that_makes_or_works_on_sound_has_one_and_partials_are_not_sound() {
+    // Categories that came after the list of those with a minimixer have one (Rory, 7 November
+    // 2026): the filter wheel, an Airwindows port, and the Airwindows library.
+    for key in ["rory's specials/filter wheel"] {
+        let roles = roles_of(key).unwrap_or_else(|| panic!("{key} has a minimixer"));
+        assert!(roles.contains(&Role::DryAmplitude) && roles.contains(&Role::InputDb), "{key}: {roles:?}");
+    }
+    let airwindows = |top: &str| {
+        calmsynth_engine::kinds::kinds().iter().filter(move |kind| kind.top() == top).map(|kind| kind.key).collect::<Vec<_>>()
+    };
+    for top in ["airwindows", "airwindows ports"] {
+        let keys = airwindows(top);
+        assert!(!keys.is_empty(), "no kinds in {top}");
+        for key in keys {
+            let roles = roles_of(key).unwrap_or_else(|| panic!("{key} has a minimixer"));
+            assert!(roles.contains(&Role::OutputDb), "{key}: {roles:?}");
+        }
+    }
+    // Two inputs heard alike, as the dry wet's: none. Nor a modulator, nor logic; nor yet
+    // additive, whose chains play no member's minimixer.
+    assert_eq!(roles_of("rory's specials/sample interleaver"), None);
+    for kind in calmsynth_engine::kinds::kinds() {
+        if ["modulators", "logic", "notes", "flows", "debugging", "additive"].contains(&kind.top()) {
+            assert_eq!(roles_of(kind.key), None, "{}", kind.key);
+        }
+    }
+}

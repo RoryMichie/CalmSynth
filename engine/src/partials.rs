@@ -2,7 +2,7 @@
 //! shared along a chain of modules, and never carried through the planner.
 //!
 //! A port of [`Signal::Partials`] is a cable to the player and to the document, which holds that
-//! it joins only another and from one connection. Before a patch is planned, every chain of
+//! it joins only another; an input fed by two or more has them merged. Before a patch is planned, every chain of
 //! modules joined by partials becomes one hidden module, a [`Chain`]
 //! ([`Document::with_partials`](crate::Document::with_partials)), whose inputs and outputs are its
 //! members' others. The chain keeps a [`List`] for each member, for each voice, and every
@@ -144,6 +144,28 @@ impl List {
         self.number[at] = p.number;
     }
 
+    /// This list made of `count` lists, `list(k)` the k-th, taken in turn: slot 0 of each, then
+    /// slot 1 of each, a list passed over once it has no more, until every slot is taken or the
+    /// list is full. So every partial of each is kept where they fit, and where they do not, each
+    /// list keeps its lowest slots alike. Every partial keeps its number.
+    pub fn merge_from<'a>(&mut self, count: usize, list: impl Fn(usize) -> &'a List) {
+        let longest = (0..count).map(|k| list(k).len).max().unwrap_or(0);
+        let mut at = 0;
+        'rounds: for slot in 0..longest {
+            for k in 0..count {
+                let from = list(k);
+                if slot < from.len {
+                    if at == MOST {
+                        break 'rounds;
+                    }
+                    self.set(at, from.get(slot));
+                    at += 1;
+                }
+            }
+        }
+        self.len = at;
+    }
+
     /// This list made the same as `other`, up to its length.
     pub fn copy_from(&mut self, other: &List) {
         let n = other.len;
@@ -209,9 +231,10 @@ pub trait Unit: Send {
 pub struct Member {
     pub id: ModuleId,
     pub spec: Arc<dyn ModuleSpec>,
-    /// For each of its inputs of partials, in their order, the member that feeds it, by its place
-    /// in the chain, or none.
-    pub fed_by: Vec<Option<usize>>,
+    /// For each of its inputs of partials, in their order, the members that feed it, by their
+    /// places in the chain, in the chain's order; none where nothing does. Two or more are merged
+    /// ([`List::merge_from`]).
+    pub fed_by: Vec<Vec<usize>>,
     /// Its inputs that are not partials, by its port numbers, in order.
     pub own_inputs: Vec<usize>,
     /// Its outputs that are not partials, by its port numbers, in order.
@@ -293,7 +316,7 @@ impl ModuleSpec for Chain {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let units: usize = self.members.iter().map(|member| member.spec.partial_unit_memory(config)).sum();
-        let lists = (self.members.len() + 2) * List::MEMORY;
+        let lists = (self.members.len() + 2 + self.shape.merges) * List::MEMORY;
         let scratch = (self.shape.inputs + self.shape.most_out) * std::mem::size_of::<f32>();
         let boxes = self.members.len() * (std::mem::size_of::<Box<dyn Unit>>() + std::mem::size_of::<List>());
         Each::<ChainVoice>::memory(voices) + voices * (units + lists + scratch + boxes)
@@ -311,6 +334,7 @@ impl ModuleSpec for Chain {
             lists: self.members.iter().map(|_| List::new()).collect(),
             spare: List::new(),
             empty: List::new(),
+            merged: (0..shape.merges).map(|_| List::new()).collect(),
             values: vec![0.0; shape.inputs].into_boxed_slice(),
             made: vec![0.0; shape.most_out].into_boxed_slice(),
             shape: Arc::clone(shape),
@@ -326,6 +350,9 @@ struct Shape {
     members: Vec<Placing>,
     inputs: usize,
     most_out: usize,
+    /// The most inputs of partials of one member fed by two or more: the lists set aside to
+    /// merge them in.
+    merges: usize,
 }
 
 #[derive(Debug)]
@@ -334,17 +361,18 @@ struct Placing {
     ins: usize,
     first_out: usize,
     out_channels: Vec<usize>,
-    fed_by: Vec<Option<usize>>,
+    fed_by: Vec<Vec<usize>>,
     gives: bool,
     bypassed: bool,
 }
 
 impl Shape {
     fn of(members: &[Member]) -> Self {
-        let (mut first_in, mut first_out, mut most_out) = (0, 0, 0);
+        let (mut first_in, mut first_out, mut most_out, mut merges) = (0, 0, 0, 0);
         let members = members
             .iter()
             .map(|member| {
+                merges = merges.max(member.fed_by.iter().take(2).filter(|fed| fed.len() > 1).count());
                 let outputs = member.spec.outputs();
                 let out_channels: Vec<usize> =
                     member.own_outputs.iter().map(|&port| outputs[port].signal.channels()).collect();
@@ -363,9 +391,8 @@ impl Shape {
                 placing
             })
             .collect();
-        Self { members, inputs: first_in, most_out }
+        Self { members, inputs: first_in, most_out, merges }
     }
-
 }
 
 struct ChainVoice {
@@ -373,6 +400,9 @@ struct ChainVoice {
     lists: Vec<List>,
     spare: List,
     empty: List,
+    /// Where an input of partials fed by two or more has them merged, one for each such input of
+    /// the member being worked.
+    merged: Vec<List>,
     /// Every input of the chain at the sample being worked, and a member's outputs at it.
     values: Box<[f32]>,
     made: Box<[f32]>,
@@ -438,10 +468,22 @@ impl ChainVoice {
             // be read meanwhile; the spare takes its place, and they change back after.
             std::mem::swap(&mut self.lists[member], &mut self.spare);
             {
+                // An input fed by two or more has them merged first, into a list of its own.
+                let mut merging = 0;
+                for from in placing.fed_by.iter().take(2) {
+                    if from.len() > 1 {
+                        let lists = &self.lists;
+                        self.merged[merging].merge_from(from.len(), |k| &lists[from[k]]);
+                        merging += 1;
+                    }
+                }
                 let mut fed: [&List; 2] = [&self.empty, &self.empty];
+                let mut merged = self.merged.iter();
                 for (place, from) in placing.fed_by.iter().enumerate().take(2) {
-                    if let Some(from) = from {
-                        fed[place] = &self.lists[*from];
+                    match from.as_slice() {
+                        [] => {}
+                        [from] => fed[place] = &self.lists[*from],
+                        _ => fed[place] = merged.next().expect("a list for each merge"),
                     }
                 }
                 let lists = &fed[..placing.fed_by.len().clamp(1, 2)];
@@ -489,5 +531,49 @@ impl Voice for SilentVoice {
         for port in 0..outputs.ports() {
             outputs.channel(port, 0).fill(0.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{List, MOST, Partial};
+
+    /// A list of `len` partials, each numbered from `first`.
+    fn numbered(first: usize, len: usize) -> List {
+        let mut list = List::new();
+        for at in 0..len {
+            list.set(at, Partial { frequency: 1.0, amplitude: 1.0, number: (first + at) as f32, ..Partial::default() });
+        }
+        list.len = len;
+        list
+    }
+
+    #[test]
+    fn a_merge_takes_each_list_in_turn_and_passes_over_one_with_no_more() {
+        let (a, b, c) = (numbered(100, 3), numbered(200, 1), numbered(300, 2));
+        let lists = [&a, &b, &c];
+        let mut merged = List::new();
+        merged.merge_from(3, |k| lists[k]);
+        let numbers: Vec<f32> = (0..merged.len).map(|at| merged.get(at).number).collect();
+        assert_eq!(numbers, [100.0, 200.0, 300.0, 101.0, 301.0, 102.0]);
+    }
+
+    #[test]
+    fn a_merge_too_long_keeps_each_list_s_lowest_alike() {
+        let (a, b) = (numbered(1, MOST), numbered(5000, 600));
+        let lists = [&a, &b];
+        let mut merged = List::new();
+        merged.merge_from(2, |k| lists[k]);
+        assert_eq!(merged.len, MOST);
+        let from_b = (0..MOST).filter(|&at| merged.get(at).number >= 5000.0).count();
+        assert_eq!(from_b, MOST / 2);
+        assert_eq!(merged.get(MOST - 1).number, 5000.0 + (MOST / 2 - 1) as f32);
+    }
+
+    #[test]
+    fn a_merge_of_nothing_is_empty() {
+        let mut merged = numbered(1, 4);
+        merged.merge_from(0, |_| unreachable!());
+        assert_eq!(merged.len, 0);
     }
 }
