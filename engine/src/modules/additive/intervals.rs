@@ -71,11 +71,13 @@ pub struct Intervals {
     pub mode: IntervalMode,
     pub intervals: IntervalList,
     pub choose: Choose,
+    /// In chord mode, a partial none of whose copies can sound, at or above half the rate, takes no slots.
+    pub skip_unheard: bool,
 }
 
 impl Default for Intervals {
     fn default() -> Self {
-        Self { mode: IntervalMode::Chord, intervals: IntervalList::parse("0, 7, 12").expect("a list"), choose: Choose::default() }
+        Self { mode: IntervalMode::Chord, intervals: IntervalList::parse("0, 7, 12").expect("a list"), choose: Choose::default(), skip_unheard: true }
     }
 }
 
@@ -105,6 +107,7 @@ struct IntervalsUnit {
     unison: [bool; MOST_INTERVALS],
     count: usize,
     choose: Choose,
+    unheard: f32,
     particles: [Option<Particle>; MOST_PARTICLES],
     owed: f32,
     seed: u64,
@@ -144,6 +147,7 @@ impl ModuleSpec for Intervals {
                 },
             },
             Setting { category: "", name: "intervals", value: SettingValue::Text { text: self.intervals.text.clone() } },
+            Setting { category: "", name: "skip unheard", value: SettingValue::Switch(self.skip_unheard) },
         ];
         settings.extend(self.choose.settings());
         settings
@@ -161,6 +165,7 @@ impl ModuleSpec for Intervals {
         match name {
             "mode" => changed.mode = MODES[change.choice(MODE_NAMES)?],
             "intervals" => changed.intervals = IntervalList::parse(change.text()?).ok_or(EditError::OutOfRange)?,
+            "skip unheard" => changed.skip_unheard = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -203,7 +208,7 @@ impl ModuleSpec for Intervals {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, config: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let mut ratios = [1.0; MOST_INTERVALS];
         let mut unison = [false; MOST_INTERVALS];
         for (at, &semitones) in self.intervals.semitones.iter().enumerate() {
@@ -216,6 +221,7 @@ impl ModuleSpec for Intervals {
             unison,
             count: self.intervals.semitones.len(),
             choose: self.choose.clone(),
+            unheard: crate::partials::unheard(config, self.skip_unheard),
             particles: [None; MOST_PARTICLES],
             owed: 0.0,
             seed: 0,
@@ -234,10 +240,20 @@ impl IntervalsUnit {
         let heard = context.list();
         let [level, from, to, edge] = [0, 4, 5, 6].map(|at| context.values[at]);
         let n = self.count;
-        let kept = heard.len.min(out.capacity() / n);
-        for at in 0..kept {
+        let room = out.capacity() / n;
+        // The lowest copy's share of its partial's frequency, the partial itself where it is lower.
+        let lowest = self.ratios[..n].iter().fold(1.0f32, |a, &b| a.min(b));
+        let mut kept = 0;
+        for at in 0..heard.len {
+            if kept == room {
+                break;
+            }
             let p = heard.get(at);
-            let first = at * n;
+            if p.frequency.abs() * lowest >= self.unheard {
+                continue;
+            }
+            let first = kept * n;
+            kept += 1;
             if p.empty() {
                 for copy in 0..n {
                     out.set(first + copy, Partial::default());

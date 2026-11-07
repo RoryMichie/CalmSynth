@@ -34,11 +34,13 @@ pub const MOST_COPIES: usize = 8;
 pub struct Stack {
     pub copies: usize,
     pub choose: Choose,
+    /// A partial none of whose copies can sound, at or above half the rate, takes no slots.
+    pub skip_unheard: bool,
 }
 
 impl Default for Stack {
     fn default() -> Self {
-        Self { copies: 3, choose: Choose::default() }
+        Self { copies: 3, choose: Choose::default(), skip_unheard: true }
     }
 }
 
@@ -51,6 +53,8 @@ impl Stack {
 struct StackUnit {
     copies: usize,
     choose: Choose,
+    /// Where a copy can no longer sound: half the rate, or past every frequency where none is skipped.
+    unheard: f32,
 }
 
 /// A phase from 0 to 1 drawn from a slot and a copy.
@@ -72,11 +76,14 @@ impl ModuleSpec for Stack {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        let mut settings = vec![Setting {
-            category: "",
-            name: "copies",
-            value: SettingValue::Whole { value: self.copies as i64, least: 1, most: MOST_COPIES as i64 },
-        }];
+        let mut settings = vec![
+            Setting {
+                category: "",
+                name: "copies",
+                value: SettingValue::Whole { value: self.copies as i64, least: 1, most: MOST_COPIES as i64 },
+            },
+            Setting { category: "", name: "skip unheard", value: SettingValue::Switch(self.skip_unheard) },
+        ];
         settings.extend(self.choose.settings());
         settings
     }
@@ -91,6 +98,7 @@ impl ModuleSpec for Stack {
         }
         match name {
             "copies" => Ok(Arc::new(Self { copies: change.whole(1, MOST_COPIES as i64)? as usize, ..self.clone() })),
+            "skip unheard" => Ok(Arc::new(Self { skip_unheard: change.switch()?, ..self.clone() })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -125,8 +133,12 @@ impl ModuleSpec for Stack {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
-        Some(Box::new(StackUnit { copies: self.copies, choose: self.choose.clone() }))
+    fn partial_unit(&self, config: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
+        Some(Box::new(StackUnit {
+            copies: self.copies,
+            choose: self.choose.clone(),
+            unheard: crate::partials::unheard(config, self.skip_unheard),
+        }))
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
@@ -139,11 +151,21 @@ impl Unit for StackUnit {
         let heard = context.list();
         let [detune, spread, from, to, edge] = [0, 1, 2, 3, 4].map(|at| context.values[at]);
         let n = self.copies;
-        let kept = heard.len.min(out.capacity() / n);
+        let room = out.capacity() / n;
         let share = 1.0 / (n as f32).sqrt();
-        for at in 0..kept {
+        // The lowest copy's share of its partial's frequency, the partial itself where it is lower.
+        let lowest = libm::exp2f(-detune.abs() / 1200.0).min(1.0);
+        let mut kept = 0;
+        for at in 0..heard.len {
+            if kept == room {
+                break;
+            }
             let p = heard.get(at);
-            let first = at * n;
+            if p.frequency.abs() * lowest >= self.unheard {
+                continue;
+            }
+            let first = kept * n;
+            kept += 1;
             if p.empty() {
                 for copy in 0..n {
                     out.set(first + copy, Partial::default());

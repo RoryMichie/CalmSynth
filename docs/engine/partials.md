@@ -122,7 +122,7 @@ Built 7 November 2026. The render has a setting, partials, from 64 to 8192 and 1
 
 What it is for: a harmonic source alone gains little, as 1024 harmonics already reach half of 48 kHz from 23.4 Hz up. What gains is what multiplies partials: the stack and the intervals keeping limit / n, the sidebands keeping only the carriers that fit, the mix keeping half of each. Seven copies of a 40 Hz saw's 600 sounding harmonics is 4,200. Cost: 0.6 ns a sounding partial a sample, so 4,096 sounding at 48 kHz is some 12 percent of a core; a list is 20 bytes a slot, for each member and voice.
 
-Not yet built: the stack, the intervals, and the sidebands have a setting, skip above the ceiling, on unless set: a partial none of whose copies can sound below the render's ceiling, which the chain is also given, takes no slots. Off where a shaper after them lowers frequencies.
+Built 7 November 2026: the stack, the intervals in chord mode, and the sidebands have a setting, skip unheard, on unless set: a partial none of whose copies can sound, at or above half the rate, takes no slots (`partials::unheard`). Half the rate and not the render's ceiling, as the ceiling is an input and may move. Off where a shaper after them lowers frequencies. Where the list rises, as every source's but resynthesis's does, those that cannot sound are at its end and would not have been kept anyway; it matters where the list does not rise: after a merge, a ratio formula that falls, resynthesis, whose list is in the order of its tracks, or a shift down. A partial gliding across half the rate moves those after it a slot, which the render hears as each of their frequencies stepping.
 
 ### 10.2. The phase
 

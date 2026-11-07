@@ -36,6 +36,13 @@ pub const FRAME: usize = 64;
 /// The kind of the hidden module a chain is.
 pub const CHAIN: &str = "partials chain";
 
+/// Where a module that multiplies partials takes a copy for one that cannot sound, with `skip` on:
+/// half the rate, at or above which the render hears nothing (docs/engine/partials.md, section
+/// 10.1); with it off, nowhere.
+pub fn unheard(config: &EngineConfig, skip: bool) -> f32 {
+    if skip { (0.5 * config.sample_rate) as f32 } else { f32::INFINITY }
+}
+
 /// Whether a module hears or gives partials.
 pub fn carries(spec: &dyn ModuleSpec) -> bool {
     spec.inputs().iter().any(|input| input.signal == Signal::Partials)

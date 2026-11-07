@@ -854,6 +854,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The partials and their copies.")],
         settings: &[
+            ("skip unheard", "On unless set: a partial none of whose copies could sound, at or above half the sample rate, takes no slots, leaving them for one that can. It matters where the list does not rise, as after a merge, a ratio formula that falls, or resynthesis; off where something after it lowers frequencies again."),
             ("mode", "Chord, every copy all the time, or particles, copies coming and going."),
             ("intervals", "The intervals, in semitones, comma-separated, up to 8: 0, 7, 12 is the root, a fifth, and an octave; decimals give what lies between, and below 0 is below."),
         ],
@@ -869,6 +870,7 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The carriers' sidebands.")],
         settings: &[
+            ("skip unheard", "On unless set: a partial none of whose copies could sound, at or above half the sample rate, takes no slots, leaving them for one that can. It matters where the list does not rise, as after a merge, a ratio formula that falls, or resynthesis; off where something after it lowers frequencies again."),
             ("modulation", "Frequency (FM), amplitude (AM), or ring modulation. Ring is AM with the carrier itself taken out."),
             ("sidebands", "For FM, how many sidebands each side of every carrier, from 1 to 16: the most the index reaches plus one or two."),
         ],
@@ -911,7 +913,10 @@ static ABOUT: &[About] = &[
             ("spread", "How far apart the copies are placed between left and right: 0 all centred, 1 the outermost fully to each side."),
         ],
         outputs: &[("partials", "The copies.")],
-        settings: &[("copies", "How many copies of each partial, from 1 to 8.")],
+        settings: &[
+            ("copies", "How many copies of each partial, from 1 to 8."),
+            ("skip unheard", "On unless set: a partial none of whose copies could sound, at or above half the sample rate, takes no slots, leaving them for one that can. It matters where the list does not rise, as after a merge, a ratio formula that falls, or resynthesis; off where something after it lowers frequencies again."),
+        ],
     },
     About {
         name: "additive/mix",

@@ -63,11 +63,13 @@ pub struct Sidebands {
     /// For FM, how many sidebands each side, K.
     pub sidebands: usize,
     pub choose: Choose,
+    /// A carrier none of whose sidebands can sound, at or above half the rate, takes no slots.
+    pub skip_unheard: bool,
 }
 
 impl Default for Sidebands {
     fn default() -> Self {
-        Self { modulation: Modulation::Frequency, sidebands: 4, choose: Choose::default() }
+        Self { modulation: Modulation::Frequency, sidebands: 4, choose: Choose::default(), skip_unheard: true }
     }
 }
 
@@ -92,6 +94,7 @@ struct SidebandsUnit {
     /// J_0 to J_K at the index last worked out.
     bessel: [f64; MOST_SIDEBANDS + 1],
     index: f32,
+    unheard: f32,
 }
 
 impl ModuleSpec for Sidebands {
@@ -118,6 +121,7 @@ impl ModuleSpec for Sidebands {
                 name: "sidebands",
                 value: SettingValue::Whole { value: self.sidebands as i64, least: 1, most: MOST_SIDEBANDS as i64 },
             },
+            Setting { category: "", name: "skip unheard", value: SettingValue::Switch(self.skip_unheard) },
         ];
         settings.extend(self.choose.settings());
         settings
@@ -139,6 +143,7 @@ impl ModuleSpec for Sidebands {
         match name {
             "modulation" => changed.modulation = MODULATIONS[change.choice(MODULATION_NAMES)?],
             "sidebands" => changed.sidebands = change.whole(1, MOST_SIDEBANDS as i64)? as usize,
+            "skip unheard" => changed.skip_unheard = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -178,10 +183,11 @@ impl ModuleSpec for Sidebands {
         alone(numbering)
     }
 
-    fn partial_unit(&self, _: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
+    fn partial_unit(&self, config: &EngineConfig, _: usize) -> Option<Box<dyn Unit>> {
         let mut bessel = [0.0; MOST_SIDEBANDS + 1];
         bessel[0] = 1.0;
-        Some(Box::new(SidebandsUnit { spec: self.clone(), width: self.width(), bessel, index: 0.0 }))
+        let unheard = crate::partials::unheard(config, self.skip_unheard);
+        Some(Box::new(SidebandsUnit { spec: self.clone(), width: self.width(), bessel, index: 0.0, unheard }))
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
@@ -201,16 +207,40 @@ impl SidebandsUnit {
     }
 }
 
+/// The least distance from 0 Hz of the frequencies `carrier` + k `modulator`, k from -`reach` to
+/// `reach`: how low the lowest sideband sounds, folded below 0 Hz as the render hears it.
+fn nearest_sideband(carrier: f32, modulator: f32, reach: f32) -> f32 {
+    if modulator == 0.0 {
+        return carrier.abs();
+    }
+    let k = (-carrier / modulator).round().clamp(-reach, reach);
+    let mut least = (carrier + k * modulator).abs();
+    for k in [-reach, reach] {
+        least = least.min((carrier + k * modulator).abs());
+    }
+    least
+}
+
 impl Unit for SidebandsUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let carriers = context.list();
         let [hertz, ratio, depth, from, to, edge] = [0, 1, 2, 3, 4, 5].map(|at| context.values[at]);
         let modulator = ratio * hertz;
         let (width, sidebands) = (self.width, self.spec.sidebands as isize);
-        let kept = carriers.len.min(out.capacity() / width);
-        for carrier in 0..kept {
+        let room = out.capacity() / width;
+        // The sidebands reach from the carrier less so many modulators to it plus so many.
+        let reach = ((width - 1) / 2) as f32;
+        let mut kept = 0;
+        for carrier in 0..carriers.len {
+            if kept == room {
+                break;
+            }
             let c = carriers.get(carrier);
-            let first = carrier * width;
+            if nearest_sideband(c.frequency, modulator, reach) >= self.unheard {
+                continue;
+            }
+            let first = kept * width;
+            kept += 1;
             if c.empty() {
                 for place in 0..width {
                     out.set(first + place, Partial::default());

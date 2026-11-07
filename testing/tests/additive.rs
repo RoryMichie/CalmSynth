@@ -1048,3 +1048,27 @@ mod resynthesis {
         assert_same_bits(&whole.right, &right);
     }
 }
+
+#[test]
+fn a_stack_skips_partials_none_of_whose_copies_can_sound() {
+    use calmsynth_engine::modules::PartialStack;
+    use calmsynth_engine::settings::SettingChange;
+    // A saw whose partials fall as they go, partial n at (1025 - n) times the pitch: at C3, the
+    // first 841 are above half the rate. Two copies of each leave room for 512, so without
+    // skipping every one kept is silent, and with it the 183 that sound are kept.
+    let rms = |skip: bool| {
+        let stack = PartialStack::default().with_setting("copies", &SettingChange::Whole(2)).unwrap();
+        let stack = stack.with_setting("skip unheard", &SettingChange::Switch(skip)).unwrap();
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 1024), vec![stack]);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let table: Arc<[f32]> = (1..=1024).map(|n| (1025 - n) as f32).collect();
+        let falling =
+            patch.module(source).unwrap().with_setting("ratio formula", &SettingChange::Formula(table, "1025 - n".into())).unwrap();
+        patch.replace(source, falling).unwrap();
+        patch.set_rest(ids[0].port(PartialStack::DETUNE), 0.0).unwrap();
+        let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 48)]);
+        (heard.left[4800..].iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / 4800.0).sqrt()
+    };
+    let (kept, lost) = (rms(true), rms(false));
+    assert!(kept > 1e-3 && lost < 1e-6, "{kept} skipping, {lost} not");
+}
