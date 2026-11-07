@@ -958,6 +958,19 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "additive/spectral delay",
+        text: "An echo for every partial, each after a time of its own: the time is set at 1 kHz and the tilt bends it across the spectrum, so with the tilt below 0 the highs echo first and the lows after, and every echo falls down through the spectrum; above 0, the other way. With feedback each echo comes round again, quieter. An echo keeps the pitch its partial had when it was heard, so a glide or a melody echoes where it was.\n\nThe echoes take the second half of the render's partials, so the sound itself keeps the first half: raise the render's partials for a full sound. Memory is kept for the longest delay, for every partial and voice.",
+        inputs: &[
+            ("partials", "The partials to echo."),
+            ("time", "The delay at 1 kHz, in seconds."),
+            ("tilt", "How the delay bends with frequency: each octave above 1 kHz multiplies it by 2 to the tilt, so below 0 the highs come sooner and the lows later."),
+            ("feedback", "How much of each echo comes round again."),
+            ("mix", "How loud the echoes are against the partials."),
+        ],
+        outputs: &[("partials", "The partials, then their echoes.")],
+        settings: &[("longest", "The longest delay any partial may have, in seconds: what is kept in memory.")],
+    },
+    About {
         name: "additive/magnet",
         text: "Draws every chosen partial towards the nearest of a list of target frequencies, by the strength: at 0 nothing moves, at 1 every partial sits on a target. Targets in semitones follow the note, so 0s, 4s, 7s, every 12s snaps a whole spectrum onto a major chord in every octave, quantizing even noise or a resynthesized recording to harmony. Targets in hertz stay put whatever the note, so a spectrum can be squeezed through fixed resonances, like a formant or the eye of a needle. Between 0 and 1 partials near a target beat against each other as they close in.\n\nNearness is in pitch, as you hear it, and partials move evenly in pitch. With normalize on, partials drawn onto the same target merge into one as the strength nears 1, carrying their combined power, so the level stays steady from note to note; with it off, they add with whatever phases they arrive at, which can be anything from silence to all of them at once.",
         inputs: &[

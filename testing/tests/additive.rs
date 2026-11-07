@@ -1451,3 +1451,67 @@ mod sync_and_saturator {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod spectral_delay {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{Envelopes, HarmonicShape, Harmonics, SpectralDelay};
+    use calmsynth_engine::{Event, ModuleSpec, Played};
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, level, pressed, through};
+
+    /// A tenth of a second of a sine at A3 through the delay, its time at 1 kHz `time`, `tilt`,
+    /// and `feedback`, the echoes at full level.
+    fn echoed(time: f32, tilt: f32, feedback: f32) -> Vec<f32> {
+        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(Envelopes::default()), Arc::new(SpectralDelay::default())];
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), modules);
+        // The envelopes: a sustain of 1 and a release of a hundredth, the same at every pitch.
+        for (port, rest) in [(3, 1.0), (4, 0.01), (5, 220.0), (6, 1.0)] {
+            patch.set_rest(ids[0].port(port), rest).unwrap();
+        }
+        for (port, rest) in
+            [(SpectralDelay::TIME, time), (SpectralDelay::TILT, tilt), (SpectralDelay::FEEDBACK, feedback), (SpectralDelay::MIX, 1.0)]
+        {
+            patch.set_rest(ids[1].port(port), rest).unwrap();
+        }
+        let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
+        render(&patch, CONFIG, &[48_000], &played).left.to_vec()
+    }
+
+    /// The level at 220 Hz from `from` to `to` seconds.
+    fn at(heard: &[f32], from: f64, to: f64) -> f64 {
+        level(&heard[(from * 48_000.0) as usize..(to * 48_000.0) as usize], 220.0)
+    }
+
+    #[test]
+    fn a_partial_echoes_after_its_time_and_again_at_the_feedback() {
+        let heard = echoed(0.3, 0.0, 0.5);
+        let (gap, first, between, second) = (at(&heard, 0.15, 0.25), at(&heard, 0.32, 0.38), at(&heard, 0.45, 0.55), at(&heard, 0.62, 0.68));
+        assert!(gap < 1e-3 && (first - 1.0).abs() < 0.01 && between < 1e-3 && (second - 0.5).abs() < 0.01, "{gap} {first} {between} {second}");
+    }
+
+    #[test]
+    fn the_tilt_moves_the_time_by_frequency() {
+        // 220 Hz is log2(0.22) octaves from 1 kHz: a tilt of 1 makes its time 0.22 as long.
+        let heard = echoed(0.5, 1.0, 0.0);
+        assert!((at(&heard, 0.12, 0.2) - 1.0).abs() < 0.01 && at(&heard, 0.3, 0.45) < 1e-3);
+    }
+
+    #[test]
+    fn the_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay::default())];
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
+        patch.set_rest(ids[0].port(SpectralDelay::TIME), 0.03).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

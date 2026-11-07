@@ -41,7 +41,7 @@ use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion,
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
 use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
-use crate::modules::{ExcitableMorph, Magnet, Saturator, SyncPartials};
+use crate::modules::{ExcitableMorph, Magnet, Saturator, SpectralDelay, SyncPartials};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -384,6 +384,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "saturator",
             insertable: true,
             make: || Arc::new(Saturator::default()),
+        },
+        Kind {
+            key: "additive/spectral delay",
+            title: "spectral delay",
+            insertable: true,
+            make: || Arc::new(SpectralDelay::default()),
         },
         Kind {
             key: "additive/magnet",
