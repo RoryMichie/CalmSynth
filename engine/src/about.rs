@@ -951,7 +951,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "additive/saturator",
-        text: "Distortion of partials with no aliasing at all. The harmonic partials are turned into one cycle of their wave, put through one of the distortion module's shapes, and turned back into partials, so every harmonic the shape makes lands exactly on a harmonic, however hard it is driven. Partials that are not harmonics of the fundamental pass through untouched, or with round on are treated as the nearest harmonic. The phase module before it changes how hard the shape bites: Schroeder's phases make a much lower peak to clip than all at zero.\n\nThe fundamental is partial 1 where there is one, and the note otherwise. Everything it gives is in the centre; put a spread after it to widen it again.",
+        text: "Distortion of partials with no aliasing at all. The harmonic partials are turned into one cycle of their wave, put through one of the distortion module's shapes, and turned back into partials, so every harmonic the shape makes lands exactly on a harmonic, however hard it is driven. Partials that are not harmonics of the fundamental pass through untouched, or with round on are treated as the nearest harmonic. The phase module before it changes how hard the shape bites: Schroeder's phases make a much lower peak to clip than all at zero.\n\nThe fundamental is partial 1 where there is one, and the note otherwise. Everything it gives is in the centre; put a spread after it to widen it again.\n\nIt is for harmonic sounds: it builds its one cycle on a fundamental, and what is not a harmonic of it passes through untouched. A whole resynthesized song is not one note's harmonics, so choose what it works on: by frequency about the bass, say 30 to 120 Hz, and the bass alone is distorted on its own harmonics while the rest of the song passes as it was. Choosing, the fundamental is the lowest chosen partial within 40 dB of the loudest chosen. For distorting a whole mix, a distortion after the render is the tool.",
         inputs: &[
             ("partials", "The partials to distort."),
             ("drive", "How far the wave is turned up into the shape, in dB."),
@@ -977,6 +977,26 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The partials, then their echoes.")],
         settings: &[("longest", "The longest delay any partial may have, in seconds: what is kept in memory.")],
+    },
+    About {
+        name: "additive/the other spectral delay",
+        text: "Delays every partial by a time of its own and lets none through as it came: the spectral delay's ominous sibling. The time is set at the pivot, and the slope moves it by so many seconds an octave away from there, bent by the curve, so with the slope above 0 the lows sound first and the highs after, and below 0 the other way. A few milliseconds across the spectrum is a chirp, a zap on every attack, as a disperser makes; tens of milliseconds and more spell a sound out through its spectrum, a partial at a time. Unlike a disperser's, the times can be seconds long.\n\nWith transients on, attacks cut through: when one comes, the partials sound as they come and the delayed ones fall away at once, tails and all, and as the attack passes, after the hold, the delayed partials take over again over the release. With transients echoed on, the delay hears the attack too, and it comes again later, smeared through the spectrum like the rest, a ghost of itself; off, it is heard once.\n\nA resynthesis's bins come through whole: a sine made of several bins is delayed as one, as its bins share its frequency, and each delayed partial keeps the phase it had.",
+        inputs: &[
+            ("partials", "The partials to delay."),
+            ("time", "The delay at the pivot, in seconds."),
+            ("pivot", "The frequency the time is set at."),
+            ("slope", "How the delay changes away from the pivot, in seconds for each octave: above 0, higher partials come later; below 0, sooner. A delay is never less than 0."),
+            ("curve", "How the octaves away from the pivot count: at 1 each the same; above 1, the delay changes little near the pivot and fast far from it; below 1, the other way."),
+            ("sensitivity", "With transients on, how readily an attack opens the gate: at 1 the least rise does; at 0 none does."),
+            ("hold", "With transients on, how long the gate stays open after an attack has passed, in seconds."),
+            ("release", "With transients on, how long the delayed partials take to come back once the gate closes, in seconds."),
+        ],
+        outputs: &[("partials", "The partials as they come, where the gate lets them, then the delayed ones."), ("gate", "The gate, from 0 closed to 1 open, to move anything else by the attacks.")],
+        settings: &[
+            ("longest", "The longest delay any partial may have, in seconds: what is kept in memory."),
+            ("transients", "Off unless set: everything is delayed. On, attacks pass as they come through a gate, and the delayed partials fall away while it is open."),
+            ("transients echoed", "On unless set: the delay hears an attack too, and it comes again delayed. Off, an attack is heard only once, as it came."),
+        ],
     },
     About {
         name: "additive/magnet",

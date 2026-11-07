@@ -1715,6 +1715,45 @@ mod sync_and_saturator {
     }
 
     #[test]
+    fn the_saturator_chosen_by_frequency_distorts_a_song_s_bass_alone() {
+        // A bass at 55 Hz and a tone at 1 kHz, resynthesized as bins, the saturator hard clipping
+        // only 30 to 120 Hz: the bass gains its odd harmonics, and the tone, though no harmonic
+        // of the bass, passes whole and makes none of its own.
+        use calmsynth_engine::modules::Resynthesis;
+        use calmsynth_engine::samples::{SampleAudio, SampleReference};
+        let wave: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / 48_000.0;
+                (0.4 * (std::f64::consts::TAU * 55.0 * t).sin() + 0.2 * (std::f64::consts::TAU * 1000.0 * t).sin()) as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], 48_000.0, Some(60), None));
+        let source = Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() })
+            .with_setting("model", &SettingChange::Choice(1))
+            .unwrap();
+        let saturator = Saturator::default()
+            .with_setting("shape", &SettingChange::Choice(1))
+            .unwrap()
+            .with_setting("choose", &SettingChange::Choice(2))
+            .unwrap();
+        let mut patch = calmsynth_engine::Document::new();
+        let source = patch.add_named(source, "resynthesis".into());
+        let shaper = patch.add_named(saturator, "saturator".into());
+        let renderer = patch.add(Render { partials: 8192, ..Render::default() });
+        let output = patch.output();
+        patch.connect(source.port(0), shaper.port(0)).unwrap();
+        patch.connect(shaper.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        patch.set_rest(shaper.port(Saturator::DRIVE), 20.0).unwrap();
+        for (port, rest) in [(5, 30.0), (6, 120.0), (7, 0.0)] {
+            patch.set_rest(shaper.port(port), rest).unwrap();
+        }
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 60)]).left[12_000..36_000].to_vec();
+        let (third, tone, tone_third) = (level(&heard, 165.0), level(&heard, 1000.0), level(&heard, 3000.0));
+        assert!(third > 0.1 && (tone - 0.2).abs() < 0.02 && tone_third < 1e-3, "{third} {tone} {tone_third}");
+    }
+
+    #[test]
     fn sync_and_the_saturator_are_the_same_bits_in_any_blocks_and_as_the_reference() {
         let saturator: Arc<dyn ModuleSpec> = Arc::new(Saturator::default());
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 64), vec![saturator]);
@@ -1787,6 +1826,126 @@ mod spectral_delay {
         let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay::default())];
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
         patch.set_rest(ids[0].port(SpectralDelay::TIME), 0.03).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
+
+mod other_spectral_delay {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{Envelopes, HarmonicShape, Harmonics, OtherSpectralDelay, Render, Resynthesis};
+    use calmsynth_engine::samples::{SampleAudio, SampleReference};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::{Document, Event, ModuleSpec, Played};
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, RATE, level, pressed, through};
+
+    /// A sine at A3 through the delay, its key let go at `off` seconds, the delay's rests set.
+    fn delayed(spec: OtherSpectralDelay, rests: &[(usize, f32)], off: f64) -> Vec<f32> {
+        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(Envelopes::default()), Arc::new(spec)];
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), modules);
+        // The envelopes: a sustain of 1 and a release of a hundredth, the same at every pitch.
+        for (port, rest) in [(3, 1.0), (4, 0.01), (5, 220.0), (6, 1.0)] {
+            patch.set_rest(ids[0].port(port), rest).unwrap();
+        }
+        for &(port, rest) in rests {
+            patch.set_rest(ids[1].port(port), rest).unwrap();
+        }
+        let played = [pressed(0, 57), Event { at: (off * RATE) as usize, played: Played::Released { key: 57 } }];
+        render(&patch, CONFIG, &[48_000], &played).left.to_vec()
+    }
+
+    /// The level at 220 Hz from `from` to `to` seconds.
+    fn at(heard: &[f32], from: f64, to: f64) -> f64 {
+        level(&heard[(from * RATE) as usize..(to * RATE) as usize], 220.0)
+    }
+
+    #[test]
+    fn a_partial_sounds_only_after_its_time() {
+        let heard = delayed(OtherSpectralDelay::default(), &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)], 0.1);
+        let (before, after, gone) = (at(&heard, 0.02, 0.25), at(&heard, 0.32, 0.38), at(&heard, 0.45, 0.6));
+        assert!(before < 1e-4 && (after - 1.0).abs() < 0.01 && gone < 1e-3, "{before} {after} {gone}");
+    }
+
+    #[test]
+    fn the_slope_moves_the_time_by_octaves_from_the_pivot() {
+        // 220 Hz is log2(0.22), -2.18, octaves from 1 kHz: at 0.1 s an octave, 0.218 s sooner.
+        let rests = [(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.1)];
+        let heard = delayed(OtherSpectralDelay::default(), &rests, 0.1);
+        assert!((at(&heard, 0.1, 0.17) - 1.0).abs() < 0.01 && at(&heard, 0.25, 0.4) < 1e-3);
+        // Bent by a curve of 2, 2.18 octaves count as 4.77: no less than 0.
+        let heard = delayed(OtherSpectralDelay::default(), &[(OtherSpectralDelay::CURVE, 2.0), (OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.1)], 0.1);
+        assert!((at(&heard, 0.02, 0.08) - 1.0).abs() < 0.01, "{}", at(&heard, 0.02, 0.08));
+    }
+
+    #[test]
+    fn a_resynthesis_s_bins_come_through_each_sine_whole() {
+        // Two sines resynthesized as bins, delayed by their frequencies apart: each the one sine
+        // at its level, all but a little of the power at them, as each bin begins with the phase
+        // it had and keeps it through every move of its time.
+        let wave: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                [440.0, 800.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], RATE, Some(60), None));
+        let mut source: Arc<dyn ModuleSpec> =
+            Arc::new(Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() }));
+        source = source.with_setting("model", &SettingChange::Choice(1)).unwrap();
+        let mut patch = Document::new();
+        let source = patch.add_named(source, "resynthesis".into());
+        let delay = patch.add(OtherSpectralDelay::default());
+        let renderer = patch.add(Render { partials: 8192, ..Render::default() });
+        let output = patch.output();
+        patch.connect(source.port(0), delay.port(0)).unwrap();
+        patch.connect(delay.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        // A steep slope, half a frame of delay a hertz at 440: the bins of a sine, their
+        // frequencies a little apart, must still be delayed alike to the fraction of a frame.
+        patch.set_rest(delay.port(OtherSpectralDelay::TIME), 0.3).unwrap();
+        patch.set_rest(delay.port(OtherSpectralDelay::SLOPE), 0.2).unwrap();
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 60)]);
+        let part = &heard.left[12_000..36_000];
+        let mut at_them = 0.0;
+        for f in [440.0, 800.0] {
+            let at = level(part, f);
+            assert!((at - 0.2).abs() < 0.02, "{at} at {f}");
+            at_them += at * at / 2.0;
+        }
+        let all = part.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / part.len() as f64;
+        assert!(at_them / all > 0.98, "{} of the power at the sines", at_them / all);
+    }
+
+    #[test]
+    fn an_attack_cuts_through_and_comes_again_only_if_echoed() {
+        let gated = OtherSpectralDelay { transients: true, ..OtherSpectralDelay::default() };
+        let rests = [(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)];
+        let heard = delayed(gated, &rests, 0.6);
+        // Open at once on the attack, closed after the hold and release, then the delayed sine.
+        let (attack, between, later) = (at(&heard, 0.0, 0.02), at(&heard, 0.15, 0.28), at(&heard, 0.4, 0.55));
+        assert!(attack > 0.5 && between < 1e-3 && (later - 1.0).abs() < 0.02, "{attack} {between} {later}");
+        // The attack, 0.3 s on: as loud echoed as the rest, and all but gone when not.
+        let echoed = at(&heard, 0.3, 0.32);
+        let once = at(&delayed(OtherSpectralDelay { echoed: false, ..gated }, &rests, 0.6), 0.3, 0.32);
+        assert!(echoed > 0.5 && once < 0.5 * echoed, "{echoed} {once}");
+    }
+
+    #[test]
+    fn the_other_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(OtherSpectralDelay { transients: true, ..OtherSpectralDelay::default() })];
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
+        patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.02).unwrap();
         let played = [pressed(0, 57), pressed(3000, 62)];
         let whole = render(&patch, CONFIG, &[6000], &played);
         for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
