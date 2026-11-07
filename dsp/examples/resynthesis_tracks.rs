@@ -12,7 +12,7 @@ fn main() {
     let sample = read_wav_sample(&std::fs::read(&path).expect("the file")).expect("a WAV");
     let channels: Vec<&[f32]> = sample.channels.iter().map(Vec::as_slice).collect();
     let started = std::time::Instant::now();
-    let analysis = Analysis::of(&channels, sample.rate, &Settings { floor: 80.0, layout });
+    let analysis = Analysis::of(&channels, sample.rate, &Settings { floor: 80.0, layout, sine_test: calmsynth_dsp::resynthesis::SINE_TEST });
     println!(
         "{:?}: {} bands, {} tracks, {} onsets, {:.1} MB, analysed in {:.2} s",
         layout,
@@ -37,6 +37,21 @@ fn main() {
         quantile(0.95),
         counts.last().copied().unwrap_or(0),
         100.0 * counts.iter().filter(|&&c| c > 1024).count() as f64 / counts.len().max(1) as f64
+    );
+    // Power a second in the tracks, a^2 / 2 a peak over its band's hop, and in the noise.
+    let tracks_power: f64 = analysis
+        .bands
+        .iter()
+        .map(|band| band.amplitude.iter().map(|&a| 0.5 * f64::from(a).powi(2)).sum::<f64>() * band.hop)
+        .sum::<f64>()
+        / analysis.seconds;
+    let noise_power: f64 = analysis.noise.iter().flat_map(|step| step.iter()).map(|p| 0.5 * f64::from(p[0] + p[1])).sum::<f64>()
+        * calmsynth_dsp::resynthesis::NOISE_STEP
+        / analysis.seconds;
+    println!(
+        "power: tracks {:.1} percent, noise {:.1} percent",
+        100.0 * tracks_power / (tracks_power + noise_power),
+        100.0 * noise_power / (tracks_power + noise_power)
     );
     let n = analysis.tracks as usize;
     let (mut first, mut last) = (vec![(0usize, usize::MAX); n], vec![0usize; n]);

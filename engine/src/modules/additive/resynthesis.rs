@@ -82,6 +82,8 @@ pub struct Resynthesis {
     pub attack: f64,
     /// Partials for each critical band of noise; none for no noise.
     pub noise_density: usize,
+    /// How far, in bins, a peak's neighbours may be reassigned from it for it to begin a track.
+    pub sine_test: f64,
     /// The analysis, shared by its clones and made afresh for a new recording or floor.
     analysed: Arc<Mutex<Option<Arc<Analysis>>>>,
 }
@@ -103,6 +105,7 @@ impl Default for Resynthesis {
             attacks: true,
             attack: 0.04,
             noise_density: 6,
+            sine_test: calmsynth_dsp::resynthesis::SINE_TEST,
             analysed: Arc::default(),
         }
     }
@@ -150,7 +153,8 @@ impl Resynthesis {
         }
         let channels: Vec<&[f32]> = audio.channels.iter().map(Vec::as_slice).collect();
         let layout = if self.octaves { Layout::Octaves { cycles: self.cycles } } else { Layout::Four };
-        let analysis = Arc::new(Analysis::of(&channels, audio.rate, &Analysing { floor: self.floor as f32, layout }));
+        let settings = Analysing { floor: self.floor as f32, layout, sine_test: self.sine_test };
+        let analysis = Arc::new(Analysis::of(&channels, audio.rate, &settings));
         *analysed = Some(Arc::clone(&analysis));
         Some(analysis)
     }
@@ -213,6 +217,7 @@ impl ModuleSpec for Resynthesis {
                 value: SettingValue::Choice { chosen: usize::from(self.octaves), options: BAND_LAYOUTS },
             },
             Setting { category: "", name: "cycles", value: SettingValue::Number { value: self.cycles, unit: "" } },
+            Setting { category: "", name: "sine test", value: SettingValue::Number { value: self.sine_test, unit: "bins" } },
             Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ]
     }
@@ -243,6 +248,10 @@ impl ModuleSpec for Resynthesis {
                 changed.analysed = Arc::default();
             }
             "noise density" => changed.noise_density = change.whole(0, MOST_DENSITY as i64)? as usize,
+            "sine test" => {
+                changed.sine_test = change.number()?.clamp(0.01, calmsynth_dsp::resynthesis::NO_SINE_TEST);
+                changed.analysed = Arc::default();
+            }
             "attacks" => changed.attacks = change.switch()?,
             "attack" => changed.attack = change.number()?.clamp(0.005, 0.5),
             "embedded" => changed.embedded = change.switch()?,

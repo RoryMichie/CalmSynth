@@ -39,13 +39,22 @@
 //! 1 - left / right otherwise.
 //!
 //! A peak is a sine where the bins either side of it, within its main lobe, are reassigned to
-//! within a quarter of a bin of where it is: a steady sine's are, to the same place, where the
+//! within a bin of where it is (the sine test, a setting), or where it is below 200 Hz: a steady sine's are, to the same place, where the
 //! maxima of noise scatter. Only a sine begins a track; one that is not may go on with a track
 //! already sounding, as a sine's end, a fast decay, or a quick bend will not pass, but for no
 //! more than eight moments running, about a window, so that no track wanders on through noise.
 //! A peak that is not a sine and goes on with no track is the noise's, and so is every peak of a
-//! track with fewer than three that are sines: noise's maxima pass for sines now and then, but
-//! seldom three times on one track.
+//! track with fewer than three that are sines, or lasting less than a window and a half, twelve
+//! moments: noise's maxima pass for sines now and then, but as the windows overlap seven eighths
+//! a maximum of noise lasts about a window, and a partial longer. Below 200 Hz every track is a
+//! partial.
+//!
+//! No test tells a dense or rough recording's partials from its noise: on a full mix, the tracks
+//! that pass are as rough, their frequencies' second differences from moment to moment, as those
+//! a track hopping among white noise's maxima makes. So the sine test is a setting: strict, more
+//! is noise, played by the noise's partials; loose, more is partials, noise as short sines. At one
+//! bin, unless set, a full mix's spectrum is nearest the recording's, by the mean difference bin by
+//! bin (render/examples/resynthesis_ab.rs); white noise is then some 40 percent short partials.
 //!
 //! A peak's time says whether it belongs to its moment. Energy more than half a hop ahead of it is
 //! an attack the window sees coming, and the peak is dropped: so a partial begins where its
@@ -117,12 +126,20 @@ const FOUR: [(f32, f64); 4] = [(0.0, 0.170), (200.0, 0.085), (800.0, 0.043), (32
 const SHORTEST_BITS: u32 = 6;
 const LONGEST_BITS: u32 = 16;
 
-/// How far apart, in bins, a peak's neighbours may be reassigned from it and it still be a sine.
-const SINE_BINS: f64 = 0.25;
+/// How far apart, in bins, a peak's neighbours may be reassigned from it and it still be a sine,
+/// unless set; from [`NO_SINE_TEST`] up, every peak is a sine.
+pub const SINE_TEST: f64 = 1.0;
+/// Below this, in hertz, every peak is a sine: a bass is notes and drums' falling sines, and
+/// critical bands there, 30 to 50 Hz wide, are too narrow for partials to play noise in.
+const SINE_TEST_ABOVE: f32 = 200.0;
+pub const NO_SINE_TEST: f64 = 2.0;
 /// How many moments running a track may go on by peaks that are not sines: about a window.
 const DOUBT: usize = 8;
-/// The fewest peaks that are sines a track must have to be one, or it is the noise's.
+/// The fewest peaks that are sines a track must have to be one, and the fewest moments it must
+/// last, a window and a half, below 200 Hz neither: or it is the noise's. Windows overlap seven
+/// eighths, so noise's maxima last about a window, and a partial longer.
 const SINES: usize = 3;
+const LASTS: usize = 12;
 
 /// Critical bands of noise, each an ERB wide, from 1 ERB, about 26 Hz.
 pub const NOISE_BANDS: usize = 40;
@@ -195,11 +212,13 @@ pub struct Settings {
     /// How far below the loudest about its time a peak is kept, in dB.
     pub floor: f32,
     pub layout: Layout,
+    /// How far, in bins, a peak's neighbours may be reassigned from it and it still be a sine.
+    pub sine_test: f64,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { floor: 80.0, layout: Layout::Four }
+        Self { floor: 80.0, layout: Layout::Four, sine_test: SINE_TEST }
     }
 }
 
@@ -436,7 +455,7 @@ impl Analysis {
                         loop {
                             let task = next.fetch_add(1, Ordering::Relaxed);
                             let Some(&(band, piece)) = tasks.get(task) else { break };
-                            let looker = lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate));
+                            let looker = lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate, settings.sine_test));
                             let range = piece * PIECE..((piece + 1) * PIECE).min(moments[band]);
                             let peaks: Vec<(Vec<Peak>, Vec<[f32; 2]>)> =
                                 range.clone().map(|k| looker.peaks(left, right, k * hops[band], hops[band])).collect();
@@ -552,6 +571,7 @@ fn joined_tracks(band: &Band, first: u32) -> u32 {
 struct Looker {
     cut: Cut,
     rate: f64,
+    sine_test: f64,
     fft: ComplexFft,
     windows: [Vec<f32>; 3],
     data: [Vec<Complex>; 3],
@@ -561,7 +581,7 @@ struct Looker {
 }
 
 impl Looker {
-    fn new(cut: Cut, rate: f64) -> Self {
+    fn new(cut: Cut, rate: f64, sine_test: f64) -> Self {
         let length = cut.window;
         let half = length / 2;
         let n = length as f64;
@@ -577,6 +597,7 @@ impl Looker {
         Self {
             cut,
             rate,
+            sine_test,
             fft: ComplexFft::new(length.trailing_zeros(), Direction::Forward),
             windows,
             data: std::array::from_fn(|_| vec![Complex::ZERO; length]),
@@ -657,7 +678,9 @@ impl Looker {
             // A sine's main lobe: the bins beside it reassigned to where it is. Noise's maxima
             // scatter, and are left to the noise.
             let sine = [k - 1, k + 1].iter().all(|&j| {
-                self.reassigned(j).is_some_and(|(beside, _)| (j as f64 + beside - (k as f64 + shift)).abs() <= SINE_BINS)
+                self.sine_test >= NO_SINE_TEST
+                    || (k as f32 + 0.5) * bin < SINE_TEST_ABOVE
+                    || self.reassigned(j).is_some_and(|(beside, _)| (j as f64 + beside - (k as f64 + shift)).abs() <= self.sine_test)
             });
             let shift = shift.clamp(-1.0, 1.0) as f32;
             let offset = (time / self.rate) as f32;
@@ -702,8 +725,13 @@ impl Looker {
         if to > from {
             // Each side's spectrum, less each sine as its own bin says the bins about it are:
             // X(k0) (-1)^(k - k0) W(k - f) / W(k0 - f).
+            // The loudest first, each from its bin as what was taken before left it: in a dense
+            // spectrum a bin holds its neighbours' too, and each taken from the whole would take
+            // them again.
             let mut left_over: [Vec<Complex>; 2] = std::array::from_fn(|side| self.sides[side][0].clone());
-            for p in peaks.iter().chain(&ahead_of) {
+            let mut order: Vec<&Peak> = peaks.iter().chain(&ahead_of).collect();
+            order.sort_by(|a, b| b.amplitude().total_cmp(&a.amplitude()));
+            for p in order {
                 let at = p.frequency / bin;
                 let own = hann_kernel(p.at as f32 - at);
                 if own.abs() < 1e-3 {
@@ -712,7 +740,7 @@ impl Looker {
                 let low = (at - 8.0).ceil().max(0.0) as usize;
                 let high = ((at + 8.0).floor() as usize).min(half);
                 for side in 0..2 {
-                    let peak = self.sides[side][0][p.at];
+                    let peak = left_over[side][p.at];
                     for k in low..=high {
                         let sign = if (k + p.at) % 2 == 0 { 1.0 } else { -1.0 };
                         let made = peak.scale(sign * hann_kernel(k as f32 - at) / own);
@@ -725,8 +753,10 @@ impl Looker {
                 let band = noise_band(k as f32 * bin);
                 if (from..to).contains(&band) {
                     for side in 0..2 {
-                        let x = left_over[side][k];
-                        noise[band - from][side] += (x.re * x.re + x.im * x.im) * power;
+                        // Never more than the bin held.
+                        let (x, was) = (left_over[side][k], self.sides[side][0][k]);
+                        let left = (x.re * x.re + x.im * x.im).min(was.re * was.re + was.im * was.im);
+                        noise[band - from][side] += left * power;
                     }
                 }
             }
@@ -937,16 +967,23 @@ fn join(found: &[Vec<Peak>], first: u32, attacks: &Attacks<'_>) -> (Band, Vec<(u
         }
         open = still;
     }
-    // Tracks with too few sines are noise.
-    let mut sines = vec![0usize; (next - first) as usize];
+    // Tracks with too few sines, or too short, are noise.
+    let tracks = (next - first) as usize;
+    let (mut sines, mut lasts, mut low) = (vec![0usize; tracks], vec![0usize; tracks], vec![false; tracks]);
     for kept in moments.iter().flatten() {
+        let at = (kept.track - first) as usize;
         if kept.peak.is_some_and(|p| p.sine) {
-            sines[(kept.track - first) as usize] += 1;
+            sines[at] += 1;
         }
+        if lasts[at] == 0 {
+            low[at] = kept.frequency < SINE_TEST_ABOVE;
+        }
+        lasts[at] += 1;
     }
     for (k, moment) in moments.iter_mut().enumerate() {
         moment.retain(|kept| {
-            let real = sines[(kept.track - first) as usize] >= SINES;
+            let at = (kept.track - first) as usize;
+            let real = low[at] || (sines[at] >= SINES && lasts[at] >= LASTS);
             if let (false, Some(p)) = (real, kept.peak) {
                 rejected.push((k, p));
             }
@@ -1059,7 +1096,7 @@ mod tests {
     }
 
     fn settings(layout: Layout) -> Settings {
-        Settings { floor: 80.0, layout }
+        Settings { floor: 80.0, layout, sine_test: super::SINE_TEST }
     }
 
     #[test]
@@ -1195,8 +1232,9 @@ mod noise_and_phase {
     fn white_noise_is_noise_not_partials_and_its_power_is_kept() {
         // Power s^2 / 3 spread evenly to half the rate: each critical band holds its share, and
         // hardly anything is taken for a partial.
+        // Strict, so that noise is noise; at the default some 40 percent of it is short partials.
         let wave = white(0.5, 2.0);
-        let analysis = Analysis::of(&[&wave], RATE, &Settings::default());
+        let analysis = Analysis::of(&[&wave], RATE, &Settings { sine_test: 0.25, ..Settings::default() });
         let mut heard = [[0.0f32; 2]; NOISE_BANDS];
         let mut total_by_band = [0.0f64; NOISE_BANDS];
         let steps = 100;
