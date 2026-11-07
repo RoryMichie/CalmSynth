@@ -1122,6 +1122,80 @@ mod resynthesis {
         assert!((0.5..2.0).contains(&ratio), "{ratio}");
     }
 
+    /// The recording resynthesized as bins, into a render of 4096 partials.
+    fn bins(audio: Arc<SampleAudio>) -> (Document, ModuleId) {
+        let mut spec: Arc<dyn ModuleSpec> =
+            Arc::new(Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() }));
+        spec = spec.with_setting("model", &SettingChange::Choice(1)).unwrap();
+        let mut patch = Document::new();
+        let source = patch.add_named(spec, "resynthesis".into());
+        let renderer = patch.add(Render { partials: 4096, ..Render::default() });
+        let output = patch.output();
+        patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        (patch, source)
+    }
+
+    #[test]
+    fn as_bins_a_recording_comes_back_as_its_wave() {
+        // Noise on the left and a chord on the right, at its own speed: each side the recording's
+        // own wave, sample by sample.
+        let mut z: u64 = 0x9e37_79b9;
+        let left: Vec<f32> = (0..48_000)
+            .map(|_| {
+                z ^= z << 13;
+                z ^= z >> 7;
+                z ^= z << 17;
+                0.3 * ((z >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect();
+        let right: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![left.clone(), right.clone()], RATE, Some(60), None));
+        let (patch, _) = bins(audio);
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 60)]);
+        for (made, was, side) in [(&heard.left, &left, "left"), (&heard.right, &right, "right")] {
+            let (a, b) = (&made[12_000..36_000], &was[12_000..36_000]);
+            let dot: f64 = a.iter().zip(b).map(|(x, y)| f64::from(*x) * f64::from(*y)).sum();
+            let size = |x: &[f32]| x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+            let correlation = dot / (size(a) * size(b));
+            let db = 20.0 * (size(a) / size(b)).log10();
+            // White noise has 17 percent of its power above the render's ceiling of 20 kHz,
+            // which caps its correlation at sqrt(0.83), 0.91, and its level at -0.8 dB.
+            let (least, quietest) = if side == "left" { (0.88, -1.3) } else { (0.97, -0.5) };
+            assert!(correlation > least && db > quietest && db < 0.5, "{side}: correlated {correlation}, {db} dB");
+        }
+    }
+
+    #[test]
+    fn as_bins_slowed_it_keeps_its_level_and_is_the_same_bits() {
+        let right: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                [220.0, 330.0, 990.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![right.clone(), right.clone()], RATE, Some(60), None));
+        let (mut patch, source) = bins(audio);
+        patch.set_rest(source.port(Resynthesis::SPEED), 0.5).unwrap();
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 60)]);
+        for f in [220.0, 330.0, 990.0] {
+            let at = level(&heard.left[24_000..33_600], f);
+            assert!((at - 0.2).abs() < 0.02, "{at} at {f}");
+        }
+        let played = [pressed(0, 60)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            assert_same_bits(&whole.left, &render(&patch, CONFIG, &blocks, &played).left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+
     #[test]
     fn resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let audio = recording(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], &[(450.0, 0.2, 0.4)]);

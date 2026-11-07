@@ -39,7 +39,7 @@ use calmsynth_dsp::resynthesis::{Analysis, Layout, NOISE_BANDS, Settings as Anal
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
-use crate::partials::{Context, List, Unit, alone};
+use crate::partials::{Context, FRAME, List, Unit, alone};
 use crate::samples::{CarriedSample, SampleAudio, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -48,6 +48,9 @@ pub const TIME_MODES: &[&str] = &["speed", "position"];
 
 /// How the spectrum is cut for the analysis.
 pub const BAND_LAYOUTS: &[&str] = &["four", "octaves"];
+
+/// What the analysis keeps: the peaks that are sines, and noise; or every bin.
+pub const MODELS: &[&str] = &["sines", "bins"];
 
 /// The longest a track's last peak fades out; and how long its first fades in, short, as a track
 /// begins at its attack.
@@ -84,6 +87,8 @@ pub struct Resynthesis {
     pub noise_density: usize,
     /// How far, in bins, a peak's neighbours may be reassigned from it for it to begin a track.
     pub sine_test: f64,
+    /// Every bin a partial, rather than the sines and noise.
+    pub bins: bool,
     /// The analysis, shared by its clones and made afresh for a new recording or floor.
     analysed: Arc<Mutex<Option<Arc<Analysis>>>>,
 }
@@ -106,6 +111,7 @@ impl Default for Resynthesis {
             attack: 0.04,
             noise_density: 6,
             sine_test: calmsynth_dsp::resynthesis::SINE_TEST,
+            bins: false,
             analysed: Arc::default(),
         }
     }
@@ -153,7 +159,7 @@ impl Resynthesis {
         }
         let channels: Vec<&[f32]> = audio.channels.iter().map(Vec::as_slice).collect();
         let layout = if self.octaves { Layout::Octaves { cycles: self.cycles } } else { Layout::Four };
-        let settings = Analysing { floor: self.floor as f32, layout, sine_test: self.sine_test };
+        let settings = Analysing { floor: self.floor as f32, layout, sine_test: self.sine_test, bins: self.bins };
         let analysis = Arc::new(Analysis::of(&channels, audio.rate, &settings));
         *analysed = Some(Arc::clone(&analysis));
         Some(analysis)
@@ -217,6 +223,7 @@ impl ModuleSpec for Resynthesis {
                 value: SettingValue::Choice { chosen: usize::from(self.octaves), options: BAND_LAYOUTS },
             },
             Setting { category: "", name: "cycles", value: SettingValue::Number { value: self.cycles, unit: "" } },
+            Setting { category: "", name: "model", value: SettingValue::Choice { chosen: usize::from(self.bins), options: MODELS } },
             Setting { category: "", name: "sine test", value: SettingValue::Number { value: self.sine_test, unit: "bins" } },
             Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ]
@@ -248,6 +255,10 @@ impl ModuleSpec for Resynthesis {
                 changed.analysed = Arc::default();
             }
             "noise density" => changed.noise_density = change.whole(0, MOST_DENSITY as i64)? as usize,
+            "model" => {
+                changed.bins = change.choice(MODELS)? == 1;
+                changed.analysed = Arc::default();
+            }
             "sine test" => {
                 changed.sine_test = change.number()?.clamp(0.01, calmsynth_dsp::resynthesis::NO_SINE_TEST);
                 changed.analysed = Arc::default();
@@ -292,15 +303,28 @@ impl ModuleSpec for Resynthesis {
 
     fn partial_unit(&self, config: &EngineConfig, capacity: usize) -> Option<Box<dyn Unit>> {
         let analysis = self.analysis().unwrap_or_default();
-        let noise = (NOISE_BANDS * self.noise_density).min(capacity / 2);
+        let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
         let most = analysis.most_heard();
         let reference = pitch::tracked(pitch::frequency_of_key(self.root), self.tracking) as f32;
+        // Each band's first track, bins to a side, and bin's width: the rate over the window,
+        // the hop being an eighth of the window.
+        let mut first = 0u32;
+        let layout = analysis
+            .bands
+            .iter()
+            .map(|band| {
+                let bins = (band.window / 2 + 1) as u32;
+                let made = (first, bins, (1.0 / (8.0 * band.hop)) as f32);
+                first += 2 * bins;
+                made
+            })
+            .collect();
         Some(Box::new(ResynthesisUnit {
             analysis,
             reference,
             by_position: self.by_position,
             looped: self.looped,
-            attack: if self.attacks { self.attack as f32 } else { 0.0 },
+            attack: if self.attacks { self.attack } else { 0.0 },
             attacking: 0.0,
             seconds: 0.0,
             fresh: true,
@@ -309,6 +333,11 @@ impl ModuleSpec for Resynthesis {
             density: if noise > 0 { self.noise_density.min(noise / NOISE_BANDS).max(1) } else { 0 },
             draws: 0,
             phases: vec![0.0; capacity].into_boxed_slice(),
+            cycles: vec![0.0; capacity].into_boxed_slice(),
+            slot_of: Vec::with_capacity(most),
+            peak_of: Vec::with_capacity(most),
+            layout,
+            leaders: Vec::with_capacity(most),
             heard: Vec::with_capacity(most),
             kept: Vec::with_capacity(capacity),
             slots: Vec::with_capacity(capacity),
@@ -320,9 +349,10 @@ impl ModuleSpec for Resynthesis {
 
     fn partial_unit_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
         let most = self.analysis().map_or(1, |a| a.most_heard());
-        let noise = (NOISE_BANDS * self.noise_density).min(capacity / 2);
+        let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
         std::mem::size_of::<ResynthesisUnit>()
-            + most * std::mem::size_of::<Heard>()
+            + most * (std::mem::size_of::<Heard>() + 2 * std::mem::size_of::<u32>())
+            + capacity * std::mem::size_of::<f64>()
             + noise * std::mem::size_of::<Wanderer>()
             + capacity * std::mem::size_of::<f32>()
             + capacity * (std::mem::size_of::<Heard>() + 2 * std::mem::size_of::<(u32, u32)>() + 2)
@@ -339,6 +369,8 @@ struct Heard {
     /// A peak of it near: its time, in seconds of the recording, and its phase then.
     when: f64,
     phase: f32,
+    /// Its next peak, which a bin's phase is steered to meet, where it has one.
+    target: Option<(f64, f32)>,
 }
 
 /// A partial of noise: where it is in its share of its band, from 0 to 1, wandering from one
@@ -359,17 +391,27 @@ struct ResynthesisUnit {
     by_position: bool,
     looped: bool,
     /// How long an attack plays at its own speed, 0 for not at all; and how much of one is left.
-    attack: f32,
-    attacking: f32,
+    attack: f64,
+    attacking: f64,
     /// The sample rate, the partials of noise and how many to a band, and draws taken this note.
     rate: f64,
     noise: Box<[Wanderer]>,
     density: usize,
     draws: u64,
-    /// Each slot's phase as given when its track took it.
+    /// Each slot's phase as given when its track took it; and where its sine is in the render
+    /// at this frame, in cycles, as the render turns it, by which a bin is steered.
     phases: Box<[f32]>,
+    cycles: Box<[f64]>,
+    /// For each track heard, its slot, and the peak among its neighbouring bins it keeps its
+    /// phase to when the playing does not follow the recording.
+    slot_of: Vec<u32>,
+    peak_of: Vec<u32>,
+    /// Each band's first track, its bins to a side, and its bin's width in hertz; and the peaks
+    /// that lead, each its side, frequency, place among those heard, and its band's bin.
+    layout: Vec<(u32, u32, f32)>,
+    leaders: Vec<(u32, f32, u32, f32)>,
     /// Where it is in the recording, in seconds, in speed mode.
-    seconds: f32,
+    seconds: f64,
     /// A note has begun, and its start is taken at the next frame.
     fresh: bool,
     /// Every track at the moment; those kept, in the order of their tracks.
@@ -386,12 +428,12 @@ struct ResynthesisUnit {
 
 impl ResynthesisUnit {
     /// Every track heard `seconds` in: in each band, between the peaks about it at their times.
-    fn hear(&mut self, seconds: f32) {
+    fn hear(&mut self, seconds: f64) {
         self.heard.clear();
         if seconds < 0.0 {
             return;
         }
-        let s = f64::from(seconds);
+        let s = seconds;
         for band in &self.analysis.bands {
             if band.hop <= 0.0 {
                 continue;
@@ -435,6 +477,7 @@ impl ResynthesisUnit {
                     (Some(b), _) => phase_at(b),
                     _ => (s, 0.0),
                 };
+                let target = after.map(phase_at);
                 let heard = match (before, after) {
                     (Some(b), Some(a)) => {
                         let share = ((s - b.0) / (a.0 - b.0).max(1e-9)) as f32;
@@ -446,16 +489,17 @@ impl ResynthesisUnit {
                             pan: pb + (pa - pb) * share,
                             when,
                             phase,
+                            target,
                         }
                     }
                     (Some(b), None) => {
                         let (f, a, p) = peak(b);
-                        Heard { track, frequency: f, amplitude: a * (1.0 - ((s - b.0) / fade) as f32).max(0.0), pan: p, when, phase }
+                        Heard { track, frequency: f, amplitude: a * (1.0 - ((s - b.0) / fade) as f32).max(0.0), pan: p, when, phase, target }
                     }
                     (None, Some(a)) => {
                         let (f, amplitude, p) = peak(a);
                         let rise = (1.0 - ((a.0 - s) / BEGIN) as f32).max(0.0);
-                        Heard { track, frequency: f, amplitude: amplitude * rise, pan: p, when, phase }
+                        Heard { track, frequency: f, amplitude: amplitude * rise, pan: p, when, phase, target }
                     }
                     (None, None) => continue,
                 };
@@ -463,6 +507,92 @@ impl ResynthesisUnit {
                     self.heard.push(heard);
                 }
             }
+        }
+    }
+
+    /// For each bin heard, the peak it keeps its phase to (Laroche and Dolson's identity phase
+    /// locking): of each side, the bins louder than their neighbours in their band, gathered
+    /// across the bands by frequency; two nearer than the coarser band's bin are one partial,
+    /// heard in two bands where they cross over, and the quieter follows the louder; every bin
+    /// keeps to the nearest that leads, in pitch.
+    fn peaks(&mut self) {
+        let heard = &self.heard;
+        self.peak_of.clear();
+        self.peak_of.resize(heard.len(), u32::MAX);
+        self.leaders.clear();
+        // Each heard bin's band and side, the bands' tracks being in order.
+        let mut band = 0;
+        for i in 0..heard.len() {
+            let track = heard[i].track;
+            while band + 1 < self.layout.len() && track >= self.layout[band + 1].0 {
+                band += 1;
+            }
+            let (first, bins, width) = self.layout[band];
+            let side = (track - first) / bins;
+            let louder = |j: usize| heard[j].amplitude;
+            let neighbour = |j: usize| j < heard.len() && heard[j].track.abs_diff(track) == 1;
+            let peak = (i == 0 || !neighbour(i - 1) || louder(i - 1) < louder(i))
+                && (!neighbour(i + 1) || louder(i + 1) <= louder(i));
+            if peak {
+                self.leaders.push((side, heard[i].frequency, i as u32, width));
+            }
+        }
+        self.leaders.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        // Two within the coarser bin of each other: the quieter follows the louder.
+        let mut kept = 0;
+        for at in 0..self.leaders.len() {
+            let next = self.leaders[at];
+            if kept > 0 {
+                let last = self.leaders[kept - 1];
+                if last.0 == next.0 && (next.1 - last.1).abs() < last.3.max(next.3) {
+                    if heard[next.2 as usize].amplitude > heard[last.2 as usize].amplitude {
+                        self.peak_of[last.2 as usize] = next.2;
+                        self.leaders[kept - 1] = next;
+                    } else {
+                        self.peak_of[next.2 as usize] = last.2;
+                    }
+                    continue;
+                }
+            }
+            self.leaders[kept] = next;
+            kept += 1;
+        }
+        self.leaders.truncate(kept);
+        // Every bin to the nearest leader of its side, in pitch.
+        let mut band = 0;
+        for i in 0..heard.len() {
+            if self.peak_of[i] != u32::MAX {
+                // A follower: to its leader's leader, as that may have been replaced since.
+                let mut j = self.peak_of[i] as usize;
+                while self.peak_of[j] != u32::MAX && self.peak_of[j] as usize != j {
+                    j = self.peak_of[j] as usize;
+                }
+                self.peak_of[i] = j as u32;
+                continue;
+            }
+            let track = heard[i].track;
+            while band + 1 < self.layout.len() && track >= self.layout[band + 1].0 {
+                band += 1;
+            }
+            let (first, bins, _) = self.layout[band];
+            let side = (track - first) / bins;
+            let f = heard[i].frequency.max(1.0);
+            let from = self.leaders.partition_point(|l| (l.0, l.1) < (side, f));
+            let mut best: Option<(f32, u32)> = None;
+            for at in [from.wrapping_sub(1), from] {
+                if let Some(&(s, lf, index, _)) = self.leaders.get(at) {
+                    if s == side {
+                        let distance = (lf.max(1.0) / f).ln().abs();
+                        if best.is_none_or(|(d, _)| distance < d) {
+                            best = Some((distance, index));
+                        }
+                    }
+                }
+            }
+            self.peak_of[i] = best.map_or(i as u32, |(_, index)| index);
+        }
+        for leader in &self.leaders {
+            self.peak_of[leader.2 as usize] = leader.2;
         }
     }
 
@@ -479,17 +609,17 @@ impl ResynthesisUnit {
     /// Seconds of output from `from` in the recording, `attacking` left of an attack there, to
     /// `to`, as the playing will move: slowed, attacks at their own speed. Where it will not get
     /// there, as held still or by position, as at its own speed.
-    fn until(&self, from: f32, attacking: f32, to: f64, speed: f32) -> f64 {
-        let (from, speed) = (f64::from(from), f64::from(speed));
+    fn until(&self, from: f64, attacking: f64, to: f64, speed: f32) -> f64 {
+        let speed = f64::from(speed);
         if self.by_position || speed.abs() < 1e-3 || to <= from {
             return to - from;
         }
-        let attack = f64::from(self.attack);
+        let attack = self.attack;
         if !(attack > 0.0 && speed > 0.0 && speed < 1.0) {
             return (to - from) / speed;
         }
         let (mut t, mut out) = (from, 0.0);
-        let run = (to - t).min(f64::from(attacking).max(0.0));
+        let run = (to - t).min(attacking.max(0.0));
         (t, out) = (t + run, out + run);
         while t < to {
             match self.onset_from(t).filter(|&o| o < to) {
@@ -519,14 +649,17 @@ impl Unit for ResynthesisUnit {
         let [hertz, level, speed, position, noise] =
             [Resynthesis::PITCH, Resynthesis::LEVEL, Resynthesis::SPEED, Resynthesis::POSITION, Resynthesis::NOISE]
                 .map(|at| context.values[at]);
-        let length = self.analysis.seconds as f32;
+        // Where it is, kept in double precision: a single one, a frame added at a time, drifts tens
+        // of milliseconds from the output's time in a minute, which bins' phases cannot bear.
+        let length = self.analysis.seconds;
+        let position = f64::from(position);
         if self.fresh {
             self.fresh = false;
             self.seconds = position.clamp(0.0, 1.0) * length;
             // Begun within an attack: the rest of it at its own speed.
             let onsets = &self.analysis.onsets;
-            let last = onsets.partition_point(|&o| o <= f64::from(self.seconds));
-            self.attacking = match last.checked_sub(1).map(|at| onsets[at] as f32) {
+            let last = onsets.partition_point(|&o| o <= self.seconds);
+            self.attacking = match last.checked_sub(1).map(|at| onsets[at]) {
                 Some(onset) if self.seconds < onset + self.attack => onset + self.attack - self.seconds,
                 _ => 0.0,
             };
@@ -537,20 +670,20 @@ impl Unit for ResynthesisUnit {
             at = at.rem_euclid(length);
         }
         if !self.by_position {
-            let step = context.seconds;
+            let step = FRAME as f64 / self.rate;
             let slowed = self.attack > 0.0 && speed > 0.0 && speed < 1.0;
             if slowed && self.attacking > 0.0 {
                 // Within an attack: its own speed.
                 self.seconds = at + step;
                 self.attacking -= step;
             } else {
-                let to = at + speed * step;
+                let to = at + f64::from(speed) * step;
                 self.attacking = 0.0;
                 self.seconds = to;
                 // An attack reached: from it, its own speed.
                 if slowed {
-                    if let Some(onset) = self.onset_from(f64::from(at)).filter(|&o| o <= f64::from(to)) {
-                        self.seconds = onset as f32;
+                    if let Some(onset) = self.onset_from(at).filter(|&o| o <= to) {
+                        self.seconds = onset;
                         self.attacking = self.attack;
                     }
                 }
@@ -609,9 +742,13 @@ impl Unit for ResynthesisUnit {
             self.next.push((h.track, free as u32));
             // Its phase, so that at its peak's time it is where the recording's sine was: the
             // render starts a sine at its frequency times its clock, plus this.
-            let meets = context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate;
+            // The render turns a sine before it sounds each sample, so sample m sounds at its
+            // frequency times m + 1, plus its phase.
+            let meets = context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0;
             let frequency = f64::from(h.frequency * ratio);
             self.phases[free] = (f64::from(h.phase) - frequency * meets / self.rate).rem_euclid(1.0) as f32;
+            // Where the render will start it: its frequency times its clock, plus that.
+            self.cycles[free] = frequency * context.time as f64 / self.rate + f64::from(self.phases[free]);
         }
         self.next.sort_unstable();
         std::mem::swap(&mut self.slots, &mut self.next);
@@ -623,17 +760,77 @@ impl Unit for ResynthesisUnit {
         out.frequency[..top].fill(0.0);
         out.pan[..top].fill(0.0);
         out.phase[..top].fill(0.0);
-        let mut heard = self.heard.iter().peekable();
+        // Each track heard, its slot.
+        self.slot_of.clear();
+        self.slot_of.resize(self.heard.len(), u32::MAX);
+        let mut place = 0;
         for &(track, slot) in &self.slots {
-            while heard.next_if(|h| h.track < track).is_some() {}
-            let Some(h) = heard.next_if(|h| h.track == track) else { continue };
-            let slot = slot as usize;
-            let frequency = h.frequency * ratio;
+            while place < self.heard.len() && self.heard[place].track < track {
+                place += 1;
+            }
+            if place < self.heard.len() && self.heard[place].track == track {
+                self.slot_of[place] = slot;
+                place += 1;
+            }
+        }
+        if self.analysis.bins {
+            self.peaks();
+        }
+        // Bins follow the recording's phases where the playing does, at its own speed and pitch;
+        // elsewhere each keeps its phase to its peak's, the peaks running free.
+        let follows = !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
+        let frame_seconds = f64::from(context.seconds);
+        for place in 0..self.heard.len() {
+            let slot = self.slot_of[place];
+            if slot == u32::MAX {
+                continue;
+            }
+            let (slot, h) = (slot as usize, self.heard[place]);
+            let mut frequency = f64::from(h.frequency * ratio);
+            // Not on the frame it is born, when the render begins its sine from what it is told.
+            if self.analysis.bins && self.was_used[slot] {
+                if let Some((when, phase)) = h.target {
+                    // A peak within this frame is carried on along its frequency to the frame's
+                    // end, as the frequency told holds for the whole frame.
+                    let until = self.until(at, attacking_at, when, speed);
+                    let ahead = until.max(frame_seconds);
+                    let carried = frequency * (ahead - until);
+                    let goal = if follows {
+                        Some(f64::from(phase) + carried)
+                    } else {
+                        let peak = self.peak_of[place] as usize;
+                        let peak_slot = self.slot_of[peak];
+                        match (peak != place, peak_slot != u32::MAX, self.heard[peak].target) {
+                            (true, true, Some((_, peak_phase))) => {
+                                let peak_frequency = f64::from(self.heard[peak].frequency * ratio);
+                                Some(self.cycles[peak_slot as usize] + peak_frequency * ahead + f64::from(phase - peak_phase))
+                            }
+                            _ => None,
+                        }
+                    };
+                    if let Some(goal) = goal {
+                        // Where it will sound then: turned once more than the time, as the render turns
+                        // before each sample.
+                        let sounds = self.cycles[slot] + frequency * (ahead + 1.0 / self.rate);
+                        let off = (goal - sounds + 0.5).rem_euclid(1.0) - 0.5;
+                        frequency += off / ahead;
+                    }
+                }
+            }
+            let frequency = frequency as f32;
             out.frequency[slot] = frequency;
             out.amplitude[slot] = h.amplitude * level;
             out.pan[slot] = h.pan;
             out.phase[slot] = self.phases[slot];
             out.number[slot] = if hertz > 0.0 { (frequency / hertz).round().max(1.0) } else { 1.0 };
+        }
+        // Every sine on by the frame, after all are steered from where they stood at its start,
+        // at the frequency the render is told.
+        for &slot in &self.slot_of {
+            if slot != u32::MAX {
+                let slot = slot as usize;
+                self.cycles[slot] = (self.cycles[slot] + f64::from(out.frequency[slot]) * frame_seconds).rem_euclid(1.0);
+            }
         }
         out.len = top;
 
@@ -652,7 +849,7 @@ impl Unit for ResynthesisUnit {
         }
         let mut powers = [[0.0f32; 2]; NOISE_BANDS];
         if (0.0..=length).contains(&at) {
-            self.analysis.noise_at(f64::from(at), &mut powers);
+            self.analysis.noise_at(at, &mut powers);
         }
         let gain = noise * level;
         let base = capacity;

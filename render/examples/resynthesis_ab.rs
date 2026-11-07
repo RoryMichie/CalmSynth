@@ -3,8 +3,9 @@
 //! where either is within 70 dB of the frame's loudest, 40 Hz to 16 kHz. Fine much worse than
 //! coarse is tones played as noise, or noise as tones. Run as
 //! `cargo run --release -p calmsynth-render --example resynthesis_ab -- <file.wav> [setting=value]...`,
-//! settings sine_test, noise_density, floor, and cycles (octave bands); `out=<file.wav>` writes
-//! the resynthesis, and `against=<file.wav>` scores a rendering made elsewhere in its place.
+//! settings sine_test, noise_density, floor, cycles (octave bands), bins=on, partials (the
+//! render's), and speed (for listening: the scores mean nothing but at 1); `out=<file.wav>`
+//! writes the resynthesis, and `against=<file.wav>` scores a rendering made elsewhere in its place.
 
 use std::sync::Arc;
 
@@ -53,13 +54,16 @@ fn main() {
     }
     let audio = Arc::new(SampleAudio::new(channels.clone(), rate, Some(60), None));
     let mut resynthesis = Resynthesis::with(audio, SampleReference { name: path.clone(), ..SampleReference::default() });
-    let (mut out, mut against) = (None, None);
+    let (mut out, mut against, mut partials, mut speed) = (None, None, 1024usize, 1.0f32);
     for arg in args {
         let (name, value) = arg.split_once('=').expect("setting=value");
         let number = || value.parse::<f64>().expect("a number");
         match name {
             "out" => out = Some(value.to_string()),
             "against" => against = Some(value.to_string()),
+            "bins" => resynthesis.bins = value == "on",
+            "partials" => partials = number() as usize,
+            "speed" => speed = number() as f32,
             "sine_test" => resynthesis.sine_test = number(),
             "noise_density" => resynthesis.noise_density = number() as usize,
             "floor" => resynthesis.floor = number(),
@@ -88,11 +92,12 @@ fn main() {
     let mut patch = Document::new();
     let spec: Arc<dyn ModuleSpec> = Arc::new(resynthesis);
     let source = patch.add_named(spec, "resynthesis".into());
-    let renderer = patch.add(Render::default());
+    let renderer = patch.add(Render { partials, ..Render::default() });
+    patch.set_rest(source.port(Resynthesis::SPEED), speed).unwrap();
     let output = patch.output();
     patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
     patch.connect(renderer.port(0), output.port(0)).unwrap();
-    let frames = channels[0].len();
+    let frames = (channels[0].len() as f32 / speed.max(0.01)) as usize;
     let started = std::time::Instant::now();
     let (left, right) = match &against {
         // A rendering made elsewhere, as an earlier version's, scored in this one's place.
@@ -135,6 +140,45 @@ fn main() {
         std::fs::write(&out, bytes).expect("written");
     }
 
+    // Coherence by octave, the left side: how far the resynthesis is the recording's very wave,
+    // 1 where it is, by the cross-spectrum over the whole of it.
+    {
+        let fft = ComplexFft::new(LENGTH.trailing_zeros(), Direction::Forward);
+        let window: Vec<f32> = (0..LENGTH).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / LENGTH as f64).cos()) as f32).collect();
+        let mut cross = vec![Complex::ZERO; LENGTH / 2];
+        let (mut pa, mut pb) = (vec![0.0f64; LENGTH / 2], vec![0.0f64; LENGTH / 2]);
+        let mut a = vec![Complex::ZERO; LENGTH];
+        let mut b = vec![Complex::ZERO; LENGTH];
+        for k in 0..(frames.min(channels[0].len()).saturating_sub(LENGTH)) / HOP {
+            for j in 0..LENGTH {
+                a[j] = Complex::new(channels[0][k * HOP + j] * window[j], 0.0);
+                b[j] = Complex::new(left[k * HOP + j] * window[j], 0.0);
+            }
+            fft.run(&mut a);
+            fft.run(&mut b);
+            for bin in 0..LENGTH / 2 {
+                cross[bin] = cross[bin] + a[bin] * b[bin].conj();
+                pa[bin] += f64::from(a[bin].abs()).powi(2);
+                pb[bin] += f64::from(b[bin].abs()).powi(2);
+            }
+        }
+        let bin = rate / LENGTH as f64;
+        let words: Vec<String> = [50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0, 12_800.0]
+            .iter()
+            .map(|&low: &f64| {
+                let range = (low / bin) as usize..((2.0 * low / bin) as usize).min(LENGTH / 2);
+                // Each bin's coherence, weighed by the recording's power there.
+                let (mut sum, mut weight) = (0.0, 0.0);
+                for k in range {
+                    let c = f64::from(cross[k].abs()) / (pa[k] * pb[k]).sqrt().max(1e-30);
+                    sum += c * pa[k];
+                    weight += pa[k];
+                }
+                format!("{low:.0} Hz {:.3}", sum / weight.max(1e-30))
+            })
+            .collect();
+        println!("coherence by octave: {}", words.join(", "));
+    }
     let (was, made) = (spectra(&channels[0], &channels[1]), spectra(&left, &right));
     let bin = rate / LENGTH as f64;
     let (low, high) = ((40.0 / bin) as usize, (16_000.0 / bin) as usize);

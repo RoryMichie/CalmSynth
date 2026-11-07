@@ -74,6 +74,18 @@
 //! track found again after a moment or two lost has the gap filled, its frequency moving evenly in
 //! pitch and its level in a line.
 //!
+//! # Bins
+//!
+//! With bins on, nothing is picked: every bin of every band is a partial, each side's its own,
+//! at its reassigned frequency, its level 2 |X(k)| / N, its phase at its moment, as a codec keeps
+//! every coefficient. The inverse transform at the window's centre, where Hann's window is 1, is
+//! (1 / N) times the sum of every bin's X(k) (-1)^k, so the sines of the bins at their phases
+//! add there to the recording itself: a sine's main lobe of three bins and its sidelobes, and
+//! noise's every bin, all. Two bands cross over each side of their edge by a sixth of an octave,
+//! the lower's share of a bin falling as the upper's rises, so that the two add to 1 and a sine
+//! on the edge, heard by both, is whole. A track is a bin and a side; there is no joining and no
+//! noise, which is in the bins.
+//!
 //! # Phases
 //!
 //! Each peak keeps its phase at its moment, in cycles of a sine, from its louder side: a window
@@ -214,11 +226,29 @@ pub struct Settings {
     pub layout: Layout,
     /// How far, in bins, a peak's neighbours may be reassigned from it and it still be a sine.
     pub sine_test: f64,
+    /// Every bin a partial, each side's its own, rather than the peaks that are sines.
+    pub bins: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { floor: 80.0, layout: Layout::Four, sine_test: SINE_TEST }
+        Self { floor: 80.0, layout: Layout::Four, sine_test: SINE_TEST, bins: false }
+    }
+}
+
+/// How far, in octaves, two bands of bins cross over each side of their edge.
+const CROSSOVER: f32 = 1.0 / 6.0;
+
+/// A band of bins's share of a bin at `frequency` about an edge at `edge`, from 0 below the
+/// crossover to 1 above, the band above's: the two shares add to 1.
+fn above_edge(frequency: f32, edge: f32) -> f32 {
+    let t = (frequency / edge).log2() / (2.0 * CROSSOVER);
+    if t <= -0.5 {
+        0.0
+    } else if t >= 0.5 {
+        1.0
+    } else {
+        0.5 + 0.5 * (std::f32::consts::PI * t).sin()
     }
 }
 
@@ -304,6 +334,8 @@ pub struct Analysis {
     pub onsets: Vec<f64>,
     /// The noise, every [`NOISE_STEP`], each critical band's power on each side.
     pub noise: Vec<[[f32; 2]; NOISE_BANDS]>,
+    /// Every bin a partial: then a track is a bin, and there is no noise.
+    pub bins: bool,
 }
 
 /// A peak as found, before it is joined.
@@ -321,6 +353,8 @@ struct Peak {
     at: usize,
     /// Whether it is a sine by its main lobe: only such a peak begins a track.
     sine: bool,
+    /// For a bin, its side: 0 left or both, 1 right.
+    side: u8,
 }
 
 impl Peak {
@@ -434,6 +468,7 @@ impl Analysis {
             [left, right, ..] => (*left, *right),
         };
         let cuts = cuts(settings.layout, rate);
+        let stereo = channels.len() > 1;
         let hops: Vec<usize> = cuts.iter().map(|cut| (cut.window / 8).max(1)).collect();
         let moments: Vec<usize> = hops.iter().map(|&hop| frames.div_ceil(hop) + 1).collect();
 
@@ -458,7 +493,13 @@ impl Analysis {
                             let looker = lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate, settings.sine_test));
                             let range = piece * PIECE..((piece + 1) * PIECE).min(moments[band]);
                             let peaks: Vec<(Vec<Peak>, Vec<[f32; 2]>)> =
-                                range.clone().map(|k| looker.peaks(left, right, k * hops[band], hops[band])).collect();
+                                range.clone().map(|k| {
+                                    if settings.bins {
+                                        (looker.bins(left, right, k * hops[band], stereo), Vec::new())
+                                    } else {
+                                        looker.peaks(left, right, k * hops[band], hops[band])
+                                    }
+                                }).collect();
                             done.push((band, range.start, peaks));
                         }
                         done
@@ -503,7 +544,7 @@ impl Analysis {
                 let left_over = &mut noise[band][k];
                 peaks.retain(|p| {
                     let keep = p.amplitude() >= least;
-                    if !keep && to > from {
+                    if !keep && to > from && !settings.bins {
                         let at = noise_band(p.frequency).clamp(from, to - 1) - from;
                         left_over[at][0] += 0.5 * p.left * p.left;
                         left_over[at][1] += 0.5 * p.right * p.right;
@@ -513,9 +554,20 @@ impl Analysis {
             }
         }
 
-        let mut analysis = Analysis { seconds: frames as f64 / rate, ..Analysis::default() };
+        let mut analysis = Analysis { seconds: frames as f64 / rate, bins: settings.bins, ..Analysis::default() };
         let mono: Vec<f32> = left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect();
         analysis.onsets = onsets(&mono, rate);
+        if settings.bins {
+            for (band, moments) in found.iter().enumerate() {
+                let mut made = as_bins(moments, analysis.tracks, cuts[band].window / 2 + 1);
+                made.hop = hops[band] as f64 / rate;
+                made.lowest = cuts[band].lowest;
+                made.window = cuts[band].window;
+                analysis.tracks += 2 * (cuts[band].window / 2 + 1) as u32;
+                analysis.bands.push(made);
+            }
+            return analysis;
+        }
         for (band, moments) in found.iter().enumerate() {
             let attacks =
                 Attacks { onsets: &analysis.onsets, hop: hops[band] as f64 / rate, window: cuts[band].window as f64 / rate };
@@ -559,6 +611,29 @@ impl Analysis {
             .collect();
         analysis
     }
+}
+
+/// A band's bins, each a track by its side and its bin, numbered from `first`, `bins` to a side.
+fn as_bins(found: &[Vec<Peak>], first: u32, bins: usize) -> Band {
+    let mut band = Band { starts: Vec::with_capacity(found.len() + 1), ..Band::default() };
+    band.starts.push(0);
+    let mut moment: Vec<(u32, Peak)> = Vec::new();
+    for peaks in found {
+        moment.clear();
+        moment.extend(peaks.iter().map(|p| (first + u32::from(p.side) * bins as u32 + p.at as u32, *p)));
+        moment.sort_unstable_by_key(|(track, _)| *track);
+        band.most_peaks = band.most_peaks.max(moment.len());
+        for (track, p) in &moment {
+            band.track.push(*track);
+            band.frequency.push(p.frequency);
+            band.amplitude.push(p.amplitude());
+            band.pan.push(p.pan());
+            band.offset.push(0.0);
+            band.phase.push(p.phase);
+        }
+        band.starts.push(band.track.len() as u32);
+    }
+    band
 }
 
 /// How many tracks a band joined from `first` has.
@@ -609,9 +684,14 @@ impl Looker {
     /// Bin `k` reassigned, each side weighed by its power: how far from it its energy lies in
     /// bins, and in samples from the centre; nothing where it hears nothing.
     fn reassigned(&self, k: usize) -> Option<(f64, f64)> {
+        self.reassigned_of(k, 0..2)
+    }
+
+    /// The same, of the sides given.
+    fn reassigned_of(&self, k: usize, sides: std::ops::Range<usize>) -> Option<(f64, f64)> {
         let length = self.cut.window as f64;
         let (mut shift, mut time, mut weight) = (0.0f64, 0.0f64, 0.0f64);
-        for side in &self.sides {
+        for side in &self.sides[sides] {
             let h = side[0][k];
             let power = f64::from(h.re * h.re + h.im * h.im);
             if power <= 1e-30 {
@@ -632,9 +712,61 @@ impl Looker {
         (weight > 0.0).then(|| (shift / weight, time / weight))
     }
 
-    /// The peaks of the moment centred on frame `centre`, in rising frequency, `hop` samples from
-    /// the next; and the noise they leave in the critical bands the band holds, each side's power.
-    fn peaks(&mut self, left: &[f32], right: &[f32], centre: usize, hop: usize) -> (Vec<Peak>, Vec<[f32; 2]>) {
+    /// Every bin of the moment centred on frame `centre` within the band and its crossovers, as a
+    /// peak each, each side's its own where `stereo`: at its reassigned frequency, its level
+    /// 2 |X(k)| / N times the band's share of it, and its phase at the moment. So the sines of all
+    /// the bins of all the bands at their phases add to the recording at every moment's centre.
+    fn bins(&mut self, left: &[f32], right: &[f32], centre: usize, stereo: bool) -> Vec<Peak> {
+        self.transform(left, right, centre);
+        let length = self.cut.window;
+        let half = length / 2;
+        let bin = (self.rate / length as f64) as f32;
+        let wide = 2f32.powf(CROSSOVER);
+        let low = if self.cut.lowest > 0.0 { self.cut.lowest / wide } else { 0.0 };
+        let high = if self.cut.highest.is_finite() { self.cut.highest * wide } else { f32::INFINITY };
+        let first = ((low / bin).ceil() as usize).max(1);
+        let last = (if high.is_finite() { (high / bin).floor() as usize } else { half }).min(half - 1);
+        let scale = 2.0 / length as f32;
+        let mut peaks = Vec::new();
+        for k in first..=last {
+            let nominal = k as f32 * bin;
+            let mut share = 1.0;
+            if self.cut.lowest > 0.0 {
+                share *= above_edge(nominal, self.cut.lowest);
+            }
+            if self.cut.highest.is_finite() {
+                share *= 1.0 - above_edge(nominal, self.cut.highest);
+            }
+            if share <= 0.0 {
+                continue;
+            }
+            let sides: &[usize] = if stereo { &[0, 1] } else { &[0] };
+            for &side in sides {
+                let x = self.sides[side][0][k];
+                let level = x.abs() * scale * share;
+                if level <= 0.0 {
+                    continue;
+                }
+                let Some((shift, _)) = self.reassigned_of(k, side..side + 1) else { continue };
+                let frequency = (k as f64 + shift.clamp(-1.0, 1.0)) as f32 * bin;
+                if frequency <= 0.0 {
+                    continue;
+                }
+                let phase = (f64::from(x.im).atan2(f64::from(x.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
+                let (l, r) = match (stereo, side) {
+                    (false, _) => (level, level),
+                    (true, 0) => (level, 0.0),
+                    _ => (0.0, level),
+                };
+                peaks.push(Peak { frequency, left: l, right: r, offset: 0.0, phase, bin, at: k, sine: true, side: side as u8 });
+            }
+        }
+        peaks
+    }
+
+    /// The moment centred on frame `centre` transformed through each window, each side apart, and
+    /// both sides' power together in dB.
+    fn transform(&mut self, left: &[f32], right: &[f32], centre: usize) {
         let length = self.cut.window;
         let half = length / 2;
         let start = centre as isize - half as isize;
@@ -661,6 +793,14 @@ impl Looker {
             let power = |c: Complex| c.re * c.re + c.im * c.im;
             self.decibels[k] = 10.0 * (power(self.sides[0][0][k]) + power(self.sides[1][0][k]) + 1e-30).log10();
         }
+    }
+
+    /// The peaks of the moment centred on frame `centre`, in rising frequency, `hop` samples from
+    /// the next; and the noise they leave in the critical bands the band holds, each side's power.
+    fn peaks(&mut self, left: &[f32], right: &[f32], centre: usize, hop: usize) -> (Vec<Peak>, Vec<[f32; 2]>) {
+        self.transform(left, right, centre);
+        let length = self.cut.window;
+        let half = length / 2;
         let bin = (self.rate / length as f64) as f32;
         let scale = 4.0 / length as f32;
         let ahead = (0.5 * hop as f64 / self.rate) as f32;
@@ -695,7 +835,7 @@ impl Looker {
             // Its phase at the moment, from its louder side: arg X(k) + pi k a cosine's.
             let louder = &self.sides[usize::from(r > l)][0][k];
             let phase = (f64::from(louder.im).atan2(f64::from(louder.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
-            let peak = Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine };
+            let peak = Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine, side: 0 };
             if offset > ahead {
                 ahead_of.push(peak);
             } else {
@@ -1096,7 +1236,7 @@ mod tests {
     }
 
     fn settings(layout: Layout) -> Settings {
-        Settings { floor: 80.0, layout, sine_test: super::SINE_TEST }
+        Settings { floor: 80.0, layout, ..Settings::default() }
     }
 
     #[test]
@@ -1273,5 +1413,64 @@ mod noise_and_phase {
         let (low, high) = noise_edges(at);
         let expected = 0.0025 / 3.0 * f64::from(high - low) / 24_000.0;
         assert!(f64::from(heard[at][0]) < 3.0 * expected, "{} where about {expected}", heard[at][0]);
+    }
+}
+
+#[cfg(test)]
+mod bins {
+    use super::{Analysis, Settings};
+
+    const RATE: f64 = 48_000.0;
+
+    /// The recording at `t` seconds, as the sines of every bin of every band at their phases
+    /// make it, for a time that is a moment in every band.
+    fn rebuilt(analysis: &Analysis, t: f64) -> (f64, f64) {
+        let (mut left, mut right) = (0.0, 0.0);
+        for band in &analysis.bands {
+            let moment = band.at((t / band.hop).round() as isize);
+            for i in 0..moment.len() {
+                let x = f64::from(moment.amplitude[i]) * (std::f64::consts::TAU * f64::from(moment.phase[i])).sin();
+                let pan = f64::from(moment.pan[i]);
+                left += x * (1.0 - pan.max(0.0));
+                right += x * (1.0 + pan.min(0.0));
+            }
+        }
+        (left, right)
+    }
+
+    fn noise(seconds: f64, seed: u64) -> Vec<f32> {
+        let mut z = seed;
+        (0..(RATE * seconds) as usize)
+            .map(|_| {
+                z ^= z << 13;
+                z ^= z >> 7;
+                z ^= z << 17;
+                0.3 * ((z >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_bins_add_to_the_recording_at_every_moment() {
+        // Noise on the left, a chord across a crossover on the right: rebuilt at moments common to
+        // every band, each side within a small part of its size.
+        let left = noise(1.0, 0x1357);
+        let right: Vec<f32> = (0..48_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                [190.0, 200.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+            })
+            .collect();
+        let analysis = Analysis::of(&[&left, &right], RATE, &Settings { bins: true, floor: 120.0, ..Settings::default() });
+        let longest = analysis.bands.iter().map(|b| b.hop).fold(0.0, f64::max);
+        let (mut worst_left, mut worst_right) = (0.0f64, 0.0f64);
+        for k in 2..6 {
+            let t = k as f64 * longest * 3.0;
+            let n = (t * RATE).round() as usize;
+            let (l, r) = rebuilt(&analysis, t);
+            worst_left = worst_left.max((l - f64::from(left[n])).abs());
+            worst_right = worst_right.max((r - f64::from(right[n])).abs());
+        }
+        assert!(worst_left < 0.01 && worst_right < 0.01, "out by {worst_left} left and {worst_right} right");
     }
 }

@@ -12,7 +12,7 @@ fn main() {
     let sample = read_wav_sample(&std::fs::read(&path).expect("the file")).expect("a WAV");
     let channels: Vec<&[f32]> = sample.channels.iter().map(Vec::as_slice).collect();
     let started = std::time::Instant::now();
-    let analysis = Analysis::of(&channels, sample.rate, &Settings { floor: 80.0, layout, sine_test: calmsynth_dsp::resynthesis::SINE_TEST });
+    let analysis = Analysis::of(&channels, sample.rate, &Settings { floor: 80.0, layout, ..Settings::default() });
     println!(
         "{:?}: {} bands, {} tracks, {} onsets, {:.1} MB, analysed in {:.2} s",
         layout,
