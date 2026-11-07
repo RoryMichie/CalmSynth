@@ -911,6 +911,21 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "additive/magnet",
+        text: "Draws every chosen partial towards the nearest of a list of target frequencies, by the strength: at 0 nothing moves, at 1 every partial sits on a target. Targets in semitones follow the note, so 0s, 4s, 7s, every 12s snaps a whole spectrum onto a major chord in every octave, quantizing even noise or a resynthesized recording to harmony. Targets in hertz stay put whatever the note, so a spectrum can be squeezed through fixed resonances, like a formant or the eye of a needle. Between 0 and 1 partials near a target beat against each other as they close in.\n\nNearness is in pitch, as you hear it, and partials move evenly in pitch. With normalize on, partials drawn onto the same target merge into one as the strength nears 1, carrying their combined power, so the level stays steady from note to note; with it off, they add with whatever phases they arrive at, which can be anything from silence to all of them at once.",
+        inputs: &[
+            ("partials", "The partials to draw."),
+            ("strength", "How far each partial moves towards its target, from 0 not at all to 1 all the way."),
+            ("reach", "How far away, in semitones, a target can pull from, falling off over a semitone beyond; at 96, from anywhere."),
+        ],
+        outputs: &[("partials", "The partials, drawn.")],
+        settings: &[
+            ("targets", "The targets, comma-separated: semitones above the fundamental as 7s or -12s, hertz as 440h, and every 12s to repeat the semitone targets every so many semitones up and down."),
+            ("fundamental", "What semitone targets are counted from: the note played, or partial 1 as it comes, which follows a stretched or shifted fundamental."),
+            ("normalize", "On unless set: partials drawn onto the same target merge into one as the strength nears 1, keeping their combined power exactly; off, they add with whatever phases they arrive at."),
+        ],
+    },
+    About {
         name: "additive/lag",
         text: "Makes every partial follow what it is given slowly: its level rising at the attack and falling at the release, its frequency gliding in pitch at the glide. The spectrum smears in time, so fast changes blur into washes: a partial that stops fades at the release rather than vanishing, and a new note's partials glide from the last one's. Hold freezes every partial where it is, whatever comes in, holding the sound on one moment: a spectral freeze, lovely on resynthesis.",
         inputs: &[

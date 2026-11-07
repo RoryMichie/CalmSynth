@@ -41,6 +41,7 @@ use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion,
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
 use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
+use crate::modules::Magnet;
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -371,6 +372,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "loudest",
             insertable: true,
             make: || Arc::new(Loudest::default()),
+        },
+        Kind {
+            key: "additive/magnet",
+            title: "magnet",
+            insertable: true,
+            make: || Arc::new(Magnet::default()),
         },
         Kind {
             key: "additive/lag",

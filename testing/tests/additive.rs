@@ -1159,3 +1159,68 @@ mod phase_loudest_lag {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod magnet {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{HarmonicShape, Harmonics, Magnet};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, level, pressed, saw, through};
+
+    /// A saw of 8 at A3 drawn to these targets at this strength, the run from half a second on.
+    fn drawn(targets: &str, strength: f32, normalize: bool) -> Vec<f32> {
+        let magnet = Magnet::default().with_setting("targets", &SettingChange::Text(targets.into())).unwrap();
+        let magnet = magnet.with_setting("normalize", &SettingChange::Switch(normalize)).unwrap();
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![magnet]);
+        patch.set_rest(ids[0].port(Magnet::STRENGTH), strength).unwrap();
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+        heard.left[24_000..].to_vec()
+    }
+
+    #[test]
+    fn octaves_draw_each_harmonic_to_the_nearest_in_pitch_and_fuse_them() {
+        // 220 Hz in every octave: harmonic 3, 660 Hz, is nearer 880 than 440 in pitch, as is 5;
+        // 6 and 7 go to 1760. Fused, each octave is one partial at its harmonics' power.
+        let heard = drawn("0s, every 12s", 1.0, true);
+        let power = |ns: &[usize]| ns.iter().map(|&n| saw(n) * saw(n)).sum::<f64>().sqrt();
+        for (hertz, ns) in [(220.0, &[1][..]), (440.0, &[2][..]), (880.0, &[3, 4, 5][..]), (1760.0, &[6, 7, 8][..])] {
+            let at = level(&heard, hertz);
+            assert!((at - power(ns)).abs() < 3e-3, "{at} at {hertz} where {} was expected", power(ns));
+        }
+        for hertz in [660.0, 1100.0, 1320.0, 1540.0] {
+            assert!(level(&heard, hertz) < 1e-3, "something left at {hertz}");
+        }
+    }
+
+    #[test]
+    fn at_no_strength_nothing_moves_and_a_target_in_hertz_stays_put() {
+        let heard = drawn("0s, every 12s", 0.0, true);
+        for n in 1..=8 {
+            assert!((level(&heard, 220.0 * n as f64) - saw(n)).abs() < 3e-3, "harmonic {n}");
+        }
+        let heard = drawn("1000h", 1.0, true);
+        let all = (1..=8).map(|n| saw(n) * saw(n)).sum::<f64>().sqrt();
+        assert!((level(&heard, 1000.0) - all).abs() < 3e-3);
+    }
+
+    #[test]
+    fn the_magnet_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let magnet: Arc<dyn ModuleSpec> = Arc::new(Magnet::default());
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 64), vec![magnet]);
+        patch.set_rest(ids[0].port(Magnet::STRENGTH), 0.95).unwrap();
+        patch.set_rest(ids[0].port(Magnet::REACH), 3.0).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
