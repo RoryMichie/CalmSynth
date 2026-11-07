@@ -40,7 +40,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
-use crate::modules::{Flutter, Imprint, Operators, PartialCompressor, PartialFollower, PartialStack};
+use crate::modules::{Flutter, Imprint, Intervals, Operators, PartialCompressor, PartialFollower, PartialStack};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -365,6 +365,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "stack",
             insertable: true,
             make: || Arc::new(PartialStack::default()),
+        },
+        Kind {
+            key: "additive/intervals",
+            title: "intervals",
+            insertable: true,
+            make: || Arc::new(Intervals::default()),
         },
         Kind {
             key: "additive/fm",

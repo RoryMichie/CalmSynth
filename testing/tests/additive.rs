@@ -825,3 +825,57 @@ fn the_new_modules_are_the_same_in_any_blocks_and_as_the_reference() {
     assert_same_bits(&whole.left, &left);
     assert_same_bits(&whole.right, &right);
 }
+
+// Intervals.
+
+use calmsynth_engine::modules::{IntervalMode, Intervals};
+
+#[test]
+fn a_chord_of_intervals_sounds_every_copy() {
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Intervals::default())]);
+    patch.set_rest(ids[0].port(Intervals::LEVEL), 0.5).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[9600..];
+    assert!((level(tail, 220.0) - 1.0).abs() < 3e-3);
+    assert!((level(tail, 220.0 * 2f64.powf(7.0 / 12.0)) - 0.5).abs() < 3e-3);
+    assert!((level(tail, 440.0) - 0.5).abs() < 3e-3);
+}
+
+#[test]
+fn particles_come_and_go_at_their_intervals_only() {
+    // A fifth and an octave up, none at the partial itself.
+    let intervals = Intervals { mode: IntervalMode::Particles, ..Intervals::default() }
+        .with_setting("intervals", &calmsynth_engine::settings::SettingChange::Text("7, 12".into()))
+        .unwrap();
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![intervals]);
+    patch.set_rest(ids[0].port(Intervals::LEVEL), 1.0).unwrap();
+    let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57)]);
+    let tail = &heard.left[9600..];
+    let fifth = 220.0 * 2f64.powf(7.0 / 12.0);
+    // Particles at the fifth and the octave, on and off; nothing at a fourth, where none may be.
+    let over = levels_over_time(tail, fifth);
+    let (loudest, quietest) = (over.iter().cloned().fold(f64::MIN, f64::max), over.iter().cloned().fold(f64::MAX, f64::min));
+    assert!(loudest - quietest > 12.0, "the fifth from {quietest} to {loudest} dB");
+    assert!(level(tail, 440.0) > 0.02);
+    assert!(level(tail, 220.0 * 2f64.powf(5.0 / 12.0)) < 2e-3);
+    // The partial itself as it came.
+    assert!((level(tail, 220.0) - 1.0).abs() < 0.02);
+}
+
+#[test]
+fn intervals_are_the_same_in_any_blocks_and_as_the_reference() {
+    for mode in [IntervalMode::Chord, IntervalMode::Particles] {
+        let intervals = Intervals { mode, ..Intervals::default() };
+        let (patch, _) = through(Harmonics::of(HarmonicShape::Saw, 40), vec![Arc::new(intervals)]);
+        let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+            let total: usize = blocks.iter().sum();
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left[..total], &cut.left[..total]);
+            assert_same_bits(&whole.right[..total], &cut.right[..total]);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

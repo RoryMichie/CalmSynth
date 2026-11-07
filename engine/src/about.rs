@@ -823,6 +823,22 @@ static ABOUT: &[About] = &[
         settings: &[("placing", "How the partials are placed: alternate, random, or rotate.")],
     },
     About {
+        name: "additive/intervals",
+        text: "Copies partials at intervals: octaves, fifths, chords, or anything between, in semitones. In chord mode every chosen partial sounds at every interval all the time, so one voice plays an octave and a fifth, or a whole chord, and everything after shapes it as one spectrum. Each copy takes a slot of its own, so with more intervals fewer partials are kept.\n\nIn particles mode the copies come and go: little grains, each a single chosen partial at an interval drawn from the list, swelling and fading over about the duration, placed at random within the spread, as many beginning each second as the density says. A particle follows its partial while it lives, so it shares its envelope and its flutter. Sparse and short is glitter on a sound; dense and long, a shimmering cloud of harmony around it.",
+        inputs: &[
+            ("partials", "The partials to copy."),
+            ("level", "How loud the copies are against the partials they copy; a copy at 0 semitones in chord mode is at the partial's own level."),
+            ("density", "For particles, how many begin each second; at most 64 sound at once."),
+            ("duration", "For particles, about how long each lasts, in seconds."),
+            ("spread", "For particles, how far from their partial's place they may sit between left and right."),
+        ],
+        outputs: &[("partials", "The partials and their copies.")],
+        settings: &[
+            ("mode", "Chord, every copy all the time, or particles, copies coming and going."),
+            ("intervals", "The intervals, in semitones, comma-separated, up to 8: 0, 7, 12 is the root, a fifth, and an octave; decimals give what lies between, and below 0 is below."),
+        ],
+    },
+    About {
         name: "additive/fm",
         text: "Frequency, amplitude, or ring modulation of partials by a sine, worked out exactly: every partial becomes the sidebands the modulation would make of it, so even the brightest FM never aliases. The modulator is a sine at the ratio times the note's pitch. Its depth can differ partial by partial with the choosing, for example heavy FM on the low partials and none above 3 kHz, which FM on sound cannot do.\n\nFor FM, the index is the depth, and about index plus one sidebands each side carry nearly all of the sound, so set sidebands to the most the index reaches plus one or two: too few and the sound thins rather than aliases. Each carrier's sidebands take their own slots, so it keeps as many carriers as fit in 1024: 113 with 4 sidebands, 60 with 8, so FM a sine or a few partials for the brightest. Whole-number ratios put every sideband on a harmonic, the classic FM sounds; others give bells and clangs. An index envelope gives FM its life.",
         inputs: &[

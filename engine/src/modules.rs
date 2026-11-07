@@ -21,7 +21,7 @@ pub use additive::{
     ModeBody, ModePartials, WavetablePartials,
 };
 pub use additive::{
-    Algorithm as OperatorAlgorithm, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
+    Algorithm as OperatorAlgorithm, IntervalMode, Intervals, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
     Stack as PartialStack,
 };
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
