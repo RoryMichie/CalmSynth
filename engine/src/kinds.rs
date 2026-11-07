@@ -40,7 +40,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
-use crate::modules::{Flutter, Imprint, Intervals, Operators, PartialCompressor, PartialFollower, PartialStack, Resynthesis};
+use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -359,6 +359,24 @@ pub fn kinds() -> &'static [Kind] {
             title: "flutter",
             insertable: true,
             make: || Arc::new(Flutter::default()),
+        },
+        Kind {
+            key: "additive/phase",
+            title: "phase",
+            insertable: true,
+            make: || Arc::new(Phase::default()),
+        },
+        Kind {
+            key: "additive/loudest",
+            title: "loudest",
+            insertable: true,
+            make: || Arc::new(Loudest::default()),
+        },
+        Kind {
+            key: "additive/lag",
+            title: "lag",
+            insertable: true,
+            make: || Arc::new(Lag::default()),
         },
         Kind {
             key: "additive/compressor",

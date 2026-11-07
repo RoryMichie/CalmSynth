@@ -22,7 +22,7 @@ pub use additive::{
 };
 pub use additive::{
     Algorithm as OperatorAlgorithm, IntervalMode, Intervals, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
-    Resynthesis, Stack as PartialStack,
+    Resynthesis, Stack as PartialStack, Lag, Loudest, LoudestShape, Phase, PhaseShape, Phasing,
 };
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};

@@ -14,8 +14,8 @@
 //! ```
 //!
 //! A partial not chosen is kept as one copy at its full level, its other copies empty. Each
-//! partial's copies take slots of their own, so a list keeps 1024 / n partials: 341 at 3 copies,
-//! 128 at 8.
+//! partial's copies take slots of their own, so a list keeps its capacity / n partials: of 1024,
+//! 341 at 3 copies, 128 at 8.
 
 use std::sync::Arc;
 

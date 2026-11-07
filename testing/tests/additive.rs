@@ -1072,3 +1072,90 @@ fn a_stack_skips_partials_none_of_whose_copies_can_sound() {
     let (kept, lost) = (rms(true), rms(false));
     assert!(kept > 1e-3 && lost < 1e-6, "{kept} skipping, {lost} not");
 }
+
+mod phase_loudest_lag {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{HarmonicShape, Harmonics, Lag, Loudest, Phase};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, harmonic_levels, level, pressed, saw, through};
+
+    /// The peak of 64 harmonics of one level at A3 with every phase set so, after the first frames.
+    fn peak(phasing: &str) -> f32 {
+        let phase = Phase::default().with_setting("phasing", &SettingChange::Choice(match phasing {
+            "zero" => 0,
+            _ => 3,
+        }));
+        let (mut patch, _) = through(Harmonics::of(HarmonicShape::Formula, 64), vec![phase.unwrap()]);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let flat: Arc<[f32]> = vec![0.05; 1024].into();
+        let flat = patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(flat, "0.05".into()));
+        patch.replace(source, flat.unwrap()).unwrap();
+        let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
+        heard.left[4800..].iter().fold(0.0f32, |a, &b| a.max(b.abs()))
+    }
+
+    #[test]
+    fn schroeder_s_phases_keep_the_peak_low_and_the_levels_as_they_were() {
+        let (zero, schroeder) = (peak("zero"), peak("Schroeder's"));
+        assert!(schroeder < 0.6 * zero, "{schroeder} against {zero}");
+        let phase = Phase::default();
+        let [left, _] = harmonic_levels(8, vec![Arc::new(phase)], &[]);
+        for (n, &heard) in left.iter().enumerate() {
+            assert!((heard - saw(n + 1)).abs() < 3e-3, "harmonic {} at {heard}", n + 1);
+        }
+    }
+
+    #[test]
+    fn the_loudest_keeps_so_many_and_those_within_so_far() {
+        // Port 1 is the count, port 2 how far below the loudest.
+        let [left, _] = harmonic_levels(8, vec![Arc::new(Loudest::default())], &[(0, 1, 3.0), (0, 2, 120.0)]);
+        for (n, &heard) in left.iter().enumerate() {
+            let expected = if n < 3 { saw(n + 1) } else { 0.0 };
+            assert!((heard - expected).abs() < 3e-3, "harmonic {} at {heard}", n + 1);
+        }
+        let [left, _] = harmonic_levels(8, vec![Arc::new(Loudest::default())], &[(0, 1, 100.0), (0, 2, 7.0)]);
+        for (n, &heard) in left.iter().enumerate() {
+            let expected = if n < 2 { saw(n + 1) } else { 0.0 };
+            assert!((heard - expected).abs() < 3e-3, "harmonic {} at {heard}", n + 1);
+        }
+    }
+
+    #[test]
+    fn the_lag_rises_at_its_attack_and_holds_still() {
+        // A sine at A3 through a lag of a second's attack, from a tenth of a second in to two
+        // tenths; with no attack, at its level; held from the start, never heard.
+        let sine = |attack: f32, hold: f32| {
+            let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Lag::default())]);
+            patch.set_rest(ids[0].port(Lag::ATTACK), attack).unwrap();
+            patch.set_rest(ids[0].port(Lag::HOLD), hold).unwrap();
+            let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
+            level(&heard.left[4800..9600], 220.0)
+        };
+        let (slow, quick, held) = (sine(1.0, 0.0), sine(0.0, 0.0), sine(0.0, 1.0));
+        // 60 dB of the way in the attack: 1 - 10^(-3 t / attack), 0.645 about 0.15 s in.
+        assert!((slow - 0.645).abs() < 0.02 && (quick - 1.0).abs() < 3e-3 && held < 1e-6, "{slow}, {quick}, {held}");
+    }
+
+    #[test]
+    fn the_phase_the_loudest_and_the_lag_are_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let modules: Vec<Arc<dyn ModuleSpec>> =
+            vec![Arc::new(Phase::default()), Arc::new(Loudest::default()), Arc::new(Lag::default())];
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 128), modules);
+        patch.set_rest(ids[1].port(1), 20.0).unwrap();
+        patch.set_rest(ids[2].port(Lag::ATTACK), 0.02).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

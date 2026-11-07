@@ -53,6 +53,12 @@ pub trait Shape: Clone + Debug + PartialEq + Send + Sync + 'static {
         let _ = (state, note, own, seconds);
     }
 
+    /// A frame begins, after [`Shape::begin`]: the whole list it hears, for a shape that weighs
+    /// one partial against the rest.
+    fn survey(&self, state: &mut Self::State, heard: &List) {
+        let _ = (state, heard);
+    }
+
     /// What it makes of partial `p`, in slot `at` of the list.
     fn change(&self, state: &mut Self::State, own: &[f32], at: usize, p: &mut Partial);
 
@@ -181,6 +187,7 @@ impl<S: Shape> Unit for ShaperUnit<S> {
         let (own, choosing) = context.values.split_at(context.values.len() - 3);
         let (from, to, edge) = (choosing[0], choosing[1], choosing[2]);
         self.shape.begin(&mut self.state, context.note, own, context.seconds);
+        self.shape.survey(&mut self.state, heard);
         let (shape, choose, state) = (&self.shape, &self.choose, &mut self.state);
         for at in 0..heard.len {
             let p = heard.get(at);

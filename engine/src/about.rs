@@ -890,6 +890,40 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "additive/phase",
+        text: "Sets every chosen partial's phase, keeping the spectrum and changing the wave. Two waves with the same partials at the same levels can look and behave very differently: with every phase at zero the partials pile up into sharp peaks; with Schroeder's phases the same energy is spread evenly across each cycle, a chirp rather than a pulse, about as low a peak as those levels allow. You will hear little difference on its own, but a great deal in whatever follows the render: a distortion, a compressor, or the saturator, which bite on peaks.\n\nA partial's phase changes at once, so set it before playing rather than move it during a note.",
+        inputs: &[("partials", "The partials whose phases to set.")],
+        outputs: &[("partials", "The partials, their phases set.")],
+        settings: &[(
+            "phasing",
+            "Zero, every partial starting together, the peakiest; alternate, odd partials at 0 and even at half a cycle; random, drawn afresh for each note; or Schroeder's, the peak kept low.",
+        )],
+    },
+    About {
+        name: "additive/loudest",
+        text: "Keeps only the loudest partials and silences the rest: at most the count, and none further below the loudest than within says. It thins a spectrum to its strongest peaks, a sparse, glassy, sometimes codec-like version of the sound, and with a dense source such as resynthesis it keeps the cost down. The ranking is redone every frame, so partials come and go as their levels cross each other; each fades over about a millisecond rather than clicking.",
+        inputs: &[
+            ("partials", "The partials to thin."),
+            ("count", "How many partials to keep at most."),
+            ("within", "How far below the loudest partial, in dB, a partial may be and still be kept."),
+        ],
+        outputs: &[("partials", "The loudest partials.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/lag",
+        text: "Makes every partial follow what it is given slowly: its level rising at the attack and falling at the release, its frequency gliding in pitch at the glide. The spectrum smears in time, so fast changes blur into washes: a partial that stops fades at the release rather than vanishing, and a new note's partials glide from the last one's. Hold freezes every partial where it is, whatever comes in, holding the sound on one moment: a spectral freeze, lovely on resynthesis.",
+        inputs: &[
+            ("partials", "The partials to slow down."),
+            ("attack", "How long a partial's level takes to rise, in seconds, to 60 dB of the way."),
+            ("release", "How long a partial's level takes to fall, in seconds; also how long a partial that stops coming takes to fade."),
+            ("glide", "How long a partial's frequency takes to reach a new one, in seconds, moving evenly in pitch."),
+            ("hold", "At 0.5 and above, every partial is frozen where it is."),
+        ],
+        outputs: &[("partials", "The partials, slowed.")],
+        settings: &[],
+    },
+    About {
         name: "additive/compressor",
         text: "A compressor on every chosen partial by itself: each partial above the threshold is turned down by the ratio, independently of the rest, then all brought back up by the makeup. With a low threshold and a high ratio it evens the partials out, raising the quiet ones toward the loud, as OTT does to a mix: a bright, dense, forward sound. It is the spectral compressor's idea made exact, since each partial's level is known rather than measured, so there is no smearing and no latency.\n\nA ratio below 1 expands instead, pushing loud partials up and quiet ones down: a sparser, more resonant sound.",
         inputs: &[
