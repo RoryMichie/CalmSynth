@@ -52,8 +52,8 @@ pub trait Shape: Clone + Debug + PartialEq + Send + Sync + 'static {
         let _ = (state, note, own, seconds);
     }
 
-    /// What it makes of partial `p`.
-    fn change(&self, state: &Self::State, own: &[f32], p: &mut Partial);
+    /// What it makes of partial `p`, in slot `at` of the list.
+    fn change(&self, state: &mut Self::State, own: &[f32], at: usize, p: &mut Partial);
 
     /// A key is pressed for this voice.
     fn note_on(&self, state: &mut Self::State, first: bool) {
@@ -180,7 +180,7 @@ impl<S: Shape> Unit for ShaperUnit<S> {
         let (own, choosing) = context.values.split_at(context.values.len() - 3);
         let (from, to, edge) = (choosing[0], choosing[1], choosing[2]);
         self.shape.begin(&mut self.state, context.note, own, context.seconds);
-        let (shape, choose, state) = (&self.shape, &self.choose, &self.state);
+        let (shape, choose, state) = (&self.shape, &self.choose, &mut self.state);
         for at in 0..heard.len {
             let p = heard.get(at);
             if p.empty() {
@@ -193,7 +193,7 @@ impl<S: Shape> Unit for ShaperUnit<S> {
                 continue;
             }
             let mut made = p;
-            shape.change(state, own, &mut made);
+            shape.change(state, own, at, &mut made);
             out.set(at, p.towards(made, weight));
         }
         out.len = heard.len;

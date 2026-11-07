@@ -40,6 +40,7 @@ use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
+use crate::modules::{Flutter, Imprint, Operators, PartialCompressor, PartialFollower, PartialStack};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -300,6 +301,12 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(ModePartials::default()),
         },
         Kind {
+            key: "additive/operators",
+            title: "operators",
+            insertable: true,
+            make: || Arc::new(Operators::default()),
+        },
+        Kind {
             key: "additive/level",
             title: "level",
             insertable: true,
@@ -342,6 +349,24 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Spread::default()),
         },
         Kind {
+            key: "additive/flutter",
+            title: "flutter",
+            insertable: true,
+            make: || Arc::new(Flutter::default()),
+        },
+        Kind {
+            key: "additive/compressor",
+            title: "compressor",
+            insertable: true,
+            make: || Arc::new(PartialCompressor::default()),
+        },
+        Kind {
+            key: "additive/stack",
+            title: "stack",
+            insertable: true,
+            make: || Arc::new(PartialStack::default()),
+        },
+        Kind {
             key: "additive/fm",
             title: "FM",
             insertable: true,
@@ -358,6 +383,18 @@ pub fn kinds() -> &'static [Kind] {
             title: "morph",
             insertable: true,
             make: || Arc::new(PartialMorph::default()),
+        },
+        Kind {
+            key: "additive/imprint",
+            title: "imprint",
+            insertable: true,
+            make: || Arc::new(Imprint::default()),
+        },
+        Kind {
+            key: "additive/follower",
+            title: "follower",
+            insertable: true,
+            make: || Arc::new(PartialFollower::default()),
         },
         Kind {
             key: "additive/render",

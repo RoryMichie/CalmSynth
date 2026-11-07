@@ -8,21 +8,33 @@
 
 mod choose;
 mod combine;
+mod compressor;
 mod envelopes;
 mod filter;
+mod flutter;
+mod follower;
 mod harmonics;
+mod imprint;
 mod level;
 mod notches;
+mod operators;
 mod render;
 mod shaper;
 mod sidebands;
 mod sources;
 mod spread;
+mod stack;
 mod stretch;
 mod tilt;
 
 pub use choose::{Choose, Mode as ChooseMode, Numbers};
 pub use combine::{Mix, Morph};
+pub use compressor::PartialCompressor;
+pub use flutter::Flutter;
+pub use follower::Follower;
+pub use imprint::Imprint;
+pub use operators::{Algorithm, Operators};
+pub use stack::Stack;
 pub use envelopes::{Envelopes, EnvelopesShape};
 pub use filter::{FilterShape, PartialFilter, Response as PartialResponse};
 pub use harmonics::{HarmonicShape, Harmonics};

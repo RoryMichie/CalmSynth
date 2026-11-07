@@ -14,6 +14,14 @@
 //! the voice ends: so a note's partials line up as the wave their phases say, and a voice taken
 //! for a new note while it sounds moves its partials to the new ones without a break.
 //!
+//! The phase input, in cycles, turns partial n on by n times its move since the last sample, as
+//! an oscillator's phase input moves its wave: a sound or an LFO there is phase modulation of the
+//! whole spectrum, the wave moved in time, every partial in step. It is worked out on the sines as
+//! they sound, so unlike everything else about partials its sidebands are made in the render and
+//! may alias, as phase modulation on sound does; it costs a complex multiply a partial a sample
+//! while it moves, and nothing while it is still. Partials are turned by their numbers, so on a
+//! list off the harmonics it moves each by its number, not its frequency.
+//!
 //! It costs a sine a sample for each block of eight partials up to the highest that sounds: a
 //! source of 32 partials costs a sixteenth of one of 512.
 //!
@@ -21,7 +29,7 @@
 
 use calmsynth_dsp::additive::Bank;
 
-use crate::module::{EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
+use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
 use crate::partials::{Context, FRAME, List, MOST, Unit, alone};
 
 /// Partials made sound.
@@ -47,6 +55,9 @@ struct RenderUnit {
     rate: f32,
     /// How many slots the last frame told: those it told and this one does not are told silence.
     told: usize,
+    /// Each slot's number as last told, and where the phase input was a sample ago.
+    numbers: Box<[f32; MOST]>,
+    phase: f32,
 }
 
 impl ModuleSpec for Render {
@@ -62,6 +73,7 @@ impl ModuleSpec for Render {
         vec![
             Input::partials("partials"),
             Input { signal: Signal::Mono, ..Input::frequency("ceiling", self.ceiling) }.range(20.0, 20_000.0).pitched(),
+            Input::parameter("phase", 0.0, Combines::Adds).unit("cycles").range(-1.0, 1.0).depth(-0.1, 0.1),
         ]
     }
 
@@ -86,11 +98,17 @@ impl ModuleSpec for Render {
     }
 
     fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn Unit>> {
-        Some(Box::new(RenderUnit { bank: Bank::new(MOST), rate: config.sample_rate as f32, told: 0 }))
+        Some(Box::new(RenderUnit {
+            bank: Bank::new(MOST),
+            rate: config.sample_rate as f32,
+            told: 0,
+            numbers: Box::new([0.0; MOST]),
+            phase: 0.0,
+        }))
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
-        std::mem::size_of::<RenderUnit>() + Bank::memory(MOST)
+        std::mem::size_of::<RenderUnit>() + Bank::memory(MOST) + MOST * std::mem::size_of::<f32>()
     }
 }
 
@@ -117,12 +135,20 @@ impl Unit for RenderUnit {
             }
             let (left, right) = (amplitude * (1.0 - pan.clamp(0.0, 1.0)), amplitude * (1.0 + pan.clamp(-1.0, 0.0)));
             self.bank.tell(at, f64::from(frequency) * period, left, right, phase, ramp);
+            self.numbers[at] = p.number;
         }
         self.told = heard.len;
         self.bank.tidy();
     }
 
-    fn sample(&mut self, _: &[f32], out: &mut [f32]) {
+    fn sample(&mut self, values: &[f32], out: &mut [f32]) {
+        // The phase input moved since the last sample turns every partial by its number times
+        // the move: phase modulation, worked out on the sines as they sound.
+        let phase = values[1];
+        if phase.to_bits() != self.phase.to_bits() && phase.is_finite() {
+            self.bank.turn(phase - self.phase, &self.numbers[..]);
+            self.phase = phase;
+        }
         let [left, right] = self.bank.next();
         out[0] = left;
         out[1] = right;
@@ -133,6 +159,10 @@ impl Unit for RenderUnit {
             self.bank.restart();
             self.told = 0;
         }
+    }
+
+    fn holds(&self) -> bool {
+        false
     }
 
     fn ended(&mut self) {

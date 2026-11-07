@@ -668,3 +668,160 @@ fn a_chain_keeps_its_state_through_an_edit_elsewhere() {
     engine.process(&[], &mut left[2400..], &mut right[2400..]);
     assert_same_bits(&whole.left, &left);
 }
+
+// Flutter, compressor, stack, follower, imprint, operators, and the render's phase.
+
+use calmsynth_engine::modules::{Flutter, Imprint, Operators, PartialCompressor, PartialFollower, PartialStack};
+
+/// A partial's level, in dB, over successive runs of 1200 samples.
+fn levels_over_time(samples: &[f32], hertz: f64) -> Vec<f64> {
+    samples.chunks(1200).map(|run| 20.0 * level(run, hertz).log10()).collect()
+}
+
+#[test]
+fn flutter_moves_each_partial_s_level_within_its_depth_and_alone() {
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 2), vec![Arc::new(Flutter::default())]);
+    // Ports: partials, depth, pitch, rate, pivot, ratio. 6 dB, no pitch, 8 Hz.
+    patch.set_rest(ids[0].port(1), 6.0).unwrap();
+    patch.set_rest(ids[0].port(3), 8.0).unwrap();
+    let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57)]);
+    let one: Vec<f64> = levels_over_time(&heard.left[4800..], 220.0).iter().map(|db| db - 20.0 * saw(1).log10()).collect();
+    let two: Vec<f64> = levels_over_time(&heard.left[4800..], 440.0).iter().map(|db| db - 20.0 * saw(2).log10()).collect();
+    for db in one.iter().chain(&two) {
+        assert!(db.abs() < 6.5, "{db} dB from where it rests");
+    }
+    let span = |levels: &[f64]| levels.iter().cloned().fold(f64::MIN, f64::max) - levels.iter().cloned().fold(f64::MAX, f64::min);
+    assert!(span(&one) > 3.0 && span(&two) > 3.0, "{} and {}", span(&one), span(&two));
+    // Each its own path: the two not moving together.
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let (ma, mb) = (mean(&one), mean(&two));
+    let covariance: f64 = one.iter().zip(&two).map(|(a, b)| (a - ma) * (b - mb)).sum();
+    let spread = |v: &[f64], m: f64| v.iter().map(|a| (a - m) * (a - m)).sum::<f64>().sqrt();
+    let correlation = covariance / (spread(&one, ma) * spread(&two, mb));
+    assert!(correlation.abs() < 0.6, "the partials move together, {correlation}");
+}
+
+#[test]
+fn a_compressor_holds_each_loud_partial_at_its_threshold_and_leaves_the_quiet() {
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![Arc::new(PartialCompressor::default())]);
+    // Ports: partials, threshold, ratio, knee, attack, release, makeup. -20 dB, 50:1, hard, at once.
+    for (port, rest) in [(1, -20.0), (2, 50.0), (3, 0.0), (4, 0.0)] {
+        patch.set_rest(ids[0].port(port), rest).unwrap();
+    }
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[24_000..];
+    for n in 1..=8 {
+        let at = 20.0 * saw(n).log10();
+        let expected = if at > -20.0 { -20.0 + (at + 20.0) / 50.0 } else { at };
+        let heard_db = 20.0 * level(tail, 220.0 * n as f64).log10();
+        assert!((heard_db - expected).abs() < 0.05, "harmonic {n}: {heard_db} dB against {expected}");
+    }
+}
+
+#[test]
+fn a_stack_is_its_copies_detuned_and_at_their_share() {
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(PartialStack::default())]);
+    // Ports: partials, detune, spread. Three copies a semitone either side, all centred.
+    patch.set_rest(ids[0].port(1), 100.0).unwrap();
+    patch.set_rest(ids[0].port(2), 0.0).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let tail = &heard.left[9600..];
+    for semitones in [-1.0f64, 0.0, 1.0] {
+        let hertz = 220.0 * 2f64.powf(semitones / 12.0);
+        assert!((level(tail, hertz) - 1.0 / 3f64.sqrt()).abs() < 3e-3, "the copy at {hertz}");
+    }
+}
+
+#[test]
+fn the_follower_reads_a_sine_s_level_and_where_it_is() {
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+    let follower = patch.add(PartialFollower::default());
+    let output = patch.output();
+    patch.connect(source.port(0), follower.port(0)).unwrap();
+    patch.connect(follower.port(PartialFollower::LEVEL), output.port(0)).unwrap();
+    let heard = render(&patch, CONFIG, &[4800], &[pressed(0, 57)]);
+    assert!((heard.left[4799] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-4, "{}", heard.left[4799]);
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+    let follower = patch.add(PartialFollower::default());
+    let output = patch.output();
+    patch.connect(source.port(0), follower.port(0)).unwrap();
+    patch.connect(follower.port(PartialFollower::CENTROID), output.port(0)).unwrap();
+    let heard = render(&patch, CONFIG, &[4800], &[pressed(0, 57)]);
+    assert!((f64::from(heard.left[4799]) - 220.0).abs() < 0.05, "{}", heard.left[4799]);
+}
+
+#[test]
+fn an_imprint_gives_the_first_list_the_second_s_levels() {
+    for (flatten, a_level) in [(0.0, 1.0), (1.0, 0.25)] {
+        let mut patch = Document::new();
+        let a = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+        let b = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+        let imprint = patch.add(Imprint::default());
+        let renderer = patch.add(Render::default());
+        let output = patch.output();
+        patch.set_rest(a.port(Harmonics::LEVEL), a_level).unwrap();
+        patch.set_rest(b.port(Harmonics::LEVEL), 0.5).unwrap();
+        patch.set_rest(imprint.port(Imprint::FLATTEN), flatten).unwrap();
+        patch.connect(a.port(0), imprint.port(Imprint::A)).unwrap();
+        patch.connect(b.port(0), imprint.port(Imprint::B)).unwrap();
+        patch.connect(imprint.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]);
+        // Unflattened, a's 1 times b's 0.5; flattened, b's 0.5 whatever a's was.
+        assert!((level(&heard.left[9600..], 220.0) - 0.5).abs() < 3e-3, "flatten {flatten}");
+    }
+}
+
+#[test]
+fn the_operators_rendered_are_fm_worked_out_on_the_wave() {
+    // Operator 2 into operator 1, both at ratio 1, the index 2: sin(c + 2 sin c).
+    let operators = Operators::default();
+    let (mut patch, _) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![]);
+    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    patch.replace(source, Arc::new(operators)).unwrap();
+    patch.set_rest(source.port(Operators::OPERATOR + 1), 2.0).unwrap();
+    let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left;
+    let out = worst(&heard, |c, m| (c + 2.0 * m.sin()).sin(), 1.0);
+    assert!(out < 2e-3, "out by {out}");
+}
+
+#[test]
+fn the_render_s_phase_moves_the_wave() {
+    // A quarter cycle on: a sine becomes a cosine, and a saw's second harmonic moves half a cycle.
+    let (mut patch, _) = through(Harmonics::of(HarmonicShape::Saw, 2), vec![]);
+    let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+    patch.set_rest(renderer.port(2), 0.25).unwrap();
+    let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left;
+    let out = worst(&heard, |c, _| saw(1) * (c + std::f64::consts::FRAC_PI_2).sin() - saw(2) * (2.0 * c + std::f64::consts::PI).sin(), 1.0);
+    assert!(out < 2e-3, "out by {out}");
+}
+
+#[test]
+fn the_new_modules_are_the_same_in_any_blocks_and_as_the_reference() {
+    let between: Vec<Arc<dyn ModuleSpec>> = vec![
+        Arc::new(Flutter::default()),
+        Arc::new(PartialCompressor::default()),
+        Arc::new(PartialStack::default()),
+    ];
+    let (mut patch, _) = through(Harmonics::of(HarmonicShape::Square, 60), between);
+    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    patch.replace(source, Arc::new(Operators::default())).unwrap();
+    let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+    // An LFO on the render's phase, and the operators' second level moving.
+    let lfo = patch.add(calmsynth_engine::modules::Oscillator::hertz(5.0));
+    patch.modulate(lfo.port(0), renderer.port(2), -0.05, 0.05).unwrap();
+    patch.modulate(lfo.port(0), source.port(Operators::OPERATOR + 1), 0.5, 2.0).unwrap();
+    let played = [pressed(0, 45), pressed(900, 57), Event { at: 3000, played: Played::Released { key: 45 } }];
+    let whole = render(&patch, CONFIG, &[6000], &played);
+    for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929], vec![33; 181]] {
+        let total: usize = blocks.iter().sum();
+        let cut = render(&patch, CONFIG, &blocks, &played);
+        assert_same_bits(&whole.left[..total], &cut.left[..total]);
+        assert_same_bits(&whole.right[..total], &cut.right[..total]);
+    }
+    let [left, right] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+    assert_same_bits(&whole.left, &left);
+    assert_same_bits(&whole.right, &right);
+}

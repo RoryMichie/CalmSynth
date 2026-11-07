@@ -106,7 +106,7 @@ impl Shape for SpreadShape {
     }
 
     #[inline]
-    fn change(&self, state: &SpreadState, own: &[f32], p: &mut Partial) {
+    fn change(&self, state: &mut SpreadState, own: &[f32], _: usize, p: &mut Partial) {
         let place = match self.placing {
             Placing::Alternate => {
                 if (p.number.round() as i64).rem_euclid(2) == 1 { -1.0 } else { 1.0 }

@@ -20,6 +20,10 @@ pub use additive::{
     Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape, Sidebands, SidebandModulation,
     ModeBody, ModePartials, WavetablePartials,
 };
+pub use additive::{
+    Algorithm as OperatorAlgorithm, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
+    Stack as PartialStack,
+};
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use distortion::{Crusher, Distortion, Pickup, ShaperTable, default_shaper_table};

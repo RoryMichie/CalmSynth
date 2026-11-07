@@ -42,7 +42,7 @@ impl Shape for StretchShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
+    fn change(&self, _: &mut (), own: &[f32], _: usize, p: &mut Partial) {
         let n = p.number;
         if n < 1.0 {
             return;

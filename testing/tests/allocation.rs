@@ -126,11 +126,14 @@ fn a_module_takes_the_memory_it_declares() {
         let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };
         listed.push(std::sync::Arc::new(twist));
     }
-    // A chain of partials, as the planner builds one: harmonics, a tilt, an FM, and a render.
+    // A chain of partials, as the planner builds one, of most kinds that keep anything.
     let mut additive = Document::new();
     let parts: Vec<std::sync::Arc<dyn ModuleSpec>> = vec![
-        std::sync::Arc::new(calmsynth_engine::modules::Harmonics::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::Operators::default()),
         std::sync::Arc::new(calmsynth_engine::modules::Tilt::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::Flutter::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::PartialCompressor::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::PartialStack::default()),
         std::sync::Arc::new(calmsynth_engine::modules::Sidebands::default()),
         std::sync::Arc::new(calmsynth_engine::modules::Render::default()),
     ];

@@ -712,6 +712,22 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "additive/operators",
+        text: "A four-operator FM synthesizer, as a DX7's, given as partials: its exact harmonics are worked out from one period of the operators' wave. As partials its FM never aliases however bright, and it can then be filtered, stretched, spread, fluttered, or given an envelope per partial, which FM on sound cannot. Ratios are whole numbers, as the wave must repeat with the note; for inharmonic, bell-like ratios use the FM module on a sine instead.\n\nA modulator's level is its index: how far it bends its carrier, 0 none, 1 gentle, 5 bright. A carrier's level is how loud it is. Feedback bends operator 4 by itself, toward a saw and then noise. The wave is only worked out again when something moves, so an envelope on a level costs about a percent of a core a voice, and a still note nothing.",
+        inputs: &[
+            ("pitch", "The note's pitch, in semitones from the key played."),
+            ("level", "What every partial's level is multiplied by."),
+            ("operator # level", "The operator's level: for a carrier how loud it is, for a modulator its index."),
+            ("feedback", "How far operator 4 modulates itself."),
+        ],
+        outputs: &[("partials", "The FM sound's harmonics.")],
+        settings: &[
+            ("algorithm", "How the operators are joined: stack (4 into 3 into 2 into 1), pairs (2 into 1 and 4 into 3), three into one, or all carriers."),
+            ("operator # ratio", "The operator's frequency as a whole multiple of the pitch, from 1 to 32."),
+            ("harmonics", "How many harmonics are worked out, from 64 to 1024: more for low notes and bright sounds, fewer for less work."),
+        ],
+    },
+    About {
         name: "additive/level",
         text: "Turns partials up or down, as the gain module does sound. On its own it moves every partial alike; with its choosing it is the way to lift or cut a band, take out the even partials, or swell partials 2 to 5 with an envelope on its amplitude while the rest stay put.",
         inputs: &[
@@ -822,6 +838,46 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "additive/flutter",
+        text: "Gives every chosen partial a small random wander in level and pitch, each on its own path, as the partials of a bowed string, a breath, or a voice wander. It is what a perfectly still additive sound lacks to sound played rather than synthesised; a chorus or LFO moves the whole sound together, but here no two partials move alike. Each note draws its own paths.\n\nThe ratio makes partials above the pivot wander more and those below less, as a real source's high partials do. Gentle depths, a dB or two and a few cents, are life; deep and fast is a broken, crackling sound.",
+        inputs: &[
+            ("partials", "The partials to move."),
+            ("depth", "How far each partial's level wanders, in dB either way."),
+            ("pitch", "How far each partial's pitch wanders, in cents either way."),
+            ("rate", "How often each partial wanders somewhere new, in times a second; each partial's own rate is near it, so they never move in step."),
+            ("pivot", "The frequency at which the depths are as set, in Hz."),
+            ("ratio", "What the depths are multiplied by for each octave above the pivot, divided by for each below: above 1 the highs wander more."),
+        ],
+        outputs: &[("partials", "The partials, wandering.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/compressor",
+        text: "A compressor on every chosen partial by itself: each partial above the threshold is turned down by the ratio, independently of the rest, then all brought back up by the makeup. With a low threshold and a high ratio it evens the partials out, raising the quiet ones toward the loud, as OTT does to a mix: a bright, dense, forward sound. It is the spectral compressor's idea made exact, since each partial's level is known rather than measured, so there is no smearing and no latency.\n\nA ratio below 1 expands instead, pushing loud partials up and quiet ones down: a sparser, more resonant sound.",
+        inputs: &[
+            ("partials", "The partials to compress."),
+            ("threshold", "The level above which a partial is turned down, in dB."),
+            ("ratio", "How hard: 4 lets a partial rise 1 dB for every 4 it is above the threshold; 50 holds it there; below 1 expands."),
+            ("knee", "How gradually the compression starts around the threshold, in dB."),
+            ("attack", "How quickly a partial is turned down once over, in seconds to 60 dB of the way."),
+            ("release", "How quickly it comes back, in seconds to 60 dB of the way."),
+            ("makeup", "How far every partial is turned up after, in dB."),
+        ],
+        outputs: &[("partials", "The partials, compressed.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/stack",
+        text: "Unison inside the partials: every chosen partial becomes several copies, detuned evenly across the detune and spread evenly across the stereo field, each starting at its own phase, for the thickness of a unison of oscillators in one voice. Unlike oscillator unison it can be chosen: thicken the highs and keep the bass a single clean partial, or detune only one band.\n\nEach copy takes a slot of its own, so it keeps fewer partials the more copies: 341 at 3, 128 at 8. Copies of partials that are not chosen are silent.",
+        inputs: &[
+            ("partials", "The partials to copy."),
+            ("detune", "How far the outermost copies are from the partial, in cents."),
+            ("spread", "How far apart the copies are placed between left and right: 0 all centred, 1 the outermost fully to each side."),
+        ],
+        outputs: &[("partials", "The copies.")],
+        settings: &[("copies", "How many copies of each partial, from 1 to 8.")],
+    },
+    About {
         name: "additive/mix",
         text: "Puts two lists of partials together, every partial of both kept, each list at its own level: up to 512 from each, the lowest ones a source gives. Every partial keeps its number, so a module after it that chooses by number chooses from both lists alike. Two inputs for partials hear one connection each, so this is how two sources become one sound before the render.",
         inputs: &[
@@ -845,11 +901,35 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "additive/imprint",
+        text: "A vocoder made of partials: the partials of a take on the spectral envelope of b, how loud b is at each frequency. The partials stay where a puts them; their levels follow b's. A saw imprinted with a vowel's partials sings the vowel. Flatten takes a's own envelope off first, as a vocoder's carrier should be flat, so its partials take b's levels whatever they were; at 0 it multiplies instead. Width is how finely b's envelope is followed: narrow keeps b's every partial, wide only its broad shape.",
+        inputs: &[
+            ("a", "The partials that sound, the carrier."),
+            ("b", "The partials whose envelope is imprinted, the modulator."),
+            ("amount", "How far the imprint goes: 0 none, 1 all of it."),
+            ("flatten", "How far a's own envelope is taken off first: 0 none, 1 all of it."),
+            ("width", "How broadly b's envelope is smoothed, in octaves."),
+        ],
+        outputs: &[("partials", "The carrier's partials, at b's levels.")],
+        settings: &[],
+    },
+    About {
+        name: "additive/follower",
+        text: "Reads partials as signals, so a spectrum can move the rest of a patch: the level of the chosen partials, the RMS they would render at, and their centroid, the frequency their power is centred on, which is what brightness is heard as. Choose partials 2 to 5 by number, or a band by frequency, and the level follows just them: a filter after the render opening with the second harmonic, or a reverb's mix following how bright the sound is. Both move smoothly from frame to frame.",
+        inputs: &[("partials", "The partials to read.")],
+        outputs: &[
+            ("level", "The chosen partials' RMS level, from 0."),
+            ("centroid", "The chosen partials' centroid, in Hz; 0 with nothing sounding."),
+        ],
+        settings: &[],
+    },
+    About {
         name: "additive/render",
         text: "Turns partials into sound: the end of every chain of additive modules. Each partial becomes a sine at its frequency, level, pan, and phase, and the sines are added. A partial's level moves smoothly from one update to the next, about 1.3 ms apart at 48 kHz, so nothing steps or clicks.\n\nPartials at or above the ceiling are left out, and so is everything at or above half the sample rate, so additive sound never aliases. The ceiling is also a perfect brick-wall low pass: lower it to darken a sound with nothing ringing at the edge. It costs in proportion to the highest partial that sounds.",
         inputs: &[
             ("partials", "The partials to sound."),
             ("ceiling", "The frequency at and above which partials are left out, in Hz."),
+            ("phase", "Phase modulation of the whole sound, in cycles of the fundamental: each partial is moved its number times as far, as an oscillator's phase input moves its wave. An LFO here is vibrato of the wave's position; an oscillator, PM. Unlike the rest of additive, the sidebands this makes are made in the render, so fast deep modulation can alias as it does on sound."),
         ],
         outputs: &[("audio", "The partials as sound.")],
         settings: &[],

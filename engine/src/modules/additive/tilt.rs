@@ -38,7 +38,7 @@ impl Shape for TiltShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
+    fn change(&self, _: &mut (), own: &[f32], _: usize, p: &mut Partial) {
         let (tilt, pivot) = (own[0], own[1]);
         let f = p.frequency.abs();
         let sloped = if tilt == 0.0 || f <= 0.0 || pivot <= 0.0 {

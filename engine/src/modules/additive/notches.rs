@@ -128,7 +128,7 @@ impl Shape for NotchesShape {
     }
 
     #[inline]
-    fn change(&self, state: &NotchesState, own: &[f32], p: &mut Partial) {
+    fn change(&self, state: &mut NotchesState, own: &[f32], _: usize, p: &mut Partial) {
         let f = p.frequency.abs();
         let (lowest, highest) = (own[LOWEST].max(1e-3), own[HIGHEST]);
         if f <= lowest || f >= highest || f <= 0.0 {

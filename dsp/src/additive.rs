@@ -163,6 +163,43 @@ impl Bank {
         self.top = self.top.max(block + 1);
     }
 
+    /// Turns every sounding partial on by `cycles` times its number: phase modulation, as an
+    /// oscillator's phase input moves its wave, partial n moved n times as far. `numbers` is each
+    /// partial's number by its place. The turn for n is the turn for 1 raised to n, worked out
+    /// partial after partial by one complex multiply where the numbers run on by one, and by
+    /// squaring otherwise.
+    pub fn turn(&mut self, cycles: f32, numbers: &[f32]) {
+        let (c, s) = turn_of(f64::from(cycles));
+        let power = |n: u32| {
+            let (mut result, mut base, mut n) = ((1.0f32, 0.0f32), (c, s), n);
+            while n > 0 {
+                if n & 1 == 1 {
+                    result = (result.0 * base.0 - result.1 * base.1, result.0 * base.1 + result.1 * base.0);
+                }
+                base = (base.0 * base.0 - base.1 * base.1, 2.0 * base.0 * base.1);
+                n >>= 1;
+            }
+            result
+        };
+        let (mut last, mut turned) = (0u32, (1.0f32, 0.0f32));
+        for (block, b) in self.blocks[..self.top].iter_mut().enumerate() {
+            for l in 0..WIDTH {
+                let n = numbers.get(block * WIDTH + l).map_or(0, |&n| n.round().max(0.0) as u32);
+                turned = if n == last + 1 {
+                    (turned.0 * c - turned.1 * s, turned.0 * s + turned.1 * c)
+                } else if n == last {
+                    turned
+                } else {
+                    power(n)
+                };
+                last = n;
+                let (re, im) = (b.re[l], b.im[l]);
+                b.re[l] = turned.0 * re - turned.1 * im;
+                b.im[l] = turned.1 * re + turned.0 * im;
+            }
+        }
+    }
+
     /// The next sample, left and right.
     #[inline]
     pub fn next(&mut self) -> [f32; 2] {

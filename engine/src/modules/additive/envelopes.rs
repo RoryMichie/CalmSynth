@@ -104,7 +104,7 @@ impl Shape for EnvelopesShape {
     }
 
     #[inline]
-    fn change(&self, state: &EnvelopesState, own: &[f32], p: &mut Partial) {
+    fn change(&self, state: &mut EnvelopesState, own: &[f32], _: usize, p: &mut Partial) {
         let f = p.frequency.abs().max(1e-3);
         let pivot = own[PIVOT].max(1e-3);
         let scale = libm::powf(own[RATIO].max(1e-6), libm::log2f(f / pivot));
