@@ -1224,3 +1224,129 @@ mod magnet {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod excitable {
+    use calmsynth_engine::modules::{ExcitableMorph, HarmonicShape, Harmonics, Render};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::{Document, ModuleId};
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, level, pressed, saw};
+
+    /// Harmonics of a formula's levels, `levels` of them, at the note.
+    fn levels(patch: &mut Document, levels: &[f32]) -> ModuleId {
+        let source = patch.add(Harmonics::of(HarmonicShape::Formula, levels.len()));
+        let mut table = vec![0.0; 1024];
+        table[..levels.len()].copy_from_slice(levels);
+        let changed = patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(table.into(), "test".into()));
+        patch.replace(source, changed.unwrap()).unwrap();
+        source
+    }
+
+    /// A saw into a and a square into b; a sine as least excited and two harmonics of one level as
+    /// most; the probe's harmonic 2 at `second`. The patch, the morph, and the probe.
+    fn morph(second: Option<f32>, excitement_out: bool) -> Document {
+        let mut patch = Document::new();
+        let morph = patch.add(ExcitableMorph::default());
+        let a = patch.add(Harmonics::of(HarmonicShape::Saw, 8));
+        let b = patch.add(Harmonics::of(HarmonicShape::Square, 8));
+        let least = levels(&mut patch, &[1.0]);
+        let most = levels(&mut patch, &[1.0, 1.0]);
+        for (from, to) in [(a, ExcitableMorph::A), (b, ExcitableMorph::B), (least, ExcitableMorph::LEAST), (most, ExcitableMorph::MOST)] {
+            patch.connect(from.port(0), morph.port(to)).unwrap();
+        }
+        if let Some(second) = second {
+            let probe = levels(&mut patch, &[1.0, second]);
+            patch.connect(probe.port(0), morph.port(ExcitableMorph::PROBE)).unwrap();
+        }
+        patch.set_rest(morph.port(ExcitableMorph::SMOOTHING), 0.0).unwrap();
+        let output = patch.output();
+        if excitement_out {
+            patch.connect(morph.port(ExcitableMorph::EXCITEMENT), output.port(0)).unwrap();
+        } else {
+            let renderer = patch.add(Render::default());
+            patch.connect(morph.port(0), renderer.port(Render::PARTIALS)).unwrap();
+            patch.connect(renderer.port(0), output.port(0)).unwrap();
+        }
+        patch
+    }
+
+    #[test]
+    fn excitement_is_how_far_the_probe_is_from_least_to_most() {
+        // The probe's second harmonic at -30 dB is 30 dB from each: halfway. At 0 dB it is most
+        // excited. With nothing in the probe, a, a saw, is measured: harmonic k at -20 log k dB,
+        // its second 6 dB from most's and 54 from least's, and the rest as far from both, each
+        // against the floor of -60.
+        let db = |k: f64| -20.0 * k.log10();
+        let rest: f64 = (3..=8).map(|k| (db(k as f64) + 60.0).powi(2)).sum();
+        let (to_least, to_most) = (((db(2.0) + 60.0).powi(2) + rest).sqrt(), (db(2.0).powi(2) + rest).sqrt());
+        let saw = (to_least / (to_least + to_most)) as f32;
+        for (second, expected) in [(Some(10f32.powf(-1.5)), 0.5), (Some(1.0), 1.0), (None, saw)] {
+            let heard = render(&morph(second, true), CONFIG, &[960], &[pressed(0, 57)]);
+            let excitement = heard.left[900];
+            assert!((excitement - expected).abs() < 2e-3, "{excitement} where {expected} was expected");
+        }
+    }
+
+    #[test]
+    fn least_excited_is_a_and_most_is_b() {
+        let tiny = 1e-4; // as good as none: 80 dB down, under the floor
+        let heard = render(&morph(Some(tiny), false), CONFIG, &[48_000], &[pressed(0, 57)]);
+        for n in 1..=4 {
+            assert!((level(&heard.left[24_000..], 220.0 * n as f64) - saw(n)).abs() < 3e-3, "a's harmonic {n}");
+        }
+        let heard = render(&morph(Some(1.0), false), CONFIG, &[48_000], &[pressed(0, 57)]);
+        let square = |n: usize| if n % 2 == 1 { 4.0 / std::f64::consts::PI / n as f64 } else { 0.0 };
+        for n in 1..=4 {
+            assert!((level(&heard.left[24_000..], 220.0 * n as f64) - square(n)).abs() < 3e-3, "b's harmonic {n}");
+        }
+    }
+
+    #[test]
+    fn halfway_between_spectra_with_nothing_in_common_the_power_is_kept() {
+        // a, the fundamental alone, and b, harmonic 2 alone, at right angles: halfway along the
+        // great circle each is at sin 45 degrees, 0.707, where a line would leave each at 0.5.
+        let mut patch = Document::new();
+        let morph = patch.add(ExcitableMorph::default());
+        let a = levels(&mut patch, &[1.0]);
+        let b = levels(&mut patch, &[0.0, 1.0]);
+        let least = levels(&mut patch, &[1.0]);
+        let most = levels(&mut patch, &[1.0, 1.0]);
+        let probe = levels(&mut patch, &[1.0, 10f32.powf(-1.5)]);
+        for (from, to) in [
+            (a, ExcitableMorph::A),
+            (b, ExcitableMorph::B),
+            (least, ExcitableMorph::LEAST),
+            (most, ExcitableMorph::MOST),
+            (probe, ExcitableMorph::PROBE),
+        ] {
+            patch.connect(from.port(0), morph.port(to)).unwrap();
+        }
+        let renderer = patch.add(Render::default());
+        let output = patch.output();
+        patch.connect(morph.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+        for hertz in [220.0, 440.0] {
+            let at = level(&heard.left[24_000..], hertz);
+            assert!((at - std::f64::consts::FRAC_1_SQRT_2).abs() < 3e-3, "{at} at {hertz}");
+        }
+    }
+
+    #[test]
+    fn the_excitable_morph_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let mut patch = morph(Some(0.1), false);
+        let id = patch.modules().find(|(_, spec)| spec.name() == "additive/excitable morph").unwrap().0;
+        patch.set_rest(id.port(ExcitableMorph::SMOOTHING), 0.05).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}

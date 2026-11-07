@@ -911,6 +911,23 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "additive/excitable morph",
+        text: "A morph from a to b that moves by itself, by how excited it is, and what excites it is up to you: two sets of partials say what least excited and most excited sound like, and the probe is measured against them. Least excited by a sine and most by a square: the morph moves towards b as the probe's spectrum goes from sine-like to square-like. Feed one branch of a parallel chain into a and another into least excited, and the morph answers to how far the chain has moved the sound. With nothing in the probe, a itself is measured.\n\nExcitement is how much nearer the probe is to most excited than to least, from 0 to 1, by the shape of the spectrum and not its loudness. It is smoothed, and given out as a signal too, to move anything else in the patch.\n\nThe morph turns a's levels into b's along the shortest way round, keeping the power steady where a and b share nothing; frequencies move evenly in pitch.",
+        inputs: &[
+            ("a", "The partials heard at no excitement."),
+            ("b", "The partials heard at full excitement."),
+            ("least excited", "Partials whose spectrum means no excitement."),
+            ("most excited", "Partials whose spectrum means full excitement."),
+            ("probe", "The partials measured against them; a where nothing comes."),
+            ("smoothing", "How long excitement takes to follow, in seconds, to 60 dB of the way."),
+        ],
+        outputs: &[("partials", "The morph of a and b."), ("excitement", "How excited it is, from 0 to 1.")],
+        settings: &[(
+            "line up",
+            "How spectra are compared: by number, partial against partial of the same number, for harmonic sounds; or by frequency, on a grid of quarter-tones, for anything.",
+        )],
+    },
+    About {
         name: "additive/magnet",
         text: "Draws every chosen partial towards the nearest of a list of target frequencies, by the strength: at 0 nothing moves, at 1 every partial sits on a target. Targets in semitones follow the note, so 0s, 4s, 7s, every 12s snaps a whole spectrum onto a major chord in every octave, quantizing even noise or a resynthesized recording to harmony. Targets in hertz stay put whatever the note, so a spectrum can be squeezed through fixed resonances, like a formant or the eye of a needle. Between 0 and 1 partials near a target beat against each other as they close in.\n\nNearness is in pitch, as you hear it, and partials move evenly in pitch. With normalize on, partials drawn onto the same target merge into one as the strength nears 1, carrying their combined power, so the level stays steady from note to note; with it off, they add with whatever phases they arrive at, which can be anything from silence to all of them at once.",
         inputs: &[

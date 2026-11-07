@@ -41,7 +41,7 @@ use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion,
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
 use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
-use crate::modules::Magnet;
+use crate::modules::{ExcitableMorph, Magnet};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -420,6 +420,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "morph",
             insertable: true,
             make: || Arc::new(PartialMorph::default()),
+        },
+        Kind {
+            key: "additive/excitable morph",
+            title: "excitable morph",
+            insertable: true,
+            make: || Arc::new(ExcitableMorph::default()),
         },
         Kind {
             key: "additive/imprint",

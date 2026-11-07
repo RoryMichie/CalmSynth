@@ -181,7 +181,7 @@ impl ModuleSpec for Morph {
 
 /// Partial `a` moved `x` of the way towards `b`.
 #[inline]
-fn morphed(a: Partial, b: Partial, x: f32) -> Partial {
+pub(super) fn morphed(a: Partial, b: Partial, x: f32) -> Partial {
     match (a.empty(), b.empty()) {
         (true, true) => a,
         (true, false) => Partial { amplitude: b.amplitude * x, ..b },

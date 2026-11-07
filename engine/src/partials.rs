@@ -33,6 +33,9 @@ pub const DEFAULT: usize = 1024;
 /// Samples to a frame: how often a chain works its partials out.
 pub const FRAME: usize = 64;
 
+/// The most inputs of partials a module has: the excitable morph's five.
+pub const MOST_INPUTS: usize = 5;
+
 /// The kind of the hidden module a chain is.
 pub const CHAIN: &str = "partials chain";
 
@@ -397,7 +400,7 @@ impl Shape {
         let members = members
             .iter()
             .map(|member| {
-                merges = merges.max(member.fed_by.iter().take(2).filter(|fed| fed.len() > 1).count());
+                merges = merges.max(member.fed_by.iter().take(MOST_INPUTS).filter(|fed| fed.len() > 1).count());
                 let outputs = member.spec.outputs();
                 let out_channels: Vec<usize> =
                     member.own_outputs.iter().map(|&port| outputs[port].signal.channels()).collect();
@@ -495,23 +498,23 @@ impl ChainVoice {
             {
                 // An input fed by two or more has them merged first, into a list of its own.
                 let mut merging = 0;
-                for from in placing.fed_by.iter().take(2) {
+                for from in placing.fed_by.iter().take(MOST_INPUTS) {
                     if from.len() > 1 {
                         let lists = &self.lists;
                         self.merged[merging].merge_from(from.len(), |k| &lists[from[k]]);
                         merging += 1;
                     }
                 }
-                let mut fed: [&List; 2] = [&self.empty, &self.empty];
+                let mut fed: [&List; MOST_INPUTS] = [&self.empty; MOST_INPUTS];
                 let mut merged = self.merged.iter();
-                for (place, from) in placing.fed_by.iter().enumerate().take(2) {
+                for (place, from) in placing.fed_by.iter().enumerate().take(MOST_INPUTS) {
                     match from.as_slice() {
                         [] => {}
                         [from] => fed[place] = &self.lists[*from],
                         _ => fed[place] = merged.next().expect("a list for each merge"),
                     }
                 }
-                let lists = &fed[..placing.fed_by.len().clamp(1, 2)];
+                let lists = &fed[..placing.fed_by.len().clamp(1, MOST_INPUTS)];
                 if placing.bypassed && placing.gives {
                     self.spare.copy_from(lists[0]);
                 } else {
