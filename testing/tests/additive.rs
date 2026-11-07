@@ -1032,6 +1032,29 @@ mod resynthesis {
     }
 
     #[test]
+    fn slowed_an_attack_plays_at_its_own_speed() {
+        // Half a second of silence, then a 1 kHz pluck falling with a time of 20 ms. At a quarter
+        // speed the pluck is reached 2 s in; 60 ms after, with attacks its 40 ms have passed at
+        // their own speed and it has fallen far, where without them only 15 ms of it have.
+        let mut channels = vec![vec![0.0f32; 24_000]; 2];
+        for n in 0..24_000 {
+            let t = n as f64 / RATE;
+            let x = ((-t / 0.02).exp() * (std::f64::consts::TAU * 1000.0 * t).sin()) as f32 * 0.5;
+            channels[0].push(x);
+            channels[1].push(x);
+        }
+        let audio = Arc::new(SampleAudio::new(channels, RATE, Some(60), None));
+        let after = |attacks: bool| {
+            let (mut patch, source) = patch(Arc::clone(&audio), &[("attacks", SettingChange::Switch(attacks))]);
+            patch.set_rest(source.port(Resynthesis::SPEED), 0.25).unwrap();
+            let sound = render(&patch, CONFIG, &[110_000], &[pressed(0, 60)]);
+            level(&sound.left[98_400..99_840], 1000.0)
+        };
+        let (with, without) = (after(true), after(false));
+        assert!(with < 0.4 * without, "{with} with attacks, {without} without");
+    }
+
+    #[test]
     fn resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let audio = recording(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], &[(450.0, 0.2, 0.4)]);
         let (mut patch, source) = patch(audio, &[]);
