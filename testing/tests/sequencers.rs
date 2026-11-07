@@ -726,3 +726,49 @@ fn an_arpeggiator_fed_by_its_own_channels_plays_the_same_split() {
     let heard = the_same_everywhere(&patch, &played, 5 * STEP);
     assert!(heard.iter().any(|&sample| sample != 0.0));
 }
+
+#[test]
+fn a_mono_voice_moved_by_an_ending_onto_a_channel_begun_again_is_not_taken_for_its_note() {
+    // A polyphonic sequencer playing a mono glide patch: the song jumps back to where two of its
+    // notes sound, the one on the second channel wrapped round from the loop's end, so that both
+    // end and begin again at one sample. The first ending moves the voice onto the second
+    // channel, and the second ends it; it rings on, a bow's, and keeps what it heard. The
+    // reference took up the channels' new numbers before the endings, so the voice ringing on
+    // was taken for the note begun again on the channel it was moved to, and heard its pitch.
+    // The pan adds the voices: a modulation straight into the output hears the newest alone.
+    use calmsynth_engine::modules::{Bow, Modulation};
+    use calmsynth_engine::polyphony::{Glide, GlideBy, Polyphony};
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals::default());
+    patch.set_polyphony(Polyphony::MonoGlide).unwrap();
+    patch.set_glide(Glide { by: GlideBy::Rate, time: 0.0035321134622355514, rate: 3830.9282961154904, halfway: 0.5, always: false }).unwrap();
+    let sequencer = patch.add(PolySequencer {
+        notes: vec![
+            SequencedNote::new(0.125, 0.09375, 7),
+            SequencedNote::new(0.234375, 0.140625, -5),
+            SequencedNote::new(0.0, 0.046875, -8),
+            SequencedNote::new(0.03125, 0.1875, 6),
+        ]
+        .into(),
+        loop_length: 0.25,
+        with_host: true,
+        ..PolySequencer::default()
+    });
+    let bow = patch.add(Bow { velocity: 0.8600224, force: 0.9312373 });
+    let heard = patch.add(Modulation { lowest: -1.0, highest: 1.0, minimum: 0.28218123, maximum: -0.5883984 });
+    let output = patch.output();
+    patch.connect(sequencer.port(PolySequencer::GATE), note.port(NoteSignals::GATE_IN)).unwrap();
+    patch.connect(sequencer.port(PolySequencer::PITCH), heard.port(Modulation::MAXIMUM)).unwrap();
+    patch.connect(bow.port(0), heard.port(Modulation::MAXIMUM)).unwrap();
+    let pan = patch.add(calmsynth_engine::modules::Pan { pan: -0.63772774 });
+    patch.connect(heard.port(0), pan.port(0)).unwrap();
+    patch.connect(pan.port(0), output.port(0)).unwrap();
+    let played = [
+        Event { at: 53, played: Played::Position { beats: 6.821717996466604, bar_start: 3.1373658907870756, bar_length: 6.0603294798205285, playing: true } },
+        Event { at: 63, played: Played::Pressed { key: 61, velocity: 0.26443234 } },
+        Event { at: 315, played: Played::Position { beats: 3.797488681300439, bar_start: 3.3651017750041037, bar_length: 1.917051515721292, playing: true } },
+    ];
+    let engine = calmsynth_render::render_as_planned(&patch, CONFIG, &[64; 7], &played).both();
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 448, &played).concat();
+    assert_same_bits(&engine, &reference);
+}

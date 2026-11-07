@@ -64,7 +64,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
 * host_input.rs: the host input, by port and channels, into the voice sum and through the voices, nothing sent, and against the reference (docs/engine/host-input.md).
-* sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (engine/src/modules/notes/), groups playing their notes, an envelope hearing their numbers, and past the most sources and groups.
+* sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (engine/src/modules/notes/), groups playing their notes, an envelope hearing their numbers, past the most sources and groups, and a mono voice moved by an ending onto a channel whose note begins again at the same sample, which the reference once took for that note (it took up the channels' new numbers before the endings were heard).
 * notes.rs: notes as signals (engine/src/modules/core/midi_notes.rs), and groups playing them by their note's inputs (docs/engine/voices.md, section 2.2).
 * noise.rs: noise colours and sample and hold.
 * probe.rs: the probe and its readings.

@@ -1057,13 +1057,21 @@ pub fn render_one_sample_at_a_time_with_input(
                         }
                     }
                     begun.sort_unstable();
+                    // The endings are heard first, the channels' notes as they were; each
+                    // beginning then takes its channel's pitch, number, and pressure as it is
+                    // heard, as the engine has them (engine.rs, run_cabled), so a mono voice moved
+                    // by an ending onto a channel whose note begins again here is not taken for it.
+                    work.extend(heard.drain(..).map(Work::Played));
                     for (number, lane) in begun {
-                        here.pitch_of[lane] = f64::from(part(0, lane));
-                        here.number_of[lane] = number;
-                        here.pressure_of[lane] = part(3, lane);
+                        work.push_back(Work::Cable {
+                            lane,
+                            pitch: f64::from(part(0, lane)),
+                            number,
+                            pressure: part(3, lane),
+                        });
                         here.gate.press(lane as u8, part(2, lane), &mut heard);
+                        work.extend(heard.drain(..).map(Work::Played));
                     }
-                    work.extend(heard.into_iter().map(Work::Played));
                 } else if here.cabled {
                     // Releases held back are heard where a chunk begins; the pedal as it goes.
                     let mut heard = Vec::new();
@@ -1113,6 +1121,12 @@ pub fn render_one_sample_at_a_time_with_input(
                     // A note begun from a pitch: where it sets out, and the place the chord is told of.
                     let mut begun = None;
                     let (played, through_chord) = match item {
+                        Work::Cable { lane, pitch, number, pressure } => {
+                            here.pitch_of[lane] = pitch;
+                            here.number_of[lane] = number;
+                            here.pressure_of[lane] = pressure;
+                            continue;
+                        }
                         Work::Played(played) => {
                             match played {
                                 Played::Pressed { key, .. } => here.heard_up[usize::from(key)] = false,
@@ -2097,6 +2111,8 @@ struct Played_ {
 /// Something to be done at a sample: what was played, or what a chord asks.
 enum Work {
     Played(Played),
+    /// A cable's note begins on `lane`: its pitch, number, and pressure, taken up as it is heard.
+    Cable { lane: usize, pitch: f64, number: u32, pressure: f32 },
     Take { voice: usize, key: u8, fresh: bool },
     Start { key: u8, velocity: f32 },
     Begin { key: u8, velocity: f32, glider: Glider, slot: Option<usize> },
