@@ -4,7 +4,7 @@
 //! coarse is tones played as noise, or noise as tones. Run as
 //! `cargo run --release -p calmsynth-render --example resynthesis_ab -- <file.wav> [setting=value]...`,
 //! settings sine_test, noise_density, floor, and cycles (octave bands); `out=<file.wav>` writes
-//! the resynthesis.
+//! the resynthesis, and `against=<file.wav>` scores a rendering made elsewhere in its place.
 
 use std::sync::Arc;
 
@@ -53,12 +53,13 @@ fn main() {
     }
     let audio = Arc::new(SampleAudio::new(channels.clone(), rate, Some(60), None));
     let mut resynthesis = Resynthesis::with(audio, SampleReference { name: path.clone(), ..SampleReference::default() });
-    let mut out = None;
+    let (mut out, mut against) = (None, None);
     for arg in args {
         let (name, value) = arg.split_once('=').expect("setting=value");
         let number = || value.parse::<f64>().expect("a number");
         match name {
             "out" => out = Some(value.to_string()),
+            "against" => against = Some(value.to_string()),
             "sine_test" => resynthesis.sine_test = number(),
             "noise_density" => resynthesis.noise_density = number() as usize,
             "floor" => resynthesis.floor = number(),
@@ -93,7 +94,24 @@ fn main() {
     patch.connect(renderer.port(0), output.port(0)).unwrap();
     let frames = channels[0].len();
     let started = std::time::Instant::now();
-    let heard = render(&patch, EngineConfig::at(rate), &[frames], &[Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } }]);
+    let (left, right) = match &against {
+        // A rendering made elsewhere, as an earlier version's, scored in this one's place.
+        Some(file) => {
+            let other = read_wav_sample(&std::fs::read(file).expect("the rendering")).expect("a WAV");
+            let fit = |c: &Vec<f32>| {
+                let mut c = c.clone();
+                c.resize(frames, 0.0);
+                c
+            };
+            let right = other.channels.get(1).unwrap_or(&other.channels[0]);
+            (fit(&other.channels[0]), fit(right))
+        }
+        None => {
+            let heard =
+                render(&patch, EngineConfig::at(rate), &[frames], &[Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } }]);
+            (heard.left, heard.right)
+        }
+    };
     eprintln!("analysed and rendered in {:.1} s", started.elapsed().as_secs_f64());
     if let Some(out) = out {
         let mut bytes = Vec::new();
@@ -111,13 +129,13 @@ fn main() {
         bytes.extend_from_slice(b"data");
         bytes.extend_from_slice(&data.to_le_bytes());
         for k in 0..frames {
-            bytes.extend_from_slice(&heard.left[k].to_le_bytes());
-            bytes.extend_from_slice(&heard.right[k].to_le_bytes());
+            bytes.extend_from_slice(&left[k].to_le_bytes());
+            bytes.extend_from_slice(&right[k].to_le_bytes());
         }
         std::fs::write(&out, bytes).expect("written");
     }
 
-    let (was, made) = (spectra(&channels[0], &channels[1]), spectra(&heard.left, &heard.right));
+    let (was, made) = (spectra(&channels[0], &channels[1]), spectra(&left, &right));
     let bin = rate / LENGTH as f64;
     let (low, high) = ((40.0 / bin) as usize, (16_000.0 / bin) as usize);
     let erb = |f: f64| (21.4 * (1.0 + 0.00437 * f).log10()) as usize;
