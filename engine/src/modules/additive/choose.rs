@@ -111,20 +111,6 @@ impl Default for Choose {
     }
 }
 
-/// The choosing inputs, after a module's own: from, to, and edge.
-pub struct Ports {
-    pub from: usize,
-    pub to: usize,
-    pub edge: usize,
-}
-
-impl Ports {
-    /// The ports of a module with `own` inputs of its own before them.
-    pub const fn after(own: usize) -> Self {
-        Self { from: own, to: own + 1, edge: own + 2 }
-    }
-}
-
 impl Choose {
     /// The inputs that choose by frequency, used only then.
     pub fn inputs(&self) -> Vec<Input> {
@@ -156,6 +142,11 @@ impl Choose {
             Setting { category: CATEGORY, name: "numbers", value: SettingValue::Text { text: self.numbers.text.clone() } },
             Setting { category: CATEGORY, name: "invert", value: SettingValue::Switch(self.invert) },
         ]
+    }
+
+    /// Bytes a copy of it allocates.
+    pub fn memory(&self) -> usize {
+        self.numbers.text.len()
     }
 
     /// The settings not in use as these stand.

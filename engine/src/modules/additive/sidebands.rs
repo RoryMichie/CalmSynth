@@ -29,23 +29,18 @@
 //! slot c (2K + 1), and sidebands that fall at one frequency add in the render with the phases they
 //! have, since every sine starts where it would have been since the note began. So a carrier list
 //! is cut to the carriers whose sidebands fit in 1024 slots: 113 at K = 4, 60 at K = 8, and a
-//! source's first 341 for AM and ring modulation, each a carrier and two sidebands. The output is its own round of groups,
-//! made from the carriers as last heard, at most a frame old.
+//! source's first 341 for AM and ring modulation, each a carrier and two sidebands.
 
 use std::sync::Arc;
 
 use calmsynth_dsp::modal::bessel;
 
 use crate::document::EditError;
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
-};
-use crate::partials::{GROUPS, Heard, LANES, MOST, Partial, Round, Slots, slot};
+use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
+use crate::partials::{Context, List, MOST, Partial, Unit, alone};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-use super::choose::{Choose, Ports};
-use super::combine::{Made, stored};
+use super::choose::Choose;
 
 /// The most sidebands either side of a carrier.
 pub const MOST_SIDEBANDS: usize = 16;
@@ -81,7 +76,6 @@ impl Sidebands {
     pub const PITCH: usize = 1;
     pub const RATIO: usize = 2;
     pub const INDEX: usize = 3;
-    const OWN: usize = 4;
 
     /// The slots each carrier takes.
     fn width(&self) -> usize {
@@ -92,12 +86,9 @@ impl Sidebands {
     }
 }
 
-struct SidebandsVoice {
+struct SidebandsUnit {
     spec: Sidebands,
     width: usize,
-    carriers: Slots,
-    round: Round,
-    made: Made,
     /// J_0 to J_K at the index last worked out.
     bessel: [f64; MOST_SIDEBANDS + 1],
     index: f32,
@@ -180,27 +171,25 @@ impl ModuleSpec for Sidebands {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<SidebandsVoice>::memory(voices) + voices * (Slots::MEMORY + Made::MEMORY)
+        crate::partials::alone_memory(voices)
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || {
-            let mut voice = SidebandsVoice {
-                spec: self.clone(),
-                width: self.width(),
-                carriers: Slots::default(),
-                round: Round::default(),
-                made: Made::new(),
-                bessel: [0.0; MOST_SIDEBANDS + 1],
-                index: f32::NAN,
-            };
-            voice.bessel[0] = 1.0;
-            voice
-        })
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+        let mut bessel = [0.0; MOST_SIDEBANDS + 1];
+        bessel[0] = 1.0;
+        Some(Box::new(SidebandsUnit { spec: self.clone(), width: self.width(), bessel, index: 0.0 }))
+    }
+
+    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+        std::mem::size_of::<SidebandsUnit>() + self.choose.memory()
     }
 }
 
-impl SidebandsVoice {
+impl SidebandsUnit {
     /// J_k at index `index`, for k from -K to K, J_-k being (-1)^k J_k.
     fn j(&mut self, index: f32, k: isize) -> f32 {
         if index.to_bits() != self.index.to_bits() {
@@ -212,55 +201,42 @@ impl SidebandsVoice {
     }
 }
 
-impl Voice for SidebandsVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let heard = Heard::new(&inputs, Sidebands::PARTIALS);
-        let (hertz, ratio, depth) =
-            (inputs.mono(Sidebands::PITCH), inputs.mono(Sidebands::RATIO), inputs.mono(Sidebands::INDEX));
-        let ports = Ports::after(Sidebands::OWN);
-        let (from, to, edge) = (inputs.mono(ports.from), inputs.mono(ports.to), inputs.mono(ports.edge));
-        let span = heard.span();
-        let first = self.round.first();
-        self.round.write(&mut self.made.groups[..span]);
+impl Unit for SidebandsUnit {
+    fn frame(&mut self, context: &Context<'_>, out: &mut List) {
+        let carriers = context.list();
+        let [hertz, ratio, depth, from, to, edge] = [0, 1, 2, 3, 4, 5].map(|at| context.values[at]);
+        let modulator = ratio * hertz;
         let (width, sidebands) = (self.width, self.spec.sidebands as isize);
-        let carriers = MOST / width;
-        for k in 0..span {
-            self.carriers.hear(&heard, k);
-            let group = (first + k) % GROUPS;
-            let modulator = ratio[k] * hertz[k];
-            for lane in 0..LANES {
-                let at = slot(group, lane);
-                let (carrier, place) = (at / width, at % width);
-                let c = stored(&self.carriers, carrier);
-                if carrier >= carriers || (c.amplitude == 0.0 && c.number == 0.0) {
-                    self.made.partials[k][lane] = Partial::default();
-                    continue;
+        let kept = carriers.len.min(MOST / width);
+        for carrier in 0..kept {
+            let c = carriers.get(carrier);
+            let first = carrier * width;
+            if c.empty() {
+                for place in 0..width {
+                    out.set(first + place, Partial::default());
                 }
-                let chosen = self.spec.choose.weight(&c, from[k], to[k], edge[k]);
+                continue;
+            }
+            let chosen = self.spec.choose.weight(&c, from, to, edge);
+            for place in 0..width {
                 let (offset, amplitude) = match self.spec.modulation {
                     Modulation::Frequency => {
                         let offset = place as isize - sidebands;
-                        (offset, c.amplitude * self.j(depth[k] * chosen, offset))
+                        (offset, c.amplitude * self.j(depth * chosen, offset))
                     }
                     Modulation::Amplitude => {
                         let offset = place as isize - 1;
-                        let share = if offset == 0 { 1.0 } else { 0.5 * depth[k] * chosen };
-                        (offset, c.amplitude * share)
+                        (offset, c.amplitude * if offset == 0 { 1.0 } else { 0.5 * depth * chosen })
                     }
                     Modulation::Ring => {
                         // The carrier as far as it is not chosen, its sidebands as far as it is.
                         let offset = place as isize - 1;
-                        let share = if offset == 0 { 1.0 - chosen } else { 0.5 * chosen };
-                        (offset, c.amplitude * share)
+                        (offset, c.amplitude * if offset == 0 { 1.0 - chosen } else { 0.5 * chosen })
                     }
                 };
-                self.made.partials[k][lane] = Partial { frequency: c.frequency + offset as f32 * modulator, amplitude, ..c };
+                out.set(first + place, Partial { frequency: c.frequency + offset as f32 * modulator, amplitude, ..c });
             }
         }
-        self.made.write(&mut outputs, span);
-    }
-
-    fn forget(&mut self) {
-        self.carriers.clear();
+        out.len = kept * width;
     }
 }

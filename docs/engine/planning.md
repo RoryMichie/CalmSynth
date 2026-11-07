@@ -83,7 +83,7 @@ the rest first (moving, where it was set while playing), then every connection t
 * **A constant input,** with nothing connected and no map, has its buffers filled with its rest when the handover is built and never touched again, unless its rest is set while playing (docs/engine/state.md, section 4).
 * **Only live inputs are visited:** the plan lists each slot's inputs that are not constant, and a step goes through those alone. A module may have thousands of inputs at rest, an MSEG's points.
 * **A connection with no delay and no voices to sum is taken up straight** from the output's buffer into the input's, with no buffer between; the same arithmetic in the same order.
-* **One connection into a still rest,** adding, voice for voice, straight from where it was made, with no map, no pace, and nothing multiplying, is taken up in one pass, rest + brought, where otherwise the rest is filled in and the connection added to it: the same arithmetic in the same order, and half the passes over a port's buffers, which for a port of partials' 81 channels is most of what taking it up costs.
+* **One connection into a still rest,** adding, voice for voice, straight from where it was made, with no map, no pace, and nothing multiplying, is taken up in one pass, rest + brought, where otherwise the rest is filled in and the connection added to it: the same arithmetic in the same order, and half the passes over a port's buffers.
 * **The map is taken once a span** for each voice where nothing adds and the rest is still.
 * **A steady input:** `VoiceInputs::steady(port)` gives the one value a mono input holds for the whole span, compared bit for bit, so a module may work out once a span what it would otherwise work out every sample.
 

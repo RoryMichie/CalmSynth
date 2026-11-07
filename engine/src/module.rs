@@ -109,10 +109,9 @@ pub enum Signal {
     /// ports of the same number.
     Many(usize),
     /// Partials (docs/engine/partials.md, engine/src/partials.rs): a list of up to
-    /// [`crate::partials::MOST`] sines, streamed [`crate::partials::LANES`] to a sample in
-    /// [`crate::partials::CHANNELS`] channels. It joins only another such port, and is never
-    /// added: a second connection into it, and the voices of one into a module with fewer, are
-    /// refused or take the newest voice, as the sum of two lists of partials is no list.
+    /// [`crate::partials::MOST`] sines. It joins only another such port, from one connection, and
+    /// never reaches the planner: a chain of modules joined by partials is played as one module,
+    /// which keeps the lists in memory of its own.
     Partials,
     /// A port of so many channels within a flow oversampled by so much (docs/engine/flows.md,
     /// section 10): never a port the patch sees, but how the planner lays out a body in an
@@ -129,7 +128,8 @@ impl Signal {
             Self::Stereo => 2,
             Self::Mono => 1,
             Self::Many(channels) => channels,
-            Self::Partials => crate::partials::CHANNELS,
+            // A cable of partials never reaches the planner: a chain of them is one module there.
+            Self::Partials => 1,
             Self::Phased(channels, factor) => channels * factor,
         }
     }
@@ -2430,6 +2430,19 @@ pub trait ModuleSpec: Debug + Send + Sync {
     }
 
     /// How many samples late the module's output is, for the life of the module.
+    /// For a module of partials (docs/engine/partials.md), one voice of what it does within a
+    /// chain; nothing for any other.
+    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn crate::partials::Unit>> {
+        let _ = config;
+        None
+    }
+
+    /// Bytes [`ModuleSpec::partial_unit`] allocates.
+    fn partial_unit_memory(&self, config: &EngineConfig) -> usize {
+        let _ = config;
+        0
+    }
+
     fn latency(&self, config: &EngineConfig) -> usize;
 
     /// How many bytes [`ModuleSpec::build`] allocates. Anything sized by a parameter is sized by

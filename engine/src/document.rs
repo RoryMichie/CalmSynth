@@ -266,7 +266,15 @@ pub struct Document {
     /// patch, so a module's number says which module only within the patch and its copies; a
     /// planner carries state from plan to plan by those numbers, and looks here first.
     lineage: u64,
+    /// Where an input of a module played within a chain of partials is, on the chain
+    /// ([`Document::with_partials`]): what a rest set while playing is sent to. Empty in a patch's
+    /// own document.
+    aliases: BTreeMap<(ModuleId, usize), End>,
 }
+
+/// The second highest bit of a module's number, set in the names of the hidden modules that are
+/// chains of partials ([`Document::with_partials`]).
+const CHAINED: u32 = 1 << 30;
 
 /// The highest bit of a module's or connection's number, set in the names of the crossings
 /// between rates and their connections ([`Document::with_zones`]), which a document's own never
@@ -359,6 +367,7 @@ impl Document {
             next_module: 0,
             next_connection: 0,
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            aliases: BTreeMap::new(),
         };
         document.output = document.add(Output { _made_by_the_document: () });
         document
@@ -1139,6 +1148,7 @@ impl Document {
             || spec.note_channels().is_some()
             || spec.plays_keys()
             || crate::partials::carries(&*spec)
+            || spec.name() == crate::partials::CHAIN
         {
             return 1;
         }
@@ -1146,6 +1156,192 @@ impl Document {
             .into_iter()
             .find_map(|flow| self.module(flow).and_then(|spec| spec.oversamples_within()))
             .map_or(1, |factor| factor.times())
+    }
+
+    /// Every input played on a chain of partials, and where on the chain.
+    pub(crate) fn aliases(&self) -> Vec<((ModuleId, usize), End)> {
+        self.aliases.iter().map(|(&at, &to)| (at, to)).collect()
+    }
+
+    /// Where an input is played: on the chain of partials that plays its module, where one does,
+    /// and otherwise where it is.
+    pub fn alias(&self, input: End) -> End {
+        self.aliases.get(&(input.module, input.port)).copied().unwrap_or(input)
+    }
+
+    /// The patch as the planner and the reference play it, where any module hears or gives
+    /// partials (docs/engine/partials.md): every chain of modules joined by partials, as the
+    /// connections played join them, made one hidden module ([`crate::partials::Chain`]), its
+    /// members in an order in which each follows what feeds it. The chain's inputs and outputs are
+    /// its members' that are not partials; each connection to or from a member that is played is
+    /// made to or from the chain, keeping its number and its side, delayed where it joins the
+    /// chain to itself; the members' rests go with their inputs. A chain is per voice where any
+    /// member is, and in the group of its first member; a connection of partials between two
+    /// groups, or delayed, is not played. It is named by its first member's number with the
+    /// second highest bit set, and its generation is worked out from what makes it, so the
+    /// planner carries its state from plan to plan while it is unchanged. Nothing where no module
+    /// hears or gives partials.
+    pub fn with_partials(&self) -> Option<Document> {
+        use crate::partials::{Chain, Member};
+        let members: Vec<ModuleId> =
+            self.modules.iter().filter(|(_, placed)| crate::partials::carries(&*placed.spec)).map(|(&id, _)| id).collect();
+        if members.is_empty() {
+            return None;
+        }
+        let is_member = |id: ModuleId| members.binary_search(&id).is_ok();
+        let played = self.connections_played();
+        let per_voice = self.per_voice();
+        let groups: BTreeMap<ModuleId, Option<ModuleId>> = members.iter().map(|&id| (id, self.group_of(id))).collect();
+        // The connections of partials that join two members of one group, undelayed.
+        let joins: Vec<Connection> = played
+            .iter()
+            .map(|(_, _, connection)| *connection)
+            .filter(|c| {
+                is_member(c.from.module)
+                    && is_member(c.to.module)
+                    && !c.delayed
+                    && crate::partials::gives(&*self.modules[&c.from.module].spec, c.from.port)
+                    && groups[&c.from.module] == groups[&c.to.module]
+            })
+            .collect();
+        // Chains: the members joined, found by following joins either way.
+        let mut chain_of: BTreeMap<ModuleId, usize> = BTreeMap::new();
+        let mut chains: Vec<Vec<ModuleId>> = Vec::new();
+        for &start in &members {
+            if chain_of.contains_key(&start) {
+                continue;
+            }
+            let index = chains.len();
+            let mut found = vec![start];
+            chain_of.insert(start, index);
+            let mut at = 0;
+            while at < found.len() {
+                let here = found[at];
+                for c in &joins {
+                    for (a, b) in [(c.from.module, c.to.module), (c.to.module, c.from.module)] {
+                        if a == here && !chain_of.contains_key(&b) {
+                            chain_of.insert(b, index);
+                            found.push(b);
+                        }
+                    }
+                }
+                at += 1;
+            }
+            found.sort();
+            chains.push(found);
+        }
+        let mut made = self.clone();
+        made.connections.retain(|_, c| !is_member(c.from.module) && !is_member(c.to.module));
+        for &id in &members {
+            made.modules.remove(&id);
+        }
+        made.rests.retain(|(id, _), _| !is_member(*id));
+        let mut placed_chains = Vec::new();
+        for found in &chains {
+            // In order: each after every member that feeds it, the lowest number first among those
+            // free to go.
+            let mut order: Vec<ModuleId> = Vec::new();
+            while order.len() < found.len() {
+                let next = found
+                    .iter()
+                    .copied()
+                    .filter(|id| !order.contains(id))
+                    .find(|&id| joins.iter().all(|c| c.to.module != id || order.contains(&c.from.module) || !found.contains(&c.from.module)))
+                    .unwrap_or_else(|| *found.iter().find(|id| !order.contains(id)).expect("one left"));
+                order.push(next);
+            }
+            let place = |id: ModuleId| order.iter().position(|&other| other == id);
+            let chain_members: Vec<Member> = order
+                .iter()
+                .map(|&id| {
+                    let spec = Arc::clone(&self.modules[&id].spec);
+                    let inputs = spec.inputs();
+                    let outputs = spec.outputs();
+                    let fed_by = (0..inputs.len())
+                        .filter(|&port| inputs[port].signal == Signal::Partials)
+                        .map(|port| joins.iter().find(|c| c.to == id.port(port)).and_then(|c| place(c.from.module)))
+                        .collect();
+                    Member {
+                        id,
+                        spec,
+                        fed_by,
+                        own_inputs: (0..inputs.len()).filter(|&p| inputs[p].signal != Signal::Partials).collect(),
+                        own_outputs: (0..outputs.len()).filter(|&p| outputs[p].signal != Signal::Partials).collect(),
+                        bypassed: self.bypassed(id),
+                    }
+                })
+                .collect();
+            let voicing = if order.iter().any(|id| per_voice.contains(id)) { Voicing::PerVoice } else { Voicing::Global };
+            let chain = Chain::new(chain_members, voicing);
+            let hidden = ModuleId(CHAINED | order.iter().min().expect("a chain has a member").0);
+            // What makes the chain, as a number: its members and their generations, what feeds
+            // what, and its voicing.
+            let mut hash: u32 = 0x811C_9DC5;
+            let mut mix = |value: u32| {
+                for byte in value.to_le_bytes() {
+                    hash = (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+                }
+            };
+            mix(u32::from(voicing == Voicing::PerVoice));
+            for member in &chain.members {
+                mix(member.id.0);
+                mix(self.modules[&member.id].generation);
+                mix(u32::from(member.bypassed));
+                for fed in &member.fed_by {
+                    mix(fed.map_or(u32::MAX, |at| at as u32));
+                }
+            }
+            for (at, member) in chain.members.iter().enumerate() {
+                for &port in &member.own_inputs {
+                    let to = hidden.port(chain.input_of(at, port).expect("an input of the chain's"));
+                    made.aliases.insert((member.id, port), to);
+                    if let Some(&rest) = self.rests.get(&(member.id, port)) {
+                        made.rests.insert((to.module, to.port), rest);
+                    }
+                }
+            }
+            let first = &self.modules[&order[0]];
+            made.modules.insert(
+                hidden,
+                Placed {
+                    spec: Arc::new(chain.clone()),
+                    voicing,
+                    name: format!("{} {}", crate::partials::CHAIN, hidden.0 & !CHAINED),
+                    generation: hash,
+                    muted: false,
+                    soloed: order.iter().any(|id| self.modules[id].soloed),
+                    bypassed: false,
+                    synced: order.iter().any(|id| self.modules[id].synced),
+                    flow: first.flow,
+                    pins: BTreeMap::new(),
+                    mixing: false,
+                },
+            );
+            placed_chains.push((hidden, chain));
+        }
+        // Each connection played to or from a member that is not a join, to or from its chain.
+        let end_of = |end: End, output: bool| -> Option<End> {
+            let index = *chain_of.get(&end.module)?;
+            let (hidden, chain) = &placed_chains[index];
+            let member = chain.members.iter().position(|m| m.id == end.module)?;
+            let port = if output { chain.output_of(member, end.port)? } else { chain.input_of(member, end.port)? };
+            Some(hidden.port(port))
+        };
+        for (id, _, connection) in &played {
+            let (from_member, to_member) = (is_member(connection.from.module), is_member(connection.to.module));
+            if !from_member && !to_member {
+                continue;
+            }
+            if from_member && crate::partials::gives(&*self.modules[&connection.from.module].spec, connection.from.port) {
+                continue;
+            }
+            let from = if from_member { end_of(connection.from, true) } else { Some(connection.from) };
+            let to = if to_member { end_of(connection.to, false) } else { Some(connection.to) };
+            let (Some(from), Some(to)) = (from, to) else { continue };
+            let delayed = connection.delayed || from.module == to.module;
+            made.connections.insert(*id, Connection { from, to, delayed, ..*connection });
+        }
+        Some(made)
     }
 
     /// The patch as the planner and the reference play it, where any module is within an

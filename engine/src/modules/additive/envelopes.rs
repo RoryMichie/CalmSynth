@@ -32,13 +32,11 @@ pub struct EnvelopesShape;
 pub type Envelopes = Shaper<EnvelopesShape>;
 
 pub struct EnvelopesState {
-    period: f32,
-    /// Samples since the key went down, and when it came up, if it has.
-    since: u64,
-    released: Option<u64>,
-    /// The seconds since the key, and since it came up (below 0 while held), at each sample of a span.
-    held: [f32; crate::module::CHUNK],
-    after: [f32; crate::module::CHUNK],
+    /// Seconds since the key went down, and since it came up, if it has, at the frame.
+    held: f32,
+    after: Option<f32>,
+    /// Whether a frame has been worked since the key.
+    started: bool,
     /// The longest release of any partial sounding since the key, in seconds.
     longest: std::cell::Cell<f32>,
 }
@@ -76,53 +74,42 @@ impl Shape for EnvelopesShape {
         ]
     }
 
-    fn state(&self, config: &EngineConfig) -> Self::State {
-        let chunk = [0.0; crate::module::CHUNK];
-        EnvelopesState {
-            period: (1.0 / config.sample_rate) as f32,
-            since: 0,
-            released: None,
-            held: chunk,
-            after: chunk,
-            longest: std::cell::Cell::new(0.0),
-        }
+    fn state(&self, _: &EngineConfig) -> Self::State {
+        EnvelopesState { held: 0.0, after: None, started: false, longest: std::cell::Cell::new(0.0) }
     }
 
-    fn begin(&self, state: &mut EnvelopesState, note: &Note, _: &[&[f32]], span: usize) {
-        if !note.gate && state.released.is_none() {
-            state.released = Some(state.since);
+    /// The times stand at the frame's start, and move on by a frame after it.
+    fn begin(&self, state: &mut EnvelopesState, note: &Note, _: &[f32], seconds: f32) {
+        if state.started {
+            state.held += seconds;
+            if let Some(after) = &mut state.after {
+                *after += seconds;
+            }
         }
-        for k in 0..span {
-            let now = state.since + k as u64;
-            state.held[k] = now as f32 * state.period;
-            state.after[k] = state.released.map_or(-1.0, |released| (now - released.min(now)) as f32 * state.period);
+        state.started = true;
+        if !note.gate && state.after.is_none() {
+            state.after = Some(0.0);
         }
-        state.since += span as u64;
     }
 
     fn note_on(&self, state: &mut EnvelopesState, _: bool) {
-        state.since = 0;
-        state.released = None;
+        state.held = 0.0;
+        state.after = None;
+        state.started = false;
         state.longest.set(0.0);
     }
 
     fn holds(&self, state: &EnvelopesState) -> bool {
-        match state.released {
-            None => true,
-            Some(released) => {
-                let after = (state.since - released.min(state.since)) as f32 * state.period;
-                after < state.longest.get() * (100.0 / 60.0)
-            }
-        }
+        state.after.is_none_or(|after| after < state.longest.get() * (100.0 / 60.0))
     }
 
     #[inline]
-    fn change(&self, state: &EnvelopesState, own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
+    fn change(&self, state: &EnvelopesState, own: &[f32], p: &mut Partial) {
         let f = p.frequency.abs().max(1e-3);
-        let pivot = own[PIVOT][k].max(1e-3);
-        let scale = libm::powf(own[RATIO][k].max(1e-6), libm::log2f(f / pivot));
-        let (decay, release) = (own[DECAY][k] * scale, own[RELEASE][k] * scale);
-        let (attack, sustain) = (own[ATTACK][k], own[SUSTAIN][k].clamp(0.0, 1.0));
+        let pivot = own[PIVOT].max(1e-3);
+        let scale = libm::powf(own[RATIO].max(1e-6), libm::log2f(f / pivot));
+        let (decay, release) = (own[DECAY] * scale, own[RELEASE] * scale);
+        let (attack, sustain) = (own[ATTACK], own[SUSTAIN].clamp(0.0, 1.0));
         if p.amplitude != 0.0 && release > state.longest.get() {
             state.longest.set(release);
         }
@@ -130,11 +117,9 @@ impl Shape for EnvelopesShape {
             let rise = if attack <= 0.0 { 1.0 } else { (t / attack).min(1.0) };
             rise * (sustain + (1.0 - sustain) * fallen(t, decay))
         };
-        let after = state.after[k];
-        let level = if after < 0.0 {
-            at(state.held[k])
-        } else {
-            at(state.held[k] - after) * fallen(after, release)
+        let level = match state.after {
+            None => at(state.held),
+            Some(after) => at(state.held - after) * fallen(after, release),
         };
         p.amplitude *= level;
     }

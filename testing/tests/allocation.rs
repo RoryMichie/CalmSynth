@@ -126,7 +126,26 @@ fn a_module_takes_the_memory_it_declares() {
         let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };
         listed.push(std::sync::Arc::new(twist));
     }
-    let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec));
+    // A chain of partials, as the planner builds one: harmonics, a tilt, an FM, and a render.
+    let mut additive = Document::new();
+    let parts: Vec<std::sync::Arc<dyn ModuleSpec>> = vec![
+        std::sync::Arc::new(calmsynth_engine::modules::Harmonics::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::Tilt::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::Sidebands::default()),
+        std::sync::Arc::new(calmsynth_engine::modules::Render::default()),
+    ];
+    let ids: Vec<_> =
+        parts.into_iter().enumerate().map(|(at, spec)| additive.add_named(spec, format!("part{at}"))).collect();
+    for pair in ids.windows(2) {
+        additive.connect(pair[0].port(0), pair[1].port(0)).unwrap();
+    }
+    let chained = additive.with_partials().expect("a chain");
+    let chain = chained
+        .modules()
+        .find(|(_, spec)| spec.name() == calmsynth_engine::partials::CHAIN)
+        .map(|(id, _)| chained.module(id).unwrap())
+        .expect("the chain");
+    let specs = specs.into_iter().chain(listed.iter().map(|spec| &**spec)).chain(std::iter::once(chain));
     for spec in specs {
         // Built once before it is counted: what a kind finds once and keeps for every module of
         // it, as the instrument kit's evening is measured the first time a kit set so is built,

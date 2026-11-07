@@ -46,8 +46,7 @@ pub type Spread = Shaper<SpreadShape>;
 
 pub struct SpreadState {
     run: f64,
-    period: f64,
-    turn: [f32; crate::module::CHUNK],
+    turn: f32,
 }
 
 const WIDTH: usize = 0;
@@ -97,33 +96,28 @@ impl Shape for SpreadShape {
         }
     }
 
-    fn state(&self, config: &EngineConfig) -> Self::State {
-        SpreadState { run: 0.0, period: 1.0 / config.sample_rate, turn: [0.0; crate::module::CHUNK] }
+    fn state(&self, _: &EngineConfig) -> Self::State {
+        SpreadState { run: 0.0, turn: 0.0 }
     }
 
-    fn begin(&self, state: &mut SpreadState, _: &Note, own: &[&[f32]], span: usize) {
-        for k in 0..span {
-            state.turn[k] = state.run as f32;
-            state.run += f64::from(own[RATE][k]) * state.period;
-            if !(0.0..1.0).contains(&state.run) {
-                state.run = state.run.rem_euclid(1.0);
-            }
-        }
+    fn begin(&self, state: &mut SpreadState, _: &Note, own: &[f32], seconds: f32) {
+        state.turn = state.run as f32;
+        state.run = (state.run + f64::from(own[RATE]) * f64::from(seconds)).rem_euclid(1.0);
     }
 
     #[inline]
-    fn change(&self, state: &SpreadState, own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
+    fn change(&self, state: &SpreadState, own: &[f32], p: &mut Partial) {
         let place = match self.placing {
             Placing::Alternate => {
                 if (p.number.round() as i64).rem_euclid(2) == 1 { -1.0 } else { 1.0 }
             }
             Placing::Random => drawn(p.number),
             Placing::Rotate => {
-                let phase = (state.turn[k] + p.number * GOLDEN).rem_euclid(1.0);
+                let phase = (state.turn + p.number * GOLDEN).rem_euclid(1.0);
                 libm::sinf(std::f32::consts::TAU * phase)
             }
         };
-        let below = own[MONO_BELOW][k];
+        let below = own[MONO_BELOW];
         let f = p.frequency.abs();
         let away = if below <= 0.0 {
             1.0
@@ -132,6 +126,6 @@ impl Shape for SpreadShape {
         } else {
             libm::log2f(f / below).min(1.0)
         };
-        p.pan = (p.pan + own[WIDTH][k] * away * place).clamp(-1.0, 1.0);
+        p.pan = (p.pan + own[WIDTH] * away * place).clamp(-1.0, 1.0);
     }
 }

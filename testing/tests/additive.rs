@@ -151,16 +151,16 @@ fn partials_join_only_partials_and_from_one_connection() {
 }
 
 #[test]
-fn partials_into_one_voice_are_the_newest_voice_s_never_their_sum() {
+fn a_chain_is_per_voice_where_any_member_is() {
+    // The render set to all voices, after harmonics per voice: the chain plays every voice, so
+    // both keys sound.
     let mut patch = chain(Harmonics::of(HarmonicShape::Sine, 1), Render::default());
     let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
     patch.set_voicing(renderer, Voicing::Global).unwrap();
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57), pressed(24_000, 64)]);
-    // Before the second key, the first's sine alone at its level; after, the second's alone.
-    let (first, second) = (&heard.left[4800..24_000], &heard.left[28_800..]);
-    assert!((level(first, hertz_of(57)) - 1.0).abs() < 2e-3);
-    assert!((level(second, hertz_of(64)) - 1.0).abs() < 2e-3);
-    assert!(level(second, hertz_of(57)) < 1e-3);
+    let both = &heard.left[28_800..];
+    assert!((level(both, hertz_of(57)) - 1.0).abs() < 2e-3);
+    assert!((level(both, hertz_of(64)) - 1.0).abs() < 2e-3);
 }
 
 // Shapers: each heard through a source and the render.
@@ -600,4 +600,71 @@ fn a_string_struck_in_the_middle_has_no_even_modes() {
         let expected = ((std::f64::consts::PI * n as f64 * 0.5).sin() * (std::f64::consts::PI * n as f64 * 0.3).sin()).abs();
         assert!((level(tail, 220.0 * n as f64) - expected).abs() < 3e-3, "mode {n}");
     }
+}
+
+// The chain as the planner plays it (docs/engine/partials.md, section 2).
+
+#[test]
+fn a_rest_set_while_playing_reaches_a_member_of_a_chain() {
+    // The level's dB from 0 to -20 at half a second.
+    let (patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Level::default())]);
+    let played = [pressed(0, 57), Event { at: 24_000, played: Played::Rest { input: ids[0].port(2), value: -20.0 } }];
+    let heard = render(&patch, CONFIG, &[48_000], &played);
+    assert!((level(&heard.left[4800..24_000], 220.0) - 1.0).abs() < 2e-3);
+    assert!((level(&heard.left[28_800..], 220.0) - 0.1).abs() < 2e-3);
+    let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 48_000, &played);
+    assert_same_bits(&heard.left, &left);
+}
+
+#[test]
+fn a_muted_member_silences_what_it_feeds() {
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 8), vec![Arc::new(Tilt::default())]);
+    patch.set_muted(ids[0], true).unwrap();
+    let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
+    assert!(heard.left.iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn one_source_branched_into_two_shapers_and_mixed_is_both() {
+    // The harmonics into a level that silences the odd partials and another that silences the
+    // even, both into a mix: every harmonic once.
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::of(HarmonicShape::Saw, 8));
+    let odd_out = patch.add(Level::default().choosing(by_number("odd")));
+    let even_out = patch.add(Level::default().choosing(by_number("even")));
+    let mix = patch.add(PartialMix);
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    patch.connect(source.port(0), odd_out.port(0)).unwrap();
+    patch.connect(source.port(0), even_out.port(0)).unwrap();
+    patch.set_rest(odd_out.port(1), 0.0).unwrap();
+    patch.set_rest(even_out.port(1), 0.0).unwrap();
+    patch.connect(odd_out.port(0), mix.port(PartialMix::A)).unwrap();
+    patch.connect(even_out.port(0), mix.port(PartialMix::B)).unwrap();
+    patch.connect(mix.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), output.port(0)).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    for n in 1..=8 {
+        assert!((level(&heard.left[24_000..], 220.0 * n as f64) - saw(n)).abs() < 3e-3, "harmonic {n}");
+    }
+}
+
+#[test]
+fn a_chain_keeps_its_state_through_an_edit_elsewhere() {
+    // Planned again halfway with a gain added that nothing hears, the chain plays on from where
+    // it was: the same bits as the patch played through without the edit.
+    use calmsynth_engine::{Engine, Planner};
+    let (patch, _) = through(Harmonics::of(HarmonicShape::Saw, 16), vec![Arc::new(Envelopes::default())]);
+    let mut edited = patch.clone();
+    edited.add(Gain { amplitude: 1.0 });
+    let played = [pressed(0, 57)];
+    let whole = render(&patch, CONFIG, &[4800], &played);
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    engine.install(planner.plan(&patch));
+    let (mut left, mut right) = (vec![0.0; 4800], vec![0.0; 4800]);
+    engine.process(&played, &mut left[..2400], &mut right[..2400]);
+    engine.install(planner.plan(&edited));
+    engine.process(&[], &mut left[2400..], &mut right[2400..]);
+    assert_same_bits(&whole.left, &left);
 }

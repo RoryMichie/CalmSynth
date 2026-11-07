@@ -42,12 +42,12 @@ impl Shape for StretchShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
+    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
         let n = p.number;
         if n < 1.0 {
             return;
         }
-        let (stiffness, power, shift) = (own[0][k], own[1][k], own[2][k]);
+        let (stiffness, power, shift) = (own[0], own[1], own[2]);
         let mut f = p.frequency;
         if stiffness != 0.0 {
             f *= (1.0 + stiffness * n * n).max(0.0).sqrt();

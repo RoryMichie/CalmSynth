@@ -38,8 +38,8 @@ impl Shape for TiltShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
-        let (tilt, pivot) = (own[0][k], own[1][k]);
+    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
+        let (tilt, pivot) = (own[0], own[1]);
         let f = p.frequency.abs();
         let sloped = if tilt == 0.0 || f <= 0.0 || pivot <= 0.0 {
             1.0
@@ -47,6 +47,6 @@ impl Shape for TiltShape {
             libm::exp2f(tilt * libm::log2f(f / pivot) * (std::f32::consts::LOG2_10 / 20.0))
         };
         let odd = (p.number.round() as i64).rem_euclid(2) == 1;
-        p.amplitude *= sloped * if odd { own[2][k] } else { own[3][k] };
+        p.amplitude *= sloped * if odd { own[2] } else { own[3] };
     }
 }

@@ -507,6 +507,9 @@ pub struct Plan {
     sample_rate: f64,
     latency: usize,
     memory: usize,
+    /// Where an input of a module played within a chain of partials is, on the chain
+    /// ([`Document::alias`]).
+    aliases: Vec<((ModuleId, usize), End)>,
 }
 
 /// A group that plays the notes its cables bring (docs/ideas.md, section 2.4): the group, the
@@ -1051,6 +1054,7 @@ impl Handover {
     /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
     /// input.
     pub(crate) fn set_rest(&mut self, input: End, value: f32) -> bool {
+        let input = self.plan.aliases.iter().find(|(at, _)| *at == (input.module, input.port)).map_or(input, |&(_, to)| to);
         let Some(port) = self.plan.slots.iter().find_map(|slot| {
             (slot.module == input.module)
                 .then(|| slot.document_ports.iter().position(|&index| index == Some(input.port)))
@@ -2009,8 +2013,7 @@ fn take_ports(
         // One connection that adds, voice for voice, straight from where it was made, into a
         // still rest with no map, no pace, and nothing multiplying: the rest and what it brings
         // added in one pass, which is the rest filled in and the connection added to it, to the
-        // bit. A port of partials is 81 channels of just this, and the two passes each a call
-        // for every channel and voice were most of what an additive module cost.
+        // bit, and half the passes over the port's buffers.
         let lone = (port.sources.len() == 1
             && port.multiplying == port.sources.end
             && port.map == Map::Nothing
@@ -3371,6 +3374,10 @@ impl Planner {
     }
 
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
+        // Chains of partials (docs/engine/partials.md): each one hidden module.
+        let chained = document.with_partials();
+        let document = chained.as_ref().unwrap_or(document);
+        let aliases = document.aliases();
         // Oversampled flows (docs/engine/flows.md, section 9): a crossing between every two
         // modules at two rates, and every body within a flow so laid out at its rate.
         let zoned = document.with_zones();
@@ -3923,9 +3930,7 @@ impl Planner {
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
             let summed = source.per_voice && body_spec(from).sums_voices();
-            // Partials into fewer voices are the newest voice's, as a modulation is: a sum of lists
-            // of partials is no list (docs/engine/partials.md).
-            let modulation = body_spec(from).is_modulation() || crate::partials::gives(body_spec(from), from_port);
+            let modulation = body_spec(from).is_modulation();
             // From its own voices into a module that hears them as one, as from another group's.
             let apart = source.group != destination.group || body_spec(to).hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.
@@ -4345,6 +4350,7 @@ impl Planner {
                 note_seed: document.note_seed(),
                 shards,
                 sample_rate: self.config.sample_rate,
+                aliases,
                 latency: arrival[output_body],
                 slots,
                 live,

@@ -30,7 +30,7 @@
 //! decays: the envelopes module after it, its ratio about 0.5 to 0.8, gives a struck body its
 //! life, the high modes dying first as they do.
 //!
-//! Both number partial n as n and give their own round of groups, every slot every frame.
+//! Both number partial n as n.
 
 use std::sync::Arc;
 
@@ -38,56 +38,9 @@ use calmsynth_dsp::modal::{Body, Modes};
 use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::document::EditError;
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
-};
-use crate::partials::{Field, GROUP, GROUPS, LANES, MOST, Round, channel, slot};
+use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
+use crate::partials::{Context, List, MOST, Unit, alone};
 use crate::settings::{Setting, SettingChange, SettingValue};
-
-/// Writes a source's span: the group channel and, for each lane and field, what `partial` gives
-/// for the slot sample `k` carries in that lane, as frequency (before the pitch), amplitude (before
-/// the level), and phase. Pan is 0; the number is the slot's plus one, or 0 past `partials`.
-fn write_source(
-    round: &mut Round,
-    outputs: &mut VoiceOutputs<'_>,
-    (hertz, level): (&[f32], &[f32]),
-    partials: usize,
-    mut partial: impl FnMut(usize, usize) -> (f32, f32, f32),
-) {
-    let span = hertz.len();
-    let first = round.first();
-    round.write(outputs.channel(0, GROUP));
-    let mut made = [[(0.0f32, 0.0f32, 0.0f32); crate::module::CHUNK]; LANES];
-    for k in 0..span {
-        let base = slot((first + k) % GROUPS, 0);
-        for (lane, made) in made.iter_mut().enumerate() {
-            let at = base + lane;
-            made[k] = if at < partials { partial(k, at) } else { (0.0, 0.0, 0.0) };
-        }
-    }
-    for (lane, made) in made.iter().enumerate() {
-        let made = &made[..span];
-        let out = outputs.channel(0, channel(Field::Frequency, lane));
-        for ((out, made), &hertz) in out.iter_mut().zip(made).zip(hertz) {
-            *out = made.0 * hertz;
-        }
-        let out = outputs.channel(0, channel(Field::Amplitude, lane));
-        for ((out, made), &level) in out.iter_mut().zip(made).zip(level) {
-            *out = made.1 * level;
-        }
-        outputs.channel(0, channel(Field::Pan, lane)).fill(0.0);
-        let out = outputs.channel(0, channel(Field::Phase, lane));
-        for (out, made) in out.iter_mut().zip(made) {
-            *out = made.2;
-        }
-        let out = outputs.channel(0, channel(Field::Number, lane));
-        for (k, out) in out.iter_mut().enumerate().take(span) {
-            let at = slot((first + k) % GROUPS, lane);
-            *out = if at < partials { (at + 1) as f32 } else { 0.0 };
-        }
-    }
-}
 
 /// A wavetable's harmonics, as partials.
 #[derive(Clone, Debug)]
@@ -162,10 +115,9 @@ impl Frames {
     }
 }
 
-struct WavetableVoice {
+struct WavetableUnit {
     frames: Arc<Frames>,
     partials: usize,
-    round: Round,
 }
 
 impl ModuleSpec for WavetablePartials {
@@ -231,31 +183,35 @@ impl ModuleSpec for WavetablePartials {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<WavetableVoice>::memory(voices) + Frames::memory(self.table.frames())
+        crate::partials::alone_memory(voices)
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let frames = Arc::new(Frames::of(&self.table));
-        Each::build(numbering.count, || WavetableVoice {
-            frames: Arc::clone(&frames),
-            partials: self.partials,
-            round: Round::default(),
-        })
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+        Some(Box::new(WavetableUnit { frames: Arc::new(Frames::of(&self.table)), partials: self.partials }))
+    }
+
+    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+        std::mem::size_of::<WavetableUnit>() + std::mem::size_of::<Frames>() + 2 * std::mem::size_of::<usize>()
+            + Frames::memory(self.table.frames())
     }
 }
 
-impl Voice for WavetableVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (hertz, level, frame) = (
-            inputs.mono(WavetablePartials::PITCH),
-            inputs.mono(WavetablePartials::LEVEL),
-            inputs.mono(WavetablePartials::FRAME),
-        );
-        let frames = &*self.frames;
-        write_source(&mut self.round, &mut outputs, (hertz, level), self.partials, |k, at| {
-            let (amplitude, phase) = frames.at(frame[k], at);
-            ((at + 1) as f32, amplitude, phase)
-        });
+impl Unit for WavetableUnit {
+    fn frame(&mut self, context: &Context<'_>, out: &mut List) {
+        let [hertz, level, frame] = [0, 1, 2].map(|at| context.values[at]);
+        for at in 0..self.partials {
+            let (amplitude, phase) = self.frames.at(frame, at);
+            out.frequency[at] = (at + 1) as f32 * hertz;
+            out.amplitude[at] = amplitude * level;
+            out.pan[at] = 0.0;
+            out.phase[at] = phase;
+            out.number[at] = (at + 1) as f32;
+        }
+        out.len = self.partials;
     }
 }
 
@@ -310,11 +266,10 @@ impl ModePartials {
     }
 }
 
-struct ModesVoice {
+struct ModesUnit {
     shapes: Arc<Modes>,
-    ratios: Arc<[f32]>,
+    ratios: Box<[f32]>,
     modes: usize,
-    round: Round,
 }
 
 impl ModuleSpec for ModePartials {
@@ -389,32 +344,34 @@ impl ModuleSpec for ModePartials {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<ModesVoice>::memory(voices) + self.modes * std::mem::size_of::<f32>()
+        crate::partials::alone_memory(voices)
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let ratios: Arc<[f32]> = (0..self.modes).map(|k| self.shapes.ratio(k, 0.0) as f32).collect();
-        Each::build(numbering.count, || ModesVoice {
-            shapes: Arc::clone(&self.shapes),
-            ratios: Arc::clone(&ratios),
-            modes: self.modes,
-            round: Round::default(),
-        })
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+        let ratios = (0..self.modes).map(|k| self.shapes.ratio(k, 0.0) as f32).collect();
+        Some(Box::new(ModesUnit { shapes: Arc::clone(&self.shapes), ratios, modes: self.modes }))
+    }
+
+    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+        std::mem::size_of::<ModesUnit>() + self.modes * std::mem::size_of::<f32>()
     }
 }
 
-impl Voice for ModesVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (hertz, level, strike, pickup) = (
-            inputs.mono(ModePartials::PITCH),
-            inputs.mono(ModePartials::LEVEL),
-            inputs.mono(ModePartials::STRIKE),
-            inputs.mono(ModePartials::PICKUP),
-        );
-        let (shapes, ratios) = (&*self.shapes, &*self.ratios);
-        write_source(&mut self.round, &mut outputs, (hertz, level), self.modes, |k, at| {
-            let moved = shapes.weight(at) * shapes.shape(at, strike[k]) * shapes.shape(at, pickup[k]);
-            (ratios[at], moved, 0.0)
-        });
+impl Unit for ModesUnit {
+    fn frame(&mut self, context: &Context<'_>, out: &mut List) {
+        let [hertz, level, strike, pickup] = [0, 1, 2, 3].map(|at| context.values[at]);
+        for at in 0..self.modes {
+            let moved = self.shapes.weight(at) * self.shapes.shape(at, strike) * self.shapes.shape(at, pickup);
+            out.frequency[at] = self.ratios[at] * hertz;
+            out.amplitude[at] = moved * level;
+            out.pan[at] = 0.0;
+            out.phase[at] = 0.0;
+            out.number[at] = (at + 1) as f32;
+        }
+        out.len = self.modes;
     }
 }

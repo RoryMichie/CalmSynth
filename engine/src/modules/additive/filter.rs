@@ -139,9 +139,9 @@ impl Shape for FilterShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
-        let (cutoff, q) = (own[0][k].max(1e-3), own[1][k].max(1e-3));
-        let a = libm::exp2f(own[2][k] * (std::f32::consts::LOG2_10 / 40.0));
+    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
+        let (cutoff, q) = (own[0].max(1e-3), own[1].max(1e-3));
+        let a = libm::exp2f(own[2] * (std::f32::consts::LOG2_10 / 40.0));
         let x = p.frequency.abs() / cutoff;
         let first = stage(self.response, x, q, a);
         let rest = match self.response {

@@ -1,224 +1,77 @@
-//! Partials as a stream (docs/engine/partials.md): how a port of [`Signal::Partials`] carries a
-//! list of up to [`MOST`] sines through a patch whose every port carries numbers at the host's
-//! rate.
+//! Partials (docs/engine/partials.md): lists of sines, worked on a frame at a time in memory
+//! shared along a chain of modules, and never carried through the planner.
 //!
-//! The list is cut into [`GROUPS`] groups of [`LANES`] partials, and each sample carries one
-//! group: channel 0 says which, and the rest carry each of its partials' fields, a channel for each
-//! field of each lane. Partial `group * LANES + lane` is its slot. A source counts its groups round
-//! and round, so every partial is said again every [`GROUPS`] samples, a frame: 1.3 ms at 48 kHz.
-//! What hears the stream keeps what it was last told of each slot; so the stream may be delayed,
-//! padded for latency, or cut into any spans, and a slot is still known by the group that carries
-//! it, not by when it came.
+//! A port of [`Signal::Partials`] is a cable to the player and to the document, which holds that
+//! it joins only another and from one connection. Before a patch is planned, every chain of
+//! modules joined by partials becomes one hidden module, a [`Chain`]
+//! ([`Document::with_partials`](crate::Document::with_partials)), whose inputs and outputs are its
+//! members' others. The chain keeps a [`List`] for each member, for each voice, and every
+//! [`FRAME`] samples, counted from the note, runs its members in their order: a source fills its
+//! list, a shaper reads the list before it and fills its own, and the render reads the last.
+//! Between frames only what makes sound runs, a sample at a time. So the planner and the reference
+//! play a chain as one module, and a partial costs its arithmetic and nothing to move.
 //!
-//! The fields of a partial:
-//!
-//! * frequency, in hertz;
-//! * amplitude, the sine's peak, so 1 is a sine from -1 to 1; 0 is a slot with nothing in it;
-//! * pan, -1 to 1, a balance as the pan module's: at 0 both sides at the amplitude;
-//! * phase, in cycles, added to where the sine is;
-//! * number, which partial it is, 1 for the fundamental: what a module choosing partials by number
-//!   reads, kept by a partial wherever its frequency goes. 0 for an empty slot.
+//! A member's inputs that are not partials are read once a frame, at the frame's first sample:
+//! partials are worked at a frame's rate, 750 times a second at 48 kHz, which a render's straight
+//! lines between frames make smooth (docs/principles.md, section 4, has the exception).
 //!
 //! [`Signal::Partials`]: crate::Signal::Partials
 
-use crate::module::{ModuleSpec, Signal, VoiceInputs, VoiceOutputs};
+use std::sync::Arc;
 
-/// Whether a module hears or gives partials. Such a module plays at the host's rate wherever it
-/// is, as a frame's samples within an oversampled flow could not all cross its edge
-/// (docs/engine/partials.md, section 5).
+use crate::ModuleId;
+use crate::module::{
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
+};
+
+/// The most partials a list holds.
+pub const MOST: usize = 1024;
+/// Samples to a frame: how often a chain works its partials out.
+pub const FRAME: usize = 64;
+
+/// The kind of the hidden module a chain is.
+pub const CHAIN: &str = "partials chain";
+
+/// Whether a module hears or gives partials.
 pub fn carries(spec: &dyn ModuleSpec) -> bool {
     spec.inputs().iter().any(|input| input.signal == Signal::Partials)
         || spec.outputs().iter().any(|output| output.signal == Signal::Partials)
 }
 
-/// Whether output `port` of a module gives partials: a connection from it into a module with
-/// fewer voices takes the newest voice's, as a modulation's does, and never their sum.
+/// Whether output `port` of a module gives partials.
 pub fn gives(spec: &dyn ModuleSpec, port: usize) -> bool {
     spec.outputs().get(port).is_some_and(|output| output.signal == Signal::Partials)
 }
 
-/// Partials carried in each sample.
-pub const LANES: usize = 16;
-/// Samples to a frame, in which every slot is said once.
-pub const GROUPS: usize = 64;
-/// The most partials a stream carries.
-pub const MOST: usize = LANES * GROUPS;
-/// The fields of a partial, in the order of their channels.
-pub const FIELDS: usize = 5;
-/// The channels of a port of partials: the group, and each field of each lane.
-pub const CHANNELS: usize = 1 + FIELDS * LANES;
-
-/// A field of a partial.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Field {
-    Frequency = 0,
-    Amplitude = 1,
-    Pan = 2,
-    Phase = 3,
-    Number = 4,
-}
-
-impl Field {
-    pub const ALL: [Field; FIELDS] = [Field::Frequency, Field::Amplitude, Field::Pan, Field::Phase, Field::Number];
-}
-
-/// The channel saying which group a sample carries.
-pub const GROUP: usize = 0;
-
-/// The channel of a field of a lane.
-pub const fn channel(field: Field, lane: usize) -> usize {
-    1 + field as usize * LANES + lane
-}
-
-/// The group a sample says it carries, held to the groups there are, so a stream of nothing (an
-/// input with nothing connected hears 0) is group 0 with every slot empty.
-#[inline(always)]
-pub fn group_of(sample: f32) -> usize {
-    // A sample of the group channel is a whole number from 0 to 63, exactly, from any source.
-    (sample as usize).min(GROUPS - 1)
-}
-
-/// The slot of a lane of a group.
-#[inline(always)]
-pub const fn slot(group: usize, lane: usize) -> usize {
-    group * LANES + lane
-}
-
-/// A stream heard at a port, for one voice and one span.
-#[derive(Clone, Copy)]
-pub struct Heard<'a> {
-    pub group: &'a [f32],
-    channels: [&'a [f32]; CHANNELS],
-}
-
-impl<'a> Heard<'a> {
-    pub fn new(inputs: &VoiceInputs<'a>, port: usize) -> Self {
-        let channels = std::array::from_fn(|channel| inputs.channel(port, channel));
-        Self { group: channels[GROUP], channels }
-    }
-
-    /// What one field of one lane carries over the span.
-    #[inline(always)]
-    pub fn field(&self, field: Field, lane: usize) -> &'a [f32] {
-        self.channels[channel(field, lane)]
-    }
-
-    /// The span's length.
-    pub fn span(&self) -> usize {
-        self.group.len()
-    }
-}
-
-/// Copies the group and the fields not named from a stream heard to an output, as a module
-/// that changes some fields passes the rest on.
-pub fn pass_except(heard: &Heard<'_>, outputs: &mut VoiceOutputs<'_>, port: usize, changed: &[Field]) {
-    outputs.channel(port, GROUP).copy_from_slice(heard.group);
-    for field in Field::ALL.into_iter().filter(|field| !changed.contains(field)) {
-        for lane in 0..LANES {
-            outputs.channel(port, channel(field, lane)).copy_from_slice(heard.field(field, lane));
-        }
-    }
-}
-
-/// Where a source is in its round of groups: the group each sample of a span carries.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Round {
-    next: usize,
-}
-
-impl Round {
-    /// The group the first sample of the next span carries.
-    pub fn first(&self) -> usize {
-        self.next
-    }
-
-    /// Writes the group channel for a span and moves on past it.
-    pub fn write(&mut self, groups: &mut [f32]) {
-        for (k, sample) in groups.iter_mut().enumerate() {
-            *sample = ((self.next + k) % GROUPS) as f32;
-        }
-        self.next = (self.next + groups.len()) % GROUPS;
-    }
-}
-
-/// Every slot's fields as last heard, kept by a module that hears a stream: what a module
-/// working on whole frames, or on two streams at once, reads a slot from whenever it needs it.
-#[derive(Clone, Debug)]
-pub struct Slots {
-    pub frequency: Box<[f32; MOST]>,
-    pub amplitude: Box<[f32; MOST]>,
-    pub pan: Box<[f32; MOST]>,
-    pub phase: Box<[f32; MOST]>,
-    pub number: Box<[f32; MOST]>,
-}
-
-impl Default for Slots {
-    fn default() -> Self {
-        Self {
-            frequency: Box::new([0.0; MOST]),
-            amplitude: Box::new([0.0; MOST]),
-            pan: Box::new([0.0; MOST]),
-            phase: Box::new([0.0; MOST]),
-            number: Box::new([0.0; MOST]),
-        }
-    }
-}
-
-impl Slots {
-    /// Bytes a set of slots allocates.
-    pub const MEMORY: usize = FIELDS * MOST * std::mem::size_of::<f32>();
-
-    /// Takes in what sample `k` of a stream says of its group's slots.
-    #[inline]
-    pub fn hear(&mut self, heard: &Heard<'_>, k: usize) -> usize {
-        let group = group_of(heard.group[k]);
-        for lane in 0..LANES {
-            let at = slot(group, lane);
-            self.frequency[at] = heard.field(Field::Frequency, lane)[k];
-            self.amplitude[at] = heard.field(Field::Amplitude, lane)[k];
-            self.pan[at] = heard.field(Field::Pan, lane)[k];
-            self.phase[at] = heard.field(Field::Phase, lane)[k];
-            self.number[at] = heard.field(Field::Number, lane)[k];
-        }
-        group
-    }
-
-    /// Every slot emptied.
-    pub fn clear(&mut self) {
-        for field in [&mut self.frequency, &mut self.amplitude, &mut self.pan, &mut self.phase, &mut self.number] {
-            field.fill(0.0);
-        }
-    }
-}
-
-/// One partial's fields, as a module working on partials one at a time reads and changes them.
+/// One partial's fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Partial {
+    /// In hertz.
     pub frequency: f32,
+    /// The sine's peak: 1 is a sine from -1 to 1, below 0 a sine turned over, 0 nothing.
     pub amplitude: f32,
+    /// From -1 to 1, a balance as the pan module's.
     pub pan: f32,
+    /// In cycles, added to where the sine is.
     pub phase: f32,
+    /// Which partial it is, 1 for the fundamental; 0 for an empty slot.
     pub number: f32,
 }
 
 impl Partial {
-    /// Partial `lane` of sample `k` of a stream.
+    /// Whether the slot holds nothing: number 0 at no amplitude.
     #[inline(always)]
-    pub fn of(heard: &Heard<'_>, lane: usize, k: usize) -> Self {
-        Self {
-            frequency: heard.field(Field::Frequency, lane)[k],
-            amplitude: heard.field(Field::Amplitude, lane)[k],
-            pan: heard.field(Field::Pan, lane)[k],
-            phase: heard.field(Field::Phase, lane)[k],
-            number: heard.field(Field::Number, lane)[k],
-        }
+    pub fn empty(&self) -> bool {
+        self.amplitude == 0.0 && self.number == 0.0
     }
 
-    /// This partial moved `weight` of the way to `to`: 0 is this one, 1 the other.
+    /// This partial moved `weight` of the way to `to`: 0 is this one, 1 the other. The number is
+    /// this one's.
     #[inline(always)]
     pub fn towards(self, to: Self, weight: f32) -> Self {
         if weight >= 1.0 {
-            return to;
+            return Self { number: self.number, ..to };
         }
         if weight <= 0.0 {
             return self;
@@ -234,44 +87,407 @@ impl Partial {
     }
 }
 
-/// A stream heard, each partial changed by `change` and written to output `port`: given the
-/// sample, the lane, the slot, and the partial, it changes the partial in place. The group goes
-/// through as it came, so the output carries the same slots in the same samples. An empty slot,
-/// number 0 at no amplitude, is passed on as it came without `change` seeing it.
-pub fn reshape(
-    heard: &Heard<'_>,
-    outputs: &mut VoiceOutputs<'_>,
-    port: usize,
-    mut change: impl FnMut(usize, usize, usize, &mut Partial),
-) {
-    let span = heard.span();
-    outputs.channel(port, GROUP).copy_from_slice(heard.group);
-    for lane in 0..LANES {
-        let [frequency, amplitude, pan, phase, number] = Field::ALL.map(|field| heard.field(field, lane));
-        let [out_frequency, out_amplitude, out_pan, out_phase, out_number] =
-            outputs.channels(Field::ALL.map(|field| (port, channel(field, lane))));
-        out_frequency.copy_from_slice(&frequency[..span]);
-        out_amplitude.copy_from_slice(&amplitude[..span]);
-        out_pan.copy_from_slice(&pan[..span]);
-        out_phase.copy_from_slice(&phase[..span]);
-        out_number.copy_from_slice(&number[..span]);
+/// A list of partials, field by field: slot `at` of each array is one partial. Slots from `len`
+/// on are empty, and are never read.
+#[derive(Clone, Debug)]
+pub struct List {
+    pub frequency: Box<[f32; MOST]>,
+    pub amplitude: Box<[f32; MOST]>,
+    pub pan: Box<[f32; MOST]>,
+    pub phase: Box<[f32; MOST]>,
+    pub number: Box<[f32; MOST]>,
+    pub len: usize,
+}
+
+impl Default for List {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl List {
+    /// Bytes a list allocates.
+    pub const MEMORY: usize = 5 * MOST * std::mem::size_of::<f32>();
+
+    /// An empty list. It allocates, and is made only when a module is built.
+    pub fn new() -> Self {
+        Self {
+            frequency: Box::new([0.0; MOST]),
+            amplitude: Box::new([0.0; MOST]),
+            pan: Box::new([0.0; MOST]),
+            phase: Box::new([0.0; MOST]),
+            number: Box::new([0.0; MOST]),
+            len: 0,
+        }
+    }
+
+    #[inline(always)]
+    pub fn get(&self, at: usize) -> Partial {
+        if at >= self.len {
+            return Partial::default();
+        }
+        Partial {
+            frequency: self.frequency[at],
+            amplitude: self.amplitude[at],
+            pan: self.pan[at],
+            phase: self.phase[at],
+            number: self.number[at],
+        }
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, at: usize, p: Partial) {
+        self.frequency[at] = p.frequency;
+        self.amplitude[at] = p.amplitude;
+        self.pan[at] = p.pan;
+        self.phase[at] = p.phase;
+        self.number[at] = p.number;
+    }
+
+    /// This list made the same as `other`, up to its length.
+    pub fn copy_from(&mut self, other: &List) {
+        let n = other.len;
+        self.frequency[..n].copy_from_slice(&other.frequency[..n]);
+        self.amplitude[..n].copy_from_slice(&other.amplitude[..n]);
+        self.pan[..n].copy_from_slice(&other.pan[..n]);
+        self.phase[..n].copy_from_slice(&other.phase[..n]);
+        self.number[..n].copy_from_slice(&other.number[..n]);
+        self.len = n;
+    }
+}
+
+/// What a member is given for a frame.
+pub struct Context<'a> {
+    /// The note its voice plays.
+    pub note: &'a Note,
+    /// Its own inputs that are not partials, in their order, as they stand at the frame's first
+    /// sample: the first channel of each.
+    pub values: &'a [f32],
+    /// The lists at its inputs of partials, in their order; an empty list where nothing comes.
+    pub lists: &'a [&'a List],
+    /// Seconds a frame lasts.
+    pub seconds: f32,
+}
+
+impl Context<'_> {
+    /// The list at its first input of partials.
+    pub fn list(&self) -> &List {
+        self.lists[0]
+    }
+}
+
+/// One voice of a member of a chain: what it does to partials, once a frame, and the sound it
+/// makes, once a sample.
+pub trait Unit: Send {
+    /// A frame: it fills `out`, its list, where it gives partials; a member that does not is
+    /// handed a list it may use as it likes.
+    fn frame(&mut self, context: &Context<'_>, out: &mut List);
+
+    /// A sample of its outputs that are not partials, channel after channel, port after port,
+    /// given its own inputs at that sample.
+    fn sample(&mut self, values: &[f32], out: &mut [f32]) {
+        let _ = values;
+        out.fill(0.0);
+    }
+
+    /// A key is pressed for this voice, `first` where none was held.
+    fn note_on(&mut self, first: bool) {
+        let _ = first;
+    }
+
+    /// The voice has ended.
+    fn ended(&mut self) {}
+
+    /// Whether the voice has more to say after its key is up.
+    fn holds(&self) -> bool {
+        false
+    }
+}
+
+/// A member of a chain: a module of the document, and where it is joined.
+#[derive(Clone, Debug)]
+pub struct Member {
+    pub id: ModuleId,
+    pub spec: Arc<dyn ModuleSpec>,
+    /// For each of its inputs of partials, in their order, the member that feeds it, by its place
+    /// in the chain, or none.
+    pub fed_by: Vec<Option<usize>>,
+    /// Its inputs that are not partials, by its port numbers, in order.
+    pub own_inputs: Vec<usize>,
+    /// Its outputs that are not partials, by its port numbers, in order.
+    pub own_outputs: Vec<usize>,
+    /// Bypassed: it passes its first list on as it came.
+    pub bypassed: bool,
+}
+
+impl Member {
+    fn gives(&self) -> bool {
+        self.spec.outputs().iter().any(|output| output.signal == Signal::Partials)
+    }
+}
+
+/// A chain of modules joined by partials, played as one: its members in an order in which every
+/// member comes after what feeds it. Its inputs are its members' inputs that are not partials,
+/// member by member, and its outputs likewise.
+#[derive(Clone, Debug)]
+pub struct Chain {
+    pub members: Vec<Member>,
+    pub voicing: Voicing,
+    /// Where each member's ports are among the chain's, worked out once with it.
+    shape: Arc<Shape>,
+}
+
+impl Chain {
+    pub fn new(members: Vec<Member>, voicing: Voicing) -> Self {
+        let shape = Arc::new(Shape::of(&members));
+        Self { members, voicing, shape }
+    }
+
+    /// The chain's port of member `member`'s input `port`, where it is one of the chain's.
+    pub fn input_of(&self, member: usize, port: usize) -> Option<usize> {
+        let before: usize = self.members[..member].iter().map(|m| m.own_inputs.len()).sum();
+        self.members[member].own_inputs.iter().position(|&own| own == port).map(|at| before + at)
+    }
+
+    /// The chain's port of member `member`'s output `port`.
+    pub fn output_of(&self, member: usize, port: usize) -> Option<usize> {
+        let before: usize = self.members[..member].iter().map(|m| m.own_outputs.len()).sum();
+        self.members[member].own_outputs.iter().position(|&own| own == port).map(|at| before + at)
+    }
+}
+
+impl ModuleSpec for Chain {
+    fn name(&self) -> &'static str {
+        CHAIN
+    }
+
+    fn own_inputs(&self) -> Vec<Input> {
+        let mut inputs = Vec::new();
+        for member in &self.members {
+            let theirs = member.spec.inputs();
+            inputs.extend(member.own_inputs.iter().map(|&port| theirs[port]));
+        }
+        inputs
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        let mut outputs = Vec::new();
+        for member in &self.members {
+            let theirs = member.spec.outputs();
+            outputs.extend(member.own_outputs.iter().map(|&port| theirs[port]));
+        }
+        outputs
+    }
+
+    fn voicing(&self) -> Voicing {
+        self.voicing
+    }
+
+    fn voicing_is_fixed(&self) -> bool {
+        true
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        let units: usize = self.members.iter().map(|member| member.spec.partial_unit_memory(config)).sum();
+        let lists = (self.members.len() + 2) * List::MEMORY;
+        let scratch = (self.shape.inputs + self.shape.most_out) * std::mem::size_of::<f32>();
+        let boxes = self.members.len() * (std::mem::size_of::<Box<dyn Unit>>() + std::mem::size_of::<List>());
+        Each::<ChainVoice>::memory(voices) + voices * (units + lists + scratch + boxes)
+    }
+
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let shape = &self.shape;
+        let seconds = (FRAME as f64 / config.sample_rate) as f32;
+        Each::build(numbering.count, || ChainVoice {
+            units: self
+                .members
+                .iter()
+                .map(|member| member.spec.partial_unit(config).unwrap_or_else(|| Box::new(Silent)))
+                .collect(),
+            lists: self.members.iter().map(|_| List::new()).collect(),
+            spare: List::new(),
+            empty: List::new(),
+            values: vec![0.0; shape.inputs].into_boxed_slice(),
+            made: vec![0.0; shape.most_out].into_boxed_slice(),
+            shape: Arc::clone(shape),
+            since: 0,
+            seconds,
+        })
+    }
+}
+
+/// Where each member's ports are among the chain's, worked out once.
+#[derive(Debug)]
+struct Shape {
+    members: Vec<Placing>,
+    inputs: usize,
+    most_out: usize,
+}
+
+#[derive(Debug)]
+struct Placing {
+    first_in: usize,
+    ins: usize,
+    first_out: usize,
+    out_channels: Vec<usize>,
+    fed_by: Vec<Option<usize>>,
+    gives: bool,
+    bypassed: bool,
+}
+
+impl Shape {
+    fn of(members: &[Member]) -> Self {
+        let (mut first_in, mut first_out, mut most_out) = (0, 0, 0);
+        let members = members
+            .iter()
+            .map(|member| {
+                let outputs = member.spec.outputs();
+                let out_channels: Vec<usize> =
+                    member.own_outputs.iter().map(|&port| outputs[port].signal.channels()).collect();
+                most_out = most_out.max(out_channels.iter().sum());
+                let placing = Placing {
+                    first_in,
+                    ins: member.own_inputs.len(),
+                    first_out,
+                    out_channels,
+                    fed_by: member.fed_by.clone(),
+                    gives: member.gives(),
+                    bypassed: member.bypassed,
+                };
+                first_in += member.own_inputs.len();
+                first_out += member.own_outputs.len();
+                placing
+            })
+            .collect();
+        Self { members, inputs: first_in, most_out }
+    }
+
+}
+
+struct ChainVoice {
+    units: Vec<Box<dyn Unit>>,
+    lists: Vec<List>,
+    spare: List,
+    empty: List,
+    /// Every input of the chain at the sample being worked, and a member's outputs at it.
+    values: Box<[f32]>,
+    made: Box<[f32]>,
+    shape: Arc<Shape>,
+    /// Samples since the voice's note, from which frames are counted.
+    since: usize,
+    seconds: f32,
+}
+
+impl Voice for ChainVoice {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        let span = outputs.span();
+        let shape = Arc::clone(&self.shape);
         for k in 0..span {
-            if amplitude[k] == 0.0 && number[k] == 0.0 {
-                continue;
+            for (port, value) in self.values.iter_mut().enumerate() {
+                *value = inputs.channel(port, 0)[k];
             }
-            let mut partial = Partial {
-                frequency: frequency[k],
-                amplitude: amplitude[k],
-                pan: pan[k],
-                phase: phase[k],
-                number: number[k],
-            };
-            change(k, lane, slot(group_of(heard.group[k]), lane), &mut partial);
-            out_frequency[k] = partial.frequency;
-            out_amplitude[k] = partial.amplitude;
-            out_pan[k] = partial.pan;
-            out_phase[k] = partial.phase;
-            out_number[k] = partial.number;
+            if self.since.is_multiple_of(FRAME) {
+                self.frame(note, &shape);
+            }
+            for (member, placing) in shape.members.iter().enumerate() {
+                if placing.out_channels.is_empty() {
+                    continue;
+                }
+                let channels: usize = placing.out_channels.iter().sum();
+                let values = &self.values[placing.first_in..placing.first_in + placing.ins];
+                self.units[member].sample(values, &mut self.made[..channels]);
+                let mut at = 0;
+                for (place, &count) in placing.out_channels.iter().enumerate() {
+                    for channel in 0..count {
+                        outputs.channel(placing.first_out + place, channel)[k] = self.made[at];
+                        at += 1;
+                    }
+                }
+            }
+            self.since += 1;
+        }
+    }
+
+    fn note_on(&mut self, first: bool) {
+        self.since = 0;
+        for unit in &mut self.units {
+            unit.note_on(first);
+        }
+    }
+
+    fn ended(&mut self) {
+        for unit in &mut self.units {
+            unit.ended();
+        }
+    }
+
+    fn holds(&self) -> bool {
+        self.units.iter().any(|unit| unit.holds())
+    }
+}
+
+impl ChainVoice {
+    /// Every member's frame, in the chain's order.
+    fn frame(&mut self, note: &Note, shape: &Shape) {
+        for (member, placing) in shape.members.iter().enumerate() {
+            // The member's own list is set aside while it is filled, so the lists before it may
+            // be read meanwhile; the spare takes its place, and they change back after.
+            std::mem::swap(&mut self.lists[member], &mut self.spare);
+            {
+                let mut fed: [&List; 2] = [&self.empty, &self.empty];
+                for (place, from) in placing.fed_by.iter().enumerate().take(2) {
+                    if let Some(from) = from {
+                        fed[place] = &self.lists[*from];
+                    }
+                }
+                let lists = &fed[..placing.fed_by.len().clamp(1, 2)];
+                if placing.bypassed && placing.gives {
+                    self.spare.copy_from(lists[0]);
+                } else {
+                    let context = Context {
+                        note,
+                        values: &self.values[placing.first_in..placing.first_in + placing.ins],
+                        lists,
+                        seconds: self.seconds,
+                    };
+                    self.units[member].frame(&context, &mut self.spare);
+                }
+            }
+            std::mem::swap(&mut self.lists[member], &mut self.spare);
+        }
+    }
+}
+
+/// The unit of a module of partials that has none: it gives nothing.
+pub struct Silent;
+
+impl Unit for Silent {
+    fn frame(&mut self, _: &Context<'_>, out: &mut List) {
+        out.len = 0;
+    }
+}
+
+/// Bytes [`alone`] allocates.
+pub fn alone_memory(voices: usize) -> usize {
+    Each::<SilentVoice>::memory(voices)
+}
+
+/// What a module of partials built on its own is: silence, as every one is played within a chain
+/// and is never built alone.
+pub fn alone(numbering: Numbering) -> Box<dyn Module> {
+    Each::build(numbering.count, || SilentVoice)
+}
+
+struct SilentVoice;
+
+impl Voice for SilentVoice {
+    fn process(&mut self, _: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        for port in 0..outputs.ports() {
+            outputs.channel(port, 0).fill(0.0);
         }
     }
 }

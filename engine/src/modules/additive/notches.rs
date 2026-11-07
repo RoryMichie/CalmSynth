@@ -53,11 +53,10 @@ impl Default for NotchesShape {
 /// The notches module.
 pub type Notches = Shaper<NotchesShape>;
 
-/// The position at each sample of a span, the rate run on.
+/// Where the rate has run the notches to, and where they stand at the frame.
 pub struct NotchesState {
     run: f64,
-    period: f64,
-    position: [f32; crate::module::CHUNK],
+    position: f32,
 }
 
 const SPACING: usize = 0;
@@ -113,19 +112,13 @@ impl Shape for NotchesShape {
         }
     }
 
-    fn state(&self, config: &EngineConfig) -> Self::State {
-        NotchesState { run: 0.0, period: 1.0 / config.sample_rate, position: [0.0; crate::module::CHUNK] }
+    fn state(&self, _: &EngineConfig) -> Self::State {
+        NotchesState { run: 0.0, position: 0.0 }
     }
 
-    fn begin(&self, state: &mut NotchesState, _: &Note, own: &[&[f32]], span: usize) {
-        for k in 0..span {
-            let moved = state.run + f64::from(own[POSITION][k]);
-            state.position[k] = moved.rem_euclid(1.0) as f32;
-            state.run += f64::from(own[RATE][k]) * state.period;
-            if !(0.0..1.0).contains(&state.run) {
-                state.run = state.run.rem_euclid(1.0);
-            }
-        }
+    fn begin(&self, state: &mut NotchesState, _: &Note, own: &[f32], seconds: f32) {
+        state.position = (state.run + f64::from(own[POSITION])).rem_euclid(1.0) as f32;
+        state.run = (state.run + f64::from(own[RATE]) * f64::from(seconds)).rem_euclid(1.0);
     }
 
     fn note_on(&self, state: &mut NotchesState, first: bool) {
@@ -135,27 +128,27 @@ impl Shape for NotchesShape {
     }
 
     #[inline]
-    fn change(&self, state: &NotchesState, own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
+    fn change(&self, state: &NotchesState, own: &[f32], p: &mut Partial) {
         let f = p.frequency.abs();
-        let (lowest, highest) = (own[LOWEST][k].max(1e-3), own[HIGHEST][k]);
+        let (lowest, highest) = (own[LOWEST].max(1e-3), own[HIGHEST]);
         if f <= lowest || f >= highest || f <= 0.0 {
             return;
         }
-        let spacing = own[SPACING][k].max(1e-6);
+        let spacing = own[SPACING].max(1e-6);
         let across = libm::log2f(f / lowest);
         let cycles = match self.spacing {
             Spacing::Octaves => across / spacing,
             Spacing::Hertz => f / spacing,
-        } - state.position[k];
+        } - state.position;
         // |cos(phi / 2)| with phi = 2 pi cycles: the cosine of half a turn of the cycles.
         let open = libm::cosf(std::f32::consts::PI * cycles).abs();
-        let sharpness = own[SHARPNESS][k].max(1e-3);
+        let sharpness = own[SHARPNESS].max(1e-3);
         let open = if sharpness == 1.0 { open } else { libm::powf(open, 1.0 / sharpness) };
         let window = {
             // Where the partial is from the lowest (0) to the highest (1), and how near an end.
             let u = across / libm::log2f(highest / lowest);
             let end = u.min(1.0 - u);
-            let fade = own[FADE][k].clamp(0.0, 1.0);
+            let fade = own[FADE].clamp(0.0, 1.0);
             if end * 2.0 >= fade {
                 1.0
             } else {
@@ -163,6 +156,6 @@ impl Shape for NotchesShape {
                 s * s
             }
         };
-        p.amplitude *= 1.0 - own[DEPTH][k].clamp(0.0, 1.0) * window * (1.0 - open);
+        p.amplitude *= 1.0 - own[DEPTH].clamp(0.0, 1.0) * window * (1.0 - open);
     }
 }

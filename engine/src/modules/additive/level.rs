@@ -29,7 +29,7 @@ impl Shape for LevelShape {
     fn state(&self, _: &EngineConfig) -> Self::State {}
 
     #[inline]
-    fn change(&self, _: &(), own: &[&[f32]], k: usize, _: usize, p: &mut Partial) {
-        p.amplitude *= own[0][k] * own[1][k];
+    fn change(&self, _: &(), own: &[f32], p: &mut Partial) {
+        p.amplitude *= own[0] * own[1];
     }
 }

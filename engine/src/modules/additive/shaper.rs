@@ -8,16 +8,11 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
-};
-use crate::partials::{Heard, Partial, reshape};
+use crate::module::{EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voicing};
+use crate::partials::{Context, List, Partial, Unit, alone};
 use crate::settings::{Setting, SettingChange};
 
-use super::choose::{Choose, Ports};
-
-/// The most inputs a kind has of its own.
-pub const MOST_OWN: usize = 8;
+use super::choose::Choose;
 
 /// What a kind does to one partial.
 pub trait Shape: Clone + Debug + PartialEq + Send + Sync + 'static {
@@ -51,14 +46,14 @@ pub trait Shape: Clone + Debug + PartialEq + Send + Sync + 'static {
         0
     }
 
-    /// A span begins: what is the same for every partial of a sample may be worked out here, once.
-    /// `own` is what its own inputs hear.
-    fn begin(&self, state: &mut Self::State, note: &Note, own: &[&[f32]], span: usize) {
-        let _ = (state, note, own, span);
+    /// A frame begins: what is the same for every partial of it may be worked out here, once.
+    /// `own` is what its own inputs hear at the frame, and a frame lasts `seconds`.
+    fn begin(&self, state: &mut Self::State, note: &Note, own: &[f32], seconds: f32) {
+        let _ = (state, note, own, seconds);
     }
 
-    /// What it makes of partial `p` at sample `k`, in slot `slot`.
-    fn change(&self, state: &Self::State, own: &[&[f32]], k: usize, slot: usize, p: &mut Partial);
+    /// What it makes of partial `p`.
+    fn change(&self, state: &Self::State, own: &[f32], p: &mut Partial);
 
     /// A key is pressed for this voice.
     fn note_on(&self, state: &mut Self::State, first: bool) {
@@ -101,10 +96,9 @@ impl<S: Shape> Shaper<S> {
     }
 }
 
-struct ShaperVoice<S: Shape> {
+struct ShaperUnit<S: Shape> {
     shape: S,
     choose: Choose,
-    own: usize,
     state: S::State,
 }
 
@@ -140,10 +134,8 @@ impl<S: Shape> ModuleSpec for Shaper<S> {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let own = self.shape.inputs();
-        debug_assert!(own.len() <= MOST_OWN);
         let mut inputs = vec![Input::partials("partials")];
-        inputs.extend(own);
+        inputs.extend(self.shape.inputs());
         inputs.extend(self.choose.inputs());
         inputs
     }
@@ -160,46 +152,51 @@ impl<S: Shape> ModuleSpec for Shaper<S> {
         0
     }
 
-    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<ShaperVoice<S>>::memory(voices) + voices * self.shape.state_memory(config)
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        crate::partials::alone_memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let own = self.shape.inputs().len();
-        Each::build(numbering.count, || ShaperVoice {
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn Unit>> {
+        Some(Box::new(ShaperUnit {
             shape: self.shape.clone(),
             choose: self.choose.clone(),
-            own,
             state: self.shape.state(config),
-        })
+        }))
+    }
+
+    fn partial_unit_memory(&self, config: &EngineConfig) -> usize {
+        std::mem::size_of::<ShaperUnit<S>>() + self.shape.state_memory(config) + self.choose.memory()
     }
 }
 
-impl<S: Shape> Voice for ShaperVoice<S> {
-    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let heard = Heard::new(&inputs, Shaper::<S>::PARTIALS);
-        let span = heard.span();
-        let mut own: [&[f32]; MOST_OWN] = [&[]; MOST_OWN];
-        for (at, own) in own.iter_mut().enumerate().take(self.own) {
-            *own = inputs.mono(Shaper::<S>::OWN + at);
-        }
-        let own = &own[..self.own];
-        let ports = Ports::after(Shaper::<S>::OWN + self.own);
-        let (from, to, edge) = (inputs.mono(ports.from), inputs.mono(ports.to), inputs.mono(ports.edge));
-        self.shape.begin(&mut self.state, note, own, span);
+impl<S: Shape> Unit for ShaperUnit<S> {
+    fn frame(&mut self, context: &Context<'_>, out: &mut List) {
+        let heard = context.list();
+        // Its own inputs, then the three that choose: from, to, and edge.
+        let (own, choosing) = context.values.split_at(context.values.len() - 3);
+        let (from, to, edge) = (choosing[0], choosing[1], choosing[2]);
+        self.shape.begin(&mut self.state, context.note, own, context.seconds);
         let (shape, choose, state) = (&self.shape, &self.choose, &self.state);
-        reshape(&heard, &mut outputs, 0, |k, _, slot, p| {
-            if p.number == 0.0 && p.amplitude == 0.0 {
-                return;
+        for at in 0..heard.len {
+            let p = heard.get(at);
+            if p.empty() {
+                out.set(at, p);
+                continue;
             }
-            let weight = choose.weight(p, from[k], to[k], edge[k]);
+            let weight = choose.weight(&p, from, to, edge);
             if weight <= 0.0 {
-                return;
+                out.set(at, p);
+                continue;
             }
-            let mut made = *p;
-            shape.change(state, own, k, slot, &mut made);
-            *p = p.towards(made, weight);
-        });
+            let mut made = p;
+            shape.change(state, own, &mut made);
+            out.set(at, p.towards(made, weight));
+        }
+        out.len = heard.len;
     }
 
     fn note_on(&mut self, first: bool) {

@@ -126,6 +126,9 @@ pub fn render_one_sample_at_a_time_with_input(
 ) -> [Vec<f32>; 2] {
     let host_input = calmsynth_engine::HostInput { start: 0, channels: input };
     let up_at_presses = up_at_presses(played);
+    // Chains of partials, each one hidden module, as the planner has them.
+    let chained = document.with_partials();
+    let document = chained.as_ref().unwrap_or(document);
     // Oversampled flows: a crossing between every two modules at two rates, as the planner has
     // them, and every body within a flow laid out and built at its rate.
     let zoned = document.with_zones();
@@ -267,8 +270,7 @@ pub fn render_one_sample_at_a_time_with_input(
                     && (!placed[to.0].per_voice
                         || placed[from.0].group != placed[to.0].group
                         || specs[placed[to.0].module].hears_its_voices_as_one())
-                    && (specs[placed[from.0].module].is_modulation()
-                        || calmsynth_engine::partials::gives(&*specs[placed[from.0].module], connection.from.port)),
+                    && specs[placed[from.0].module].is_modulation(),
                 on_the_way: Vec::new(),
                 by_note: placed[from.0].gives_voices()
                     && placed[to.0].per_voice
@@ -1397,6 +1399,7 @@ pub fn render_one_sample_at_a_time_with_input(
                             }
                         }
                         Played::Rest { input, value } if group == 0 => {
+                            let input = document.alias(input);
                             if let Some(module) = ids.iter().position(|&id| id == input.module) {
                                 if let Some((body, port)) = input_at(&placed, module, input.port) {
                                     let length = if placed[body].steps[port] {

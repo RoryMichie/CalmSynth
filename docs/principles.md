@@ -30,7 +30,7 @@ A name is chosen for what it leads a player to expect. The gain's plain multipli
 
 ## 4. Sound and parameters are one kind of signal
 
-Every port carries a stream of numbers at the host's rate, and any output may go to any input. Sound and a parameter differ only in channels (sound has two; a parameter one, unless it pays to have two, as pitch, phase, cutoff, pan, and a modulation do) and in how the controller joins them. Every signal is audio rate: there is no control rate, so every connection means the same thing and a modulator can move anything at any speed. docs/engine/graph.md, section 2.
+Every port carries a stream of numbers at the host's rate, and any output may go to any input. Sound and a parameter differ only in channels (sound has two; a parameter one, unless it pays to have two, as pitch, phase, cutoff, pan, and a modulation do) and in how the controller joins them. Every signal is audio rate: there is no control rate, so every connection means the same thing and a modulator can move anything at any speed. docs/engine/graph.md, section 2. The one exception is partials (docs/engine/partials.md, section 2), lists of sines worked a frame of 64 samples at a time within a chain, as working a thousand sines' worth of arithmetic every sample would cost a thousand times what the sound gains; what reaches them at the rate of sound is taken once a frame.
 
 ## 5. Every modulator gives out sound
 

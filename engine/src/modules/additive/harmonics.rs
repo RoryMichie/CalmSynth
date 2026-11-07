@@ -35,11 +35,8 @@ use std::sync::Arc;
 use calmsynth_dsp::oscillator::{phase_of_cycles, sin_of_phase};
 
 use crate::document::EditError;
-use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
-};
-use crate::partials::{Field, GROUPS, LANES, MOST, Round, channel, slot};
+use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
+use crate::partials::{Context, List, MOST, Unit, alone};
 use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue};
 
 /// Which wave's harmonics.
@@ -101,10 +98,10 @@ impl Harmonics {
     pub const WIDTH: usize = 2;
 }
 
-struct HarmonicsVoice {
+struct HarmonicsUnit {
     shape: HarmonicShape,
+    partials: usize,
     laws: Arc<Laws>,
-    round: Round,
 }
 
 /// What every slot carries but for the level and the pitch, which multiply it: worked out once
@@ -230,12 +227,19 @@ impl ModuleSpec for Harmonics {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<HarmonicsVoice>::memory(voices) + Laws::MEMORY
+        crate::partials::alone_memory(voices)
     }
 
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let laws = Arc::new(Laws::of(self));
-        Each::build(numbering.count, || HarmonicsVoice { shape: self.shape, laws: Arc::clone(&laws), round: Round::default() })
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, _: &EngineConfig) -> Option<Box<dyn Unit>> {
+        Some(Box::new(HarmonicsUnit { shape: self.shape, partials: self.partials, laws: Arc::new(Laws::of(self)) }))
+    }
+
+    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+        std::mem::size_of::<HarmonicsUnit>() + std::mem::size_of::<Laws>() + Laws::MEMORY + 2 * std::mem::size_of::<usize>()
     }
 }
 
@@ -263,51 +267,28 @@ fn pulse(n: usize, width: f32) -> (f32, f32) {
     (2.0 / PI * s.abs() / n as f32, if s < 0.0 { 0.75 } else { 0.25 })
 }
 
-impl Voice for HarmonicsVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let (hertz, level, width) = (inputs.mono(Harmonics::PITCH), inputs.mono(Harmonics::LEVEL), inputs.mono(Harmonics::WIDTH));
-        let span = hertz.len();
-        let first = self.round.first();
-        self.round.write(outputs.channel(0, crate::partials::GROUP));
+impl Unit for HarmonicsUnit {
+    fn frame(&mut self, context: &Context<'_>, out: &mut List) {
+        let (hertz, level, width) = (context.values[Harmonics::PITCH], context.values[Harmonics::LEVEL], context.values[Harmonics::WIDTH]);
         let laws = &*self.laws;
-        let pulsing = self.shape == HarmonicShape::Pulse;
-        // The slot each sample of the span carries in lane 0; lane l's is that plus l.
-        let mut at = [0usize; crate::module::CHUNK];
-        for (k, at) in at.iter_mut().enumerate().take(span) {
-            *at = slot((first + k) % GROUPS, 0);
+        let count = self.partials;
+        for at in 0..count {
+            out.frequency[at] = laws.ratio[at] * hertz;
         }
-        let at = &at[..span];
-        for lane in 0..LANES {
-            let out = outputs.channel(0, channel(Field::Frequency, lane));
-            for ((out, &at), &hertz) in out.iter_mut().zip(at).zip(hertz) {
-                *out = laws.ratio[at + lane] * hertz;
+        if self.shape == HarmonicShape::Pulse {
+            for at in 0..count {
+                let (amplitude, phase) = pulse(at + 1, width);
+                out.amplitude[at] = amplitude * level;
+                out.phase[at] = phase;
             }
-            let out = outputs.channel(0, channel(Field::Amplitude, lane));
-            if pulsing {
-                for (k, (out, &at)) in out.iter_mut().zip(at).enumerate() {
-                    let n = at + lane + 1;
-                    *out = if laws.number[at + lane] == 0.0 { 0.0 } else { pulse(n, width[k]).0 * level[k] };
-                }
-            } else {
-                for ((out, &at), &level) in out.iter_mut().zip(at).zip(level) {
-                    *out = laws.amplitude[at + lane] * level;
-                }
+        } else {
+            for at in 0..count {
+                out.amplitude[at] = laws.amplitude[at] * level;
             }
-            outputs.channel(0, channel(Field::Pan, lane)).fill(0.0);
-            let out = outputs.channel(0, channel(Field::Phase, lane));
-            if pulsing {
-                for (k, (out, &at)) in out.iter_mut().zip(at).enumerate() {
-                    *out = pulse(at + lane + 1, width[k]).1;
-                }
-            } else {
-                for (out, &at) in out.iter_mut().zip(at) {
-                    *out = laws.phase[at + lane];
-                }
-            }
-            let out = outputs.channel(0, channel(Field::Number, lane));
-            for (out, &at) in out.iter_mut().zip(at) {
-                *out = laws.number[at + lane];
-            }
+            out.phase[..count].copy_from_slice(&laws.phase[..count]);
         }
+        out.pan[..count].fill(0.0);
+        out.number[..count].copy_from_slice(&laws.number[..count]);
+        out.len = count;
     }
 }

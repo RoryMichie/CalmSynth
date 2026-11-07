@@ -1,10 +1,10 @@
 //! The renderer: partials made sound, by a bank of sines (calmsynth_dsp::additive), the end of
 //! every chain of additive modules.
 //!
-//! Each partial heard is told to its sine as its slot comes round in the stream, once a frame
-//! (docs/engine/partials.md): its frequency, its gain on each side by its pan as the pan module
-//! has it (a balance: 0 is the amplitude on both sides), and its phase. Its gains move in a
-//! straight line to what they were told over the frame, [`GROUPS`] samples, so a level that
+//! Each partial heard is told to its sine once a frame (docs/engine/partials.md): its frequency,
+//! its gain on each side by its pan as the pan module has it (a balance: 0 is the amplitude on
+//! both sides), and its phase. A slot told last frame and empty now is told silence. Its gains
+//! move in a straight line to what they were told over the frame, [`FRAME`] samples, so a level that
 //! changes from frame to frame is heard as a line through its frames, never a step; a frequency
 //! moves at once, which carries the phase on unbroken. A partial at or above the ceiling, or half
 //! the sample rate, is told silence and fades out over the frame: so nothing aliases, and a
@@ -21,11 +21,8 @@
 
 use calmsynth_dsp::additive::Bank;
 
-use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs, VoiceOutputs,
-    Voicing,
-};
-use crate::partials::{Field, GROUPS, Heard, LANES, MOST, group_of, slot};
+use crate::module::{EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
+use crate::partials::{Context, FRAME, List, MOST, Unit, alone};
 
 /// Partials made sound.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,9 +42,11 @@ impl Render {
     pub const CEILING: usize = 1;
 }
 
-struct RenderVoice {
+struct RenderUnit {
     bank: Bank,
     rate: f32,
+    /// How many slots the last frame told: those it told and this one does not are told silence.
+    told: usize,
 }
 
 impl ModuleSpec for Render {
@@ -79,69 +78,65 @@ impl ModuleSpec for Render {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<RenderVoice>::memory(voices) + voices * Bank::memory(MOST)
+        crate::partials::alone_memory(voices)
     }
 
-    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        let rate = config.sample_rate as f32;
-        Each::build(numbering.count, || RenderVoice { bank: Bank::new(MOST), rate })
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        alone(numbering)
+    }
+
+    fn partial_unit(&self, config: &EngineConfig) -> Option<Box<dyn Unit>> {
+        Some(Box::new(RenderUnit { bank: Bank::new(MOST), rate: config.sample_rate as f32, told: 0 }))
+    }
+
+    fn partial_unit_memory(&self, _: &EngineConfig) -> usize {
+        std::mem::size_of::<RenderUnit>() + Bank::memory(MOST)
     }
 }
 
-impl Voice for RenderVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
-        let heard = Heard::new(&inputs, Render::PARTIALS);
-        let ceiling = inputs.mono(Render::CEILING);
-        let [left, right] = outputs.stereo(0);
-        let ramp = GROUPS as f32;
-        let half = 0.5 * self.rate;
+impl Unit for RenderUnit {
+    fn frame(&mut self, context: &Context<'_>, _: &mut List) {
+        let heard = context.list();
+        let top = context.values[0].min(0.5 * self.rate);
         let period = 1.0 / f64::from(self.rate);
-        let fields = |field| -> [&[f32]; LANES] { std::array::from_fn(|lane| heard.field(field, lane)) };
-        let (frequencies, amplitudes, pans, phases) =
-            (fields(Field::Frequency), fields(Field::Amplitude), fields(Field::Pan), fields(Field::Phase));
-        for k in 0..heard.span() {
-            let group = group_of(heard.group[k]);
-            let top = ceiling[k].min(half);
-            for lane in 0..LANES {
-                let mut amplitude = amplitudes[lane][k];
-                // Silence told to a sine already silent changes nothing: the commonest case, every
-                // slot past what a source gives.
-                if amplitude == 0.0 && self.bank.quiet(slot(group, lane)) {
-                    continue;
-                }
-                let mut frequency = frequencies[lane][k];
-                let mut pan = pans[lane][k];
-                let mut phase = phases[lane][k];
-                // A partial that is not all numbers is silence, as the plugin makes such a sample.
-                if !(frequency.is_finite() && amplitude.is_finite() && pan.is_finite() && phase.is_finite()) {
-                    (frequency, amplitude, pan, phase) = (0.0, 0.0, 0.0, 0.0);
-                }
-                if frequency.abs() >= top {
-                    amplitude = 0.0;
-                }
-                let (gain_left, gain_right) =
-                    (amplitude * (1.0 - pan.clamp(0.0, 1.0)), amplitude * (1.0 + pan.clamp(-1.0, 0.0)));
-                let cycles = f64::from(frequency) * period;
-                self.bank.tell(slot(group, lane), cycles, gain_left, gain_right, phase, ramp);
+        let ramp = FRAME as f32;
+        let telling = heard.len.max(self.told);
+        for at in 0..telling {
+            let mut amplitude = if at < heard.len { heard.amplitude[at] } else { 0.0 };
+            if amplitude == 0.0 && self.bank.quiet(at) {
+                continue;
             }
-            [left[k], right[k]] = self.bank.next();
-            if group == GROUPS - 1 {
-                self.bank.tidy();
+            let p = heard.get(at);
+            let (mut frequency, mut pan, mut phase) = (p.frequency, p.pan, p.phase);
+            // A partial that is not all numbers is silence, as the plugin makes such a sample.
+            if !(frequency.is_finite() && amplitude.is_finite() && pan.is_finite() && phase.is_finite()) {
+                (frequency, amplitude, pan, phase) = (0.0, 0.0, 0.0, 0.0);
             }
+            if frequency.abs() >= top {
+                amplitude = 0.0;
+            }
+            let (left, right) = (amplitude * (1.0 - pan.clamp(0.0, 1.0)), amplitude * (1.0 + pan.clamp(-1.0, 0.0)));
+            self.bank.tell(at, f64::from(frequency) * period, left, right, phase, ramp);
         }
+        self.told = heard.len;
+        self.bank.tidy();
+    }
+
+    fn sample(&mut self, _: &[f32], out: &mut [f32]) {
+        let [left, right] = self.bank.next();
+        out[0] = left;
+        out[1] = right;
     }
 
     fn note_on(&mut self, first: bool) {
         if first {
             self.bank.restart();
+            self.told = 0;
         }
     }
 
     fn ended(&mut self) {
         self.bank.restart();
-    }
-
-    fn forget(&mut self) {
-        self.bank.restart();
+        self.told = 0;
     }
 }
