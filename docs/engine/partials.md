@@ -110,3 +110,70 @@ testing/tests/additive.rs: the saw rendered is its series below the ceiling, to 
 * A chain follows the host's tempo where any member does, every member alike.
 * A member's report, a probe's reading, or a tap on a member's output is not yet carried through a chain; nothing of partials has one.
 * The render glides no frequency between frames: a fast, wide sweep of a partial's frequency steps at the frame's rate, its phase unbroken. Gliding it would cost a turn's sine and cosine a partial a sample.
+
+## 10. The next round
+
+Designed with Rory, 7 November 2026, and not yet built; built in this order, the limit first, as several of the rest lean on it.
+
+### 10.1. The limit
+
+The render has a setting, partials, from 1 to 8192 and 1024 unless set: how many slots its lists hold. Before a patch is planned, a chain takes the largest of its renders' settings, and every member's lists, and every member's state kept for each slot, are made that size when the chain is built, off the audio thread. A chain's generation hashes the setting, so a change builds it anew.
+
+What it is for: a harmonic source alone gains little, as 1024 harmonics already reach half of 48 kHz from 23.4 Hz up. What gains is what multiplies partials: the stack and the intervals keeping limit / n, the sidebands keeping only the carriers that fit, the mix keeping half of each. Seven copies of a 40 Hz saw's 600 sounding harmonics is 4,200. Cost: 0.6 ns a sounding partial a sample, so 4,096 sounding at 48 kHz is some 12 percent of a core; a list is 20 bytes a slot, for each member and voice.
+
+The stack, the intervals, and the sidebands have a setting, skip above the ceiling, on unless set: a partial none of whose copies can sound below the render's ceiling, which the chain is also given, takes no slots. Off where a shaper after them lowers frequencies.
+
+### 10.2. The phase
+
+Every chosen partial's phase set: zero; alternate, 0 and a half; random, drawn for each note; or Schroeder's, phase(n) = n (n - 1) / (2 N) cycles over the N partials chosen, which spreads a flat spectrum's energy across the period and so keeps its peak low. The same spectrum, a different wave, which matters to whatever follows the render, a distortion above all, and to the saturator (10.8).
+
+### 10.3. The loudest
+
+Keeps the N loudest partials chosen, or those within some dB of the loudest, and silences the rest, each faded over a frame. A sound of its own, sparse and glassy, and a way to bound what a large limit costs.
+
+### 10.4. The lag
+
+Each partial's level and frequency follow what they are given at an attack and a release, frequency in pitch: the spectrum blurred in time. A hold input freezes every partial where it is.
+
+### 10.5. The magnet
+
+Each chosen partial is drawn to its nearest target, by the strength, from 0 to 1.
+
+* **Targets:** a list, each in semitones above the fundamental ("7s", "-12s") or hertz ("440h"), with "every 12s" repeating the semitones above and below at that interval, so "0s, 4s, 7s, every 12s" is a major chord in every octave: the spectrum quantized to a chord or a scale.
+* **The fundamental:** the note's pitch, as the sidebands and intervals take it, or partial 1's frequency as it stands; either way seen whether or not it is chosen.
+* **Nearest and moving, in pitch:** the boundary between targets at 100 and 200 Hz is at sqrt(100 * 200) = 141.4 Hz, not 150, and a partial moves f * (target / f)^strength.
+* **Reach:** how far in semitones a target draws, the strength falling off softly beyond it; unbounded unless set.
+* **Normalization,** on unless set: k partials drawn to one target are each scaled by (1 / sqrt(k))^strength, so their mean power holds. At strength 1 they would be k sines at one frequency, whose sum depends on the phases they arrived at and so differs note by note; over the last of the strength they are crossfaded into one partial at sqrt(sum of a_i^2), exact and in one slot.
+* **Cost:** targets in semitones keep their order, as do targets in hertz; the two are merged each frame, and a partial finds its target by walking the list alongside, as a source's partials rise, or by a binary search where they do not. Nothing to speak of beside the render's sine and cosine for each partial moved.
+
+### 10.6. The excitable morph
+
+Five inputs of partials: a, the carrier, heard at excitement 0; b, heard at 1; least and most excited, which say what excitement means; and the probe, what is measured against them, a where unconnected. So "least excited by a sine and most by a square", or one branch of a parallel chain into a and another into least.
+
+* **Excitement:** with d the distance from the probe to each,
+
+      excitement = d_least / (d_least + d_most),   0 where both are 0
+
+  exactly x where the probe is x of the way from least to most, and between 0 and 1 wherever it is; smoothed over a time, and given out as a signal, as the follower's are, a meter of how much like most the probe is.
+* **Distance:** each list's levels in dB below its own loudest, floored at -60, so shape counts and loudness does not; lined up by number, or on a grid of 24 steps an octave as the imprint's, for lists that are not harmonic. Euclidean.
+* **The morph,** a slerp: the amplitudes of a and b by slot, each as a vector, turned from one to the other along the great circle between them, their sizes moved in dB, so two spectra with nothing in common keep their power midway where a line between them would lose 3 dB; frequency evenly in pitch, pan in a line, phase the shorter way round.
+
+### 10.7. The sync
+
+A source: a slave wave (sine, saw, triangle, square) at a ratio of the master, reset each master period, its harmonics read off one period by a Fourier transform as the operators' are, only when an input moves. Hard sync swept without aliasing.
+
+### 10.8. The saturator
+
+Partials whose frequencies are whole multiples of the pitch, made one period of their wave by an inverse transform, put through a curve (the distortion's shapes, a shaper table, or a formula), and read back by a transform: distortion exact and alias-free. The transform is four times the highest harmonic or more, so what the curve makes above is folded only where it is far below the floor. Partials that are not harmonic pass through, or are rounded to the nearest harmonic, as set. About 2 percent of a core a voice at 8192 points.
+
+### 10.9. The spectral delay
+
+Each partial's level, and optionally its frequency, heard some time after it was given, the time set by a curve over frequency, with feedback: echoes that fall through the spectrum. Kept for each slot, frame by frame; memory is the delay's length times the limit, not bounded beyond what is asked.
+
+### 10.10. Resynthesis
+
+A recording analysed, off the audio thread, into partials, and a source that plays them.
+
+* **Analysis:** short transforms at a hop of a frame, several sizes so the lows are resolved and the highs are quick; peaks found and placed between bins by a parabola; peaks joined into tracks from frame to frame (McAulay and Quatieri), a track born and ended with a fade. Whole songs: the analysis is kept in memory whole, and saved beside the patch, with no bound beyond the machine's.
+* **The source:** the tracks sounding at a frame, the loudest first up to the limit, each a partial whose number is its track's; a position or a speed, so time is stretched freely; and its pitch as recorded, or moved by the note against a root.
+* **Later:** the residual, what the partials leave, as noise.
