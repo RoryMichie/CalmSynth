@@ -41,7 +41,7 @@ use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion,
 use crate::modules::SurgeBonsai;
 use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
 use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
-use crate::modules::{ExcitableMorph, Magnet};
+use crate::modules::{ExcitableMorph, Magnet, Saturator, SyncPartials};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::settings::{SettingChange, SettingValue};
 
@@ -302,6 +302,12 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Resynthesis::default()),
         },
         Kind {
+            key: "additive/sync",
+            title: "sync",
+            insertable: true,
+            make: || Arc::new(SyncPartials::default()),
+        },
+        Kind {
             key: "additive/modes",
             title: "modes",
             insertable: true,
@@ -372,6 +378,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "loudest",
             insertable: true,
             make: || Arc::new(Loudest::default()),
+        },
+        Kind {
+            key: "additive/saturator",
+            title: "saturator",
+            insertable: true,
+            make: || Arc::new(Saturator::default()),
         },
         Kind {
             key: "additive/magnet",

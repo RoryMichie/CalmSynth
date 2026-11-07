@@ -928,6 +928,36 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
+        name: "additive/sync",
+        text: "An additive source: hard sync, the classic sweeping, tearing oscillator sound, as partials. A slave wave at the ratio times the note's pitch restarts at every cycle of the note, and the harmonics of the wave that makes are worked out exactly, so sweeping the ratio, the whole point of sync, never aliases however high it goes. Whole-number ratios give the plain wave that many times higher; everything between gives sync's formant-like peak moving through the harmonics. Sweep the ratio with an envelope for the classic sync lead or bass.",
+        inputs: &[
+            ("pitch", "The note's pitch, in semitones from the key played: the master."),
+            ("level", "What every partial's level is multiplied by."),
+            ("ratio", "The slave's frequency as a multiple of the master's, from 1 to 16."),
+        ],
+        outputs: &[("partials", "The synced wave's harmonics.")],
+        settings: &[
+            ("shape", "The slave's wave: sine, triangle, saw, or square."),
+            ("harmonics", "How many harmonics it gives; the render's partials limit them too."),
+        ],
+    },
+    About {
+        name: "additive/saturator",
+        text: "Distortion of partials with no aliasing at all. The harmonic partials are turned into one cycle of their wave, put through one of the distortion module's shapes, and turned back into partials, so every harmonic the shape makes lands exactly on a harmonic, however hard it is driven. Partials that are not harmonics of the fundamental pass through untouched, or with round on are treated as the nearest harmonic. The phase module before it changes how hard the shape bites: Schroeder's phases make a much lower peak to clip than all at zero.\n\nThe fundamental is partial 1 where there is one, and the note otherwise. Everything it gives is in the centre; put a spread after it to widen it again.",
+        inputs: &[
+            ("partials", "The partials to distort."),
+            ("drive", "How far the wave is turned up into the shape, in dB."),
+            ("bias", "For the lopsided shape, how far to one side, which brings even harmonics."),
+            ("amount", "For Serum's shapes, how hard the shape is."),
+            ("mix", "How much of the distorted harmonics against the clean ones, mixed exactly harmonic by harmonic."),
+        ],
+        outputs: &[("partials", "The partials, distorted.")],
+        settings: &[
+            ("shape", "The distortion's shape, as the distortion module's."),
+            ("round", "Off unless set: partials that are not harmonics pass through. On, each is taken as the nearest harmonic, so a stack or a stretched sound is distorted too, its detuning lost."),
+        ],
+    },
+    About {
         name: "additive/magnet",
         text: "Draws every chosen partial towards the nearest of a list of target frequencies, by the strength: at 0 nothing moves, at 1 every partial sits on a target. Targets in semitones follow the note, so 0s, 4s, 7s, every 12s snaps a whole spectrum onto a major chord in every octave, quantizing even noise or a resynthesized recording to harmony. Targets in hertz stay put whatever the note, so a spectrum can be squeezed through fixed resonances, like a formant or the eye of a needle. Between 0 and 1 partials near a target beat against each other as they close in.\n\nNearness is in pitch, as you hear it, and partials move evenly in pitch. With normalize on, partials drawn onto the same target merge into one as the strength nears 1, carrying their combined power, so the level stays steady from note to note; with it off, they add with whatever phases they arrive at, which can be anything from silence to all of them at once.",
         inputs: &[

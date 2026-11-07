@@ -75,7 +75,7 @@ impl Distortion {
 }
 
 /// The shapes, in the order the shape setting lists them.
-const SHAPES: [shaper::Shape; 16] = [
+pub(crate) const SHAPES: [shaper::Shape; 16] = [
     shaper::Shape::Soft,
     shaper::Shape::Hard,
     shaper::Shape::Fold,
@@ -95,7 +95,7 @@ const SHAPES: [shaper::Shape; 16] = [
 ];
 
 /// Whether a shape takes the amount, as Serum's do.
-fn takes_amount(shape: shaper::Shape) -> bool {
+pub(crate) fn takes_amount(shape: shaper::Shape) -> bool {
     !matches!(
         shape,
         shaper::Shape::Soft

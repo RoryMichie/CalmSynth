@@ -15,5 +15,6 @@ const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Ei
 
 pub use bit_crusher::Crusher;
 pub use distortion::Distortion;
+pub(crate) use distortion::{SHAPES, takes_amount};
 pub use pickup::Pickup;
 pub use shaper_table::{ShaperTable, default_table as default_shaper_table};

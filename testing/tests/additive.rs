@@ -1350,3 +1350,104 @@ mod excitable {
         assert_same_bits(&whole.left, &left);
     }
 }
+
+mod sync_and_saturator {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{HarmonicShape, Harmonics, Render, Saturator, SyncPartials};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::{Document, ModuleSpec};
+    use calmsynth_render::render;
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time;
+
+    use super::{CONFIG, level, pressed, saw, through};
+
+    /// A sync at a ratio, at A3, into the render: the run from half a second on.
+    fn synced(shape: usize, ratio: f32) -> Vec<f32> {
+        let mut patch = Document::new();
+        let sync = SyncPartials::default().with_setting("shape", &SettingChange::Choice(shape)).unwrap();
+        let source = patch.add_named(sync, "sync".into());
+        let renderer = patch.add(Render::default());
+        let output = patch.output();
+        patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        patch.set_rest(source.port(SyncPartials::RATIO), ratio).unwrap();
+        render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]).left[24_000..].to_vec()
+    }
+
+    #[test]
+    fn a_saw_synced_at_a_whole_ratio_is_a_saw_that_many_times_higher() {
+        // Ratio 1 is the saw itself, and 2 a saw an octave up: its odd harmonics absent.
+        let one = synced(2, 1.0);
+        for n in 1..=6 {
+            assert!((level(&one, 220.0 * n as f64) - saw(n)).abs() < 3e-3, "ratio 1, harmonic {n}");
+        }
+        let two = synced(2, 2.0);
+        for n in 1..=6 {
+            let expected = if n % 2 == 0 { saw(n / 2) } else { 0.0 };
+            assert!((level(&two, 220.0 * n as f64) - expected).abs() < 3e-3, "ratio 2, harmonic {n}");
+        }
+    }
+
+    #[test]
+    fn a_sine_synced_at_one_and_a_half_is_its_series_worked_on_the_wave() {
+        // sin(3 pi t) over a period, begun again at each: its harmonics by a long sum on the wave.
+        let heard = synced(0, 1.5);
+        let steps = 1 << 16;
+        for n in 1..=5 {
+            let (mut re, mut im) = (0.0f64, 0.0f64);
+            for j in 0..steps {
+                let t = (j as f64 + 0.5) / steps as f64;
+                let x = (std::f64::consts::TAU * 1.5 * t).sin();
+                re += x * (std::f64::consts::TAU * n as f64 * t).cos();
+                im += x * (std::f64::consts::TAU * n as f64 * t).sin();
+            }
+            let expected = 2.0 * re.hypot(im) / steps as f64;
+            let at = level(&heard, 220.0 * n as f64);
+            assert!((at - expected).abs() < 3e-3, "harmonic {n}: {at} where {expected}");
+        }
+    }
+
+    #[test]
+    fn the_saturator_of_a_sine_is_its_shape_s_series_and_passes_the_rest() {
+        // A sine of 1 hard clipped at a drive of 6 dB: twice a sine, held at 1, its odd harmonics
+        // as a long sum on the wave says.
+        let saturator = Saturator::default().with_setting("shape", &SettingChange::Choice(1)).unwrap();
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![saturator]);
+        patch.set_rest(ids[0].port(Saturator::DRIVE), 20.0 * 2f32.log10()).unwrap();
+        let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]).left[24_000..].to_vec();
+        let steps = 1 << 16;
+        for n in 1..=7 {
+            let (mut re, mut im) = (0.0f64, 0.0f64);
+            for j in 0..steps {
+                let t = (j as f64 + 0.5) / steps as f64;
+                let x = (2.0 * (std::f64::consts::TAU * t).sin()).clamp(-1.0, 1.0);
+                re += x * (std::f64::consts::TAU * n as f64 * t).cos();
+                im += x * (std::f64::consts::TAU * n as f64 * t).sin();
+            }
+            let expected = 2.0 * re.hypot(im) / steps as f64;
+            let at = level(&heard, 220.0 * n as f64);
+            assert!((at - expected).abs() < 3e-3, "harmonic {n}: {at} where {expected}");
+        }
+    }
+
+    #[test]
+    fn sync_and_the_saturator_are_the_same_bits_in_any_blocks_and_as_the_reference() {
+        let saturator: Arc<dyn ModuleSpec> = Arc::new(Saturator::default());
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 64), vec![saturator]);
+        patch.set_rest(ids[0].port(Saturator::DRIVE), 12.0).unwrap();
+        let sync = patch.add(SyncPartials::default());
+        let render_id = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+        patch.connect(sync.port(0), render_id.port(Render::PARTIALS)).unwrap();
+        patch.set_rest(sync.port(SyncPartials::RATIO), 3.3).unwrap();
+        let played = [pressed(0, 57), pressed(3000, 62)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+            let cut = render(&patch, CONFIG, &blocks, &played);
+            assert_same_bits(&whole.left, &cut.left);
+        }
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
