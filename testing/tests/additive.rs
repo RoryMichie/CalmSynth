@@ -1197,6 +1197,32 @@ mod resynthesis {
     }
 
     #[test]
+    fn slowed_with_attacks_it_keeps_the_speed_s_time() {
+        // Clicks every 250 ms over a tone that goes from 1 to 2 kHz at 1.5 s: at half speed, six
+        // attacks played at their own speed before the change would bring it 120 ms early, but
+        // caught up after each, the change is heard at 3 s.
+        let wave: Vec<f32> = (0..96_000)
+            .map(|n| {
+                let t = n as f64 / RATE;
+                let tone = if t < 1.5 { 1000.0 } else { 2000.0 };
+                let click = if n % 12_000 < 48 { 0.8 * (1.0 - (n % 12_000) as f64 / 48.0) } else { 0.0 };
+                (0.3 * (std::f64::consts::TAU * tone * t).sin() + click) as f32
+            })
+            .collect();
+        let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], RATE, Some(60), None));
+        let (mut patch, source) = patch(audio, &[("noise density", SettingChange::Whole(0))]);
+        patch.set_rest(source.port(Resynthesis::SPEED), 0.5).unwrap();
+        let heard = render(&patch, CONFIG, &[168_000], &[pressed(0, 60)]).left;
+        // Where 2 kHz first outweighs 1 kHz, in 10 ms steps.
+        let change = (250..340)
+            .map(|k| k * 480)
+            .find(|&at| level(&heard[at..at + 480], 2000.0) > level(&heard[at..at + 480], 1000.0))
+            .expect("the change");
+        let seconds = change as f64 / RATE;
+        assert!((seconds - 3.0).abs() < 0.04, "the change heard at {seconds} s");
+    }
+
+    #[test]
     fn resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let audio = recording(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], &[(450.0, 0.2, 0.4)]);
         let (mut patch, source) = patch(audio, &[]);

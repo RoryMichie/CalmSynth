@@ -140,6 +140,29 @@ fn main() {
         std::fs::write(&out, bytes).expect("written");
     }
 
+    // Drift: for each ten seconds, the lag within 20 ms at which the resynthesis's left side best
+    // matches the recording's over a second, and how well.
+    {
+        let reach = (0.02 * rate) as i64;
+        let span = rate as usize;
+        let mut words = Vec::new();
+        let mut at = span;
+        while at + span + reach as usize <= frames.min(channels[0].len()) {
+            let (mut best, mut best_lag) = (f64::MIN, 0i64);
+            for lag in -reach..=reach {
+                let dot: f64 = (0..span).step_by(2).map(|n| f64::from(left[(at as i64 + n as i64 + lag) as usize]) * f64::from(channels[0][at + n])).sum();
+                if dot > best {
+                    (best, best_lag) = (dot, lag);
+                }
+            }
+            let size = |x: &[f32]| x.iter().step_by(2).map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+            let shifted = &left[(at as i64 + best_lag) as usize..(at as i64 + best_lag) as usize + span];
+            let c = best / (size(shifted) * size(&channels[0][at..at + span])).max(1e-30);
+            words.push(format!("{:.0} s: {best_lag:+} at {c:.2}", at as f64 / rate));
+            at += 10 * span;
+        }
+        println!("best lag in samples, by time: {}", words.join(", "));
+    }
     // Coherence by octave, the left side: how far the resynthesis is the recording's very wave,
     // 1 where it is, by the cross-spectrum over the whole of it.
     {

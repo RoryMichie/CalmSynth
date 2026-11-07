@@ -13,8 +13,11 @@
 //! position says where, 0 the start and 1 the end, for an envelope or an LFO to scan. Off either
 //! end it is silent, or with loop on, comes round again. With attacks on, as unless set, moving
 //! forwards slower than recorded, an attack the analysis found is played at its own speed for the
-//! attack's length, and the stretch takes up again after it: so a slowed recording keeps the
-//! snap of its attacks, and only what sustains is stretched. A note begun within an attack plays
+//! attack's length, and the stretch takes up again after it, a little slower until it has caught
+//! up the time the attack ran ahead, a quarter of a second to the time ahead: so a slowed
+//! recording keeps the snap of its attacks, only what sustains is stretched, and the whole keeps
+//! the speed's time, as attacks at their own speed alone would drift ahead, 20 ms an attack at
+//! half speed. A note begun within an attack plays
 //! the rest of it so.
 //!
 //! Each band's tracks are read between the peaks about the moment reached at their own times, as
@@ -52,6 +55,10 @@ pub const BAND_LAYOUTS: &[&str] = &["four", "octaves"];
 /// What the analysis keeps: the peaks that are sines, and noise; or every bin. Named by Rory,
 /// 8 November 2026.
 pub const MODELS: &[&str] = &["high-quality", "unnecessarily high-quality"];
+
+/// How long, in seconds, the playing takes to catch up the time attacks at their own speed ran
+/// ahead of the speed.
+const CATCH_UP: f64 = 0.25;
 
 /// The longest a track's last peak fades out; and how long its first fades in, short, as a track
 /// begins at its attack.
@@ -328,6 +335,7 @@ impl ModuleSpec for Resynthesis {
             attack: if self.attacks { self.attack } else { 0.0 },
             attacking: 0.0,
             seconds: 0.0,
+            ahead: 0.0,
             fresh: true,
             rate: config.sample_rate,
             noise: vec![Wanderer::default(); noise].into_boxed_slice(),
@@ -413,6 +421,9 @@ struct ResynthesisUnit {
     leaders: Vec<(u32, f32, u32, f32)>,
     /// Where it is in the recording, in seconds, in speed mode.
     seconds: f64,
+    /// How far, in seconds of the recording, attacks played at their own speed have run ahead of
+    /// where the speed alone would be, which the playing after them catches up.
+    ahead: f64,
     /// A note has begun, and its start is taken at the next frame.
     fresh: bool,
     /// Every track at the moment; those kept, in the order of their tracks.
@@ -657,6 +668,7 @@ impl Unit for ResynthesisUnit {
         if self.fresh {
             self.fresh = false;
             self.seconds = position.clamp(0.0, 1.0) * length;
+            self.ahead = 0.0;
             // Begun within an attack: the rest of it at its own speed.
             let onsets = &self.analysis.onsets;
             let last = onsets.partition_point(|&o| o <= self.seconds);
@@ -673,12 +685,22 @@ impl Unit for ResynthesisUnit {
         if !self.by_position {
             let step = FRAME as f64 / self.rate;
             let slowed = self.attack > 0.0 && speed > 0.0 && speed < 1.0;
+            if !slowed {
+                self.ahead = 0.0;
+            }
             if slowed && self.attacking > 0.0 {
-                // Within an attack: its own speed.
+                // Within an attack: its own speed, running ahead of the speed's time.
                 self.seconds = at + step;
                 self.attacking -= step;
+                self.ahead += step * (1.0 - f64::from(speed));
             } else {
-                let to = at + f64::from(speed) * step;
+                // Ahead after attacks: a little slower until caught up, a quarter of a second to
+                // the time ahead, at no less than a quarter of the speed; so attacks keep their
+                // snap and the whole keeps the speed's time.
+                let speed = f64::from(speed);
+                let pace = if self.ahead > 0.0 { (speed - self.ahead / CATCH_UP).clamp(0.25 * speed, speed) } else { speed };
+                self.ahead = (self.ahead - (speed - pace) * step).max(0.0);
+                let to = at + pace * step;
                 self.attacking = 0.0;
                 self.seconds = to;
                 // An attack reached: from it, its own speed.
