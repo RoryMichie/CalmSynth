@@ -57,7 +57,7 @@ pub use logic::{
     CodeModule, CodeUnit, CodeReset, CodeSource, MOST_VARIABLES, library_from, library_text, Variable, VariableKind, VariableType, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
     MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
 };
-pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind};
+pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind, Whipcrack};
 pub use surge::SurgeVocoder;
 pub use surge::SurgeConvolution;
 pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};

@@ -1,8 +1,11 @@
 //! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade;
-//! the filter wheel's weights and its silent wraps.
+//! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold.
 
-use calmsynth_engine::modules::{Constant, FilterWheel, InterleaverSmoothing, Noise, NoiseColour, SampleInterleaver, WheelKind};
-use calmsynth_engine::{Document, EngineConfig, Event, Played};
+use calmsynth_engine::modules::{
+    Constant, Delay, FilterWheel, InterleaverSmoothing, Math, MathOperator, Noise, NoiseColour, NoteSignals, SampleInterleaver,
+    WheelKind, Whipcrack,
+};
+use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
 use calmsynth_render::render;
 
 const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
@@ -163,4 +166,65 @@ fn tempo_sync_moves_the_filter_wheels_rates_and_not_its_frequency() {
     assert_eq!(pace("frequency"), Pace::Free);
     assert_eq!(pace("rate"), Pace::Rate);
     assert_eq!(pace("rate spread"), Pace::Rate);
+}
+
+/// An impulse, 1 at sample 100, through a whipcrack with its levels set, its output the patch's.
+fn cracked(spec: Whipcrack, sweep: f32, dry: f32, frames: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals::default());
+    let later = patch.add(Delay { time: 0.0, longest: 0.01 });
+    let difference = patch.add(Math { operator: MathOperator::Difference });
+    patch.set_voicing(note, Voicing::Global).unwrap();
+    patch.connect(note.port(NoteSignals::GATE), difference.port(0)).unwrap();
+    patch.connect(note.port(NoteSignals::GATE), later.port(Delay::AUDIO)).unwrap();
+    patch.connect(later.port(0), difference.port(1)).unwrap();
+    let crack = patch.add(spec);
+    let output = patch.output();
+    patch.connect(difference.port(0), crack.port(Whipcrack::AUDIO)).unwrap();
+    patch.connect(crack.port(0), output.port(0)).unwrap();
+    patch.set_rest(crack.port(Whipcrack::SWEEP), sweep).unwrap();
+    patch.set_rest(crack.port(Whipcrack::DRY), dry).unwrap();
+    let pressed = Event { at: 100, played: Played::Pressed { key: 60, velocity: 1.0 } };
+    render(&patch, CONFIG, &[frames], &[pressed]).left
+}
+
+#[test]
+fn the_whipcracks_sound_lands_at_the_time_and_nothing_is_late_or_early() {
+    // 0.1 s: 4800 samples after the impulse, and nothing else.
+    let heard = cracked(Whipcrack::with(0.1, 40.0, 12_000.0, 2.0), -1000.0, 0.0, 9600);
+    for (n, &s) in heard.iter().enumerate() {
+        let expected = if n == 4900 { 1.0 } else { 0.0 };
+        assert!((s - expected).abs() < 1e-6, "{s} at {n}");
+    }
+}
+
+#[test]
+fn the_whipcracks_sweep_keeps_the_energy_and_comes_after_the_sound_goes_in_and_by_the_time() {
+    let heard = cracked(Whipcrack::with(0.1, 40.0, 12_000.0, 2.0), 0.0, -1000.0, 9600);
+    assert!(heard[..100].iter().all(|&s| s == 0.0));
+    let energy = |s: &[f32]| s.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>();
+    let all = energy(&heard);
+    assert!((all - 1.0).abs() < 0.03, "{all}");
+    // A lead of 0.025 s and the curve of 2 still within the fade after the time: nearly all of it
+    // between the impulse and the time and the lead after it.
+    assert!(energy(&heard[100..100 + 4800 + 1200]) / all > 0.999);
+}
+
+#[test]
+fn a_source_giving_on_after_its_key_lets_the_whipcracks_voice_go() {
+    // Noise with no envelope, which gives on as long as it is asked: once its key is up the
+    // whipcrack listens for one response's length more, rings out, and lets the voice go.
+    let mut patch = Document::new();
+    let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+    let crack = patch.add(Whipcrack::with(0.05, 40.0, 12_000.0, 2.0));
+    let output = patch.output();
+    patch.connect(noise.port(0), crack.port(Whipcrack::AUDIO)).unwrap();
+    patch.connect(crack.port(0), output.port(0)).unwrap();
+    let played = [
+        Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } },
+        Event { at: 2400, played: Played::Released { key: 60 } },
+    ];
+    let heard = render(&patch, CONFIG, &[48_000], &played).left;
+    assert!(heard[2400..4800].iter().any(|&s| s != 0.0));
+    assert!(heard[24_000..].iter().all(|&s| s == 0.0), "the voice is let go");
 }

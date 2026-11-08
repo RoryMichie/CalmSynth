@@ -1710,6 +1710,22 @@ static ABOUT: &[About] = &[
         )],
     },
     About {
+        name: "rory's specials/whipcrack",
+        text: "Every sound is led up to by its own spectrum: the lows first, rising through the octaves to the highs, and then the sound itself lands at the end of the rise, at the time. It is an allpass filter run backwards in time, the reverse of a disperser, which lets the highs through first and drags the lows out after; here the lows lead and the highs arrive with the sound. On drums, every hit gets a whip's rise into it; on a pad, each note swells up through its spectrum before it speaks.\n\nThe sound comes out late by the time, on purpose, and the whipcrack says it has no latency, so the host does not move it earlier and the rise is heard before the hit. Line it up with the beat by moving the track earlier yourself, by the time, if you want the hit on the grid.\n\nThe time, band, and curve are settings, as the sweep is worked out when the patch is planned; the levels can be moved while it plays.",
+        inputs: &[
+            ("audio", "The sound to crack."),
+            ("sweep", "The level of the rise, in dB."),
+            ("dry", "The level of the sound itself, landing at the time, in dB."),
+        ],
+        outputs: &[("audio", "The rise, then the sound at the time.")],
+        settings: &[
+            ("time", "When the sound lands, in seconds: the rise takes all of it."),
+            ("low", "Where the rise begins, in hertz: everything below it comes first, together."),
+            ("high", "Where the rise ends, in hertz: everything above it lands with the sound, the crack."),
+            ("curve", "How the rise moves through the octaves: at 1 evenly; above 1 it lingers in the lows and rushes the highs at the end, a whip's acceleration; below 1 the other way."),
+        ],
+    },
+    About {
         name: "oscillators/surge xt/classic",
         text: "It plays one wave that turns from a pulse into a saw as its shape moves, with a sub an octave down mixed in, hard sync, and up to 16 unison copies: Surge XT's Classic oscillator. Like all the Surge oscillators here, it runs at twice the sample rate and is brought down through the same filters Surge brings its scenes down by, so it sounds as Surge does with nothing after it. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place in it with retrigger off, as Surge's does by default.",
         inputs: &[

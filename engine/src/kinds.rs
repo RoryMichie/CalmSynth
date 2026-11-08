@@ -23,7 +23,7 @@ use crate::modules::{
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, HostInputSignals, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
+    SampleInterleaver, FilterWheel, Whipcrack, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
     SurgeTwist,
 };
 use crate::modules::SurgeFilter;
@@ -1333,6 +1333,12 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(SampleInterleaver::default()),
         },
         Kind {
+            key: "rory's specials/whipcrack",
+            title: "whipcrack",
+            insertable: true,
+            make: || Arc::new(Whipcrack::default()),
+        },
+        Kind {
             key: "MIDI notes",
             title: "MIDI notes",
             insertable: false,
@@ -1952,6 +1958,7 @@ pub const RENAMED: &[(&str, &str)] = &[
     ("probe", "debugging/probe"),
     ("filter wheel", "rory's specials/filter wheel"),
     ("sample interleaver", "rory's specials/sample interleaver"),
+    ("whipcrack", "rory's specials/whipcrack"),
     ("va", "oscillators/basic waves"),
     ("wavetable", "oscillators/wavetable"),
     ("granular", "oscillators/granular"),

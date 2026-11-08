@@ -81,4 +81,5 @@ pub mod three_band;
 pub mod tube;
 pub mod warp;
 pub mod wavetable;
+pub mod whipcrack;
 pub mod world;

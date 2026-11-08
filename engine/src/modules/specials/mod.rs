@@ -2,6 +2,8 @@
 
 mod filter_wheel;
 mod sample_interleaver;
+mod whipcrack;
 
 pub use filter_wheel::{FilterWheel, WheelKind};
 pub use sample_interleaver::{InterleaverSmoothing, SampleInterleaver};
+pub use whipcrack::Whipcrack;
