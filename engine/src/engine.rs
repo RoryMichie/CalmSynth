@@ -1293,6 +1293,10 @@ impl Engine {
                     for &voice in board.gone() {
                         running.voice_ended(group, voice);
                     }
+                    for place in 0..board.count {
+                        let voice = board.sounding[place];
+                        board.notes[voice].held = running.held_apart(group, voice);
+                    }
                     board.glide_on();
                     if board.gliding() {
                         let (chords, view) = board.chords_and_view();

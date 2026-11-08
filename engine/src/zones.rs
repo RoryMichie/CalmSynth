@@ -433,6 +433,10 @@ impl Module for Zoned {
         self.inner.holds(voice)
     }
 
+    fn holds_of_itself(&self, voice: usize) -> bool {
+        self.inner.holds_of_itself(voice)
+    }
+
     fn voice_ended(&mut self, voice: usize) {
         self.forget_voice(voice);
         self.inner.voice_ended(voice);

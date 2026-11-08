@@ -209,8 +209,9 @@ pub struct Context<'a> {
     /// from (calmsynth_dsp::additive), so a member may start a partial at a phase it chooses at a
     /// time it chooses.
     pub time: u64,
-    /// Whether what comes in still belongs to the voice: its key is held, or a member before
-    /// this one in the chain holds the voice, as envelopes releasing. A member that holds the
+    /// Whether what comes in still belongs to the voice: its key is held, a module outside the
+    /// chain holds the voice (`Note::held`), as an envelope moving the source's level, or a
+    /// member before this one in the chain holds it, as envelopes releasing. A member that holds the
     /// voice by what it hears, as the delays do, hears nothing once this is false, so a source
     /// that gives on after its key does not hold the voice for ever.
     pub live: bool,
@@ -503,12 +504,18 @@ impl Voice for ChainVoice {
     fn holds(&self) -> bool {
         self.units.iter().any(|unit| unit.holds())
     }
+
+    /// Never: what a chain's members hold by, its own key and what holds it outside, it is told
+    /// (`Note::held`), and counting them back would hold the voice for ever.
+    fn holds_of_itself(&self) -> bool {
+        false
+    }
 }
 
 impl ChainVoice {
     /// Every member's frame, in the chain's order.
     fn frame(&mut self, note: &Note, shape: &Shape) {
-        let mut live = note.gate;
+        let mut live = note.gate || note.held;
         for (member, placing) in shape.members.iter().enumerate() {
             // The member's own list is set aside while it is filled, so the lists before it may
             // be read meanwhile; the spare takes its place, and they change back after.

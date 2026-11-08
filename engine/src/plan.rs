@@ -1202,6 +1202,20 @@ impl Handover {
         })
     }
 
+    /// Whether any module but a chain of partials holds the voice of `group` of its own accord
+    /// (`Note::held`).
+    pub(crate) fn held_apart(&self, group: usize, voice: usize) -> bool {
+        let shards = self.plan.shards;
+        let (shard, own) = (&self.shards[voice % shards], voice / shards);
+        let modules = self.plan.slots.iter().zip(&shard.modules).zip(&self.main.still);
+        modules.into_iter().any(|((slot, module), &still)| {
+            slot.per_voice
+                && slot.group == group
+                && !still
+                && module.as_ref().expect("a handover is run only once it is installed").holds_of_itself(own)
+        })
+    }
+
     /// A chunk begins (docs/engine/planning.md, section 9): the modules that ask are told, and
     /// what stands still for the chunk is settled, the last in the run order first; a module
     /// heard again forgets what it held.

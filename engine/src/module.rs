@@ -1002,6 +1002,10 @@ pub struct Note {
     /// is none.
     pub lane: u8,
     pub number: u32,
+    /// Whether a module outside the chains of partials holds the voice, as an envelope moving a
+    /// source's level does through its release: set where each chunk begins. A chain hears what
+    /// comes in while this or its key is (`Context::live`), so a delay in it hears that release.
+    pub held: bool,
 }
 
 impl Note {
@@ -1021,6 +1025,7 @@ impl Note {
         sounding_order: 1.0,
         lane: 0,
         number: 0,
+        held: false,
     };
 }
 
@@ -1718,6 +1723,13 @@ pub trait Module: Send {
         false
     }
 
+    /// Whether it holds the voice of its own accord, which tells a chain of partials that what
+    /// comes in after the key still belongs to the voice (`Note::held`): as `holds`, but for a
+    /// chain, whose delays hold the voice by what they hear and would else hear for ever.
+    fn holds_of_itself(&self, voice: usize) -> bool {
+        self.holds(voice)
+    }
+
     /// The voice has been let go: its key is up and nothing holds it, or it was taken and has
     /// faded out. It is not advanced again until a note is given to it, and whatever still rings
     /// in it is to be stilled now, or the voice's next note would begin with the last one's
@@ -1789,6 +1801,11 @@ pub trait Voice: Send {
         false
     }
 
+    /// As [`Module::holds_of_itself`].
+    fn holds_of_itself(&self) -> bool {
+        self.holds()
+    }
+
     /// As [`Module::voice_ended`].
     fn ended(&mut self) {}
 
@@ -1857,6 +1874,10 @@ impl<V: Voice> Module for Each<V> {
 
     fn holds(&self, voice: usize) -> bool {
         self.voices[voice].holds()
+    }
+
+    fn holds_of_itself(&self, voice: usize) -> bool {
+        self.voices[voice].holds_of_itself()
     }
 
     fn voice_ended(&mut self, voice: usize) {
@@ -2013,6 +2034,10 @@ impl Module for Triggered {
 
     fn holds(&self, voice: usize) -> bool {
         self.inner.holds(voice)
+    }
+
+    fn holds_of_itself(&self, voice: usize) -> bool {
+        self.inner.holds_of_itself(voice)
     }
 
     /// The voice's trigger is forgotten with it, so that its next note hears the trigger afresh.

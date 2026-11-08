@@ -2100,3 +2100,58 @@ fn the_intervals_dry_level_sets_the_chosen_partials_as_they_came() {
     let tail = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]).left[9600..].to_vec();
     assert!(level(&tail, 220.0) < 2e-3 && level(&tail, 440.0) > 0.01);
 }
+
+mod release_through_delays {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{
+        Envelope, EnvelopeCurves, EnvelopeMode, HarmonicShape, Harmonics, OtherSpectralDelay, Retrigger, SpectralDelay,
+    };
+    use calmsynth_engine::{Event, ModuleSpec, Played};
+    use calmsynth_render::render;
+
+    use super::{RATE, level, pressed, through};
+
+    /// A sine at A3 whose level an envelope moves, a release of half a second, through `delay`,
+    /// its key let go at 0.5 s.
+    fn released(delay: Arc<dyn ModuleSpec>, rests: &[(usize, f32)]) -> Vec<f32> {
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![delay]);
+        for &(port, rest) in rests {
+            patch.set_rest(ids[0].port(port), rest).unwrap();
+        }
+        let harmonics = patch.modules().find(|(_, m)| m.name() == "additive/harmonics").map(|(id, _)| id).unwrap();
+        let envelope = patch.add(Envelope {
+            attack: 0.01,
+            decay: 0.1,
+            sustain: 1.0,
+            release: 0.5,
+            retrigger: Retrigger::EveryNote,
+            mode: EnvelopeMode::Gated,
+            hold: 0.0,
+            retrigger_on_glide: false,
+            curves: EnvelopeCurves::EXPONENTIAL,
+        });
+        patch.modulate(envelope.port(0), harmonics.port(Harmonics::LEVEL), 0.0, 1.0).unwrap();
+        let played = [pressed(0, 57), Event { at: 24_000, played: Played::Released { key: 57 } }];
+        render(&patch, super::CONFIG, &[96_000], &played).left
+    }
+
+    /// The level at 220 Hz from `from` to `to` seconds.
+    fn at(heard: &[f32], from: f64, to: f64) -> f64 {
+        level(&heard[(from * RATE) as usize..(to * RATE) as usize], 220.0)
+    }
+
+    #[test]
+    fn an_envelope_moving_the_source_is_heard_through_its_release_by_the_delays() {
+        // The release, 0.3 s on, falling and not cut where the key came up 0.3 s before (Rory, 8
+        // November 2026: "a harsh click ... when I release a voice", the delay hearing nothing
+        // once the key was up, as an envelope modulating the source is outside the chain).
+        let other = released(Arc::new(OtherSpectralDelay::default()), &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)]);
+        let (held, falling, later) = (at(&other, 0.7, 0.8), at(&other, 0.8, 0.85), at(&other, 0.9, 1.0));
+        assert!((held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held && later > 0.05 && later < falling, "{held} {falling} {later}");
+        // The first delay's partials as they come, falling too, where they were cut at the key.
+        let first = released(Arc::new(SpectralDelay::default()), &[(SpectralDelay::TIME, 0.3), (SpectralDelay::TILT, 0.0), (SpectralDelay::FEEDBACK, 0.0), (SpectralDelay::MIX, 0.0)]);
+        let (held, falling) = (at(&first, 0.4, 0.5), at(&first, 0.5, 0.55));
+        assert!((held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held, "{held} {falling}");
+    }
+}
