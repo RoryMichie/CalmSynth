@@ -5,7 +5,8 @@
 //! the note's number while it sounds, declared as giving note numbers (`Output::giving_numbers`),
 //! so a note at a gate of 1 is a note of its own even with no gap between: an envelope or a trigger
 //! hearing the numbers begins again at each. The step sequencer, the polyphonic sequencer, and the
-//! arpeggiator make notes; the stack joins sources into one. Shared within: the root the sequencers
+//! arpeggiator make notes, and the pitch detector makes them from a sound's pitch; the stack
+//! joins sources into one. Shared within: the root the sequencers
 //! count their pitches from, the timing they and the arpeggiator keep, and the numbering of notes.
 //!
 //! The transport gives where the host's song is as signals, and is here as the sequencers keep time
@@ -16,12 +17,14 @@
 //! host.
 
 mod arpeggiator;
+mod pitch_detector;
 pub mod polyphonic_sequencer;
 pub mod stack;
 mod step_sequencer;
 mod transport;
 
 pub use arpeggiator::{ArpMode, Arpeggiator};
+pub use pitch_detector::PitchDetector;
 pub use polyphonic_sequencer::{PolySequencer, SequencedNote};
 pub use stack::Stack;
 pub use step_sequencer::{Step, StepKind, StepSequencer};

@@ -42,4 +42,4 @@ testing/tests/host_input.rs: the main input into the voice sum is heard as sent 
 * CLAP's `audio-ports-activation`, where a host tells a plugin a port is inactive, would let the plugin skip a port the host has not routed and say so without waiting for a second of silence. Whether REAPER implements it is not known.
 * A flow oversampled could hear the input raised to its rate, as a crossing raises sound.
 * Initialize in an effect instance loads the player's init patch, an instrument's.
-* Built on it later, as discussed: a pitch tracker (YIN or McLeod's method) giving pitch and a gate as a source of notes, and an onset detector giving triggers.
+* Built on it, 9 November 2026: the pitch detector, YIN giving pitch, a gate, and an onset detector's new notes as a source of notes (engine/src/modules/notes/pitch_detector.rs). Still open: an onset detector giving triggers on its own.

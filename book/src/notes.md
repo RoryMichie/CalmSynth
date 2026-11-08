@@ -93,6 +93,34 @@ The sequencers' pitches count from a root. The root has two choices:
 
 The sequencers' velocity is the held key's velocity, multiplied by the step's or note's own velocity. Use this for accents.
 
+### 5.3.7. Pitch detector
+
+The pitch detector plays notes from a sound's pitch, so you can sing or play an instrument into a synth. It is made for one voice or instrument at a time.
+
+To set it up:
+
+1. Insert a host input and a pitch detector.
+2. Connect the host input to the detector's audio input.
+3. Connect the detector's pitch, gate and velocity to the note module's pitch in, gate in and velocity in.
+4. Route your microphone to the plugin's input, on the port the host input module is set to. Its description says which port to use with CalmSynth as an instrument or as an effect.
+
+The group's voices now play what you sing instead of the keys. A mono patch usually suits it best.
+
+A note only plays while the sound is loud enough and pitched:
+
+* The threshold is a gate on the level. Below it, nothing plays.
+* The clarity input says how pitched the sound must be. A sung vowel is clear; breath, noise and most consonants are not, so they never play notes.
+* The hold is how long a note keeps sounding through a short gap, such as a consonant.
+
+It has two modes:
+
+* Continuous. One note lasts the whole phrase, and its pitch follows your voice exactly, including slides and vibrato.
+* Notes. The pitch snaps to the nearest semitone, and each new semitone is a new note. Vibrato around a note keeps the same note.
+
+With transients on, which is the default, a sudden rise in level starts a new note even on the same pitch. So each syllable is a note of its own.
+
+The pitch arrives about 17 ms late at the default settings. Set the lowest frequency just below the bottom of your voice to make it respond faster.
+
 ## 5.4. Timing
 
 The arpeggiator and both sequencers play by the host's tempo, and only while a key is held. Their timing setting has two choices:

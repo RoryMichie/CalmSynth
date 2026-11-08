@@ -94,7 +94,7 @@ pub use modulators::{
     MidiController, StageShape,
 };
 pub use notes::{
-    ArpMode, Arpeggiator, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
+    ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
 };
 /// The polyphonic sequencer's and the stack's bounds, by the paths the clip import and the engine
 /// name them.

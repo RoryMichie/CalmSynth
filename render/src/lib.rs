@@ -84,6 +84,19 @@ pub fn render_split(
     rendered(document, config, blocks, played, &[], tasks, parallel, true)
 }
 
+/// As [`render_split`], with what the host sends in, as [`render_with_input`] has it.
+pub fn render_split_with_input(
+    document: &Document,
+    config: EngineConfig,
+    blocks: &[usize],
+    played: &[Event],
+    input: &[Vec<f32>],
+    tasks: usize,
+    parallel: &dyn Parallel,
+) -> Rendered {
+    rendered(document, config, blocks, played, input, tasks, parallel, true)
+}
+
 /// As [`render`], with no module built anew when its state is found not a number: the plan as
 /// it was made, run whatever comes of it. For tests of the scheduling alone, which compare the
 /// engine with itself in other blocks or with the reference scheduler: building anew happens

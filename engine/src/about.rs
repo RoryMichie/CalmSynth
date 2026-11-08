@@ -2611,6 +2611,30 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "notes/pitch detector",
+        text: "Listens to a sound and plays notes from its pitch, so you can sing or play an instrument into a synth. Connect a sound to its audio input, often the host input, and connect its pitch, gate, and velocity to a note module's inputs. That group of voices then plays what you sing instead of the keys.\n\nIt is made for one voice or instrument at a time. It finds a single pitch, so a chord gives one of its notes, or none.\n\nA note only plays while the sound is loud enough and pitched. The threshold is a gate on the level: below it, nothing plays. The clarity input says how pitched the sound must be. A steady sung vowel scores near 1, while breath, noise, and most consonants score low, so they never play notes, even above the threshold. When the sound stops being both loud and pitched, the note ends after the hold time. A short hold ends notes quickly; a longer one bridges short gaps, such as a consonant in the middle of a phrase.\n\nIn continuous mode, one note lasts the whole phrase, and its pitch follows the sound exactly, including slides and vibrato. In notes mode, the pitch snaps to the nearest semitone, and each new semitone is a new note. The sound has to stay more than 0.6 of a semitone away from the note for the settle time before a new note begins, so vibrato around a note doesn't trigger new ones.\n\nWith transients on, a sudden rise in level starts a new note even on the same pitch. So each syllable you sing on one pitch is a note of its own, and an envelope starts again for each.\n\nThe pitch arrives a little late, about 1 divided by the lowest frequency: 17 ms at the default of 60 Hz. Raise the lowest to the bottom of your voice for a quicker response.\n\nThe clarity output is useful on its own as a modulation source, for example to open a filter as you move from breath to a sung tone.",
+        inputs: &[
+            ("audio", "The sound to listen to. A stereo sound is heard as the average of its two sides."),
+            ("threshold", "The gate's level, in dB. Notes only play above it. The gate closes again 6 dB below it, so it doesn't flicker at the edge."),
+            ("clarity", "How pitched the sound must be to play, from 0 to 1. Raise it if noise or breath play notes; lower it if a rough or breathy voice drops out."),
+            ("hold", "How long a note keeps sounding after the sound stops being loud and pitched, in seconds."),
+            ("settle", "In notes mode, how long the sound must stay on a new semitone before it becomes a new note, in seconds."),
+            ("sensitivity", "With transients on, how small a rise in level starts a new note, from 0 to 1. At 0 only sharp attacks do; at 1, even gentle ones do."),
+        ],
+        outputs: &[
+            ("pitch", "The note's pitch, in semitones from the A at 440 Hz, as the sequencers give it. Connect it to a note module's pitch in."),
+            ("gate", "The note's number while it sounds, and 0 between notes. Connect it to a note module's gate in."),
+            ("velocity", "How loud the sound was when the note began, from 0 at the threshold to 1 at 0 dB."),
+            ("clarity", "How pitched the sound is right now, from 0 to 1."),
+        ],
+        settings: &[
+            ("mode", "Continuous plays one note per phrase that follows the sound's pitch exactly. Notes snaps to semitones, with each new semitone a new note."),
+            ("transients", "On by default. A sudden rise in level starts a new note, even on the same pitch. When off, only a change of pitch or a gap starts one."),
+            ("lowest", "The lowest pitch it listens for, in Hz. Lower values take longer to respond, so set it just below the lowest note you will sing or play."),
+            ("highest", "The highest pitch it listens for, in Hz."),
+        ],
+    },
+    About {
         name: "notes/arpeggiator",
         text: "It plays the keys you hold one at a time, a step each, in time with the host. It walks them in the order you pressed them, every key at each octave before the next octave up, going forward, back, or there and back, with the ends played once or twice; it can't yet order them by pitch. Off plays the keys as they are held, untouched.\n\nA sixteen-step pattern can skip steps for a rhythm, and a lowest and highest key let it arpeggiate only part of the keyboard. With keys sound until played, a key you press sounds as itself straight away until the arpeggiator reaches it, as RMPx's arpeggiator does.\n\nEach note sounds for its note length on a channel of its own, so notes may overlap; a step that comes back to a note still sounding starts it again. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys.",
         inputs: &[

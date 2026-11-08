@@ -18,7 +18,7 @@ use crate::modules::{
     HallReverb, Imager, InstrumentKit, Korg35, Ladder, Logic, LogicOperator, LoopedLowPassFilter, Lorenz, Macro,
     Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit, MidiController, MidiNotes, Modulation, Morph, Mseg,
     Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator, Oversampling, Pan, PhaseInverter, Phaser, Pickup,
-    PitchShifter, PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind,
+    PitchDetector, PitchShifter, PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind,
     Retrigger, Reverb, Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter,
     ShaperTable, SpectralCompressor, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
@@ -1283,6 +1283,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "arpeggiator",
             insertable: true,
             make: || Arc::new(Arpeggiator::default()),
+        },
+        Kind {
+            key: "notes/pitch detector",
+            title: "pitch detector",
+            insertable: true,
+            make: || Arc::new(PitchDetector::default()),
         },
         Kind {
             key: "notes/stack",
