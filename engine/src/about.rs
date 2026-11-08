@@ -968,7 +968,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "additive/spectral delay",
-        text: "An echo for every partial, each after a time of its own: the time is set at 1 kHz and the tilt bends it across the spectrum, so with the tilt below 0 the highs echo first and the lows after, and every echo falls down through the spectrum; above 0, the other way. With feedback each echo comes round again, quieter. An echo keeps the pitch its partial had when it was heard, so a glide or a melody echoes where it was.\n\nThe echoes take the second half of the render's partials, so the sound itself keeps the first half: raise the render's partials for a full sound. Memory is kept for the longest delay, for every partial and voice.",
+        text: "An echo for every partial, each after a time of its own: the time is set at 1 kHz and the tilt bends it across the spectrum, so with the tilt below 0 the highs echo first and the lows after, and every echo falls down through the spectrum; above 0, the other way. With feedback each echo comes round again, quieter. An echo keeps the pitch its partial had when it was heard, so a glide or a melody echoes where it was.\n\nWith dry at the time on, the sound itself comes at the time rather than at once, and the echoes that come sooner than it lead up to it: with the tilt above 0, the lows below 1 kHz sweep up into the sound, and the highs trail after.\n\nThe echoes take the second half of the render's partials, so the sound itself keeps the first half: raise the render's partials for a full sound. Memory is kept for the longest delay, for every partial and voice.",
         inputs: &[
             ("partials", "The partials to echo."),
             ("time", "The delay at 1 kHz, in seconds."),
@@ -977,7 +977,10 @@ static ABOUT: &[About] = &[
             ("mix", "How loud the echoes are against the partials."),
         ],
         outputs: &[("partials", "The partials, then their echoes.")],
-        settings: &[("longest", "The longest delay any partial may have, in seconds: what is kept in memory.")],
+        settings: &[
+            ("longest", "The longest delay any partial may have, in seconds: what is kept in memory."),
+            ("dry at the time", "Off unless set: the partials pass at once. On, they pass at the time, the delay at 1 kHz, once and without feedback, and twice the memory is kept."),
+        ],
     },
     About {
         name: "additive/absolutely not the harmonic series",
@@ -992,7 +995,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "additive/the other spectral delay",
-        text: "Delays every partial by a time of its own and lets none through as it came: the spectral delay's ominous sibling. The time is set at the pivot, and the slope moves it by so many seconds an octave away from there, bent by the curve, so with the slope above 0 the lows sound first and the highs after, and below 0 the other way. A few milliseconds across the spectrum is a chirp, a zap on every attack, as a disperser makes; tens of milliseconds and more spell a sound out through its spectrum, a partial at a time. Unlike a disperser's, the times can be seconds long.\n\nWith transients on, attacks cut through: when one comes, the partials sound as they come and the delayed ones fall away at once, tails and all, and as the attack passes, after the hold, the delayed partials take over again over the release. With transients echoed on, the delay hears the attack too, and it comes again later, smeared through the spectrum like the rest, a ghost of itself; off, it is heard once.\n\nA resynthesis's bins come through whole: a sine made of several bins is delayed as one, as its bins share its frequency, and each delayed partial keeps the phase it had.",
+        text: "Delays every partial by a time of its own and lets none through as it came: the spectral delay's ominous sibling. The time is set at the pivot, and the slope moves it by so many seconds an octave away from there, bent by the curve, so with the slope above 0 the lows sound first and the highs after, and below 0 the other way. A few milliseconds across the spectrum is a chirp, a zap on every attack, as a disperser makes; tens of milliseconds and more spell a sound out through its spectrum, a partial at a time. Unlike a disperser's, the times can be seconds long.\n\nWith transients on, attacks cut through: when one comes, the partials sound as they come and the delayed ones fall away at once, tails and all, and as the attack passes, after the hold, the delayed partials take over again over the release. With transients echoed on, the delay hears the attack too, and it comes again later, smeared through the spectrum like the rest, a ghost of itself; off, it is heard once.\n\nWith dry at the time on, the sound itself comes at the time too, and every partial sooner leads up to it: set the pivot at the top of the spectrum and the slope above 0, and the whole spectrum sweeps up into the sound, a whipcrack before every note; at the bottom and below 0, it falls into it. With transients on as well, the gate is heard at the time with the sound, so each attack lands whole on the end of its own sweep, the sweep falling away for it.\n\nA resynthesis's bins come through whole: a sine made of several bins is delayed as one, as its bins share its frequency, and each delayed partial keeps the phase it had.",
         inputs: &[
             ("partials", "The partials to delay."),
             ("time", "The delay at the pivot, in seconds."),
@@ -1003,11 +1006,12 @@ static ABOUT: &[About] = &[
             ("hold", "With transients on, how long the gate stays open after an attack has passed, in seconds."),
             ("release", "With transients on, how long the delayed partials take to come back once the gate closes, in seconds."),
         ],
-        outputs: &[("partials", "The partials as they come, where the gate lets them, then the delayed ones."), ("gate", "The gate, from 0 closed to 1 open, to move anything else by the attacks.")],
+        outputs: &[("partials", "The partials as they come, or at the time, where the gate lets them, then the delayed ones."), ("gate", "The gate, from 0 closed to 1 open, to move anything else by the attacks; with dry at the time, as heard at the time.")],
         settings: &[
             ("longest", "The longest delay any partial may have, in seconds: what is kept in memory."),
             ("transients", "Off unless set: everything is delayed. On, attacks pass as they come through a gate, and the delayed partials fall away while it is open."),
             ("transients echoed", "On unless set: the delay hears an attack too, and it comes again delayed. Off, an attack is heard only once, as it came."),
+            ("dry at the time", "Off unless set: the partials as they come are heard only where transients let them through. On, they are heard whole at the time, the delay at the pivot, and the gate with them."),
         ],
     },
     About {

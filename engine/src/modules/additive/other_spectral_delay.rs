@@ -41,6 +41,15 @@
 //! sine and cosine of a quarter turn by the gate, at their power. With transients echoed off, the
 //! delay hears nothing while the gate is open, so an attack is heard once, as it came.
 //!
+//! # Dry at the time
+//!
+//! On, the partials as they came sound in the first half at the time, the delay at the pivot,
+//! given again with their phases as the delayed are: so with every partial's time below the
+//! time, a pivot at the top and the slope above 0, the spectrum sweeps up into the sound itself.
+//! With transients on, the gate is heard at the time too, so the attack lands whole on the end of
+//! its own sweep, and the gate is given out as heard. The delay keeps an attack it did not hear,
+//! transients echoed off, at a whisper, and the dry is that over the whisper.
+//!
 //! A partial the gate turns away is never quite silenced: it is held at a whisper, 180 dB down,
 //! so its sine runs on and comes back where it should be. Silenced, the render would begin it
 //! again as though it had always sounded at its frequency, which a bin steered frame by frame by
@@ -73,11 +82,13 @@ pub struct OtherSpectralDelay {
     pub transients: bool,
     /// The delay hears an attack too, so it comes again delayed.
     pub echoed: bool,
+    /// The partials as they came sound at the time, the delay at the pivot.
+    pub dry_at_time: bool,
 }
 
 impl Default for OtherSpectralDelay {
     fn default() -> Self {
-        Self { longest: 2.0, transients: false, echoed: true }
+        Self { longest: 2.0, transients: false, echoed: true, dry_at_time: false }
     }
 }
 
@@ -116,25 +127,103 @@ struct Kept {
     smooth: f32,
 }
 
+/// One way of giving the kept partials again: each slot's delay in whole frames, what its phase is
+/// moved by, from when it began, and whether it sounded last frame.
+struct Line {
+    lag: Box<[u32]>,
+    offset: Box<[f32]>,
+    was: Box<[bool]>,
+}
+
+impl Line {
+    fn new(half: usize) -> Self {
+        Self { lag: vec![0; half].into_boxed_slice(), offset: vec![0.0; half].into_boxed_slice(), was: vec![false; half].into_boxed_slice() }
+    }
+
+    fn memory(half: usize) -> usize {
+        half * (std::mem::size_of::<u32>() + std::mem::size_of::<f32>() + std::mem::size_of::<bool>())
+    }
+
+    fn clear(&mut self) {
+        self.lag.fill(0);
+        self.was.fill(false);
+    }
+
+    /// The slot given again, `wanted` its time in frames by its frequency smoothed: the partial
+    /// as kept, its whole frames back, and the phase it is told; none where nothing sounds.
+    fn again(&mut self, ring: &Ring<'_>, slot: usize, seconds: f32, wanted: impl Fn(f32) -> f32) -> Option<(Kept, usize, f32)> {
+        // Its time in frames by the frequency it gives, smoothed, or begun, by what it was
+        // given: given again from the whole frames, the rest made up as a turn of its phase.
+        let begun = !self.was[slot];
+        let old = self.lag[slot] as usize;
+        // Not yet begun and given nothing now, as after its partial has gone: as it was.
+        let mut frames = old as f32;
+        if begun {
+            let given_f = ring.get(0, slot).smooth;
+            if given_f != 0.0 {
+                frames = wanted(given_f);
+            }
+        }
+        let then = ring.get(if begun { frames as usize } else { old }, slot).smooth;
+        if then != 0.0 {
+            frames = wanted(then);
+        }
+        let lag = frames.floor() as usize;
+        let part = frames - lag as f32;
+        self.lag[slot] = lag as u32;
+        let e = ring.get(lag, slot);
+        let sounds = e.amplitude != 0.0;
+        if sounds && begun {
+            // Begun `lag` frames after it was: its phase moved back by its frequency over them.
+            self.offset[slot] = (-(f64::from(e.frequency) * lag as f64 * f64::from(seconds))).rem_euclid(1.0) as f32;
+        } else if sounds && lag != old {
+            // Moved to another frame: the frames given twice, or passed over, as the render
+            // turned or did not turn the sine by them.
+            let turned: f64 = if lag > old {
+                (0..(lag - old).min(ring.frames)).map(|j| f64::from(ring.get(lag - j, slot).frequency)).sum::<f64>()
+            } else {
+                -(1..=(old - lag).min(ring.frames)).map(|j| f64::from(ring.get(lag + j, slot).frequency)).sum::<f64>()
+            };
+            self.offset[slot] = (f64::from(self.offset[slot]) - turned * f64::from(seconds)).rem_euclid(1.0) as f32;
+        }
+        self.was[slot] = sounds;
+        sounds.then(|| (e, lag, e.phase + self.offset[slot] - e.smooth * part * seconds))
+    }
+}
+
+/// The kept frames, read back.
+struct Ring<'a> {
+    kept: &'a [Kept],
+    at: usize,
+    frames: usize,
+    half: usize,
+}
+
+impl Ring<'_> {
+    fn get(&self, back: usize, slot: usize) -> Kept {
+        self.kept[((self.at + self.frames - back) % self.frames) * self.half + slot]
+    }
+}
+
 struct OtherDelayUnit {
     frames: usize,
     half: usize,
     transients: bool,
     echoed: bool,
+    dry_at_time: bool,
     /// Frame after frame, each `half` slots; and each frame's share of the levels the delay
     /// heard, to tell the levels as they came for the flux.
     kept: Box<[Kept]>,
     heard: Box<[f32]>,
     /// The frame to be written next.
     at: usize,
-    /// Each slot's delay in frames, and what its phase is moved by, from when it began; and
-    /// whether it sounded last frame.
-    lag: Box<[u32]>,
-    offset: Box<[f32]>,
-    was: Box<[bool]>,
-    /// The gate, from 0 closed to 1 open; how long it is held open yet, in seconds; and as given
-    /// out, moved to in a line over each frame.
+    /// The delayed partials, and the dry at the time.
+    delayed: Line,
+    dry: Line,
+    /// The gate, from 0 closed to 1 open, and frame by frame, to be heard at the time; how long
+    /// it is held open yet, in seconds; and as given out, moved to in a line over each frame.
     gate: f32,
+    gates: Box<[f32]>,
     held: f32,
     now: f32,
     step: f32,
@@ -157,6 +246,7 @@ impl ModuleSpec for OtherSpectralDelay {
             Setting { category: "", name: "longest", value: SettingValue::Number { value: self.longest, unit: "seconds" } },
             Setting { category: "", name: "transients", value: SettingValue::Switch(self.transients) },
             Setting { category: "", name: "transients echoed", value: SettingValue::Switch(self.echoed) },
+            Setting { category: "", name: "dry at the time", value: SettingValue::Switch(self.dry_at_time) },
         ]
     }
 
@@ -166,6 +256,7 @@ impl ModuleSpec for OtherSpectralDelay {
             "longest" => changed.longest = change.number()?.clamp(0.05, 600.0),
             "transients" => changed.transients = change.switch()?,
             "transients echoed" => changed.echoed = change.switch()?,
+            "dry at the time" => changed.dry_at_time = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -212,13 +303,14 @@ impl ModuleSpec for OtherSpectralDelay {
             half,
             transients: self.transients,
             echoed: self.echoed,
+            dry_at_time: self.dry_at_time,
             kept: vec![Kept::default(); frames * half].into_boxed_slice(),
             heard: vec![1.0; frames].into_boxed_slice(),
             at: 0,
-            lag: vec![0; half].into_boxed_slice(),
-            offset: vec![0.0; half].into_boxed_slice(),
-            was: vec![false; half].into_boxed_slice(),
+            delayed: Line::new(half),
+            dry: Line::new(half),
             gate: 0.0,
+            gates: vec![0.0; frames].into_boxed_slice(),
             held: 0.0,
             now: 0.0,
             step: 0.0,
@@ -231,14 +323,18 @@ impl ModuleSpec for OtherSpectralDelay {
         let (frames, half) = (self.frames(config.sample_rate), capacity / 2);
         std::mem::size_of::<OtherDelayUnit>()
             + frames * half * std::mem::size_of::<Kept>()
-            + frames * std::mem::size_of::<f32>()
-            + half * (std::mem::size_of::<u32>() + std::mem::size_of::<f32>() + std::mem::size_of::<bool>())
+            + 2 * frames * std::mem::size_of::<f32>()
+            + 2 * Line::memory(half)
     }
 }
 
 impl OtherDelayUnit {
     fn kept(&self, back: usize, slot: usize) -> Kept {
-        self.kept[((self.at + self.frames - back) % self.frames) * self.half + slot]
+        self.ring().get(back, slot)
+    }
+
+    fn ring(&self) -> Ring<'_> {
+        Ring { kept: &self.kept, at: self.at, frames: self.frames, half: self.half }
     }
 }
 
@@ -273,10 +369,8 @@ impl Unit for OtherDelayUnit {
                 self.gate = (self.gate - seconds / release.max(0.001)).max(0.0);
             }
         }
-        let quarter = std::f32::consts::FRAC_PI_2 * self.gate;
-        let (dry, wet) = if self.transients { (quarter.sin(), quarter.cos()) } else { (0.0, 1.0) };
+        self.gates[self.at] = self.gate;
         let share = if self.echoed { 1.0 } else { (1.0 - self.gate).max(WHISPER) };
-        self.step = (self.gate - self.now) / FRAME as f32;
 
         // This frame kept, as the delay hears it.
         let mut gave = false;
@@ -295,65 +389,54 @@ impl Unit for OtherDelayUnit {
         }
         self.heard[self.at] = share;
 
+        // The dry at the time, the delay at the pivot, and the gate heard there with it.
+        let at_time = (time.max(0.0) * frames_a_second).clamp(0.0, longest);
+        let gate = if self.dry_at_time { self.gates[(self.at + self.frames - at_time as usize) % self.frames] } else { self.gate };
+        let quarter = std::f32::consts::FRAC_PI_2 * gate;
+        let (dry, wet) = if self.transients {
+            (quarter.sin(), quarter.cos())
+        } else {
+            (if self.dry_at_time { 1.0 } else { 0.0 }, 1.0)
+        };
+        self.step = (gate - self.now) / FRAME as f32;
+
         let mut top = 0;
+        let mut dry_top = 0;
         let wanted = |f: f32| (delay_at(f, time, pivot, slope, curve) * frames_a_second).clamp(0.0, longest);
+        let ring = Ring { kept: &self.kept, at: self.at, frames: self.frames, half: self.half };
         for slot in 0..self.half {
-            // Its time in frames by the frequency it gives, smoothed, or begun, by what it was
-            // given: given again from the whole frames, the rest made up as a turn of its phase.
-            let begun = !self.was[slot];
-            let old = self.lag[slot] as usize;
-            // Not yet begun and given nothing now, as after its partial has gone: as it was.
-            let mut frames = old as f32;
-            if begun {
-                let given_f = self.kept(0, slot).smooth;
-                if given_f != 0.0 {
-                    frames = wanted(given_f);
+            let delayed = match self.delayed.again(&ring, slot, seconds, wanted) {
+                Some((e, _, phase)) => {
+                    top = slot + 1;
+                    Partial { frequency: e.frequency, amplitude: e.amplitude * wet.max(WHISPER), pan: e.pan, phase, number: e.number.max(1.0) }
                 }
-            }
-            let then = self.kept(if begun { frames as usize } else { old }, slot).smooth;
-            if then != 0.0 {
-                frames = wanted(then);
-            }
-            let lag = frames.floor() as usize;
-            let part = frames - lag as f32;
-            self.lag[slot] = lag as u32;
-            let e = self.kept(lag, slot);
-            let sounds = e.amplitude != 0.0;
-            if sounds && begun {
-                // Begun `lag` frames after it was: its phase moved back by its frequency over them.
-                self.offset[slot] = (-(f64::from(e.frequency) * lag as f64 * f64::from(seconds))).rem_euclid(1.0) as f32;
-            } else if sounds && lag != old {
-                // Moved to another frame: the frames given twice, or passed over, as the render
-                // turned or did not turn the sine by them.
-                let turned: f64 = if lag > old {
-                    (0..(lag - old).min(self.frames)).map(|j| f64::from(self.kept(lag - j, slot).frequency)).sum::<f64>()
-                } else {
-                    -(1..=(old - lag).min(self.frames)).map(|j| f64::from(self.kept(lag + j, slot).frequency)).sum::<f64>()
-                };
-                self.offset[slot] = (f64::from(self.offset[slot]) - turned * f64::from(seconds)).rem_euclid(1.0) as f32;
-            }
-            self.was[slot] = sounds;
-            let delayed = if sounds {
-                top = slot + 1;
-                Partial {
-                    frequency: e.frequency,
-                    amplitude: e.amplitude * wet.max(WHISPER),
-                    pan: e.pan,
-                    phase: e.phase + self.offset[slot] - e.smooth * part * seconds,
-                    number: e.number.max(1.0),
+                None => Partial::default(),
+            };
+            out.set(self.half + slot, delayed);
+            let p = if self.dry_at_time {
+                match self.dry.again(&ring, slot, seconds, |_| at_time) {
+                    Some((e, lag, phase)) => {
+                        dry_top = slot + 1;
+                        // As it came: kept at the share the delay heard it at.
+                        let came = e.amplitude / self.heard[(self.at + self.frames - lag) % self.frames];
+                        Partial { frequency: e.frequency, amplitude: came * dry.max(WHISPER), pan: e.pan, phase, number: e.number.max(1.0) }
+                    }
+                    None => Partial::default(),
                 }
+            } else if slot < given && self.transients {
+                dry_top = slot + 1;
+                let mut p = heard.get(slot);
+                p.amplitude *= dry.max(WHISPER);
+                p
             } else {
                 Partial::default()
             };
-            out.set(self.half + slot, delayed);
-            let mut p = if slot < given && self.transients { heard.get(slot) } else { Partial::default() };
-            p.amplitude *= dry.max(WHISPER);
             out.set(slot, p);
         }
         self.at = (self.at + 1) % self.frames;
         self.quiet = if gave { 0 } else { self.quiet.saturating_add(1) };
-        self.sounding = top > 0;
-        out.len = if top > 0 { self.half + top } else if self.transients { given } else { 0 };
+        self.sounding = top > 0 || dry_top > 0;
+        out.len = if top > 0 { self.half + top } else { dry_top };
     }
 
     fn sample(&mut self, _: &[f32], out: &mut [f32]) {
@@ -366,9 +449,10 @@ impl Unit for OtherDelayUnit {
             self.kept.fill(Kept::default());
             self.heard.fill(1.0);
             self.at = 0;
-            self.was.fill(false);
-            self.lag.fill(0);
+            self.delayed.clear();
+            self.dry.clear();
             self.gate = 0.0;
+            self.gates.fill(0.0);
             self.held = 0.0;
             self.sounding = false;
         }

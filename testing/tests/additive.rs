@@ -1787,14 +1787,18 @@ mod spectral_delay {
     /// A tenth of a second of a sine at A3 through the delay, its time at 1 kHz `time`, `tilt`,
     /// and `feedback`, the echoes at full level.
     fn echoed(time: f32, tilt: f32, feedback: f32) -> Vec<f32> {
-        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(Envelopes::default()), Arc::new(SpectralDelay::default())];
+        echoed_with(SpectralDelay::default(), time, tilt, feedback, 1.0)
+    }
+
+    fn echoed_with(spec: SpectralDelay, time: f32, tilt: f32, feedback: f32, mix: f32) -> Vec<f32> {
+        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(Envelopes::default()), Arc::new(spec)];
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), modules);
         // The envelopes: a sustain of 1 and a release of a hundredth, the same at every pitch.
         for (port, rest) in [(3, 1.0), (4, 0.01), (5, 220.0), (6, 1.0)] {
             patch.set_rest(ids[0].port(port), rest).unwrap();
         }
         for (port, rest) in
-            [(SpectralDelay::TIME, time), (SpectralDelay::TILT, tilt), (SpectralDelay::FEEDBACK, feedback), (SpectralDelay::MIX, 1.0)]
+            [(SpectralDelay::TIME, time), (SpectralDelay::TILT, tilt), (SpectralDelay::FEEDBACK, feedback), (SpectralDelay::MIX, mix)]
         {
             patch.set_rest(ids[1].port(port), rest).unwrap();
         }
@@ -1822,6 +1826,19 @@ mod spectral_delay {
     }
 
     #[test]
+    fn dry_at_the_time_the_sound_comes_at_the_time_once_and_sooner_echoes_lead_up_to_it() {
+        let at_time = SpectralDelay { dry_at_time: true, ..SpectralDelay::default() };
+        // No echoes: the sine at 0.3 s and not before, once despite the feedback.
+        let heard = echoed_with(at_time, 0.3, 0.0, 0.5, 0.0);
+        let (now, then, again) = (at(&heard, 0.02, 0.08), at(&heard, 0.32, 0.38), at(&heard, 0.62, 0.68));
+        assert!(now < 1e-4 && (then - 1.0).abs() < 0.01 && again < 1e-3, "{now} {then} {again}");
+        // A tilt of 1: the echo at 220 Hz at 0.11 s, before the sound at 0.5.
+        let heard = echoed_with(at_time, 0.5, 1.0, 0.0, 1.0);
+        let (now, echo, between, sound) = (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.45), at(&heard, 0.52, 0.58));
+        assert!(now < 1e-4 && (echo - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01, "{now} {echo} {between} {sound}");
+    }
+
+    #[test]
     fn a_source_giving_on_after_its_key_is_cut_there_and_its_echoes_ring_out() {
         // A sine with no envelope, which gives on for as long as it is asked: once its key is up
         // the delay hears no more of it, echoes what came before, and lets the voice go.
@@ -1838,17 +1855,19 @@ mod spectral_delay {
 
     #[test]
     fn the_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
-        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay::default())];
-        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
-        patch.set_rest(ids[0].port(SpectralDelay::TIME), 0.03).unwrap();
-        let played = [pressed(0, 57), pressed(3000, 62)];
-        let whole = render(&patch, CONFIG, &[6000], &played);
-        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
-            let cut = render(&patch, CONFIG, &blocks, &played);
-            assert_same_bits(&whole.left, &cut.left);
+        for dry_at_time in [false, true] {
+            let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay { dry_at_time, ..SpectralDelay::default() })];
+            let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
+            patch.set_rest(ids[0].port(SpectralDelay::TIME), 0.03).unwrap();
+            let played = [pressed(0, 57), pressed(3000, 62)];
+            let whole = render(&patch, CONFIG, &[6000], &played);
+            for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+                let cut = render(&patch, CONFIG, &blocks, &played);
+                assert_same_bits(&whole.left, &cut.left);
+            }
+            let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+            assert_same_bits(&whole.left, &left);
         }
-        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
-        assert_same_bits(&whole.left, &left);
     }
 }
 
@@ -1957,6 +1976,22 @@ mod other_spectral_delay {
     }
 
     #[test]
+    fn dry_at_the_time_the_sound_comes_at_the_time_and_sooner_partials_lead_up_to_it() {
+        // Pivot at 20 kHz, 0.03 s an octave: 220 Hz, 6.5 octaves below, at 0.105 s; the sound at 0.3.
+        let at_time = OtherSpectralDelay { dry_at_time: true, ..OtherSpectralDelay::default() };
+        let rests = [(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::PIVOT, 20_000.0), (OtherSpectralDelay::SLOPE, 0.03)];
+        let heard = delayed(at_time, &rests, 0.1);
+        let (now, early, between, sound) = (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.19), at(&heard, 0.22, 0.28), at(&heard, 0.32, 0.38));
+        assert!(now < 1e-4 && (early - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01, "{now} {early} {between} {sound}");
+        // With transients, the attack lands at the time, the delayed partial falling away for it,
+        // and the gate closes behind it.
+        let gated = OtherSpectralDelay { transients: true, ..at_time };
+        let heard = delayed(gated, &rests, 0.6);
+        let (now, early, attack, later) = (at(&heard, 0.0, 0.02), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.32), at(&heard, 0.45, 0.55));
+        assert!(now < 1e-4 && (early - 1.0).abs() < 0.01 && (attack - 1.0).abs() < 0.1 && (later - 1.0).abs() < 0.02, "{now} {early} {attack} {later}");
+    }
+
+    #[test]
     fn a_source_giving_on_after_its_key_lets_the_voice_go_after_the_longest() {
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(OtherSpectralDelay::default())]);
         patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.3).unwrap();
@@ -1971,17 +2006,19 @@ mod other_spectral_delay {
 
     #[test]
     fn the_other_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
-        let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(OtherSpectralDelay { transients: true, ..OtherSpectralDelay::default() })];
-        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
-        patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.02).unwrap();
-        let played = [pressed(0, 57), pressed(3000, 62)];
-        let whole = render(&patch, CONFIG, &[6000], &played);
-        for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
-            let cut = render(&patch, CONFIG, &blocks, &played);
-            assert_same_bits(&whole.left, &cut.left);
+        for dry_at_time in [false, true] {
+            let spec = OtherSpectralDelay { transients: true, dry_at_time, ..OtherSpectralDelay::default() };
+            let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), vec![Arc::new(spec)]);
+            patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.02).unwrap();
+            let played = [pressed(0, 57), pressed(3000, 62)];
+            let whole = render(&patch, CONFIG, &[6000], &played);
+            for blocks in [vec![1usize; 6000], vec![7, 64, 1000, 4929]] {
+                let cut = render(&patch, CONFIG, &blocks, &played);
+                assert_same_bits(&whole.left, &cut.left);
+            }
+            let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+            assert_same_bits(&whole.left, &left);
         }
-        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
-        assert_same_bits(&whole.left, &left);
     }
 }
 

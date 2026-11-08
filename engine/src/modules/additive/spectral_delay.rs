@@ -13,6 +13,11 @@
 //! partial, or with feedback its echo at the feedback where that is louder, the two at their power
 //! together and the louder's frequency where both sound. Read between frames, the level in a line.
 //!
+//! With dry at the time on, the partials as they came sound in the first half not at once but at
+//! the time, the delay at 1 kHz, whatever their frequency, once, with no feedback: the echoes
+//! of those with a shorter time lead up to them. Kept again for it, as the delay keeps the louder
+//! of a partial and its echo: twice the memory.
+//!
 //! Kept for each slot, frame by frame, for the longest delay: memory for each voice is the longest
 //! in frames times half the capacity, 12 bytes a slot a frame, some 18 MB at 4 seconds and 1024.
 //! The voice is held while an echo sounds or one may yet: until the longest delay has passed since
@@ -35,11 +40,13 @@ const SILENT: f32 = 1e-6;
 pub struct SpectralDelay {
     /// The longest delay, in seconds: what is kept.
     pub longest: f64,
+    /// The partials as they came sound at the time, the delay at 1 kHz.
+    pub dry_at_time: bool,
 }
 
 impl Default for SpectralDelay {
     fn default() -> Self {
-        Self { longest: 4.0 }
+        Self { longest: 4.0, dry_at_time: false }
     }
 }
 
@@ -67,8 +74,10 @@ struct Kept {
 struct DelayUnit {
     frames: usize,
     half: usize,
-    /// Frame after frame, each `half` slots.
+    /// Frame after frame, each `half` slots; and the partials as they came, with dry at the
+    /// time, else none.
     kept: Box<[Kept]>,
+    dry: Box<[Kept]>,
     /// Each slot's frequency when it was last given a partial: its time once nothing is given.
     last: Box<[f32]>,
     /// The frame to be written next.
@@ -88,14 +97,20 @@ impl ModuleSpec for SpectralDelay {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting { category: "", name: "longest", value: SettingValue::Number { value: self.longest, unit: "seconds" } }]
+        vec![
+            Setting { category: "", name: "longest", value: SettingValue::Number { value: self.longest, unit: "seconds" } },
+            Setting { category: "", name: "dry at the time", value: SettingValue::Switch(self.dry_at_time) },
+        ]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
         match name {
-            "longest" => Ok(Arc::new(Self { longest: change.number()?.clamp(0.05, 600.0) })),
-            _ => Err(EditError::NoSuchSetting),
+            "longest" => changed.longest = change.number()?.clamp(0.05, 600.0),
+            "dry at the time" => changed.dry_at_time = change.switch()?,
+            _ => return Err(EditError::NoSuchSetting),
         }
+        Ok(Arc::new(changed))
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -134,6 +149,7 @@ impl ModuleSpec for SpectralDelay {
             frames,
             half,
             kept: vec![Kept::default(); frames * half].into_boxed_slice(),
+            dry: vec![Kept::default(); if self.dry_at_time { frames * half } else { 0 }].into_boxed_slice(),
             last: vec![0.0; half].into_boxed_slice(),
             at: 0,
             quiet: usize::MAX,
@@ -143,7 +159,7 @@ impl ModuleSpec for SpectralDelay {
 
     fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
         std::mem::size_of::<DelayUnit>()
-            + self.frames(config.sample_rate) * (capacity / 2) * std::mem::size_of::<Kept>()
+            + if self.dry_at_time { 2 } else { 1 } * self.frames(config.sample_rate) * (capacity / 2) * std::mem::size_of::<Kept>()
             + (capacity / 2) * std::mem::size_of::<f32>()
     }
 }
@@ -163,8 +179,11 @@ impl Unit for DelayUnit {
         let longest = (self.frames - 2) as f32;
         // Once the voice is let go and nothing before still holds it, what comes in is not heard.
         let given = if context.live { heard.len.min(self.half) } else { 0 };
+        let at_time = time.max(0.0) * frames_a_second;
+        let at_time = if self.dry.is_empty() { None } else { Some(at_time.clamp(0.0, longest)) };
         let mut gave = false;
         let mut top = 0;
+        let mut dry_top = 0;
         for slot in 0..self.half {
             let p = if slot < given { heard.get(slot) } else { Partial::default() };
             // Given is heard: a partial at no level, as envelopes leave one, is nothing.
@@ -196,9 +215,29 @@ impl Unit for DelayUnit {
             };
             self.kept[self.at * self.half + slot] =
                 if keep.amplitude.abs() < SILENT { Kept::default() } else { keep };
-            if slot < given {
+            if let Some(delay) = at_time {
+                // As it came, at the time: kept, then read back between frames as the echoes are.
+                self.dry[self.at * self.half + slot] =
+                    if p.amplitude.abs() < SILENT { Kept::default() } else { Kept { frequency: p.frequency, amplitude: p.amplitude, number: p.number } };
+                let whole = delay.floor();
+                let share = delay - whole;
+                let newer = self.dry[((self.at + self.frames - whole as usize) % self.frames) * self.half + slot];
+                let older = self.dry[((self.at + self.frames - whole as usize - 1) % self.frames) * self.half + slot];
+                let amplitude = newer.amplitude + (older.amplitude - newer.amplitude) * share;
+                let nearer = if share < 0.5 { newer } else { older };
+                out.set(
+                    slot,
+                    if amplitude.abs() < SILENT {
+                        Partial::default()
+                    } else {
+                        dry_top = slot + 1;
+                        Partial { frequency: nearer.frequency, amplitude, pan: p.pan, phase: 0.0, number: nearer.number.max(1.0) }
+                    },
+                );
+            } else if slot < given {
+                dry_top = slot + 1;
                 out.set(slot, p);
-            } else if slot < self.half {
+            } else {
                 out.set(slot, Partial::default());
             }
             let wet = echoed.amplitude * mix;
@@ -212,13 +251,14 @@ impl Unit for DelayUnit {
         }
         self.at = (self.at + 1) % self.frames;
         self.quiet = if gave { 0 } else { self.quiet.saturating_add(1) };
-        self.sounding = top > 0;
-        out.len = if top > 0 { self.half + top } else { given };
+        self.sounding = top > 0 || dry_top > 0;
+        out.len = if top > 0 { self.half + top } else { dry_top };
     }
 
     fn note_on(&mut self, first: bool) {
         if first {
             self.kept.fill(Kept::default());
+            self.dry.fill(Kept::default());
             self.last.fill(0.0);
             self.at = 0;
             self.sounding = false;
