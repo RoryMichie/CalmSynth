@@ -1,4 +1,4 @@
-//! The other spectral delay: every partial delayed by a time of its own, set by a curve over
+//! The spectral dispersion (the other spectral delay until 9 November 2026): every partial delayed by a time of its own, set by a curve over
 //! frequency about a pivot, and nothing of the partials as they come: a sound smeared through
 //! its spectrum, the lows before the highs or after, by milliseconds to a chirp or by seconds to a
 //! sound spelled out a partial at a time. With transients on, an attack cuts through: when one
@@ -234,11 +234,11 @@ struct OtherDelayUnit {
 
 impl ModuleSpec for OtherSpectralDelay {
     fn name(&self) -> &'static str {
-        "additive/the other spectral delay"
+        "additive/spectral dispersion"
     }
 
     fn short_name(&self) -> &'static str {
-        "other spectral delay"
+        "spectral dispersion"
     }
 
     fn settings(&self) -> Vec<Setting> {

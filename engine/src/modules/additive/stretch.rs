@@ -1,4 +1,4 @@
-//! The stretch: partials moved off the harmonics, by number.
+//! The inharmonicity (the stretch until 9 November 2026): partials moved off the harmonics, by number.
 //!
 //! ```text
 //! f' = f * sqrt(1 + stiffness * n^2) * n^(power - 1) + shift
@@ -27,7 +27,7 @@ pub struct StretchShape;
 pub type Stretch = Shaper<StretchShape>;
 
 impl Shape for StretchShape {
-    const NAME: &'static str = "additive/stretch";
+    const NAME: &'static str = "additive/inharmonicity";
     const SHORT: &'static str = "stretch";
     type State = ();
 

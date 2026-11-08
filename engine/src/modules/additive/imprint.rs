@@ -1,4 +1,4 @@
-//! The imprint: one list's partials given another's spectral envelope, a vocoder with no filter
+//! The vocoder (the imprint until 9 November 2026): one list's partials given another's spectral envelope, a vocoder with no filter
 //! bank. The first list says where the partials are; the second says how loud each place is. A
 //! saw imprinted with a vowel's partials sings the vowel; a pad imprinted with a drum loop's
 //! partials, through a source that follows it, pulses with it.
@@ -139,11 +139,11 @@ impl ImprintUnit {
 
 impl ModuleSpec for Imprint {
     fn name(&self) -> &'static str {
-        "additive/imprint"
+        "additive/vocoder"
     }
 
     fn short_name(&self) -> &'static str {
-        "imprint"
+        "vocoder"
     }
 
     fn settings(&self) -> Vec<Setting> {

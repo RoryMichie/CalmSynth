@@ -32,6 +32,7 @@ CATEGORIES = [
     ("oscillators", "Oscillators"),
     ("kits", "Kits"),
     ("physical", "Physical"),
+    ("additive", "Additive"),
     ("filters", "Filters"),
     ("distortion", "Distortion"),
     ("effects", "Effects"),

@@ -1,4 +1,4 @@
-//! The spectral delay: each partial heard again some time after it was given, the time its own,
+//! The spectral echo (the spectral delay until 9 November 2026): each partial heard again some time after it was given, the time its own,
 //! set by a curve over frequency, with feedback: echoes that fall through the spectrum, the highs
 //! first and the lows after, or the other way (docs/engine/partials.md, section 10.9).
 //!
@@ -89,11 +89,11 @@ struct DelayUnit {
 
 impl ModuleSpec for SpectralDelay {
     fn name(&self) -> &'static str {
-        "additive/spectral delay"
+        "additive/spectral echo"
     }
 
     fn short_name(&self) -> &'static str {
-        "spectral delay"
+        "spectral echo"
     }
 
     fn settings(&self) -> Vec<Setting> {

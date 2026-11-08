@@ -2,7 +2,7 @@
 //! end of the sweep, at the time. An allpass turned round in time, so the lows come first
 //! (calmsynth_dsp::whipcrack), convolved at no latency (calmsynth_dsp::convolve), and the sound
 //! delayed by the time beside it. Every attack is led up to by its own spectrum rising into it.
-//! Named by Rory, 8 November 2026, after the other spectral delay's dry at the time. With band
+//! Named by Rory, 8 November 2026, after the spectral dispersion's dry at the time. With band
 //! only, the sweep is of the band alone, a flat band pass with soft edges: a bass's rise, 40 to
 //! 300 Hz, under the whole sound at the time (Rory: "stick a flat bandpass filter over the whip
 //! and make it go from 40 to 300 hz or so, then adjust volume to taste").

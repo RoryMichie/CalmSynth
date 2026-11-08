@@ -1,4 +1,4 @@
-//! The excitable morph: a morph from a to b moved by how excited it is, and what excites it is
+//! The auto morph (the excitable morph until 9 November 2026): a morph from a to b moved by how excited it is, and what excites it is
 //! itself partials (docs/engine/partials.md, section 10.6). Least excited and most excited say what
 //! excitement means; the probe is measured against them, a where nothing comes to it. So "least
 //! excited by a sine and most by a square", or one branch of a parallel chain into a and another
@@ -120,11 +120,11 @@ impl ExcitableUnit {
 
 impl ModuleSpec for ExcitableMorph {
     fn name(&self) -> &'static str {
-        "additive/excitable morph"
+        "additive/auto morph"
     }
 
     fn short_name(&self) -> &'static str {
-        "excitable morph"
+        "auto morph"
     }
 
     fn settings(&self) -> Vec<Setting> {

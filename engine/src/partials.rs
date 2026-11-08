@@ -33,7 +33,7 @@ pub const DEFAULT: usize = 1024;
 /// Samples to a frame: how often a chain works its partials out.
 pub const FRAME: usize = 64;
 
-/// The most inputs of partials a module has: the excitable morph's five.
+/// The most inputs of partials a module has: the auto morph's five.
 pub const MOST_INPUTS: usize = 5;
 
 /// The kind of the hidden module a chain is.

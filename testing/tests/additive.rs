@@ -1620,7 +1620,7 @@ mod excitable {
     #[test]
     fn the_excitable_morph_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let mut patch = morph(Some(0.1), false);
-        let id = patch.modules().find(|(_, spec)| spec.name() == "additive/excitable morph").unwrap().0;
+        let id = patch.modules().find(|(_, spec)| spec.name() == "additive/auto morph").unwrap().0;
         patch.set_rest(id.port(ExcitableMorph::SMOOTHING), 0.05).unwrap();
         let played = [pressed(0, 57), pressed(3000, 62)];
         let whole = render(&patch, CONFIG, &[6000], &played);

@@ -1,4 +1,4 @@
-//! Absolutely not the harmonic series: the chosen partials moved, by semitones and then by hertz.
+//! The pitch changer (absolutely not the harmonic series until 9 November 2026): the chosen partials moved, by semitones and then by hertz.
 //! A square's fifth harmonic, its major third two octaves up, chosen by number and moved down a
 //! semitone, is a minor third: a bass's overtones made the ones wanted rather than the ones the
 //! series gives (Rory, 8 November 2026; named by Rory).
@@ -43,11 +43,11 @@ struct NotHarmonicUnit {
 
 impl ModuleSpec for NotHarmonic {
     fn name(&self) -> &'static str {
-        "additive/absolutely not the harmonic series"
+        "additive/pitch changer"
     }
 
     fn short_name(&self) -> &'static str {
-        "not harmonic"
+        "pitch changer"
     }
 
     fn settings(&self) -> Vec<Setting> {

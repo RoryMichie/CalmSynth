@@ -1,4 +1,4 @@
-//! The operators: an FM synthesizer of four sine operators, as a DX7's, given as partials. Its
+//! The FM synth (the operators until 9 November 2026): an FM synthesizer of four sine operators, as a DX7's, given as partials. Its
 //! operators' ratios are whole numbers, so the wave they make repeats exactly once a period of the
 //! note; one period of it is worked out from the operators themselves, sample by sample, and its
 //! harmonics read off it by a Fourier transform. So the harmonics are exact, however the operators
@@ -102,11 +102,11 @@ struct OperatorsUnit {
 
 impl ModuleSpec for Operators {
     fn name(&self) -> &'static str {
-        "additive/operators"
+        "additive/fm synth"
     }
 
     fn short_name(&self) -> &'static str {
-        "operators"
+        "fm synth"
     }
 
     fn is_oscillator(&self) -> bool {
