@@ -2,7 +2,10 @@
 //! end of the sweep, at the time. An allpass turned round in time, so the lows come first
 //! (calmsynth_dsp::whipcrack), convolved at no latency (calmsynth_dsp::convolve), and the sound
 //! delayed by the time beside it. Every attack is led up to by its own spectrum rising into it.
-//! Named by Rory, 8 November 2026, after the other spectral delay's dry at the time.
+//! Named by Rory, 8 November 2026, after the other spectral delay's dry at the time. With band
+//! only, the sweep is of the band alone, a flat band pass with soft edges: a bass's rise, 40 to
+//! 300 Hz, under the whole sound at the time (Rory: "stick a flat bandpass filter over the whip
+//! and make it go from 40 to 300 hz or so, then adjust volume to taste").
 //!
 //! ```text
 //! out = sweep(x) * 10^(sweep / 20) + x(t - time) * 10^(dry / 20)
@@ -44,19 +47,21 @@ pub struct Whipcrack {
     /// How the sweep moves through the octaves: at 1 evenly, above 1 the lows drawn out and the
     /// highs rushed at the end.
     pub curve: f64,
+    /// The sweep of the band alone, flat within it and falling away half an octave beyond.
+    pub band: bool,
     /// The response made ready, and the rate it was made for.
     prepared: Arc<Mutex<Option<(f64, Arc<Impulse>)>>>,
 }
 
 impl Default for Whipcrack {
     fn default() -> Self {
-        Self { time: 0.25, low: 40.0, high: 12_000.0, curve: 2.0, prepared: Arc::default() }
+        Self { time: 0.25, low: 40.0, high: 12_000.0, curve: 2.0, band: false, prepared: Arc::default() }
     }
 }
 
 impl PartialEq for Whipcrack {
     fn eq(&self, other: &Self) -> bool {
-        (self.time, self.low, self.high, self.curve) == (other.time, other.low, other.high, other.curve)
+        (self.time, self.low, self.high, self.curve, self.band) == (other.time, other.low, other.high, other.curve, other.band)
     }
 }
 
@@ -69,7 +74,7 @@ impl Whipcrack {
 
     /// A whipcrack of `time`, `low`, `high`, and `curve`.
     pub fn with(time: f64, low: f64, high: f64, curve: f64) -> Self {
-        Self { time, low, high, curve, prepared: Arc::default() }
+        Self { time, low, high, curve, band: false, prepared: Arc::default() }
     }
 
     fn impulse(&self, rate: f64) -> Arc<Impulse> {
@@ -79,7 +84,7 @@ impl Whipcrack {
                 return impulse.clone();
             }
         }
-        let h = calmsynth_dsp::whipcrack::response(rate, self.time, self.low, self.high, self.curve);
+        let h = calmsynth_dsp::whipcrack::response(rate, self.time, self.low, self.high, self.curve, self.band);
         let impulse = Arc::new(Impulse::new(&[&h], rate, rate, false));
         *prepared = Some((rate, impulse.clone()));
         impulse
@@ -114,16 +119,18 @@ impl ModuleSpec for Whipcrack {
             number("low", self.low, "Hz"),
             number("high", self.high, "Hz"),
             number("curve", self.curve, ""),
+            Setting { category: "", name: "band only", value: SettingValue::Switch(self.band) },
         ]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
-        let mut changed = Self::with(self.time, self.low, self.high, self.curve);
+        let mut changed = Self { band: self.band, ..Self::with(self.time, self.low, self.high, self.curve) };
         match name {
             "time" => changed.time = change.number()?.clamp(0.001, Self::LONGEST),
             "low" => changed.low = change.number()?.clamp(1.0, 20_000.0),
             "high" => changed.high = change.number()?.clamp(1.0, 24_000.0),
             "curve" => changed.curve = change.number()?.clamp(0.05, 20.0),
+            "band only" => changed.band = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
