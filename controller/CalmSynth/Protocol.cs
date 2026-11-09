@@ -349,6 +349,17 @@ public enum Combines
 
 public sealed record End(uint Module, uint Port);
 
+/// <summary>Where an instance plays its level tone, a sine whose pitch
+/// follows how loud its output is: nowhere, mixed into its main output, or
+/// on its second output alone.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<Tone>))]
+public enum Tone
+{
+    [JsonStringEnumMemberName("off")] Off,
+    [JsonStringEnumMemberName("main")] Main,
+    [JsonStringEnumMemberName("own")] Own,
+}
+
 /// <summary>Which channels of its input a connection arrives at: both,
 /// which is not written, or the left or the right alone, of an input with
 /// two.</summary>
@@ -423,6 +434,7 @@ public sealed record Free : Place;
 [JsonDerivedType(typeof(SetDescription), "set_description")]
 [JsonDerivedType(typeof(SetVelocityAdd), "set_velocity_add")]
 [JsonDerivedType(typeof(SetMacro), "set_macro")]
+[JsonDerivedType(typeof(SetSafety), "set_safety")]
 [JsonDerivedType(typeof(SavePatch), "save_patch")]
 [JsonDerivedType(typeof(LoadPatch), "load_patch")]
 [JsonDerivedType(typeof(ReadPatch), "read_patch")]
@@ -575,6 +587,9 @@ public sealed record SetVelocityAdd(int Add) : Command;
 /// <summary>Sets macro Number, from 1, where the host has it, from 0 to 1,
 /// and the host is told; the host's, not the patch's.</summary>
 public sealed record SetMacro(uint Number, float Value) : Command;
+/// <summary>The instance's safety, as the safety dialog sets it: whether
+/// the limiter limits, and where the level tone plays (since version 56).</summary>
+public sealed record SetSafety(bool Limiter, Tone Tone) : Command;
 public sealed record SavePatch(string Path) : Command;
 public sealed record LoadPatch(string Path) : Command;
 /// <summary>A patch read from a file, changing nothing, to choose modules
@@ -836,7 +851,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 55;
+    public const uint Version = 56;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

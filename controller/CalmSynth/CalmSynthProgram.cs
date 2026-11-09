@@ -111,6 +111,21 @@ public static class CalmSynthProgram
 
         private readonly Func<string, Srui.Audio.DecodedAudio> _decode;
 
+        /// <summary>What the limiter caught, in every instance, for the
+        /// safety dialog.</summary>
+        private readonly SafetyLog _caught = new();
+
+        private CalmSynthSettings Settings => _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings);
+
+        /// <summary>The safety dialog, opened from any tree; a change in it
+        /// goes to every instance at once.</summary>
+        private void OpenSafety() =>
+            _ = new SafetyDialog(_app, Settings, _caught, () =>
+            {
+                foreach (var instance in _instances)
+                    instance.View.SendSafety(always: true);
+            });
+
         /// <summary>Flows asked to be opened, opened at the next tick.</summary>
         private readonly Queue<(Connected Instance, uint Flow, IReadOnlyList<Kind> Catalogue)> _toOpen = new();
 
@@ -181,6 +196,7 @@ public static class CalmSynthProgram
                             _files, _context.Shell.Bindings,
                             _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode);
                         view.InstanceName = arrived.Hello.Instance;
+                        view.OpenSafety = OpenSafety;
                         view.OpenAudio = OpenAudio;
                         view.FitRunner = TestFitRunner;
                         view.CommandLine = TestCommandLine;
@@ -328,8 +344,14 @@ public static class CalmSynthProgram
                 if (module is not null)
                     _app.Announce(Readings.SayUnsound(module));
             }
+            // Kept in the safety dialog's history whether said or not.
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Over))
-                _app.Announce(Readings.SayOver(instance.View.Patch?.Name ?? instance.Name, reading));
+            {
+                var said = Readings.SayOver(instance.View.Patch?.Name ?? instance.Name, reading, !Settings.LimiterOff);
+                _caught.Add(DateTime.Now, said);
+                if (!Settings.SilenceLimiterWarnings)
+                    _app.Announce(said);
+            }
             var probes = _instances
                 .SelectMany(instance => (instance.View.Patch?.Modules ?? [])
                     .Where(module => Readings.Reads(module) is not null)
@@ -376,6 +398,7 @@ public static class CalmSynthProgram
             };
             instance.NextFlowBase += FlowRequests;
             view.InstanceName = instance.Instance;
+            view.OpenSafety = OpenSafety;
             view.OpenAudio = OpenAudio;
             view.FitRunner = TestFitRunner;
             view.CommandLine = TestCommandLine;
@@ -503,6 +526,14 @@ public sealed class CalmSynthSettings
 
     /// <summary>Where a tutorial was last opened.</summary>
     public string? TutorialFolder { get; set; }
+
+    /// <summary>The safety dialog's (Alt+L; docs/controller/dialogs.md,
+    /// section 14): whether what the limiter catches goes unsaid, kept in
+    /// the dialog's history either way; whether every instance's limiter is
+    /// off; and where every instance plays its level tone.</summary>
+    public bool SilenceLimiterWarnings { get; set; }
+    public bool LimiterOff { get; set; }
+    public Tone LevelTone { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

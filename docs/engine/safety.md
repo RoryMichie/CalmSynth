@@ -22,7 +22,29 @@ Where the patch's own sound, before the limiter, went over full scale, the engin
 
 The controller says it, "Objects egg shaker: 22 dB over full scale, limited", by the patch's name, to a tenth of a dB under 10 and a whole one above (controller/CalmSynth/Readings.cs, `SayOver`). The command line's render prints it among the readings.
 
-## 3. Tests
+## 3. Off
+
+The controller's safety dialog (docs/controller/dialogs.md, section 13) may turn the limiter off, in every instance, for a player who limits after the plugin (Rory, 9 November 2026, at a friend's ask): `set_safety` in the protocol, `Engine::set_limiting`. Off, the output is the patch's own, over full scale as it may be; a sample that is not a number is still made silence, and going over is still told, the controller saying "not limited" in place of "limited". The plugin turns it on again whenever it is loaded; the controller turns it off again as each instance connects, while the dialog has it off.
+
+## 4. The level tone
+
+A sine whose pitch says how loud an instance's output is, for hearing a level without a meter (Rory, 9 November 2026), set in the same dialog. The plugin plays it, so it comes out wherever the host's audio goes, an ASIO interface included, which the controller cannot reach. It is either mixed into the main output, after the limiter, and clipped there to full scale while the limiter is on; or played on the plugin's second output port, "Level tone", alone, which is silent unless the host routes it (in REAPER, the track's channels 3 and 4 to a hardware output with the master send left as it is). Either way it is never measured itself. Code: plugin/src/safety.rs.
+
+What it hears is the loudest sample of each block of the final output before the limiter (`Engine::take_output_peak`), so it hears what the patch made, over full scale or not. That is the instance's output, not the host's master bus, which a plugin never sees. The level it follows rises at once and falls at 24 dB a second.
+
+Its pitch is the level in dB laid straight onto semitones, 3 dB a semitone, from C4 at -36 dB to C5 at full scale:
+
+* dB is a logarithm of amplitude and a semitone a logarithm of frequency, so a straight line between them is all the logarithm needed: every ratio of amplitude is the same interval wherever it falls. A level twice as loud, +6 dB, is two semitones up from anywhere.
+* 3 dB a semitone puts the levels worth knowing on plain notes: -18 dB is F sharp 4, -12 dB G sharp 4, -9 dB A4, -6 dB A sharp 4, -3 dB B4.
+* Under -36 dB it stays on C4 and fades, its gain falling in a line to nothing at -48 dB.
+* Over full scale it wobbles from C5 up to E5 and back, the worst over held for 0.75 s so that a single blast is long enough to hear: at 3 wobbles a second just over, twice as fast for every 6 dB over, so 6 a second at 6 dB and 12 at 12 dB, at most 24.
+
+It is a sine at -18 dB, its pitch, gain, and wobble gliding over 10 ms. Off, it is silent and starts again from nothing; with several instances each plays its own.
+
+## 5. Tests
 
 * engine/src/safety.rs: a sound under full scale untouched to the bit; a blast 22 dB over in one channel held to full scale in both, told once 0.1 s on, the gain back most of the way two time constants on, and the next told after a second with the loudest since; what is not a number made silence.
+* engine/src/safety.rs also: turned off, a blast told but untouched, what is not a number still silence, and the peak before the limiter taken once.
+* plugin/src/safety.rs: the level laid on the octave; a steady output a steady pitch at -18, -9, and -3 dB; silence falling at its rate and fading away; a tone never heard never sounding; the wobble's rate, its range over full scale, and its hold. plugin/src/editing.rs: `set_safety` reaching the audio thread's settings and building no plan.
+* controller/CalmSynth.Tests (SafetyTests): the dialog's boxes sent to every instance, the defaults never sent, a warning silenced and kept, the history and its reset, and a new instance told as it connects.
 * testing/tests/safety.rs: off, a patch 20 dB too loud is its own and nothing is said; on, it comes out no louder than full scale, told of twice in two seconds, the first by its own peak to a tenth of a dB.

@@ -147,7 +147,22 @@ internal sealed partial class PatchView(
         AddCommands(_tree.Commands);
         AddFlowCommands(_tree.Commands);
         SendFolders();
+        SendSafety();
         return _tree;
+    }
+
+    /// <summary>Opens the safety dialog, which the controller keeps for
+    /// every instance (Alt+L).</summary>
+    public Action? OpenSafety { get; set; }
+
+    /// <summary>Tells the plugin whether its limiter limits and where its
+    /// level tone plays, as the safety dialog has them: at the start where
+    /// they are not the plugin's own defaults, and whenever they change.</summary>
+    public void SendSafety(bool always = false)
+    {
+        if (!always && !settings.LimiterOff && settings.LevelTone == Tone.Off)
+            return;
+        send(new Request(++_requests, new SetSafety(!settings.LimiterOff, settings.LevelTone)));
     }
 
     /// <summary>Tells the plugin where wavetables, samples, and code's
@@ -3176,6 +3191,16 @@ internal sealed partial class PatchView(
                     app.Announce("Only in an octave of a custom scale.");
             },
             Here = () => Cursor is { } node && OctaveOf(node) is not null,
+        });
+        // The safety dialog: the limiter's warnings, the limiter, the level tone, and what it
+        // caught (Rory, 9 November 2026: "reachable with alt l ... going somewhere").
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Safety",
+            Category = "Patch",
+            Binding = KeyCombo.WithAlt(Key.Char('l')),
+            Execute = () => OpenSafety?.Invoke(),
+            Enabled = () => OpenSafety is not null,
         });
         commands.Add(new Lightspeed.Core.Command
         {

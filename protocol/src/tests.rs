@@ -970,6 +970,7 @@ fn requests() {
     check("request-make-flow", request(32, Command::MakeFlow { modules: vec![1, 2] }));
     check("request-dissolve-flow", request(33, Command::DissolveFlow { module: 3 }));
     check("request-set-velocity-add", request(21, Command::SetVelocityAdd { add: -20 }));
+    check("request-set-safety", request(21, Command::SetSafety { limiter: false, tone: Tone::Own }));
     check("request-set-macro", request(21, Command::SetMacro { number: 2, value: 0.75 }));
     check(
         "request-set-folders",

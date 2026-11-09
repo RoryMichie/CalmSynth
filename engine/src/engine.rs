@@ -1217,6 +1217,19 @@ impl Engine {
         self.safe = on;
     }
 
+    /// Turns the safety's limiter on or off, its telling and its silencing of what is not a
+    /// number staying as [`Engine::set_safety`] has them (docs/engine/safety.md, section 3): the
+    /// controller's safety dialog turns it off for a player who limits after the plugin.
+    pub fn set_limiting(&mut self, on: bool) {
+        self.safety.set_limiting(on);
+    }
+
+    /// The loudest sample of the final output before the limiter since this was last asked,
+    /// for the plugin's level tone; 0 where the safety is off.
+    pub fn take_output_peak(&mut self) -> f32 {
+        self.safety.take_peak()
+    }
+
     /// Fills one block of the host's, of any length, left and right. `events` is what was played
     /// during it, in order of time. Voices split among shards are run one shard after another.
     pub fn process(&mut self, events: &[Event], left: &mut [f32], right: &mut [f32]) {

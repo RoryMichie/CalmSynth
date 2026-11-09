@@ -682,6 +682,7 @@ fn edit_waiting(
         }
         Command::SetMacro { .. } => Err("a macro is the host's, set through the plugin".into()),
         Command::SetFolders { .. } => Err("the folders are the plugin's to take, not the patch's".into()),
+        Command::SetSafety { .. } => Err("the safety is the plugin's, not the patch's".into()),
         Command::SetRest { module: id, port, value } => done(document.set_rest(module(id).port(port as usize), value)),
         Command::SetSetting { module: id, setting, value } => {
             let change = match value {

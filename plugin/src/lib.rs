@@ -55,6 +55,7 @@ mod link;
 mod params;
 mod patch;
 mod playing;
+mod safety;
 
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
@@ -388,6 +389,7 @@ fn new_shared(host: HostSharedHandle, effect: bool) -> Result<Instance, PluginEr
             readings: Mutex::new(None),
             unsound: Mutex::new(None),
             velocity_add: Arc::new(AtomicI32::new(0)),
+            safety: Default::default(),
             tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
             host: Some(host_for_link),
             params: Arc::new(Params::default()),
@@ -496,6 +498,9 @@ pub struct Processor<'a> {
     schedule: playing::Schedule,
     /// Values the host set for slots, for the link to put into the patch.
     from_host: rtrb::Producer<(u32, f32)>,
+    /// The level tone (crate::safety), and its block, as long as the longest the host asks for.
+    tone: safety::LevelTone,
+    tone_out: Vec<f32>,
     /// What the host sent in over the block, each channel in order the engine's, copied out of
     /// the host's buffers so that the output may be written while it is read. Its room is made
     /// for the largest block when the plugin is activated.
@@ -617,6 +622,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             name,
             about,
             velocity_add: Arc::clone(&shared.velocity_add),
+            safety: Arc::clone(&shared.safety),
             tempo: Arc::clone(&shared.tempo),
             to_audio,
             returned,
@@ -656,6 +662,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             to_play,
             schedule: playing::Schedule::default(),
             from_host,
+            tone: safety::LevelTone::default(),
+            tone_out: vec![0.0; audio_config.max_frames_count as usize],
             input: vec![vec![0.0; audio_config.max_frames_count as usize]; calmsynth_engine::HOST_INPUT_CHANNELS],
         })
     }
@@ -861,6 +869,9 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         let (mut left, mut right) = channels.split_at_mut(1);
         let left = left.channel_mut(0).ok_or(PluginError::Message("no left channel"))?;
         let right = right.channel_mut(0).ok_or(PluginError::Message("no right channel"))?;
+        let safety = &self.instance.link.safety;
+        let limiting = safety.limiting();
+        self.engine.set_limiting(limiting);
         match self.instance.thread_pool {
             Some(pool) if self.engine.shards() > 1 => {
                 let parallel = HostPool { host: RefCell::new(&mut self.host), pool, instance: self.instance };
@@ -886,6 +897,46 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             }
             peak = peak.max(sample.abs());
         }
+        // The level tone, from the output before the limiter; mixed into the main output after
+        // the limiter, and after the peak for idleness, or on the second output alone
+        // (docs/engine/safety.md, section 4). Off, it is silent and starts again from nothing.
+        let tone = safety.tone();
+        let output_peak = self.engine.take_output_peak();
+        let toned = block.min(self.tone_out.len());
+        if tone == calmsynth_protocol::Tone::Off {
+            self.tone = safety::LevelTone::default();
+            self.tone_out.fill(0.0);
+        } else {
+            self.tone.run(output_peak, &mut self.tone_out[..toned], self.sample_rate);
+            self.tone_out[toned..].fill(0.0);
+        }
+        if tone == calmsynth_protocol::Tone::Main {
+            for side in [left, right] {
+                for (sample, add) in side.iter_mut().zip(self.tone_out.iter()) {
+                    *sample += add;
+                    // Never over full scale while the limiter is on, the tone and all.
+                    if limiting {
+                        *sample = sample.clamp(-1.0, 1.0);
+                    }
+                }
+            }
+        }
+        if let Some(mut own) = audio.output_port(1)
+            && let Ok(channels) = own.channels()
+            && let Some(mut channels) = channels.into_f32()
+        {
+            for index in 0..channels.channel_count() {
+                if let Some(channel) = channels.channel_mut(index) {
+                    let length = channel.len().min(self.tone_out.len());
+                    if tone == calmsynth_protocol::Tone::Own {
+                        channel[..length].copy_from_slice(&self.tone_out[..length]);
+                        channel[length..].fill(0.0);
+                    } else {
+                        channel.fill(0.0);
+                    }
+                }
+            }
+        }
         // Silent, under 24 bits, after two seconds of silence: a block slow now is the host's
         // waking its threads, and not worth a word (Rory, 4 October 2026).
         let silent = peak < QUIET;
@@ -906,7 +957,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
 
 impl PluginAudioPortsImpl for MainThread<'_> {
     fn count(&mut self, is_input: bool) -> u32 {
-        if is_input { input_ports(self.instance.link.effect).len() as u32 } else { 1 }
+        if is_input { input_ports(self.instance.link.effect).len() as u32 } else { 2 }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
@@ -931,6 +982,17 @@ impl PluginAudioPortsImpl for MainThread<'_> {
                 name: b"Output",
                 channel_count: 2,
                 flags: AudioPortFlags::IS_MAIN,
+                port_type: Some(AudioPortType::STEREO),
+                in_place_pair: None,
+            });
+        } else if index == 1 {
+            // The level tone's own, never part of the sound: silent unless the controller's
+            // safety dialog puts the tone here (docs/engine/safety.md, section 4).
+            writer.set(&AudioPortInfo {
+                id: ClapId::new(1),
+                name: b"Level tone",
+                channel_count: 2,
+                flags: AudioPortFlags::empty(),
                 port_type: Some(AudioPortType::STEREO),
                 in_place_pair: None,
             });

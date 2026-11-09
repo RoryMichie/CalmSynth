@@ -43,6 +43,8 @@ pub struct Editing {
     /// What the instance adds to the velocity of every note its host plays, from -127 to 127,
     /// read by the audio thread (link::Shared::velocity_add); the instance's, not the patch's.
     pub velocity_add: Arc<AtomicI32>,
+    /// The limiter and the level tone, read by the audio thread (link::Shared::safety).
+    pub safety: Arc<crate::safety::Settings>,
     /// The host's tempo, as the bits of an f32, written by the audio thread
     /// (link::Shared::tempo), for an edit that plays the patch.
     pub tempo: Arc<AtomicU32>,
@@ -520,6 +522,19 @@ impl Editing {
                 read: None,
             };
         }
+        // The safety is the instance's: the audio thread takes it up at its next block.
+        if let protocol::Command::SetSafety { limiter, tone } = &request.command {
+            self.safety.set(*limiter, *tone);
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error: None,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
+            };
+        }
         // Naming the instance changes nothing the audio thread plays.
         // What is added to the host's velocities is the instance's, not the patch's: nothing
         // is built anew, and the next block has it.
@@ -879,6 +894,7 @@ mod tests {
             name: None,
             about: Default::default(),
             velocity_add: Arc::new(AtomicI32::new(0)),
+            safety: Default::default(),
             tempo: Arc::new(AtomicU32::new(120.0f32.to_bits())),
             to_audio,
             returned,
@@ -1126,6 +1142,17 @@ mod tests {
         }
         let refused = ask(&mut editing, protocol::Command::SetMacro { number: 3, value: f32::NAN });
         assert_eq!(refused.error.as_deref(), Some("a macro is a number from 0 to 1"));
+    }
+
+    #[test]
+    fn the_safety_reaches_the_audio_thread_and_changes_nothing_else() {
+        let (mut editing, mut plans) = editing();
+        let shared = Arc::clone(&editing.safety);
+        assert!(shared.limiting() && shared.tone() == protocol::Tone::Off, "limited, no tone, until told");
+        let reply = ask(&mut editing, protocol::Command::SetSafety { limiter: false, tone: protocol::Tone::Own });
+        assert_eq!((reply.error, reply.revision), (None, 0));
+        assert!(!shared.limiting() && shared.tone() == protocol::Tone::Own);
+        assert!(plans.pop().is_err(), "the safety builds no plan");
     }
 
     #[test]

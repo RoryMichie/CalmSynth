@@ -66,6 +66,8 @@ Each block, on the audio thread:
 
 Stereo input ports in a fixed layout (Rory, 6 and 7 November 2026): what reaches each is the host's choice, by REAPER's pins, and CLAP gives the plugin no reliable word of which are routed, so what arrives is measured instead. The instrument has five: "Channels 1 and 2" (ID 5), then "Input" (ID 1), and "Sidechain 1" to "Sidechain 3" (IDs 2 to 4), none of them `IS_MAIN`, as CLAP has the main port first. REAPER lays ports over a track's channels in order, so its main input is channels 3 and 4: REAPER plays a track's channels through an instrument as well as into it, and audio on channels 1 and 2 would be heard dry on top of the output (docs/engine/host-input.md, section 1). The effect has four, "Input" (`IS_MAIN`, ID 1) and the sidechains, its output replacing its input; its main input is the engine's channels 1 and 2 too (`input_ports`). Each block their channels are copied into the engine's, the port's own (`InputPort::engine`), in room made at activation for the largest block (`Processor::input`), so that the output may be written while they are read; a channel the host does not give, or a block past the room, is silence. The engine hears them as the host input module's ports (docs/engine/host-input.md).
 
+Two stereo output ports: "Output" (`IS_MAIN`, ID 0), and "Level tone" (ID 1), silent unless the controller's safety dialog puts the level tone there (docs/engine/safety.md, section 4); REAPER leaves it unheard until its channels are routed.
+
 ## 4. Host parameters
 
 The host's parameters are every macro and a pool of slots for the patch's rests and settings: 1024 + 1024 parameters declared, nearly all hidden at any moment.

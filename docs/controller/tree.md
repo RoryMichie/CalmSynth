@@ -194,6 +194,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
 * Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).
 * Instance information Ctrl+I (section 9).
+* Safety Alt+L: the limiter's warnings, the limiter, the level tone, and what it caught (docs/controller/dialogs.md, section 13).
 * Paste file Ctrl+V: the file on Lightspeed's file clipboard where the cursor is (dialogs, Paste file).
 * Describe Alt+Space.
 * Show description Alt+Shift+Space.

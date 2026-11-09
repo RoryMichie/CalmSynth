@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 21,
+  "command": {
+    "kind": "set_safety",
+    "limiter": false,
+    "tone": "own"
+  }
+}

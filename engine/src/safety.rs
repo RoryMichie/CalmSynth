@@ -12,6 +12,11 @@
 //!   at most once in [`TOLD_EVERY_SECONDS`], the loudest since it was last told, so that one
 //!   blast is one message and a loud patch is not a stream of them. Each stage's own level is not told, only the final output's (Rory).
 //!
+//! The limiter may be turned off, as the controller's safety dialog does ([`Safety::set_limiting`]):
+//! the output is then the patch's own, over full scale as it may be, and is still told of, and
+//! what is not a number is still made silence. The loudest the output was before the limiter is
+//! kept for the plugin's level tone ([`Safety::take_peak`]).
+//!
 //! Tested below, and in testing/tests/safety.rs, a patch too loud limited and told of.
 
 /// How long the limiter's gain takes to come most of the way back, in seconds: a time constant.
@@ -36,15 +41,34 @@ pub struct Safety {
     loudest: f32,
     gathering: Option<u64>,
     told_at: Option<u64>,
+    /// Whether the limiter limits; off, only what is not a number is touched.
+    limiting: bool,
+    /// The loudest sample before the limiter since the peak was last taken.
+    peak: f32,
 }
 
 impl Default for Safety {
     fn default() -> Self {
-        Self { gain: 1.0, loudest: 0.0, gathering: None, told_at: None }
+        Self { gain: 1.0, loudest: 0.0, gathering: None, told_at: None, limiting: true, peak: 0.0 }
     }
 }
 
 impl Safety {
+    /// Turns the limiting on or off; on until turned off. Turned on again, it starts from no
+    /// gain reduction, as the sound it last saw was not the one to come.
+    pub fn set_limiting(&mut self, on: bool) {
+        if on && !self.limiting {
+            self.gain = 1.0;
+        }
+        self.limiting = on;
+    }
+
+    /// The loudest sample of either channel before the limiter since this was last asked, 0
+    /// for silence; what is not a number is not counted.
+    pub fn take_peak(&mut self) -> f32 {
+        std::mem::take(&mut self.peak)
+    }
+
     /// Limits `left` and `right`, the samples from `now`, at `rate` samples a second; and gives
     /// the loudest peak over full scale, in dB, where it is time to tell of it.
     pub fn limit(&mut self, left: &mut [f32], right: &mut [f32], rate: f64, now: u64) -> Option<f32> {
@@ -58,6 +82,10 @@ impl Safety {
             }
             let peak = l.abs().max(r.abs());
             self.loudest = self.loudest.max(peak);
+            self.peak = self.peak.max(peak);
+            if !self.limiting {
+                continue;
+            }
             let most = if peak > 1.0 { 1.0 / peak } else { 1.0 };
             self.gain = (self.gain + (1.0 - self.gain) * back).min(most);
             *l *= self.gain;
@@ -122,6 +150,24 @@ mod tests {
         let mut right = vec![0.0f32; 4800];
         let told = safety.limit(&mut left, &mut right, RATE, 48_000);
         assert!(told.is_some_and(|db| (db - 6.02).abs() < 0.1), "{told:?}");
+    }
+
+    #[test]
+    fn turned_off_it_tells_but_does_not_limit() {
+        let mut safety = Safety::default();
+        safety.set_limiting(false);
+        let mut left = vec![0.5f32; 9600];
+        left[100] = 4.0;
+        left[200] = f32::NAN;
+        let mut right = vec![0.5f32; 9600];
+        let was_right = right.clone();
+        let told = safety.limit(&mut left, &mut right, RATE, 0);
+        assert!(told.is_some_and(|db| (db - 12.04).abs() < 0.1), "{told:?}");
+        assert_eq!(left[100], 4.0);
+        assert_eq!(left[200], 0.0);
+        assert_eq!(right, was_right);
+        assert_eq!(safety.take_peak(), 4.0);
+        assert_eq!(safety.take_peak(), 0.0);
     }
 
     #[test]

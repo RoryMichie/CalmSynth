@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 55;
+pub const PROTOCOL: u32 = 56;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -608,6 +608,18 @@ pub enum Combines {
 pub struct End {
     pub module: u32,
     pub port: u32,
+}
+
+/// Where an instance plays its level tone, a sine whose pitch follows how loud its output is
+/// (since version 56): nowhere; mixed into its main output, after the limiter; or on its second
+/// output port alone, which the host routes where it will.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    #[default]
+    Off,
+    Main,
+    Own,
 }
 
 /// Which channels of its input a connection arrives at: both, which is not written, or the
@@ -1325,6 +1337,15 @@ pub enum Command {
     SetMacro {
         number: u32,
         value: f32,
+    },
+    /// The instance's safety (CalmSynth's docs/engine/safety.md), as the controller's safety
+    /// dialog sets it: whether the limiter on the final output limits, and where the level tone
+    /// plays, if anywhere. The limiter is on and the tone off until this says otherwise, and the
+    /// plugin forgets it when it is unloaded. Not an edit to the patch. Since version 56.
+    SetSafety {
+        limiter: bool,
+        #[serde(default)]
+        tone: Tone,
     },
     /// Plays keys on the instance, each at its time after the request reaches the audio thread,
     /// as the host's notes are played; changes nothing in the patch.

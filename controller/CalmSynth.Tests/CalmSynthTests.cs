@@ -3693,6 +3693,7 @@ public sealed class ReadingTests
         Reading Over(float db) => new(1, null, 0, Readings.Over, [db], [db]);
         Assert.Equal("Objects egg shaker: 22 dB over full scale, limited", Readings.SayOver("Objects egg shaker", Over(21.6f)));
         Assert.Equal("Pad: 0.4 dB over full scale, limited", Readings.SayOver("Pad", Over(0.43f)));
+        Assert.Equal("Pad: 3.0 dB over full scale, not limited", Readings.SayOver("Pad", Over(3f), limited: false));
     }
 
     [Fact]
@@ -3934,5 +3935,90 @@ public sealed class SampleTests
         {
             File.Delete(file);
         }
+    }
+}
+
+/// <summary>The safety dialog, Alt+L: its boxes go to every instance at
+/// once, and what the limiter caught is kept, said or not.</summary>
+public sealed class SafetyTests
+{
+    private sealed class FakeLink : ILink
+    {
+        public Queue<LinkEvent> Heard { get; } = new();
+        public List<(int Connection, Command Command)> Sent { get; } = [];
+        public bool TryRead(out LinkEvent? item) => Heard.TryDequeue(out item);
+        public bool Send(int connection, FromController message)
+        {
+            Sent.Add((connection, ((Request)message).Command));
+            return true;
+        }
+        public void Dispose() { }
+    }
+
+    private static PatchMessage Patched(string name) =>
+        new(0, new Patch(name, 0,
+            [new Module(0, "output", "output", "", true, false, Voicing.Global, true,
+                [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], [])],
+            []));
+
+    private static Reading Over(float db) => new(0, null, 0, Readings.Over, [db], [db]);
+
+    [Fact]
+    public void TheBoxesGoToEveryInstanceAndWhatIsCaughtIsKept()
+    {
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        ui.Expect("CalmSynth");
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, Patched("Bass")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, new Hello(Framing.Version, "CalmSynth", "0.1.0", "b", "Pad", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(2, Patched("Pad")));
+        ui.Wait(50);
+        // The plugin's own defaults are not sent.
+        Assert.DoesNotContain(link.Sent, sent => sent.Command is SetSafety);
+        link.Heard.Enqueue(new LinkEvent.Read(2, Over(21.6f)));
+        ui.Wait(50);
+        ui.Expect("Pad: 22 dB over full scale, limited");
+        ui.Press("tab");
+        ui.Spoken();
+        ui.Press("alt+l");
+        ui.Expect("Safety Silence warnings check box not checked");
+        // Silenced: not said, but kept.
+        ui.Press("space");
+        ui.Spoken();
+        Assert.DoesNotContain(link.Sent, sent => sent.Command is SetSafety);
+        // The limiter off, to both instances.
+        ui.Press("tab");
+        ui.Press("space");
+        ui.Spoken();
+        Assert.Equal([(1, new SetSafety(false, Tone.Off)), (2, new SetSafety(false, Tone.Off))],
+            link.Sent.Where(sent => sent.Command is SetSafety).ToList());
+        link.Sent.Clear();
+        // The tone, in the main output, then on its own.
+        ui.Press("tab");
+        ui.Press("space");
+        ui.Spoken();
+        Assert.Equal(new SetSafety(false, Tone.Main), link.Sent[^1].Command);
+        ui.Press("tab");
+        ui.Press("space");
+        ui.Spoken();
+        Assert.Equal(new SetSafety(false, Tone.Own), link.Sent[^1].Command);
+        link.Heard.Enqueue(new LinkEvent.Read(1, Over(3f)));
+        ui.Wait(50);
+        ui.ExpectNoSpeech();
+        ui.Press("tab");
+        Assert.Matches(@"^Caught list \d\d:\d\d:\d\d, Bass: 3\.0 dB over full scale, not limited$", Assert.Single(ui.Spoken()));
+        ui.Press("down");
+        Assert.Matches(@"^\d\d:\d\d:\d\d, Pad: 22 dB over full scale, limited$", Assert.Single(ui.Spoken()));
+        ui.Press("tab");
+        ui.Press("enter");
+        ui.Expect("History cleared.");
+        ui.Press("shift+tab");
+        ui.Expect("Caught list Nothing caught");
+        // Kept between runs: a new instance is told at once.
+        link.Heard.Enqueue(new LinkEvent.Arrived(3, new Hello(Framing.Version, "CalmSynth", "0.1.0", "c", "Lead", [])));
+        ui.Wait(50);
+        Assert.Contains((3, new SetSafety(false, Tone.Own)), link.Sent);
     }
 }

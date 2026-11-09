@@ -205,7 +205,20 @@ Arriving at a step that starts afresh or from a shipped patch, its first command
 
 Code: controller/CalmSynth/PatchView.Tutorial.cs.
 
-## 13. Tests
+## 13. The safety dialog, Alt+L
+
+The engine's safety, for every instance at once (Rory, 9 November 2026, from a friend's ask to silence the limiter's warnings and to turn it off): Alt+L from any tree, "Safety" in the palette; docs/engine/safety.md has what each does. Each box takes effect as it is changed, and is kept between runs (`CalmSynthSettings`): an instance that connects is sent them where they are not the plugin's own defaults.
+
+* **Silence warnings**: "Pad: 22 dB over full scale, limited" goes unsaid. It is still kept below.
+* **Turn off the limiter**: the limiter limits nowhere; a warning then ends "not limited".
+* **Level tone**: the tone, mixed into each instance's main output.
+* **Level tone on its own output**: with the one above, the tone on the plugin's second output port instead, for routing to a hardware output.
+* **Caught**: what the limiter caught, in every instance, newest first, "15:05:46, Pad: 22 dB over full scale, limited", the last 500 since the controller started; "Nothing caught" before anything is. It follows as lines come, silently.
+* **Reset**: clears the history, "History cleared.", and nothing else.
+
+Code: controller/CalmSynth/Safety.cs.
+
+## 14. Tests
 
 TutorialTests.cs: a tutorial read a line at a time, a step starting afresh putting its patch in place; a step not done showing the step and its hints in the box, a line to each, and a done one going on; skipping; modules given the tutorial's names and the step checked again; the box on a line that is no step's; the keys with no tutorial open.
 
@@ -213,7 +226,7 @@ In controller/CalmSynth.Tests: CalmSynthTests.cs holds the inserts and their ref
 
 On the Rust side: testing/tests/grafting.rs (eight: two filters between, two modulators before a parameter, free with the note, a cycle keeping its delay, replacing, refusals), testing/tests/rendering.rs (`held`: the starting patch stops within a chunk of its release and keeps a tenth of a second; a release of 0.2 s played out; a patch that never falls silent ends 30 s after its key; bad seconds, keys, and rates refused in words), plugin/src/editing.rs (a `render` request writes a WAV at the planner's rate, builds no plan, and leaves the revision; a refusal writes nothing), and testing/tests/snippets.rs.
 
-## 14. Open
+## 15. Open
 
 * Cancelling a modulation dialog after an insert before a parameter does not take the insert back; there is no undo.
 * A fit's setup is kept only while the controller runs, not with the patch, so after changing the patch's structure the same fit is not one keystroke away.

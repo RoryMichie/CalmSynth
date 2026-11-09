@@ -38,6 +38,9 @@ pub struct Shared {
     /// (Rory, 3 October 2026, for testing from a keyboard whose velocity cannot be set): set
     /// by the editing side, read by the audio thread at each block, and not saved.
     pub velocity_add: Arc<AtomicI32>,
+    /// The limiter and the level tone as the controller set them (crate::safety), read by the
+    /// audio thread at each block, and not saved.
+    pub safety: Arc<crate::safety::Settings>,
     /// The host's tempo, in beats a minute, as the bits of an f32: set by the audio thread from
     /// the host's transport, and read by an edit that plays the patch.
     pub tempo: Arc<AtomicU32>,
@@ -622,6 +625,7 @@ mod tests {
                 name: None,
                 about: Default::default(),
                 velocity_add: Arc::clone(&velocity_add),
+                safety: Default::default(),
                 tempo: Arc::clone(&tempo),
                 to_audio,
                 returned,
@@ -640,6 +644,7 @@ mod tests {
             readings: Mutex::new(None),
             unsound: Mutex::new(None),
             velocity_add,
+            safety: Default::default(),
             tempo: Arc::clone(&tempo),
             host: None,
             params: Arc::new(Params::default()),
