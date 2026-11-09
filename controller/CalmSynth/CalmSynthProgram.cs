@@ -175,6 +175,7 @@ public static class CalmSynthProgram
             _decode = decode;
             _context = context;
             _app = context.App;
+            Settings.MigrateCommandLine();
             _link = link;
             _clients = clients;
             if (clients is not null)
@@ -538,9 +539,38 @@ public sealed class CalmSynthSettings
     /// after the patch's name and a space.</summary>
     public string? AuthorTag { get; set; }
 
-    /// <summary>Where calmsynth.exe is, which runs a fit; looked for on the
-    /// path where unset.</summary>
+    /// <summary>Where calmsynth.exe is, which runs a fit; beside the
+    /// controller, then on the path, where unset
+    /// (<see cref="Fitting.FindCommandLine"/>).</summary>
     public string? CommandLine { get; set; }
+
+    /// <summary>Whether <see cref="MigrateCommandLine"/> has run.</summary>
+    public bool CommandLineMigrated { get; set; }
+
+    /// <summary>Once, when the package began to carry the command line
+    /// (10 November 2026): a path set before then to a copy fetched
+    /// separately is forgotten, so the one built with the controller is
+    /// used and the two cannot drift apart. A path into a cargo build
+    /// folder - a <c>target\release</c> or <c>target\debug</c> - is someone
+    /// building it from source, and stays. A path set after this has run
+    /// is the player's own choice and is kept.</summary>
+    public void MigrateCommandLine()
+    {
+        if (CommandLineMigrated)
+            return;
+        CommandLineMigrated = true;
+        if (CommandLine is { Length: > 0 } path && !IsCargoBuild(path))
+            CommandLine = null;
+    }
+
+    private static bool IsCargoBuild(string path)
+    {
+        var folder = Path.GetDirectoryName(path.Replace('/', '\\'));
+        var profile = Path.GetFileName(folder);
+        return (string.Equals(profile, "release", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(profile, "debug", StringComparison.OrdinalIgnoreCase))
+               && string.Equals(Path.GetFileName(Path.GetDirectoryName(folder)), "target", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Where a fit's target was last chosen from.</summary>
     public string? FitFolder { get; set; }
