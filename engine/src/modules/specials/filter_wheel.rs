@@ -167,7 +167,7 @@ struct WheelVoice {
 
 impl ModuleSpec for FilterWheel {
     fn name(&self) -> &'static str {
-        "rory's specials/filter wheel"
+        "filter wheel"
     }
 
     fn short_name(&self) -> &'static str {

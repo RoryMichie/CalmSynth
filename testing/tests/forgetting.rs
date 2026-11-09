@@ -65,7 +65,12 @@ fn a_module_that_forgets_holds_nothing_of_the_sound_before() {
     let mut keeps = Vec::new();
     for kind in kinds()
         .iter()
-        .filter(|kind| kind.insertable && matches!(kind.top(), "filters" | "distortion" | "effects" | "mixing"))
+        // Not Airwindows' effects, which were in categories of their own when this was written.
+        .filter(|kind| {
+            kind.insertable
+                && kind.origin() != "Airwindows"
+                && matches!(kind.function(), "filters" | "distortion" | "effects" | "mixing")
+        })
     {
         let spec = (kind.make)();
         if spec.link_channels() > 0 || !spec.inputs().iter().any(|input| input.audio) {

@@ -81,7 +81,7 @@ struct ResonatorVoice(Resonator);
 
 impl ModuleSpec for SurgeResonator {
     fn name(&self) -> &'static str {
-        "effects/surge xt/resonator"
+        "resonator (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

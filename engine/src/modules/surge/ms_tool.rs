@@ -74,7 +74,7 @@ struct MsToolVoice {
 
 impl ModuleSpec for SurgeMsTool {
     fn name(&self) -> &'static str {
-        "mixing/surge xt/mid-side tool"
+        "mid-side tool (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

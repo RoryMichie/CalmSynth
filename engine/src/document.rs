@@ -1027,7 +1027,7 @@ impl Document {
 
     /// Whether a module is a flow, which holds others.
     pub fn is_flow(&self, id: ModuleId) -> bool {
-        self.modules.get(&id).is_some_and(|placed| placed.spec.name() == "flows/flow")
+        self.modules.get(&id).is_some_and(|placed| placed.spec.name() == "flow")
     }
 
     /// Puts a module into a flow, or out of every flow into the patch itself. Refused where the
@@ -1140,7 +1140,7 @@ impl Document {
     pub fn zone_factor(&self, id: ModuleId) -> usize {
         let Some(spec) = self.module(id) else { return 1 };
         if spec.is_core()
-            || spec.name() == "flows/flow"
+            || spec.name() == "flow"
             || spec.name() == crate::zones::CROSSING
             || spec.note_channels().is_some()
             || spec.plays_keys()
@@ -1714,7 +1714,7 @@ impl Document {
     pub fn macros_read(&self) -> Vec<(usize, bool)> {
         let mut read: Vec<(usize, bool)> = Vec::new();
         for placed in self.modules.values() {
-            if placed.spec.name() != "modulators/macro" {
+            if placed.spec.name() != "macro" {
                 continue;
             }
             let settings = placed.spec.settings();

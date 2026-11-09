@@ -43,7 +43,7 @@ internal static class Readings
 
     /// <summary>The setting a probe's reading is named by.</summary>
     public static string? Reads(Module module) =>
-        module.Kind == "debugging/probe"
+        module.Kind == "probe"
         && module.Settings.FirstOrDefault(s => s.Name == "reads")?.Value is ChoiceValue choice
         && choice.Chosen < choice.Options.Count
             ? choice.Options[(int)choice.Chosen]

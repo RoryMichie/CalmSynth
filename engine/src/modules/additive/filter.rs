@@ -99,7 +99,7 @@ fn stage(response: Response, x: f32, q: f32, a: f32) -> f32 {
 }
 
 impl Shape for FilterShape {
-    const NAME: &'static str = "additive/filter";
+    const NAME: &'static str = "filter (additive)";
     const SHORT: &'static str = "filter";
     type State = ();
 

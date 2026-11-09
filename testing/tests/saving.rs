@@ -56,7 +56,7 @@ fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every
             {"from": ["multiband1", "audio"], "to": ["multiband1", "attack"], "delayed": true, "combines": "adds"}
         ]}"#;
     let loaded = calmsynth_patchfile::load(&from_text(text).unwrap()).unwrap();
-    let (module, spec) = loaded.modules().find(|(_, spec)| spec.name() == "effects/multiband compressor").unwrap();
+    let (module, spec) = loaded.modules().find(|(_, spec)| spec.name() == "multiband compressor").unwrap();
     let rest = |name: &str| {
         let port = spec.inputs().iter().position(|input| input.name == name).unwrap();
         loaded.rest(module.port(port)).unwrap_or(spec.inputs()[port].rest)

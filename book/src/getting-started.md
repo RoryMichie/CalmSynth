@@ -157,13 +157,31 @@ There are four ways to insert a module. Each one is in the command palette and h
 * Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
 * Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.
 
-Each of these opens a list of module kinds. The list is grouped by category, and you can search it by typing. Press Alt+Space to hear a description of the kind under the cursor, or Alt+Shift+Space to open it in a text box.
+Each of these opens a list of module kinds. The list is sorted by tags. Every module has a few tags: what it does, such as filters; sometimes what kind of thing it is, such as reverb; and where it came from, such as Surge XT.
+
+The top of the list has a tag for each of the things modules do, and "all modules". Each tag says how many modules it holds, for example "filters (177)".
+
+* Press Right or Enter on a tag to go into it.
+* Inside a tag, its modules come first, in alphabetical order.
+* After the modules come more tags, which narrow the list further. For example, inside filters, "Surge XT (17)" holds only the filters that came from Surge XT.
+* Press Right on a module to jump to the first of those tags.
+* Press Left to go back out.
+
+Typing searches the modules and tags beside the cursor. At the top of the list, typing also finds any module by its name.
+
+Two modules can have the same name, such as the chorus of CalmSynth and the chorus of Surge XT. Then the one that is not CalmSynth's own has where it came from after it, as in "chorus (Surge XT)".
+
+Press Tab to reach a box that says what the module under the cursor is. Its description comes first. Below it are its details, one to a line, such as "Origin: Surge XT", its inputs and outputs, and its latency.
+
+* Alt+Space speaks the description. Alt+Shift+Space opens it in a text box.
+* Ctrl+D adds the module to your favourites, or takes it out. Your favourites are a tag of their own. So are the modules you inserted recently.
+* Ctrl+F searches the modules beside the cursor by their names, descriptions and tags. What it finds becomes a tag of its own, called "search:" and what you typed.
 
 Some items in the list are shortcuts to a kind with a setting already chosen. For example, "saw" is basic waves, the plain oscillator, with its shape set to saw. "Low pass" is the state-variable filter with its response set to low pass.
 
 ### 2.3.1. Bringing in modules from a patch or a flow
 
-Press Tab in the list to reach two buttons:
+Press Tab twice in the list, past the box that says what a module is, to reach two buttons:
 
 * From a patch. Choose a patch file, then choose which of its modules to bring in. Space checks a module. Shift+Space checks a module together with everything that feeds it. Press Enter to bring them in. They stay connected to each other as they were, and they are inserted where you were inserting.
 * Flow. Choose a flow file to insert (chapter 8).

@@ -12,5 +12,6 @@ internal static class Initialise
     {
         RecentFromPatches.TestPath = Path.Combine(Path.GetTempPath(), $"calmsynth-recent-{Environment.ProcessId}.json");
         RecentFlows.TestPath = Path.Combine(Path.GetTempPath(), $"calmsynth-recent-flows-{Environment.ProcessId}.json");
+        KindLists.TestPath = Path.Combine(Path.GetTempPath(), $"calmsynth-module-lists-{Environment.ProcessId}.json");
     }
 }

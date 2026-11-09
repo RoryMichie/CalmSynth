@@ -13,8 +13,6 @@ use calmsynth_protocol as protocol;
 
 use crate::params::{Params, SavedSlot};
 
-pub use calmsynth_editing::catalogue;
-
 /// What the editing side sends the audio thread, in the order it was done: a new plan, or a
 /// rest set, which needs none; with the host's slot for the rest where it has one and the host
 /// is to be told.
@@ -1057,7 +1055,7 @@ mod tests {
         let patch = editing.patch();
         let lfo = module_called(&patch, "free waves1");
         assert_eq!(reply.made, Some(lfo.id));
-        assert_eq!(lfo.kind, "oscillators/basic waves");
+        assert_eq!(lfo.kind, "basic waves");
     }
 
     #[test]
@@ -1109,7 +1107,7 @@ mod tests {
         assert_eq!(reply.error, None);
         let patch = editing.patch();
         let saw = module_called(&patch, "free waves1");
-        assert_eq!(saw.kind, "oscillators/basic waves");
+        assert_eq!(saw.kind, "basic waves");
         let shape = saw.settings.iter().find(|s| s.name == "shape").unwrap();
         assert!(
             matches!(&shape.value, protocol::SettingValue::Choice { chosen, options } if options[*chosen as usize] == "saw")
@@ -1209,8 +1207,8 @@ mod tests {
         assert!(plans.pop().is_ok(), "the patch is planned");
         let patch = editing.patch();
         let kinds: Vec<&str> = patch.patch.modules.iter().map(|module| module.kind.as_str()).collect();
-        assert!(kinds.contains(&"oscillators/wavetable") && !kinds.contains(&"oscillators/basic waves"), "{kinds:?}");
-        assert_eq!(module_called(&patch, "WT1").kind, "oscillators/wavetable");
+        assert!(kinds.contains(&"wavetable") && !kinds.contains(&"basic waves"), "{kinds:?}");
+        assert_eq!(module_called(&patch, "WT1").kind, "wavetable");
         assert_eq!((patch.patch.name.as_deref(), patch.patch.velocity_add), (Some("Bass"), 10));
         assert!(!patch.unsaved);
         assert!(!folder.exists(), "initializing writes nothing");
@@ -1250,7 +1248,7 @@ mod tests {
         assert_eq!(ask(&mut editing, protocol::Command::ResetInitPatch).error, None);
         assert!(!folder.join("init.calmsynth").exists());
         ask(&mut editing, protocol::Command::Initialize);
-        assert_eq!(module_called(&editing.patch(), "WT1").kind, "oscillators/wavetable");
+        assert_eq!(module_called(&editing.patch(), "WT1").kind, "wavetable");
         assert_eq!(editing.patch().patch.author, None);
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1263,7 +1261,7 @@ mod tests {
         let reply = ask(&mut editing, protocol::Command::Initialize);
         assert_eq!(reply.error, None);
         assert_eq!(reply.said, [calmsynth_editing::INIT_UNREADABLE]);
-        assert_eq!(module_called(&editing.patch(), "WT1").kind, "oscillators/wavetable");
+        assert_eq!(module_called(&editing.patch(), "WT1").kind, "wavetable");
         let _ = std::fs::remove_dir_all(&folder);
     }
 

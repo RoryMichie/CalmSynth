@@ -59,7 +59,7 @@ impl SpreadPhaserEffect {
 
 impl ModuleSpec for SpreadPhaserEffect {
     fn name(&self) -> &'static str {
-        "effects/serum/phaser"
+        "spread phaser (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

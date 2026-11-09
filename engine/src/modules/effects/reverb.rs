@@ -61,7 +61,7 @@ struct ReverbVoice(reverb::Reverb);
 
 impl ModuleSpec for Reverb {
     fn name(&self) -> &'static str {
-        "effects/reverb"
+        "reverb"
     }
 
     fn settings(&self) -> Vec<Setting> {

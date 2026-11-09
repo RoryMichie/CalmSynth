@@ -75,7 +75,7 @@ struct CombVoice {
 
 impl ModuleSpec for Comb {
     fn name(&self) -> &'static str {
-        "filters/comb"
+        "comb"
     }
 
     fn settings(&self) -> Vec<Setting> {

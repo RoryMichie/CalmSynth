@@ -30,7 +30,7 @@ pub struct LoudestState {
 }
 
 impl Shape for LoudestShape {
-    const NAME: &'static str = "additive/loudest";
+    const NAME: &'static str = "loudest";
     const SHORT: &'static str = "loudest";
     type State = LoudestState;
 

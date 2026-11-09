@@ -180,7 +180,7 @@ impl MalletVoice {
 
 impl ModuleSpec for Mallet {
     fn name(&self) -> &'static str {
-        "physical/mallet"
+        "mallet"
     }
 
     fn settings(&self) -> Vec<Setting> {

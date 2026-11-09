@@ -44,7 +44,7 @@ struct MixUnit;
 
 impl ModuleSpec for Mix {
     fn name(&self) -> &'static str {
-        "additive/mix"
+        "mix"
     }
 
     fn short_name(&self) -> &'static str {
@@ -118,7 +118,7 @@ struct MorphUnit {
 
 impl ModuleSpec for Morph {
     fn name(&self) -> &'static str {
-        "additive/morph"
+        "morph (additive)"
     }
 
     fn short_name(&self) -> &'static str {

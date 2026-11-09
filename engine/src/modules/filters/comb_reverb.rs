@@ -58,7 +58,7 @@ impl CombReverbFilter {
 
 impl ModuleSpec for CombReverbFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/reverb comb"
+        "reverb comb (Serum)"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -36,15 +36,23 @@ public sealed record RestsMessage(IReadOnlyList<RestMoved> Rests) : FromPlugin;
 public sealed record RestMoved(uint Module, uint Port, float Value);
 
 /// <summary>The first message a plugin sends, with the kinds of module it
-/// can insert.</summary>
+/// can insert, alphabetical by title, and every tag they have.</summary>
 public sealed record Hello(
-    uint Protocol, string Synth, string Version, string Instance, string? Name, IReadOnlyList<Kind> Catalogue)
+    uint Protocol, string Synth, string Version, string Instance, string? Name, IReadOnlyList<Kind> Catalogue,
+    IReadOnlyList<Tag>? Tags = null)
     : FromPlugin;
 
 /// <summary>A kind of module: the key a request names it by, what to call
-/// it, the category the list of kinds puts it under, and what it is, for a
-/// player who asks.</summary>
-public sealed record Kind(string Key, string Title, string Category, string Description);
+/// it, the tags the list of kinds finds it by (what it does first, where it
+/// came from last), what it is, for a player who asks, and the facts said
+/// after that, one to a line ("Origin: Surge XT").</summary>
+public sealed record Kind(
+    string Key, string Title, IReadOnlyList<string> Tags, string Description,
+    IReadOnlyList<string>? Details = null);
+
+/// <summary>A tag kinds are found by: its name, what it means, and whether
+/// the list has it at the top, as what a kind does.</summary>
+public sealed record Tag(string Name, string Description, bool Top);
 
 /// <summary>The whole patch, after the hello and after every change; and
 /// whether it has changed since it was last saved, opened, initialized, or
@@ -851,7 +859,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 56;
+    public const uint Version = 57;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -66,7 +66,7 @@ fn drawn(n: f32) -> f32 {
 }
 
 impl Shape for SpreadShape {
-    const NAME: &'static str = "additive/spread";
+    const NAME: &'static str = "spread";
     const SHORT: &'static str = "spread";
     type State = SpreadState;
 

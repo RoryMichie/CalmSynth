@@ -244,7 +244,7 @@ struct OtherDelayUnit {
 
 impl ModuleSpec for OtherSpectralDelay {
     fn name(&self) -> &'static str {
-        "additive/spectral dispersion"
+        "spectral dispersion"
     }
 
     fn short_name(&self) -> &'static str {

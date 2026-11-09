@@ -296,7 +296,7 @@ impl Control {
 
 impl ModuleSpec for Control {
     fn name(&self) -> &'static str {
-        "flows/control"
+        "control"
     }
 
     fn short_name(&self) -> &'static str {

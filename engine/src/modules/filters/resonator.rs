@@ -246,7 +246,7 @@ impl Resonator {
 
 impl ModuleSpec for Resonator {
     fn name(&self) -> &'static str {
-        "physical/resonator"
+        "resonator"
     }
 
     fn settings(&self) -> Vec<Setting> {

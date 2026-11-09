@@ -512,7 +512,7 @@ fn a_custom_scale_is_saved_and_loaded() {
         &|_| None,
     )
     .unwrap();
-    let (_, granulator) = loaded.modules().find(|(_, spec)| spec.name() == "effects/granulator").unwrap();
+    let (_, granulator) = loaded.modules().find(|(_, spec)| spec.name() == "granulator").unwrap();
     let before = patch.module(module).unwrap().settings();
     assert_eq!(granulator.settings(), before);
 }

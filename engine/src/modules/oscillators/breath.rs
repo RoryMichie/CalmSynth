@@ -125,7 +125,7 @@ struct BreathVoice {
 
 impl ModuleSpec for Breath {
     fn name(&self) -> &'static str {
-        "physical/breath"
+        "breath"
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {

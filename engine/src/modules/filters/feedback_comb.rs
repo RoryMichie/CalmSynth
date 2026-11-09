@@ -70,7 +70,7 @@ impl FeedbackCombFilter {
 
 impl ModuleSpec for FeedbackCombFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/comb"
+        "comb (Serum)"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -132,9 +132,9 @@ impl ObxdFilter {
 impl ModuleSpec for ObxdFilter {
     fn name(&self) -> &'static str {
         match self.poles {
-            ObxdPoles::Twelve => "filters/surge xt/ob-xd 12 db",
-            ObxdPoles::TwentyFour => "filters/surge xt/ob-xd 24 db",
-            ObxdPoles::Xpander => "filters/surge xt/xpander",
+            ObxdPoles::Twelve => "OB-Xd 12 dB (Surge XT)",
+            ObxdPoles::TwentyFour => "OB-Xd 24 dB (Surge XT)",
+            ObxdPoles::Xpander => "Xpander (Surge XT)",
         }
     }
 

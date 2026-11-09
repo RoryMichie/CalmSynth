@@ -130,7 +130,7 @@ struct NimbusVoice {
 
 impl ModuleSpec for Nimbus {
     fn name(&self) -> &'static str {
-        "effects/surge xt/nimbus"
+        "Nimbus (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

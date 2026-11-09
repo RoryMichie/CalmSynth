@@ -27,7 +27,7 @@ pub struct StretchShape;
 pub type Stretch = Shaper<StretchShape>;
 
 impl Shape for StretchShape {
-    const NAME: &'static str = "additive/inharmonicity";
+    const NAME: &'static str = "inharmonicity";
     const SHORT: &'static str = "stretch";
     type State = ();
 

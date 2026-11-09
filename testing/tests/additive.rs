@@ -173,7 +173,7 @@ fn a_chain_is_per_voice_where_any_member_is() {
     // The render set to all voices, after harmonics per voice: the chain plays every voice, so
     // both keys sound.
     let mut patch = chain(Harmonics::of(HarmonicShape::Sine, 1), Render::default());
-    let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+    let renderer = patch.modules().find(|(_, spec)| spec.name() == "render").unwrap().0;
     patch.set_voicing(renderer, Voicing::Global).unwrap();
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57), pressed(24_000, 64)]);
     let both = &heard.left[28_800..];
@@ -608,7 +608,7 @@ fn formulas_place_and_level_the_partials() {
     // Partials at n^1.5 times the pitch, each at 1 / n^2.
     let table = |f: &dyn Fn(f32) -> f32| -> Arc<[f32]> { (1..=1024).map(|n| f(n as f32)).collect() };
     let mut patch = chain(Harmonics::of(HarmonicShape::Formula, 4), Render::default());
-    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
     for (name, about, made, text) in [
         ("ratio formula", FormulaAbout::ModeRatio, table(&|n| n.powf(1.5)), "n^1.5"),
         ("level formula", FormulaAbout::ModeLevel, table(&|n| 1.0 / (n * n)), "1/n^2"),
@@ -641,7 +641,7 @@ fn a_wavetable_s_harmonics_are_its_wave_at_each_frame_and_between() {
     let table = Arc::new(Wavetable::from_frames(&frames));
     for (position, one, two) in [(0.0f32, 1.0, 0.0), (1.0, 0.0, 0.5), (0.5, 0.5, 0.25)] {
         let mut patch = chain(Harmonics::default(), Render::default());
-        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
         let wavetable = WavetablePartials::new(Arc::clone(&table), "two frames");
         patch.replace(source, Arc::new(wavetable)).unwrap();
         patch.set_rest(source.port(WavetablePartials::FRAME), position).unwrap();
@@ -661,7 +661,7 @@ fn a_wavetable_s_harmonics_are_its_wave_at_each_frame_and_between() {
 #[test]
 fn a_string_struck_in_the_middle_has_no_even_modes() {
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![]);
-    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
     patch.replace(source, Arc::new(ModePartials::new(ModeBody::String, 8, 1.0))).unwrap();
     patch.set_rest(source.port(ModePartials::STRIKE), 0.5).unwrap();
     patch.set_rest(source.port(ModePartials::PICKUP), 0.3).unwrap();
@@ -855,7 +855,7 @@ fn the_operators_rendered_are_fm_worked_out_on_the_wave() {
     // Operator 2 into operator 1, both at ratio 1, the index 2: sin(c + 2 sin c).
     let operators = Operators::default();
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![]);
-    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
     patch.replace(source, Arc::new(operators)).unwrap();
     patch.set_rest(source.port(Operators::OPERATOR + 1), 2.0).unwrap();
     let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left;
@@ -867,7 +867,7 @@ fn the_operators_rendered_are_fm_worked_out_on_the_wave() {
 fn the_render_s_phase_moves_the_wave() {
     // A quarter cycle on: a sine becomes a cosine, and a saw's second harmonic moves half a cycle.
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Saw, 2), vec![]);
-    let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+    let renderer = patch.modules().find(|(_, spec)| spec.name() == "render").unwrap().0;
     patch.set_rest(renderer.port(2), 0.25).unwrap();
     let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left;
     let out = worst(
@@ -883,9 +883,9 @@ fn the_new_modules_are_the_same_in_any_blocks_and_as_the_reference() {
     let between: Vec<Arc<dyn ModuleSpec>> =
         vec![Arc::new(Flutter::default()), Arc::new(PartialCompressor::default()), Arc::new(PartialStack::default())];
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Square, 60), between);
-    let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+    let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
     patch.replace(source, Arc::new(Operators::default())).unwrap();
-    let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+    let renderer = patch.modules().find(|(_, spec)| spec.name() == "render").unwrap().0;
     // An LFO on the render's phase, and the operators' second level moving.
     let lfo = patch.add(calmsynth_engine::modules::Oscillator::hertz(5.0));
     patch.modulate(lfo.port(0), renderer.port(2), -0.05, 0.05).unwrap();
@@ -1362,7 +1362,7 @@ fn a_stack_skips_partials_none_of_whose_copies_can_sound() {
         let stack = PartialStack::default().with_setting("copies", &SettingChange::Whole(2)).unwrap();
         let stack = stack.with_setting("skip unheard", &SettingChange::Switch(skip)).unwrap();
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 1024), vec![stack]);
-        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
         let table: Arc<[f32]> = (1..=1024).map(|n| (1025 - n) as f32).collect();
         let falling = patch
             .module(source)
@@ -1400,7 +1400,7 @@ mod phase_loudest_lag {
             }),
         );
         let (mut patch, _) = through(Harmonics::of(HarmonicShape::Formula, 64), vec![phase.unwrap()]);
-        let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
+        let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
         let flat: Arc<[f32]> = vec![0.05; 1024].into();
         let flat =
             patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(flat, "0.05".into()));
@@ -1655,7 +1655,7 @@ mod excitable {
     #[test]
     fn the_excitable_morph_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         let mut patch = morph(Some(0.1), false);
-        let id = patch.modules().find(|(_, spec)| spec.name() == "additive/auto morph").unwrap().0;
+        let id = patch.modules().find(|(_, spec)| spec.name() == "auto morph").unwrap().0;
         patch.set_rest(id.port(ExcitableMorph::SMOOTHING), 0.05).unwrap();
         let played = [pressed(0, 57), pressed(3000, 62)];
         let whole = render(&patch, CONFIG, &[6000], &played);
@@ -1795,7 +1795,7 @@ mod sync_and_saturator {
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 64), vec![saturator]);
         patch.set_rest(ids[0].port(Saturator::DRIVE), 12.0).unwrap();
         let sync = patch.add(SyncPartials::default());
-        let render_id = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
+        let render_id = patch.modules().find(|(_, spec)| spec.name() == "render").unwrap().0;
         patch.connect(sync.port(0), render_id.port(Render::PARTIALS)).unwrap();
         patch.set_rest(sync.port(SyncPartials::RATIO), 3.3).unwrap();
         let played = [pressed(0, 57), pressed(3000, 62)];
@@ -2193,7 +2193,7 @@ mod release_through_delays {
         for &(port, rest) in rests {
             patch.set_rest(ids[0].port(port), rest).unwrap();
         }
-        let harmonics = patch.modules().find(|(_, m)| m.name() == "additive/harmonics").map(|(id, _)| id).unwrap();
+        let harmonics = patch.modules().find(|(_, m)| m.name() == "harmonics").map(|(id, _)| id).unwrap();
         let envelope = patch.add(Envelope {
             attack: 0.01,
             decay: 0.1,

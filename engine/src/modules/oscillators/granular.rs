@@ -198,7 +198,7 @@ impl GranularOscillator {
 
 impl ModuleSpec for GranularOscillator {
     fn name(&self) -> &'static str {
-        "oscillators/granular"
+        "granular"
     }
 
     fn short_name(&self) -> &'static str {

@@ -41,6 +41,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 9 {
         to_format_9(&mut patch);
     }
+    if patch.calmsynth < 10 {
+        to_format_10(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -70,22 +73,37 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
     name
 }
 
+/// From format 9 to format 10, the change of 9 November 2026: a kind's shortname is what it is
+/// and where it came from, "Korg 35 (Surge XT)", where it was its category and its name,
+/// "filters/surge xt/korg 35", as the player's list finds kinds by their tags now. Every
+/// shortname of format 9 but the core modules' had a category, and the old ones are kept
+/// (calmsynth_engine::kinds::renamed); a kind this synthesizer does not have is left as it is.
+fn to_format_10(patch: &mut SavedPatch) {
+    for module in &mut patch.modules {
+        if module.kind.contains('/')
+            && let Some(now) = calmsynth_engine::kinds::renamed(&module.kind)
+        {
+            module.kind = now.to_string();
+        }
+    }
+}
+
 /// From format 8 to format 9, the change of 5 November 2026: a module's kind is its shortname,
 /// its category and its name, "filters/surge xt/korg 35", where it was its name alone, "Korg 35"
 /// (calmsynth_engine::kinds::Kind::key). A kind this synthesizer does not have is left as it is,
 /// for the loader to say so. The sample interleaver's smoothing, a switch while it was the worst
 /// interpolator, becomes the choice it is now, as its new name no longer says what it was.
 fn to_format_9(patch: &mut SavedPatch) {
-    use calmsynth_engine::kinds::{by_name, renamed};
+    use calmsynth_engine::kinds::renamed;
     for module in &mut patch.modules {
         if module.kind == "worst interpolator"
             && let Some(on) = module.settings.get("smoothing").and_then(Value::as_bool)
         {
             module.settings.insert("smoothing".into(), Value::from(if on { "polyBLEP" } else { "off" }));
         }
-        if by_name(&module.kind).is_none()
-            && let Some(now) = renamed(crate::old_kind(&module.kind))
-        {
+        // What a kind was called then, though another may be called so now: "follower" was the
+        // level follower's name, and is the additive follower's shortname (9 November 2026).
+        if let Some(now) = renamed(crate::old_kind(&module.kind)) {
             module.kind = now.to_string();
         }
     }

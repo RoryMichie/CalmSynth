@@ -89,7 +89,7 @@ struct SpringVoice {
 
 impl ModuleSpec for SpringReverb {
     fn name(&self) -> &'static str {
-        "effects/surge xt/spring reverb"
+        "spring reverb (Surge XT)"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

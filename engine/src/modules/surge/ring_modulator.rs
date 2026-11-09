@@ -68,7 +68,7 @@ struct RingVoice {
 
 impl ModuleSpec for SurgeRingModulator {
     fn name(&self) -> &'static str {
-        "effects/surge xt/ring modulator"
+        "ring modulator (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

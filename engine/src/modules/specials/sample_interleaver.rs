@@ -164,7 +164,7 @@ impl InterleaverVoice {
 
 impl ModuleSpec for SampleInterleaver {
     fn name(&self) -> &'static str {
-        "rory's specials/sample interleaver"
+        "sample interleaver"
     }
 
     fn short_name(&self) -> &'static str {

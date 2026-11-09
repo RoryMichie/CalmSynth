@@ -89,7 +89,7 @@ struct ChamberlinVoice {
 
 impl ModuleSpec for ChamberlinFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/chamberlin"
+        "Chamberlin (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

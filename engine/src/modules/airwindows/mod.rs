@@ -98,31 +98,47 @@ pub fn kinds() -> Vec<crate::kinds::Kind> {
         .into_iter()
         .map(|info| {
             let place = EFFECTS.iter().position(|other| other.key == info.key).expect("listed from EFFECTS");
-            crate::kinds::Kind { key: shortnames()[place], title: info.title, insertable: true, make: MAKERS[place] }
+            let group = info.category.strip_prefix("airwindows/").unwrap_or(info.category);
+            crate::kinds::Kind {
+                key: shortnames()[place],
+                title: info.title,
+                tags: crate::kinds::airwindows_tags(group, true),
+                insertable: true,
+                make: MAKERS[place],
+            }
         })
         .collect()
 }
 
-/// Each effect's shortname, by its place in [`EFFECTS`]: "airwindows ports/", Surge's group, and
-/// its name in lower case, "airwindows ports/saturation/density". Its name and not its title,
-/// as its name never ends in a number, which a new one in a patch is numbered after.
+/// Each effect's shortname, by its place in [`EFFECTS`]: Surge's name for it and "(Airwindows
+/// port)", "Density (Airwindows port)".
 pub fn shortnames() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     NAMES.get_or_init(|| {
-        EFFECTS
-            .iter()
-            .map(|info| {
-                let group = info.category.strip_prefix("airwindows/").unwrap_or(info.category);
-                &*Box::leak(format!("airwindows ports/{group}/{}", info.name.to_lowercase()).into_boxed_str())
-            })
-            .collect()
+        EFFECTS.iter().map(|info| &*Box::leak(format!("{} (Airwindows port)", info.title).into_boxed_str())).collect()
     })
 }
 
-/// The shortname of the effect a patch or request named `old` by before kinds had shortnames
-/// (5 November 2026): its name, as "Density", or its key, "density".
+/// What a new one is named after, by its place in [`EFFECTS`]: its name in lower case, which
+/// never ends in a digit, as a new one in a patch is numbered after it.
+fn stems() -> &'static [&'static str] {
+    static STEMS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    STEMS.get_or_init(|| EFFECTS.iter().map(|info| &*Box::leak(info.name.to_lowercase().into_boxed_str())).collect())
+}
+
+/// The shortname of the effect a patch or request named `old` by before: its name, as
+/// "Density", or its key, "density", from before kinds had shortnames (5 November 2026); or its
+/// shortname from before tags, "airwindows ports/saturation/density" (9 November 2026).
 pub fn renamed(old: &str) -> Option<&'static str> {
-    EFFECTS.iter().position(|info| info.name == old || info.key == old).map(|place| shortnames()[place])
+    let last = old.strip_prefix("airwindows ports/").and_then(|path| path.rsplit_once('/')).map(|(_, last)| last);
+    EFFECTS
+        .iter()
+        .position(|info| match last {
+            Some(last) => info.name.eq_ignore_ascii_case(last),
+            None => info.name == old || info.key == old,
+        })
+        .map(|place| shortnames()[place])
+        .or_else(|| library::renamed(old))
 }
 
 /// Each port by its key, and the effect of the library it was ported from, whose post is its
@@ -256,6 +272,10 @@ pub fn about(name: &str) -> Option<&'static About> {
 impl ModuleSpec for Airwindows {
     fn name(&self) -> &'static str {
         shortnames()[self.effect]
+    }
+
+    fn short_name(&self) -> &'static str {
+        stems()[self.effect]
     }
 
     fn settings(&self) -> Vec<Setting> {

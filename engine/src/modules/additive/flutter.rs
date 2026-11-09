@@ -65,7 +65,7 @@ impl FlutterState {
 }
 
 impl Shape for FlutterShape {
-    const NAME: &'static str = "additive/flutter";
+    const NAME: &'static str = "flutter";
     const SHORT: &'static str = "flutter";
     type State = FlutterState;
 

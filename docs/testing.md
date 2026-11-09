@@ -21,6 +21,7 @@ FOR TESTS ONLY: nothing in it is part of the synthesizer, and the synthesizer ne
 testing/tests/kinds.rs and allocation.rs hold every kind in engine/src/kinds.rs, so a kind added to the list is tested from the moment it is there:
 
 * its name is the list's, found by key and name, and does not end in a digit; its shortcuts make it with their choice made;
+* it is tagged by what it does first and where it came from last, its origin in its key unless it is CalmSynth's own; the list is alphabetical and no two titles are alike, a title saying its origin only where another is called alike; it is found by the shortname it had before tags;
 * every parameter's automation range holds its rest;
 * it plays with every input moved and gives nothing that is not a number;
 * the same bits in blocks of any size, and as the reference has it (which advances one voice at a time);

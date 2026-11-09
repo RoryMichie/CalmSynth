@@ -86,7 +86,7 @@ fn surge_time(seconds: f32) -> f32 {
 
 impl ModuleSpec for SurgeEnvelopeModule {
     fn name(&self) -> &'static str {
-        "modulators/surge xt/envelope"
+        "envelope (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -72,7 +72,7 @@ impl Autotune {
 
 impl ModuleSpec for Autotune {
     fn name(&self) -> &'static str {
-        "effects/autotune"
+        "autotune"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -255,8 +255,7 @@ fn zones_play_the_same_bits_in_any_blocks_among_shards_and_as_the_reference() {
 fn a_zone_turned_off_plays_as_no_zone_to_the_bit() {
     let mut document = busy();
     let played = playing();
-    let flows: Vec<ModuleId> =
-        document.modules().filter(|(_, spec)| spec.name() == "flows/flow").map(|(id, _)| id).collect();
+    let flows: Vec<ModuleId> = document.modules().filter(|(_, spec)| spec.name() == "flow").map(|(id, _)| id).collect();
     for &flow in &flows {
         oversample(&mut document, flow, "off");
     }
@@ -325,7 +324,7 @@ fn the_oversampling_is_saved_and_loaded_and_a_patch_without_it_is_as_the_flow_ar
     let mut value: serde_json::Value = serde_json::to_value(&saved).unwrap();
     let mut taken = 0;
     for module in value["modules"].as_array_mut().unwrap() {
-        if module["kind"] == "flows/flow" {
+        if module["kind"] == "flow" {
             assert!(module["settings"].as_object_mut().unwrap().remove("oversampling").is_some());
             taken += 1;
         }
@@ -333,7 +332,7 @@ fn the_oversampling_is_saved_and_loaded_and_a_patch_without_it_is_as_the_flow_ar
     assert_eq!(taken, 2);
     let old = calmsynth_patchfile::load(&serde_json::from_value(value).unwrap()).unwrap();
     assert!(old.with_zones().is_none(), "every flow as the flow around it, and so off");
-    for (id, spec) in old.modules().filter(|(_, spec)| spec.name() == "flows/flow") {
+    for (id, spec) in old.modules().filter(|(_, spec)| spec.name() == "flow") {
         assert_eq!(spec.oversamples_within(), None, "{}", old.name(id).unwrap());
     }
 }

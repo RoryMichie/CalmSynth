@@ -44,7 +44,7 @@ pub struct HostInputSignals {
 
 impl ModuleSpec for HostInputSignals {
     fn name(&self) -> &'static str {
-        "mixing/host input"
+        "host input"
     }
 
     fn settings(&self) -> Vec<Setting> {

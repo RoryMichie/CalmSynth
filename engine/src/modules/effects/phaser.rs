@@ -63,7 +63,7 @@ struct PhaserVoice {
 
 impl ModuleSpec for Phaser {
     fn name(&self) -> &'static str {
-        "effects/phaser"
+        "phaser"
     }
 
     fn settings(&self) -> Vec<Setting> {

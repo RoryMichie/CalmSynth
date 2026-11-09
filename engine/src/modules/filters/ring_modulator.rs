@@ -68,7 +68,7 @@ struct RingVoice {
 
 impl ModuleSpec for RingModulator {
     fn name(&self) -> &'static str {
-        "effects/ring modulator"
+        "ring modulator"
     }
 
     fn short_name(&self) -> &'static str {

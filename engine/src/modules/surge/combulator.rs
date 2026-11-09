@@ -95,7 +95,7 @@ struct CombulatorVoice {
 
 impl ModuleSpec for SurgeCombulator {
     fn name(&self) -> &'static str {
-        "effects/surge xt/combulator"
+        "combulator (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

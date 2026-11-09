@@ -37,6 +37,8 @@ fn a_follower_is_read_as_a_level_follower() {
     document.add(Follower { attack: 0.005, release: 0.1 });
     let now = save(&document, None);
     let mut then = now.clone();
+    // Called "follower" until 30 September 2026; a format before shortnames.
+    then.calmsynth = 8;
     then.modules[1].kind = "follower".into();
     assert_eq!(save(&load(&then).unwrap(), None), now);
 }

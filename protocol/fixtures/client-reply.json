@@ -49,7 +49,7 @@
         {
           "id": 1,
           "name": "waves1",
-          "kind": "oscillators/basic waves",
+          "kind": "basic waves",
           "description": "Clean sine, triangle, saw, and square waves.",
           "core": false,
           "modulation": false,
@@ -186,7 +186,7 @@
         {
           "id": 2,
           "name": "sampler1",
-          "kind": "oscillators/sampler",
+          "kind": "sampler",
           "description": "A sampler.",
           "core": false,
           "modulation": false,
@@ -262,7 +262,7 @@
         {
           "id": 3,
           "name": "Mini",
-          "kind": "flows/flow",
+          "kind": "flow",
           "description": "A flow.",
           "core": false,
           "modulation": false,
@@ -289,7 +289,7 @@
         {
           "id": 4,
           "name": "control1",
-          "kind": "flows/control",
+          "kind": "control",
           "description": "A control of a flow.",
           "core": false,
           "modulation": false,
@@ -339,7 +339,7 @@
         {
           "id": 5,
           "name": "control2",
-          "kind": "flows/control",
+          "kind": "control",
           "description": "A control of a flow.",
           "core": false,
           "modulation": false,

@@ -91,18 +91,19 @@ fn every_airwindows_effect_is_the_same_whatever_the_blocks() {
     }
 }
 
-/// Each effect is a kind in its branch of the airwindows category, Surge's group, and the kinds
-/// are in Surge's order: by group, and within one by Surge's display order.
+/// Each effect is a kind tagged by Surge's group, ported, and the kinds are in Surge's order: by
+/// group, and within one by Surge's display order.
 #[test]
-fn each_effect_is_a_kind_in_its_branch_in_surges_order() {
-    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows ports").collect();
+fn each_effect_is_a_kind_tagged_by_its_group_in_surges_order() {
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.origin() == "Airwindows" && kind.is_port()).collect();
     assert_eq!(listed.len(), EFFECTS.len());
     let mut last = (0, 0);
     for kind in listed {
         let place = calmsynth_engine::modules::airwindows::shortnames().iter().position(|&s| s == kind.key);
         let info = &EFFECTS[place.expect("an effect")];
         let group = info.category.strip_prefix("airwindows/").unwrap();
-        assert_eq!((kind.title, kind.category()), (info.title, &*format!("airwindows ports/{group}")));
+        assert_eq!((kind.title, kind.tags), (info.title, calmsynth_engine::kinds::airwindows_tags(group, true)));
+        assert!(kind.tags.ends_with(&["Airwindows", "port"]), "{}", kind.key);
         let place = (GROUPS.iter().position(|&g| g == info.category).unwrap(), info.order);
         assert!(place > last, "{} out of order", kind.key);
         last = place;
@@ -114,21 +115,21 @@ fn each_effect_is_a_kind_in_its_branch_in_surges_order() {
     }
 }
 
-/// Every effect of the library (engine/src/modules/airwindows/library.rs) is a kind in its
-/// branch of the airwindows category, Airwindows Consolidated's category, its description Chris's
+/// Every effect of the library (engine/src/modules/airwindows/library.rs) is a kind tagged by
+/// Airwindows Consolidated's category, its description Chris's
 /// post about it where airwin2rack has one, and each port's description ends in the post of the
 /// effect it was ported from.
 #[test]
-fn every_library_effect_is_a_kind_in_its_branch_described_by_chris_s_post() {
+fn every_library_effect_is_a_kind_tagged_by_its_category_described_by_chris_s_post() {
     use calmsynth_engine::modules::airwindows::library::Library;
     let effects = calmsynth_airwin::effects();
-    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows").collect();
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.origin() == "Airwindows" && !kind.is_port()).collect();
     assert_eq!(listed.len(), effects.len());
     for kind in &listed {
         let made = (kind.make)();
         let effect = effects.iter().find(|e| e.name == kind.title).expect("an effect");
         assert_eq!(made.name(), kind.key);
-        assert_eq!(kind.category(), format!("airwindows/{}", effect.category.to_lowercase()));
+        assert_eq!(kind.tags, calmsynth_engine::kinds::airwindows_tags(&effect.category.to_lowercase(), false));
         assert_eq!(made.own_inputs().len(), 1 + effect.parameters.len(), "{}", kind.key);
         let text = calmsynth_engine::kinds::description_of(kind.key);
         match effect.doc {
@@ -141,9 +142,13 @@ fn every_library_effect_is_a_kind_in_its_branch_described_by_chris_s_post() {
         assert!(!made.short_name().ends_with(|c: char| c.is_ascii_digit()), "{}", kind.key);
         let _ = Library::AUDIO;
     }
-    let density = calmsynth_engine::kinds::by_name("airwindows/distortion/density").unwrap();
+    let density = calmsynth_engine::kinds::by_name("Density (Airwindows)").unwrap();
+    // By the shortnames they had before tags (9 November 2026), the library's and a port's.
+    assert!(std::ptr::eq(calmsynth_engine::kinds::by_key("airwindows/distortion/density").unwrap(), density));
+    let port = calmsynth_engine::kinds::by_key("airwindows ports/saturation/density").unwrap();
+    assert_eq!(port.key, "Density (Airwindows port)");
     assert!(calmsynth_engine::kinds::description_of(density.key).starts_with("Density is a Swiss Army Knife"));
-    for kind in kinds().iter().filter(|kind| kind.top() == "airwindows ports") {
+    for kind in kinds().iter().filter(|kind| kind.is_port()) {
         let text = calmsynth_engine::kinds::description_of(kind.key);
         assert!(text.contains("Chris Johnson's post about it:"), "{}", kind.key);
     }
@@ -156,7 +161,7 @@ fn every_library_effect_is_a_kind_in_its_branch_described_by_chris_s_post() {
 fn every_library_effect_is_the_same_whatever_the_blocks() {
     const SHORT: usize = 6_000;
     let mut silent = Vec::new();
-    let listed: Vec<_> = kinds().iter().filter(|kind| kind.top() == "airwindows").collect();
+    let listed: Vec<_> = kinds().iter().filter(|kind| kind.origin() == "Airwindows" && !kind.is_port()).collect();
     for kind in &listed {
         let effect = (kind.make)();
         let (patch, module) = after_a_saw(effect.clone());

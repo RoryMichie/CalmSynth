@@ -73,7 +73,7 @@ struct NoiseVoice {
 
 impl ModuleSpec for SurgeNoise {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/noise"
+        "noise (Surge XT)"
     }
 
     fn is_oscillator(&self) -> bool {

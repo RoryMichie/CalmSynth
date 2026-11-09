@@ -108,7 +108,7 @@ struct EqVoice(ParametricEq);
 
 impl ModuleSpec for SurgeEq {
     fn name(&self) -> &'static str {
-        "effects/surge xt/eq"
+        "EQ (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -226,7 +226,7 @@ struct GraphicVoice(GraphicEq);
 
 impl ModuleSpec for SurgeGraphicEq {
     fn name(&self) -> &'static str {
-        "effects/surge xt/graphic eq"
+        "graphic EQ (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

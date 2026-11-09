@@ -215,11 +215,11 @@ internal sealed partial class PatchView
         if (_patch is not { } patch)
             return;
         var flow = Cursor is { } node && ModuleOf(node) is { } module
-            ? module.Kind == "flows/flow" ? module
+            ? module.Kind == "flow" ? module
             : module.Flow is { } holder && holder != InFlow ? patch.Modules.FirstOrDefault(m => m.Id == holder) : null
             : null;
         flow ??= InFlow is { } opened ? patch.Modules.FirstOrDefault(m => m.Id == opened) : null;
-        if (flow is not { Kind: "flows/flow" })
+        if (flow is not { Kind: "flow" })
         {
             app.Announce("Can only show a flow's information.");
             return;
@@ -328,11 +328,11 @@ internal sealed partial class PatchView
         if (Cursor is not { } node || _patch is not { } patch)
             return null;
         var module = ModuleOf(node);
-        if (module is { Kind: "flows/flow" })
+        if (module is { Kind: "flow" })
             return module;
         // A control's line belongs to the flow it is shown in.
         if (module?.Flow is { } flow && module.Flow != InFlow
-            && patch.Modules.FirstOrDefault(m => m.Id == flow) is { Kind: "flows/flow" } holder)
+            && patch.Modules.FirstOrDefault(m => m.Id == flow) is { Kind: "flow" } holder)
             return holder;
         app.Announce($"Can only {verb} a flow.");
         return null;
@@ -359,10 +359,10 @@ internal sealed partial class PatchView
     {
         if (_patch is not { } patch)
             return (null, []);
-        Module? FlowOf(uint id) => patch.Modules.FirstOrDefault(m => m.Id == id && m.Kind == "flows/flow");
+        Module? FlowOf(uint id) => patch.Modules.FirstOrDefault(m => m.Id == id && m.Kind == "flow");
         var node = Cursor;
         var module = node is null ? null : ModuleOf(node);
-        if (module is { Kind: "flows/flow" } && FlowOf(module.Id) is { } flow)
+        if (module is { Kind: "flow" } && FlowOf(module.Id) is { } flow)
         {
             if (whole || node!.Part != Part.Category)
                 return (flow, []);
@@ -432,7 +432,7 @@ internal sealed partial class PatchView
             case Part.Connection when node.Link?.Modulation is { } id && patch.Modules.FirstOrDefault(m => m.Id == id) is { } modulation:
                 pinned = modulation.Pinned;
                 return new SetPinned(modulation.Id, null, !modulation.Pinned);
-            case Part.Module when module is { Core: false } && module.Kind != "flows/flow":
+            case Part.Module when module is { Core: false } && module.Kind != "flow":
                 pinned = module.Pinned;
                 return new SetPinned(module.Id, null, !module.Pinned);
         }

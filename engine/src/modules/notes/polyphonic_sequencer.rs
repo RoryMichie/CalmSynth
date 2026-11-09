@@ -194,7 +194,7 @@ impl PolySequencer {
 
 impl ModuleSpec for PolySequencer {
     fn name(&self) -> &'static str {
-        "notes/polyphonic sequencer"
+        "polyphonic sequencer"
     }
 
     fn short_name(&self) -> &'static str {

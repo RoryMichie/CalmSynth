@@ -128,7 +128,7 @@ pub fn raised(x: f32, threshold: f32, ratio: f32, knee: f32, limit: f32) -> f32 
 
 impl ModuleSpec for Compressor {
     fn name(&self) -> &'static str {
-        "effects/compressor"
+        "compressor"
     }
 
     fn short_name(&self) -> &'static str {

@@ -170,7 +170,7 @@ struct SineVoice {
 
 impl ModuleSpec for SurgeSine {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/sine"
+        "sine (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

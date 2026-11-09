@@ -57,7 +57,7 @@ struct LagUnit {
 
 impl ModuleSpec for Lag {
     fn name(&self) -> &'static str {
-        "additive/lag"
+        "lag"
     }
 
     fn short_name(&self) -> &'static str {

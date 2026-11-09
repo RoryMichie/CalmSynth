@@ -83,7 +83,7 @@ internal sealed partial class PatchView
             // A filter or shaper table also takes a recording, cut into frames by its import.
             var table = TableModule(node);
             if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
-                && _patch?.Modules.FirstOrDefault(m => m.Id == table) is { Kind: "filters/filter table" or "distortion/shaper table" })
+                && _patch?.Modules.FirstOrDefault(m => m.Id == table) is { Kind: "filter table" or "shaper table" })
                 options.Add(("Import recording into the table", () =>
                 {
                     settings.SampleOpenFolder = Path.GetDirectoryName(path);
@@ -96,7 +96,7 @@ internal sealed partial class PatchView
             if (AudioExtensions.Contains(extension))
                 foreach (var setting in module.Settings)
                     if (setting.Value is SampleValue sample)
-                        options.Add((module.Kind == "effects/convolver" ? "Impulse response" : "Sample", () =>
+                        options.Add((module.Kind == "convolver" ? "Impulse response" : "Sample", () =>
                         {
                             settings.SampleOpenFolder = Path.GetDirectoryName(path);
                             OfferSampleFolder(path, () =>
@@ -108,13 +108,13 @@ internal sealed partial class PatchView
                                     _tree?.SelectNode(line);
                             });
                         }));
-            if (module.Kind == "logic/code" && extension.Equals(".ccm", StringComparison.OrdinalIgnoreCase))
+            if (module.Kind == "DSP code" && extension.Equals(".ccm", StringComparison.OrdinalIgnoreCase))
                 options.Add(("Code", () =>
                 {
                     settings.CodeFolder = Path.GetDirectoryName(path);
                     SendAndGo(new LoadCode(module.Id, path), node.Key);
                 }));
-            if (module.Kind == "notes/polyphonic sequencer" && IsMidi(extension))
+            if (module.Kind == "polyphonic sequencer" && IsMidi(extension))
                 options.Add(("MIDI clip", () =>
                 {
                     settings.ClipFolder = Path.GetDirectoryName(path);

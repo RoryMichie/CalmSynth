@@ -51,7 +51,7 @@ struct MathVoice {
 
 impl ModuleSpec for Math {
     fn name(&self) -> &'static str {
-        "logic/math"
+        "arithmetic"
     }
 
     fn settings(&self) -> Vec<Setting> {

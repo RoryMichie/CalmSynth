@@ -5,7 +5,8 @@
 //! copies beat against the sound as detuned unison voices do. Its voicing follows its inputs.
 //!
 //! The Serum import makes Serum's Hyper and Dimension with it. A new one is Serum's as it starts.
-//! Its shortname is "effects/serum/hyper", "effects/unison" before (Rory, 6 November 2026), and a new
+//! Its shortname is "hyper (Serum)", "effects/serum/hyper" before tags (9 November 2026) and
+//! "effects/unison" before that (Rory, 6 November 2026), and a new
 //! one is named "hyper". The copies are not divided among themselves: each plays at the wet
 //! gain, so seven are louder than one, as in Serum.
 //!
@@ -75,7 +76,7 @@ impl UnisonEffect {
 
 impl ModuleSpec for UnisonEffect {
     fn name(&self) -> &'static str {
-        "effects/serum/hyper"
+        "hyper (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

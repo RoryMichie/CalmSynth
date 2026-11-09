@@ -2,7 +2,7 @@
 
     python book/generate.py [--calmsynth <exe>] [--factory <CalmSynth-Factory>]
 
-* src/modules/: a page for each category of module, from `calmsynth kinds --json`, so
+* src/modules/: a page for each kind of module by what it does, from `calmsynth kinds --json`, so
   what the book says of a module is what the player hears on Alt+Space.
 * src/tutorials/: the factory's tutorials, a page each, their `calmsynth` blocks turned into
   buttons that copy commands which run as they are against a live instance.
@@ -27,7 +27,8 @@ BOOK = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BOOK)
 SRC = os.path.join(BOOK, "src")
 
-# The module categories in the player's order, as calmsynth_engine::kinds::CATEGORIES.
+# A page for each of what kinds do, a kind's first tag, as calmsynth_engine::kinds::FUNCTIONS; and
+# the Airwindows effects on pages of their own, so as not to bury the rest of filters and effects.
 CATEGORIES = [
     ("oscillators", "Oscillators"),
     ("kits", "Kits"),
@@ -38,13 +39,15 @@ CATEGORIES = [
     ("effects", "Effects"),
     ("mixing", "Mixing"),
     ("modulators", "Modulators"),
-    ("logic", "Logic"),
+    ("gates", "Gates"),
+    ("transforms", "Transforms"),
+    ("DSP code", "DSP code"),
     ("notes", "Notes"),
     ("flows", "Flows"),
     ("airwindows", "Airwindows"),
     ("airwindows ports", "Airwindows ports"),
     ("debugging", "Debugging"),
-    ("rory's specials", "Rory's Specials"),
+    ("Rory's specials", "Rory's Specials"),
 ]
 
 # The tutorial folders, in the order of the factory library chapter.
@@ -61,12 +64,12 @@ TUTORIALS = [
     ("dubstep essentials", "Dubstep essentials"),
 ]
 
-# A branch within a category, where its title is not its key with a capital: a category whose
-# kinds are in branches ("airwindows/lo-fi") has a section for each branch, in the order first met.
-BRANCH_TITLES = {"lo-fi": "Lo-Fi", "surge xt": "Surge XT"}
+# A section within a page, where its title is not its name with a capital: a page whose kinds are
+# in sections ("lo-fi" of Airwindows', "Surge XT" of the filters) has a section for each.
+BRANCH_TITLES = {"lo-fi": "Lo-Fi"}
 
 # A kind whose own title says too little where its shortcuts are listed under it.
-KIND_HEADINGS = {"logic": "Logic gates"}
+KIND_HEADINGS = {"logic gate": "Logic gates"}
 
 # Commands a tutorial runs for the reader that change nothing; the copied commands leave them
 # out.
@@ -218,21 +221,33 @@ def module_section(group, depth=2):
     return "\n".join(lines)
 
 
+ORIGINS = ["CalmSynth", "Surge XT", "Serum", "Airwindows"]
+
+
+def page_of(entry):
+    """The page a kind is on: what it does, its first tag, or for an Airwindows effect, the page of
+    Chris's own or of the ports."""
+    if "Airwindows" in entry["tags"]:
+        return "airwindows ports" if "port" in entry["tags"] else "airwindows"
+    return entry["tags"][0]
+
+
 def branch_of(group):
-    """The branch of its category a kind is in, "surge xt" of "filters/surge xt", or "" for none.
-    A shortcut's category ends in a step naming its kind ("filters/surge xt/Korg 35"), which the
-    kind's section already is, so its branch is the step before that, where there is one."""
-    first = group[0]
-    steps = first["category"].split("/")
-    if first["shortcut_of"]:
-        steps = steps[:-1]
-    return steps[1] if len(steps) > 1 else ""
+    """The section of its page a kind is in: where it came from, "Surge XT", where that is not
+    CalmSynth itself; for an Airwindows effect, its category, "ambience", the last of its tags
+    before "Airwindows" (its first, "filters", stands for Airwindows' own "filter")."""
+    tags = group[0]["tags"]
+    if "Airwindows" in tags:
+        before = tags[: tags.index("Airwindows")]
+        return before[-1] if len(before) > 1 else {"filters": "filter"}.get(before[0], before[0])
+    origin = next((tag for tag in tags if tag in ORIGINS), "CalmSynth")
+    return "" if origin == "CalmSynth" else origin
 
 
 def module_pages(entries):
     pages = []
     for key, title in CATEGORIES:
-        mine = [e for e in entries if e["category"].split("/")[0] == key]
+        mine = [e for e in entries if page_of(e) == key]
         if not mine:
             continue
         groups = grouped(mine)
@@ -248,8 +263,8 @@ def module_pages(entries):
         if list(branches) == [""]:
             body += [module_section(group) for group in groups]
         else:
-            # A section for each branch, in the order first met; kinds in none are outside them.
-            for branch, its in branches.items():
+            # A section for each, alphabetical; CalmSynth's own kinds first, outside them.
+            for branch, its in sorted(branches.items(), key=lambda item: (item[0] != "", item[0].lower())):
                 if branch:
                     body += [f"## {BRANCH_TITLES.get(branch, branch[0].upper() + branch[1:])}", ""]
                 body += [module_section(group, 3 if branch else 2) for group in its]
@@ -473,7 +488,7 @@ def statistics_page(entries, factory, tutorials):
         for p in merged_parts(g, "settings")
         if p["value"]["kind"] == "choice"
     )
-    by_category = collections.Counter(e["category"].split("/")[0] for e in entries)
+    by_category = collections.Counter(page_of(e) for e in entries)
     code = code_stats()
     pairs = inputs * outputs
     most_used = factory["kinds"].most_common(8)

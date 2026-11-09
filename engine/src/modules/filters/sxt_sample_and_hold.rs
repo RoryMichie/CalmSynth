@@ -54,7 +54,7 @@ impl SurgeSampleAndHold {
 
 impl ModuleSpec for SurgeSampleAndHold {
     fn name(&self) -> &'static str {
-        "filters/surge xt/sample and hold"
+        "sample and hold (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

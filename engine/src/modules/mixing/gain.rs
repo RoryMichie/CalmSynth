@@ -51,7 +51,7 @@ pub(crate) struct GainVoice;
 
 impl ModuleSpec for Gain {
     fn name(&self) -> &'static str {
-        "mixing/gain"
+        "gain"
     }
 
     fn short_name(&self) -> &'static str {

@@ -77,7 +77,7 @@ struct TapeVoice(Box<Tape>, Sections);
 
 impl ModuleSpec for SurgeTape {
     fn name(&self) -> &'static str {
-        "effects/surge xt/tape"
+        "tape (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

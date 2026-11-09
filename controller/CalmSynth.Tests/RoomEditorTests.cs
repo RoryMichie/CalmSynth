@@ -29,7 +29,7 @@ public sealed class RoomEditorTests
     /// <summary>A kit of five by four metres, its listener at 2.5, 1, 1.2
     /// facing north, its first object a placed bar of oak at 2.5, 2.5, 0.8
     /// and its second off.</summary>
-    private static Module Objects() => new(Kit, "objects", "kits/object-based", "", false, false, Voicing.Global, true,
+    private static Module Objects() => new(Kit, "objects", "object-based", "", false, false, Voicing.Global, true,
         [
             Number("width", 5), Number("depth", 4), Number("height", 3),
             Number("listener x", 2.5f), Number("listener y", 1), Number("listener z", 1.2f), Number("listener facing", 0),

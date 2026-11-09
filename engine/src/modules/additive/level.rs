@@ -15,7 +15,7 @@ pub struct LevelShape;
 pub type Level = Shaper<LevelShape>;
 
 impl Shape for LevelShape {
-    const NAME: &'static str = "additive/level";
+    const NAME: &'static str = "level";
     const SHORT: &'static str = "level";
     type State = ();
 

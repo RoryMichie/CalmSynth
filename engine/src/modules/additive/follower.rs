@@ -41,7 +41,7 @@ struct FollowerUnit {
 
 impl ModuleSpec for Follower {
     fn name(&self) -> &'static str {
-        "additive/follower"
+        "follower"
     }
 
     fn short_name(&self) -> &'static str {

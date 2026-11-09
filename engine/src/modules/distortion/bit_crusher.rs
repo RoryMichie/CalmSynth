@@ -36,7 +36,7 @@ struct CrusherVoice {
 
 impl ModuleSpec for Crusher {
     fn name(&self) -> &'static str {
-        "distortion/bit crusher"
+        "bit crusher"
     }
 
     fn short_name(&self) -> &'static str {

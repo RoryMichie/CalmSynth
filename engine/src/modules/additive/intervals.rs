@@ -139,7 +139,7 @@ impl IntervalsUnit {
 
 impl ModuleSpec for Intervals {
     fn name(&self) -> &'static str {
-        "additive/intervals"
+        "intervals"
     }
 
     fn short_name(&self) -> &'static str {

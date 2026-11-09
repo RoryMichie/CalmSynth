@@ -43,7 +43,7 @@ struct NotHarmonicUnit {
 
 impl ModuleSpec for NotHarmonic {
     fn name(&self) -> &'static str {
-        "additive/pitch changer"
+        "pitch changer"
     }
 
     fn short_name(&self) -> &'static str {

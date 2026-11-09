@@ -121,7 +121,7 @@ struct ClassicVoice {
 
 impl ModuleSpec for SurgeClassic {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/classic"
+        "classic (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

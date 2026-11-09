@@ -198,7 +198,7 @@ impl Resynthesis {
 
 impl ModuleSpec for Resynthesis {
     fn name(&self) -> &'static str {
-        "additive/resynthesis"
+        "resynthesis"
     }
 
     fn short_name(&self) -> &'static str {

@@ -80,7 +80,7 @@ struct RenderUnit {
 
 impl ModuleSpec for Render {
     fn name(&self) -> &'static str {
-        "additive/render"
+        "render"
     }
 
     fn short_name(&self) -> &'static str {

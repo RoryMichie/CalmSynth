@@ -118,7 +118,7 @@ public sealed partial class PatchTreeTests
             Module[] modules =
             [
                 .. mini,
-                new Module(24, "control3", "flows/control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+                new Module(24, "control3", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
                     Flow: 20, Face: new Face("pitch", FaceKind.Exposed, "", null, null, 23, "pitch", Fit: new FaceFit("low", -12, 12))),
             ];
             var (ui, _) = Start(modules);

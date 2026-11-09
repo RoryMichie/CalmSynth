@@ -1,22 +1,47 @@
 {
   "type": "hello",
-  "protocol": 56,
+  "protocol": 57,
   "synth": "CalmSynth",
   "version": "0.1.0",
   "instance": "5f3a9c1e",
   "name": "Bass",
   "catalogue": [
     {
-      "key": "oscillators/basic waves",
+      "key": "basic waves",
       "title": "basic waves",
-      "category": "oscillators",
-      "description": "Clean sine, triangle, saw, and square waves."
+      "tags": [
+        "oscillators",
+        "CalmSynth"
+      ],
+      "description": "Clean sine, triangle, saw, and square waves.",
+      "details": [
+        "Origin: CalmSynth",
+        "Inputs: 1 sound, 4 parameters"
+      ]
     },
     {
-      "key": "filters/state variable",
-      "title": "state variable",
-      "category": "filters",
-      "description": "A state-variable filter."
+      "key": "Korg 35 (Surge XT)",
+      "title": "Korg 35",
+      "tags": [
+        "filters",
+        "Surge XT"
+      ],
+      "description": "Korg's MS-20 filter.",
+      "details": [
+        "Origin: Surge XT"
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "filters",
+      "description": "Filters.",
+      "top": true
+    },
+    {
+      "name": "Surge XT",
+      "description": "Ported from Surge XT.",
+      "top": false
     }
   ]
 }

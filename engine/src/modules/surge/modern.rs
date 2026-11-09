@@ -136,7 +136,7 @@ fn multitype_choice(m: Multitype) -> usize {
 
 impl ModuleSpec for SurgeModern {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/modern"
+        "modern (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

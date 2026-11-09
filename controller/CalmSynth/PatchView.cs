@@ -177,7 +177,7 @@ internal sealed partial class PatchView(
     }
 
     /// <summary>The code module under the cursor, where it is on one.</summary>
-    private Module? CodeUnderCursor => Cursor is { } node && ModuleOf(node) is { Kind: "logic/code" } module ? module : null;
+    private Module? CodeUnderCursor => Cursor is { } node && ModuleOf(node) is { Kind: "DSP code" } module ? module : null;
 
     /// <summary>A .ccm file read into the code module under the cursor.</summary>
     private void LoadCodeFile()
@@ -267,7 +267,7 @@ internal sealed partial class PatchView(
 
     /// <summary>The kind of the host input, whose port is chosen among the
     /// plugin's inputs.</summary>
-    public const string HostInputKind = "mixing/host input";
+    public const string HostInputKind = "host input";
 
     /// <summary>The names of the plugin's input ports, as the host input's
     /// port setting has them.</summary>
@@ -431,7 +431,7 @@ internal sealed partial class PatchView(
     /// <summary>The room editor of an object-based kit, while it is open.</summary>
     private RoomEditor? _room;
 
-    private bool IsKit(PatchNode node) => ModuleOf(node) is { Kind: "kits/object-based" };
+    private bool IsKit(PatchNode node) => ModuleOf(node) is { Kind: "object-based" };
 
     /// <summary>What has happened in each object-based kit's room, by its
     /// module, kept whether its room editor is open or not.</summary>
@@ -453,17 +453,17 @@ internal sealed partial class PatchView(
     public bool TakeCodeReading(Reading reading)
     {
         if (!reading.Reads.StartsWith("watch ", StringComparison.Ordinal)
-            || _patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "logic/code" })
+            || _patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "DSP code" })
             return false;
         CodeLogOf(reading.Module).Take(reading);
         return true;
     }
 
-    private bool IsCode(PatchNode node) => ModuleOf(node) is { Kind: "logic/code" };
+    private bool IsCode(PatchNode node) => ModuleOf(node) is { Kind: "DSP code" };
 
     private void Inspect()
     {
-        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "logic/code" } module)
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "DSP code" } module)
             return;
         var id = module.Id;
         _inspector = new Inspector(
@@ -478,7 +478,7 @@ internal sealed partial class PatchView(
     /// whether it was.</summary>
     public bool TakeKitReading(Reading reading)
     {
-        if (_patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "kits/object-based" })
+        if (_patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "object-based" })
             return false;
         LogOf(reading.Module).Take(reading);
         return true;
@@ -486,7 +486,7 @@ internal sealed partial class PatchView(
 
     private void EditRoom()
     {
-        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "kits/object-based" } module)
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "object-based" } module)
             return;
         var id = module.Id;
         _room = new RoomEditor(
@@ -502,7 +502,7 @@ internal sealed partial class PatchView(
     /// the gate rising, so that a macro on the input still works after.</summary>
     private void RepairObjects()
     {
-        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "kits/object-based" } module)
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "object-based" } module)
             return;
         var port = module.Inputs.ToList().FindIndex(input => input.Name == "repair");
         if (port < 0)
@@ -549,7 +549,7 @@ internal sealed partial class PatchView(
         SeedFitPicks(patch);
         if (InFlow is { } inFlow)
         {
-            if (patch.Modules.FirstOrDefault(m => m.Id == inFlow && m.Kind == "flows/flow") is not { } flow)
+            if (patch.Modules.FirstOrDefault(m => m.Id == inFlow && m.Kind == "flow") is not { } flow)
             {
                 FlowGone?.Invoke();
                 return;
@@ -661,17 +661,16 @@ internal sealed partial class PatchView(
         }
     }
 
-    /// <summary>What a kind is called, by its shortname ("mixing/gain"):
-    /// its title in the catalogue, or else the shortname's last step.</summary>
+    /// <summary>What a kind is called, by its shortname ("gain"):
+    /// its title in the catalogue, or else the shortname itself.</summary>
     private string KindTitle(string shortname) =>
-        catalogue.FirstOrDefault(kind => kind.Key == shortname)?.Title
-        ?? shortname[(shortname.LastIndexOf('/') + 1)..];
+        catalogue.FirstOrDefault(kind => kind.Key == shortname)?.Title ?? shortname;
 
     /// <summary>A macro module's number, from 1, and whether its range is
     /// -1 to 1; null for any other module.</summary>
     private static (uint Number, bool Bipolar)? MacroOf(Module module)
     {
-        if (module.Kind != "modulators/macro"
+        if (module.Kind != "macro"
             || module.Settings.FirstOrDefault(s => s.Name == "macro")?.Value is not WholeValue number)
             return null;
         var bipolar = module.Settings.FirstOrDefault(s => s.Name == "range")?.Value is ChoiceValue { Chosen: 1 };
@@ -1157,7 +1156,7 @@ internal sealed partial class PatchView(
         PatchNode ModuleNode(Module module)
         {
             var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module) + (module.Pinned ? ", pinned" : ""));
-            if (module.Kind == "flows/flow")
+            if (module.Kind == "flow")
             {
                 FlowLines(root, module, patch, Node, Connections, ModuleNode);
                 return root;
@@ -1375,7 +1374,7 @@ internal sealed partial class PatchView(
             Walk(keys.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "note" }) is { } note)
             Walk(note.Id, order);
-        foreach (var module in shown.Where(module => module.Kind == "modulators/macro"))
+        foreach (var module in shown.Where(module => module.Kind == "macro"))
             Walk(module.Id, order);
         if (shown.FirstOrDefault(module => module is { Core: true, Kind: "output" }) is { } output)
             Walk(output.Id, order);
@@ -1471,7 +1470,7 @@ internal sealed partial class PatchView(
             {
                 { Core: true, Kind: "MIDI notes" } => 0,
                 { Core: true, Kind: "note" } => 1,
-                { Kind: "modulators/macro" } => 2,
+                { Kind: "macro" } => 2,
                 _ => 3,
             }, layer[module], Modulator(module) ? 0 : 1);
         return row;
@@ -1530,7 +1529,7 @@ internal sealed partial class PatchView(
         if (_exposedDescriptions.TryGetValue(node.Key, out var exposedAbout))
             return exposedAbout;
         // A flow's own description, where its maker wrote one.
-        if (module.Kind == "flows/flow" && node.Part == Part.Module
+        if (module.Kind == "flow" && node.Part == Part.Module
             && module.Settings.FirstOrDefault(s => s.Name == "description")?.Value is TextValue { Text.Length: > 0 } about)
             return about.Text;
         if (module.Face is { Description.Length: > 0 } face && node.Port == 0
@@ -1927,13 +1926,13 @@ internal sealed partial class PatchView(
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
         if (category?.Value is not { } named || ModuleOf(category) is not { } module)
             return null;
-        var across = module.Kind == "filters/superfilter" && named.StartsWith("snapshot ", StringComparison.Ordinal);
+        var across = module.Kind == "superfilter" && named.StartsWith("snapshot ", StringComparison.Ordinal);
         var prefix = module.Kind switch
         {
-            "oscillators/mseg" => "point ",
-            "oscillators/wavetable" => "remap point ",
-            "notes/step sequencer" => "step ",
-            "filters/superfilter" => across ? "snapshot " : "filter ",
+            "MSEG" => "point ",
+            "wavetable" => "remap point ",
+            "step sequencer" => "step ",
+            "superfilter" => across ? "snapshot " : "filter ",
             _ => null,
         };
         if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
@@ -2411,39 +2410,26 @@ internal sealed partial class PatchView(
         dialog.AnnounceOpened();
     }
 
-    /// <summary>The catalogue as a tree: a category is a path, "filters/ladder",
-    /// and each step of it a branch, made where it first comes; the kinds
-    /// under each in the catalogue's order.</summary>
-    internal static List<KindNode> KindTree(IEnumerable<Kind> kinds)
-    {
-        var roots = new List<KindNode>();
-        foreach (var kind in kinds)
-        {
-            var level = roots;
-            foreach (var step in kind.Category.Split('/'))
-            {
-                var branch = level.FirstOrDefault(n => n.Kind is null && n.Value == step);
-                if (branch is null)
-                {
-                    branch = new KindNode(step, null, []);
-                    level.Add(branch);
-                }
-                level = branch.Children;
-            }
-            level.Add(new KindNode(kind.Title, kind, []));
-        }
-        return roots;
-    }
+    /// <summary>Every tag the plugin's kinds have, as its hello said.</summary>
+    public IReadOnlyList<Tag>? Tags { get; set; }
 
-    /// <summary>A kind of module, from a tree of the catalogue's categories
-    /// and the kinds in each. Enter on a kind takes it, and on a category
-    /// opens it; Alt+Space says what the kind under the cursor is, Alt+Shift+Space
-    /// shows it.</summary>
-    private void AskKind(Action<Kind> done, Func<string, IReadOnlyList<string>, bool>? fromPatch = null,
+    /// <summary>A kind of module, from the list of kinds by tag
+    /// (<see cref="KindBrowser"/>, docs/controller/dialogs.md, section 1).
+    /// Enter on a kind takes it, and on a tag enters it; Alt+Space says what
+    /// the line under the cursor is, Alt+Shift+Space shows it, and the box
+    /// after the list says it with its details; Ctrl+D makes a kind a
+    /// favourite or not, and Ctrl+F searches what is beside the cursor.</summary>
+    private void AskKind(Action<Kind> chosen, Func<string, IReadOnlyList<string>, bool>? fromPatch = null,
         Action<string>? flow = null)
     {
         var dialog = app.OpenDialog();
-        var roots = KindTree(catalogue);
+        var browser = new KindBrowser(catalogue, Tags, KindLists.Load());
+        var roots = browser.Roots();
+        void done(Kind kind)
+        {
+            KindLists.Inserted(kind.Key);
+            chosen(kind);
+        }
         void Graft(string path, IReadOnlyList<string> names, RecentGraft? recent)
         {
             if (fromPatch!(path, names))
@@ -2459,7 +2445,12 @@ internal sealed partial class PatchView(
         if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
             roots.Add(new KindNode("My flows", null,
                 [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
-        var tree = new TreeView<KindNode>(dialog, "Module", roots, activateItems: true, showsExpansion: false);
+        var tree = new KindTreeView(dialog, "Module", roots, browser);
+        // Tab reaches what the line under the cursor is, with its details, a fact to a line.
+        var about = new EditBox(dialog, "About", "", multiline: true) { ReadOnly = true };
+        void Moved() => about.Text = KindBrowser.About(tree.SelectedNode).Replace("\r\n", "\n").Replace("\n", "\r\n");
+        tree.Moved += Moved;
+        Moved();
         // Tab reaches modules of another patch instead (docs/controller/dialogs.md, sections 1 and 4).
         if (fromPatch is not null)
         {
@@ -2506,9 +2497,13 @@ internal sealed partial class PatchView(
                     dialog.Close();
                     done(kind);
                     break;
+                case { Branch: not null } tag:
+                    tree.Enter(tag);
+                    break;
                 case { Children: [var first, ..] } category:
                     category.Expanded = true;
                     tree.SelectNode(first);
+                    Moved();
                     break;
             }
         };
@@ -2526,8 +2521,8 @@ internal sealed partial class PatchView(
             app.Announce("Removed.");
             if (category.Children.Count == 0)
             {
-                roots.Remove(category);
-                tree.Refresh();
+                roots = [.. tree.Roots.Where(node => node != category)];
+                tree.SetRoots(roots);
                 tree.SelectNode(roots[^1]);
             }
             else
@@ -2541,11 +2536,50 @@ internal sealed partial class PatchView(
             {
                 if (tree.SelectedNode?.Kind is { Description.Length: > 0 } kind)
                     Describe(kind.Description, shown);
+                else if (tree.SelectedNode?.Branch is { Description.Length: > 0 } tag)
+                    Describe(tag.Description, shown);
                 else if (tree.SelectedNode?.Recent is { } recent)
                     Describe(recent.Path, shown);
                 else if (tree.SelectedNode?.FlowPath is { } path)
                     Describe(path, shown);
             });
+        // Ctrl+D makes the kind under the cursor a favourite, or not, kept for every instance.
+        tree.BindKey(KeyCombo.WithCtrl(Key.Char('d')), KeyPhase.Press, () =>
+        {
+            if (tree.SelectedNode?.Kind is not { } kind)
+            {
+                app.Announce("Only a module can be a favourite.");
+                return;
+            }
+            var now = KindLists.ToggleFavourite(kind.Key);
+            browser.Reload(KindLists.Load());
+            app.Announce(now ? "Added to favourites." : "Removed from favourites.");
+        });
+        // Ctrl+F searches the kinds beside the cursor, or every kind at the top, by their titles,
+        // descriptions, and tags; what it finds is a tag of its own, entered at once.
+        tree.BindKey(KeyCombo.WithCtrl(Key.Char('f')), KeyPhase.Press, () =>
+        {
+            var parent = tree.SelectedNode?.Parent;
+            if (parent is not null && parent.Branch is null)
+                parent = null;
+            AskText("Search", "", text =>
+            {
+                if (browser.Search(parent?.Branch, text) is not { } found)
+                {
+                    app.Announce("Nothing found.");
+                    return;
+                }
+                if (parent is null)
+                    tree.SetRoots([found, .. tree.Roots]);
+                else
+                {
+                    var at = parent.Children.FindIndex(node => node.Branch is not null);
+                    parent.Children.Insert(at < 0 ? parent.Children.Count : at, found);
+                    tree.Refresh();
+                }
+                tree.Enter(found);
+            });
+        });
         tree.Focus();
         dialog.AnnounceOpened();
     }
@@ -3107,14 +3141,14 @@ internal sealed partial class PatchView(
             Name = "Import DX7 sysex",
             Category = "Patch",
             Execute = ImportDx7Sysex,
-            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "kits/classic fm" or "modulators/dx7 lfo" },
+            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "classic FM" or "DX7 LFO" },
         });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Import MIDI clip",
             Category = "Patch",
             Execute = ImportMidiClip,
-            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "notes/polyphonic sequencer" },
+            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "polyphonic sequencer" },
         });
         commands.Add(new Lightspeed.Core.Command
         {
@@ -3545,7 +3579,7 @@ internal sealed partial class PatchView(
     /// it took.</summary>
     private void ImportMidiClip()
     {
-        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "notes/polyphonic sequencer" } module)
+        if (Cursor is not { } node || ModuleOf(node) is not { Kind: "polyphonic sequencer" } module)
         {
             app.Announce("Only a polyphonic sequencer takes a MIDI clip.");
             return;

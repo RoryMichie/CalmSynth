@@ -127,7 +127,7 @@ struct WavetableVoice {
 
 impl ModuleSpec for SurgeWavetable {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/wavetable"
+        "wavetable (Surge XT)"
     }
 
     fn is_oscillator(&self) -> bool {

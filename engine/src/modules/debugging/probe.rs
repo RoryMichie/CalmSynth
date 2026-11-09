@@ -249,7 +249,7 @@ fn seconds_setting(name: &'static str, value: f64) -> Setting {
 
 impl ModuleSpec for Probe {
     fn name(&self) -> &'static str {
-        "debugging/probe"
+        "probe"
     }
 
     fn reports(&self) -> bool {

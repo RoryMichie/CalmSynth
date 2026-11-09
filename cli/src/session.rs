@@ -445,7 +445,7 @@ impl Session for LiveSession {
         };
         let mut read: Vec<(usize, f32)> = Vec::new();
         for module in &self.connected.patch.patch.modules {
-            if module.kind != "modulators/macro" {
+            if module.kind != "macro" {
                 continue;
             }
             let number = module.settings.iter().find_map(|setting| match setting.value {
@@ -609,7 +609,7 @@ mod tests {
         let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&document, None));
         let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
         let copy = calmsynth_editing::patch_message(&read, None, 0, 0).patch;
-        let id = |patch: &Patch| patch.modules.iter().find(|m| m.kind == "oscillators/wavetable").unwrap().id;
+        let id = |patch: &Patch| patch.modules.iter().find(|m| m.kind == "wavetable").unwrap().id;
         assert_ne!(id(&copy), id(&instance), "the copy is numbered as the instance is, so this tests nothing");
         let command = Command::SetRest { module: id(&copy), port: 2, value: 0.5 };
         assert_eq!(

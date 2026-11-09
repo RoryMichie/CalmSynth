@@ -102,7 +102,7 @@ fn buffer_samples(memory: f64, config: &EngineConfig) -> usize {
 
 impl ModuleSpec for Granulator {
     fn name(&self) -> &'static str {
-        "effects/granulator"
+        "granulator"
     }
 
     fn settings(&self) -> Vec<Setting> {

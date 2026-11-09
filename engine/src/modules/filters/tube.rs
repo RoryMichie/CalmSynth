@@ -90,7 +90,7 @@ struct TubeVoice {
 
 impl ModuleSpec for Tube {
     fn name(&self) -> &'static str {
-        "physical/tube"
+        "tube"
     }
 
     fn settings(&self) -> Vec<Setting> {

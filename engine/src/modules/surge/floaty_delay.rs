@@ -58,7 +58,7 @@ struct FloatyVoice(Box<floaty_delay::FloatyDelay>);
 
 impl ModuleSpec for SurgeFloatyDelay {
     fn name(&self) -> &'static str {
-        "effects/surge xt/floaty delay"
+        "floaty delay (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

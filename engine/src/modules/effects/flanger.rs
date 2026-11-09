@@ -47,7 +47,7 @@ impl Default for Flanger {
 
 impl ModuleSpec for Flanger {
     fn name(&self) -> &'static str {
-        "effects/flanger"
+        "flanger"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

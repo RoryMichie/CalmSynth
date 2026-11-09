@@ -61,53 +61,53 @@ The render costs a turn of a sine (four multiplies and two adds) and two gains a
 
 ## 7. Kinds
 
-* **harmonics** (additive/harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels, or each at a level formula of n; each at a ratio formula of n times the pitch, n unless it says otherwise; up to 8192, or 1024 with a formula. The formulas are the resonator's kinds (`FormulaAbout::ModeRatio` and `ModeLevel`), worked out at 1024 places off the audio thread.
-* **wavetable** (additive/wavetable): a wavetable's harmonics at the frame the frame input chooses, each frame's amplitudes and phases worked out once from its spectrum; between frames a harmonic's level in a line and its phase the shorter way round, or the frame's that has it.
-* **modes** (additive/modes): a bar's, tine's, membrane's, plate's, string's, or closed tube's modes, the resonator's, each at weight times its shape at the strike times its shape at the pickup, below 0 where a shape is; nothing decays, which the envelopes give.
-* **sync** (additive/sync): hard sync, a slave wave at a ratio of the note restarting each period, its harmonics integrated exactly (section 10.7).
-* **FM synth** (additive/fm synth, operators until 9 November 2026): four FM operators in a DX7's manner, of whole-number ratios, in four algorithms with feedback on operator 4; one period of their wave worked out and its harmonics read off by a Fourier transform, again only when an input moves.
-* **resynthesis** (additive/resynthesis): a recording analysed into tracks of sines and played as partials, its time apart from its pitch (section 10.10).
-* **render** (additive/render): partials into sound, with a ceiling, and a phase input that turns partial n by n times its move, phase modulation of the whole wave, worked out on the sines as they sound: the one part of additive whose sidebands may alias.
+* **harmonics** (harmonics): the harmonics of a sine, saw, square, triangle, or pulse, at their classic levels, or each at a level formula of n; each at a ratio formula of n times the pitch, n unless it says otherwise; up to 8192, or 1024 with a formula. The formulas are the resonator's kinds (`FormulaAbout::ModeRatio` and `ModeLevel`), worked out at 1024 places off the audio thread.
+* **wavetable** (wavetable (additive)): a wavetable's harmonics at the frame the frame input chooses, each frame's amplitudes and phases worked out once from its spectrum; between frames a harmonic's level in a line and its phase the shorter way round, or the frame's that has it.
+* **modes** (modes): a bar's, tine's, membrane's, plate's, string's, or closed tube's modes, the resonator's, each at weight times its shape at the strike times its shape at the pickup, below 0 where a shape is; nothing decays, which the envelopes give.
+* **sync** (sync): hard sync, a slave wave at a ratio of the note restarting each period, its harmonics integrated exactly (section 10.7).
+* **FM synth** (FM synth, operators until 9 November 2026): four FM operators in a DX7's manner, of whole-number ratios, in four algorithms with feedback on operator 4; one period of their wave worked out and its harmonics read off by a Fourier transform, again only when an input moves.
+* **resynthesis** (resynthesis): a recording analysed into tracks of sines and played as partials, its time apart from its pitch (section 10.10).
+* **render** (render): partials into sound, with a ceiling, and a phase input that turns partial n by n times its move, phase modulation of the whole wave, worked out on the sines as they sound: the one part of additive whose sidebands may alias.
 
 Every module that changes partials one at a time is a shaper (engine/src/modules/additive/shaper.rs): it says what it does to one partial, and the shaper weighs each partial by how far it is chosen (section 7.1) and moves it that share of the way. An empty slot is passed on untouched.
 
-* **level** (additive/level): an amplitude and dB, as the gain's.
-* **tilt** (additive/tilt): dB an octave about a pivot, and the odd and even partials apart.
-* **filter** (additive/filter): an analog filter's magnitude, the cookbook's seven responses, in up to 8 stages; no phase, no ringing, exact however fast it moves.
-* **notches** (additive/notches): a phaser's notches octaves apart or a flanger's hertz apart, moved by a position and a rate, faded in and out at the ends of their range: the barber pole.
-* **inharmonicity** (additive/inharmonicity, the stretch until 9 November 2026): a stiff string's stretch, a power of n, and a shift in hertz.
-* **envelopes** (additive/envelopes): an envelope for each partial, its decay and release scaled by its frequency; it holds the voice through the longest release.
-* **spread** (additive/spread): each partial placed in the stereo field, alternate, random, or rotating, the lows kept centred.
-* **flutter** (additive/flutter): each partial's level and pitch wandering on a smoothed random path of its own, drawn afresh for each note, the highs more or less by a ratio an octave.
-* **saturator** (additive/saturator): harmonic partials made one period, put through a distortion's shape, and read back: distortion that cannot alias (section 10.8). Not a shaper, as it makes harmonics where there were none.
-* **spectral echo** (additive/spectral echo, the spectral delay until 9 November 2026): every partial echoed after a time of its own by its frequency, with feedback, the echoes in slots of their own (section 10.9).
-* **spectral dispersion** (additive/spectral dispersion, the other spectral delay until 9 November 2026): every partial delayed by a time of its own about a pivot, none passed as it came; attacks optionally cut through a gate (section 10.11).
-* **pitch changer** (additive/pitch changer, absolutely not the harmonic series until 9 November 2026): the chosen partials moved by semitones and then hertz, each keeping its number (section 10.12).
-* **compressor** (additive/compressor): a compressor on each partial by itself, exact as its level is known; a ratio below 1 expands.
-* **phase** (additive/phase): every chosen partial's phase set: zero, alternate, random for each note, or Schroeder's, the peak kept low (section 10.2).
-* **loudest** (additive/loudest): the loudest partials kept, by a count and by dB below the loudest, the rest silenced (section 10.3).
+* **level** (level): an amplitude and dB, as the gain's.
+* **tilt** (tilt): dB an octave about a pivot, and the odd and even partials apart.
+* **filter** (filter (additive)): an analog filter's magnitude, the cookbook's seven responses, in up to 8 stages; no phase, no ringing, exact however fast it moves.
+* **notches** (notches): a phaser's notches octaves apart or a flanger's hertz apart, moved by a position and a rate, faded in and out at the ends of their range: the barber pole.
+* **inharmonicity** (inharmonicity, the stretch until 9 November 2026): a stiff string's stretch, a power of n, and a shift in hertz.
+* **envelopes** (envelopes): an envelope for each partial, its decay and release scaled by its frequency; it holds the voice through the longest release.
+* **spread** (spread): each partial placed in the stereo field, alternate, random, or rotating, the lows kept centred.
+* **flutter** (flutter): each partial's level and pitch wandering on a smoothed random path of its own, drawn afresh for each note, the highs more or less by a ratio an octave.
+* **saturator** (saturator): harmonic partials made one period, put through a distortion's shape, and read back: distortion that cannot alias (section 10.8). Not a shaper, as it makes harmonics where there were none.
+* **spectral echo** (spectral echo, the spectral delay until 9 November 2026): every partial echoed after a time of its own by its frequency, with feedback, the echoes in slots of their own (section 10.9).
+* **spectral dispersion** (spectral dispersion, the other spectral delay until 9 November 2026): every partial delayed by a time of its own about a pivot, none passed as it came; attacks optionally cut through a gate (section 10.11).
+* **pitch changer** (pitch changer, absolutely not the harmonic series until 9 November 2026): the chosen partials moved by semitones and then hertz, each keeping its number (section 10.12).
+* **compressor** (compressor (additive)): a compressor on each partial by itself, exact as its level is known; a ratio below 1 expands.
+* **phase** (phase): every chosen partial's phase set: zero, alternate, random for each note, or Schroeder's, the peak kept low (section 10.2).
+* **loudest** (loudest): the loudest partials kept, by a count and by dB below the loudest, the rest silenced (section 10.3).
 
-Drawn to targets: the **magnet** (additive/magnet), each chosen partial towards the nearest of a list of frequencies in pitch, fusing those on one target (section 10.5).
+Drawn to targets: the **magnet** (magnet), each chosen partial towards the nearest of a list of frequencies in pitch, fusing those on one target (section 10.5).
 
-Not a shaper, as a partial that stops coming must still be followed: the **lag** (additive/lag), each partial's level at an attack and a release and its frequency at a glide, a hold freezing them (section 10.4).
+Not a shaper, as a partial that stops coming must still be followed: the **lag** (lag), each partial's level at an attack and a release and its frequency at a glide, a hold freezing them (section 10.4).
 
 Unison, which makes more partials (engine/src/modules/additive/stack.rs):
 
-* **stack** (additive/stack): each chosen partial as up to 8 copies, detuned and spread evenly, each at a phase of its own, at 1 / sqrt(n) each; capacity / n partials kept.
-* **intervals** (additive/intervals): each chosen partial copied at up to 8 intervals in semitones, as a chord, every copy all the time and capacity / n partials kept; or as particles, single partials at an interval drawn from the list, under a sin^2 window about the duration long, the density a second, up to 64 at once in the list's last 64 slots, each following its partial while it lives.
+* **stack** (stack (additive)): each chosen partial as up to 8 copies, detuned and spread evenly, each at a phase of its own, at 1 / sqrt(n) each; capacity / n partials kept.
+* **intervals** (intervals): each chosen partial copied at up to 8 intervals in semitones, as a chord, every copy all the time and capacity / n partials kept; or as particles, single partials at an interval drawn from the list, under a sin^2 window about the duration long, the density a second, up to 64 at once in the list's last 64 slots, each following its partial while it lives.
 
 Two lists become one (engine/src/modules/additive/combine.rs):
 
-* **mix** (additive/mix): both lists interleaved, slot s of the first to 2 s and of the second to 2 s + 1, each at its level, so 512 of each; every partial keeps its number.
-* **vocoder** (additive/vocoder, the imprint until 9 November 2026): the first list's partials at the second's spectral envelope, the mean power of its partials near each frequency on a grid of 24 steps an octave, smoothed across the width and filled between in dB; flatten takes the first's own envelope off first. A vocoder of partials.
-* **auto morph** (additive/auto morph, the excitable morph until 9 November 2026): a morph from a to b by how near a probe's spectrum is to most excited's than to least excited's, a slerp of the levels (section 10.6).
-* **morph** (additive/morph): each partial of the first moved towards the same slot of the second, frequency evenly in pitch, level, pan, and phase in lines, by the morph times how far it is chosen: so one wave in one band and another elsewhere.
+* **mix** (mix): both lists interleaved, slot s of the first to 2 s and of the second to 2 s + 1, each at its level, so 512 of each; every partial keeps its number.
+* **vocoder** (vocoder (additive), the imprint until 9 November 2026): the first list's partials at the second's spectral envelope, the mean power of its partials near each frequency on a grid of 24 steps an octave, smoothed across the width and filled between in dB; flatten takes the first's own envelope off first. A vocoder of partials.
+* **auto morph** (auto morph, the excitable morph until 9 November 2026): a morph from a to b by how near a probe's spectrum is to most excited's than to least excited's, a slerp of the levels (section 10.6).
+* **morph** (morph (additive)): each partial of the first moved towards the same slot of the second, frequency evenly in pitch, level, pan, and phase in lines, by the morph times how far it is chosen: so one wave in one band and another elsewhere.
 
-Partials read as signals: the **follower** (additive/follower), the chosen partials' RMS level and their centroid in hertz, moved to in a line over each frame.
+Partials read as signals: the **follower** (follower), the chosen partials' RMS level and their centroid in hertz, moved to in a line over each frame.
 
 Modulation by a sine, worked out as sidebands (engine/src/modules/additive/sidebands.rs):
 
-* **FM** (additive/fm): frequency, amplitude, or ring modulation of every chosen carrier by a sine at the ratio times the pitch. FM's sidebands are J_k(I) each side, k to the sidebands setting; AM's and ring's a pair at half the depth. An amplitude may be below 0, a sine turned over, so an index swept through a sign change of J_k passes through silence smoothly. Sidebands are never merged: each carrier's take slots of their own, and those that coincide add in the render with their phases, as every sine starts where it would have been since the note began. So it keeps only the carriers whose sidebands fit in the list.
+* **FM** (FM): frequency, amplitude, or ring modulation of every chosen carrier by a sine at the ratio times the pitch. FM's sidebands are J_k(I) each side, k to the sidebands setting; AM's and ring's a pair at half the depth. An amplitude may be below 0, a sine turned over, so an index swept through a sign change of J_k passes through silence smoothly. Sidebands are never merged: each carrier's take slots of their own, and those that coincide add in the render with their phases, as every sine starts where it would have been since the note began. So it keeps only the carriers whose sidebands fit in the list.
 
 ### 7.1. Choosing
 

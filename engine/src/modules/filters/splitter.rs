@@ -190,7 +190,7 @@ struct SplitterVoice {
 
 impl ModuleSpec for Splitter {
     fn name(&self) -> &'static str {
-        "filters/band splitter"
+        "band splitter"
     }
 
     fn short_name(&self) -> &'static str {

@@ -46,7 +46,7 @@ struct EqVoice {
 
 impl ModuleSpec for EqBand {
     fn name(&self) -> &'static str {
-        "filters/eq band"
+        "EQ band"
     }
 
     fn short_name(&self) -> &'static str {

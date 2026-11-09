@@ -185,7 +185,7 @@ struct EnvelopeVoice {
 
 impl ModuleSpec for Envelope {
     fn name(&self) -> &'static str {
-        "modulators/envelope"
+        "envelope"
     }
 
     fn short_name(&self) -> &'static str {

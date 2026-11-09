@@ -49,7 +49,7 @@ fn kept(seconds: f32, time: f32) -> f32 {
 }
 
 impl Shape for CompressorShape {
-    const NAME: &'static str = "additive/compressor";
+    const NAME: &'static str = "compressor (additive)";
     const SHORT: &'static str = "compressor";
     type State = CompressorState;
 

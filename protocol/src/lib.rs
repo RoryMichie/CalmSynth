@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 56;
+pub const PROTOCOL: u32 = 57;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -189,22 +189,41 @@ pub struct Hello {
     pub instance: String,
     /// What the host calls it, such as its track's name, where the host says.
     pub name: Option<String>,
-    /// The kinds of module that can be inserted.
+    /// The kinds of module that can be inserted, in the order of the player's list: alphabetical
+    /// by title, letter case aside.
     pub catalogue: Vec<Kind>,
+    /// Every tag a kind in the catalogue has, in alphabetical order, letter case aside.
+    #[serde(default)]
+    pub tags: Vec<Tag>,
 }
 
 /// A kind of module that can be inserted.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Kind {
-    /// What a request names it by: "lfo".
+    /// What a request names it by, and a patch saves: "LFO (Surge XT)".
     pub key: String,
-    /// What it is called: "LFO".
+    /// What the player's list calls it: "LFO", with its origin after it where another is called
+    /// alike, "chorus (Serum)".
     pub title: String,
-    /// What the player's list of kinds puts it under: "oscillators". The catalogue lists the
-    /// kinds of each category together, the categories in the order the list has them.
-    pub category: String,
+    /// The tags the player's list finds it by: what it does, then any more, then where it came
+    /// from, "filters", "Surge XT".
+    pub tags: Vec<String>,
     /// What it is, for a player who asks.
     pub description: String,
+    /// What is said of it after its description, a fact to a line: "Origin: Surge XT",
+    /// "Inputs: 1 sound, 7 parameters".
+    pub details: Vec<String>,
+}
+
+/// A tag kinds are found by in the player's list.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tag {
+    pub name: String,
+    /// What it means.
+    pub description: String,
+    /// Whether the list has it at the top: what a kind does, "filters", rather than what kind of
+    /// filter or where it came from.
+    pub top: bool,
 }
 
 /// The whole patch, sent after the hello and again after every change.

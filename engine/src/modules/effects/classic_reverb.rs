@@ -104,7 +104,7 @@ struct Reverb1Voice(reverb1::Reverb1);
 
 impl ModuleSpec for Reverb1 {
     fn name(&self) -> &'static str {
-        "effects/surge xt/classic reverb"
+        "classic reverb (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -127,7 +127,7 @@ fn the_latency_is_the_setting_in_samples_and_is_offered_by_linear_phase_alone() 
 #[test]
 fn a_linear_phase_splitter_is_saved_and_loaded_with_its_latency() {
     let mut patch = moving_linear_phase(4);
-    let splitter = patch.modules().find(|(_, spec)| spec.name() == "filters/band splitter").unwrap().0;
+    let splitter = patch.modules().find(|(_, spec)| spec.name() == "band splitter").unwrap().0;
     let spec = patch.module(splitter).unwrap();
     let longer = spec.with_setting("latency", &SettingChange::Number(0.03)).unwrap();
     patch.replace(splitter, longer).unwrap();

@@ -25,7 +25,7 @@ A module that gives sound out has these:
 * **Output amplitude and output dB:** how loud the module's sound is, dry and wet together. An envelope connected to the output amplitude shapes the sound, as it would through a gain.
 * **Output pan:** moves the module's sound to the left or the right.
 
-An oscillator or a kit makes its own sound, so it has only the output's three. Some of them do take sound in, such as the wavetable oscillator's copy FM, but that sound modulates them rather than being what they work on. The sample and hold is the exception: it works on the sound it is given, so it has the whole minimixer. The MSEG has no minimixer, because it is mostly used as a modulator. Modulators, logic, notes, flows and debugging have none either, and neither do the additive modules yet. The sample interleaver has none, because it treats its two inputs alike. Every other module that makes or works on sound has one, the Airwindows effects and the filter wheel included.
+An oscillator or a kit makes its own sound, so it has only the output's three. Some of them do take sound in, such as the wavetable oscillator's copy FM, but that sound modulates them rather than being what they work on. The sample and hold is the exception: it works on the sound it is given, so it has the whole minimixer. The MSEG has no minimixer, because it is mostly used as a modulator. Modulators, gates, transforms, DSP code, notes, flows and debugging have none either, and neither do the additive modules yet. The sample interleaver has none, because it treats its two inputs alike. Every other module that makes or works on sound has one, the Airwindows effects and the filter wheel included.
 
 ### 12.1.1. How the parts fit together
 

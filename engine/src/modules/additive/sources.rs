@@ -126,7 +126,7 @@ struct WavetableUnit {
 
 impl ModuleSpec for WavetablePartials {
     fn name(&self) -> &'static str {
-        "additive/wavetable"
+        "wavetable (additive)"
     }
 
     fn short_name(&self) -> &'static str {
@@ -281,7 +281,7 @@ struct ModesUnit {
 
 impl ModuleSpec for ModePartials {
     fn name(&self) -> &'static str {
-        "additive/modes"
+        "modes"
     }
 
     fn short_name(&self) -> &'static str {

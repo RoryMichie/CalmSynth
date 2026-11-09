@@ -120,7 +120,7 @@ fn longest(lowest: f32, config: &EngineConfig) -> usize {
 
 impl ModuleSpec for BufferGlitch {
     fn name(&self) -> &'static str {
-        "effects/buffer glitch"
+        "buffer glitch"
     }
 
     fn short_name(&self) -> &'static str {

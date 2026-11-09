@@ -449,20 +449,20 @@ fn roles_of(key: &str) -> Option<Vec<Role>> {
 fn every_category_that_makes_or_works_on_sound_has_one_and_partials_are_not_sound() {
     // Categories that came after the list of those with a minimixer have one (Rory, 7 November
     // 2026): the filter wheel, an Airwindows port, and the Airwindows library.
-    for key in ["rory's specials/filter wheel"] {
+    for key in ["filter wheel"] {
         let roles = roles_of(key).unwrap_or_else(|| panic!("{key} has a minimixer"));
         assert!(roles.contains(&Role::DryAmplitude) && roles.contains(&Role::InputDb), "{key}: {roles:?}");
     }
-    let airwindows = |top: &str| {
+    let airwindows = |port: bool| {
         calmsynth_engine::kinds::kinds()
             .iter()
-            .filter(move |kind| kind.top() == top)
+            .filter(move |kind| kind.origin() == "Airwindows" && kind.is_port() == port)
             .map(|kind| kind.key)
             .collect::<Vec<_>>()
     };
-    for top in ["airwindows", "airwindows ports"] {
-        let keys = airwindows(top);
-        assert!(!keys.is_empty(), "no kinds in {top}");
+    for port in [false, true] {
+        let keys = airwindows(port);
+        assert!(!keys.is_empty(), "no Airwindows kinds, ported {port}");
         for key in keys {
             let roles = roles_of(key).unwrap_or_else(|| panic!("{key} has a minimixer"));
             assert!(roles.contains(&Role::OutputDb), "{key}: {roles:?}");
@@ -470,9 +470,11 @@ fn every_category_that_makes_or_works_on_sound_has_one_and_partials_are_not_soun
     }
     // Two inputs heard alike, as the dry wet's: none. Nor a modulator, nor logic; nor yet
     // additive, whose chains play no member's minimixer.
-    assert_eq!(roles_of("rory's specials/sample interleaver"), None);
+    assert_eq!(roles_of("sample interleaver"), None);
     for kind in calmsynth_engine::kinds::kinds() {
-        if ["modulators", "logic", "notes", "flows", "debugging", "additive"].contains(&kind.top()) {
+        if ["modulators", "gates", "transforms", "DSP code", "notes", "flows", "debugging", "additive"]
+            .contains(&kind.function())
+        {
             assert_eq!(roles_of(kind.key), None, "{}", kind.key);
         }
     }

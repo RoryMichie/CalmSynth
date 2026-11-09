@@ -65,7 +65,7 @@ fn listed() -> &'static [Listed] {
             .iter()
             .map(|effect| {
                 assert!(effect.parameters.len() <= MOST_PARAMETERS, "{} has too many parameters", effect.name);
-                let shortname = format!("airwindows/{}/{}", effect.category.to_lowercase(), effect.name.to_lowercase());
+                let shortname = format!("{} (Airwindows)", effect.name);
                 let stem = if effect.name.ends_with(|c: char| c.is_ascii_digit()) {
                     format!("{} fx", effect.name)
                 } else {
@@ -146,10 +146,21 @@ pub fn kinds() -> Vec<crate::kinds::Kind> {
         .map(|effect| crate::kinds::Kind {
             key: listed()[effect.index].shortname,
             title: effect.name,
+            tags: crate::kinds::airwindows_tags(&effect.category.to_lowercase(), false),
             insertable: true,
             make: MAKERS[effect.index],
         })
         .collect()
+}
+
+/// The shortname of the effect a patch named `old` by before tags (9 November 2026):
+/// "airwindows/", its category, and its name, in lower case, "airwindows/ambience/galactic".
+pub fn renamed(old: &str) -> Option<&'static str> {
+    let (_, last) = old.strip_prefix("airwindows/")?.rsplit_once('/')?;
+    effects()
+        .iter()
+        .find(|effect| effect.name.eq_ignore_ascii_case(last))
+        .map(|effect| listed()[effect.index].shortname)
 }
 
 /// What the effect the engine calls `name` is, and each of its parts, for

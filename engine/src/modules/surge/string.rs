@@ -172,7 +172,7 @@ struct StringVoice {
 
 impl ModuleSpec for SurgeString {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/string"
+        "string (Surge XT)"
     }
 
     fn is_oscillator(&self) -> bool {

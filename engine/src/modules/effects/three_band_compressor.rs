@@ -69,7 +69,7 @@ struct ThreeBandVoice(ThreeBand);
 
 impl ModuleSpec for ThreeBandCompressor {
     fn name(&self) -> &'static str {
-        "effects/serum/three-band compressor"
+        "three-band compressor (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

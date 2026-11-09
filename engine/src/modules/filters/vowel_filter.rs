@@ -65,7 +65,7 @@ struct VowelVoice {
 
 impl ModuleSpec for VowelFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/vowel"
+        "vowel (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

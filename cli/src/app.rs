@@ -109,12 +109,16 @@ pub(crate) enum Action {
     Show { module: Option<String> },
     /// Lists the kinds of module there are, by the keys `insert` and `replace` take.
     Kinds {
-        /// Only this category, such as filters.
-        category: Option<String>,
+        /// Only the kinds with every one of these tags, such as filters "Surge XT"; with --tags,
+        /// the tags among them.
+        tags: Vec<String>,
+        /// Lists the tags instead, each with how many kinds have it and what it means.
+        #[arg(long, conflicts_with_all = ["describe", "json"])]
+        list_tags: bool,
         /// Says what each kind is.
         #[arg(long, short)]
         describe: bool,
-        /// Prints every kind as JSON, as a new one of it stands: its category, what it is, and
+        /// Prints every kind as JSON, as a new one of it stands: its tags, what it is, and
         /// each input, output, and setting with what it is, for the manual's module pages.
         #[arg(long)]
         json: bool,
@@ -972,11 +976,15 @@ fn run(cli: Cli) -> Result<(), String> {
                 import_serum(&preset, &out, force)
             }
         }
-        Action::Kinds { category, describe, json } => {
+        Action::Kinds { tags, list_tags, describe, json } => {
             if json {
-                return kinds_json(category.as_deref());
+                return kinds_json(&tags);
             }
-            kinds(category.as_deref(), describe);
+            if list_tags {
+                kind_tags(&tags);
+            } else {
+                kinds(&tags, describe);
+            }
             Ok(())
         }
         Action::Recent => recent(),
@@ -2742,32 +2750,38 @@ pub(crate) fn code_library(text: &str) -> Vec<calmsynth_protocol::CodeFile> {
     })
 }
 
-/// Whether a kind in the category `path` is among those `category` asks for: all where none.
-fn in_category(path: &str, category: Option<&str>) -> bool {
-    category.is_none_or(|c| {
-        path.eq_ignore_ascii_case(c) || path.to_ascii_lowercase().starts_with(&format!("{}/", c.to_ascii_lowercase()))
-    })
+/// Whether an entry has every one of `tags`, letter case aside: all where none are asked for.
+fn has_tags(entry: &calmsynth_engine::kinds::Entry, tags: &[String]) -> bool {
+    tags.iter().all(|wanted| entry.tags().iter().any(|tag| tag.eq_ignore_ascii_case(wanted)))
 }
 
-fn kinds(category: Option<&str>, describe: bool) {
-    for entry in calmsynth_editing::catalogue() {
-        let path = entry.category();
-        if !in_category(path, category) {
-            continue;
-        }
-        println!("{}: {}, in {path}", entry.key(), entry.title());
+fn kinds(tags: &[String], describe: bool) {
+    for entry in calmsynth_editing::catalogue().iter().filter(|entry| has_tags(entry, tags)) {
+        println!("{}: {}; {}", entry.key(), entry.title(), entry.tags().join(", "));
         if describe {
             println!("{}: {}", entry.key(), entry.description());
         }
     }
 }
 
+/// The tags of the kinds with every one of `tags`, but those, alphabetical: each with how many
+/// of the kinds have it, and what it means.
+fn kind_tags(tags: &[String]) {
+    let entries: Vec<_> = calmsynth_editing::catalogue().into_iter().filter(|entry| has_tags(entry, tags)).collect();
+    for tag in &calmsynth_editing::hello_catalogue().1 {
+        let count = entries.iter().filter(|entry| entry.tags().contains(&tag.name.as_str())).count();
+        if count > 0 && !tags.iter().any(|asked| asked.eq_ignore_ascii_case(&tag.name)) {
+            println!("{} ({count}): {}", tag.name, tag.description);
+        }
+    }
+}
+
 /// Every kind as a new one of it stands, made alone in a patch and read as the controller is
 /// sent it, so that what is printed is what the player hears on Alt+Space.
-fn kinds_json(category: Option<&str>) -> Result<(), String> {
+fn kinds_json(tags: &[String]) -> Result<(), String> {
     let mut kinds = Vec::new();
     for entry in calmsynth_editing::catalogue() {
-        if !in_category(entry.category(), category) {
+        if !has_tags(&entry, tags) {
             continue;
         }
         let mut document = calmsynth_engine::Document::new();
@@ -2795,10 +2809,10 @@ fn kinds_json(category: Option<&str>) -> Result<(), String> {
         kinds.push(serde_json::json!({
             "key": entry.key(),
             "shortcut_of": matches!(entry, calmsynth_engine::kinds::Entry::Shortcut(_)).then_some(kind.key),
-            "kind_title": kind.title,
+            "kind_title": calmsynth_engine::kinds::Entry::Kind(kind).title(),
             "about": calmsynth_engine::kinds::description_of(kind.key),
             "title": entry.title(),
-            "category": entry.category(),
+            "tags": entry.tags(),
             "description": entry.description(),
             "kind": module.kind,
             "voicing": module.voicing,

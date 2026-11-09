@@ -457,7 +457,7 @@ internal sealed class RoomEditor
     {
         if (!IsOpen)
             return;
-        if (_module() is not { } module || module.Kind != "kits/object-based")
+        if (_module() is not { } module || module.Kind != "object-based")
         {
             _dialog.Close(nested: true);
             return;

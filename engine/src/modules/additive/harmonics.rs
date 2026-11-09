@@ -151,7 +151,7 @@ impl Laws {
 
 impl ModuleSpec for Harmonics {
     fn name(&self) -> &'static str {
-        "additive/harmonics"
+        "harmonics"
     }
 
     fn short_name(&self) -> &'static str {

@@ -105,7 +105,7 @@ struct BonsaiVoice(Bonsai);
 
 impl ModuleSpec for SurgeBonsai {
     fn name(&self) -> &'static str {
-        "effects/surge xt/bonsai"
+        "bonsai (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

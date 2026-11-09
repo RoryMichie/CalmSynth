@@ -183,12 +183,12 @@ fn saved_and_loaded_it_plays_the_same_and_keeps_what_does_not_compile() {
     code(&mut document, module, "v3 = x\ny = 0.5 * (x + v3[n - 37.5])").unwrap();
     let before = heard(&document, module.port(0), 1000);
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
-    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "logic/code").unwrap().0;
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
     assert_same_bits(&heard(&loaded, module_loaded.port(0), 1000), &before);
     // Broken by a rename, it loads broken, saying why.
     set(&mut document, module, "variable 3 name", protocol::SettingChange::Text { text: "d".into() }).unwrap();
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
-    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "logic/code").unwrap().0;
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
     let problem = code_setting(&document, module).1;
     assert!(problem.is_some());
     assert_eq!(code_setting(&loaded, module_loaded).1, problem);
@@ -552,7 +552,7 @@ fn a_type_that_acts_as_it_is_assigned_is_set_saved_and_loaded() {
     let folded = heard(&document, module.port(0), 16)[15];
     assert!((folded + 0.2).abs() < 1e-6, "{folded}");
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
-    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "logic/code").unwrap().0;
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
     assert_eq!(heard(&loaded, module_loaded.port(0), 16)[15], folded);
     // Slewed at 4800 a second, it climbs 0.1 a sample towards 1.2.
     choose(&mut document, module, "variable 2 type", 11);
@@ -563,7 +563,7 @@ fn a_type_that_acts_as_it_is_assigned_is_set_saved_and_loaded() {
     choose(&mut document, module, "variable 2 type", 4);
     number(&mut document, module, "variable 2 time", 0.5);
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
-    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "logic/code").unwrap().0;
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
     let mut loaded = loaded;
     number(&mut loaded, module_loaded, "variable 2 time", 0.25);
     let release = loaded.module(module_loaded).unwrap().settings().into_iter().find(|s| s.name == "variable 2 release");
@@ -685,7 +685,7 @@ fn a_library_sent_with_code_is_kept_saved_and_loaded_and_what_is_not_used_let_go
     // Saved and loaded, it plays from the copy it keeps, and code sent again without the files
     // still finds them there.
     let mut loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&document, None)).unwrap();
-    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "logic/code").unwrap().0;
+    let module_loaded = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
     assert_eq!(heard(&loaded, module_loaded.port(0), 4)[3], 1.0);
     code(&mut loaded, module_loaded, "#! use twice\ny = twice(twice(x))").unwrap();
     assert_eq!(heard(&loaded, module_loaded.port(0), 4)[3], 2.0);

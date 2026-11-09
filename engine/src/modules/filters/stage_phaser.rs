@@ -68,7 +68,7 @@ struct StagePhaserVoice {
 
 impl ModuleSpec for StagePhaserFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/phaser"
+        "stage phaser (Serum)"
     }
 
     fn settings(&self) -> Vec<Setting> {

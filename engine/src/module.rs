@@ -2091,10 +2091,10 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// What a module of this kind is called when it is added, before its number: "waves", of
     /// "waves1". The number follows with no space (Rory, 2 October 2026), so it does not end in a
-    /// digit, which would be heard as part of the number. Unless a kind says otherwise, the last
-    /// step of its shortname: "ladder" of "filters/ladder".
+    /// digit, which would be heard as part of the number. Unless a kind says otherwise, its title
+    /// in lower case: "korg 35" of "Korg 35 (Surge XT)".
     fn short_name(&self) -> &'static str {
-        crate::kinds::last_step(self.name())
+        crate::kinds::stem(self.name())
     }
 
     /// Its settings, as they stand.

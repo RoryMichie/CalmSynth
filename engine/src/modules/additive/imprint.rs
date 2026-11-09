@@ -139,7 +139,7 @@ impl ImprintUnit {
 
 impl ModuleSpec for Imprint {
     fn name(&self) -> &'static str {
-        "additive/vocoder"
+        "vocoder (additive)"
     }
 
     fn short_name(&self) -> &'static str {

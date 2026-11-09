@@ -239,7 +239,7 @@ public sealed class ControllerTests
     }
 
     private static Hello Hello(string instance, string name) =>
-        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", "modulators", "An LFO.")]);
+        new(Framing.Version, "CalmSynth", "0.1.0", instance, name, [new Kind("lfo", "LFO", ["modulators"], "An LFO.")]);
 
     /// <summary>A client is told the instances, and its request goes to
     /// the one it names under a number of the controller's, and comes back
@@ -432,7 +432,7 @@ public sealed class ControllerTests
             ["main, peak -6 dB", "sidechain 1, silent", "sidechain 2, silent", "sidechain 3, peak 0 dB",
              $"channels 1 and 2, silent, {PatchView.Channels1And2Warning}"],
             PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, info));
-        Assert.Equal(ports, PatchView.HeardOptions(Of("mixing/gain"), port, ports, info));
+        Assert.Equal(ports, PatchView.HeardOptions(Of("gain"), port, ports, info));
         Assert.Equal(
             ["main", "sidechain 1", "sidechain 2", "sidechain 3", warned],
             PatchView.HeardOptions(Of(PatchView.HostInputKind), port, ports, null));
@@ -500,7 +500,7 @@ public sealed partial class PatchTreeTests
             Osc(2, "lfo 1"),
             new Module(3, "mod 1", "modulation", "", false, true, Voicing.Follow, false,
                 [Sound("signal"), Parameter("minimum", -1), Parameter("maximum", 1)], [Out("out", audio: false)], []),
-            new Module(4, "gain 1", "mixing/gain", "", false, false, Voicing.Follow, false,
+            new Module(4, "gain 1", "gain", "", false, false, Voicing.Follow, false,
                 [Sound("audio"), Parameter("gain", 0.5f)], [Out("audio")], []),
             new Module(5, "voice sum", "voice sum", "", true, false, Voicing.Global, true, [Sound("audio")], [Out("audio")], []),
             new Module(6, "output", "output", "", true, false, Voicing.Global, true, [Sound("audio")], [], []),
@@ -534,7 +534,7 @@ public sealed partial class PatchTreeTests
         var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
         ui.Spawn(CalmSynthProgram.ProgramName);
         link.Heard.Enqueue(new LinkEvent.Arrived(1,
-            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", "modulators", "An LFO."), new Kind("gain", "Gain", "mixing", "Multiplies sound by its gain.")])));
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO."), new Kind("gain", "Gain", ["mixing"], "Multiplies sound by its gain.")])));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch(more))));
         ui.Wait(50);
         ui.Press("tab");
@@ -544,7 +544,7 @@ public sealed partial class PatchTreeTests
     /// <summary>A kit of two operators: its pitch, output, and count at the
     /// module's level, and each operator's ports and settings in a category
     /// named for it, spoken without the category's name inside it.</summary>
-    private static Module Kit() => new(7, "fm 1", "kits/classic fm", "", false, false, Voicing.PerVoice, false,
+    private static Module Kit() => new(7, "fm 1", "classic FM", "", false, false, Voicing.PerVoice, false,
         [
             Parameter("pitch", 0, "semitones", 1),
             Parameter("operator 1 ratio", 3, "times") with { Category = "operator 1" },
@@ -561,7 +561,7 @@ public sealed partial class PatchTreeTests
     /// geometric line, and a level in decibels, on the straight one, each one
     /// line with its bass and treble inside; and a bass with no treble, which
     /// is left as it is.</summary>
-    private static Module Paired() => new(7, "kit 1", "kits/instrument", "A kit.", false, false, Voicing.PerVoice, true,
+    private static Module Paired() => new(7, "kit 1", "instrument", "A kit.", false, false, Voicing.PerVoice, true,
         [
             Parameter("pitch", 0, "semitones", 1),
             Parameter("bass hardness", 450, "Hz") with { Category = "exciter", Description = "How hard the hammer is at the bass end." },
@@ -611,7 +611,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A distortion whose minimixer's auto gain, an input that is a
     /// choice, rests on measured.</summary>
-    private static Module Shaper(float autoGain = 1) => new(7, "dist 1", "distortion/distortion", "", false, false, Voicing.Follow, false,
+    private static Module Shaper(float autoGain = 1) => new(7, "dist 1", "distortion", "", false, false, Voicing.Follow, false,
         [
             Parameter("drive", 6, "dB", 1),
             Parameter("minimixer auto gain", autoGain, "", 1) with { Category = "minimixer", Options = ["off", "measured", "static"] },
@@ -854,14 +854,12 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void TheKindsAreATreeOfCategoriesAndAltSpaceSaysWhatAKindIsAltShiftSpaceShowingIt()
+    public void TheKindsAreATreeOfTagsAndAltSpaceSaysWhatAKindIsAltShiftSpaceShowingIt()
     {
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view modulators (1)");
-        ui.Press("alt+space");
-        ui.ExpectNoSpeech();
+        ui.Expect("Module tree view all modules (2)");
         ui.Press("down");
         ui.Expect("mixing (1)");
         ui.Press("enter");
@@ -876,73 +874,177 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new Insert(new Free(), "gain"), Assert.Single(link.Sent));
     }
 
-    [Fact]
-    public void ACategoryIsAPathOfBranchesInTheOrderTheyFirstCome()
-    {
-        var roots = PatchView.KindTree([
-            new Kind("low pass", "low pass", "filters/state variable", ""),
-            new Kind("comb", "comb", "filters", ""),
-            new Kind("ladder high pass", "high pass", "filters/ladder", ""),
-            new Kind("high pass", "high pass", "filters/state variable", ""),
-            new Kind("gain", "gain", "mixing", ""),
-        ]);
-        string Walk(KindNode node) => node.Children.Count == 0
-            ? node.Value!
-            : $"{node.Value} ({string.Join(", ", node.Children.Select(Walk))})";
-        Assert.Equal(
-            "filters (state variable (low pass, high pass), comb, ladder (high pass)); mixing (gain)",
-            string.Join("; ", roots.Select(Walk)));
-    }
+    /// <summary>The kinds of the tests of the list by tag: two choruses, an
+    /// Airwindows reverb, and two filters, each tagged by what it does,
+    /// what kind of effect, and where it came from.</summary>
+    private static readonly Kind[] Tagged = [
+        new Kind("chorus", "chorus", ["effects", "modulation effects", "CalmSynth"], "A chorus.", ["Origin: CalmSynth", "Inputs: 1 sound, 3 parameters"]),
+        new Kind("chorus (Surge XT)", "chorus (Surge XT)", ["effects", "modulation effects", "Surge XT"], "Surge's chorus."),
+        new Kind("Galactic (Airwindows)", "Galactic", ["effects", "reverb", "ambience", "Airwindows"], "A huge reverb."),
+        new Kind("ladder high pass", "ladder high pass", ["filters", "CalmSynth"], "A ladder's high pass."),
+        new Kind("Korg 35 low pass", "Korg 35 low pass", ["filters", "Surge XT"], "Korg 35's low pass."),
+    ];
 
-    /// <summary>A category within a category: the Airwindows effects are in a
-    /// branch for each of Surge's groups, "airwindows/saturation", each step a
-    /// branch with the kinds under the last, beside kinds directly in a
-    /// category and shortcuts in a branch named for their kind.</summary>
-    [Fact]
-    public void ACategoryWithinACategoryIsABranchWithinABranch()
-    {
-        Kind[] catalogue = [
-            new Kind("chorus", "chorus", "effects", "A chorus."),
-            new Kind("ladder high pass", "high pass", "filters/ladder", "A ladder's high pass."),
-            new Kind("density", "Density", "airwindows/saturation", "Airwindows' Density."),
-            new Kind("drive", "Drive", "airwindows/saturation", "Airwindows' Drive."),
-            new Kind("to tape", "To Tape", "airwindows/tape", "Airwindows' To Tape."),
-        ];
-        string Walk(KindNode node) => node.Kind is not null
-            ? node.Value!
-            : $"{node.Value} ({string.Join(", ", node.Children.Select(Walk))})";
-        Assert.Equal(
-            "effects (chorus); filters (ladder (high pass)); airwindows (saturation (Density, Drive), tape (To Tape))",
-            string.Join("; ", PatchView.KindTree(catalogue).Select(Walk)));
+    private static readonly Tag[] TagsOfTagged = [
+        new Tag("effects", "Effects on a whole sound.", true),
+        new Tag("filters", "Filters.", true),
+        new Tag("modulation effects", "Chorus and the like.", false),
+        new Tag("reverb", "Reverbs.", false),
+        new Tag("Surge XT", "Ported from Surge XT.", false),
+    ];
 
-        // And the player walks it: Enter opens a branch on its first, down to a kind, Enter takes it.
+    private static (ShellTestUi Ui, FakeLink Link) StartTagged()
+    {
+        File.Delete(KindLists.TestPath!);
         var link = new FakeLink();
-        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
         ui.Spawn(CalmSynthProgram.ProgramName);
-        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", catalogue)));
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", Tagged, TagsOfTagged)));
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
         ui.Wait(50);
         ui.Press("tab");
         ui.Press("down");
+        return (ui, link);
+    }
+
+    /// <summary>The top of the list is what kinds do, and every kind;
+    /// inside a tag, its kinds, then the tags that would narrow them, each
+    /// with how many it would leave; a tag's lines are made as it is
+    /// entered, and its count said once (Rory, 9 November 2026).</summary>
+    [Fact]
+    public void TheKindsAreFoundByTagEachTagSayingHowManyItHolds()
+    {
+        var (ui, link) = StartTagged();
+        using var _ui = ui;
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view effects (1)");
+        ui.Expect("Module tree view all modules (5)");
         ui.Press("down");
-        ui.Expect("filters (1)");
+        ui.Expect("effects (3)");
+        ui.Press("right");
+        ui.Expect("chorus");
         ui.Press("down");
-        ui.Expect("airwindows (2)");
-        ui.Press("enter");
-        ui.Expect("saturation (2)");
+        ui.Expect("chorus (Surge XT)");
         ui.Press("down");
-        ui.Expect("tape (1)");
+        ui.Expect("Galactic");
+        ui.Press("down");
+        ui.Expect("Airwindows (1)");
+        foreach (var tag in new[] { "ambience (1)", "CalmSynth (1)", "modulation effects (2)", "reverb (1)", "Surge XT (1)" })
+        {
+            ui.Press("down");
+            ui.Expect(tag);
+        }
         ui.Press("up");
-        ui.Press("enter");
-        ui.Expect("Density");
+        ui.Expect("reverb (1)");
+        // Into a tag within a tag, and out again, the count said as it was.
+        ui.Press("right");
+        ui.Expect("Galactic");
+        ui.Press("left");
+        ui.Expect("reverb (1)");
+        ui.Press("left");
+        ui.Expect("effects (3)");
+        // Enter enters a tag as Right does, and takes a kind.
         ui.Press("down");
-        ui.Expect("Drive");
-        ui.Press("alt+space");
-        ui.Expect("Airwindows' Drive.");
+        ui.Expect("filters (2)");
         ui.Press("enter");
-        Assert.Equal(new Insert(new Free(), "drive"), Assert.Single(link.Sent));
+        ui.Expect("ladder high pass");
+        ui.Press("down");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "Korg 35 low pass"), Assert.Single(link.Sent));
+    }
+
+    /// <summary>Right on a kind goes to the first of the tags after the
+    /// kinds, so that tags below a long list are a key away; typeahead
+    /// finds only what is beside the cursor, and at the top, the tags and
+    /// then every kind.</summary>
+    [Fact]
+    public void RightOnAKindGoesToTheTagsAndTypeaheadKeepsToTheTagsChosen()
+    {
+        var (ui, _) = StartTagged();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Expect("chorus");
+        ui.Press("right");
+        ui.Expect("Airwindows (1)");
+        ui.Type("g");
+        ui.Expect("Galactic");
+        // The ladder is a filter, not beside the cursor: nothing.
+        ui.Type("l");
+        ui.ExpectNoSpeech();
+        ui.Press("left");
+        ui.Expect("effects (3)");
+        // At the top, a tag before a kind, and a kind where no tag is called so.
+        ui.Type("f");
+        ui.Expect("filters (2)");
+        ui.Wait(2000);
+        ui.Type("k");
+        ui.Expect("Korg 35 low pass");
+        ui.Press("left");
+        ui.Expect("all modules (5)");
+    }
+
+    /// <summary>Tab reaches a box saying what the line under the cursor is,
+    /// with the kind's details after its description, a fact to a line; a
+    /// tag's says what it means and how many it holds.</summary>
+    [Fact]
+    public void TabReachesWhatTheLineIsWithItsDetails()
+    {
+        var (ui, _) = StartTagged();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Press("down");
+        ui.Press("tab");
+        ui.Expect("About edit read only multi line Effects on a whole sound.");
+        ui.Press("shift+tab");
+        ui.Press("right");
+        ui.Press("tab");
+        ui.Expect("About edit read only multi line A chorus.");
+        ui.Press("down");
+        ui.Expect("blank");
+        ui.Press("down");
+        ui.Expect("Origin: CalmSynth");
+        ui.Press("down");
+        ui.Expect("Inputs: 1 sound, 3 parameters");
+    }
+
+    /// <summary>Ctrl+D makes a kind a favourite, kept for every instance,
+    /// and favourites are a tag at the top and within any other; Ctrl+F
+    /// searches what is beside the cursor, by titles, descriptions, and
+    /// tags, what it finds a tag of its own, entered at once.</summary>
+    [Fact]
+    public void FavouritesAreATagAndASearchIsATagOfItsOwn()
+    {
+        var (ui, link) = StartTagged();
+        using var _ui = ui;
+        ui.Press("ctrl+f");
+        ui.Press("right");
+        ui.Expect("chorus");
+        ui.Press("ctrl+d");
+        ui.Expect("Added to favourites.");
+        ui.Press("ctrl+d");
+        ui.Expect("Removed from favourites.");
+        ui.Press("ctrl+d");
+        ui.Press("escape");
+        ui.Press("ctrl+f");
+        ui.Expect("Module tree view all modules (5)");
+        ui.Press("end");
+        ui.Expect("filters (2)");
+        ui.Press("up");
+        ui.Expect("favourites (1)");
+        // Searched within effects, for what its description says.
+        ui.Press("up");
+        ui.Press("right");
+        ui.Press("ctrl+f");
+        ui.Type("huge");
+        ui.Press("enter");
+        ui.Expect("Module tree view Galactic");
+        ui.Press("left");
+        ui.Expect("search: huge (1)");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Free(), "Galactic (Airwindows)"), Assert.Single(link.Sent));
+        Assert.Equal(["Galactic (Airwindows)"], KindLists.Load().Recent);
     }
 
     [Fact]
@@ -976,7 +1078,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void AnInputIsShownByTheLabelItsEngineGivesIt()
     {
-        var twist = new Module(7, "twist 1", "oscillators/surge xt/twist", "", false, false, Voicing.PerVoice, false,
+        var twist = new Module(7, "twist 1", "twist (Surge XT)", "", false, false, Voicing.PerVoice, false,
             [new Input("harmonics", false, false, 0.5f, "", 0.05f, true, Combines.Adds, "Which bank of waves plays.", Label: "bank")],
             [Out("audio")], []);
         var (ui, link) = Start(twist);
@@ -1048,7 +1150,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void AMacroIsSetOnItsModuleInItsRangeAndTheHostsMovesAreNotSaid()
     {
-        var speed = new Module(7, "speed", "modulators/macro", "", false, false, Voicing.Global, true,
+        var speed = new Module(7, "speed", "macro", "", false, false, Voicing.Global, true,
             [], [Out("value", audio: false)],
             [new Setting("macro", new WholeValue(1, 1, 1024)), new Setting("range", new ChoiceValue(1, ["0 to 1", "-1 to 1"]))]);
         var (ui, link) = Start(speed);
@@ -1600,6 +1702,7 @@ public sealed partial class PatchTreeTests
             using var _ui = ui;
             ui.Press("ctrl+f");
             ui.Press("tab");
+            ui.Press("tab");
             ui.Press("enter");
             ui.Expect("Reading Other. Cancel button");
             link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
@@ -1610,6 +1713,7 @@ public sealed partial class PatchTreeTests
             // Read again and cancelled while reading: back on the tree, and a late answer opens
             // nothing.
             ui.Press("ctrl+f");
+            ui.Press("tab");
             ui.Press("tab");
             ui.Press("enter");
             ui.Expect("Reading Other. Cancel button");
@@ -1635,6 +1739,7 @@ public sealed partial class PatchTreeTests
             using var _ui = ui;
             ui.Press("ctrl+f");
             ui.Press("tab");
+            ui.Press("tab");
             ui.Press("enter");
             ui.Wait(50);
             Assert.Equal(new ReadPatch(OtherPatch), Assert.Single(link.Sent));
@@ -1645,7 +1750,7 @@ public sealed partial class PatchTreeTests
             // modulation, but not the voice sum.
             ui.Press("down");
             ui.Press("down");
-            ui.Expect("gain 1, gain collapsed (2)");
+            ui.Expect("gain 1, Gain collapsed (2)");
             ui.Press("shift+space");
             ui.Expect("gain 1 and 2 more checked");
             ui.Press("enter");
@@ -1671,6 +1776,7 @@ public sealed partial class PatchTreeTests
     private static void InsertFromOther(ShellTestUi ui, FakeLink link, string? error = null)
     {
         ui.Press("ctrl+f");
+        ui.Press("tab");
         ui.Press("tab");
         ui.Press("enter");
         ui.Wait(50);
@@ -1801,7 +1907,7 @@ public sealed partial class PatchTreeTests
         ui.Expect("Removed.", "Other gain 1");
         Assert.Equal(["gain 1"], Assert.Single(RecentFromPatches.Load()).Modules);
         ui.Press("delete");
-        ui.Expect("Removed.", "mixing (1)");
+        ui.Expect("Removed.", "modulators (1)");
         Assert.Empty(RecentFromPatches.Load());
         // Delete on a kind does nothing.
         ui.Press("delete");
@@ -2169,6 +2275,7 @@ public sealed partial class PatchTreeTests
             // On osc 1: replace it with the other patch's gain 1 alone.
             ui.Press("ctrl+r");
             ui.Press("tab");
+            ui.Press("tab");
             ui.Press("enter");
             ui.Wait(50);
             link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(1)));
@@ -2200,6 +2307,7 @@ public sealed partial class PatchTreeTests
             ui.Press("down");
             ui.Expect("gain 0.5");
             ui.Press("ctrl+b");
+            ui.Press("tab");
             ui.Press("tab");
             ui.Press("enter");
             ui.Wait(50);
@@ -2362,7 +2470,7 @@ public sealed partial class PatchTreeTests
             Shaped(0, "output", "output"), Shaped(1, "mixer"), Shaped(2, "pan A"), Shaped(3, "pan B"),
             Shaped(4, "volume A"), Shaped(5, "volume B"), Shaped(6, "osc A", "oscillator"),
             Shaped(7, "osc B", "oscillator"), Shaped(8, "lfo 1", "LFO"), Shaped(9, "lfo 2", "LFO"),
-            Shaped(10, "macro 1", "modulators/macro"), Shaped(11, "note", "note"),
+            Shaped(10, "macro 1", "macro"), Shaped(11, "note", "note"),
         };
         Assert.Equal(
             "note, macro 1, lfo 1, lfo 2, osc A, osc B, volume A, volume B, pan A, pan B, mixer, output",
@@ -2381,7 +2489,7 @@ public sealed partial class PatchTreeTests
         var modules = new[]
         {
             Shaped(0, "output", "output"), Shaped(1, "note", "note"), Shaped(2, "voice sum", "summed voices"),
-            Shaped(3, "CS-80", "flows/flow"),
+            Shaped(3, "CS-80", "flow"),
         };
         Assert.Equal("note, voice sum, CS-80, output", Rows(modules, (3, 2, 0), (2, 3, 0), (1, 3, 1), (3, 0, 0)));
     }
@@ -2416,7 +2524,7 @@ public sealed partial class PatchTreeTests
         var modules = new[]
         {
             Shaped(0, "output", "output"), Shaped(1, "osc A", "oscillator"), Shaped(2, "osc B", "oscillator"),
-            Shaped(3, "probe", "debugging/probe") with { Outputs = [] },
+            Shaped(3, "probe", "probe") with { Outputs = [] },
         };
         Assert.Equal("osc A, osc B, probe, output", Rows(modules, (1, 0, 0), (2, 0, 0), (1, 3, 0)));
     }
@@ -2472,7 +2580,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>An MSEG of so many points, each a category of its start,
     /// its length, and its curve; the first point's curve a formula.</summary>
-    private static Module Mseg(int points = 2) => new(7, "MSEG1", "oscillators/mseg", "", false, false, Voicing.Global, false,
+    private static Module Mseg(int points = 2) => new(7, "MSEG1", "MSEG", "", false, false, Voicing.Global, false,
         [
             Parameter("speed", 1, "times"),
             .. Enumerable.Range(1, points).SelectMany(n => new[]
@@ -2550,7 +2658,7 @@ public sealed partial class PatchTreeTests
     }
 
     /// <summary>A function module: its formula says it is a function of x.</summary>
-    private static Module FunctionModule() => new(7, "fn1", "logic/function", "", false, false, Voicing.Follow, false,
+    private static Module FunctionModule() => new(7, "fn1", "formula", "", false, false, Voicing.Follow, false,
         [Parameter("x", 0, "")],
         [Out("out")],
         [new Setting("formula", new FormulaValue("x", FormulaAbout.Function))]);
@@ -2579,7 +2687,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A code module: x in, y out, y = x.</summary>
     private static Module CodeModule(string text = "y = x", string? problem = null, IReadOnlyList<string>? conversions = null) =>
-        new(7, "code1", "logic/code", "", false, false, Voicing.Follow, false,
+        new(7, "code1", "DSP code", "", false, false, Voicing.Follow, false,
             [Parameter("x", 0, "")],
             [Out("y")],
             [new Setting("code", new CodeValue(text, problem, conversions))]);
@@ -2587,7 +2695,7 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void TheInspectorKeepsWhatIsWatchedAndResetsTheVariableSelected()
     {
-        var module = new Module(7, "code1", "logic/code", "", false, false, Voicing.Follow, false,
+        var module = new Module(7, "code1", "DSP code", "", false, false, Voicing.Follow, false,
             [Parameter("x", 0, ""), Parameter("inspector reset", 0, used: false)],
             [Out("y")],
             [
@@ -2709,7 +2817,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A resonator whose modes a formula places: its two formulas,
     /// each of which says what it is a formula of.</summary>
-    private static Module Resonator() => new(7, "resonator1", "physical/resonator", "", false, false, Voicing.PerVoice, false,
+    private static Module Resonator() => new(7, "resonator1", "resonator", "", false, false, Voicing.PerVoice, false,
         [Parameter("decay", 2, "seconds")],
         [Out("audio")],
         [
@@ -2787,10 +2895,10 @@ public sealed partial class PatchTreeTests
     /// <summary>A step sequencer of two steps, or a polyphonic sequencer,
     /// named Zed.</summary>
     private static Module Sequencer(bool polyphonic) => polyphonic
-        ? new(7, "Zed", "notes/polyphonic sequencer", "", false, false, Voicing.Global, true, [],
+        ? new(7, "Zed", "polyphonic sequencer", "", false, false, Voicing.Global, true, [],
             [Out("pitch"), Out("gate"), Out("velocity")],
             [new Setting("loop length", new NumberValue(4, "beats"))])
-        : new(7, "Zed", "notes/step sequencer", "", false, false, Voicing.Global, true,
+        : new(7, "Zed", "step sequencer", "", false, false, Voicing.Global, true,
             [Parameter("step length", 0.25f, "beats")],
             [Out("pitch"), Out("gate"), Out("velocity")],
             [
@@ -2847,7 +2955,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A filter table named Quill.</summary>
     private static Module FilterTable() =>
-        new(9, "Quill", "filters/filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
+        new(9, "Quill", "filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
             [new Setting("table", new TableValue("init"))]);
 
     /// <summary>Ctrl+V puts the file on Lightspeed's file clipboard where
@@ -2942,7 +3050,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A wavetable oscillator with only its remap curve's points
     /// and how many there are.</summary>
-    private static Module RemapCurve() => new(8, "WT1", "oscillators/wavetable", "", false, false, Voicing.PerVoice, false,
+    private static Module RemapCurve() => new(8, "WT1", "wavetable", "", false, false, Voicing.PerVoice, false,
         [
             .. Enumerable.Range(1, 2).SelectMany(n => new[]
             {
@@ -2974,7 +3082,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A superfilter of two filters at two snapshots, named Sift:
     /// each port in its filter, and across in its snapshot.</summary>
-    private static Module Superfilter() => new(7, "Sift", "filters/superfilter", "", false, false, Voicing.Global, true,
+    private static Module Superfilter() => new(7, "Sift", "superfilter", "", false, false, Voicing.Global, true,
         [
             Sound("audio"),
             Parameter("morph", 0),
@@ -3076,9 +3184,9 @@ public sealed partial class PatchTreeTests
     [Fact]
     public void FromAnOutputAModuleWithOneAudioInputTakesItThere()
     {
-        var two = new Module(7, "vocoder 1", "effects/vocoder", "", false, false, Voicing.Follow, false,
+        var two = new Module(7, "vocoder 1", "vocoder", "", false, false, Voicing.Follow, false,
             [Sound("carrier"), Sound("modulator")], [Out("audio")], []);
-        var none = new Module(8, "lfo 2", "modulators/surge xt/lfo", "", false, false, Voicing.Follow, false,
+        var none = new Module(8, "lfo 2", "LFO (Surge XT)", "", false, false, Voicing.Follow, false,
             [Parameter("rate", 1)], [Out("out", audio: false)], []);
         var (ui, link) = Start(two, none);
         using var _ui = ui;
@@ -3346,7 +3454,7 @@ public sealed partial class PatchTreeTests
     private static Input Stereo(string name, float rest, string unit, float nudge) =>
         new(name, true, false, rest, unit, nudge, true, Combines.Adds, "Where it turns over.");
 
-    private static Module Filter(uint id, string name) => new(id, name, "filters/state variable", "A filter.", false, false, Voicing.Follow, false,
+    private static Module Filter(uint id, string name) => new(id, name, "state variable", "A filter.", false, false, Voicing.Follow, false,
         [Sound("audio"), Stereo("cutoff", 800, "Hz", 100)], [Out("audio")], []);
 
     [Fact]
@@ -3595,7 +3703,7 @@ public sealed class ReadingTests
     private static readonly string[] ReadsOptions = ["value", "mean", "range", "peak", "RMS", "note", "frequency"];
 
     private static Module Probe(uint id, string name, string reads, bool everyVoice = false) =>
-        new(id, name, "debugging/probe", "", false, false, Voicing.Follow, false,
+        new(id, name, "probe", "", false, false, Voicing.Follow, false,
             [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)],
             [new Output("audio", true, true, -1, 1)],
             [
@@ -3683,7 +3791,7 @@ public sealed class ReadingTests
     [Fact]
     public void AModuleFoundNotANumberIsSaidByName()
     {
-        var module = new Module(7, "filter1", "filters/state variable", "", false, false, Voicing.Global, false, [], [], []);
+        var module = new Module(7, "filter1", "state variable", "", false, false, Voicing.Global, false, [], [], []);
         Assert.Equal("filter1 not a number, made anew", Readings.SayUnsound(module));
     }
 
@@ -3728,13 +3836,13 @@ public sealed class SampleTests
     }
 
     private static Hello Hello() =>
-        new(Framing.Version, "CalmSynth", "0.1.0", "a", "Drums", [new Kind("sampler", "sampler", "oscillators", "A sampler.")]);
+        new(Framing.Version, "CalmSynth", "0.1.0", "a", "Drums", [new Kind("sampler", "sampler", ["oscillators"], "A sampler.")]);
 
     private static PatchMessage WithSample(SampleValue sample) => new(0, new Patch(null, 0,
         [
             new Module(0, "output", "output", "", true, false, Voicing.Global, true,
                 [new Input("audio", true, true, 0, "", 0, true, Combines.Adds)], [], []),
-            new Module(1, "sampler 1", "oscillators/sampler", "", false, false, Voicing.PerVoice, false,
+            new Module(1, "sampler 1", "sampler", "", false, false, Voicing.PerVoice, false,
                 [new Input("pitch", true, false, 0, "semitones", 1, true, Combines.Adds)], [new Output("audio", true, true, -1, 1)],
                 [new Setting("sample", sample)]),
         ],

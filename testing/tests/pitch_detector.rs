@@ -215,7 +215,7 @@ fn a_probe_on_it_reads_each_sung_note_with_no_key_pressed() {
     use calmsynth_engine::modules::{Probe, ProbeReads, ProbeWhen};
     // At its gate, of the latest note: the source's own, as no key is pressed.
     let mut patch = detecting(PitchDetector::default(), PitchDetector::PITCH);
-    let detector = patch.modules().find(|(_, spec)| spec.name() == "notes/pitch detector").unwrap().0;
+    let detector = patch.modules().find(|(_, spec)| spec.name() == "pitch detector").unwrap().0;
     let probe = patch.add(Probe {
         reads: ProbeReads::Note,
         when: ProbeWhen::Trigger,

@@ -22,7 +22,7 @@ pub struct TiltShape;
 pub type Tilt = Shaper<TiltShape>;
 
 impl Shape for TiltShape {
-    const NAME: &'static str = "additive/tilt";
+    const NAME: &'static str = "tilt";
     const SHORT: &'static str = "tilt";
     type State = ();
 

@@ -83,7 +83,7 @@ struct PlateVoice(Plate);
 
 impl ModuleSpec for PlateReverb {
     fn name(&self) -> &'static str {
-        "effects/serum/plate reverb"
+        "plate reverb (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

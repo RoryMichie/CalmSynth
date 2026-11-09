@@ -60,7 +60,7 @@ impl TriPoleFilter {
 
 impl ModuleSpec for TriPoleFilter {
     fn name(&self) -> &'static str {
-        "filters/surge xt/tri-pole"
+        "tri-pole (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

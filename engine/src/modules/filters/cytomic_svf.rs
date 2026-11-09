@@ -69,7 +69,7 @@ impl FastSvfFilter {
 
 impl ModuleSpec for FastSvfFilter {
     fn name(&self) -> &'static str {
-        "filters/surge xt/fast svf"
+        "fast SVF (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {
@@ -164,7 +164,7 @@ impl CascadeSvfFilter {
 
 impl ModuleSpec for CascadeSvfFilter {
     fn name(&self) -> &'static str {
-        "filters/surge xt/cascade svf"
+        "cascade SVF (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

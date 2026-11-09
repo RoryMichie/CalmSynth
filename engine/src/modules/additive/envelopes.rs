@@ -58,7 +58,7 @@ fn fallen(t: f32, time: f32) -> f32 {
 }
 
 impl Shape for EnvelopesShape {
-    const NAME: &'static str = "additive/envelopes";
+    const NAME: &'static str = "envelopes";
     const SHORT: &'static str = "envelopes";
     type State = EnvelopesState;
 

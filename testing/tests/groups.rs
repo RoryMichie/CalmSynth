@@ -105,7 +105,7 @@ fn groups_are_the_same_in_any_blocks_as_the_reference_and_split() {
     let lfo = patch.add(Oscillator::ratio(0.01).shaped(Shape::Triangle));
     let saw = patch
         .modules()
-        .find(|(id, spec)| spec.name() == "oscillators/basic waves" && patch.group_of(*id).is_some())
+        .find(|(id, spec)| spec.name() == "basic waves" && patch.group_of(*id).is_some())
         .map(|(id, _)| id)
         .unwrap();
     patch.modulate(lfo.port(0), saw.port(Oscillator::PITCH), -1.0, 1.0).unwrap();

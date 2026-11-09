@@ -636,7 +636,7 @@ fn striker_index(striker: Striker) -> usize {
 
 impl ModuleSpec for ObjectKit {
     fn name(&self) -> &'static str {
-        "kits/object-based"
+        "object-based"
     }
 
     fn short_name(&self) -> &'static str {

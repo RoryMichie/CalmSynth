@@ -59,7 +59,7 @@ fn numbered(name: &str, spec: &dyn ModuleSpec) -> bool {
 }
 
 fn macro_number(spec: &dyn ModuleSpec) -> Option<i64> {
-    (spec.name() == "modulators/macro")
+    (spec.name() == "macro")
         .then(|| {
             spec.settings().into_iter().find_map(|setting| match setting.value {
                 SettingValue::Whole { value, .. } if setting.name == "macro" => Some(value),

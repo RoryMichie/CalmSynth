@@ -80,7 +80,7 @@ struct MacroState {
 
 impl ModuleSpec for Macro {
     fn name(&self) -> &'static str {
-        "modulators/macro"
+        "macro"
     }
 
     fn short_name(&self) -> &'static str {

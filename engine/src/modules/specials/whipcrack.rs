@@ -110,7 +110,7 @@ struct WhipcrackVoice {
 
 impl ModuleSpec for Whipcrack {
     fn name(&self) -> &'static str {
-        "rory's specials/whipcrack"
+        "whipcrack"
     }
 
     fn settings(&self) -> Vec<Setting> {

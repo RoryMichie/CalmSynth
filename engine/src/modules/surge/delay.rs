@@ -114,7 +114,7 @@ struct DelayVoice {
 
 impl ModuleSpec for SurgeDelay {
     fn name(&self) -> &'static str {
-        "effects/surge xt/delay"
+        "delay (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

@@ -41,7 +41,7 @@ struct HardClipVoice {
 
 impl ModuleSpec for SurgeHardClip {
     fn name(&self) -> &'static str {
-        "distortion/surge xt/hard clip"
+        "hard clip (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

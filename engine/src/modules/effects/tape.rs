@@ -129,7 +129,7 @@ struct TapeVoice {
 
 impl ModuleSpec for TapeMachine {
     fn name(&self) -> &'static str {
-        "effects/tape"
+        "tape"
     }
 
     fn settings(&self) -> Vec<Setting> {

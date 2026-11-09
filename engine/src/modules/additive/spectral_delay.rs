@@ -89,7 +89,7 @@ struct DelayUnit {
 
 impl ModuleSpec for SpectralDelay {
     fn name(&self) -> &'static str {
-        "additive/spectral echo"
+        "spectral echo"
     }
 
     fn short_name(&self) -> &'static str {

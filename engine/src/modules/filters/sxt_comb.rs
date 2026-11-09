@@ -65,7 +65,7 @@ impl SurgeComb {
 
 impl ModuleSpec for SurgeComb {
     fn name(&self) -> &'static str {
-        "filters/surge xt/comb"
+        "comb (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

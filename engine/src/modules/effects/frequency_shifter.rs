@@ -42,7 +42,7 @@ struct ShifterVoice {
 
 impl ModuleSpec for FrequencyShifter {
     fn name(&self) -> &'static str {
-        "effects/frequency shifter"
+        "frequency shifter"
     }
 
     fn short_name(&self) -> &'static str {

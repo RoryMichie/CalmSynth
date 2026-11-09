@@ -61,7 +61,7 @@ struct LoopedLowPassVoice {
 
 impl ModuleSpec for LoopedLowPassFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/french lp"
+        "French LP (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

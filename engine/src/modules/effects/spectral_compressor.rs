@@ -162,7 +162,7 @@ struct SpectralVoice {
 
 impl ModuleSpec for SpectralCompressor {
     fn name(&self) -> &'static str {
-        "effects/spectral compressor"
+        "spectral compressor"
     }
 
     fn short_name(&self) -> &'static str {

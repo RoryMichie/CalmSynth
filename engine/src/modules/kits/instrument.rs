@@ -1102,7 +1102,7 @@ impl InstrumentKit {
 
 impl ModuleSpec for InstrumentKit {
     fn name(&self) -> &'static str {
-        "kits/instrument"
+        "instrument"
     }
 
     /// The settings the kit offers as it is set: those of the part and the body it has, and no

@@ -138,7 +138,7 @@ struct WindowVoice {
 
 impl ModuleSpec for SurgeWindow {
     fn name(&self) -> &'static str {
-        "oscillators/surge xt/window"
+        "window (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -62,7 +62,7 @@ impl TableFit {
         until: Option<f64>,
     ) -> Result<Self, String> {
         let found = crate::show::find_module(patch, module)?;
-        if found.kind != "oscillators/wavetable" {
+        if found.kind != "wavetable" {
             return Err(format!("\"{}\" is a {}, not a wavetable oscillator", found.name, found.kind));
         }
         if frames < 1 {
@@ -431,7 +431,7 @@ mod tests {
         calmsynth_editing::edit(&mut document, Command::Replace { module: va, module_kind: "wavetable".into() })
             .unwrap();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
-        let wt = patch.modules.iter().find(|m| m.kind == "oscillators/wavetable").unwrap();
+        let wt = patch.modules.iter().find(|m| m.kind == "wavetable").unwrap();
         let port = wt.inputs.iter().position(|i| i.name == "frame").unwrap() as u32;
         calmsynth_editing::edit(&mut document, Command::SetRest { module: wt.id, port, value: 0.3 }).unwrap();
         let patch = calmsynth_editing::patch_message(&document, None, 0, 0).patch;
@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn a_table_between_a_saw_and_a_square_is_solved_from_two_notes() {
         let (document, patch) = wavetable_patch();
-        let module = patch.modules.iter().find(|m| m.kind == "oscillators/wavetable").unwrap();
+        let module = patch.modules.iter().find(|m| m.kind == "wavetable").unwrap();
         // The target's table: a saw, then a square, heard 0.3 of the way between them.
         let mut aimed = Table::silent(2);
         for k in 1..=300 {

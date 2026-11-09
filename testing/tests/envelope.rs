@@ -90,7 +90,7 @@ fn a_patch_saved_with_the_times_as_settings_loads_them_as_rests() {
 }"#;
     let saved = calmsynth_patchfile::from_text(text).unwrap();
     let patch = calmsynth_patchfile::load(&saved).unwrap();
-    let (id, _) = patch.modules().find(|(_, spec)| spec.name() == "modulators/envelope").unwrap();
+    let (id, _) = patch.modules().find(|(_, spec)| spec.name() == "envelope").unwrap();
     let rests: Vec<f32> =
         (Envelope::ATTACK..=Envelope::RELEASE).map(|port| patch.rest(id.port(port)).unwrap()).collect();
     assert_eq!(rests, [0.25, 0.5, 0.125, 2.0]);

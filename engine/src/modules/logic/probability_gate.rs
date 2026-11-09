@@ -37,7 +37,7 @@ struct ProbabilityVoice {
 
 impl ModuleSpec for ProbabilityGate {
     fn name(&self) -> &'static str {
-        "logic/probability gate"
+        "probability gate"
     }
 
     fn short_name(&self) -> &'static str {

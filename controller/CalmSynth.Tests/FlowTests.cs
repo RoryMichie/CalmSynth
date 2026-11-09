@@ -17,15 +17,15 @@ public sealed partial class PatchTreeTests
     /// oscillator, osc 2.</summary>
     private static Module[] Mini() =>
     [
-        new Module(20, "Mini", "flows/flow", "A flow.", false, false, Voicing.Global, true, [], [],
+        new Module(20, "Mini", "flow", "A flow.", false, false, Voicing.Global, true, [], [],
             [new Setting("description", new TextValue("A small synthesizer."), "What the flow is."),
                 new Setting("voicing", new ChoiceValue(1, ["as its modules", "all voices"]), "Who plays it."),
                 new Setting("oversampling", new ChoiceValue(2, ["as the flow around it", "off", "2x", "4x", "8x"]),
                     "How many times the host's rate.")]),
-        new Module(21, "control1", "flows/control", "A control.", false, false, Voicing.Follow, false,
+        new Module(21, "control1", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("value", 5)], [Out("value", audio: false)], [],
             Flow: 20, Face: new Face("filter cutoff", FaceKind.Number, "Cutoff. 5 is 3200 Hz.", ["Filter"])),
-        new Module(22, "control2", "flows/control", "A control.", false, false, Voicing.Follow, false,
+        new Module(22, "control2", "control", "A control.", false, false, Voicing.Follow, false,
             [Parameter("choice", 2, nudge: 1)], [Out("choice", audio: false)], [],
             Flow: 20, Face: new Face("shape", FaceKind.Choice, "", null, ["triangle", "saw", "square"])),
         Osc(23, "osc 2") with { Flow = 20 },
@@ -142,9 +142,9 @@ public sealed partial class PatchTreeTests
         Module[] exposing =
         [
             .. Mini(),
-            new Module(24, "control3", "flows/control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+            new Module(24, "control3", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
                 Flow: 20, Face: new Face("pitch", FaceKind.Exposed, "Osc 2's pitch, as it is.", null, null, 23, "pitch")),
-            new Module(25, "control4", "flows/control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+            new Module(25, "control4", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
                 Flow: 20, Face: new Face("second oscillator", FaceKind.Exposed, "", null, null, 23)),
         ];
         var (ui, link) = Start(exposing);
@@ -180,6 +180,7 @@ public sealed partial class PatchTreeTests
             using var _ui = ui;
             // The Flow button goes to the file.
             ui.Press("ctrl+f");
+            ui.Press("tab");
             ui.Press("tab");
             ui.Press("tab");
             ui.Expect("Flow button");
@@ -251,7 +252,7 @@ public sealed partial class PatchTreeTests
         Module[] tables =
         [
             .. Mini(),
-            new Module(26, "control5", "flows/control", "A control.", false, false, Voicing.Follow, false, [], [],
+            new Module(26, "control5", "control", "A control.", false, false, Voicing.Follow, false, [], [],
                 [new Setting("chosen", new ChoiceValue(0, ["saw", "square", "custom"]))],
                 Flow: 20, Face: new Face("wave", FaceKind.Wavetable, "", null, ["saw", "square", "custom"], 23)),
         ];
@@ -278,11 +279,11 @@ public sealed partial class PatchTreeTests
         [
             .. Mini(),
             // Shown by the shape, on square alone: the shape rests on saw.
-            new Module(27, "control6", "flows/control", "A control.", false, false, Voicing.Follow, false,
+            new Module(27, "control6", "control", "A control.", false, false, Voicing.Follow, false,
                 [Parameter("value", 0.5f)], [Out("value", audio: false)], [],
                 Flow: 20, Face: new Face("pulse width", FaceKind.Number, "", null, null, ShownBy: "shape", ShownOn: ["square"])),
             // The Filter category, hidden on triangle, and described.
-            new Module(28, "control7", "flows/control", "A control.", false, false, Voicing.Follow, false, [], [], [],
+            new Module(28, "control7", "control", "A control.", false, false, Voicing.Follow, false, [], [], [],
                 Flow: 20, Face: new Face("filter", FaceKind.Section, "The filter, a ladder.", ["Filter"], ShownBy: "shape", ShownOn: ["saw", "square"])),
         ];
         var (ui, link) = Start(shown);

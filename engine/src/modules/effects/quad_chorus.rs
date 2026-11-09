@@ -54,7 +54,7 @@ impl QuadChorusEffect {
 
 impl ModuleSpec for QuadChorusEffect {
     fn name(&self) -> &'static str {
-        "effects/serum/chorus"
+        "chorus (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

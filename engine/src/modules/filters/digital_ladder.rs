@@ -71,7 +71,7 @@ struct DigitalLadderVoice {
 
 impl ModuleSpec for DigitalLadderFilter {
     fn name(&self) -> &'static str {
-        "filters/serum/mg ladder"
+        "MG ladder (Serum)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -121,7 +121,7 @@ struct WaveshaperVoice {
 
 impl ModuleSpec for SurgeWaveshaper {
     fn name(&self) -> &'static str {
-        "distortion/surge xt/waveshaper"
+        "waveshaper (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -174,3 +174,85 @@ internal static class RecentFlows
         }
     }
 }
+
+public sealed class KindListsDocument
+{
+    public List<string> Favourites { get; set; } = [];
+    public List<string> Recent { get; set; } = [];
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(KindListsDocument))]
+internal sealed partial class KindListsJsonContext : JsonSerializerContext
+{
+}
+
+/// <summary>The player's own tags of the list of kinds (docs/controller/dialogs.md,
+/// section 1.4): their favourites, by key, in the order they were added, and
+/// the kinds they inserted most recently, newest first, the last twenty;
+/// kept on this machine beside the recent from patches.</summary>
+internal static class KindLists
+{
+    /// <summary>How many recently inserted kinds are kept.</summary>
+    public const int RecentKept = 20;
+
+    /// <summary>For the tests: the file, in place of the one in
+    /// %LOCALAPPDATA%\CalmSynth.</summary>
+    internal static string? TestPath;
+
+    private static string FilePath => TestPath ?? System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "CalmSynth", "module-lists.json");
+
+    public static KindListsDocument Load()
+    {
+        try
+        {
+            var json = File.ReadAllBytes(FilePath);
+            return JsonSerializer.Deserialize(json, KindListsJsonContext.Default.KindListsDocument) ?? new();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new();
+        }
+    }
+
+    /// <summary>Adds a kind to the favourites, or takes it out where it was
+    /// there; whether it is a favourite now.</summary>
+    public static bool ToggleFavourite(string key)
+    {
+        var lists = Load();
+        var now = !lists.Favourites.Remove(key);
+        if (now)
+            lists.Favourites.Add(key);
+        Save(lists);
+        return now;
+    }
+
+    /// <summary>Puts a kind first among the recently inserted.</summary>
+    public static void Inserted(string key)
+    {
+        var lists = Load();
+        lists.Recent.Remove(key);
+        lists.Recent.Insert(0, key);
+        if (lists.Recent.Count > RecentKept)
+            lists.Recent.RemoveRange(RecentKept, lists.Recent.Count - RecentKept);
+        Save(lists);
+    }
+
+    private static void Save(KindListsDocument lists)
+    {
+        try
+        {
+            var path = FilePath;
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            var writing = path + ".writing";
+            File.WriteAllBytes(writing, JsonSerializer.SerializeToUtf8Bytes(lists, KindListsJsonContext.Default.KindListsDocument));
+            File.Move(writing, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A list of conveniences: not kept is not worth interrupting the player for.
+        }
+    }
+}

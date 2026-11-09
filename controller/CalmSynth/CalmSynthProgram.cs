@@ -196,6 +196,7 @@ public static class CalmSynthProgram
                             _files, _context.Shell.Bindings,
                             _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode);
                         view.InstanceName = arrived.Hello.Instance;
+                        view.Tags = arrived.Hello.Tags;
                         view.OpenSafety = OpenSafety;
                         view.OpenAudio = OpenAudio;
                         view.FitRunner = TestFitRunner;
@@ -398,6 +399,7 @@ public static class CalmSynthProgram
             };
             instance.NextFlowBase += FlowRequests;
             view.InstanceName = instance.Instance;
+            view.Tags = instance.View.Tags;
             view.OpenSafety = OpenSafety;
             view.OpenAudio = OpenAudio;
             view.FitRunner = TestFitRunner;

@@ -65,7 +65,7 @@ struct FlangerVoice(Box<flanger::Flanger>);
 
 impl ModuleSpec for SurgeFlanger {
     fn name(&self) -> &'static str {
-        "effects/surge xt/flanger"
+        "flanger (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

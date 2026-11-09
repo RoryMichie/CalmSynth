@@ -53,7 +53,7 @@ struct Korg35Voice {
 
 impl ModuleSpec for Korg35 {
     fn name(&self) -> &'static str {
-        "filters/surge xt/korg 35"
+        "Korg 35 (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

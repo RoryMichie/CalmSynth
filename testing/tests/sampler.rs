@@ -185,7 +185,7 @@ fn a_patch_saved_with_the_points_as_settings_plays_as_it_did() {
     // As it was saved before: the points settings, and the start an offset from the start point.
     let mut old: serde_json::Value =
         serde_json::from_str(&calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None))).unwrap();
-    let saved = old["modules"].as_array_mut().unwrap().iter_mut().find(|m| m["kind"] == "oscillators/sampler").unwrap();
+    let saved = old["modules"].as_array_mut().unwrap().iter_mut().find(|m| m["kind"] == "sampler").unwrap();
     for name in ["start point", "end point", "loop start", "loop end", "crossfade"] {
         let value = saved["rests"].as_object_mut().unwrap().remove(name).unwrap();
         saved["settings"][name] = value;
@@ -427,7 +427,7 @@ fn a_sample_not_embedded_is_found_at_its_path_or_left_missing() {
     // Found nowhere: silent, and missing, with its paths kept for the controller.
     let lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
     assert!(heard(&lost, &played, 5000).iter().all(|&l| l == 0.0));
-    let (lost_module, _) = lost.modules().find(|(_, s)| s.name() == "oscillators/sampler").unwrap();
+    let (lost_module, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert_eq!(
         sample_setting(&lost, lost_module),
         SettingValue::Sample {
@@ -452,19 +452,19 @@ fn a_sample_found_again_but_different_is_marked_changed() {
     let same =
         calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| Some(audio(sine(1000.0, 4800))))
             .unwrap();
-    let (id, _) = same.modules().find(|(_, s)| s.name() == "oscillators/sampler").unwrap();
+    let (id, _) = same.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(!changed(&same, id));
     let other =
         calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| Some(audio(sine(900.0, 4800))))
             .unwrap();
-    let (id, _) = other.modules().find(|(_, s)| s.name() == "oscillators/sampler").unwrap();
+    let (id, _) = other.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(changed(&other, id));
     // Saved again, the patch is made with what it found, and is not changed when loaded.
     let resaved = calmsynth_patchfile::save(&other, None);
     let again =
         calmsynth_patchfile::load_finding(&resaved, calmsynth_patchfile::blank, &|_| Some(audio(sine(900.0, 4800))))
             .unwrap();
-    let (id, _) = again.modules().find(|(_, s)| s.name() == "oscillators/sampler").unwrap();
+    let (id, _) = again.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     assert!(!changed(&again, id));
 }
 
@@ -475,7 +475,7 @@ fn a_missing_sample_supplied_by_the_controller_keeps_its_settings() {
     patch.set_rest(module.port(Sampler::START), 0.1).unwrap();
     let saved = calmsynth_patchfile::save(&patch, None);
     let mut lost = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|_| None).unwrap();
-    let (id, _) = lost.modules().find(|(_, s)| s.name() == "oscillators/sampler").unwrap();
+    let (id, _) = lost.modules().find(|(_, s)| s.name() == "sampler").unwrap();
     use base64::Engine as _;
     let data = base64::engine::general_purpose::STANDARD
         .encode(source.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>());

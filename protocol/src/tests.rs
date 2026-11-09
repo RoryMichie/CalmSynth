@@ -76,7 +76,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 1,
                 name: "waves1".into(),
-                kind: "oscillators/basic waves".into(),
+                kind: "basic waves".into(),
                 description: "Clean sine, triangle, saw, and square waves.".into(),
                 core: false,
                 modulation: false,
@@ -160,7 +160,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 2,
                 name: "sampler1".into(),
-                kind: "oscillators/sampler".into(),
+                kind: "sampler".into(),
                 description: "A sampler.".into(),
                 core: false,
                 modulation: false,
@@ -231,7 +231,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 3,
                 name: "Mini".into(),
-                kind: "flows/flow".into(),
+                kind: "flow".into(),
                 description: "A flow.".into(),
                 core: false,
                 modulation: false,
@@ -260,7 +260,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 4,
                 name: "control1".into(),
-                kind: "flows/control".into(),
+                kind: "control".into(),
                 description: "A control of a flow.".into(),
                 core: false,
                 modulation: false,
@@ -294,7 +294,7 @@ fn sample_patch() -> Patch {
             Module {
                 id: 5,
                 name: "control2".into(),
-                kind: "flows/control".into(),
+                kind: "control".into(),
                 description: "A control of a flow.".into(),
                 core: false,
                 modulation: false,
@@ -357,17 +357,23 @@ fn hello() {
             name: Some("Bass".into()),
             catalogue: vec![
                 Kind {
-                    key: "oscillators/basic waves".into(),
+                    key: "basic waves".into(),
                     title: "basic waves".into(),
-                    category: "oscillators".into(),
+                    tags: vec!["oscillators".into(), "CalmSynth".into()],
                     description: "Clean sine, triangle, saw, and square waves.".into(),
+                    details: vec!["Origin: CalmSynth".into(), "Inputs: 1 sound, 4 parameters".into()],
                 },
                 Kind {
-                    key: "filters/state variable".into(),
-                    title: "state variable".into(),
-                    category: "filters".into(),
-                    description: "A state-variable filter.".into(),
+                    key: "Korg 35 (Surge XT)".into(),
+                    title: "Korg 35".into(),
+                    tags: vec!["filters".into(), "Surge XT".into()],
+                    description: "Korg's MS-20 filter.".into(),
+                    details: vec!["Origin: Surge XT".into()],
                 },
+            ],
+            tags: vec![
+                Tag { name: "filters".into(), description: "Filters.".into(), top: true },
+                Tag { name: "Surge XT".into(), description: "Ported from Surge XT.".into(), top: false },
             ],
         }),
     );

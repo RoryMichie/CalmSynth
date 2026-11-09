@@ -69,7 +69,7 @@ const HIGHEST: usize = 6;
 const FADE: usize = 7;
 
 impl Shape for NotchesShape {
-    const NAME: &'static str = "additive/notches";
+    const NAME: &'static str = "notches";
     const SHORT: &'static str = "notches";
     type State = NotchesState;
 

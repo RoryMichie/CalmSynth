@@ -81,7 +81,7 @@ impl PitchDetector {
 
 impl ModuleSpec for PitchDetector {
     fn name(&self) -> &'static str {
-        "notes/pitch detector"
+        "pitch detector"
     }
 
     fn settings(&self) -> Vec<Setting> {

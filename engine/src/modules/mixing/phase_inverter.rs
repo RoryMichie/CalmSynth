@@ -37,7 +37,7 @@ struct PhaseInverterVoice {
 
 impl ModuleSpec for PhaseInverter {
     fn name(&self) -> &'static str {
-        "mixing/phase inverter"
+        "phase inverter"
     }
 
     fn settings(&self) -> Vec<Setting> {

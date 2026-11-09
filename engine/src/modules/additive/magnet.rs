@@ -130,7 +130,7 @@ struct MagnetUnit {
 
 impl ModuleSpec for Magnet {
     fn name(&self) -> &'static str {
-        "additive/magnet"
+        "magnet"
     }
 
     fn short_name(&self) -> &'static str {

@@ -99,7 +99,7 @@ struct SidebandsUnit {
 
 impl ModuleSpec for Sidebands {
     fn name(&self) -> &'static str {
-        "additive/fm"
+        "FM"
     }
 
     fn short_name(&self) -> &'static str {

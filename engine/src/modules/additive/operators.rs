@@ -103,7 +103,7 @@ struct OperatorsUnit {
 
 impl ModuleSpec for Operators {
     fn name(&self) -> &'static str {
-        "additive/fm synth"
+        "FM synth"
     }
 
     fn short_name(&self) -> &'static str {

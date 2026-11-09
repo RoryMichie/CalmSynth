@@ -175,7 +175,7 @@ struct MultibandVoice {
 
 impl ModuleSpec for Multiband {
     fn name(&self) -> &'static str {
-        "effects/multiband compressor"
+        "multiband compressor"
     }
 
     fn short_name(&self) -> &'static str {

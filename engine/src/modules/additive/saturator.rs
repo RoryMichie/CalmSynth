@@ -102,7 +102,7 @@ struct SaturatorUnit {
 
 impl ModuleSpec for Saturator {
     fn name(&self) -> &'static str {
-        "additive/saturator"
+        "saturator"
     }
 
     fn short_name(&self) -> &'static str {

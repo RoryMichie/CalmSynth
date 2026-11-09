@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use calmsynth_engine::kinds::{CATEGORIES, Entry, by_key, by_name, catalogue, entry, kinds, shortcuts};
+use calmsynth_engine::kinds::{Entry, FUNCTIONS, ORIGINS, by_key, by_name, catalogue, entry, kinds, shortcuts};
 use calmsynth_engine::modules::{Gain, Oscillator};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played, Signal};
@@ -96,7 +96,7 @@ fn a_shortcut_makes_its_kind_with_its_choice_made() {
 }
 
 #[test]
-fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_in_category_order() {
+fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_alphabetically() {
     let listed = catalogue();
     let has_shortcuts = |key| shortcuts().iter().any(|s| s.of == key);
     let bare = kinds().iter().filter(|kind| kind.insertable && !has_shortcuts(kind.key)).count();
@@ -105,28 +105,78 @@ fn the_catalogue_lists_each_shortcut_and_each_kind_without_any_once_in_category_
         Entry::Kind(kind) => !has_shortcuts(kind.key),
         Entry::Shortcut(_) => true,
     }));
-    // A request names any of them by its key, so no two are called alike; the list says the
-    // kind in its branch, so only two in one branch would be named alike.
+    // A request names any of them by its key, and the player's list by its title, so no two are
+    // called alike either way, letter case aside.
     let named = |names: Vec<String>| {
         let mut sorted = names.clone();
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), names.len(), "two are named alike");
     };
-    named(listed.iter().map(|entry| entry.key().to_string()).collect());
-    named(listed.iter().map(|entry| format!("{}/{}", entry.category(), entry.title())).collect());
-    let places: Vec<_> = listed
-        .iter()
-        .map(|entry| {
-            let top = entry.category().split('/').next().unwrap();
-            CATEGORIES.iter().position(|&c| c == top).expect("a category")
-        })
-        .collect();
-    assert!(places.is_sorted(), "the categories are out of order");
+    named(listed.iter().map(|entry| entry.key().to_lowercase()).collect());
+    named(listed.iter().map(|entry| entry.title().to_lowercase()).collect());
+    let titles: Vec<_> = listed.iter().map(|entry| entry.title().to_lowercase()).collect();
+    assert!(titles.is_sorted(), "the list is out of order");
     // A kind not listed is still found by its key, for requests made before and for tests.
     assert!(matches!(entry("saw"), Some(Entry::Shortcut(_))));
     assert!(matches!(entry("va"), Some(Entry::Kind(_))));
     assert!(entry("output").is_none());
+}
+
+/// Every kind the player may insert says what it does first and where it came from last (but an
+/// Airwindows port's "port"), and its origin is in its key unless it is CalmSynth's own.
+#[test]
+fn every_kind_is_tagged_by_what_it_does_and_where_it_came_from() {
+    for kind in kinds().iter().filter(|kind| kind.insertable) {
+        assert!(FUNCTIONS.contains(&kind.function()), "{}: {:?}", kind.key, kind.tags);
+        let last = if kind.is_port() { kind.tags[kind.tags.len() - 2] } else { kind.tags[kind.tags.len() - 1] };
+        assert!(ORIGINS.contains(&last), "{}: {:?}", kind.key, kind.tags);
+        assert_eq!(kind.tags.iter().filter(|tag| ORIGINS.contains(tag)).count(), 1, "{}", kind.key);
+        if last != "CalmSynth" {
+            assert!(kind.key.ends_with(')'), "{} says not where it came from", kind.key);
+        }
+    }
+    for kind in kinds().iter().filter(|kind| !kind.insertable) {
+        assert!(kind.tags.is_empty(), "{}", kind.key);
+    }
+}
+
+/// A title is said with its origin only where another is called alike (Rory, 9 November 2026),
+/// CalmSynth's own kind keeping its title alone, and Chris's own Airwindows effect beside its port.
+#[test]
+fn a_title_says_its_origin_only_where_another_is_called_alike() {
+    let title = |key: &str| entry(key).unwrap().title();
+    assert_eq!(title("chorus"), "chorus");
+    assert_eq!(title("chorus (Surge XT)"), "chorus (Surge XT)");
+    assert_eq!(title("chorus (Serum)"), "chorus (Serum)");
+    assert_eq!(title("Xpander (Surge XT)"), "Xpander");
+    assert_eq!(title("Galactic (Airwindows)"), "Galactic");
+    assert_eq!(title("Galactic (Airwindows port)"), "Galactic (port)");
+    assert_eq!(title("sine"), "sine");
+    assert_eq!(title("sine (Surge XT)"), "sine (Surge XT)");
+    // Found by what the list calls it, as by its key.
+    assert_eq!(by_key("xpander").unwrap().key, "Xpander (Surge XT)");
+    assert_eq!(by_key("galactic (port)").unwrap().key, "Galactic (Airwindows port)");
+}
+
+/// Every kind is found by the shortname it had before tags, a path of categories, so that a
+/// patch saved then loads.
+#[test]
+fn every_kind_is_found_by_its_shortname_from_before_tags() {
+    for (was, now) in [
+        ("filters/surge xt/korg 35", "Korg 35 (Surge XT)"),
+        ("effects/chorus", "chorus"),
+        ("logic/code", "DSP code"),
+        ("logic/map", "lookup table"),
+        ("modulators/alternator", "round robin"),
+        ("additive/filter", "filter (additive)"),
+        ("effects/serum/phaser", "spread phaser (Serum)"),
+        ("airwindows/ambience/galactic", "Galactic (Airwindows)"),
+        ("airwindows ports/ambience/galactic", "Galactic (Airwindows port)"),
+    ] {
+        assert_eq!(by_key(was).map(|kind| kind.key), Some(now), "{was}");
+        assert_eq!(calmsynth_engine::kinds::renamed(was), Some(now), "{was}");
+    }
 }
 
 #[test]

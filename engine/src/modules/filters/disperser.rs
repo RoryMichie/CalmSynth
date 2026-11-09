@@ -68,7 +68,7 @@ struct DisperserVoice {
 
 impl ModuleSpec for Disperser {
     fn name(&self) -> &'static str {
-        "filters/disperser"
+        "disperser"
     }
 
     fn settings(&self) -> Vec<Setting> {

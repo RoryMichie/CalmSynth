@@ -121,7 +121,7 @@ impl ExcitableUnit {
 
 impl ModuleSpec for ExcitableMorph {
     fn name(&self) -> &'static str {
-        "additive/auto morph"
+        "auto morph"
     }
 
     fn short_name(&self) -> &'static str {

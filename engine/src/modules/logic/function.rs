@@ -209,7 +209,7 @@ struct FunctionVoice {
 
 impl ModuleSpec for Function {
     fn name(&self) -> &'static str {
-        "logic/function"
+        "formula"
     }
 
     fn short_name(&self) -> &'static str {

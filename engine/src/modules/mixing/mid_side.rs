@@ -37,7 +37,7 @@ struct MidSideSplitVoice;
 
 impl ModuleSpec for MidSideSplit {
     fn name(&self) -> &'static str {
-        "mixing/mid side split"
+        "mid side split"
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -91,7 +91,7 @@ struct MidSideJoinVoice;
 
 impl ModuleSpec for MidSideJoin {
     fn name(&self) -> &'static str {
-        "mixing/mid side join"
+        "mid side join"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

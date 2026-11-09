@@ -69,7 +69,7 @@ fn drawn(seed: u64) -> f32 {
 }
 
 impl Shape for PhaseShape {
-    const NAME: &'static str = "additive/phase";
+    const NAME: &'static str = "phase";
     const SHORT: &'static str = "phase";
     type State = PhaseState;
 

@@ -64,7 +64,7 @@ fn enveloped(release: f32) -> Document {
         .expect("the modulation's connection")
         .id;
     edit(&mut document, Command::SetCombines { connection, combines: calmsynth_protocol::Combines::Adds }).unwrap();
-    let length = input(&module(&document, "modulators/envelope"), "release");
+    let length = input(&module(&document, "envelope"), "release");
     edit(&mut document, Command::SetRest { module: length.module, port: length.port, value: release }).unwrap();
     document
 }

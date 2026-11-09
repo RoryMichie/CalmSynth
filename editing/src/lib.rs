@@ -26,11 +26,40 @@ use calmsynth_engine::{Combines, ConnectionId, Document, End, ModuleId, ModuleSp
 use calmsynth_patchfile::formula_table;
 use calmsynth_protocol as protocol;
 
-/// The kinds of module a controller can insert, each category's together, the categories in
-/// their order: a key a request names it by, what it is called, and how a new one is made.
-/// calmsynth_engine::kinds is the list.
+/// The kinds of module a controller can insert, alphabetical by title: a key a request names it
+/// by, what it is called, and how a new one is made. calmsynth_engine::kinds is the list.
 pub fn catalogue() -> Vec<calmsynth_engine::kinds::Entry> {
     calmsynth_engine::kinds::catalogue()
+}
+
+/// The catalogue as a hello carries it, and every tag its kinds have, alphabetical, letter case
+/// aside; made once, as each kind's details come from making one.
+pub fn hello_catalogue() -> &'static (Vec<protocol::Kind>, Vec<protocol::Tag>) {
+    static MADE: std::sync::OnceLock<(Vec<protocol::Kind>, Vec<protocol::Tag>)> = std::sync::OnceLock::new();
+    MADE.get_or_init(|| {
+        let kinds: Vec<_> = catalogue()
+            .into_iter()
+            .map(|entry| protocol::Kind {
+                key: entry.key().into(),
+                title: entry.title().into(),
+                tags: entry.tags().iter().map(|&tag| tag.into()).collect(),
+                description: entry.description(),
+                details: entry.details(),
+            })
+            .collect();
+        let mut names: Vec<&str> = kinds.iter().flat_map(|kind| kind.tags.iter().map(String::as_str)).collect();
+        names.sort_by_key(|name| name.to_lowercase());
+        names.dedup();
+        let tags = names
+            .into_iter()
+            .map(|name| protocol::Tag {
+                name: name.into(),
+                description: calmsynth_engine::kinds::tag_description(name),
+                top: calmsynth_engine::kinds::FUNCTIONS.contains(&name),
+            })
+            .collect();
+        (kinds, tags)
+    })
 }
 
 /// The default patch, what a new instance starts with where the player has set no init patch:
@@ -393,7 +422,7 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
 
 /// Fills a polyphonic sequencer with a MIDI file's notes (clip.rs), and says what it took.
 fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result<String, String> {
-    if document.module(id).map(|spec| spec.name()) != Some("notes/polyphonic sequencer") {
+    if document.module(id).map(|spec| spec.name()) != Some("polyphonic sequencer") {
         return Err("only a polyphonic sequencer takes a MIDI clip".into());
     }
     let bytes = std::fs::read(path).map_err(|error| format!("could not read {path}: {error}"))?;
@@ -614,7 +643,7 @@ fn edit_waiting(
         Command::Insert { place, module_kind, flow } => {
             let entry = calmsynth_engine::kinds::entry(&module_kind)
                 .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
-            let (title, make) = (entry.full_title(), || entry.make());
+            let (title, make) = (entry.title(), || entry.make());
             // Between, the sound goes through it, so it must have an input for sound; before an
             // input it needs none, modulating a parameter and joining what an input for sound
             // hears.

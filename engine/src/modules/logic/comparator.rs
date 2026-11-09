@@ -35,7 +35,7 @@ struct ComparatorVoice {
 
 impl ModuleSpec for Comparator {
     fn name(&self) -> &'static str {
-        "logic/comparator"
+        "comparator"
     }
 
     fn short_name(&self) -> &'static str {

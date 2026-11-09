@@ -453,15 +453,8 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
         name: shared.editing.lock().expect("never poisoned").as_ref().and_then(|editing| editing.name.clone()),
-        catalogue: crate::editing::catalogue()
-            .into_iter()
-            .map(|entry| protocol::Kind {
-                key: entry.key().into(),
-                title: entry.title().into(),
-                category: entry.category().into(),
-                description: entry.description(),
-            })
-            .collect(),
+        catalogue: calmsynth_editing::hello_catalogue().0.clone(),
+        tags: calmsynth_editing::hello_catalogue().1.clone(),
     });
     if stream.write_all(&protocol::frame(&hello)).is_err() {
         return;

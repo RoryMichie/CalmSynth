@@ -77,7 +77,7 @@ struct FilterVoice {
 
 impl ModuleSpec for Filter {
     fn name(&self) -> &'static str {
-        "filters/state variable"
+        "state variable"
     }
 
     fn short_name(&self) -> &'static str {

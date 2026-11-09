@@ -266,7 +266,7 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         }
         for setting in &module.settings {
             // A code module's library is said by its files' names, which `#! use` reads.
-            if module.kind == "logic/code" && setting.name == "library" {
+            if module.kind == "DSP code" && setting.name == "library" {
                 if let SettingValue::Text { text } = &setting.value {
                     let names: Vec<String> =
                         calmsynth_engine::modules::library_from(text).into_iter().map(|(name, _)| name).collect();

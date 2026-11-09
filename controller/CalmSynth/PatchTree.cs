@@ -110,6 +110,10 @@ internal sealed class KindNode : TreeNode<KindNode>
 
     public Kind? Kind { get; }
 
+    /// <summary>A tag of the list of kinds, whose lines are made as it is
+    /// entered (<see cref="KindBrowser"/>), in place of a kind.</summary>
+    public KindBranch? Branch { get; init; }
+
     /// <summary>Modules once inserted from a patch, under "Recent from
     /// patches", in place of a kind.</summary>
     public RecentGraft? Recent { get; init; }

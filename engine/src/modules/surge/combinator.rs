@@ -89,7 +89,7 @@ struct CombinatorVoice {
 
 impl ModuleSpec for SurgeCombinator {
     fn name(&self) -> &'static str {
-        "mixing/surge xt/combinator"
+        "combinator (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -50,7 +50,7 @@ struct LogicVoice {
 
 impl ModuleSpec for Logic {
     fn name(&self) -> &'static str {
-        "logic/logic"
+        "logic gate"
     }
 
     fn settings(&self) -> Vec<Setting> {

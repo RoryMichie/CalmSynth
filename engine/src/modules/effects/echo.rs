@@ -99,7 +99,7 @@ impl EchoVoice {
 
 impl ModuleSpec for Echo {
     fn name(&self) -> &'static str {
-        "effects/echo"
+        "echo"
     }
 
     fn settings(&self) -> Vec<Setting> {

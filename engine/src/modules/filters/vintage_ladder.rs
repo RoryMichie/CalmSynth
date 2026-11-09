@@ -70,7 +70,7 @@ impl VintageLadder {
 
 impl ModuleSpec for VintageLadder {
     fn name(&self) -> &'static str {
-        "filters/surge xt/vintage ladder"
+        "vintage ladder (Surge XT)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -57,7 +57,7 @@ struct LowCutVoice {
 
 impl ModuleSpec for SurgeLowCut {
     fn name(&self) -> &'static str {
-        "filters/surge xt/low cut"
+        "low cut (Surge XT)"
     }
 
     fn settings(&self) -> Vec<Setting> {

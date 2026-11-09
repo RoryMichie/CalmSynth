@@ -167,7 +167,7 @@ impl SyncUnit {
 
 impl ModuleSpec for Sync {
     fn name(&self) -> &'static str {
-        "additive/sync"
+        "sync"
     }
 
     fn short_name(&self) -> &'static str {

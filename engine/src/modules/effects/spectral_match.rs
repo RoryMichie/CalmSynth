@@ -72,7 +72,7 @@ impl SpectralMatch {
 
 impl ModuleSpec for SpectralMatch {
     fn name(&self) -> &'static str {
-        "effects/spectral match"
+        "spectral match"
     }
 
     fn settings(&self) -> Vec<Setting> {

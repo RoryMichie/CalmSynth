@@ -230,7 +230,7 @@ impl Sampler {
 
 impl ModuleSpec for Sampler {
     fn name(&self) -> &'static str {
-        "oscillators/sampler"
+        "sampler"
     }
 
     fn is_oscillator(&self) -> bool {

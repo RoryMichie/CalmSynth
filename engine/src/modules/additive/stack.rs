@@ -68,7 +68,7 @@ fn drawn_phase(at: usize, copy: usize) -> f32 {
 
 impl ModuleSpec for Stack {
     fn name(&self) -> &'static str {
-        "additive/stack"
+        "stack (additive)"
     }
 
     fn short_name(&self) -> &'static str {

@@ -66,7 +66,7 @@ fn slope([x, y, z]: [f64; 3]) -> [f64; 3] {
 
 impl ModuleSpec for Lorenz {
     fn name(&self) -> &'static str {
-        "modulators/lorenz"
+        "Lorenz"
     }
 
     fn own_inputs(&self) -> Vec<Input> {

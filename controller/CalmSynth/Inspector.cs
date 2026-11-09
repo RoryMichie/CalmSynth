@@ -276,7 +276,7 @@ internal sealed class Inspector
     {
         if (!IsOpen)
             return;
-        if (_module() is not { Kind: "logic/code" } module)
+        if (_module() is not { Kind: "DSP code" } module)
         {
             _dialog.Close(nested: true);
             return;
