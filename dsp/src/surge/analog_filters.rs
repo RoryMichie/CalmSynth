@@ -183,7 +183,16 @@ fn fo(beta: f32, delta: f32, feedback: f32, z: f32) -> f32 {
 /// One stage: input gamma + feedback + epsilon feedback_output, through a one-pole.
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
-fn stage(input: f32, alpha: f32, gamma: f32, epsilon: f32, ma0: f32, feedback: f32, feedback_output: f32, z: &mut f32) -> f32 {
+fn stage(
+    input: f32,
+    alpha: f32,
+    gamma: f32,
+    epsilon: f32,
+    ma0: f32,
+    feedback: f32,
+    feedback_output: f32,
+    z: &mut f32,
+) -> f32 {
     let i = (input * gamma + feedback) + epsilon * feedback_output;
     let v = (ma0 * i - *z) * alpha;
     let out = v + *z;

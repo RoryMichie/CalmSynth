@@ -8,11 +8,11 @@ use crate::module::{
 };
 use crate::modules::stack::{MOST_SOURCES, MOST_STACKED};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
-use crate::safety::{OVER, Safety};
 use crate::polyphony::{
     ChordMove, ChordMoves, ChordRules, ChordVoices, Chords, Glide, Glider, Mono, MonoChange, OldNotes, PolyGlide,
     Polyphony, SmartGlide, fade_samples,
 };
+use crate::safety::{OVER, Safety};
 
 /// What a player did.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1716,7 +1716,12 @@ fn run_cabled(
                 board.hear(host, keys);
             }
             let playing = playing_of(boards, keys, sources, groups);
-            running.run_after(at, next, &with_host(&playing[..groups], boards, keys, host, keyed, now, host_input), parallel);
+            running.run_after(
+                at,
+                next,
+                &with_host(&playing[..groups], boards, keys, host, keyed, now, host_input),
+                parallel,
+            );
         }
         if next == span {
             break;

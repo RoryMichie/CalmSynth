@@ -227,7 +227,8 @@ fn a_heavier_hand_clops_the_coconut_halves_alike_and_no_louder_by_a_switch() {
         let mut most = 0.0f64;
         for _ in 0..9600 {
             world.step();
-            let air: f64 = world.bodies.iter().filter(|b| b.live && b.form == Shape::Bowl).map(|b| b.cavity.heard).sum();
+            let air: f64 =
+                world.bodies.iter().filter(|b| b.live && b.form == Shape::Bowl).map(|b| b.cavity.heard).sum();
             most = most.max(air.abs());
         }
         most

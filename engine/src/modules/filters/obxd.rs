@@ -112,8 +112,13 @@ impl ObxdFilter {
         let mode = self.mode.min(self.modes().len() - 1);
         match self.poles {
             ObxdPoles::Twelve => Obxd::TwoPole(
-                [TwoPoleMode::LowPass, TwoPoleMode::BandPass, TwoPoleMode::HighPass, TwoPoleMode::Notch, TwoPoleMode::Morph]
-                    [mode],
+                [
+                    TwoPoleMode::LowPass,
+                    TwoPoleMode::BandPass,
+                    TwoPoleMode::HighPass,
+                    TwoPoleMode::Notch,
+                    TwoPoleMode::Morph,
+                ][mode],
                 self.pushed,
             ),
             ObxdPoles::TwentyFour => Obxd::FourPole([Lp6, Lp12, Lp18, Lp24, Lp24Broken, Morph][mode]),
@@ -167,12 +172,10 @@ impl ModuleSpec for ObxdFilter {
     fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = unit_inputs(self.cutoff, self.resonance, self.tracking);
         match self.poles {
-            ObxdPoles::Twelve => inputs.push(
-                Input::parameter("multimode", self.morph, Combines::Adds).nudged_by(0.05).used(self.morphs()),
-            ),
-            ObxdPoles::TwentyFour => inputs.push(
-                Input::parameter("pole morph", self.morph, Combines::Adds).nudged_by(0.05).used(self.morphs()),
-            ),
+            ObxdPoles::Twelve => inputs
+                .push(Input::parameter("multimode", self.morph, Combines::Adds).nudged_by(0.05).used(self.morphs())),
+            ObxdPoles::TwentyFour => inputs
+                .push(Input::parameter("pole morph", self.morph, Combines::Adds).nudged_by(0.05).used(self.morphs())),
             ObxdPoles::Xpander => {}
         }
         inputs

@@ -488,13 +488,7 @@ impl KarplusStrong {
     /// The rest of a sample for strings joined at a bridge: `takes` is given the sum of what
     /// comes back round the strings' loops, and says what is taken from each, where `joined`.
     #[inline(always)]
-    fn rest_joined(
-        strings: &mut [Self],
-        x: f32,
-        read: &mut [f32],
-        joined: bool,
-        mut takes: impl FnMut(f32) -> f32,
-    ) {
+    fn rest_joined(strings: &mut [Self], x: f32, read: &mut [f32], joined: bool, mut takes: impl FnMut(f32) -> f32) {
         assert!(strings.len() <= MOST_TOGETHER && read.len() == strings.len());
         let mut v = [0.0f32; MOST_TOGETHER];
         for (k, string) in strings.iter_mut().enumerate() {

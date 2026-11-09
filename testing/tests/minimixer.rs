@@ -454,7 +454,11 @@ fn every_category_that_makes_or_works_on_sound_has_one_and_partials_are_not_soun
         assert!(roles.contains(&Role::DryAmplitude) && roles.contains(&Role::InputDb), "{key}: {roles:?}");
     }
     let airwindows = |top: &str| {
-        calmsynth_engine::kinds::kinds().iter().filter(move |kind| kind.top() == top).map(|kind| kind.key).collect::<Vec<_>>()
+        calmsynth_engine::kinds::kinds()
+            .iter()
+            .filter(move |kind| kind.top() == top)
+            .map(|kind| kind.key)
+            .collect::<Vec<_>>()
     };
     for top in ["airwindows", "airwindows ports"] {
         let keys = airwindows(top);

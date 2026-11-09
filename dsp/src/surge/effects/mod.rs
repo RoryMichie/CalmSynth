@@ -3,15 +3,15 @@
 //! own in engine/src/modules/surge/. What they share is in [`fx`](super::fx). Each runs at the
 //! host's rate in Surge's blocks of 32, counted inside itself so that it is the same whatever
 //! blocks the host uses, with its controls worked out at each block's start.
-pub mod ms_tool;
 pub mod frequency_shifter;
+pub mod ms_tool;
 pub mod ring_modulator;
 
 pub mod chow;
 pub mod chowdsp;
-pub mod tape;
-pub mod resonator;
 pub mod combulator;
+pub mod resonator;
+pub mod tape;
 
-pub mod vocoder;
 pub mod convolution;
+pub mod vocoder;

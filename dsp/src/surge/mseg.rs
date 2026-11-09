@@ -639,7 +639,8 @@ impl Mseg {
         }
         let mut resized = Self::new(segments, self.edit, self.loop_mode, self.endpoint);
         let n = count as i32;
-        resized.loop_start = if self.loop_start == LOOP_POINT_UNSET { LOOP_POINT_UNSET } else { self.loop_start.min(n) };
+        resized.loop_start =
+            if self.loop_start == LOOP_POINT_UNSET { LOOP_POINT_UNSET } else { self.loop_start.min(n) };
         resized.loop_end = match self.loop_end {
             LOOP_POINT_UNSET => LOOP_POINT_UNSET,
             // A loop that ended at the end keeps doing so.

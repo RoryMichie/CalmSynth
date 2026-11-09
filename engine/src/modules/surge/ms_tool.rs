@@ -24,8 +24,8 @@ use calmsynth_dsp::surge::effects::ms_tool::{Controls, Matrix, MsTool, Switches}
 use super::fx_ports::{audible, decibels};
 use crate::document::EditError;
 use crate::module::{
-    Combines, EngineConfig, Each, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 

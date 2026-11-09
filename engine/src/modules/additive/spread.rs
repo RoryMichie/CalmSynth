@@ -73,7 +73,10 @@ impl Shape for SpreadShape {
     fn inputs(&self) -> Vec<Input> {
         vec![
             Input::parameter("width", 1.0, Combines::Adds).range(0.0, 1.0),
-            Input::parameter("rate", 0.5, Combines::Adds).unit("Hz").range(0.0, 20.0).used(self.placing == Placing::Rotate),
+            Input::parameter("rate", 0.5, Combines::Adds)
+                .unit("Hz")
+                .range(0.0, 20.0)
+                .used(self.placing == Placing::Rotate),
             Input { signal: Signal::Mono, ..Input::frequency("mono below", 0.0) }.range(0.0, 1000.0).pitched(),
         ]
     }
@@ -109,7 +112,11 @@ impl Shape for SpreadShape {
     fn change(&self, state: &mut SpreadState, own: &[f32], _: usize, p: &mut Partial) {
         let place = match self.placing {
             Placing::Alternate => {
-                if (p.number.round() as i64).rem_euclid(2) == 1 { -1.0 } else { 1.0 }
+                if (p.number.round() as i64).rem_euclid(2) == 1 {
+                    -1.0
+                } else {
+                    1.0
+                }
             }
             Placing::Random => drawn(p.number),
             Placing::Rotate => {

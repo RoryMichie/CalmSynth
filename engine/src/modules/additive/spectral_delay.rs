@@ -98,7 +98,11 @@ impl ModuleSpec for SpectralDelay {
 
     fn settings(&self) -> Vec<Setting> {
         vec![
-            Setting { category: "", name: "longest", value: SettingValue::Number { value: self.longest, unit: "seconds" } },
+            Setting {
+                category: "",
+                name: "longest",
+                value: SettingValue::Number { value: self.longest, unit: "seconds" },
+            },
             Setting { category: "", name: "dry at the time", value: SettingValue::Switch(self.dry_at_time) },
         ]
     }
@@ -116,7 +120,10 @@ impl ModuleSpec for SpectralDelay {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::partials("partials"),
-            Input::parameter("time", 0.3, Combines::Adds).unit("seconds").range(0.0, self.longest as f32).depth(-0.05, 0.05),
+            Input::parameter("time", 0.3, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, self.longest as f32)
+                .depth(-0.05, 0.05),
             Input::parameter("tilt", -0.5, Combines::Adds).range(-2.0, 2.0).depth(-0.1, 0.1),
             Input::parameter("feedback", 0.5, Combines::Adds).range(0.0, 0.99),
             Input::parameter("mix", 0.7, Combines::Adds).range(0.0, 1.0),
@@ -159,7 +166,10 @@ impl ModuleSpec for SpectralDelay {
 
     fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
         std::mem::size_of::<DelayUnit>()
-            + if self.dry_at_time { 2 } else { 1 } * self.frames(config.sample_rate) * (capacity / 2) * std::mem::size_of::<Kept>()
+            + if self.dry_at_time { 2 } else { 1 }
+                * self.frames(config.sample_rate)
+                * (capacity / 2)
+                * std::mem::size_of::<Kept>()
             + (capacity / 2) * std::mem::size_of::<f32>()
     }
 }
@@ -211,14 +221,20 @@ impl Unit for DelayUnit {
                 Kept { amplitude: back, ..echoed }
             } else {
                 let both = (p.amplitude * p.amplitude + back * back).sqrt().copysign(p.amplitude);
-                Kept { frequency: p.frequency, amplitude: if back == 0.0 { p.amplitude } else { both }, number: p.number }
+                Kept {
+                    frequency: p.frequency,
+                    amplitude: if back == 0.0 { p.amplitude } else { both },
+                    number: p.number,
+                }
             };
-            self.kept[self.at * self.half + slot] =
-                if keep.amplitude.abs() < SILENT { Kept::default() } else { keep };
+            self.kept[self.at * self.half + slot] = if keep.amplitude.abs() < SILENT { Kept::default() } else { keep };
             if let Some(delay) = at_time {
                 // As it came, at the time: kept, then read back between frames as the echoes are.
-                self.dry[self.at * self.half + slot] =
-                    if p.amplitude.abs() < SILENT { Kept::default() } else { Kept { frequency: p.frequency, amplitude: p.amplitude, number: p.number } };
+                self.dry[self.at * self.half + slot] = if p.amplitude.abs() < SILENT {
+                    Kept::default()
+                } else {
+                    Kept { frequency: p.frequency, amplitude: p.amplitude, number: p.number }
+                };
                 let whole = delay.floor();
                 let share = delay - whole;
                 let newer = self.dry[((self.at + self.frames - whole as usize) % self.frames) * self.half + slot];
@@ -231,7 +247,13 @@ impl Unit for DelayUnit {
                         Partial::default()
                     } else {
                         dry_top = slot + 1;
-                        Partial { frequency: nearer.frequency, amplitude, pan: p.pan, phase: 0.0, number: nearer.number.max(1.0) }
+                        Partial {
+                            frequency: nearer.frequency,
+                            amplitude,
+                            pan: p.pan,
+                            phase: 0.0,
+                            number: nearer.number.max(1.0),
+                        }
                     },
                 );
             } else if slot < given {
@@ -245,7 +267,13 @@ impl Unit for DelayUnit {
                 Partial::default()
             } else {
                 top = slot + 1;
-                Partial { frequency: echoed.frequency, amplitude: wet, pan: p.pan, phase: 0.0, number: echoed.number.max(1.0) }
+                Partial {
+                    frequency: echoed.frequency,
+                    amplitude: wet,
+                    pan: p.pan,
+                    phase: 0.0,
+                    number: echoed.number.max(1.0),
+                }
             };
             out.set(self.half + slot, echo);
         }

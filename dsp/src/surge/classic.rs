@@ -359,8 +359,8 @@ impl Classic {
         self.controls = controls;
         let pitch = if pitch.is_finite() { pitch } else { self.pitch };
         self.pitch = pitch.min(148.0);
-        let inv = (self.rate_os * (1.0f32 / NOTE_ZERO_HERTZ as f32) as f64 * note_to_pitch_inv(self.pitch) as f64)
-            .max(1.0);
+        let inv =
+            (self.rate_os * (1.0f32 / NOTE_ZERO_HERTZ as f32) as f64 * note_to_pitch_inv(self.pitch) as f64).max(1.0);
         self.pitchmult_inv = inv as f32;
         self.pitchmult = 1.0 / self.pitchmult_inv;
 
@@ -394,14 +394,14 @@ impl Classic {
     fn convolute(&mut self, voice: usize, fm_inv: f32) {
         let mut detune = self.controls.drift * self.drift_lfo[voice].val();
         if self.setup.voices > 1 {
-            detune += self.controls.detune
-                * (self.unison.detune_bias() * voice as f32 + self.unison.detune_offset());
+            detune += self.controls.detune * (self.unison.detune_bias() * voice as f32 + self.unison.detune_offset());
         }
         let wf = self.l_shape.v;
         let sub = self.l_sub.v;
         const P24: f32 = (1u32 << 24) as f32;
-        let absolute_t =
-            |detune: f32, sync: f32, pitch: f32| note_to_pitch_inv(detune * note_to_pitch_inv(pitch) * 16.0 / 0.9443 + sync);
+        let absolute_t = |detune: f32, sync: f32, pitch: f32| {
+            note_to_pitch_inv(detune * note_to_pitch_inv(pitch) * 16.0 / 0.9443 + sync)
+        };
 
         let ipos: u32 = if self.l_sync.v > 0.0 && self.syncstate[voice] < self.oscstate[voice] {
             let ipos = (P24 * (self.syncstate[voice] * self.pitchmult_inv * fm_inv)) as u32;

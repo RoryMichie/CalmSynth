@@ -59,7 +59,14 @@ impl Default for SurgeEnvelopeModule {
     /// Surge's amp envelope as its init patch has it: no attack, a quarter-second decay, full
     /// sustain, a release of 1/32 s, linear attack and decay, cubic release, digital.
     fn default() -> Self {
-        Self { attack: 2f32.powf(SHORTEST), decay: 0.25, sustain: 1.0, release: 2f32.powf(-5.0), setup: Setup::default(), retrigger_from_level: false }
+        Self {
+            attack: 2f32.powf(SHORTEST),
+            decay: 0.25,
+            sustain: 1.0,
+            release: 2f32.powf(-5.0),
+            setup: Setup::default(),
+            retrigger_from_level: false,
+        }
     }
 }
 
@@ -90,7 +97,11 @@ impl ModuleSpec for SurgeEnvelopeModule {
             Setting { category: "", name: "decay shape", value: choice(self.setup.decay_shape, STAGE_SHAPES) },
             Setting { category: "", name: "release shape", value: choice(self.setup.release_shape, STAGE_SHAPES) },
             Setting { category: "", name: "freeze release", value: SettingValue::Switch(self.setup.frozen_release) },
-            Setting { category: "", name: "retrigger from", value: choice(usize::from(self.retrigger_from_level), RETRIGGER_FROM) },
+            Setting {
+                category: "",
+                name: "retrigger from",
+                value: choice(usize::from(self.retrigger_from_level), RETRIGGER_FROM),
+            },
         ]
     }
 
@@ -121,7 +132,11 @@ impl ModuleSpec for SurgeEnvelopeModule {
 
     fn own_inputs(&self) -> Vec<Input> {
         let time = |name, rest: f32| {
-            Input::parameter(name, rest, Combines::Adds).unit("seconds").range(0.0, 32.0).depth(0.0, 0.1).nudged_by(0.01)
+            Input::parameter(name, rest, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 32.0)
+                .depth(0.0, 0.1)
+                .nudged_by(0.01)
         };
         vec![
             Input::gate("gate", 1.0, Combines::Multiplies),

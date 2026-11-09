@@ -111,7 +111,15 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
             let both = steps.trigmask >> k & 1 != 0;
             let feg = steps.trigmask >> (16 + k) & 1 != 0;
             let aeg = steps.trigmask >> (32 + k) & 1 != 0;
-            let chosen = if both || (feg && aeg) { 3 } else if aeg { 2 } else if feg { 1 } else { 0 };
+            let chosen = if both || (feg && aeg) {
+                3
+            } else if aeg {
+                2
+            } else if feg {
+                1
+            } else {
+                0
+            };
             if chosen != 0 {
                 b.setting(&name, &format!("step {} trigger", k + 1), &option("lfo", &[], "step 1 trigger", chosen));
             }
@@ -139,7 +147,13 @@ fn mseg(b: &mut Builder, name: &str, m: &crate::patch::Mseg) {
             b.say(format!("{name}: segment {} is Surge's retired Spike, made a hold.", k + 1));
         }
         b.setting(name, &part("type"), segment_type(seg.kind));
-        let deform = if !seg.use_deform { "off" } else if seg.invert_deform { "inverted" } else { "on" };
+        let deform = if !seg.use_deform {
+            "off"
+        } else if seg.invert_deform {
+            "inverted"
+        } else {
+            "on"
+        };
         b.setting(name, &part("deform"), deform);
         let retrigger = match (seg.retrigger_feg, seg.retrigger_aeg) {
             (false, false) => 0,

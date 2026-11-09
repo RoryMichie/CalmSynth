@@ -621,8 +621,13 @@ fn an_array_of_rows_and_columns_of_phases_is_set_and_read_between_its_places() {
     whole(&mut document, module, "variable 3 length", 2);
     whole(&mut document, module, "variable 3 columns", 2);
     choose(&mut document, module, "variable 3 elements", 1);
-    set(&mut document, module, "variable 3 values", protocol::SettingChange::Text { text: "0, 0.5, 0.25, 0.75".into() })
-        .unwrap();
+    set(
+        &mut document,
+        module,
+        "variable 3 values",
+        protocol::SettingChange::Text { text: "0, 0.5, 0.25, 0.75".into() },
+    )
+    .unwrap();
     code(&mut document, module, "v3[1, 1] = 1.5\ny = v3[0.5, 0.5]").unwrap();
     assert_eq!(code_setting(&document, module).1, None);
     // 1.5 as a phase is 0.5: the four are 0, 0.5, 0.25, and 0.5, and half way among them 0.3125.
@@ -668,7 +673,11 @@ fn a_library_sent_with_code_is_kept_saved_and_loaded_and_what_is_not_used_let_go
     let mut document = Document::new();
     let module = add_code(&mut document);
     document.set_rest(module.port(0), 0.5).unwrap();
-    let files = [("twice", "#! use add\nfn twice(v)\n return add(v, v)\nend"), ("add", "fn add(a, b)\n return a + b\nend"), ("spare", "")];
+    let files = [
+        ("twice", "#! use add\nfn twice(v)\n return add(v, v)\nend"),
+        ("add", "fn add(a, b)\n return a + b\nend"),
+        ("spare", ""),
+    ];
     code_using(&mut document, module, "#! use twice\ny = twice(x)", &files).unwrap();
     let names: Vec<String> = library_of(&document, module).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["twice", "add"]);
@@ -726,12 +735,19 @@ fn a_code_module_saved_as_a_ccm_file_and_loaded_is_the_same_and_its_wiring_follo
     let square = other.add(Oscillator::hertz(220.0).shaped(Shape::Square));
     let fresh = add_code(&mut other);
     other.connect(square.port(0), fresh.port(0)).unwrap();
-    let reordered = text.replace("#! input x\n#! output y\n#! input cutoff: hz, rest 900\n", "#! input cutoff: hz, rest 900\n#! output y\n#! input x\n");
+    let reordered = text.replace(
+        "#! input x\n#! output y\n#! input cutoff: hz, rest 900\n",
+        "#! input cutoff: hz, rest 900\n#! output y\n#! input x\n",
+    );
     let path = std::env::temp_dir().join("calmsynth-reordered.ccm");
     std::fs::write(&path, &reordered).unwrap();
     calmsynth_editing::edit(
         &mut other,
-        protocol::Command::LoadCode { module: fresh.number(), path: path.to_string_lossy().into(), library: Vec::new() },
+        protocol::Command::LoadCode {
+            module: fresh.number(),
+            path: path.to_string_lossy().into(),
+            library: Vec::new(),
+        },
     )
     .unwrap();
     // The square goes to x, wherever it is now, and cutoff rests where the file says.
@@ -744,13 +760,26 @@ fn a_code_module_saved_as_a_ccm_file_and_loaded_is_the_same_and_its_wiring_follo
 
 #[test]
 fn what_is_wrong_with_a_ccm_file_is_said_by_its_line() {
-    let refused = |text: &str| calmsynth_patchfile::ccm::parse(text).and_then(|ccm| calmsynth_patchfile::ccm::build(&ccm).map(drop)).unwrap_err();
+    let refused = |text: &str| {
+        calmsynth_patchfile::ccm::parse(text)
+            .and_then(|ccm| calmsynth_patchfile::ccm::build(&ccm).map(drop))
+            .unwrap_err()
+    };
     assert_eq!(refused("#! calmsynth code 2"), "line 1: this is a file of version 2, newer than this CalmSynth reads");
-    assert_eq!(refused("y = x\n#! wobble 3"), "line 2: \"#! wobble 3\" is not a variable, a setting of the module, spectrum, or use");
-    assert_eq!(refused("#! input x: spicy"), "line 1: \"spicy\" is not a type, a unit, rest, or a variable's setting and a value");
+    assert_eq!(
+        refused("y = x\n#! wobble 3"),
+        "line 2: \"#! wobble 3\" is not a variable, a setting of the module, spectrum, or use"
+    );
+    assert_eq!(
+        refused("#! input x: spicy"),
+        "line 1: \"spicy\" is not a type, a unit, rest, or a variable's setting and a value"
+    );
     assert_eq!(refused("#! state s: rest 3"), "line 1: s is not an input, and rests nowhere");
     assert_eq!(refused("#! input x: time soon"), "line 1: time: \"soon\" is not a number");
-    assert_eq!(refused("#! oversampling 3 times"), "line 1: oversampling: \"3 times\" is not one of none, 2 times, 4 times, 8 times");
+    assert_eq!(
+        refused("#! oversampling 3 times"),
+        "line 1: oversampling: \"3 times\" is not one of none, 2 times, 4 times, 8 times"
+    );
     // The spectrum follows its line, and #! use stays with the code it is in.
     let ccm = calmsynth_patchfile::ccm::parse("#! use a\ny = x\n#! spectrum\n#! use b\nmag = mag").unwrap();
     assert_eq!((ccm.code.as_str(), ccm.spectrum.as_str()), ("#! use a\ny = x", "#! use b\nmag = mag"));

@@ -2,6 +2,18 @@
 
 use crate::module::{Combines, Input, Module, Numbering};
 
+pub use additive::{
+    Algorithm as OperatorAlgorithm, ExcitableMorph, Flutter, Follower as PartialFollower, Imprint, IntervalMode,
+    Intervals, Lag, Loudest, LoudestShape, Magnet, MagnetTargets, NotHarmonic, Operators, OtherSpectralDelay,
+    PartialCompressor, Phase, PhaseShape, Phasing, Resynthesis, ResynthesisLocking, Saturator, SpectralDelay,
+    Stack as PartialStack, SyncPartials, SyncShape,
+};
+pub use additive::{
+    Choose, ChooseMode, Envelopes, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
+    Mix as PartialMix, ModeBody, ModePartials, Morph as PartialMorph, NotchSpacing, Notches, NotchesShape, Numbers,
+    PartialFilter, PartialResponse, PartialShape, Placing, Render, Shaper, SidebandModulation, Sidebands, Spread,
+    SpreadShape, Stretch, StretchShape, Tilt, TiltShape, WavetablePartials,
+};
 pub use calmsynth_dsp::crossover::Split;
 pub use calmsynth_dsp::eq::Band as EqResponse;
 pub use calmsynth_dsp::filter_table::Phase as FilterTablePhase;
@@ -14,25 +26,19 @@ pub use calmsynth_dsp::spectral_compressor::Mode as SpectralMode;
 pub use calmsynth_dsp::superfilter::{Point as SuperfilterPoint, Response as SuperfilterResponse};
 pub use calmsynth_dsp::svf::Response;
 pub use calmsynth_dsp::tube::Mouth as TubeMouth;
-pub use additive::{
-    Choose, ChooseMode, Envelopes, Mix as PartialMix, Morph as PartialMorph, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,
-    NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, PartialResponse, Placing, PartialShape, Render, Shaper,
-    Spread, SpreadShape, Stretch, StretchShape, Tilt, TiltShape, Sidebands, SidebandModulation,
-    ModeBody, ModePartials, WavetablePartials,
-};
-pub use additive::{
-    Algorithm as OperatorAlgorithm, IntervalMode, Intervals, Flutter, Follower as PartialFollower, Imprint, Operators, PartialCompressor,
-    NotHarmonic, OtherSpectralDelay, Resynthesis, ResynthesisLocking, Stack as PartialStack, ExcitableMorph, Saturator, SpectralDelay, SyncPartials, SyncShape, Lag, Loudest, LoudestShape, Magnet, MagnetTargets, Phase, PhaseShape, Phasing,
-};
 pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoices};
 pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use distortion::{Crusher, Distortion, Pickup, ShaperTable, default_shaper_table};
 pub use effects::{
-    BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator, HallReverb,
-    MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect, Reverb, Reverb1,
-    Reverb2, Autotune, SpectralCompressor, SpectralMatch, SpectralWay, SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap,
-    Tape, TapeMachine, ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
+    Autotune, BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator,
+    HallReverb, MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect,
+    Reverb, Reverb1, Reverb2, SpectralCompressor, SpectralMatch, SpectralWay, SpreadPhaserEffect, SpringReverb,
+    Supertap, SweepFlangerEffect, Tap, Tape, TapeMachine, ThreeBandCompressor, UnisonEffect, Vocoder, compressed,
+    raised,
 };
+pub use filters::TriPoleFilter;
+pub use filters::WarpFilter;
+pub use filters::{CascadeSvfFilter, FastSvfFilter};
 pub use filters::{
     ChamberlinFilter, Comb, CombReverbFilter, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, EqBand,
     FeedbackCombFilter, Filter, Formant, Korg35, Ladder, LoopedLowPassFilter, MOST_STRINGS, ModeFormula, Resonator,
@@ -40,10 +46,8 @@ pub use filters::{
     StringResonator, Superfilter, SuperfilterBand, Tube, VowelFilter,
 };
 pub use filters::{FilterTable, default_filter_table};
+pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
 pub use filters::{ObxdFilter, ObxdPoles};
-pub use filters::WarpFilter;
-pub use filters::TriPoleFilter;
-pub use filters::{CascadeSvfFilter, FastSvfFilter};
 pub use flows::{
     CHOICE_FADE_SECONDS, Control, ControlType, Distribution, Flow, MOST_OPTIONS, MOST_SNAPSHOTS, MOST_TARGETS, Morph,
     MorphSpace, MorphTarget, UNITS, unit_index, unit_is_exponential,
@@ -54,47 +58,45 @@ pub use kits::{
     Operator, Part, dx7, objects, presets,
 };
 pub use logic::{
-    CodeModule, CodeUnit, CodeReset, CodeSource, MOST_VARIABLES, library_from, library_text, Variable, VariableKind, VariableType, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function, FunctionRange, Logic, LogicOperator, Lookup,
-    MOST_ENTRIES, Map, Math, MathOperator, ProbabilityGate,
+    CodeModule, CodeReset, CodeSource, CodeUnit, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function,
+    FunctionRange, Logic, LogicOperator, Lookup, MOST_ENTRIES, MOST_VARIABLES, Map, Math, MathOperator,
+    ProbabilityGate, Variable, VariableKind, VariableType, library_from, library_text,
 };
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind, Whipcrack};
-pub use surge::SurgeVocoder;
-pub use surge::SurgeConvolution;
-pub use filters::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
-pub use surge::SurgeString;
-pub use surge::{
-    SurgeChow, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeTape, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWaveshaper, SurgeWavetable,
-    SurgeTwist,
-};
-pub use surge::SurgeWindow;
-pub use surge::SurgeModern;
 pub use surge::SurgeAlias;
-pub use surge::SurgeMsTool;
-pub use surge::SurgeFrequencyShifter;
-pub use surge::SurgeRingModulator;
-pub use surge::SurgeResonator;
+pub use surge::SurgeChorus;
 pub use surge::SurgeCombulator;
+pub use surge::SurgeConvolution;
 pub use surge::SurgeDelay;
 pub use surge::SurgeEnsemble;
-pub use surge::SurgeFloatyDelay;
-pub use surge::SurgeRotary;
-pub use surge::SurgePhaser;
 pub use surge::SurgeFlanger;
-pub use surge::SurgeChorus;
+pub use surge::SurgeFloatyDelay;
+pub use surge::SurgeFrequencyShifter;
+pub use surge::SurgeModern;
+pub use surge::SurgeMsTool;
+pub use surge::SurgePhaser;
+pub use surge::SurgeResonator;
+pub use surge::SurgeRingModulator;
+pub use surge::SurgeRotary;
+pub use surge::SurgeString;
+pub use surge::SurgeVocoder;
+pub use surge::SurgeWindow;
+pub use surge::{
+    SurgeChow, SurgeClassic, SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeLfo, SurgeSampleHold, SurgeSine, SurgeTape,
+    SurgeTwist, SurgeWaveshaper, SurgeWavetable,
+};
 // Surge XT's EQ and tone effects.
-pub use surge::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
-pub use surge::SurgeBonsai;
-pub use surge::{SurgeCombinator, SurgeHardClip, SurgeLowCut, SurgeNoise};
-pub use surge::SurgeFilterBlock;
 pub use mixing::{
-    BinauralPan, DcBlocker, DryWet, Gain, HOST_INPUT_CHANNELS_TAKEN, HOST_INPUT_PORTS, HostInputSignals, Imager, MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width,
+    BinauralPan, DcBlocker, DryWet, Gain, HOST_INPUT_CHANNELS_TAKEN, HOST_INPUT_PORTS, HostInputSignals, Imager,
+    MidSideJoin, MidSideSplit, Pan, PhaseInverter, Width,
 };
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
     MidiController, StageShape,
 };
 pub use notes::{
-    ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer, TransportSignals,
+    ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer,
+    TransportSignals,
 };
 /// The polyphonic sequencer's and the stack's bounds, by the paths the clip import and the engine
 /// name them.
@@ -104,8 +106,16 @@ pub use oscillators::{
     MsegMode, MsegPoint, MsegRange, MsegRelease, Noise, NoiseColour, Oscillator, SampleAndHold, Sampler, Shape,
     Smoothing, SpreadMode, SyncMode, SyncSmoothing, WavetableOscillator,
 };
+pub use surge::SurgeBonsai;
+pub use surge::SurgeFilterBlock;
+pub use surge::{SurgeCombinator, SurgeHardClip, SurgeLowCut, SurgeNoise};
+pub use surge::{
+    SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeNeuron, SurgeTreemonster,
+    SurgeWaveshaperEffect,
+};
 
 mod additive;
+pub mod airwindows;
 mod core;
 mod debugging;
 mod distortion;
@@ -123,7 +133,6 @@ mod oscillators;
 mod random;
 mod specials;
 mod surge;
-pub mod airwindows;
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {

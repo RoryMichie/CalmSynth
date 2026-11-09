@@ -98,7 +98,10 @@ fn grains_ring_their_shaker_and_click_beside_it() {
     // Given as a blow of no length beside its true one, a grain's blow on its shaker rang
     // nothing, and all that was heard was the grains' own clicks.
     let heard = |clicks: f32, shell: f32| {
-        let mut world = world_of(&[(0, Template { level: shell, ..shaker(Role::Placed) }), (1, Template { knock: clicks, ..rice(Material::Oak) })]);
+        let mut world = world_of(&[
+            (0, Template { level: shell, ..shaker(Role::Placed) }),
+            (1, Template { knock: clicks, ..rice(Material::Oak) }),
+        ]);
         world.set(1, Template { knock: clicks, ..rice(Material::Oak) });
         run(&mut world, 4800);
         energy(&shaken(&mut world, 1.0))

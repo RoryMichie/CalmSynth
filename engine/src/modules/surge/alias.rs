@@ -167,7 +167,11 @@ impl ModuleSpec for SurgeAlias {
 
     fn settings(&self) -> Vec<Setting> {
         let mut settings = vec![
-            Setting { category: "", name: "shape", value: SettingValue::Choice { chosen: self.wave.index(), options: SHAPES } },
+            Setting {
+                category: "",
+                name: "shape",
+                value: SettingValue::Choice { chosen: self.wave.index(), options: SHAPES },
+            },
             Setting { category: "", name: "ramp unmasked", value: SettingValue::Switch(self.ramp_unmasked) },
             Setting {
                 category: "",
@@ -182,7 +186,11 @@ impl ModuleSpec for SurgeAlias {
                 value: SettingValue::Choice { chosen: character_choice(self.character), options: CHARACTERS },
             },
             Setting { category: "", name: "retrigger", value: SettingValue::Switch(self.retrigger) },
-            Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } },
+            Setting {
+                category: "",
+                name: "key tracking",
+                value: SettingValue::Number { value: self.tracking, unit: "" },
+            },
         ];
         for (h, name) in HARMONIC_NAMES.iter().enumerate() {
             settings.push(Setting {
@@ -236,9 +244,15 @@ impl ModuleSpec for SurgeAlias {
 
     fn own_inputs(&self) -> Vec<Input> {
         let detune = if self.absolute {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("hertz").range(0.0, 192.0).nudged_by(0.5)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("hertz")
+                .range(0.0, 192.0)
+                .nudged_by(0.5)
         } else {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("cents").range(0.0, 1200.0).nudged_by(1.0)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("cents")
+                .range(0.0, 1200.0)
+                .nudged_by(1.0)
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),

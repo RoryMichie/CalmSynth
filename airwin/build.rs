@@ -47,7 +47,11 @@ fn main() {
             let text = text
                 .replace("static int noisesourceL = 0;", "int &noisesourceL = calmsynth_airwin_noise(0);")
                 .replace("static int noisesourceR = 850010;", "int &noisesourceR = calmsynth_airwin_noise(1);");
-            assert!(!text.contains("static int noisesource"), "{} has a static counter not made the instance's", file.display());
+            assert!(
+                !text.contains("static int noisesource"),
+                "{} has a static counter not made the instance's",
+                file.display()
+            );
             let copy = patched.join(file.file_name().unwrap());
             std::fs::write(&copy, text).unwrap();
             *file = copy;

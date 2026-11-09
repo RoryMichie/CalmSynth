@@ -30,7 +30,8 @@ fn spectra(left: &[f32], right: &[f32]) -> Vec<Vec<f32>> {
 
 fn side(samples: &[f32]) -> Vec<Vec<f32>> {
     let fft = ComplexFft::new(LENGTH.trailing_zeros(), Direction::Forward);
-    let window: Vec<f32> = (0..LENGTH).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / LENGTH as f64).cos()) as f32).collect();
+    let window: Vec<f32> =
+        (0..LENGTH).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / LENGTH as f64).cos()) as f32).collect();
     let mut data = vec![Complex::ZERO; LENGTH];
     (0..samples.len().saturating_sub(LENGTH) / HOP)
         .map(|k| {
@@ -53,7 +54,8 @@ fn main() {
         channels.push(channels[0].clone());
     }
     let audio = Arc::new(SampleAudio::new(channels.clone(), rate, Some(60), None));
-    let mut resynthesis = Resynthesis::with(audio, SampleReference { name: path.clone(), ..SampleReference::default() });
+    let mut resynthesis =
+        Resynthesis::with(audio, SampleReference { name: path.clone(), ..SampleReference::default() });
     let (mut out, mut against, mut partials, mut speed) = (None, None, 1024usize, 1.0f32);
     for arg in args {
         let (name, value) = arg.split_once('=').expect("setting=value");
@@ -86,7 +88,11 @@ fn main() {
                 held[erb.min(44)] += 0.5 * middle * middle * band.hop / analysis.seconds;
             }
         }
-        let words: Vec<String> = (0..45).step_by(3).filter(|&b| held[b] > 0.0).map(|b| format!("{b}: {:.1}", 10.0 * held[b].log10())).collect();
+        let words: Vec<String> = (0..45)
+            .step_by(3)
+            .filter(|&b| held[b] > 0.0)
+            .map(|b| format!("{b}: {:.1}", 10.0 * held[b].log10()))
+            .collect();
         println!("tracks' power the analysis holds, dB by critical band: {}", words.join(", "));
     }
     let mut patch = Document::new();
@@ -112,8 +118,12 @@ fn main() {
             (fit(&other.channels[0]), fit(right))
         }
         None => {
-            let heard =
-                render(&patch, EngineConfig::at(rate), &[frames], &[Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } }]);
+            let heard = render(
+                &patch,
+                EngineConfig::at(rate),
+                &[frames],
+                &[Event { at: 0, played: Played::Pressed { key: 60, velocity: 1.0 } }],
+            );
             (heard.left, heard.right)
         }
     };
@@ -150,7 +160,10 @@ fn main() {
         while at + span + reach as usize <= frames.min(channels[0].len()) {
             let (mut best, mut best_lag) = (f64::MIN, 0i64);
             for lag in -reach..=reach {
-                let dot: f64 = (0..span).step_by(2).map(|n| f64::from(left[(at as i64 + n as i64 + lag) as usize]) * f64::from(channels[0][at + n])).sum();
+                let dot: f64 = (0..span)
+                    .step_by(2)
+                    .map(|n| f64::from(left[(at as i64 + n as i64 + lag) as usize]) * f64::from(channels[0][at + n]))
+                    .sum();
                 if dot > best {
                     (best, best_lag) = (dot, lag);
                 }
@@ -167,7 +180,9 @@ fn main() {
     // 1 where it is, by the cross-spectrum over the whole of it.
     {
         let fft = ComplexFft::new(LENGTH.trailing_zeros(), Direction::Forward);
-        let window: Vec<f32> = (0..LENGTH).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / LENGTH as f64).cos()) as f32).collect();
+        let window: Vec<f32> = (0..LENGTH)
+            .map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / LENGTH as f64).cos()) as f32)
+            .collect();
         let mut cross = vec![Complex::ZERO; LENGTH / 2];
         let (mut pa, mut pb) = (vec![0.0f64; LENGTH / 2], vec![0.0f64; LENGTH / 2]);
         let mut a = vec![Complex::ZERO; LENGTH];
@@ -266,7 +281,10 @@ fn main() {
     println!("by band, resynthesis less the recording, all its power: {}", words.join(", "));
     // The resynthesis's power by critical band, as a mean, beside what the analysis holds.
     let scale = 16.0 / (3.0 * (LENGTH * LENGTH) as f64) / made.len() as f64;
-    let words: Vec<String> =
-        (0..45).step_by(3).filter(|&b| power_made[b] > 0.0).map(|b| format!("{b}: {:.1}", 10.0 * (power_made[b] * scale).log10())).collect();
+    let words: Vec<String> = (0..45)
+        .step_by(3)
+        .filter(|&b| power_made[b] > 0.0)
+        .map(|b| format!("{b}: {:.1}", 10.0 * (power_made[b] * scale).log10()))
+        .collect();
     println!("the resynthesis's power, dB by critical band: {}", words.join(", "));
 }

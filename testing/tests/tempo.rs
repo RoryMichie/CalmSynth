@@ -150,10 +150,8 @@ fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
     // that is a pitch rather than a time (`Input::pitched`) not counting.
     for kind in kinds() {
         let spec = (kind.make)();
-        let timed = spec
-            .inputs()
-            .iter()
-            .any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds") && !input.pitched);
+        let timed =
+            spec.inputs().iter().any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds") && !input.pitched);
         assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.key);
     }
 }

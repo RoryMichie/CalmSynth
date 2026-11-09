@@ -20,7 +20,7 @@
 //! Taken from the sound before, every hit out of silence was held down to nothing. So the level
 //! sets how far under the ceiling ordinary hits sit, and a hit far over them is held to it.
 
-use crate::crossover::{warped, Section};
+use crate::crossover::{Section, warped};
 
 /// How far ahead it looks, in seconds; its latency.
 pub const LOOKAHEAD_SECONDS: f64 = 0.001;

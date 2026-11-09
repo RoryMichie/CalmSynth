@@ -345,8 +345,11 @@ impl World {
         // from the start: timed by Hertz's alone, it was found too fast as it pressed in and
         // softened then, giving back less than it took, and a rubber ball dropped kept half its
         // speed at each bounce where rubber keeps four fifths.
-        let (hardening, depth) =
-            if one.material.hardening.0 >= two.material.hardening.0 { one.material.hardening } else { two.material.hardening };
+        let (hardening, depth) = if one.material.hardening.0 >= two.material.hardening.0 {
+            one.material.hardening
+        } else {
+            two.material.hardening
+        };
         let harder = |deep: f64| {
             if hardening > 0.0 { (deep / depth).powf(hardening).min(1e4) * (1.5 + hardening) / 1.5 } else { 1.0 }
         };
@@ -529,7 +532,8 @@ impl World {
             let push = at_start + std::f64::consts::PI * p * r * (d - start);
             return (push.min(spring), d, push.min(spring));
         }
-        let flattened = 4.0 * stiff / (3.0 * most) * ((2.0 * most + at_start) / (2.0 * std::f64::consts::PI * p)).powf(1.5);
+        let flattened =
+            4.0 * stiff / (3.0 * most) * ((2.0 * most + at_start) / (2.0 * std::f64::consts::PI * p)).powf(1.5);
         let back = 4.0 / 3.0 * stiff * flattened.sqrt();
         let dent = deepest - (most / back).powf(2.0 / 3.0);
         let push = back * (d - dent).max(0.0).powf(1.5);
@@ -572,7 +576,8 @@ impl World {
             let gentle = contact.met_at < GENTLE && contact.substeps == 1;
             if settled || gentle {
                 let e = if settled { 0.0 } else { contact.restitution.clamp(1e-3, 1.0) };
-                let zeta = if e <= 1e-3 { 1.0 } else { -e.ln() / (std::f64::consts::PI.powi(2) + e.ln().powi(2)).sqrt() };
+                let zeta =
+                    if e <= 1e-3 { 1.0 } else { -e.ln() / (std::f64::consts::PI.powi(2) + e.ln().powi(2)).sqrt() };
                 let k = 1.5 * contact.stiffness * harder * overlap.sqrt();
                 let spring = contact.stiffness * harder * overlap * overlap.sqrt();
                 force = (spring + 2.0 * zeta * (k * contact.mass).sqrt() * rate).max(0.2 * spring);
@@ -724,8 +729,11 @@ impl World {
         }
         let (ra, rb) = (one.material.roughness, two.material.roughness);
         // How much of its going slips, at the surfaces where they touch.
-        let arm = |body: &Body, toward: [f64; 3]| if body.turn_inertia > 0.0 { cross(body.turning, body.arm(toward)) } else { [0.0; 3] };
-        let surface = sub(add(one.speed, arm(one, contact.normal)), add(two.speed, arm(two, scale(contact.normal, -1.0))));
+        let arm = |body: &Body, toward: [f64; 3]| {
+            if body.turn_inertia > 0.0 { cross(body.turning, body.arm(toward)) } else { [0.0; 3] }
+        };
+        let surface =
+            sub(add(one.speed, arm(one, contact.normal)), add(two.speed, arm(two, scale(contact.normal, -1.0))));
         let slipping = length(sub(surface, scale(contact.normal, dot(surface, contact.normal))));
         let slip = (slipping / going).min(1.0);
         let height = (ra.0 * ra.0 + rb.0 * rb.0).sqrt() * (1.0 + 2.0 * slip);

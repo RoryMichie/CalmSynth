@@ -96,9 +96,10 @@ fn run(
 /// Whether a snippet reads a second table, by one of the names for it.
 fn reads_second(snippet: &Snippet) -> bool {
     let names = ["wave2", "amp2", "phase2", "w2", "a2", "p2"];
-    [Some(&snippet.formula), snippet.phase.as_ref()].into_iter().flatten().any(|text| {
-        text.split(|c: char| !c.is_alphanumeric()).any(|word| names.contains(&word))
-    })
+    [Some(&snippet.formula), snippet.phase.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|text| text.split(|c: char| !c.is_alphanumeric()).any(|word| names.contains(&word)))
 }
 
 fn frames(document: &Document, module: ModuleId) -> Vec<FrameMeasure> {

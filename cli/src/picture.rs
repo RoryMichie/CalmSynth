@@ -371,8 +371,7 @@ fn stack(width: usize, panels: Vec<Vec<u8>>) -> Picture {
 
 fn write(path: &Path, picture: &Picture) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|error| format!("could not write {}: {error}", path.display()))?;
-    let mut encoder =
-        png::Encoder::new(std::io::BufWriter::new(file), picture.width as u32, picture.height as u32);
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), picture.width as u32, picture.height as u32);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
     encoder

@@ -14,12 +14,18 @@ fn main() {
     let left = &sample.channels[0];
     let right = sample.channels.get(1).unwrap_or(left);
     let analysis = Analysis::of(&[left, right], rate, &Settings { sine_test, ..Settings::default() });
-    let band_of = |f: f32| (0..NOISE_BANDS).find(|&b| { let (l, h) = noise_edges(b); f >= l && f < h });
+    let band_of = |f: f32| {
+        (0..NOISE_BANDS).find(|&b| {
+            let (l, h) = noise_edges(b);
+            f >= l && f < h
+        })
+    };
 
     // The recording's power by band, left side, through a 4096-point Hann transform.
     const N: usize = 4096;
     let fft = ComplexFft::new(N.trailing_zeros(), Direction::Forward);
-    let window: Vec<f32> = (0..N).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / N as f64).cos()) as f32).collect();
+    let window: Vec<f32> =
+        (0..N).map(|j| (0.5 - 0.5 * (std::f64::consts::TAU * j as f64 / N as f64).cos()) as f32).collect();
     let mut data = vec![Complex::ZERO; N];
     let mut was = [0.0f64; NOISE_BANDS];
     let frames = (left.len() - N) / N;

@@ -307,7 +307,13 @@ pub struct Zoned {
 
 impl Zoned {
     /// `inner`, built at the zone's rate, with `voices` voices, laid out as `ports` (widened) are.
-    pub fn wrap(inner: Box<dyn Module>, factor: usize, ports: &HalfPorts, voices: usize, pad: usize) -> Box<dyn Module> {
+    pub fn wrap(
+        inner: Box<dyn Module>,
+        factor: usize,
+        ports: &HalfPorts,
+        voices: usize,
+        pad: usize,
+    ) -> Box<dyn Module> {
         let ins: Box<[usize]> = ports.inputs.iter().map(|input| input.signal.base()).collect();
         let outs: Box<[usize]> = ports.outputs.iter().map(|output| output.signal.base()).collect();
         let in_count: usize = ins.iter().sum::<usize>() * voices;
@@ -465,7 +471,13 @@ impl Module for Zoned {
         self.inner.forget();
     }
 
-    fn tick_lanes(&mut self, _: &[usize], _: &[Note], _: &[[f32; crate::module::LANES]], outputs: &mut [[f32; crate::module::LANES]]) {
+    fn tick_lanes(
+        &mut self,
+        _: &[usize],
+        _: &[Note],
+        _: &[[f32; crate::module::LANES]],
+        outputs: &mut [[f32; crate::module::LANES]],
+    ) {
         // A module within a zone is never on a cycle's program (docs/engine/flows.md, section 9).
         outputs.iter_mut().for_each(|output| output.fill(0.0));
     }

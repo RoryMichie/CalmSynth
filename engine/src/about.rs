@@ -33,7 +33,8 @@ pub enum Part {
 /// effects, the ports and the library's, are described where they are listed
 /// (engine/src/modules/airwindows/).
 pub fn of(name: &str) -> Option<&'static About> {
-    ABOUT.iter()
+    ABOUT
+        .iter()
         .find(|about| about.name == name)
         .or_else(|| crate::modules::airwindows::about(name))
         .or_else(|| crate::modules::airwindows::library::about(name))
@@ -116,8 +117,12 @@ fn minimixer(part: &str) -> Option<&'static str> {
         "dry amplitude" => {
             "How much of the sound coming in is heard past the module, mixed with what the module makes, as a plain multiplier. It starts at 0, no dry. The dry is the sound before the input's gain, so driving the module harder does not make the dry louder, and it is delayed to line up with a module that is late, so the two never comb."
         }
-        "dry dB" => "How loud the dry is, in dB, on top of the dry amplitude. The dry amplitude must be above 0 for any dry to be heard.",
-        "wet amplitude" => "How much of what the module makes is heard, as a plain multiplier: 1 is all of it, 0 is none, leaving the dry alone.",
+        "dry dB" => {
+            "How loud the dry is, in dB, on top of the dry amplitude. The dry amplitude must be above 0 for any dry to be heard."
+        }
+        "wet amplitude" => {
+            "How much of what the module makes is heard, as a plain multiplier: 1 is all of it, 0 is none, leaving the dry alone."
+        }
         "wet dB" => "How loud what the module makes is, in dB, on top of the wet amplitude.",
         "auto gain" => {
             "Whether what the module makes is kept as loud as the sound coming into it, before the input's gain, so that drive, resonance, or a different shape change the tone but not the level: off, measured, or static. Off by default. Measured listens as a loudness meter does, over the last 50 milliseconds, and turns the sound up or down by at most 24 dB; it takes the edge off the dynamics a distortion adds. Static does not listen: it undoes the input's gain, and on the distortion, the shaper table, the pickup, and the bit crusher, it works out from the curve how loud a sine at half of full scale comes out at the drive, and makes up the difference, so the drive changes the tone and the dynamics stay."
@@ -146,7 +151,9 @@ pub const TWIST: [[&str; 4]; 16] = [
         "How far the saw is detuned from the square: none at the middle, then a fifth, an octave, an octave and a fifth, and two octaves, up above the middle and down below it, gliding between.",
         "The square: silent at 0, a thin pulse, a full square at the middle, then hard synced ever higher towards 1.",
         "The saw: a triangle at 0, a saw by the middle, then a notch widening in it towards 1, until it is nearly gone.",
-        aux!("AUX here is a hard-synced wave, set against the main sound, its sync by square shape and its shape by saw shape."),
+        aux!(
+            "AUX here is a hard-synced wave, set against the main sound, its sync by square shape and its shape by saw shape."
+        ),
     ],
     [
         "Which curve the waveshaper has, blending across five of them from 0 to 1, each bending the wave into a different set of harmonics.",
@@ -164,7 +171,9 @@ pub const TWIST: [[&str; 4]; 16] = [
         "The ratio of the second formant to the first, from two octaves below to two octaves above; below the middle, the wave under the formants bleeds through too. For AUX, it chooses the filter type.",
         "Where the formants are, from low and dark at 0 to high and bright at 1, the main sound's vowel.",
         "The width and shape of the formants, which changes how vocal or how buzzy they sound.",
-        aux!("AUX here is a phase-distortion formant, like a resonant filter swept over a wave, its filter type set by ratio and its frequency by formant."),
+        aux!(
+            "AUX here is a phase-distortion formant, like a resonant filter swept over a wave, its filter type set by ratio and its frequency by formant."
+        ),
     ],
     [
         "How many bumps the spectrum has besides its peak, from one smooth peak at 0 to a comb of bumps at 1.",
@@ -243,12 +252,21 @@ pub const TWIST: [[&str; 4]; 16] = [
 /// The parts every additive module that works on some partials has for choosing them
 /// (engine/src/modules/additive/choose.rs).
 const CHOOSING: &[(&str, &str)] = &[
-    ("choose", "Which partials the module works on: all of them, the ones whose numbers you list, or the ones between two frequencies. A frequency range has soft edges, and a partial that is only partly chosen is only partly changed."),
-    ("numbers", "The partials to work on, by number. Write numbers and ranges separated by commas, such as 1, 3, 5-9. You can also use the words odd, even, primes, and all, or every 3 (partials 1, 4, 7, and so on) and every 3 from 2 (partials 2, 5, 8, and so on). Partial 1 is the fundamental. A partial keeps its number even when its frequency moves."),
+    (
+        "choose",
+        "Which partials the module works on: all of them, the ones whose numbers you list, or the ones between two frequencies. A frequency range has soft edges, and a partial that is only partly chosen is only partly changed.",
+    ),
+    (
+        "numbers",
+        "The partials to work on, by number. Write numbers and ranges separated by commas, such as 1, 3, 5-9. You can also use the words odd, even, primes, and all, or every 3 (partials 1, 4, 7, and so on) and every 3 from 2 (partials 2, 5, 8, and so on). Partial 1 is the fundamental. A partial keeps its number even when its frequency moves.",
+    ),
     ("invert", "When on, the module works on every partial except the chosen ones."),
     ("from", "The lowest frequency to work on, in Hz. This is the middle of the soft edge."),
     ("to", "The highest frequency to work on, in Hz. This is the middle of the soft edge."),
-    ("edge", "How wide each soft edge is, in octaves. A partial gliding across an edge fades in or out over this width. 0 makes a hard edge."),
+    (
+        "edge",
+        "How wide each soft edge is, in octaves. A partial gliding across an edge fades in or out over this width. 0 makes a hard edge.",
+    ),
 ];
 
 /// The skip unheard setting, which the stack, the intervals, and FM share.
@@ -280,7 +298,8 @@ const PROCESSED_OUT: &str = "The processed sound.";
 const SXT_EQ_GAIN: &str = "How much the band lifts or cuts, in dB, at its frequency: 0 leaves the sound flat.";
 const SXT_EQ_FREQUENCY: &str = "Where the band is centred, in hertz.";
 const SXT_EQ_BANDWIDTH: &str = "How wide the band is, in octaves, from 0 to 5: at its edges it lifts or cuts by half its gain in dB. Narrow is a sharp, resonant peak; wide a gentle tilt.";
-const SXT_EQ_SWITCH: &str = "Whether the band is on. Off, it passes the sound untouched, as Surge's deactivated band does.";
+const SXT_EQ_SWITCH: &str =
+    "Whether the band is on. Off, it passes the sound untouched, as Surge's deactivated band does.";
 const SXT_GRAPHIC_BAND: &str = "How much this band lifts or cuts, in dB, from -24 to 24: 0 leaves it flat.";
 const LOWEST_NOTE: &str = "The lowest frequency it can play, in hertz. It sets how much memory is reserved, and changing it rebuilds the module, cutting off anything ringing.";
 
@@ -366,12 +385,21 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", SXT_CUTOFF),
-            ("resonance", "How strongly the filter rings at its cutoff, from 0 to 1, Surge's 0 to 100%. For driven low and high passes, past about 0.7 it rings of itself, held by its saturation; for notch and allpass it narrows the notch or the turn of phase."),
+            (
+                "resonance",
+                "How strongly the filter rings at its cutoff, from 0 to 1, Surge's 0 to 100%. For driven low and high passes, past about 0.7 it rings of itself, held by its saturation; for notch and allpass it narrows the notch or the turn of phase.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("type", "Which filter: low pass, high pass, or band pass, 12 or 24 dB an octave; notch, 12 or 24; or allpass, which passes every frequency at the same level and only turns their phase, most at the cutoff."),
-            ("subtype", "Surge's subtype. For the passes:\nStandard: a state variable filter, smooth and quieter as it resonates.\nDriven: saturates as it is pushed, harder at higher cutoffs.\nClean: barely saturates at all.\nDriven (legacy) and clean (legacy), for band pass 12 dB only: band pass 24 dB's response run at 12 dB, as older Surge patches have them.\nFor the notches:\nStandard: the usual notch.\nMild: a narrower notch at the same resonance."),
+            (
+                "type",
+                "Which filter: low pass, high pass, or band pass, 12 or 24 dB an octave; notch, 12 or 24; or allpass, which passes every frequency at the same level and only turns their phase, most at the cutoff.",
+            ),
+            (
+                "subtype",
+                "Surge's subtype. For the passes:\nStandard: a state variable filter, smooth and quieter as it resonates.\nDriven: saturates as it is pushed, harder at higher cutoffs.\nClean: barely saturates at all.\nDriven (legacy) and clean (legacy), for band pass 12 dB only: band pass 24 dB's response run at 12 dB, as older Surge patches have them.\nFor the notches:\nStandard: the usual notch.\nMild: a narrower notch at the same resonance.",
+            ),
             ("key tracking", SXT_TRACKING),
         ],
     },
@@ -381,11 +409,17 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", SXT_CUTOFF),
-            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. As it rises the bass thins, and near the top it rings of itself."),
+            (
+                "resonance",
+                "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. As it rises the bass thins, and near the top it rings of itself.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("slope", "How steeply it falls above the cutoff: 6, 12, 18, or 24 dB an octave, Surge's subtype. The resonance is the loop's, so it rings at every slope."),
+            (
+                "slope",
+                "How steeply it falls above the cutoff: 6, 12, 18, or 24 dB an octave, Surge's subtype. The resonance is the loop's, so it rings at every slope.",
+            ),
             ("key tracking", SXT_TRACKING),
         ],
     },
@@ -395,12 +429,21 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", FILTERED),
             ("cutoff", SXT_CUTOFF),
-            ("resonance", "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. Types 1 and 3 ring of themselves near the top; type 2 is held just short of it."),
+            (
+                "resonance",
+                "How strongly the ladder rings at its cutoff, from 0 to 1, Surge's 0 to 100%. Types 1 and 3 ring of themselves near the top; type 2 is held just short of it.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("model", "Which model, Surge's types: type 1 solves the ladder's equations step by step, four times a sample, soft and round; type 2 is Huovilainen's 2004 model, with a tanh in every stage; type 3 is his 2010 model, brighter and more driven."),
-            ("gain compensation", "Whether the bass the resonance takes away is given back, by feeding part of the input into the resonance loop, as Surge's Compensated subtypes do."),
+            (
+                "model",
+                "Which model, Surge's types: type 1 solves the ladder's equations step by step, four times a sample, soft and round; type 2 is Huovilainen's 2004 model, with a tanh in every stage; type 3 is his 2010 model, brighter and more driven.",
+            ),
+            (
+                "gain compensation",
+                "Whether the bass the resonance takes away is given back, by feeding part of the input into the resonance loop, as Surge's Compensated subtypes do.",
+            ),
             ("key tracking", SXT_TRACKING),
         ],
     },
@@ -409,14 +452,29 @@ static ABOUT: &[About] = &[
         text: "It rings at a pitch through a short delay one period of the cutoff long, fed back into itself through a soft clip, giving a sound a metallic, tuned resonance: Surge XT's Comb + and Comb -. Positive feedback rings at the pitch and all its harmonics; negative rings an octave lower at the odd harmonics only, hollow like a clarinet.\n\nSet key tracking to 1 and it rings at the note you play, so you can pitch noise or a pluck into a tuned tone.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", "The comb's pitch, in semitones from the A at 440 Hz, as Surge sets its cutoff: the delay is one period of it. Its lowest is about 24 Hz at 48 kHz, where the delay line ends. What is connected adds semitones."),
-            ("resonance", "How much is fed back, from 0 to 1, Surge's 0 to 100%: the higher, the longer and more sharply it rings."),
+            (
+                "cutoff",
+                "The comb's pitch, in semitones from the A at 440 Hz, as Surge sets its cutoff: the delay is one period of it. Its lowest is about 24 Hz at 48 kHz, where the delay line ends. What is connected adds semitones.",
+            ),
+            (
+                "resonance",
+                "How much is fed back, from 0 to 1, Surge's 0 to 100%: the higher, the longer and more sharply it rings.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("feedback", "Positive, Surge's Comb +, rings at the pitch and its harmonics. Negative, Surge's Comb -, rings an octave lower, at its odd harmonics only, hollow like a clarinet."),
-            ("mix", "50% wet mixes the comb half and half with the input; 100% wet is the comb alone. Surge's subtypes."),
-            ("legacy tuning", "Whether it is tuned as Surge before version 1.8 tuned its combs, a little sharp: six samples short of the period. Older Surge patches play this way."),
+            (
+                "feedback",
+                "Positive, Surge's Comb +, rings at the pitch and its harmonics. Negative, Surge's Comb -, rings an octave lower, at its odd harmonics only, hollow like a clarinet.",
+            ),
+            (
+                "mix",
+                "50% wet mixes the comb half and half with the input; 100% wet is the comb alone. Surge's subtypes.",
+            ),
+            (
+                "legacy tuning",
+                "Whether it is tuned as Surge before version 1.8 tuned its combs, a little sharp: six samples short of the period. Older Surge patches play this way.",
+            ),
             ("key tracking", SXT_TRACKING),
         ],
     },
@@ -425,8 +483,14 @@ static ABOUT: &[About] = &[
         text: "It takes a sample of the sound at a rate its cutoff sets and holds it until the next: Surge XT's Sample & Hold filter. That makes it a sample-rate reducer, a bitcrusher's other half, but one whose rate is a pitch: with key tracking it follows the note, so the grit stays in tune across the keyboard. Its resonance takes part of what it holds away from each new sample, harsher and more buzzing as it rises.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", "How often it takes a sample, in semitones from the A at 440 Hz, as Surge sets its cutoff: 0 is 440 samples a second, 12 is 880. What is connected adds semitones."),
-            ("resonance", "How much of what it holds is taken away from each new sample, from 0 to 1, Surge's 0 to 100%: higher is harsher and more buzzing."),
+            (
+                "cutoff",
+                "How often it takes a sample, in semitones from the A at 440 Hz, as Surge sets its cutoff: 0 is 440 samples a second, 12 is 880. What is connected adds semitones.",
+            ),
+            (
+                "resonance",
+                "How much of what it holds is taken away from each new sample, from 0 to 1, Surge's 0 to 100%: higher is harsher and more buzzing.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[("key tracking", SXT_TRACKING)],
@@ -447,14 +511,13 @@ static ABOUT: &[About] = &[
             ("frequency 3", SXT_EQ_FREQUENCY),
             ("bandwidth 3", SXT_EQ_BANDWIDTH),
             ("gain", "The level after the bands, in dB: 0 leaves it as it is."),
-            ("mix", "How much of the EQ you hear, from -1 to 1: 1 is only the EQ, 0 only the dry sound. Below 0 the EQ is taken away from the sound, turning a boost into a cut."),
+            (
+                "mix",
+                "How much of the EQ you hear, from -1 to 1: 1 is only the EQ, 0 only the dry sound. Below 0 the EQ is taken away from the sound, turning a boost into a cut.",
+            ),
         ],
         outputs: &[("audio", "The equalised sound.")],
-        settings: &[
-            ("band 1", SXT_EQ_SWITCH),
-            ("band 2", SXT_EQ_SWITCH),
-            ("band 3", SXT_EQ_SWITCH),
-        ],
+        settings: &[("band 1", SXT_EQ_SWITCH), ("band 2", SXT_EQ_SWITCH), ("band 3", SXT_EQ_SWITCH)],
     },
     About {
         name: "effects/surge xt/graphic eq",
@@ -494,15 +557,30 @@ static ABOUT: &[About] = &[
         text: "It is a master-bus tidier for the end of a patch, Surge XT's Conditioner: a bass and a treble band, a stereo width with a low cut on the side, a balance, and a limiter.\n\nThe low cut on the side keeps the low end in mono while the rest is widened. The limiter looks ahead to catch peaks before they arrive, so it can hold the sound under its threshold while you make it louder; the price is that its sound is 128 samples late.",
         inputs: &[
             ("audio", PROCESSED),
-            ("bass", "How much the low end is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 78 Hz."),
-            ("treble", "How much the top is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 11.8 kHz."),
-            ("width", "What the stereo side is multiplied by, from -1 to 1: 1 as it was, 0 mono, -1 left and right swapped."),
+            (
+                "bass",
+                "How much the low end is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 78 Hz.",
+            ),
+            (
+                "treble",
+                "How much the top is lifted or cut, in dB, from -12 to 12: a band two octaves wide around 11.8 kHz.",
+            ),
+            (
+                "width",
+                "What the stereo side is multiplied by, from -1 to 1: 1 as it was, 0 mono, -1 left and right swapped.",
+            ),
             ("balance", "From -1 for only the left to 1 for only the right; 0 is both."),
-            ("threshold", "How far the sound is raised into the limiter, as a level in dB from -48 to 0: -12 raises it 12 dB and holds the peaks near full scale, so it sounds louder and squashed."),
+            (
+                "threshold",
+                "How far the sound is raised into the limiter, as a level in dB from -48 to 0: -12 raises it 12 dB and holds the peaks near full scale, so it sounds louder and squashed.",
+            ),
             ("attack rate", "How quickly the limiter clamps down on a peak, from -1 slow to 1 fast."),
             ("release rate", "How quickly the limiter lets go after a peak, from -1 slow to 1 fast."),
             ("gain", "The level after the limiter, in dB, from -48 to 0."),
-            ("side low cut", "Where the low cut on the side is, in hertz: below it the sound is mono, keeping the bass centred. Used when the side low cut is on."),
+            (
+                "side low cut",
+                "Where the low cut on the side is, in hertz: below it the sound is mono, keeping the bass centred. Used when the side low cut is on.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
@@ -516,21 +594,36 @@ static ABOUT: &[About] = &[
         text: "It drives the sound hard through one of eight waveshapers with feedback around it, with high cuts either side of the shaper to tame its fizz and a peaking EQ band to shape what goes in and another what comes out: Surge XT's Distortion effect. It runs four times oversampled. Feedback is what sets it apart from the other distortions here: turned up, the shaper hears its own output, and the tone turns snarling and unstable.\n\nUnlike Surge's, it never switches itself off after a stretch of silence.",
         inputs: &[
             ("audio", PROCESSED),
-            ("pre gain", "How much the band before the shaper lifts or cuts, in dB: lifting a band makes it distort first."),
+            (
+                "pre gain",
+                "How much the band before the shaper lifts or cuts, in dB: lifting a band makes it distort first.",
+            ),
             ("pre frequency", "Where the band before the shaper is centred, in hertz."),
             ("pre bandwidth", SXT_EQ_BANDWIDTH),
-            ("pre high cut", "A low pass before the shaper, in hertz, so the top is not distorted. Used when the pre high cut is on."),
+            (
+                "pre high cut",
+                "A low pass before the shaper, in hertz, so the top is not distorted. Used when the pre high cut is on.",
+            ),
             ("drive", "How hard the sound is driven into the shaper, in dB: 0 is as it is, 24 heavily distorted."),
-            ("feedback", "How much of the shaper's output goes back into it, from -1 to 1: towards either end it growls, rings, and turns unstable."),
+            (
+                "feedback",
+                "How much of the shaper's output goes back into it, from -1 to 1: towards either end it growls, rings, and turns unstable.",
+            ),
             ("post gain", "How much the band after the shaper lifts or cuts, in dB."),
             ("post frequency", "Where the band after the shaper is centred, in hertz."),
             ("post bandwidth", SXT_EQ_BANDWIDTH),
-            ("post high cut", "A low pass after the shaper, in hertz, to smooth its harshness. Used when the post high cut is on."),
+            (
+                "post high cut",
+                "A low pass after the shaper, in hertz, to smooth its harshness. Used when the post high cut is on.",
+            ),
             ("gain", "The level after the shaper, in dB."),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("model", "The waveshaper: soft, a smooth tanh; hard, a firm clip; asymmetric, which adds even harmonics; sine, which folds over when driven; digital, a coarse quantiser; OJD, a pedal-like clip; full wave, a rectifier an octave up; fuzz soft clip, a noisy fuzz."),
+            (
+                "model",
+                "The waveshaper: soft, a smooth tanh; hard, a firm clip; asymmetric, which adds even harmonics; sine, which folds over when driven; digital, a coarse quantiser; OJD, a pedal-like clip; full wave, a rectifier an octave up; fuzz soft clip, a noisy fuzz.",
+            ),
             ("pre high cut", "Whether the low pass before the shaper is on."),
             ("post high cut", "Whether the low pass after the shaper is on."),
         ],
@@ -542,16 +635,31 @@ static ABOUT: &[About] = &[
             ("audio", PROCESSED),
             ("pre low cut", "A high pass before the shaper, in hertz. Used when the pre low cut is on."),
             ("pre high cut", "A low pass before the shaper, in hertz. Used when the pre high cut is on."),
-            ("bias", "An offset added before the shaper, from -1 to 1: it makes the shaping lopsided, adding even harmonics."),
-            ("drive", "How hard the sound is driven into the shaper, in Surge's dB for this effect: 0 is as it is; every 6 is about twice as hard."),
-            ("post low cut", "A high pass after the shaper, in hertz, to take away rumble and offset. Used when the post low cut is on."),
-            ("post high cut", "A low pass after the shaper, in hertz, to smooth its fizz. Used when the post high cut is on."),
+            (
+                "bias",
+                "An offset added before the shaper, from -1 to 1: it makes the shaping lopsided, adding even harmonics.",
+            ),
+            (
+                "drive",
+                "How hard the sound is driven into the shaper, in Surge's dB for this effect: 0 is as it is; every 6 is about twice as hard.",
+            ),
+            (
+                "post low cut",
+                "A high pass after the shaper, in hertz, to take away rumble and offset. Used when the post low cut is on.",
+            ),
+            (
+                "post high cut",
+                "A low pass after the shaper, in hertz, to smooth its fizz. Used when the post high cut is on.",
+            ),
             ("gain", "The level after the shaper, in Surge's dB for this effect: 18 doubles it."),
             ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("shape", "The waveshaper, from Surge's list: saturators, harmonics, rectifiers, folders, fuzzes, and trigonometric shapes. Off passes the sound through at half its level, as in Surge."),
+            (
+                "shape",
+                "The waveshaper, from Surge's list: saturators, harmonics, rectifiers, folders, fuzzes, and trigonometric shapes. Off passes the sound through at half its level, as in Surge.",
+            ),
             ("pre low cut", "Whether the high pass before the shaper is on."),
             ("pre high cut", "Whether the low pass before the shaper is on."),
             ("post low cut", "Whether the high pass after the shaper is on."),
@@ -564,10 +672,16 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", PROCESSED),
             ("drive", "How much excitement is made, from 0 to 1."),
-            ("tone", "Where the top of the sound begins, from 0 for 500 Hz to 1 for 10 kHz: lower is fuller, higher airier."),
+            (
+                "tone",
+                "Where the top of the sound begins, from 0 for 500 Hz to 1 for 10 kHz: lower is fuller, higher airier.",
+            ),
             ("attack", "How quickly the added sound follows a rise in level, in seconds, from 2.5 to 40 ms."),
             ("release", "How quickly it follows a fall, in seconds, from 25 to 400 ms."),
-            ("mix", "How much of the excitement is added to the sound, from 0 to 1. The sound itself is always heard whole."),
+            (
+                "mix",
+                "How much of the excitement is added to the sound, from 0 to 1. The sound itself is always heard whole.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[],
@@ -577,10 +691,19 @@ static ABOUT: &[About] = &[
         text: "It distorts through a gated recurrent unit, a single cell of a neural network: Surge XT's Neuron, by Jatin Chowdhury. The cell's memory of its last output is a short delay, so besides saturating it rings like a comb filter, tuned by its frequency.\n\nA built-in LFO can sweep the comb. It runs at four times the rate inside. Expect metallic, ringing distortion, from gentle grit to resonant howling.",
         inputs: &[
             ("audio", PROCESSED),
-            ("drive", "How hard the sound is driven, in dB. As in Surge, only the range from 0 to 1 dB makes a difference."),
-            ("squash", "How strongly the gate opens and closes with the sound, from 0 to 1: higher is more squashed and gated."),
+            (
+                "drive",
+                "How hard the sound is driven, in dB. As in Surge, only the range from 0 to 1 dB makes a difference.",
+            ),
+            (
+                "squash",
+                "How strongly the gate opens and closes with the sound, from 0 to 1: higher is more squashed and gated.",
+            ),
             ("stab", "How much the gate listens to its own memory, from 0 to 1: higher rings and sustains more."),
-            ("asymmetry", "How much the memory feeds into the distortion, from 0 to 1, which makes it lopsided and richer."),
+            (
+                "asymmetry",
+                "How much the memory feeds into the distortion, from 0 to 1, which makes it lopsided and richer.",
+            ),
             ("bias", "Holds the gate more open or shut, from 0 to 1, and raises the level as it nears 1."),
             ("comb", "The pitch the comb rings at, in hertz, for the left channel."),
             ("separation", "How far above the left's pitch the right's comb rings, in semitones; 0 is the same."),
@@ -592,8 +715,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("LFO wave", "The LFO's shape: sine, triangle, saw, ramp, square, noise (a smooth random wander), or sample and hold (random steps)."),
-            ("LFO runs", "On, the LFO moves at its rate; off, it stands at its phase, as Surge's does when its rate is switched off."),
+            (
+                "LFO wave",
+                "The LFO's shape: sine, triangle, saw, ramp, square, noise (a smooth random wander), or sample and hold (random steps).",
+            ),
+            (
+                "LFO runs",
+                "On, the LFO moves at its rate; off, it stands at its phase, as Surge's does when its rate is switched off.",
+            ),
         ],
     },
     About {
@@ -601,13 +730,28 @@ static ABOUT: &[About] = &[
         text: "It tracks the pitch of the sound by timing its rising zero crossings, and plays a sine at that pitch, shifted by however many semitones you like. Surge XT calls it Treemonster. The sine is either shaped by the sound's loudness or ring-modulating the sound, or a blend of the two.\n\nIt follows one pitch at a time, so it suits a monophonic line: a tracking sub or octave, or robotic, metallic ring modulation that follows the notes. A low or quiet sound is only tracked with the threshold well down.",
         inputs: &[
             ("audio", PROCESSED),
-            ("threshold", "How loud the sound must be just after a zero crossing for the crossing to count, in dB: a quiet or low sound needs it low."),
+            (
+                "threshold",
+                "How loud the sound must be just after a zero crossing for the crossing to count, in dB: a quiet or low sound needs it low.",
+            ),
             ("speed", "How quickly the tracked pitch follows the sound, from 0 to 1: slow glides, fast jumps."),
-            ("low cut", "A high pass on what is listened to, not what is heard, in hertz: it keeps rumble from confusing the tracker. Used when the low cut is on."),
-            ("high cut", "A low pass on what is listened to, in hertz: it keeps the harmonics from making extra crossings. Used when the high cut is on."),
+            (
+                "low cut",
+                "A high pass on what is listened to, not what is heard, in hertz: it keeps rumble from confusing the tracker. Used when the low cut is on.",
+            ),
+            (
+                "high cut",
+                "A low pass on what is listened to, in hertz: it keeps the harmonics from making extra crossings. Used when the high cut is on.",
+            ),
             ("pitch", "How far the sine is from the pitch heard, in semitones: -12 is an octave down."),
-            ("ring modulation", "From 0 for the sine alone, shaped by the sound's loudness, to 1 for the sine ring-modulating the sound."),
-            ("width", "Surge's width, from -1 to 1, which in Surge's Treemonster moves the stereo side by only 1 dB either way."),
+            (
+                "ring modulation",
+                "From 0 for the sine alone, shaped by the sound's loudness, to 1 for the sine ring-modulating the sound.",
+            ),
+            (
+                "width",
+                "Surge's width, from -1 to 1, which in Surge's Treemonster moves the stereo side by only 1 dB either way.",
+            ),
             ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
@@ -622,20 +766,44 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", PROCESSED),
             ("input gain", "The level into the effect, in dB: higher drives the saturation harder."),
-            ("bass boost", "How much the low end is lifted, in dB, from -72 to 72: below about -24 the boost is gone. In mono routing only the left channel gets it, as in Surge."),
-            ("bass distort", "How much the bass boost distorts, from 0 to 1: higher is grittier and lifts the bass harder."),
-            ("saturation", "How hard the saturation drives, from 0 to 1: it raises the level into the clipper by up to 12 dB and lowers where it clips."),
-            ("noise sensitivity", "How readily the hiss answers the sound, from 0 to 1: higher lets smaller changes in the sound bring it up."),
+            (
+                "bass boost",
+                "How much the low end is lifted, in dB, from -72 to 72: below about -24 the boost is gone. In mono routing only the left channel gets it, as in Surge.",
+            ),
+            (
+                "bass distort",
+                "How much the bass boost distorts, from 0 to 1: higher is grittier and lifts the bass harder.",
+            ),
+            (
+                "saturation",
+                "How hard the saturation drives, from 0 to 1: it raises the level into the clipper by up to 12 dB and lowers where it clips.",
+            ),
+            (
+                "noise sensitivity",
+                "How readily the hiss answers the sound, from 0 to 1: higher lets smaller changes in the sound bring it up.",
+            ),
             ("noise gain", "The hiss's level, in dB."),
-            ("dull", "How aged the sound is, from 0 to 1: higher takes away more top, from 20 kHz down to 2 kHz, and more bottom, up to 100 Hz."),
+            (
+                "dull",
+                "How aged the sound is, from 0 to 1: higher takes away more top, from 20 kHz down to 2 kHz, and more bottom, up to 100 Hz.",
+            ),
             ("output gain", "The level out of the effect, in dB."),
             ("mix", "How much of the effect you hear, from 0 for only the dry sound to 1 for only the effect."),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
-            ("bass routing", "Stereo boosts each channel's bass by itself. Mono boosts the bass of both channels together but adds it to the left only, as Surge's does."),
-            ("bias filter", "The filters either side of the saturation's clipper. Tilt leans the clipping towards the treble and puts the bass back after. Pull mids shapes the middle more strongly."),
-            ("saturation type", "The saturation's clipper. Gentle rounds softly; normal is a tanh; hard folds back as it is driven; harsh adds a ringing sine to the clip."),
+            (
+                "bass routing",
+                "Stereo boosts each channel's bass by itself. Mono boosts the bass of both channels together but adds it to the left only, as Surge's does.",
+            ),
+            (
+                "bias filter",
+                "The filters either side of the saturation's clipper. Tilt leans the clipping towards the treble and puts the bass back after. Pull mids shapes the middle more strongly.",
+            ),
+            (
+                "saturation type",
+                "The saturation's clipper. Gentle rounds softly; normal is a tanh; hard folds back as it is driven; harsh adds a ringing sine to the clip.",
+            ),
         ],
     },
     // End of Surge XT's EQ and tone effects.
@@ -678,10 +846,19 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("partials", "The harmonics, for other additive modules and the render.")],
         settings: &[
-            ("shape", "Which wave's harmonics to make: sine, saw, square, triangle, or pulse. Formula sets each partial's level from the level formula instead."),
+            (
+                "shape",
+                "Which wave's harmonics to make: sine, saw, square, triangle, or pulse. Formula sets each partial's level from the level formula instead.",
+            ),
             ("partials", "How many harmonics it makes, from 1 to 1024."),
-            ("ratio formula", "Where each partial sits, as a multiple of the pitch. It is a formula of n, the partial's number, counting from 1. n gives the harmonic series. n*sqrt(1+0.001*n^2) gives a stiff string, and n^1.4 a bell-like stretch. Partials keep their numbers wherever they sit."),
-            ("level formula", "For the formula shape, each partial's level, as a formula of n. 1/n gives a saw, 1/n^2 something darker, and 1 makes every partial equal. A level below 0 turns the partial upside down."),
+            (
+                "ratio formula",
+                "Where each partial sits, as a multiple of the pitch. It is a formula of n, the partial's number, counting from 1. n gives the harmonic series. n*sqrt(1+0.001*n^2) gives a stiff string, and n^1.4 a bell-like stretch. Partials keep their numbers wherever they sit.",
+            ),
+            (
+                "level formula",
+                "For the formula shape, each partial's level, as a formula of n. 1/n gives a saw, 1/n^2 something darker, and 1 makes every partial equal. A level below 0 turns the partial upside down.",
+            ),
         ],
     },
     About {
@@ -690,7 +867,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The note's pitch, in semitones from the key you play."),
             ("level", "Every partial's level is multiplied by this."),
-            ("frame", "Which frame to play, from 0 for the first to 1 for the last. Between two frames, you hear a blend of them."),
+            (
+                "frame",
+                "Which frame to play, from 0 for the first to 1 for the last. Between two frames, you hear a blend of them.",
+            ),
         ],
         outputs: &[("partials", "The frame's harmonics.")],
         settings: &[
@@ -704,25 +884,67 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The note's pitch, in semitones from the key you play."),
             ("level", "Every partial's level is multiplied by this."),
-            ("speed", "In speed mode, how fast it moves through the recording. 1 is the recorded speed, 0 stands still, and below 0 plays backwards."),
-            ("position", "Where in the recording, from 0 at the start to 1 at the end. In speed mode, it is where each note starts; in position mode, it is where playback is."),
-            ("noise", "How loud the noise partials are, compared with the recording's own noise. 1 is as recorded, 0 removes the noise, and above 1 is breathier."),
+            (
+                "speed",
+                "In speed mode, how fast it moves through the recording. 1 is the recorded speed, 0 stands still, and below 0 plays backwards.",
+            ),
+            (
+                "position",
+                "Where in the recording, from 0 at the start to 1 at the end. In speed mode, it is where each note starts; in position mode, it is where playback is.",
+            ),
+            (
+                "noise",
+                "How loud the noise partials are, compared with the recording's own noise. 1 is as recorded, 0 removes the noise, and above 1 is breathier.",
+            ),
         ],
         outputs: &[("partials", "The recording's partials at the current moment.")],
         settings: &[
-            ("sample", "The recording: a WAV file, mono or stereo. In stereo, each partial keeps its place between left and right."),
-            ("time", "Speed moves through the recording from where each note starts. Position lets the position input say where."),
+            (
+                "sample",
+                "The recording: a WAV file, mono or stereo. In stereo, each partial keeps its place between left and right.",
+            ),
+            (
+                "time",
+                "Speed moves through the recording from where each note starts. Position lets the position input say where.",
+            ),
             ("loop", "When off, there is silence past either end. When on, the recording wraps around."),
-            ("root key", "The key that plays the recording at its own pitch. It is read from the file, if the file says."),
-            ("key tracking", "How far the pitch follows the keys. At 1 it follows fully, starting from the root key. At 0 it doesn't follow at all, so the recording stays at its own pitch."),
-            ("noise density", "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear; fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number. Because they are partials, a filter, the magnet, or a morph works on the noise too."),
-            ("model", "High-quality, the default, models the recording as the sines it is made of, a few dozen at a time, plus its noise as separate partials. It thins the sound a little, and suits the magnet and the morphs. Unnecessarily high-quality makes every bin of the analysis a partial, with each stereo side separate. Every frame, it steers each bin onto the recording's own phase. At the recording's own speed and pitch, you get back the recording's actual waveform, with its noise, attacks, and width, the way a codec does. When you slow it down or change its pitch, it works out each bin's phase again from the bin's frequency and from where its energy lies in time. So a steady sine stays one sine, a voice's harmonics keep their shape, and the parts of an attack still arrive together. A full mix needs about 700 partials per side, so set the render's partials to 2048 or more. Changing the model analyses the recording again."),
-            ("sine test", "How sure the analysis must be that a peak is a sine before it becomes a partial. It is measured in bins: how far the neighbouring bins may point away from the peak. A strict value, such as 0.25, keeps only clean, steady tones as partials, and plays everything else as noise partials. A loose value, 1 by default, keeps more as partials: a dense mix keeps more detail, but noise turns into many short sines. 2 lets everything through. Below 200 Hz, everything becomes a partial. Changing it analyses the recording again."),
-            ("attacks", "On by default. When the recording is slowed down, each attack the analysis finds plays at its original speed for the attack's length. Only the sustained part is stretched, so a slowed recording keeps its snap."),
+            (
+                "root key",
+                "The key that plays the recording at its own pitch. It is read from the file, if the file says.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys. At 1 it follows fully, starting from the root key. At 0 it doesn't follow at all, so the recording stays at its own pitch.",
+            ),
+            (
+                "noise density",
+                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear; fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number. Because they are partials, a filter, the magnet, or a morph works on the noise too.",
+            ),
+            (
+                "model",
+                "High-quality, the default, models the recording as the sines it is made of, a few dozen at a time, plus its noise as separate partials. It thins the sound a little, and suits the magnet and the morphs. Unnecessarily high-quality makes every bin of the analysis a partial, with each stereo side separate. Every frame, it steers each bin onto the recording's own phase. At the recording's own speed and pitch, you get back the recording's actual waveform, with its noise, attacks, and width, the way a codec does. When you slow it down or change its pitch, it works out each bin's phase again from the bin's frequency and from where its energy lies in time. So a steady sine stays one sine, a voice's harmonics keep their shape, and the parts of an attack still arrive together. A full mix needs about 700 partials per side, so set the render's partials to 2048 or more. Changing the model analyses the recording again.",
+            ),
+            (
+                "sine test",
+                "How sure the analysis must be that a peak is a sine before it becomes a partial. It is measured in bins: how far the neighbouring bins may point away from the peak. A strict value, such as 0.25, keeps only clean, steady tones as partials, and plays everything else as noise partials. A loose value, 1 by default, keeps more as partials: a dense mix keeps more detail, but noise turns into many short sines. 2 lets everything through. Below 200 Hz, everything becomes a partial. Changing it analyses the recording again.",
+            ),
+            (
+                "attacks",
+                "On by default. When the recording is slowed down, each attack the analysis finds plays at its original speed for the attack's length. Only the sustained part is stretched, so a slowed recording keeps its snap.",
+            ),
             ("attack", "How long each attack plays at its original speed, in seconds."),
-            ("floor", "How far below the loudest partial at each moment a partial can be and still be kept, in dB. Lower values give a cleaner, sparser sound; higher values keep more detail and noise. Changing it analyses the recording again."),
-            ("bands", "How the spectrum is divided for analysis. Four bands uses long windows for the bass and shorter ones for the highs. Octaves looks at each octave for the same number of cycles of its own frequency, so the window shrinks smoothly from long in the bass to very short at the top. Changing it analyses the recording again."),
-            ("cycles", "For octave bands, how many cycles of its frequency each band is looked at for. A few, such as 4 to 6, give snappy attacks but blurred, rougher tone. Many, such as 20, give exact, pure tone but smeared attacks. The analysis can tell apart about half this many harmonics of a note. Changing it analyses the recording again."),
+            (
+                "floor",
+                "How far below the loudest partial at each moment a partial can be and still be kept, in dB. Lower values give a cleaner, sparser sound; higher values keep more detail and noise. Changing it analyses the recording again.",
+            ),
+            (
+                "bands",
+                "How the spectrum is divided for analysis. Four bands uses long windows for the bass and shorter ones for the highs. Octaves looks at each octave for the same number of cycles of its own frequency, so the window shrinks smoothly from long in the bass to very short at the top. Changing it analyses the recording again.",
+            ),
+            (
+                "cycles",
+                "For octave bands, how many cycles of its frequency each band is looked at for. A few, such as 4 to 6, give snappy attacks but blurred, rougher tone. Many, such as 20, give exact, pure tone but smeared attacks. The analysis can tell apart about half this many harmonics of a note. Changing it analyses the recording again.",
+            ),
             ("embedded", "Whether a saved patch contains the recording itself, rather than just where its file is."),
         ],
     },
@@ -732,7 +954,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The note's pitch, which is the lowest mode's pitch, in semitones from the key you play."),
             ("level", "Every mode's level is multiplied by this."),
-            ("strike", "Where the body is struck, from 0 at one end to 1 at the other. On a drum skin, 0 is the centre; on a tine, it is the held end."),
+            (
+                "strike",
+                "Where the body is struck, from 0 at one end to 1 at the other. On a drum skin, 0 is the centre; on a tine, it is the held end.",
+            ),
             ("pickup", "Where the body is heard from, measured along it the same way as the strike."),
         ],
         outputs: &[("partials", "The body's modes.")],
@@ -748,14 +973,23 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("pitch", "The note's pitch, in semitones from the key you play."),
             ("level", "Every partial's level is multiplied by this."),
-            ("operator # level", "The operator's level. For a carrier, it is how loud the carrier is; for a modulator, it is the index."),
+            (
+                "operator # level",
+                "The operator's level. For a carrier, it is how loud the carrier is; for a modulator, it is the index.",
+            ),
             ("feedback", "How much operator 4 modulates itself."),
         ],
         outputs: &[("partials", "The FM sound's harmonics.")],
         settings: &[
-            ("algorithm", "How the operators are connected: stack (4 into 3 into 2 into 1), pairs (2 into 1, and 4 into 3), three into one, or all carriers."),
+            (
+                "algorithm",
+                "How the operators are connected: stack (4 into 3 into 2 into 1), pairs (2 into 1, and 4 into 3), three into one, or all carriers.",
+            ),
             ("operator # ratio", "The operator's frequency, as a whole-number multiple of the pitch, from 1 to 32."),
-            ("harmonics", "How many harmonics to work out, from 64 to 1024. Use more for low notes and bright sounds, and fewer to save CPU."),
+            (
+                "harmonics",
+                "How many harmonics to work out, from 64 to 1024. Use more for low notes and bright sounds, and fewer to save CPU.",
+            ),
         ],
     },
     About {
@@ -763,7 +997,10 @@ static ABOUT: &[About] = &[
         text: "Turns partials up or down, the way the gain module does for sound. On its own, it changes every partial equally. With its choosing, you can boost or cut a band, remove the even partials, or swell partials 2 to 5 with an envelope on the amplitude while the rest stay put.",
         inputs: &[
             ("partials", "The partials to change."),
-            ("amplitude", "The chosen partials' levels are multiplied by this. 1 leaves them as they are, and 0 silences them. Connect an envelope here."),
+            (
+                "amplitude",
+                "The chosen partials' levels are multiplied by this. 1 leaves them as they are, and 0 silences them. Connect an envelope here.",
+            ),
             ("dB", "How far to turn the chosen partials up or down, in dB."),
         ],
         outputs: &[("partials", "The partials, with the chosen ones turned up or down.")],
@@ -787,14 +1024,23 @@ static ABOUT: &[About] = &[
         text: "Lays an analog filter's shape over the partials. Each partial's level is multiplied by how much a low pass, high pass, band pass, notch, peak, or shelf filter would let through at its frequency.\n\nIt shapes tone the way a filter does, but nothing rings and nothing self-oscillates: a resonance here is only a peak in the curve. You can sweep the cutoff as fast as you like and it stays exact. It leaves the phases alone, which changes the waveform a little but not the sound.\n\nThe stages setting stacks more of the same filter. Each stage makes a low or high pass 12 dB per octave steeper, with the resonance only on the first stage. Other shapes get sharper.",
         inputs: &[
             ("partials", "The partials to filter."),
-            ("cutoff", "The filter's frequency, in Hz. It is where a low or high pass starts to fall, the centre of a band, notch, or peak, or the halfway point of a shelf."),
-            ("resonance", "The filter's Q. 0.71 is flat up to the cutoff. Higher values make a peak there, and make a band or notch narrower."),
+            (
+                "cutoff",
+                "The filter's frequency, in Hz. It is where a low or high pass starts to fall, the centre of a band, notch, or peak, or the halfway point of a shelf.",
+            ),
+            (
+                "resonance",
+                "The filter's Q. 0.71 is flat up to the cutoff. Higher values make a peak there, and make a band or notch narrower.",
+            ),
             ("gain", "For the peak and the shelves, how far they boost or cut, in dB."),
         ],
         outputs: &[("partials", "The partials, filtered.")],
         settings: &[
             ("response", "The filter's shape: low pass, high pass, band pass, notch, peak, low shelf, or high shelf."),
-            ("stages", "How many filters in a row, from 1 to 8. Each one makes a low or high pass 12 dB per octave steeper."),
+            (
+                "stages",
+                "How many filters in a row, from 1 to 8. Each one makes a low or high pass 12 dB per octave steeper.",
+            ),
         ],
     },
     About {
@@ -803,13 +1049,25 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to notch."),
             ("spacing", "How far apart the notches are: in octaves for a phaser, or in hertz for a flanger."),
-            ("position", "Where the notches are, as a fraction of the spacing. Going from 0 to 1 slides each notch to where the next one was."),
-            ("rate", "How many spacings per second the notches move on their own. Above 0 they rise forever; below 0 they fall."),
+            (
+                "position",
+                "Where the notches are, as a fraction of the spacing. Going from 0 to 1 slides each notch to where the next one was.",
+            ),
+            (
+                "rate",
+                "How many spacings per second the notches move on their own. Above 0 they rise forever; below 0 they fall.",
+            ),
             ("depth", "How deep the notches are. 1 cuts to silence at their centres, and 0 has no notches."),
-            ("sharpness", "How narrow the notches are. 1 is like a phaser's; above 1 is narrower, and below 1 is wider."),
+            (
+                "sharpness",
+                "How narrow the notches are. 1 is like a phaser's; above 1 is narrower, and below 1 is wider.",
+            ),
             ("lowest", "Where the notches fade in, in Hz. There are none below this."),
             ("highest", "Where the notches fade out, in Hz. There are none above this."),
-            ("fade", "How much of the range from lowest to highest the notches fade in and out over. At 0, the notches are full depth throughout. At 1, they fade over the whole range, which gives the endless rise of the barber pole."),
+            (
+                "fade",
+                "How much of the range from lowest to highest the notches fade in and out over. At 0, the notches are full depth throughout. At 1, they fade over the whole range, which gives the endless rise of the barber pole.",
+            ),
         ],
         outputs: &[("partials", "The partials, notched.")],
         settings: &[("spacing", "Octaves apart, like a phaser's notches, or hertz apart, like a flanger's.")],
@@ -819,7 +1077,10 @@ static ABOUT: &[About] = &[
         text: "Moves partials away from the harmonic series, according to their numbers. Stiffness and power leave the fundamental where it is, or very nearly, so the note keeps its pitch while its overtones move. Shift moves everything, the fundamental included.\n\nStiffness raises the upper partials the way a stiff string does. A little is the slight stretch that makes a piano sound like a piano; a lot gives a clang.\n\nPower spreads the partials out by raising their numbers to a power. Above 1 they spread wider and sound metallic. Below 1 they squeeze together and sound like a gong. Sweeping it moves between harmonic and inharmonic.\n\nShift adds a number of hertz to every partial, as a frequency shifter does, so no two stay in a whole-number ratio. It goes from slight beating to clangorous.\n\nTo move chosen partials by musical intervals instead, use the pitch changer.",
         inputs: &[
             ("partials", "The partials to move."),
-            ("stiffness", "How stiff the string is. 0 is harmonic, 0.0004 is the middle of a grand piano, and 0.01 is a clang."),
+            (
+                "stiffness",
+                "How stiff the string is. 0 is harmonic, 0.0004 is the middle of a grand piano, and 0.01 is a clang.",
+            ),
             ("power", "The partials spread out as their numbers raised to this power. 1 is harmonic."),
             ("shift", "The number of hertz added to every partial."),
         ],
@@ -836,7 +1097,10 @@ static ABOUT: &[About] = &[
             ("sustain", "The level each partial settles at while the key is held, from 0 to 1."),
             ("release", "How long a partial at the pivot takes to fall 60 dB after you let go of the key, in seconds."),
             ("pivot", "The frequency whose partials use the decay and release exactly as set, in Hz."),
-            ("ratio", "The times are multiplied by this for each octave above the pivot, and divided by it for each octave below. Below 1, the highs die first."),
+            (
+                "ratio",
+                "The times are multiplied by this for each octave above the pivot, and divided by it for each octave below. Below 1, the highs die first.",
+            ),
         ],
         outputs: &[("partials", "The partials, each with its own envelope.")],
         settings: &[],
@@ -848,7 +1112,10 @@ static ABOUT: &[About] = &[
             ("partials", "The partials to place."),
             ("width", "How far towards the sides the partials go. 0 is not at all, and 1 is fully."),
             ("rate", "For rotate, how many times per second each partial swings from side to side and back."),
-            ("mono below", "Partials below this frequency stay where they were, in Hz. The spread fades in over the octave above it. 0 turns this off."),
+            (
+                "mono below",
+                "Partials below this frequency stay where they were, in Hz. The spread fades in over the octave above it. 0 turns this off.",
+            ),
         ],
         outputs: &[("partials", "The partials, placed.")],
         settings: &[("placing", "How the partials are placed: alternate, random, or rotate.")],
@@ -858,17 +1125,26 @@ static ABOUT: &[About] = &[
         text: "Copies partials at intervals in semitones: octaves, fifths, chords, or anything in between.\n\nIn chord mode, every chosen partial sounds at every interval all the time. So one voice can play an octave and a fifth, or a whole chord, and everything after it shapes the result as one spectrum. Each copy takes its own slot, so the more intervals you use, the fewer partials are kept.\n\nIn particles mode, the copies come and go. Each particle is a little grain: a single chosen partial at an interval picked from the list. It swells and fades over about the duration, and sits at a random place within the spread. The density says how many start each second. A particle follows its partial while it lives, so it shares that partial's envelope and flutter. Sparse, short particles add glitter to a sound. Dense, long ones make a shimmering cloud of harmony around it.",
         inputs: &[
             ("partials", "The partials to copy."),
-            ("level", "How loud the copies are compared with the partials they copy. In chord mode, a copy at 0 semitones uses the dry level instead."),
+            (
+                "level",
+                "How loud the copies are compared with the partials they copy. In chord mode, a copy at 0 semitones uses the dry level instead.",
+            ),
             ("density", "For particles, how many start each second. At most 64 sound at once."),
             ("duration", "For particles, roughly how long each one lasts, in seconds."),
             ("spread", "For particles, how far from their partial's own place they can sit between left and right."),
-            ("dry", "How loud the chosen partials are as they came in. In chord mode, this is the copy at 0 semitones; in particles mode, it is the partials the particles are drawn from. At 0, only the copies sound, so a list of \"-1\" moves the chosen partials down a semitone. Partials that aren't chosen always pass through unchanged."),
+            (
+                "dry",
+                "How loud the chosen partials are as they came in. In chord mode, this is the copy at 0 semitones; in particles mode, it is the partials the particles are drawn from. At 0, only the copies sound, so a list of \"-1\" moves the chosen partials down a semitone. Partials that aren't chosen always pass through unchanged.",
+            ),
         ],
         outputs: &[("partials", "The partials and their copies.")],
         settings: &[
             ("skip unheard", SKIP_UNHEARD),
             ("mode", "Chord plays every copy all the time. Particles makes the copies come and go."),
-            ("intervals", "The intervals in semitones, separated by commas, up to 8. 0, 7, 12 is the root, a fifth, and an octave. Decimals give the pitches in between, and values below 0 go down."),
+            (
+                "intervals",
+                "The intervals in semitones, separated by commas, up to 8. 0, 7, 12 is the root, a fifth, and an octave. Decimals give the pitches in between, and values below 0 go down.",
+            ),
         ],
     },
     About {
@@ -877,14 +1153,26 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to modulate: the carriers."),
             ("pitch", "The note's pitch, in semitones. The modulator's frequency is the ratio times this."),
-            ("ratio", "The modulator's frequency, as a multiple of the pitch. Whole numbers sound harmonic; others sound clangorous."),
-            ("index", "For FM, the index: how deep the modulation goes. 0 is none, 1 is gentle, and 5 is bright. For AM, it is the depth, with 1 as full."),
+            (
+                "ratio",
+                "The modulator's frequency, as a multiple of the pitch. Whole numbers sound harmonic; others sound clangorous.",
+            ),
+            (
+                "index",
+                "For FM, the index: how deep the modulation goes. 0 is none, 1 is gentle, and 5 is bright. For AM, it is the depth, with 1 as full.",
+            ),
         ],
         outputs: &[("partials", "The carriers' sidebands.")],
         settings: &[
             ("skip unheard", SKIP_UNHEARD),
-            ("modulation", "Frequency (FM), amplitude (AM), or ring modulation. Ring is AM with the carrier itself removed."),
-            ("sidebands", "For FM, how many sidebands on each side of every carrier, from 1 to 16. Use the highest the index reaches, plus one or two."),
+            (
+                "modulation",
+                "Frequency (FM), amplitude (AM), or ring modulation. Ring is AM with the carrier itself removed.",
+            ),
+            (
+                "sidebands",
+                "For FM, how many sidebands on each side of every carrier, from 1 to 16. Use the highest the index reaches, plus one or two.",
+            ),
         ],
     },
     About {
@@ -894,9 +1182,15 @@ static ABOUT: &[About] = &[
             ("partials", "The partials to move."),
             ("depth", "How far each partial's level wanders, in dB either way."),
             ("pitch", "How far each partial's pitch wanders, in cents either way."),
-            ("rate", "How often each partial wanders somewhere new, in times per second. Each partial's own rate is close to this, so they never move in step."),
+            (
+                "rate",
+                "How often each partial wanders somewhere new, in times per second. Each partial's own rate is close to this, so they never move in step.",
+            ),
             ("pivot", "The frequency where the depths are exactly as set, in Hz."),
-            ("ratio", "The depths are multiplied by this for each octave above the pivot, and divided by it for each octave below. Above 1, the highs wander more."),
+            (
+                "ratio",
+                "The depths are multiplied by this for each octave above the pivot, and divided by it for each octave below. Above 1, the highs wander more.",
+            ),
         ],
         outputs: &[("partials", "The partials, wandering.")],
         settings: &[],
@@ -931,7 +1225,10 @@ static ABOUT: &[About] = &[
             ("least excited", "Partials whose spectrum means no excitement."),
             ("most excited", "Partials whose spectrum means full excitement."),
             ("probe", "The partials measured against them. If nothing is connected, a is used."),
-            ("smoothing", "How long excitement takes to follow, in seconds, until it is 99.9 percent of the way there."),
+            (
+                "smoothing",
+                "How long excitement takes to follow, in seconds, until it is 99.9 percent of the way there.",
+            ),
         ],
         outputs: &[("partials", "The morph between a and b."), ("excitement", "How excited it is, from 0 to 1.")],
         settings: &[(
@@ -966,7 +1263,10 @@ static ABOUT: &[About] = &[
         outputs: &[("partials", "The partials, distorted.")],
         settings: &[
             ("shape", "The distortion's shape, the same as in the distortion module."),
-            ("round", "Off by default, so partials that are not harmonics pass through. When on, each one is treated as the nearest harmonic, so a stack or a stretched sound is distorted too, but loses its detuning."),
+            (
+                "round",
+                "Off by default, so partials that are not harmonics pass through. When on, each one is treated as the nearest harmonic, so a stack or a stretched sound is distorted too, but loses its detuning.",
+            ),
         ],
     },
     About {
@@ -975,14 +1275,20 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to echo."),
             ("time", "The delay at 1 kHz, in seconds."),
-            ("tilt", "How the delay bends with frequency. Each octave above 1 kHz multiplies it by 2 to the power of the tilt. Below 0, the highs come sooner and the lows later."),
+            (
+                "tilt",
+                "How the delay bends with frequency. Each octave above 1 kHz multiplies it by 2 to the power of the tilt. Below 0, the highs come sooner and the lows later.",
+            ),
             ("feedback", "How much of each echo repeats."),
             ("mix", "How loud the echoes are compared with the partials."),
         ],
         outputs: &[("partials", "The partials, followed by their echoes.")],
         settings: &[
             ("longest", "The longest delay any partial can have, in seconds. This sets how much memory is kept."),
-            ("dry at the time", "Off by default, so the partials pass through at once. When on, they pass through at the time, the delay at 1 kHz, once and without feedback. This keeps twice the memory."),
+            (
+                "dry at the time",
+                "Off by default, so the partials pass through at once. When on, they pass through at the time, the delay at 1 kHz, once and without feedback. This keeps twice the memory.",
+            ),
         ],
     },
     About {
@@ -1003,18 +1309,48 @@ static ABOUT: &[About] = &[
             ("partials", "The partials to delay."),
             ("time", "The delay at the pivot, in seconds."),
             ("pivot", "The frequency where the time is set."),
-            ("slope", "How the delay changes away from the pivot, in seconds per octave. Above 0, higher partials come later; below 0, they come sooner. A delay is never less than 0."),
-            ("curve", "How the octaves away from the pivot are counted. At 1, each octave counts the same. Above 1, the delay changes little near the pivot and quickly far from it. Below 1, it is the other way round."),
-            ("sensitivity", "With transients on, how easily an attack opens the gate. At 1, the smallest rise opens it; at 0, nothing does."),
+            (
+                "slope",
+                "How the delay changes away from the pivot, in seconds per octave. Above 0, higher partials come later; below 0, they come sooner. A delay is never less than 0.",
+            ),
+            (
+                "curve",
+                "How the octaves away from the pivot are counted. At 1, each octave counts the same. Above 1, the delay changes little near the pivot and quickly far from it. Below 1, it is the other way round.",
+            ),
+            (
+                "sensitivity",
+                "With transients on, how easily an attack opens the gate. At 1, the smallest rise opens it; at 0, nothing does.",
+            ),
             ("hold", "With transients on, how long the gate stays open after an attack has passed, in seconds."),
-            ("release", "With transients on, how long the delayed partials take to come back after the gate closes, in seconds."),
+            (
+                "release",
+                "With transients on, how long the delayed partials take to come back after the gate closes, in seconds.",
+            ),
         ],
-        outputs: &[("partials", "The partials as they arrive, or at the time, where the gate lets them through, followed by the delayed ones."), ("gate", "The gate, from 0 for closed to 1 for open, so the attacks can move anything else. With dry at the time on, it is heard at the time.")],
+        outputs: &[
+            (
+                "partials",
+                "The partials as they arrive, or at the time, where the gate lets them through, followed by the delayed ones.",
+            ),
+            (
+                "gate",
+                "The gate, from 0 for closed to 1 for open, so the attacks can move anything else. With dry at the time on, it is heard at the time.",
+            ),
+        ],
         settings: &[
             ("longest", "The longest delay any partial can have, in seconds. This sets how much memory is kept."),
-            ("transients", "Off by default, so everything is delayed. When on, attacks pass straight through a gate, and the delayed partials drop away while it is open."),
-            ("transients echoed", "On by default, so the delay hears an attack too, and it comes again, delayed. When off, an attack is heard only once, as it came."),
-            ("dry at the time", "Off by default, so the undelayed partials are heard only where the transients gate lets them through. When on, they are heard whole at the time, the delay at the pivot, with the gate along with them."),
+            (
+                "transients",
+                "Off by default, so everything is delayed. When on, attacks pass straight through a gate, and the delayed partials drop away while it is open.",
+            ),
+            (
+                "transients echoed",
+                "On by default, so the delay hears an attack too, and it comes again, delayed. When off, an attack is heard only once, as it came.",
+            ),
+            (
+                "dry at the time",
+                "Off by default, so the undelayed partials are heard only where the transients gate lets them through. When on, they are heard whole at the time, the delay at the pivot, with the gate along with them.",
+            ),
         ],
     },
     About {
@@ -1023,13 +1359,25 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to pull."),
             ("strength", "How far each partial moves towards its target, from 0, not at all, to 1, all the way."),
-            ("reach", "How far away a target can pull from, in semitones. The pull fades out over one more semitone beyond that. At 96, it pulls from anywhere."),
+            (
+                "reach",
+                "How far away a target can pull from, in semitones. The pull fades out over one more semitone beyond that. At 96, it pulls from anywhere.",
+            ),
         ],
         outputs: &[("partials", "The partials, pulled.")],
         settings: &[
-            ("targets", "The targets, separated by commas. Write semitones above the fundamental as 7s or -12s, and hertz as 440h. Add every 12s to repeat the semitone targets every 12 semitones, up and down; any number works."),
-            ("fundamental", "What semitone targets count from: the note you play, or partial 1 as it arrives, which follows a stretched or shifted fundamental."),
-            ("normalize", "On by default. Partials pulled onto the same target merge into one as the strength nears 1, keeping their combined power exactly. When off, they add together with whatever phases they arrive at."),
+            (
+                "targets",
+                "The targets, separated by commas. Write semitones above the fundamental as 7s or -12s, and hertz as 440h. Add every 12s to repeat the semitone targets every 12 semitones, up and down; any number works.",
+            ),
+            (
+                "fundamental",
+                "What semitone targets count from: the note you play, or partial 1 as it arrives, which follows a stretched or shifted fundamental.",
+            ),
+            (
+                "normalize",
+                "On by default. Partials pulled onto the same target merge into one as the strength nears 1, keeping their combined power exactly. When off, they add together with whatever phases they arrive at.",
+            ),
         ],
     },
     About {
@@ -1037,8 +1385,14 @@ static ABOUT: &[About] = &[
         text: "Makes every partial follow its input slowly. Its level rises at the attack speed and falls at the release speed, and its frequency glides in pitch at the glide speed.\n\nThe spectrum smears over time, so fast changes blur into washes. A partial that stops fades out over the release instead of vanishing, and a new note's partials glide from the last note's.\n\nHold freezes every partial where it is, whatever comes in, holding the sound on one moment. It is a spectral freeze, and it sounds lovely on resynthesis.",
         inputs: &[
             ("partials", "The partials to slow down."),
-            ("attack", "How long a partial's level takes to rise, in seconds, until it is 99.9 percent of the way there."),
-            ("release", "How long a partial's level takes to fall, in seconds. It is also how long a partial that stops arriving takes to fade."),
+            (
+                "attack",
+                "How long a partial's level takes to rise, in seconds, until it is 99.9 percent of the way there.",
+            ),
+            (
+                "release",
+                "How long a partial's level takes to fall, in seconds. It is also how long a partial that stops arriving takes to fade.",
+            ),
             ("glide", "How long a partial's frequency takes to reach a new one, in seconds, moving evenly in pitch."),
             ("hold", "At 0.5 and above, every partial freezes where it is."),
         ],
@@ -1051,9 +1405,15 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to compress."),
             ("threshold", "The level above which a partial is turned down, in dB."),
-            ("ratio", "How hard it compresses. At 4, a partial rises 1 dB for every 4 dB it is above the threshold. At 50, it is held at the threshold. Below 1, it expands."),
+            (
+                "ratio",
+                "How hard it compresses. At 4, a partial rises 1 dB for every 4 dB it is above the threshold. At 50, it is held at the threshold. Below 1, it expands.",
+            ),
             ("knee", "How gradually compression starts around the threshold, in dB."),
-            ("attack", "How quickly a partial is turned down once it goes over, in seconds, until it is 99.9 percent of the way there."),
+            (
+                "attack",
+                "How quickly a partial is turned down once it goes over, in seconds, until it is 99.9 percent of the way there.",
+            ),
             ("release", "How quickly it comes back, in seconds, until it is 99.9 percent of the way there."),
             ("makeup", "How far every partial is turned up afterwards, in dB."),
         ],
@@ -1066,13 +1426,13 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to copy."),
             ("detune", "How far the outermost copies are from the partial, in cents."),
-            ("spread", "How far apart the copies sit between left and right. 0 puts them all in the centre; 1 puts the outermost fully to each side."),
+            (
+                "spread",
+                "How far apart the copies sit between left and right. 0 puts them all in the centre; 1 puts the outermost fully to each side.",
+            ),
         ],
         outputs: &[("partials", "The copies.")],
-        settings: &[
-            ("copies", "How many copies of each partial, from 1 to 8."),
-            ("skip unheard", SKIP_UNHEARD),
-        ],
+        settings: &[("copies", "How many copies of each partial, from 1 to 8."), ("skip unheard", SKIP_UNHEARD)],
     },
     About {
         name: "additive/mix",
@@ -1126,7 +1486,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("partials", "The partials to turn into sound."),
             ("ceiling", "The frequency at and above which partials are left out, in Hz."),
-            ("phase", "Phase modulation of the whole sound, in cycles of the fundamental. Each partial moves its number times as far, the same way an oscillator's phase input moves its wave. An LFO here gives vibrato of the wave's position; an oscillator gives PM. Unlike the rest of additive, the sidebands this makes are created in the render, so fast, deep modulation can alias, as it does on sound."),
+            (
+                "phase",
+                "Phase modulation of the whole sound, in cycles of the fundamental. Each partial moves its number times as far, the same way an oscillator's phase input moves its wave. An LFO here gives vibrato of the wave's position; an oscillator gives PM. Unlike the rest of additive, the sidebands this makes are created in the render, so fast, deep modulation can alias, as it does on sound.",
+            ),
         ],
         outputs: &[("audio", "The partials as sound.")],
         settings: &[(
@@ -1485,7 +1848,10 @@ static ABOUT: &[About] = &[
                 "overlap",
                 "How many windows of the spectrum overlap: a new one every window over this many samples. More is smoother, above all where bins are changed a great deal, and costs as many times more.",
             ),
-            ("variables", "How many variables the code has. A new one is a state called v and its number; the last are taken away first."),
+            (
+                "variables",
+                "How many variables the code has. A new one is a state called v and its number; the last are taken away first.",
+            ),
             (
                 "oversampling",
                 "Runs the code at 2, 4, or 8 times the sample rate, the inputs raised and the outputs brought back down by steep filters, so that what a nonlinear line makes above half the sample rate is taken away rather than folding back down as aliasing. sr is then the higher rate, and a history counts its samples. None by default.",
@@ -1506,7 +1872,10 @@ static ABOUT: &[About] = &[
                 "library",
                 "The files of functions the code uses by #! use, kept with the patch so that it plays where the files are not. Not shown: it is made as code is sent, from the code's own folder and the library folder.",
             ),
-            ("variable # name", "What the code calls it: letters, digits, and _, beginning with a letter. As an input or an output, it is also the port's name."),
+            (
+                "variable # name",
+                "What the code calls it: letters, digits, and _, beginning with a letter. As an input or an output, it is also the port's name.",
+            ),
             (
                 "variable # kind",
                 "Input: what comes into the module, read only. State: kept from sample to sample, inside the module. Output: a state the module gives out.",
@@ -1515,7 +1884,10 @@ static ABOUT: &[About] = &[
                 "variable # type",
                 "Number: itself, and as a state what it was the sample before. History: its last so many samples, read as v[n-1] to v[n-k]. Delay line: a history that may also be read at a place that moves, between samples. Phase: a state kept within 0 and 1, wrapping, for an oscillator. Smoothed: glides to what is given it, or to what comes in, so that a step becomes a curve. Array: a state of so many places, read as a[k] and given as a[k] = value, for a filter's coefficients, a table, or a buffer of your own; with more than one column, read and given as m[i, j]. Clamped, wrapped, and folded: kept between a low and a high, held at the ends, wrapping round, or folding back. Saturated: bent towards a limit by a curve. Whole: rounded to a whole number. Slewed: moves towards what is given it no faster than so much a second. Decaying: falls away towards 0 by itself, so env = max(env, gate) is struck by a gate. Timer: counts up by itself, in seconds or samples, until given 0. Integrated: given a rate, and read as all of it added up, so a frequency becomes a phase. Differentiated: read as how fast what is given it changes, a second. Trigger: an input read as 1 at the sample it crosses its threshold, and 0 otherwise. Noise: drawn afresh each sample, read only. Measured: given a value each sample, and read as the mean, RMS, least, or greatest of its last so many, or its peak. Complex: two states, z.re and z.im, read and given as one complex number.",
             ),
-            ("variable # history", "How many samples back a history or a delay line reaches, at the code's rate: 48000 is a second at 48 kHz."),
+            (
+                "variable # history",
+                "How many samples back a history or a delay line reaches, at the code's rate: 48000 is a second at 48 kHz.",
+            ),
             (
                 "variable # interpolation",
                 "How a delay line or an array is read between its samples. None: the whole sample before, which steps as the place moves. Linear: a straight line between the two either side. Cubic: a curve through four, smoother still. An array wraps round as it is read between its last place and its first, and one of rows and columns is read a straight line each way.",
@@ -1528,8 +1900,14 @@ static ABOUT: &[About] = &[
                 "variable # release",
                 "How long a smoothed value takes to glide 63 percent of the way down, in seconds, where it is to fall at another speed than it rises, as an envelope follower does: a short time and a long release follow a sound's peaks. As long as the time, it follows the time.",
             ),
-            ("variable # low", "The lowest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to."),
-            ("variable # high", "The highest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to."),
+            (
+                "variable # low",
+                "The lowest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to.",
+            ),
+            (
+                "variable # high",
+                "The highest a clamped, wrapped, or folded value is kept at, or a walk of noise goes to.",
+            ),
             (
                 "variable # curve",
                 "How a saturated value bends towards its limit. Tanh: the gentlest, never quite reaching it. Cubic: reaches it and goes flat. Sine: the same, rounder. Hard: held there, a hard clip.",
@@ -1549,7 +1927,10 @@ static ABOUT: &[About] = &[
                 "variable # edge",
                 "When a trigger reads 1: rising, the sample its input goes above the threshold; falling, the sample it goes back below; either, both.",
             ),
-            ("variable # threshold", "What a trigger's input crosses to fire: 0.5 for a gate, 0 for the zero crossings of a sound."),
+            (
+                "variable # threshold",
+                "What a trigger's input crosses to fire: 0.5 for a gate, 0 for the zero crossings of a sound.",
+            ),
             (
                 "variable # distribution",
                 "What noise is drawn from. Uniform: every value from -1 to 1 alike, as rand. Gaussian: the bell curve, now and then beyond 1. Pink: falling 3 dB an octave, even to the ear. Brown: falling 6 dB an octave, a rumble. Each of these about as loud as rand. Walk: wandering between the low and the high, at most the speed a second.",
@@ -1676,17 +2057,41 @@ static ABOUT: &[About] = &[
         text: "It spins filters of one kind evenly around a wheel, turning together, each fading in as it starts and out as it ends, so the sweep rises or falls for ever without a jump, the way a Shepard tone climbs. The barber-pole phaser and flanger are two wheels of this sort. A filter that reaches the end of its span wraps to the start only while it is silent, so you never hear the wrap.\n\nLow passes, band passes, high passes, notches, peaks, combs, vowels: anything that sweeps can spin. Its rate is how many filters a second enter the wheel, so it is the rhythm of the thing whatever the count and span, and it takes tempo sync. A wheel of vowels wants a span of five octaves or more to get through many of them.\n\nTwo filters are the least it needs; more make the wheel smoother and the pulse of the fading less heard.",
         inputs: &[
             ("audio", "The sound to filter."),
-            ("frequency", "The frequency in the middle of the span, in hertz. For vowels, it chooses the vowel there, as the vowel filter's does."),
-            ("span", "How many octaves each filter travels before it wraps round, half above the frequency and half below. Vowels want five or more to pass through many."),
-            ("rate", "How many filters a second enter the wheel, in hertz: the rhythm of it, whatever the span and the count of filters. Rising above 0, falling below it, still at 0. Tempo sync moves it, and leaves the frequency where it is."),
-            ("rate spread", "How much faster the right channel's wheel turns than the left's, in hertz, half each way: at a rate of 0 and a spread of 2, the left falls at 1 Hz and the right rises at 1 Hz."),
-            ("position", "Filters' entries added to the wheel's own, 1 being one more filter in: turn it by hand, or by a modulator with the rate at 0, where a ramp from 0 to 1 at so many hertz is that rate."),
-            ("stereo offset", "How far the right channel's wheel is ahead of the left's, in filters' entries: at 0.5, the right's filters sit halfway between the left's."),
-            ("resonance", "From 0 to 1, as the kind has it: the state-variable filters' Q from 0.71 to 25, the combs' feedback up to 0.99, or the vowels' resonance."),
+            (
+                "frequency",
+                "The frequency in the middle of the span, in hertz. For vowels, it chooses the vowel there, as the vowel filter's does.",
+            ),
+            (
+                "span",
+                "How many octaves each filter travels before it wraps round, half above the frequency and half below. Vowels want five or more to pass through many.",
+            ),
+            (
+                "rate",
+                "How many filters a second enter the wheel, in hertz: the rhythm of it, whatever the span and the count of filters. Rising above 0, falling below it, still at 0. Tempo sync moves it, and leaves the frequency where it is.",
+            ),
+            (
+                "rate spread",
+                "How much faster the right channel's wheel turns than the left's, in hertz, half each way: at a rate of 0 and a spread of 2, the left falls at 1 Hz and the right rises at 1 Hz.",
+            ),
+            (
+                "position",
+                "Filters' entries added to the wheel's own, 1 being one more filter in: turn it by hand, or by a modulator with the rate at 0, where a ramp from 0 to 1 at so many hertz is that rate.",
+            ),
+            (
+                "stereo offset",
+                "How far the right channel's wheel is ahead of the left's, in filters' entries: at 0.5, the right's filters sit halfway between the left's.",
+            ),
+            (
+                "resonance",
+                "From 0 to 1, as the kind has it: the state-variable filters' Q from 0.71 to 25, the combs' feedback up to 0.99, or the vowels' resonance.",
+            ),
         ],
         outputs: &[("audio", "The sound through the wheel.")],
         settings: &[
-            ("kind", "The kind of filter the wheel is made of: low pass, band pass, high pass, notch, peak, a comb, a comb with its feedback negative, or vowels."),
+            (
+                "kind",
+                "The kind of filter the wheel is made of: low pass, band pass, high pass, notch, peak, a comb, a comb with its feedback negative, or vowels.",
+            ),
             ("filters", "How many filters go round, 2 to 8. More make a smoother wheel at more cost."),
             ("key tracking", "How far the frequency follows the keyboard: at 1, an octave up doubles it."),
         ],
@@ -1725,8 +2130,14 @@ static ABOUT: &[About] = &[
             ("time", "When the sound lands, in seconds. The rise takes up all of this time."),
             ("low", "Where the rise begins, in Hz. Everything below it comes first, all together."),
             ("high", "Where the rise ends, in Hz. Everything above it lands with the sound: the crack."),
-            ("curve", "How the rise moves through the octaves. At 1 it moves evenly. Above 1 it lingers in the lows and rushes the highs at the end, like a whip speeding up. Below 1 it is the other way round."),
-            ("band only", "Off by default, so the whole sound rises. When on, only the band from low to high rises. The rise is flat within the band and falls away over half an octave beyond each end, like a band pass. The sound itself still lands whole."),
+            (
+                "curve",
+                "How the rise moves through the octaves. At 1 it moves evenly. Above 1 it lingers in the lows and rushes the highs at the end, like a whip speeding up. Below 1 it is the other way round.",
+            ),
+            (
+                "band only",
+                "Off by default, so the whole sound rises. When on, only the band from low to high rises. The rise is flat within the band and falls away over half an octave beyond each end, like a band pass. The sound itself still lands whole.",
+            ),
         ],
     },
     About {
@@ -1734,112 +2145,277 @@ static ABOUT: &[About] = &[
         text: "It plays one wave that turns from a pulse into a saw as its shape moves, with a sub an octave down mixed in, hard sync, and up to 16 unison copies: Surge XT's Classic oscillator. Like all the Surge oscillators here, it runs at twice the sample rate and is brought down through the same filters Surge brings its scenes down by, so it sounds as Surge does with nothing after it. Each note starts it afresh, at the start of its wave with retrigger on, or at a random place in it with retrigger off, as Surge's does by default.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("shape", "From -1 to 1: at -1 a pulse, whose width is width 1; at 0 a saw; at 1 a saw with a second, narrower saw folded into it by the widths. Surge's Shape."),
-            ("width 1", "From 0 to 1: the pulse's width at a shape of -1, and where in the cycle the wave's second step falls at other shapes. Half to begin with."),
-            ("width 2", "From 0 to 1: where the sub's own steps fall, and so the shape of the second period of each pair. Half to begin with."),
+            (
+                "shape",
+                "From -1 to 1: at -1 a pulse, whose width is width 1; at 0 a saw; at 1 a saw with a second, narrower saw folded into it by the widths. Surge's Shape.",
+            ),
+            (
+                "width 1",
+                "From 0 to 1: the pulse's width at a shape of -1, and where in the cycle the wave's second step falls at other shapes. Half to begin with.",
+            ),
+            (
+                "width 2",
+                "From 0 to 1: where the sub's own steps fall, and so the shape of the second period of each pair. Half to begin with.",
+            ),
             ("sub mix", "How much of the cycle is the sub an octave down, from 0 for none to 1 for only the sub."),
-            ("sync", "Hard sync, in semitones: the wave is sped up by so many semitones and restarted at the note's own rate, the tearing, vocal sweep of a synced lead. 0 is no sync."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9."),
-            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06."),
+            (
+                "sync",
+                "Hard sync, in semitones: the wave is sped up by so many semitones and restarted at the note's own rate, the tearing, vocal sweep of a synced lead. 0 is no sync.",
+            ),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same, as Surge plays them in its others."),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same, as Surge plays them in its others.",
+            ),
             ("character", "Surge's Character: warm rolls off the top gently, neutral leaves it, bright lifts it."),
-            ("retrigger", "Whether each note starts the wave at its beginning, the same attack every time; off, each note and each copy starts at a random place in it."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "retrigger",
+                "Whether each note starts the wave at its beginning, the same attack every time; off, each note and each copy starts at a random place in it.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
         name: "modulators/surge xt/lfo",
         text: "It plays ten shapes (sine, triangle, square, saw, noise, sample and hold, envelope, step sequencer, MSEG, and formula), each bent by its deform, and multiplies the wave by an envelope of its own, with delay, attack, hold, decay, sustain, and release: Surge XT's LFO. Like Surge's, it works itself out once every 32 samples and glides from one value to the next.\n\nAs a voice LFO each note starts its own; as a scene LFO one plays for every voice, started by the first key after silence. Its step sequencer has 16 steps that can retrigger envelopes through its trigger outputs, and its MSEG is Surge's own, segment for segment.\n\nThe formula shape is not ported and gives nothing.",
         inputs: &[
-            ("rate", "How fast it cycles, in hertz: 1 is once a second. Surge shows the same rate. With tempo sync on, it follows the host's tempo, 1 Hz being a minim at 120."),
-            ("phase", "Where in its cycle each note starts it, from 0 to 1, in keytrigger and freerun. With rate off it is where the LFO stands, so moving it scans the shape, and the step sequencer scans its steps."),
-            ("shuffle", "For the step sequencer: from -1 to 1, how much longer every other step is than the one before it, the swing of Surge's shuffle. 0 is even."),
+            (
+                "rate",
+                "How fast it cycles, in hertz: 1 is once a second. Surge shows the same rate. With tempo sync on, it follows the host's tempo, 1 Hz being a minim at 120.",
+            ),
+            (
+                "phase",
+                "Where in its cycle each note starts it, from 0 to 1, in keytrigger and freerun. With rate off it is where the LFO stands, so moving it scans the shape, and the step sequencer scans its steps.",
+            ),
+            (
+                "shuffle",
+                "For the step sequencer: from -1 to 1, how much longer every other step is than the one before it, the swing of Surge's shuffle. 0 is even.",
+            ),
             ("amplitude", "How far the LFO output swings, from -1 to 1: negative turns it upside down."),
-            ("deform", "From -1 to 1, bends the shape as the deform type says: bends a sine, triangle, or saw; the square's width; how smooth the noise is; how a sample and hold or the step sequencer glides between values; the envelope's curve; and for the MSEG, how much each segment bends."),
+            (
+                "deform",
+                "From -1 to 1, bends the shape as the deform type says: bends a sine, triangle, or saw; the square's width; how smooth the noise is; how a sample and hold or the step sequencer glides between values; the envelope's curve; and for the MSEG, how much each segment bends.",
+            ),
             ("delay", "Seconds before the LFO's envelope begins its attack. 0 skips it."),
             ("attack", "Seconds for the envelope to rise from nothing to full. 0 starts at full."),
             ("hold", "Seconds the envelope stays at full before it decays."),
             ("decay", "Seconds for the envelope to fall from full to the sustain."),
             ("sustain", "The level the envelope holds while the key is down, from 0 to 1."),
-            ("release", "Seconds for the envelope to fall to nothing once the key is let go, heard with envelope releases on."),
+            (
+                "release",
+                "Seconds for the envelope to fall to nothing once the key is let go, heard with envelope releases on.",
+            ),
             ("step #", "A step of the step sequencer, from -1 to 1. Unipolar holds negative steps at 0."),
-            ("end level", "Where the MSEG's last segment ends, from -1 to 1, with its endpoint free; locked, it ends where the first begins."),
+            (
+                "end level",
+                "Where the MSEG's last segment ends, from -1 to 1, with its endpoint free; locked, it ends where the first begins.",
+            ),
             ("segment # level", "Where this MSEG segment starts, from -1 to 1; the segment before ends here."),
-            ("segment # duration", "How long this MSEG segment is, in cycles of the rate: 1 is one cycle. In the LFO edit mode the segments share one cycle."),
-            ("segment # control", "This segment's control point, from -1 to 1: the bend of a linear or S-curve, the height of a bezier's handle or a bump, how many cycles a sine, triangle, saw, or square segment makes, how many treads stairs have, and how rough a brownian walk is."),
-            ("segment # control time", "Where along the segment its control point is, from 0 to 1, for a bezier, a brownian walk, and the ratchets."),
+            (
+                "segment # duration",
+                "How long this MSEG segment is, in cycles of the rate: 1 is one cycle. In the LFO edit mode the segments share one cycle.",
+            ),
+            (
+                "segment # control",
+                "This segment's control point, from -1 to 1: the bend of a linear or S-curve, the height of a bezier's handle or a bump, how many cycles a sine, triangle, saw, or square segment makes, how many treads stairs have, and how rough a brownian walk is.",
+            ),
+            (
+                "segment # control time",
+                "Where along the segment its control point is, from 0 to 1, for a bezier, a brownian walk, and the ratchets.",
+            ),
         ],
         outputs: &[
             ("LFO", "The LFO: its shape times its envelope and amplitude. Connect it to anything to modulate it."),
-            ("raw wave", "The shape alone, before the envelope and amplitude; for the envelope shape, the envelope curved by the deform."),
+            (
+                "raw wave",
+                "The shape alone, before the envelope and amplitude; for the envelope shape, the envelope curved by the deform.",
+            ),
             ("envelope", "The LFO's own envelope alone, from 0 to 1."),
-            ("filter EG trigger", "A gate open for one block when a step or MSEG segment set to retrigger the filter envelope begins: connect it to an envelope's gate or trigger to restart it in time with the sequence."),
+            (
+                "filter EG trigger",
+                "A gate open for one block when a step or MSEG segment set to retrigger the filter envelope begins: connect it to an envelope's gate or trigger to restart it in time with the sequence.",
+            ),
             ("amp EG trigger", "The same, for steps and segments set to retrigger the amp envelope."),
         ],
         settings: &[
             ("shape", "Which of Surge's ten shapes it plays."),
-            ("deform type", "Which of Surge's deforms the deform is, for the shapes that have more than one: for sine, triangle, and saw, three bends; for the envelope, a blend, a power curve, or noise and steps; for sample and hold and the step sequencer, held or gliding by type 1, or Shortcircuit's smoother shape by type 2."),
-            ("trigger mode", "Keytrigger starts each note at the phase. Freerun runs in time with the host's song, every voice and note in step. Random starts each note at a random phase, and the step sequencer at a random step."),
+            (
+                "deform type",
+                "Which of Surge's deforms the deform is, for the shapes that have more than one: for sine, triangle, and saw, three bends; for the envelope, a blend, a power curve, or noise and steps; for sample and hold and the step sequencer, held or gliding by type 1, or Shortcircuit's smoother shape by type 2.",
+            ),
+            (
+                "trigger mode",
+                "Keytrigger starts each note at the phase. Freerun runs in time with the host's song, every voice and note in step. Random starts each note at a random phase, and the step sequencer at a random step.",
+            ),
             ("unipolar", "Whether it swings from 0 to 1 rather than -1 to 1."),
-            ("rate off", "Stops the LFO where the phase input puts it, as Surge's rate switched off does: the phase then picks the place in the shape."),
-            ("envelope", "Whether its envelope shapes it; off, it plays at full from the start, as Surge's delay switched off does."),
-            ("envelope releases", "Whether the envelope falls by the release time when the key is let go. Off, it never does, Surge's release of Forever, and an MSEG plays its own release instead."),
+            (
+                "rate off",
+                "Stops the LFO where the phase input puts it, as Surge's rate switched off does: the phase then picks the place in the shape.",
+            ),
+            (
+                "envelope",
+                "Whether its envelope shapes it; off, it plays at full from the start, as Surge's delay switched off does.",
+            ),
+            (
+                "envelope releases",
+                "Whether the envelope falls by the release time when the key is let go. Off, it never does, Surge's release of Forever, and an MSEG plays its own release instead.",
+            ),
             ("extra outputs scaled", "Whether the raw wave and envelope outputs are multiplied by the amplitude too."),
-            ("scene LFO", "Off, a voice LFO, one for every note, started with it; on, a scene LFO, one for all voices, started by the first key after silence and released when the last is let go."),
-            ("scene retrigger", "For a scene LFO: whether only the first key after silence starts it, or every key does."),
-            ("block smoothing", "On, each 32-sample block's value is reached in a straight line, as most of Surge's destinations hear it; off, each block's value is held, as Surge's oscillators hear it."),
-            ("step loop start", "The first step of the step sequencer's loop, from 1 to 16. Steps before it play once."),
+            (
+                "scene LFO",
+                "Off, a voice LFO, one for every note, started with it; on, a scene LFO, one for all voices, started by the first key after silence and released when the last is let go.",
+            ),
+            (
+                "scene retrigger",
+                "For a scene LFO: whether only the first key after silence starts it, or every key does.",
+            ),
+            (
+                "block smoothing",
+                "On, each 32-sample block's value is reached in a straight line, as most of Surge's destinations hear it; off, each block's value is held, as Surge's oscillators hear it.",
+            ),
+            (
+                "step loop start",
+                "The first step of the step sequencer's loop, from 1 to 16. Steps before it play once.",
+            ),
             ("step loop end", "The last step of the step sequencer's loop."),
-            ("step # trigger", "Whether this step retriggers the filter envelope, the amp envelope, or both, through the trigger outputs, as it begins."),
-            ("segments", "How many segments the MSEG has, from 1 to 256. A new one is added at the end; to add one in the middle, split a segment."),
-            ("MSEG edit mode", "Envelope: the segments last as long as they say, in cycles. LFO: the whole MSEG is one cycle of the rate. Changing it scales the durations to fit."),
-            ("MSEG loop mode", "Oneshot plays through once and holds the end. Loop goes round between the loop points. Gated loop goes round while the key is held, then plays on from the loop's end."),
-            ("MSEG endpoint", "Free: the last segment ends at the end level. Locked: it ends where the first begins, so the loop joins up."),
+            (
+                "step # trigger",
+                "Whether this step retriggers the filter envelope, the amp envelope, or both, through the trigger outputs, as it begins.",
+            ),
+            (
+                "segments",
+                "How many segments the MSEG has, from 1 to 256. A new one is added at the end; to add one in the middle, split a segment.",
+            ),
+            (
+                "MSEG edit mode",
+                "Envelope: the segments last as long as they say, in cycles. LFO: the whole MSEG is one cycle of the rate. Changing it scales the durations to fit.",
+            ),
+            (
+                "MSEG loop mode",
+                "Oneshot plays through once and holds the end. Loop goes round between the loop points. Gated loop goes round while the key is held, then plays on from the loop's end.",
+            ),
+            (
+                "MSEG endpoint",
+                "Free: the last segment ends at the end level. Locked: it ends where the first begins, so the loop joins up.",
+            ),
             ("MSEG loop start point", "The point the loop goes back to, counted from 1 at the first segment's start."),
             ("MSEG loop end point", "The point the loop turns back at, counted the same way."),
-            ("segment # type", "This MSEG segment's curve: hold, linear, S-curve, bezier, bump, stairs, smooth stairs, brownian, sine, triangle, sawtooth, square, or a ratchet of 1 to 8 strikes."),
+            (
+                "segment # type",
+                "This MSEG segment's curve: hold, linear, S-curve, bezier, bump, stairs, smooth stairs, brownian, sine, triangle, sawtooth, square, or a ratchet of 1 to 8 strikes.",
+            ),
             ("segment # deform", "Whether the deform bends this segment, not at all, or the opposite way."),
-            ("segment # retrigger", "Whether this segment retriggers the filter envelope, the amp envelope, or both, through the trigger outputs, as it begins."),
+            (
+                "segment # retrigger",
+                "Whether this segment retriggers the filter envelope, the amp envelope, or both, through the trigger outputs, as it begins.",
+            ),
         ],
     },
     About {
         name: "filters/surge xt/filter block",
         text: "It is Surge XT's whole per-voice filter section in one module: two filters and a waveshaper, wired in one of Surge's eight configurations (three serial, two dual, stereo, ring and wide), with a feedback loop around them and the amp's gain inside that loop, then the scene's pan and width.\n\nEach of its two slots can hold any filter from Surge's menu, the same filters the separate Surge XT modules play: the standard filters, the ladders, the OB-Xd and Xpander, the warps, the tri-pole, the SVFs, the comb, the sample and hold, the Korg 35 and the diode ladder. A separate module is one filter with its own controls; the block is the wiring between two of them, which is why it exists. Surge runs its feedback a sample at a time, at twice the rate, through both filters and the shaper, so it could not be built from separate modules and still ring and scream as Surge's does.\n\nThe feedback passes a soft clip on its way back in, so high settings scream rather than blow up. Because the amp's gain sits inside the loop, the feedback falls as the amp envelope does, which is how Surge's patches stop ringing when a note ends: connect your amp envelope to its gain input, not after the block.\n\nPick it to rebuild a Surge patch, or when you want two filters feeding back into each other. For a single filter, the separate modules are simpler and offer a few things the block leaves out, as Surge's own scene leaves them out: the OB-Xd morphs, and the Fast SVF's bell and shelves with a gain.",
         inputs: &[
-            ("to filter 1", "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs, except in Serial 1 to 3, where it goes to this one alone, as filter 2 hears filter 1 there anyway. In Wide only its left side is heard."),
-            ("to filter 2", "The sound sent to filter 2. In Serial 1 to 3 it joins filter 1's sound on its way into filter 2; in Wide only its right side is heard, as the right side of the whole block."),
-            ("cutoff 1", "Filter 1's cutoff, in semitones from the A at 440 Hz: 0 is 440 Hz, 12 an octave up. Surge's cutoff is the same number. Connect the filter envelope here for Surge's envelope amount."),
+            (
+                "to filter 1",
+                "The sound sent to filter 1, as Surge's oscillator mixer routes it: a source routed to both filters goes to both inputs, except in Serial 1 to 3, where it goes to this one alone, as filter 2 hears filter 1 there anyway. In Wide only its left side is heard.",
+            ),
+            (
+                "to filter 2",
+                "The sound sent to filter 2. In Serial 1 to 3 it joins filter 1's sound on its way into filter 2; in Wide only its right side is heard, as the right side of the whole block.",
+            ),
+            (
+                "cutoff 1",
+                "Filter 1's cutoff, in semitones from the A at 440 Hz: 0 is 440 Hz, 12 an octave up. Surge's cutoff is the same number. Connect the filter envelope here for Surge's envelope amount.",
+            ),
             ("resonance 1", "Filter 1's resonance, from 0 to 1: higher rings more at the cutoff."),
-            ("cutoff 2", "Filter 2's cutoff, the same way; with filter 2 offset on, in semitones from filter 1's cutoff instead."),
+            (
+                "cutoff 2",
+                "Filter 2's cutoff, the same way; with filter 2 offset on, in semitones from filter 1's cutoff instead.",
+            ),
             ("resonance 2", "Filter 2's resonance. With link resonance on, filter 1's is used and this is not heard."),
-            ("balance", "Surge's filter balance, from -1 to 1. In the serial configurations, Ring, and Wide, below 0 it fades filter 2 out and above 0 it fades filter 1 out towards the dry sound; in Dual and Stereo it crossfades the two filters' paths, 0 being half of each."),
-            ("feedback", "How much of the output goes back into the input, from -4 to 4: Surge's feedback, whose slider runs from -1 to 1 and four times that extended. It passes a soft clip on the way, so high settings scream rather than blow up. Serial 1 has none."),
+            (
+                "balance",
+                "Surge's filter balance, from -1 to 1. In the serial configurations, Ring, and Wide, below 0 it fades filter 2 out and above 0 it fades filter 1 out towards the dry sound; in Dual and Stereo it crossfades the two filters' paths, 0 being half of each.",
+            ),
+            (
+                "feedback",
+                "How much of the output goes back into the input, from -4 to 4: Surge's feedback, whose slider runs from -1 to 1 and four times that extended. It passes a soft clip on the way, so high settings scream rather than blow up. Serial 1 has none.",
+            ),
             ("drive", "How hard the sound is pushed into the waveshaper, in dB, from -48 to 48."),
-            ("gain", "The amp's gain inside the loop, a multiplier: connect the amp envelope here. As it falls, the feedback falls with it, as Surge's does."),
+            (
+                "gain",
+                "The amp's gain inside the loop, a multiplier: connect the amp envelope here. As it falls, the feedback falls with it, as Surge's does.",
+            ),
             ("volume", "The level after the loop, a multiplier: Surge's scene volume."),
             ("pan", "Where the sound sits, from -1 for left to 1 for right."),
-            ("width", "In Stereo and Wide, how far apart the two sides are, from -1 to 1: at 1 filter 1's side is hard left and filter 2's hard right."),
+            (
+                "width",
+                "In Stereo and Wide, how far apart the two sides are, from -1 to 1: at 1 filter 1's side is hard left and filter 2's hard right.",
+            ),
         ],
         outputs: &[("audio", "The filtered sound, in stereo.")],
         settings: &[
-            ("configuration", "How the two filters and the waveshaper are wired:\nSerial 1: filter 1, the waveshaper, then filter 2, with no feedback.\nSerial 2: the same, with feedback from the end back to the start.\nSerial 3: filter 1 and the waveshaper are heard, and filter 2 is only in the feedback path, good for a comb in physical models.\nDual 1: the two filters side by side, mixed, then shaped.\nDual 2: filter 1 shaped, then mixed with filter 2.\nStereo: the two filters side by side, filter 1 on the left and filter 2 on the right, each shaped.\nRing: the two filters' sounds multiplied together.\nWide: Serial 2 twice, one on the left and one on the right."),
-            ("filter 1 type", "Filter 1's type, from Surge's filter menu in its order: low passes, band passes, high passes, notches, multi-mode filters, and the effects, the allpasses, combs, and sample and hold. Off leaves filter 1 out."),
-            ("filter 1 subtype", "Filter 1's subtype, as Surge lists them for the type: the standard filters' standard, driven, and clean; the ladders' slopes; the K35's saturation; the warps' stages and saturator; and so on."),
-            ("filter 1 key tracking", "How far filter 1's cutoff follows the keys, from -1 to 1: at 1 it moves a semitone for every semitone played, counted from the A at 440 Hz."),
+            (
+                "configuration",
+                "How the two filters and the waveshaper are wired:\nSerial 1: filter 1, the waveshaper, then filter 2, with no feedback.\nSerial 2: the same, with feedback from the end back to the start.\nSerial 3: filter 1 and the waveshaper are heard, and filter 2 is only in the feedback path, good for a comb in physical models.\nDual 1: the two filters side by side, mixed, then shaped.\nDual 2: filter 1 shaped, then mixed with filter 2.\nStereo: the two filters side by side, filter 1 on the left and filter 2 on the right, each shaped.\nRing: the two filters' sounds multiplied together.\nWide: Serial 2 twice, one on the left and one on the right.",
+            ),
+            (
+                "filter 1 type",
+                "Filter 1's type, from Surge's filter menu in its order: low passes, band passes, high passes, notches, multi-mode filters, and the effects, the allpasses, combs, and sample and hold. Off leaves filter 1 out.",
+            ),
+            (
+                "filter 1 subtype",
+                "Filter 1's subtype, as Surge lists them for the type: the standard filters' standard, driven, and clean; the ladders' slopes; the K35's saturation; the warps' stages and saturator; and so on.",
+            ),
+            (
+                "filter 1 key tracking",
+                "How far filter 1's cutoff follows the keys, from -1 to 1: at 1 it moves a semitone for every semitone played, counted from the A at 440 Hz.",
+            ),
             ("filter 2 type", "Filter 2's type, the same way."),
             ("filter 2 subtype", "Filter 2's subtype."),
             ("filter 2 key tracking", "How far filter 2's cutoff follows the keys."),
-            ("filter 2 offset", "Whether filter 2's cutoff is counted from filter 1's, so that moving filter 1 moves both, as Surge's filter 2 offset mode does."),
+            (
+                "filter 2 offset",
+                "Whether filter 2's cutoff is counted from filter 1's, so that moving filter 1 moves both, as Surge's filter 2 offset mode does.",
+            ),
             ("link resonance", "Whether filter 2 takes filter 1's resonance."),
-            ("waveshaper type", "The waveshaper's shape, by Surge's names and in its order, as the waveshaper has them. Off leaves it out."),
-            ("legacy comb tuning", "Whether a comb filter is tuned as in Surge patches from before Surge 1.8, a few samples short, so a little sharp."),
+            (
+                "waveshaper type",
+                "The waveshaper's shape, by Surge's names and in its order, as the waveshaper has them. Off leaves it out.",
+            ),
+            (
+                "legacy comb tuning",
+                "Whether a comb filter is tuned as in Surge patches from before Surge 1.8, a few samples short, so a little sharp.",
+            ),
         ],
     },
     About {
@@ -1847,27 +2423,63 @@ static ABOUT: &[About] = &[
         text: "It reads a sine through one of 32 shapes, halves and quarters of the sine kept, folded, or doubled, the TX81Z's eight waves among them, with feedback that bends it toward a saw or a square, a low and a high cut, and up to 16 unison copies. It is Surge XT's Sine oscillator, and each note starts it afresh, at the start of its wave with retrigger on, or at a random place with it off.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("feedback", "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range. Positive feedback leans the wave toward a saw; negative feeds back the output squared, toward a square. Not heard with the legacy behaviour."),
+            (
+                "feedback",
+                "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range. Positive feedback leans the wave toward a saw; negative feeds back the output squared, toward a square. Not heard with the legacy behaviour.",
+            ),
             ("low cut", "A high pass at this frequency, 12 dB an octave, when low cut on is on."),
             ("high cut", "A low pass at this frequency, 12 dB an octave, when high cut on is on."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth."),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth.",
+            ),
             ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1, -24 dB about 0.06."),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
-            ("shape", "Which of Surge's 32 shapes the sine is read through. Wave 1 is the sine; waves 1 to 8 are the TX81Z's; waves 29 to 32 are Surge's older takes on four of them."),
-            ("behaviour", "Same as FM2 and FM3, Surge's own since version 1.6.2, or legacy, the oscillator as it was before: no feedback, and the FM depth taken as it is rather than cubed. Old presets use legacy."),
-            ("feedback type", "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did."),
+            (
+                "shape",
+                "Which of Surge's 32 shapes the sine is read through. Wave 1 is the sine; waves 1 to 8 are the TX81Z's; waves 29 to 32 are Surge's older takes on four of them.",
+            ),
+            (
+                "behaviour",
+                "Same as FM2 and FM3, Surge's own since version 1.6.2, or legacy, the oscillator as it was before: no feedback, and the FM depth taken as it is rather than cubed. Old presets use legacy.",
+            ),
+            (
+                "feedback type",
+                "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did.",
+            ),
             ("low cut on", "Whether the low cut is on. Off by default, as Surge's is."),
             ("high cut on", "Whether the high cut is on. Off by default, as Surge's is."),
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
             ("character", "Surge's Character: warm rolls off the top gently, neutral leaves it, bright lifts it."),
-            ("retrigger", "Whether each note starts the wave at its beginning, the same attack every time; off, each note and each copy starts at a random place in it."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "retrigger",
+                "Whether each note starts the wave at its beginning, the same attack every time; off, each note and each copy starts at a random place in it.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -1875,22 +2487,49 @@ static ABOUT: &[About] = &[
         text: "Two sines bend the phase of a third, each at a whole-number multiple of its pitch, for the bells, electric pianos, and basses of FM: Surge XT's FM2 oscillator. An offset pushes the first modulator up and the second down so that they beat, and feedback of the sine's own sound leans it toward a saw or a square. For more operators and any routing, there is the classic FM kit.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("M1 amount", "How deeply the first modulator bends the sine, from 0 to 1; the depth grows as its cube, to 8 pi radians."),
+            (
+                "M1 amount",
+                "How deeply the first modulator bends the sine, from 0 to 1; the depth grows as its cube, to 8 pi radians.",
+            ),
             ("M2 amount", "How deeply the second modulator bends the sine, from 0 to 1, as M1 amount."),
-            ("M1/2 offset", "How far the first modulator is pushed up and the second down, in Surge's hertz, -10 to 10, and on to -1000 and 1000 for Surge's extended range. Surge divides it by pi on the way, so 10 moves each by about 3.2 Hz; the beating it makes is Surge's."),
-            ("M1/2 phase", "Where both modulators start their cycle against the sine's, from 0 to 1 for a whole cycle: shifts the tone without moving the pitch."),
-            ("feedback", "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range: positive toward a saw, negative, the output squared, toward a square."),
-            ("drift", "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth."),
+            (
+                "M1/2 offset",
+                "How far the first modulator is pushed up and the second down, in Surge's hertz, -10 to 10, and on to -1000 and 1000 for Surge's extended range. Surge divides it by pi on the way, so 10 moves each by about 3.2 Hz; the beating it makes is Surge's.",
+            ),
+            (
+                "M1/2 phase",
+                "Where both modulators start their cycle against the sine's, from 0 to 1 for a whole cycle: shifts the tone without moving the pitch.",
+            ),
+            (
+                "feedback",
+                "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range: positive toward a saw, negative, the output squared, toward a square.",
+            ),
+            (
+                "drift",
+                "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth.",
+            ),
             ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1, -24 dB about 0.06."),
         ],
         outputs: &[("audio", "The oscillator's sound, the same on both sides.")],
         settings: &[
             ("M1 ratio", "The first modulator's frequency as a multiple of the pitch, from 1 to 32."),
             ("M2 ratio", "The second modulator's frequency as a multiple of the pitch, from 1 to 32."),
-            ("feedback type", "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did."),
-            ("retrigger", "Whether each note starts the wave at its beginning, the same attack every time; off, each note starts at a random place in it."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "feedback type",
+                "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts the wave at its beginning, the same attack every time; off, each note starts at a random place in it.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -1898,26 +2537,59 @@ static ABOUT: &[About] = &[
         text: "Three sines bend the phase of a fourth, in Surge XT's FM3 oscillator. The first two follow the pitch at any ratio, whole or not, or each stays at a fixed frequency; the third is always at a fixed frequency, for clangs and metallic sidebands that do not move with the note. Feedback of the sine's own sound leans it toward a saw or a square.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("M1 amount", "How deeply the first modulator bends the sine, from 0 to 1; the depth grows as its cube, to 32 pi radians."),
-            ("M1 ratio", "The first modulator's frequency as a multiple of the pitch, 0 to 32, fractions and all: 0.5 is an octave below. Pushed below 0, it is taken as one over its size, as Surge takes it."),
+            (
+                "M1 amount",
+                "How deeply the first modulator bends the sine, from 0 to 1; the depth grows as its cube, to 32 pi radians.",
+            ),
+            (
+                "M1 ratio",
+                "The first modulator's frequency as a multiple of the pitch, 0 to 32, fractions and all: 0.5 is an octave below. Pushed below 0, it is taken as one over its size, as Surge takes it.",
+            ),
             ("M1 frequency", "The first modulator's frequency in hertz, when M1 fixed frequency is on."),
             ("M2 amount", "How deeply the second modulator bends the sine, as M1 amount."),
             ("M2 ratio", "The second modulator's frequency as a multiple of the pitch, as M1 ratio."),
             ("M2 frequency", "The second modulator's frequency in hertz, when M2 fixed frequency is on."),
             ("M3 amount", "How deeply the third modulator bends the sine, as M1 amount."),
-            ("M3 frequency", "The third modulator's frequency in hertz, the same whatever the note; middle C to begin with."),
-            ("feedback", "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range: positive toward a saw, negative, the output squared, toward a square."),
-            ("drift", "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth."),
+            (
+                "M3 frequency",
+                "The third modulator's frequency in hertz, the same whatever the note; middle C to begin with.",
+            ),
+            (
+                "feedback",
+                "How far the sine's own last output bends its phase, from -1 to 1, and on to -4 and 4 for Surge's extended range: positive toward a saw, negative, the output squared, toward a square.",
+            ),
+            (
+                "drift",
+                "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the phase moves by the sound times 32 pi times the cube of the FM depth.",
+            ),
             ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1, -24 dB about 0.06."),
         ],
         outputs: &[("audio", "The oscillator's sound, the same on both sides.")],
         settings: &[
-            ("M1 fixed frequency", "Whether the first modulator stays at M1 frequency rather than following the pitch by M1 ratio. Surge's Absolute."),
-            ("M2 fixed frequency", "Whether the second modulator stays at M2 frequency rather than following the pitch by M2 ratio. Surge's Absolute."),
-            ("feedback type", "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did."),
-            ("retrigger", "Whether each note starts the wave at its beginning, the same attack every time; off, each note starts at a random place in it."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "M1 fixed frequency",
+                "Whether the first modulator stays at M1 frequency rather than following the pitch by M1 ratio. Surge's Absolute.",
+            ),
+            (
+                "M2 fixed frequency",
+                "Whether the second modulator stays at M2 frequency rather than following the pitch by M2 ratio. Surge's Absolute.",
+            ),
+            (
+                "feedback type",
+                "Surge feeds back the last output; vintage FM the mean of the last two, smoother, as Yamaha's chips did.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts the wave at its beginning, the same attack every time; off, each note starts at a random place in it.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -1925,25 +2597,70 @@ static ABOUT: &[About] = &[
         text: "It is Mutable Instruments' Plaits, as Surge XT's Twist oscillator plays it: sixteen engines, each a whole little instrument played by three controls whose meaning changes with the engine. Their names change with it too, as Surge's do: with Waveforms they are detune, square shape and saw shape, and with Wavetable bank, morph X and morph Y. Each engine has a second output, AUX, a variation on the main one, and the fourth control blends or pans between the two, named for what AUX is. Plaits runs at 48 kHz and is resampled to the synth's rate as Surge resamples it.\n\nWith the LPG on, each note strikes Plaits' low pass gate, which closes as the note fades: a plucked, vactrol-like sound for the engines that do not make their own envelope. With the LPG on, each note also strikes the drums, the string and the resonator, and they ring out as they will; with it off they sound all the time, the drums as a steady tone and the string and resonator excited by a stream of dust, as on Plaits with nothing patched into its trigger.\n\nThe engines, one a line, by the names Surge gives them:\nWaveforms: two classic analog waves, a square and a saw, which detune apart by fixed intervals, a fifth, an octave, an octave and a fifth and two octaves, up or down. The square goes from silent through a thin pulse to a full square and then into hard sync; the saw goes from a triangle to a saw with a widening notch. AUX is a hard-synced wave set against the main sound, harsher and buzzier.\nWaveshaper: a triangle-like wave through a waveshaper and then a wavefolder, for the bright, folded tones of west coast synthesis. The curve of the shaper, how hard it folds, and how lopsided the wave is are its controls. AUX is a sine crossfaded into a second folder, smoother and more hollow.\n2-Operator FM: a sine whose phase is modulated by a second sine, at a ratio, a depth and a feedback of your choosing, for bells, electric pianos and metallic basses. It runs at four times the rate, so it aliases little even when pushed. AUX is a sub an octave below, modulated by the carrier.\nFormant/PD: two formants made of bursts of a sine, for vocal, nasal and resonant tones, the second at a ratio to the first. AUX is a different way to the same kind of sound: a phase-distortion formant, like a resonant filter swept over a wave, its filter type set by the ratio control.\nHarmonic: additive synthesis of 24 harmonics, whose levels make a peak you move across them and widen or narrow, with bumps of their own, for organ-like, glassy and hollow tones. AUX keeps only the eight harmonics a drawbar organ has.\nWavetable: banks of 64 waves, each an 8 by 8 grid that two controls move across, gliding smoothly from wave to wave. Past the middle of the bank control, they snap more and more from whole wave to whole wave instead. AUX is the same at 5 bits, lo-fi and gritty.\nChords: four-note chords of eleven kinds, the octave, the fifth, sus4, minor, minor 7th, minor 9th, minor 11th, 6/9, major 9th, major 7th and major, inverted up across five voices. They are played by string-machine waves in the first half of the shape control and by wavetables in the second. AUX is the chord's root alone.\nVowels/Speech: a talking oscillator. The speak control goes from simple formant vowels, through the SAM speech synthesiser, to LPC vowels and consonants, and then through five banks of words from speaking toys; species moves the formants from deep giants to chipmunks without moving the pitch, and segment picks the vowel or the word. With the LPG on each note speaks the word; with it off, segment scrubs through it. AUX is the bare voice before its formants, or SAM's.\nGranular Cloud: a swarm of eight saw grains, each wandering in pitch, from sparse blips to, with long grains, a smooth drifting supersaw. With the LPG on each note starts a burst of them. AUX is the same swarm made of sines.\nFiltered Noise: noise, clocked at a rate you set, from a rumbling crackle to a fine hiss, through a resonant filter tuned to the note, which goes from low pass through band pass to high pass. Resonance high, it whistles at the note's pitch. AUX is two band passes, set apart by the type control.\nParticle Noise: random clicks, each ringing a band pass tuned at random around the note: rain, crackle, Geiger-counter ticks and, with resonance, pitched droplets. Below the middle of the filter type the clicks are smeared into a reverberant haze instead. AUX is the raw clicks.\nInharmonic String: a modelled string, struck and left to ring; three strings take the notes in turn, so each rings on at its own pitch. It goes from a plucked string to something metallic and bell-like as its inharmonicity rises. AUX is what strikes it, alone.\nModal Resonator: a modelled struck body, its material going from soft and wooden to glassy and metallic: bells, bars, chimes and tuned percussion. AUX is what strikes it, alone.\nAnalog Kick: the 808's bass drum, a resonator pinged by each note, with punch and overdrive. AUX is a second, more synthetic kick, in the manner of the 909's.\nAnalog Snare: the 808's snare, its drum's modes and a snappy noise. AUX is a second, more synthetic snare, in the manner of the 909's.\nAnalog Hi-Hat: the 808's hat, six square waves and noise through a band pass, played by a gritty VCA. AUX is a cleaner hat whose metal is three ring-modulated pairs of squares.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("harmonics", "From 0 to 1: the engine's first control, Surge's Harmonics, named and described for what it does in the engine chosen: detune with Waveforms, bank with Wavetable."),
-            ("timbre", "From 0 to 1: the engine's second control, Surge's Timbre, named and described for what it does in the engine chosen."),
-            ("morph", "From 0 to 1: the engine's third control, Surge's Morph, named and described for what it does in the engine chosen."),
-            ("aux mix", "From 0 to 1: with aux mode on mix, how much of the sound is AUX rather than the main output, 0 all main and 1 all AUX. With aux mode on pan, the main output and AUX are panned apart: at 0 AUX is on the left and the main output on the right, at 1 the other way round, at a half both in the middle."),
-            ("LPG response", "From 0 to 1, with the LPG on: how much the gate lets the highs through as it opens, from a dull, vactrol-like low pass at 0 to a brighter gate at 1. It also lengthens the decay a little."),
-            ("LPG decay", "From 0 to 1, with the LPG on: how long the gate takes to close, from short at 0 to long at 1."),
-            ("drift", "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the pitch, as Surge's FM routing sends one oscillator into another, heard only with FM routed on: Plaits' note moves by the sound times 137 semitones, scaled by the FM depth."),
-            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06. Plaits takes it on a decibel scale of its own, so even small depths are heard."),
+            (
+                "harmonics",
+                "From 0 to 1: the engine's first control, Surge's Harmonics, named and described for what it does in the engine chosen: detune with Waveforms, bank with Wavetable.",
+            ),
+            (
+                "timbre",
+                "From 0 to 1: the engine's second control, Surge's Timbre, named and described for what it does in the engine chosen.",
+            ),
+            (
+                "morph",
+                "From 0 to 1: the engine's third control, Surge's Morph, named and described for what it does in the engine chosen.",
+            ),
+            (
+                "aux mix",
+                "From 0 to 1: with aux mode on mix, how much of the sound is AUX rather than the main output, 0 all main and 1 all AUX. With aux mode on pan, the main output and AUX are panned apart: at 0 AUX is on the left and the main output on the right, at 1 the other way round, at a half both in the middle.",
+            ),
+            (
+                "LPG response",
+                "From 0 to 1, with the LPG on: how much the gate lets the highs through as it opens, from a dull, vactrol-like low pass at 0 to a brighter gate at 1. It also lengthens the decay a little.",
+            ),
+            (
+                "LPG decay",
+                "From 0 to 1, with the LPG on: how long the gate takes to close, from short at 0 to long at 1.",
+            ),
+            (
+                "drift",
+                "How much the pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the pitch, as Surge's FM routing sends one oscillator into another, heard only with FM routed on: Plaits' note moves by the sound times 137 semitones, scaled by the FM depth.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06. Plaits takes it on a decibel scale of its own, so even small depths are heard.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound; stereo with aux mode on pan, else the same on both sides.")],
         settings: &[
             ("engine", "Which of Plaits' sixteen engines plays, by Surge's names for them."),
-            ("LPG", "Whether the low pass gate is on: each note strikes it and it closes over the LPG decay, however long the key is held, and the drums, string and resonator are struck. Off, the sound is not gated at all and nothing is struck: those engines sound all the time. Surge's LPG Response switched on or off. As in Surge, the gate's timing runs faster than on Plaits itself."),
-            ("aux mode", "Mix: aux mix blends the main output into AUX. Pan: aux mix pans the two apart, the sound in stereo. Surge's Aux Mix with its extended range off or on."),
-            ("FM routed", "Whether FM reaches the oscillator, as Surge's FM routing sending another oscillator into this one. On, Plaits runs a sample at a time, which changes its envelopes' timing a little, as it does in Surge."),
-            ("retrigger", "Whether each note starts Plaits after exactly a cycle or so of running; off, after a random length between one and two cycles, so that notes begin at different places."),
-            ("character", "Surge's character, the patch's filter over its oscillators: warm, a gentle low pass; neutral, none; bright, a gentle lift of the highs."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "LPG",
+                "Whether the low pass gate is on: each note strikes it and it closes over the LPG decay, however long the key is held, and the drums, string and resonator are struck. Off, the sound is not gated at all and nothing is struck: those engines sound all the time. Surge's LPG Response switched on or off. As in Surge, the gate's timing runs faster than on Plaits itself.",
+            ),
+            (
+                "aux mode",
+                "Mix: aux mix blends the main output into AUX. Pan: aux mix pans the two apart, the sound in stereo. Surge's Aux Mix with its extended range off or on.",
+            ),
+            (
+                "FM routed",
+                "Whether FM reaches the oscillator, as Surge's FM routing sending another oscillator into this one. On, Plaits runs a sample at a time, which changes its envelopes' timing a little, as it does in Surge.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts Plaits after exactly a cycle or so of running; off, after a random length between one and two cycles, so that notes begin at different places.",
+            ),
+            (
+                "character",
+                "Surge's character, the patch's filter over its oscillators: warm, a gentle low pass; neutral, none; bright, a gentle lift of the highs.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -1951,29 +2668,80 @@ static ABOUT: &[About] = &[
         text: "It plays two plucked strings, Surge XT's String oscillator: each a delay line as long as one cycle of its pitch, filled at the start of the note by a burst of noise or a wave and then fed back on itself, so that it rings and dies away like a plucked string. The constant exciters keep exciting the strings all through the note, for bowed and blown sounds, and audio in lets another sound drive them. The second string is detuned from the first for chorus and beating, and stiffness darkens or thins the tone each time round. Unlike the physical string, it needs nothing put into it: it makes its own pluck.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("exciter level", "From 0 to 1: how loud the strings are with a burst exciter, or how strongly a constant exciter or the audio in drives them."),
-            ("string 1 decay", "How long the first string rings, from 0, a short pluck, to 1, ringing on for ever. Below 0 the feedback is inverted, which drops the string an octave and leaves only its odd harmonics, hollow like a clarinet: -1 rings as long as 1, where string 1 decay below 0 is on. Surge's String 1 Decay, its extended range below 0."),
+            (
+                "exciter level",
+                "From 0 to 1: how loud the strings are with a burst exciter, or how strongly a constant exciter or the audio in drives them.",
+            ),
+            (
+                "string 1 decay",
+                "How long the first string rings, from 0, a short pluck, to 1, ringing on for ever. Below 0 the feedback is inverted, which drops the string an octave and leaves only its odd harmonics, hollow like a clarinet: -1 rings as long as 1, where string 1 decay below 0 is on. Surge's String 1 Decay, its extended range below 0.",
+            ),
             ("string 2 decay", "How long the second string rings, as string 1 decay."),
-            ("string 2 detune", "How far the second string is tuned from the first, in cents, up to an octave either way; or in hertz with detune in hertz on, the same beating at every pitch. 10 cents to begin with."),
-            ("string balance", "From -1 to 1: how much of each string you hear, -1 only the first, 1 only the second, 0 both alike."),
-            ("stiffness", "From -1 to 1: below 0 a low pass in each string darkens it more every time round, like a soft, dull string; above 0 a high pass thins it, like a stiff, wiry one. At the extremes the pitch is pulled a little; tuning compensation pulls it back."),
-            ("drift", "How much the first string's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1. The second string does not drift, as in Surge."),
-            ("FM", "A sound that modulates both strings' lengths, as Surge's FM routing sends one oscillator into another: their pitch bends by the sound times the FM depth."),
+            (
+                "string 2 detune",
+                "How far the second string is tuned from the first, in cents, up to an octave either way; or in hertz with detune in hertz on, the same beating at every pitch. 10 cents to begin with.",
+            ),
+            (
+                "string balance",
+                "From -1 to 1: how much of each string you hear, -1 only the first, 1 only the second, 0 both alike.",
+            ),
+            (
+                "stiffness",
+                "From -1 to 1: below 0 a low pass in each string darkens it more every time round, like a soft, dull string; above 0 a high pass thins it, like a stiff, wiry one. At the extremes the pitch is pulled a little; tuning compensation pulls it back.",
+            ),
+            (
+                "drift",
+                "How much the first string's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1. The second string does not drift, as in Surge.",
+            ),
+            (
+                "FM",
+                "A sound that modulates both strings' lengths, as Surge's FM routing sends one oscillator into another: their pitch bends by the sound times the FM depth.",
+            ),
             ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1, -24 dB about 0.06."),
-            ("audio in", "The sound the audio in exciter feeds into the strings, so that they ring in sympathy with it. Heard only with that exciter."),
+            (
+                "audio in",
+                "The sound the audio in exciter feeds into the strings, so that they ring in sympathy with it. Heard only with that exciter.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound, the same on both sides.")],
         settings: &[
-            ("exciter", "What sets the strings going: a burst of noise, pink noise, or a wave (sine, triangle, ramp, square, or a sweep) at the start of the note only, or the same kept up all through it; or the audio in. Surge's Exciter."),
-            ("oversampling", "1x, or 2x to run the strings at twice the rate again, cleaner at high pitches and with high stiffness."),
-            ("interpolation", "How the strings are read between samples, which sets how finely they tune: sinc, smooth and exact; linear, which dulls the highs a little; zero-order hold, rough and slightly out of tune, for a lo-fi edge."),
-            ("stiffness filter", "Fixed, the stiffness filter at the same frequency whatever the note; or key track, following the note, so that every key sounds alike."),
-            ("tuning compensation", "Whether the pitch is corrected for the pull of the stiffness filter, by the amounts Surge measured with a tuner."),
+            (
+                "exciter",
+                "What sets the strings going: a burst of noise, pink noise, or a wave (sine, triangle, ramp, square, or a sweep) at the start of the note only, or the same kept up all through it; or the audio in. Surge's Exciter.",
+            ),
+            (
+                "oversampling",
+                "1x, or 2x to run the strings at twice the rate again, cleaner at high pitches and with high stiffness.",
+            ),
+            (
+                "interpolation",
+                "How the strings are read between samples, which sets how finely they tune: sinc, smooth and exact; linear, which dulls the highs a little; zero-order hold, rough and slightly out of tune, for a lo-fi edge.",
+            ),
+            (
+                "stiffness filter",
+                "Fixed, the stiffness filter at the same frequency whatever the note; or key track, following the note, so that every key sounds alike.",
+            ),
+            (
+                "tuning compensation",
+                "Whether the pitch is corrected for the pull of the stiffness filter, by the amounts Surge measured with a tuner.",
+            ),
             ("detune in hertz", "Whether string 2 detune is in hertz rather than cents. Surge's Absolute."),
-            ("character", "Surge's character filter over the sound: warm rolls off the highs a little, bright lifts them, neutral leaves it alone."),
-            ("retrigger", "Whether each note starts the exciter's wave at its beginning, the same attack every time; off, each string's wave starts at a random place."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
-            ("string 1 decay below 0", "On, string 1 decay reaches below 0, inverting the string, as Surge's extended range has it; off, as Surge's plain range, it stops at 0 however far it is modulated down."),
+            (
+                "character",
+                "Surge's character filter over the sound: warm rolls off the highs a little, bright lifts them, neutral leaves it alone.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts the exciter's wave at its beginning, the same attack every time; off, each string's wave starts at a random place.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
+            (
+                "string 1 decay below 0",
+                "On, string 1 decay reaches below 0, inverting the string, as Surge's extended range has it; off, as Surge's plain range, it stops at 0 however far it is modulated down.",
+            ),
             ("string 2 decay below 0", "The same for string 2 decay."),
         ],
     },
@@ -1982,26 +2750,62 @@ static ABOUT: &[About] = &[
         text: "It makes a pitched, stepped noise: random levels, each held for a while, two to a cycle at the pitch, from a rough buzz to a bitcrushed hiss as the pitch rises. Correlation makes neighbouring levels alike or opposite, width moves where the second step of each cycle falls, and hard sync restarts the cycle at the note's own rate. It is Surge XT's S&H Noise oscillator, with up to 16 unison copies and a low and a high cut.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("correlation", "From -1 to 1: below 0 each new level leans toward the last, smoother and darker; above 0 it leans away, the levels flipping side to side, brighter and more pitched. Surge's Correlation."),
+            (
+                "correlation",
+                "From -1 to 1: below 0 each new level leans toward the last, smoother and darker; above 0 it leans away, the levels flipping side to side, brighter and more pitched. Surge's Correlation.",
+            ),
             ("width", "From 0 to 1: how much of each cycle the first hold takes. Half to begin with."),
             ("low cut", "A high pass at this frequency, 12 dB an octave, when low cut on is on."),
             ("high cut", "A low pass at this frequency, 12 dB an octave, when high cut on is on."),
-            ("sync", "Hard sync, in semitones: the holds are sped up by so many semitones and the cycle restarted at the note's own rate. 0 is no sync."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9."),
-            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06."),
+            (
+                "sync",
+                "Hard sync, in semitones: the holds are sped up by so many semitones and the cycle restarted at the note's own rate. 0 is no sync.",
+            ),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
             ("low cut on", "Whether the low cut is on. Off by default, as Surge's is."),
             ("high cut on", "Whether the high cut is on. Off by default, as Surge's is."),
-            ("economy", "Surge's Economy Mode: no copy steps more than four times a sample, a faster one made quieter instead, as the extra steps would have made it. On by default, as for a new oscillator in Surge; off for presets from before it."),
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
-            ("retrigger", "Whether each note starts the cycle at its beginning from silence; off, each note and each copy starts partway through a hold at a random level."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "economy",
+                "Surge's Economy Mode: no copy steps more than four times a sample, a faster one made quieter instead, as the extra steps would have made it. On by default, as for a new oscillator in Surge; off for presets from before it.",
+            ),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts the cycle at its beginning from silence; off, each note and each copy starts partway through a hold at a random level.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -2009,27 +2813,75 @@ static ABOUT: &[About] = &[
         text: "It steps through a frame of the table a sample at a time, at the frame's own length, so a short frame keeps the gritty, stepped sound of Surge XT's older tables: this is Surge's Wavetable oscillator. Morph moves through the frames, and the skews, saturation, and formant bend each frame on the way. Load any table into it; a Surge .wt or WAV is read back at the frame length it was made at.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("morph", "Where in the table, from 0 for the first frame to 1 for the last. With continuous morph on, the frames between blend smoothly; off, it jumps from frame to frame."),
-            ("skew vertical", "From -1 to 1: bends the wave's levels up or down, a bow that thickens one half of the wave and thins the other."),
+            (
+                "morph",
+                "Where in the table, from 0 for the first frame to 1 for the last. With continuous morph on, the frames between blend smoothly; off, it jumps from frame to frame.",
+            ),
+            (
+                "skew vertical",
+                "From -1 to 1: bends the wave's levels up or down, a bow that thickens one half of the wave and thins the other.",
+            ),
             ("saturate", "From 0 to 1: pushes the wave towards a square, flattening its tops."),
-            ("formant", "In semitones from 0: plays each frame faster and pads the rest of the cycle, so its harmonics climb while the pitch stays put, the way a voice's formant moves."),
-            ("skew horizontal", "From -1 to 1: squeezes the frame towards one end of the cycle and stretches the other, which tilts the brightness and the shape of the wave."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9."),
-            ("FM depth", "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06."),
+            (
+                "formant",
+                "In semitones from 0: plays each frame faster and pads the rest of the cycle, so its harmonics climb while the pitch stays put, the way a voice's formant moves.",
+            ),
+            (
+                "skew horizontal",
+                "From -1 to 1: squeezes the frame towards one end of the cycle and stretches the other, which tilts the brightness and the shape of the wave.",
+            ),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the frequency is multiplied by 1 plus the sound times the FM depth, held between 0.1 and 1.9.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is, as a multiplier of the FM input: Surge's FM depth of 0 dB is 1, -24 dB is about 0.06.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
             ("table", "The wavetable it plays."),
-            ("frame size", "How many samples a frame of the table is played as, Surge stepping through each one: detected finds the shortest that holds the table's harmonics, at least 256. A table made at 256 samples sounds as Surge plays it only at 256."),
-            ("continuous morph", "Whether morph blends between frames, Surge's continuous morph, or steps from one to the next."),
-            ("legacy morph", "Whether morph works as Surge XT 1.3.4 and earlier had it, gliding to the edge of the frame it is in before moving to the next. Patches saved by those versions use it."),
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
-            ("retrigger", "Whether each note starts the wave at its beginning; off, each note and each copy starts at a random place in it."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "frame size",
+                "How many samples a frame of the table is played as, Surge stepping through each one: detected finds the shortest that holds the table's harmonics, at least 256. A table made at 256 samples sounds as Surge plays it only at 256.",
+            ),
+            (
+                "continuous morph",
+                "Whether morph blends between frames, Surge's continuous morph, or steps from one to the next.",
+            ),
+            (
+                "legacy morph",
+                "Whether morph works as Surge XT 1.3.4 and earlier had it, gliding to the edge of the frame it is in before moving to the next. Patches saved by those versions use it.",
+            ),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts the wave at its beginning; off, each note and each copy starts at a random place in it.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -2037,28 +2889,70 @@ static ABOUT: &[About] = &[
         text: "Each cycle of the note is a grain: a frame of the table played through one of nine windows, in Surge XT's own 16-bit integer arithmetic, which gives it a slightly grainy, digital edge. This is Surge's Window oscillator. Formant plays the frame faster inside each window, so its harmonics climb while the pitch stays put, the classic formant sweep; morph picks the frame. Load any table into it.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("morph", "Which frame of the table each grain plays, from 0 for the first to 1 for the last. Without continuous morph, a grain keeps the frame it began with."),
-            ("formant", "In semitones either way: how much faster than the window the frame is played, so that 12 fits two cycles of it in each window. The harmonics move; the pitch does not."),
+            (
+                "morph",
+                "Which frame of the table each grain plays, from 0 for the first to 1 for the last. Without continuous morph, a grain keeps the frame it began with.",
+            ),
+            (
+                "formant",
+                "In semitones either way: how much faster than the window the frame is played, so that 12 fits two cycles of it in each window. The harmonics move; the pitch does not.",
+            ),
             ("low cut", "In hertz: a high pass over the sound, at 12 dB an octave, when low cut on is on."),
             ("high cut", "In hertz: a low pass over the sound, at 12 dB an octave, when high cut on is on."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the rate through the window is multiplied by 1 plus the sound times 32 pi times the FM depth cubed, smoothed."),
-            ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Window oscillator cubes it, so small depths are gentle."),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the frequency, as Surge's FM routing sends one oscillator into another: at each sample the rate through the window is multiplied by 1 plus the sound times 32 pi times the FM depth cubed, smoothed.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Window oscillator cubes it, so small depths are gentle.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
             ("table", "The wavetable it plays."),
-            ("frame size", "How many samples a frame of the table is read as: detected finds the shortest that holds the table's harmonics, at least 256."),
-            ("window", "The window each grain is shaped by, as Surge names them: triangle, cosine, three blends, sawtooth, sine, square, and rectangle. The sharper the window, the buzzier the sound."),
-            ("continuous morph", "Whether the frame follows morph within a grain and blends between neighbouring frames, Surge's extended morph; off, each grain takes the frame morph is at as it begins."),
+            (
+                "frame size",
+                "How many samples a frame of the table is read as: detected finds the shortest that holds the table's harmonics, at least 256.",
+            ),
+            (
+                "window",
+                "The window each grain is shaped by, as Surge names them: triangle, cosine, three blends, sawtooth, sine, square, and rectangle. The sharper the window, the buzzier the sound.",
+            ),
+            (
+                "continuous morph",
+                "Whether the frame follows morph within a grain and blends between neighbouring frames, Surge's extended morph; off, each grain takes the frame morph is at as it begins.",
+            ),
             ("low cut on", "Whether the low cut is heard."),
             ("high cut on", "Whether the high cut is heard."),
-            ("unison voices", "How many copies play, from 1 to 15, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
-            ("retrigger", "Whether each note starts its grains at the window's beginning, and spreads the copies' grains evenly through it; off, each copy starts at a random place."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 15, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
+            (
+                "retrigger",
+                "Whether each note starts its grains at the window's beginning, and spreads the copies' grains evenly through it; off, each copy starts at a random place.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -2068,29 +2962,68 @@ static ABOUT: &[About] = &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
             ("sawtooth", "How much sawtooth, from -1 to 1; negative turns it upside down. Half to begin with."),
             ("pulse", "How much pulse, from -1 to 1, its width set by width."),
-            ("third", "How much of the third wave, from -1 to 1: the triangle, square, or sine the third wave setting picks, or the sub with sub on."),
+            (
+                "third",
+                "How much of the third wave, from -1 to 1: the triangle, square, or sine the third wave setting picks, or the sub with sub on.",
+            ),
             ("width", "The pulse's width, from 0 to 1: at half a square, towards either end thinner and more nasal."),
-            ("sync", "Hard sync, in semitones: the waves are sped up by so many semitones and restarted at the note's own rate. 0 is no sync."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the waves are read ahead by the sound times 16 times the FM depth cubed, in cycles."),
-            ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Modern oscillator cubes it, so small depths are gentle."),
+            (
+                "sync",
+                "Hard sync, in semitones: the waves are sped up by so many semitones and restarted at the note's own rate. 0 is no sync.",
+            ),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the waves are read ahead by the sound times 16 times the FM depth cubed, in cycles.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Modern oscillator cubes it, so small depths are gentle.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
-            ("third wave", "Which wave the third is: triangle, square, or sine (a smooth pair of parabolas, nearly a sine)."),
-            ("sub", "Whether the third wave plays as a sub, an octave below the note, untouched by unison, instead of at the note."),
+            (
+                "third wave",
+                "Which wave the third is: triangle, square, or sine (a smooth pair of parabolas, nearly a sine).",
+            ),
+            (
+                "sub",
+                "Whether the third wave plays as a sub, an octave below the note, untouched by unison, instead of at the note.",
+            ),
             ("sub two octaves down", "Whether the sub is two octaves down rather than one."),
             ("sub skips sync", "Whether the sub ignores the sync, so that only the saw and pulse tear."),
             ("sawtooth on", "Whether the sawtooth is heard at all, Surge's deactivating it."),
             ("pulse on", "Whether the pulse is heard at all."),
             ("third on", "Whether the third wave is heard at all."),
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
             ("character", "Surge's Character: warm rolls off the top gently, neutral leaves it, bright lifts it."),
-            ("retrigger", "Whether each note starts the waves at their beginning; off, each note and each copy starts at a random place."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
+            (
+                "retrigger",
+                "Whether each note starts the waves at their beginning; off, each note and each copy starts at a random place.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
         ],
     },
     About {
@@ -2098,27 +3031,75 @@ static ABOUT: &[About] = &[
         text: "It makes deliberately crude 8-bit waves from the top byte of a counter, with no care taken over aliasing, for the harsh, fizzing, chip-like tones of old digital hardware. Wrap, mask, threshold, and bit crush bend the bytes in their own ways; the memory shapes play bytes of the oscillator's own workings as a wave. It is Surge XT's Alias oscillator, with up to 16 unison copies.",
         inputs: &[
             ("pitch", "The pitch, in semitones from the note played: 12 is an octave up."),
-            ("wrap", "From 0 to 1: multiplies each byte by up to 16 and lets it wrap round, folding the wave over on itself into more and more steps. On the pulse it is a fake hard sync; on noise it pushes the noise to its extremes."),
-            ("mask", "From 0 to 1: flips bits of each byte, scrambling the wave into other stepped shapes. Not heard on noise."),
-            ("threshold", "From 0 to 1: where the pulse switches, so its width; where the ramp folds into a triangle; how often the noise changes; and on the table shapes, where the wave is shifted up its table."),
+            (
+                "wrap",
+                "From 0 to 1: multiplies each byte by up to 16 and lets it wrap round, folding the wave over on itself into more and more steps. On the pulse it is a fake hard sync; on noise it pushes the noise to its extremes.",
+            ),
+            (
+                "mask",
+                "From 0 to 1: flips bits of each byte, scrambling the wave into other stepped shapes. Not heard on noise.",
+            ),
+            (
+                "threshold",
+                "From 0 to 1: where the pulse switches, so its width; where the ramp folds into a triangle; how often the noise changes; and on the table shapes, where the wave is shifted up its table.",
+            ),
             ("bitcrush", "In bits, from 1 to 8: how finely the output is stepped. At 8, untouched."),
-            ("unison detune", "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice."),
-            ("drift", "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1."),
-            ("FM", "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the counter is pushed ahead by the sound times 16 times the FM depth cubed, in cycles."),
-            ("FM depth", "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Alias oscillator cubes it, so small depths are gentle."),
-            ("audio in", "The sound the audio in shape plays as its table, a block at a time, left and right bytes interleaved, as Surge's plays its own audio input."),
+            (
+                "unison detune",
+                "How far the unison copies spread, in cents from the lowest to the highest, or in hertz with detune in hertz on. Heard only with more than one unison voice.",
+            ),
+            (
+                "drift",
+                "How much each copy's pitch wanders, slowly and at random, as an analog oscillator's does: from 0 for none to 1.",
+            ),
+            (
+                "FM",
+                "A sound that modulates the phase, as Surge's FM routing sends one oscillator into another: the counter is pushed ahead by the sound times 16 times the FM depth cubed, in cycles.",
+            ),
+            (
+                "FM depth",
+                "How deep the FM is: Surge's FM depth as a gain, its 0 dB being 1. The Alias oscillator cubes it, so small depths are gentle.",
+            ),
+            (
+                "audio in",
+                "The sound the audio in shape plays as its table, a block at a time, left and right bytes interleaved, as Surge's plays its own audio input.",
+            ),
         ],
         outputs: &[("audio", "The oscillator's sound.")],
         settings: &[
-            ("shape", "The wave, in Surge's order:\nSine, ramp, pulse and noise: the plain waves.\nThe memory shapes, which play bytes of memory as a wave. Alias mem reads the oscillator's own recent output. Step seq mem reads the bytes of untouched step sequencers. Osc mem, scene mem and daw chunk mem stand for bytes of Surge's own internals, and play as alias mem does.\nAudio in: the sound at the audio input.\nThe seven TX sines: sines shaped quadrant by quadrant, as a Yamaha TX81Z's are.\nAdditive: a wave built from the 16 harmonics."),
-            ("ramp unmasked", "On the ramp, whether the part folded above the threshold ignores the mask. Surge's deform on its mask."),
-            ("unison voices", "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one."),
-            ("detune in hertz", "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute."),
-            ("wide", "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same."),
+            (
+                "shape",
+                "The wave, in Surge's order:\nSine, ramp, pulse and noise: the plain waves.\nThe memory shapes, which play bytes of memory as a wave. Alias mem reads the oscillator's own recent output. Step seq mem reads the bytes of untouched step sequencers. Osc mem, scene mem and daw chunk mem stand for bytes of Surge's own internals, and play as alias mem does.\nAudio in: the sound at the audio input.\nThe seven TX sines: sines shaped quadrant by quadrant, as a Yamaha TX81Z's are.\nAdditive: a wave built from the 16 harmonics.",
+            ),
+            (
+                "ramp unmasked",
+                "On the ramp, whether the part folded above the threshold ignores the mask. Surge's deform on its mask.",
+            ),
+            (
+                "unison voices",
+                "How many copies play, from 1 to 16, spread across the unison detune and kept as loud together as one.",
+            ),
+            (
+                "detune in hertz",
+                "Whether the unison detune is in hertz, the same beating at every pitch, rather than in cents. Surge's Absolute.",
+            ),
+            (
+                "wide",
+                "Whether the unison copies are panned across left and right, as Surge plays oscillators in its Wide filter configuration. Off, both sides are the same.",
+            ),
             ("character", "Surge's Character: warm rolls off the top gently, neutral leaves it, bright lifts it."),
-            ("retrigger", "Whether each note starts the counter at its beginning; off, each note and each copy starts at a random place."),
-            ("key tracking", "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does."),
-            ("harmonic 1", "The additive shape's harmonics, 1 to 16, each from -1 to 1; at first 1 over its number, a saw. Heard only on the additive shape, scaled together so the loudest mix stays in range."),
+            (
+                "retrigger",
+                "Whether each note starts the counter at its beginning; off, each note and each copy starts at a random place.",
+            ),
+            (
+                "key tracking",
+                "How far the pitch follows the keys, from 0 to 1: at 0 every key plays middle C's pitch, as Surge's keytrack switched off does.",
+            ),
+            (
+                "harmonic 1",
+                "The additive shape's harmonics, 1 to 16, each from -1 to 1; at first 1 over its number, a saw. Heard only on the additive shape, scaled together so the loudest mix stays in range.",
+            ),
             ("harmonic 2", "The additive shape's harmonic 2, from -1 to 1; 1 over 2 at first."),
             ("harmonic 3", "The additive shape's harmonic 3, from -1 to 1; 1 over 3 at first."),
             ("harmonic 4", "The additive shape's harmonic 4, from -1 to 1; 1 over 4 at first."),
@@ -2142,7 +3123,10 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The stereo sound."),
             ("mid low cut", "A high pass on the mid, in hertz, when the mid low cut setting is on."),
-            ("mid band gain", "How far the bell on the mid lifts or cuts, in dB, when the mid band setting is on. It is an octave wide."),
+            (
+                "mid band gain",
+                "How far the bell on the mid lifts or cuts, in dB, when the mid band setting is on. It is an octave wide.",
+            ),
             ("mid band frequency", "Where the bell on the mid is, in hertz. 300 Hz to begin with."),
             ("mid high cut", "A low pass on the mid, in hertz, when the mid high cut setting is on."),
             ("side low cut", "A high pass on the side, in hertz, when the side low cut setting is on."),
@@ -2151,11 +3135,17 @@ static ABOUT: &[About] = &[
             ("side high cut", "A low pass on the side, in hertz, when the side high cut setting is on."),
             ("mid gain", "The mid's level, in dB, from -48 to 12."),
             ("side gain", "The side's level, in dB, from -48 to 12: down for narrower, up for wider."),
-            ("balance", "Leans the result left or right, from -1, the left alone, to 1, the right alone. 0 leaves both."),
+            (
+                "balance",
+                "Leans the result left or right, from -1, the left alone, to 1, the right alone. 0 leaves both.",
+            ),
         ],
         outputs: &[("audio", "The sound put back together.")],
         settings: &[
-            ("matrix", "What goes in and comes out. L-R > M-S > L-R takes left and right and gives them back; L-R > M-S gives mid on the left and side on the right; M-S > L-R takes mid on the left and side on the right and gives left and right."),
+            (
+                "matrix",
+                "What goes in and comes out. L-R > M-S > L-R takes left and right and gives them back; L-R > M-S gives mid on the left and side on the right; M-S > L-R takes mid on the left and side on the right and gives left and right.",
+            ),
             ("mid low cut", "Whether the mid's low cut is on."),
             ("mid band", "Whether the mid's bell is on."),
             ("mid high cut", "Whether the mid's high cut is on."),
@@ -2169,11 +3159,23 @@ static ABOUT: &[About] = &[
         text: "It moves every frequency of the sound up or down by the same number of hertz, by single-sideband modulation, as Surge XT's Frequency Shifter does.\n\nUnlike a pitch shifter, it doesn't keep harmonics in tune with one another, so a small shift makes a slow, swirling phasing beat, and a large one turns a note metallic, bell-like or clangorous. The right side can shift by a different amount from the left. Its delay and feedback shift each echo further than the last, for rising or falling spirals of echoes.",
         inputs: &[
             ("audio", "The sound to shift."),
-            ("shift", "How far every frequency moves, in hertz, from -10,000 to 10,000: a few hertz either way for a gentle swirl, hundreds for a metallic clang. 0 to begin with."),
-            ("right", "The right side's shift as a share of the left's, from -1 to 1. At 1 both sides shift alike and stay locked together; -1 shifts the right the other way, for a wide, spinning sound."),
-            ("delay", "How long, in seconds, before the shifted sound is heard and fed back, from about 4 milliseconds to 32 seconds (the longest the delay holds is about 5 seconds at 48 kHz)."),
+            (
+                "shift",
+                "How far every frequency moves, in hertz, from -10,000 to 10,000: a few hertz either way for a gentle swirl, hundreds for a metallic clang. 0 to begin with.",
+            ),
+            (
+                "right",
+                "The right side's shift as a share of the left's, from -1 to 1. At 1 both sides shift alike and stay locked together; -1 shifts the right the other way, for a wide, spinning sound.",
+            ),
+            (
+                "delay",
+                "How long, in seconds, before the shifted sound is heard and fed back, from about 4 milliseconds to 32 seconds (the longest the delay holds is about 5 seconds at 48 kHz).",
+            ),
             ("feedback", "How much of the shifted sound goes round again, from 0 to 1, each echo shifted further."),
-            ("mix", "How much of the shifted sound is heard, from 0 for only the dry sound to 1, where it begins, for only the shifted sound."),
+            (
+                "mix",
+                "How much of the shifted sound is heard, from 0 for only the dry sound to 1, where it begins, for only the shifted sound.",
+            ),
         ],
         outputs: &[("audio", "The shifted sound.")],
         settings: &[],
@@ -2186,17 +3188,35 @@ static ABOUT: &[About] = &[
             ("carrier", "The carrier, when the shape is audio in: another sound to multiply by."),
             ("frequency", "The carrier's frequency, in hertz. Middle C, 261.6 Hz, to begin with."),
             ("unison detune", "How far apart the unison copies of the carrier are spread, in cents."),
-            ("forward bias", "The voltage, from 0 to 1, below which the diodes pass nothing: higher leaves quiet parts of the sound out and roughens it."),
-            ("linear region", "Where, from 0 to 1, the diodes stop bending and pass the sound straight: lower is a cleaner multiplication, higher a softer, more distorted one."),
+            (
+                "forward bias",
+                "The voltage, from 0 to 1, below which the diodes pass nothing: higher leaves quiet parts of the sound out and roughens it.",
+            ),
+            (
+                "linear region",
+                "Where, from 0 to 1, the diodes stop bending and pass the sound straight: lower is a cleaner multiplication, higher a softer, more distorted one.",
+            ),
             ("low cut", "A high pass on the result, in hertz, when the low cut setting is on."),
             ("high cut", "A low pass on the result, in hertz, when the high cut setting is on."),
-            ("mix", "How much of the result is heard, from 0 for only the dry sound to 1, where it begins, for only the result."),
+            (
+                "mix",
+                "How much of the result is heard, from 0 for only the dry sound to 1, where it begins, for only the result.",
+            ),
         ],
         outputs: &[("audio", "The modulated sound.")],
         settings: &[
-            ("shape", "The carrier's wave: the sine oscillator's 32 shapes, wave 1 a pure sine, or audio in, the carrier input."),
-            ("unison voices", "How many copies of the carrier, from 1 to 16, spread across the detune and panned from right to left."),
-            ("absolute", "Surge's absolute switch on the detune. In Surge's ring modulator it drops the carrier about three and a half octaves below the frequency shown, and leaves the detune in cents; it is here so that Surge patches that used it sound as they did."),
+            (
+                "shape",
+                "The carrier's wave: the sine oscillator's 32 shapes, wave 1 a pure sine, or audio in, the carrier input.",
+            ),
+            (
+                "unison voices",
+                "How many copies of the carrier, from 1 to 16, spread across the detune and panned from right to left.",
+            ),
+            (
+                "absolute",
+                "Surge's absolute switch on the detune. In Surge's ring modulator it drops the carrier about three and a half octaves below the frequency shown, and leaves the detune in cents; it is here so that Surge patches that used it sound as they did.",
+            ),
             ("low cut", "Whether the low cut is on."),
             ("high cut", "Whether the high cut is on."),
         ],
@@ -2205,21 +3225,48 @@ static ABOUT: &[About] = &[
         name: "modulators/surge xt/envelope",
         text: "It is an ADSR with Surge XT's curves, as Surge's amp and filter envelopes play, worked out every 32 samples and moved smoothly between. Digital mode draws each stage by its shape; analog mode charges and discharges like a capacitor, for the softer, rounder movement of an analog synth, and its decay settles at the sustain squared rather than the sustain itself.\n\nIt begins when the key goes down and its gate is open, and keeps the voice sounding until its release ends. Its retrigger input starts it again, from nothing or from where it is, as a Surge LFO's step sequencer can; connect the Surge XT LFO's trigger outputs to it.",
         inputs: &[
-            ("gate", "Opens and closes the envelope together with the key. It rests open, so the key alone plays it; connect a rhythm to open it in time while the key is held."),
+            (
+                "gate",
+                "Opens and closes the envelope together with the key. It rests open, so the key alone plays it; connect a rhythm to open it in time while the key is held.",
+            ),
             ("attack", "How long it takes to rise, in seconds, from 1/256 s, which is none at all, to 32 s."),
-            ("decay", "How long it takes to fall, in seconds. In digital mode this is the time for the whole fall from 1 to 0 in the decay's curve, so it reaches a sustain above 0 sooner than this."),
+            (
+                "decay",
+                "How long it takes to fall, in seconds. In digital mode this is the time for the whole fall from 1 to 0 in the decay's curve, so it reaches a sustain above 0 sooner than this.",
+            ),
             ("sustain", "Where it stays while the key is held, from 0 to 1."),
             ("release", "How long it takes to fall away after the key is let go, in seconds."),
-            ("retrigger", "Begins the envelope again each time this opens while the key is held, as a Surge LFO's step sequencer or MSEG retriggers its envelopes: connect an LFO XT's amp or filter EG trigger here. Once released, it is left to fall."),
+            (
+                "retrigger",
+                "Begins the envelope again each time this opens while the key is held, as a Surge LFO's step sequencer or MSEG retriggers its envelopes: connect an LFO XT's amp or filter EG trigger here. Once released, it is left to fall.",
+            ),
         ],
         outputs: &[("level", "The envelope, from 0 to 1.")],
         settings: &[
-            ("mode", "Digital, each stage drawn by its shape; or analog, a capacitor charged and discharged, as Surge's Analog mode."),
-            ("attack shape", "Convex rises fast and eases in; linear rises evenly; concave starts slow and rushes at the end. Digital mode only."),
-            ("decay shape", "Linear, quadratic, or cubic: how the decay curves down to the sustain. Digital mode only."),
-            ("release shape", "Linear, quadratic, or cubic: how the release curves away, cubic dying fastest at first. Surge's amp envelope is cubic by default. Digital mode only."),
-            ("freeze release", "Surge's Freeze Release at Sustain Level: when the key is let go, the level holds where it was for the release's time, then stops."),
-            ("retrigger from", "Where a retrigger begins it again: from nothing, rising from silence as at a new note; or from where it is, rising on from its level, as Surge does for a voice per key or a mono voice that restarts from its latest."),
+            (
+                "mode",
+                "Digital, each stage drawn by its shape; or analog, a capacitor charged and discharged, as Surge's Analog mode.",
+            ),
+            (
+                "attack shape",
+                "Convex rises fast and eases in; linear rises evenly; concave starts slow and rushes at the end. Digital mode only.",
+            ),
+            (
+                "decay shape",
+                "Linear, quadratic, or cubic: how the decay curves down to the sustain. Digital mode only.",
+            ),
+            (
+                "release shape",
+                "Linear, quadratic, or cubic: how the release curves away, cubic dying fastest at first. Surge's amp envelope is cubic by default. Digital mode only.",
+            ),
+            (
+                "freeze release",
+                "Surge's Freeze Release at Sustain Level: when the key is let go, the level holds where it was for the release's time, then stops.",
+            ),
+            (
+                "retrigger from",
+                "Where a retrigger begins it again: from nothing, rising from silence as at a new note; or from where it is, rising on from its level, as Surge does for a voice per key or a mono voice that restarts from its latest.",
+            ),
         ],
     },
     About {
@@ -2229,11 +3276,26 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be echoed."),
             ("left time", "How long until the left echo, in seconds. Surge's line holds about 5.5 seconds at 48 kHz."),
             ("right time", "How long until the right echo, in seconds. Not used while linked."),
-            ("feedback", "How much of each echo is fed back into its own side, from -1 to 1: the gain is this cubed, so 0.5 is a gentle eighth and 1 repeats forever. Below 0 the echoes are inverted, a hollower sound, with feedback inverts on; off, a feedback below 0 feeds back as much as the same above."),
-            ("crossfeed", "How much of each echo is fed across into the other side, from 0 to 1, cubed as the feedback is. Up, with the feedback down, the echoes ping-pong."),
-            ("low cut", "A high pass on the echoes, in hertz, so each repeat grows thinner. 110 Hz to begin with; 0 for none."),
-            ("high cut", "A low pass on the echoes, in hertz, so each repeat grows darker. About 2.5 kHz to begin with; past half the sample rate, none."),
-            ("rate", "How fast the modulation sways the time, in hertz. A full sway up and down takes two cycles of this."),
+            (
+                "feedback",
+                "How much of each echo is fed back into its own side, from -1 to 1: the gain is this cubed, so 0.5 is a gentle eighth and 1 repeats forever. Below 0 the echoes are inverted, a hollower sound, with feedback inverts on; off, a feedback below 0 feeds back as much as the same above.",
+            ),
+            (
+                "crossfeed",
+                "How much of each echo is fed across into the other side, from 0 to 1, cubed as the feedback is. Up, with the feedback down, the echoes ping-pong.",
+            ),
+            (
+                "low cut",
+                "A high pass on the echoes, in hertz, so each repeat grows thinner. 110 Hz to begin with; 0 for none.",
+            ),
+            (
+                "high cut",
+                "A low pass on the echoes, in hertz, so each repeat grows darker. About 2.5 kHz to begin with; past half the sample rate, none.",
+            ),
+            (
+                "rate",
+                "How fast the modulation sways the time, in hertz. A full sway up and down takes two cycles of this.",
+            ),
             ("depth", "How far the modulation sways the time, in cents of pitch bend. 0 for none."),
             ("channel", "Which of the input's channels is echoed: -1 the left alone, 0 both, 1 the right alone."),
             ("mix", "How much echo is heard, from 0 for only the dry sound to 1 for only the echoes."),
@@ -2241,11 +3303,20 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The sound with its echoes.")],
         settings: &[
-            ("left mode", "Tape, where a time moved glides and bends the pitch as a tape delay's does; or clean, where it jumps to the new time through a short crossfade."),
+            (
+                "left mode",
+                "Tape, where a time moved glides and bends the pitch as a tape delay's does; or clean, where it jumps to the new time through a short crossfade.",
+            ),
             ("right mode", "The same for the right side. Not used while linked."),
             ("linked", "On, the right side follows the left's time and mode, as Surge's right time switched off."),
-            ("clipping", "What the feedback passes through: off (beware, it can run away), a soft cubic clip, a tanh clip, a hard clip at full scale, or a hard clip 18 dB above it."),
-            ("feedback inverts", "On, a feedback below 0 inverts the echoes, as Surge's feedback extended to bipolar; off, as Surge's plain feedback, it feeds back its size, the sign dropped."),
+            (
+                "clipping",
+                "What the feedback passes through: off (beware, it can run away), a soft cubic clip, a tanh clip, a hard clip at full scale, or a hard clip 18 dB above it.",
+            ),
+            (
+                "feedback inverts",
+                "On, a feedback below 0 inverts the echoes, as Surge's feedback extended to bipolar; off, as Surge's plain feedback, it feeds back its size, the sign dropped.",
+            ),
         ],
     },
     About {
@@ -2253,13 +3324,22 @@ static ABOUT: &[About] = &[
         text: "Four voices read one short delay, each swept by a slow triangle of its own and spread across the stereo field, for the classic shimmering, widening chorus of Surge XT. It hears the sound summed to mono and makes its stereo from the voices.\n\nFeedback thickens it towards a flanger's ring, and a low and high cut shape what the voices add. With a short time and high feedback it goes metallic. CalmSynth's own chorus is the one for many more voices.",
         inputs: &[
             ("audio", "The sound to be chorused."),
-            ("time", "The delay the voices sweep about, in seconds: a few milliseconds is a chorus, under one a flanger."),
+            (
+                "time",
+                "The delay the voices sweep about, in seconds: a few milliseconds is a chorus, under one a flanger.",
+            ),
             ("rate", "How fast the voices sweep, in hertz."),
             ("depth", "How far the voices sweep, from 0 to 1, a share of the time."),
-            ("feedback", "How much of the voices is fed back into the delay, from 0 to 1: up, the sound rings and thickens."),
+            (
+                "feedback",
+                "How much of the voices is fed back into the delay, from 0 to 1: up, the sound rings and thickens.",
+            ),
             ("low cut", "A high pass on the voices, in hertz. 55 Hz to begin with; 0 for none."),
             ("high cut", "A low pass on the voices, in hertz. 3520 Hz to begin with; past half the sample rate, none."),
-            ("mix", "How much of the voices is heard, from 0 for only the dry sound to 1, where it begins, for only the voices."),
+            (
+                "mix",
+                "How much of the voices is heard, from 0 for only the dry sound to 1, where it begins, for only the voices.",
+            ),
             ("width", "How wide the voices are, in dB on their side: 0 as they are, below 0 narrower, above 0 wider."),
         ],
         outputs: &[("audio", "The chorused sound.")],
@@ -2272,18 +3352,33 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to be flanged."),
             ("rate", "How fast the combs sweep, in hertz; in the arpeggiated modes, how fast they take turns."),
             ("depth", "How far the combs sweep, from 0 to 1."),
-            ("voices", "How many combs sound, from 1 to 4; between whole numbers the last is part heard. Not used in the arpeggiated modes, where all four take turns."),
+            (
+                "voices",
+                "How many combs sound, from 1 to 4; between whole numbers the last is part heard. Not used in the arpeggiated modes, where all four take turns.",
+            ),
             ("base pitch", "The first comb's pitch, in hertz: the note the flanging rings at. Middle C to begin with."),
-            ("spacing", "How far apart the combs are tuned, in semitones: 0 all on the base pitch, 7 a stack of fifths."),
+            (
+                "spacing",
+                "How far apart the combs are tuned, in semitones: 0 all on the base pitch, 7 a stack of fifths.",
+            ),
             ("feedback", "How much the combs ring, from 0 to 1."),
             ("damping", "How much the feedback is damped, from 0 to 1."),
             ("width", "How wide the sound is, in dB on its side."),
-            ("mix", "How loud the combs are, from -1 to 1; below 0 they are inverted, a hollower flange. 0.8 to begin with."),
+            (
+                "mix",
+                "How loud the combs are, from -1 to 1; below 0 they are inverted, a hollower flange. 0.8 to begin with.",
+            ),
         ],
         outputs: &[("audio", "The flanged sound.")],
         settings: &[
-            ("mode", "Dry and combs, the classic flanger; combs only, a vibrato; or either with the combs arpeggiated, taking turns."),
-            ("wave", "The shape of the sweep: sine, triangle, sawtooth, a wandering noise, sample and hold, or square."),
+            (
+                "mode",
+                "Dry and combs, the classic flanger; combs only, a vibrato; or either with the combs arpeggiated, taking turns.",
+            ),
+            (
+                "wave",
+                "The shape of the sweep: sine, triangle, sawtooth, a wandering noise, sample and hold, or square.",
+            ),
         ],
     },
     About {
@@ -2292,22 +3387,37 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be phased."),
             ("center", "Where the notches sit, from -1 to 1: two octaves down to two up."),
-            ("feedback", "How much the stages are fed back, from -1 to 1: the further from 0, the sharper and more resonant the notches; below 0 the peaks and notches swap."),
+            (
+                "feedback",
+                "How much the stages are fed back, from -1 to 1: the further from 0, the sharper and more resonant the notches; below 0 the peaks and notches swap.",
+            ),
             ("sharpness", "How narrow each stage's sweep of phase is, from -1 to 1."),
             ("rate", "How fast the LFO sweeps, in hertz. Not used while the rate is off."),
             ("depth", "How far the LFO sweeps the notches, from 0 to 1. It begins at 0: turn it up to hear the sweep."),
-            ("stereo", "How far apart the left and right sweeps are, from 0, together, to 1, a quarter of a cycle apart."),
+            (
+                "stereo",
+                "How far apart the left and right sweeps are, from 0, together, to 1, a quarter of a cycle apart.",
+            ),
             ("mix", "How much of the phased sound is heard, from 0 to 1; a half gives the deepest notches."),
             ("width", "How wide the phased sound is, in dB on its side."),
             ("spread", "How far apart the stages' notches are, from 0 to 1. Not used in legacy mode."),
-            ("tone", "A tone filter on the phased sound, from -1 to 1: below 0 a low pass darkens it, above 0 a high pass thins it. Even at 0 it gently rolls off the top, above 5 kHz. Not used while the tone filter is off."),
+            (
+                "tone",
+                "A tone filter on the phased sound, from -1 to 1: below 0 a low pass darkens it, above 0 a high pass thins it. Even at 0 it gently rolls off the top, above 5 kHz. Not used while the tone filter is off.",
+            ),
             ("phase", "Where the LFO stands, from 0 to 1 of its cycle, while the rate is off."),
         ],
         outputs: &[("audio", "The phased sound.")],
         settings: &[
-            ("stages", "How many all-pass stages a channel, from 2 to 16, more stages making more notches; or 1, Surge's legacy mode, a single stage swept wide."),
+            (
+                "stages",
+                "How many all-pass stages a channel, from 2 to 16, more stages making more notches; or 1, Surge's legacy mode, a single stage swept wide.",
+            ),
             ("wave", "The LFO's shape: sine, triangle, ramp, saw, square, a wandering noise, or sample and hold."),
-            ("rate off", "On, the LFO stands still where the phase input puts it, for a fixed phaser tone you can sweep yourself. It begins on, as a new phaser in Surge does: turn it off, and the depth up, to hear the LFO sweep."),
+            (
+                "rate off",
+                "On, the LFO stands still where the phase input puts it, for a fixed phaser tone you can sweep yourself. It begins on, as a new phaser in Surge does: turn it off, and the depth up, to hear the LFO sweep.",
+            ),
             ("tone filter", "Whether the tone filter is in. Off, as it begins, the phased sound is left as it is."),
         ],
     },
@@ -2317,17 +3427,29 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be spun."),
             ("horn rate", "How fast the horn spins, in hertz: under 1 a slow chorale, 6 or 7 a fast tremolo."),
-            ("doppler", "How far the horn's coming and going bends the pitch, from 0 to 1. It begins at 0: turn it up to hear the horn."),
+            (
+                "doppler",
+                "How far the horn's coming and going bends the pitch, from 0 to 1. It begins at 0: turn it up to hear the horn.",
+            ),
             ("tremolo", "How far the horn's turning swings the level, from 0 to 1. It begins at 0."),
-            ("rotor rate", "How fast the low rotor turns, a share of the horn's rate, from 0 to 2: 0.7 is about a real cabinet's."),
+            (
+                "rotor rate",
+                "How fast the low rotor turns, a share of the horn's rate, from 0 to 2: 0.7 is about a real cabinet's.",
+            ),
             ("drive", "How hard the sound is driven into the waveshaper, from 0 to 1, while the drive is on."),
             ("width", "How wide the spinning sound is, in dB on its side."),
             ("mix", "How much of the cabinet is heard, from 0 for only the dry sound to 1. A third to begin with."),
         ],
         outputs: &[("audio", "The spun sound.")],
         settings: &[
-            ("model", "Which waveshaper the drive goes through: soft, hard, asymmetric, sine, digital, OJD, full wave, or fuzz soft clip."),
-            ("drive on", "Whether the sound is driven through the waveshaper at all. Off, as it begins, it is left clean."),
+            (
+                "model",
+                "Which waveshaper the drive goes through: soft, hard, asymmetric, sine, digital, OJD, full wave, or fuzz soft clip.",
+            ),
+            (
+                "drive on",
+                "Whether the sound is driven through the waveshaper at all. Off, as it begins, it is left clean.",
+            ),
         ],
     },
     About {
@@ -2336,16 +3458,25 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be echoed."),
             ("time", "How long until the echo, in seconds, from 0.02 to 8."),
-            ("playrate", "How fast the echoes play back, from -5 to 5: 1 as they went in, 2 an octave up, 0.5 an octave down, below 0 backwards."),
+            (
+                "playrate",
+                "How fast the echoes play back, from -5 to 5: 1 as they went in, 2 an octave up, 0.5 an octave down, below 0 backwards.",
+            ),
             ("feedback", "How much of each echo is fed back, from 0 to 1."),
-            ("cutoff", "A low pass on what goes into the delay, in hertz; the repeats are filtered too, two and a half octaves above it. 440 Hz to begin with."),
+            (
+                "cutoff",
+                "A low pass on what goes into the delay, in hertz; the repeats are filtered too, two and a half octaves above it. 440 Hz to begin with.",
+            ),
             ("resonance", "How much the input filter rings at its cutoff, from 0 to 1."),
             ("warp rate", "How fast the warp wanders, in hertz."),
             ("warp width", "How differently the warp wanders on the left and right, from 0, alike, to 1."),
             ("pitch depth", "How far the warp moves the time, bending the echoes' pitch, from 0 to 1."),
             ("filter depth", "How far the warp moves the input filter's cutoff, from 0 to 1."),
             ("low cut", "A high pass on the echoes, in hertz. 13.75 Hz to begin with, which does next to nothing."),
-            ("mix", "How much echo is heard, from 0 for only the dry sound to 1 for only the echoes. 0.3 to begin with."),
+            (
+                "mix",
+                "How much echo is heard, from 0 for only the dry sound to 1 for only the echoes. 0.3 to begin with.",
+            ),
         ],
         outputs: &[("audio", "The sound with its echoes.")],
         settings: &[],
@@ -2355,22 +3486,35 @@ static ABOUT: &[About] = &[
         text: "It is the lush, shimmering chorus of the string machines, as Surge XT's Ensemble makes it: three short delays shared between left and right, each swept by two sine LFOs. The delays are a model of the bucket-brigade (BBD) chips those machines used, by Jatin Chowdhury, with their gritty saturation and dark filtering, or a clean digital delay if you'd rather.\n\nIt's the classic way to turn a plain saw into a string ensemble, and a warm, wide, vintage chorus besides.",
         inputs: &[
             ("audio", "The sound to be thickened."),
-            ("anti-alias filter", "How bright the sound going into the delays is, in hertz; it opens and closes with the clock, as a real bucket brigade's does. 6 kHz to begin with."),
+            (
+                "anti-alias filter",
+                "How bright the sound going into the delays is, in hertz; it opens and closes with the clock, as a real bucket brigade's does. 6 kHz to begin with.",
+            ),
             ("rate 1", "How fast the slow wobble sweeps the delays, in hertz."),
             ("depth 1", "How far the slow wobble sweeps them, from 0 to 1."),
             ("rate 2", "How fast the fast wobble sweeps the delays, in hertz."),
             ("depth 2", "How far the fast wobble sweeps them, from 0 to 1."),
-            ("clock", "The bucket brigade's clock, in kHz, from 1.5 to 100: lower is a longer delay, darker and grittier; higher is shorter and cleaner."),
+            (
+                "clock",
+                "The bucket brigade's clock, in kHz, from 1.5 to 100: lower is a longer delay, darker and grittier; higher is shorter and cleaner.",
+            ),
             ("saturation", "How much of the bucket brigade's saturation is heard, from 0 to 1."),
             ("feedback", "How much of the delays is fed back, from 0 to 1, for a more resonant, flanging sound."),
             ("width", "How wide the ensemble is, from -1, swapped, through 0, mono, to 1, as it is."),
-            ("mix", "How much of the ensemble is heard, from 0 for only the dry sound to 1, where it begins, for only the ensemble."),
-            ("reconstruction filter", "A low pass on what comes out of the delays, in hertz, as on the real chips' outputs. 6 kHz to begin with; past half the sample rate, none."),
+            (
+                "mix",
+                "How much of the ensemble is heard, from 0 for only the dry sound to 1, where it begins, for only the ensemble.",
+            ),
+            (
+                "reconstruction filter",
+                "A low pass on what comes out of the delays, in hertz, as on the real chips' outputs. 6 kHz to begin with; past half the sample rate, none.",
+            ),
         ],
         outputs: &[("audio", "The thickened sound.")],
-        settings: &[
-            ("type", "Which delay: a clean digital delay, or a bucket brigade of 128 to 4096 stages, the more stages the longer and darker the delay at a given clock."),
-        ],
+        settings: &[(
+            "type",
+            "Which delay: a clean digital delay, or a bucket brigade of 128 to 4096 stages, the more stages the longer and darker the delay at a given clock.",
+        )],
     },
     About {
         name: "effects/surge xt/tape",
@@ -2378,24 +3522,48 @@ static ABOUT: &[About] = &[
         inputs: &[
             ("audio", "The sound to be put on tape."),
             ("drive", "How hard the tape is driven, from 0 to 1: more drive, more saturation."),
-            ("saturation", "How soon the tape saturates, from 0 to 1: higher saturates at lower levels, more squashed and dense."),
-            ("bias", "The tape's bias, from 0 to 1: low bias gives a grittier, more distorted sound, high bias a cleaner one."),
-            ("tone", "A tilt before the tape, from -1 to 1: positive lifts the treble and lowers the bass, negative the other way, up to 18 dB at 800 Hz."),
+            (
+                "saturation",
+                "How soon the tape saturates, from 0 to 1: higher saturates at lower levels, more squashed and dense.",
+            ),
+            (
+                "bias",
+                "The tape's bias, from 0 to 1: low bias gives a grittier, more distorted sound, high bias a cleaner one.",
+            ),
+            (
+                "tone",
+                "A tilt before the tape, from -1 to 1: positive lifts the treble and lowers the bass, negative the other way, up to 18 dB at 800 Hz.",
+            ),
             ("speed", "The tape's speed, in inches a second, from 1 to 30: slower tape loses more of the highs."),
-            ("gap", "The playback head's gap, in microns, from 1 to 50: wider dulls the highs and moves the head bump down."),
-            ("spacing", "How far the tape is from the head, in microns, from 0.1 to 20: further dulls the highs steeply."),
+            (
+                "gap",
+                "The playback head's gap, in microns, from 1 to 50: wider dulls the highs and moves the head bump down.",
+            ),
+            (
+                "spacing",
+                "How far the tape is from the head, in microns, from 0.1 to 20: further dulls the highs steeply.",
+            ),
             ("thickness", "How thick the tape is, in microns, from 0.1 to 50: thicker dulls the highs gently."),
             ("depth", "How deep the degrade goes, from 0 to 1: the dropouts' strength and, with the amount, the hiss."),
             ("amount", "How much degrade, from 0 to 1: more hiss, a darker top, and more frequent dropouts."),
-            ("variance", "How much the degrade wanders at random, from 0 to 1: the darkness, level, and dropouts' timing scattered."),
+            (
+                "variance",
+                "How much the degrade wanders at random, from 0 to 1: the darkness, level, and dropouts' timing scattered.",
+            ),
             ("mix", "How much of the tape is heard, from 0 for only the dry sound to 1 for only the tape."),
         ],
         outputs: &[("audio", "The sound through the tape.")],
         settings: &[
             ("hysteresis", "Whether the hysteresis section, the tape's saturation and the tone before it, is on."),
-            ("solver", "How the hysteresis is solved: RK2 is the lightest, RK4 the usual, NR4 and NR8 Newton-Raphson, closer still and heavier. Each sounds slightly different when driven."),
+            (
+                "solver",
+                "How the hysteresis is solved: RK2 is the lightest, RK4 the usual, NR4 and NR8 Newton-Raphson, closer still and heavier. Each sounds slightly different when driven.",
+            ),
             ("loss", "Whether the loss section, the playback head's dulling and head bump, is on."),
-            ("degrade", "Whether the degrade section, the dropouts, hiss, and wear, is on. On, it darkens the very top a little even at a depth of 0, as Surge's does."),
+            (
+                "degrade",
+                "Whether the degrade section, the dropouts, hiss, and wear, is on. On, it darkens the very top a little even at a depth of 0, as Surge's does.",
+            ),
         ],
     },
     About {
@@ -2403,7 +3571,10 @@ static ABOUT: &[About] = &[
         text: "It flattens one side of the wave wherever it passes the threshold, by the ratio: a compressor with no attack or release, which makes it a distortion. This is Surge XT's CHOW, Jatin Chowdhury's \"truculent\" distortion. Flip chooses which side.\n\nBecause only one side is squashed, the result is lopsided and buzzy, rich in even harmonics: rude when pushed, or a touch of asymmetry with a high threshold. Its threshold acts about 12 dB higher than it reads, in Surge as here.",
         inputs: &[
             ("audio", "The sound to be squashed."),
-            ("threshold", "Where the squashing begins, in dB from -96 to 0: lower is more distorted. It acts about 12 dB higher than it reads, as in Surge."),
+            (
+                "threshold",
+                "Where the squashing begins, in dB from -96 to 0: lower is more distorted. It acts about 12 dB higher than it reads, as in Surge.",
+            ),
             ("ratio", "How hard the wave is squashed past the threshold, from 1, not at all, to 20, nearly flat."),
             ("mix", "How much of it is heard, from 0 for only the dry sound to 1 for only the squashed."),
         ],
@@ -2415,7 +3586,10 @@ static ABOUT: &[About] = &[
         text: "It rings three resonant filters side by side, after a waveshaper that bends the sound a little more on one side than the other, as the Polymoog's power supply did: Surge XT's Resonator. Each band rings at its own frequency, through a low pass, band pass, or high pass as the mode says.\n\nIt gives a sound the hollow, vocal ring of a body or a formant: on drums and plucks it makes three pitched tones sing out, and swept it talks. In Surge the bands are held to a low, a middle and a high range; here every band reaches from 60 Hz to 7.5 kHz unless you switch its range back to Surge's.",
         inputs: &[
             ("audio", "The sound to be rung."),
-            ("frequency #", "Where the band rings, in hertz, from 60 Hz to 7.5 kHz. Band 1 begins at 150 Hz, band 2 at 700 Hz, band 3 at 3.5 kHz."),
+            (
+                "frequency #",
+                "Where the band rings, in hertz, from 60 Hz to 7.5 kHz. Band 1 begins at 150 Hz, band 2 at 700 Hz, band 3 at 3.5 kHz.",
+            ),
             ("resonance #", "How sharply the band rings, from 0 to 1. The mode keeps it from ringing on by itself."),
             ("gain #", "How loud the band is, as a multiplier: 0.5, where it begins, is -6 dB, and 0 silences it."),
             ("gain", "The level of the rung sound, in dB."),
@@ -2423,11 +3597,20 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The sound with its bands rung.")],
         settings: &[
-            ("mode", "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with."),
-            ("frequency 1 extended", "On, frequency 1 reaches from 60 Hz to 7.5 kHz, as Surge's extended range; off, it is held to its own band, 60 to 300 Hz, however far it is modulated."),
+            (
+                "mode",
+                "What the bands are: low pass, keeping what is below each frequency with a peak at it; band pass, keeping only around each frequency; band pass + notch, the same with the middle band turned over, so that it cuts a notch where it meets the others; or high pass. Surge's Mode; band pass to begin with.",
+            ),
+            (
+                "frequency 1 extended",
+                "On, frequency 1 reaches from 60 Hz to 7.5 kHz, as Surge's extended range; off, it is held to its own band, 60 to 300 Hz, however far it is modulated.",
+            ),
             ("frequency 2 extended", "The same for frequency 2, whose own band is 300 to 1,500 Hz."),
             ("frequency 3 extended", "The same for frequency 3, whose own band is 1,500 to 7,500 Hz."),
-            ("resonance 1 extended", "On, resonance 1 goes past 0 to 1 when modulated there, as Surge's extended range; off, it stops at 0 and 1."),
+            (
+                "resonance 1 extended",
+                "On, resonance 1 goes past 0 to 1 when modulated there, as Surge's extended range; off, it stops at 0 and 1.",
+            ),
             ("resonance 2 extended", "The same for resonance 2."),
             ("resonance 3 extended", "The same for resonance 3."),
         ],
@@ -2437,20 +3620,38 @@ static ABOUT: &[About] = &[
         text: "Three comb filters side by side, each a short echo fed back into itself, ring at their frequencies and every harmonic of them: this is Surge XT's Combulator. The second and third are tuned around the first and panned apart.\n\nIt turns any sound, even a drum or a burst of noise, into a pitched, metallic or plucked chord, from a gentle shimmer to a buzzing drone. With extra noise, the combs are also excited by noise that rises and falls with the sound, so even a quiet, dull input rings.",
         inputs: &[
             ("audio", "The sound to be rung."),
-            ("extra noise", "How much noise is mixed into the combs, from 0 to 1, as loud as the sound put in and following it, so that it rings only while the sound plays."),
+            (
+                "extra noise",
+                "How much noise is mixed into the combs, from 0 to 1, as loud as the sound put in and following it, so that it rings only while the sound plays.",
+            ),
             ("frequency 1", "Where the first comb rings, in hertz; C4 to begin with. Surge's Center."),
-            ("offset #", "How far the comb rings from the first, in semitones, a quarter above and below to begin with, for a slow beating chorus."),
+            (
+                "offset #",
+                "How far the comb rings from the first, in semitones, a quarter above and below to begin with, for a slow beating chorus.",
+            ),
             ("frequency #", "Where the comb rings, in hertz, when it is set absolute."),
-            ("feedback", "How long and loud the combs ring, from -1 to 1. Negative rings an octave lower and hollower, on the odd harmonics only."),
-            ("tone", "Darker below 0, a low pass coming down, and brighter above, a high pass going up. 0 leaves it open."),
+            (
+                "feedback",
+                "How long and loud the combs ring, from -1 to 1. Negative rings an octave lower and hollower, on the odd harmonics only.",
+            ),
+            (
+                "tone",
+                "Darker below 0, a low pass coming down, and brighter above, a high pass going up. 0 leaves it open.",
+            ),
             ("gain #", "How loud the comb is, as a multiplier: 0.5, where each begins, is -6 dB."),
             ("pan #", "Where the comb sits, from -1 left to 1 right. The first comb is in the middle."),
             ("mix", "How much of the combs is heard, from 0 for only the sound put in to 1 for only the combs."),
         ],
         outputs: &[("audio", "The sound with its combs rung.")],
         settings: &[
-            ("comb # absolute", "Whether the comb has its own frequency in hertz rather than an offset from the first comb. Surge's extended range for Offset 2 and 3."),
-            ("tone filter", "Whether the tone control is on; off, its filters are left out altogether, as Surge's Tone switched off."),
+            (
+                "comb # absolute",
+                "Whether the comb has its own frequency in hertz rather than an offset from the first comb. Surge's extended range for Offset 2 and 3.",
+            ),
+            (
+                "tone filter",
+                "Whether the tone control is on; off, its filters are left out altogether, as Surge's Tone switched off.",
+            ),
         ],
     },
     About {
@@ -2458,21 +3659,39 @@ static ABOUT: &[About] = &[
         text: "It splits the sound it is on, the carrier, into up to 20 bands, and makes each band as loud as the same band of a second sound, the modulator, as Surge XT's vocoder does. Talk or sing into the modulator input and play a bright pad or saw through the audio input, and the pad speaks.\n\nEach band is a narrow band pass, and the bands are spread evenly in pitch from the min frequency to the max. CalmSynth's own vocoder is another design; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The carrier: the sound to be shaped, best bright and steady, a saw or a noisy pad."),
-            ("modulator", "The modulator, whose loudness in each band shapes the carrier: a voice, drums, anything with a changing spectrum. With nothing here the vocoder is silent at a mix of 1."),
+            (
+                "modulator",
+                "The modulator, whose loudness in each band shapes the carrier: a voice, drums, anything with a changing spectrum. With nothing here the vocoder is silent at a mix of 1.",
+            ),
             ("gain", "How much the modulator is raised or lowered before it is measured, in dB."),
-            ("gate", "How quiet a band of the modulator must be before it is taken as silence, in dB below the gain; -96 lets everything through. Raise it to keep background hiss from opening the bands."),
+            (
+                "gate",
+                "How quiet a band of the modulator must be before it is taken as silence, in dB below the gain; -96 lets everything through. Raise it to keep background hiss from opening the bands.",
+            ),
             ("env follow", "How fast each band follows the modulator, from 0, smooth and slow, to 1, quick and crisp."),
             ("Q", "How narrow the bands are, from -1, wider and smoother, to 1, narrower and more resonant."),
             ("min frequency", "The lowest band's frequency, in hertz. 180 Hz to begin with."),
             ("max frequency", "The highest band's frequency, in hertz. 7.5 kHz to begin with."),
-            ("range", "How much wider (up to 1) or narrower (down to -1) the modulator's bands are spread than the carrier's: away from 0, the modulator's spectrum is stretched or squeezed onto the carrier, shifting the voice's formants."),
-            ("center", "Moves the modulator's bands up (towards 1) or down (towards -1) against the carrier's, shifting the voice's formants."),
+            (
+                "range",
+                "How much wider (up to 1) or narrower (down to -1) the modulator's bands are spread than the carrier's: away from 0, the modulator's spectrum is stretched or squeezed onto the carrier, shifting the voice's formants.",
+            ),
+            (
+                "center",
+                "Moves the modulator's bands up (towards 1) or down (towards -1) against the carrier's, shifting the voice's formants.",
+            ),
             ("mix", "How much is vocoded, from 0 for only the carrier to 1 for only the vocoded sound."),
         ],
         outputs: &[("audio", "The vocoded sound.")],
         settings: &[
-            ("bands", "How many bands, from 4 to 20, used in fours: fewer is cruder and more robotic, more is clearer."),
-            ("modulator input", "Which of the modulator's sides is measured: mono sums both, left or right takes one, and stereo measures each side for its own side of the carrier."),
+            (
+                "bands",
+                "How many bands, from 4 to 20, used in fours: fewer is cruder and more robotic, more is clearer.",
+            ),
+            (
+                "modulator input",
+                "Which of the modulator's sides is measured: mono sums both, left or right takes one, and stereo measures each side for its own side of the carrier.",
+            ),
         ],
     },
     About {
@@ -2480,21 +3699,45 @@ static ABOUT: &[About] = &[
         text: "It plays the sound through an impulse response, a WAV file of a room, a hall, a cabinet, or anything struck once, so that it takes on that space or body: Surge XT's convolution. It adds no latency.\n\nWhat sets it apart is what it does to the response: stretch or squeeze it, trim it from the front, or turn it back to front for a swelling, reversed reverb, then tilt it brighter or darker and cut it low and high. With no response loaded, the sound passes as it is. CalmSynth's convolver is the plainer cousin; this one is Surge's, as Surge's patches have it.",
         inputs: &[
             ("audio", "The sound to be convolved."),
-            ("pre-delay", "How long, in seconds, before the response begins, up to 1. Once a pre-delay has been set, the convolved sound is a little darker, above about 11 kHz, as Surge's is."),
-            ("tilt center", "Where the tilt pivots, in hertz: below it is lowered and above it raised, or the other way round. Heard only with the tilt setting on."),
-            ("tilt slope", "How far the tilt goes, in dB, from -12 to 12: at 6, the top is 6 dB louder and the bottom 6 dB quieter; negative darkens."),
+            (
+                "pre-delay",
+                "How long, in seconds, before the response begins, up to 1. Once a pre-delay has been set, the convolved sound is a little darker, above about 11 kHz, as Surge's is.",
+            ),
+            (
+                "tilt center",
+                "Where the tilt pivots, in hertz: below it is lowered and above it raised, or the other way round. Heard only with the tilt setting on.",
+            ),
+            (
+                "tilt slope",
+                "How far the tilt goes, in dB, from -12 to 12: at 6, the top is 6 dB louder and the bottom 6 dB quieter; negative darkens.",
+            ),
             ("low cut", "A high pass on the convolved sound, in hertz. Heard only with the low cut on setting on."),
             ("high cut", "A low pass on the convolved sound, in hertz. Heard only with the high cut on setting on."),
             ("mix", "How much is convolved, from 0 for only the dry sound to 1 for only the convolved."),
         ],
         outputs: &[("audio", "The sound, convolved.")],
         settings: &[
-            ("sample", "The impulse response, a WAV file. One channel is heard on both sides; of two, each side its own."),
+            (
+                "sample",
+                "The impulse response, a WAV file. One channel is heard on both sides; of two, each side its own.",
+            ),
             ("embedded", "Whether the response is saved inside the patch, so the patch carries it wherever it goes."),
-            ("size", "How far the response is stretched, from 0.5, half as long and higher, to 2, twice as long and lower. 1 leaves it as it was."),
-            ("start", "How much of the response is cut from its front, from 0 to 0.9 of it; with reverse on, from its end instead."),
-            ("reverse", "Whether the response is turned back to front from the reverse point on, so the tail swells up rather than dying away."),
-            ("reverse from", "Where the turning back begins, from 0, the whole response reversed, to 0.5, the second half."),
+            (
+                "size",
+                "How far the response is stretched, from 0.5, half as long and higher, to 2, twice as long and lower. 1 leaves it as it was.",
+            ),
+            (
+                "start",
+                "How much of the response is cut from its front, from 0 to 0.9 of it; with reverse on, from its end instead.",
+            ),
+            (
+                "reverse",
+                "Whether the response is turned back to front from the reverse point on, so the tail swells up rather than dying away.",
+            ),
+            (
+                "reverse from",
+                "Where the turning back begins, from 0, the whole response reversed, to 0.5, the second half.",
+            ),
             ("tilt", "Whether the tilt is heard."),
             ("low cut on", "Whether the low cut is heard."),
             ("high cut on", "Whether the high cut is heard."),
@@ -2615,22 +3858,46 @@ static ABOUT: &[About] = &[
         text: "Listens to a sound and plays notes from its pitch, so you can sing or play an instrument into a synth. Connect a sound to its audio input, often the host input, and connect its pitch, gate, and velocity to a note module's inputs. That group of voices then plays what you sing instead of the keys.\n\nIt is made for one voice or instrument at a time. It finds a single pitch, so a chord gives one of its notes, or none.\n\nA note only plays while the sound is loud enough and pitched. The threshold is a gate on the level: below it, nothing plays. The clarity input says how pitched the sound must be. A steady sung vowel scores near 1, while breath, noise, and most consonants score low, so they never play notes, even above the threshold. When the sound stops being both loud and pitched, the note ends after the hold time. A short hold ends notes quickly; a longer one bridges short gaps, such as a consonant in the middle of a phrase.\n\nIn continuous mode, one note lasts the whole phrase, and its pitch follows the sound exactly, including slides and vibrato. In notes mode, the pitch snaps to the nearest semitone, and each new semitone is a new note. The sound has to stay more than 0.6 of a semitone away from the note for the settle time before a new note begins, so vibrato around a note doesn't trigger new ones.\n\nWith transients on, a sudden rise in level starts a new note even on the same pitch. So each syllable you sing on one pitch is a note of its own, and an envelope starts again for each.\n\nThe pitch arrives a little late, about 1 divided by the lowest frequency: 17 ms at the default of 60 Hz. Raise the lowest to the bottom of your voice for a quicker response.\n\nThe clarity output is useful on its own as a modulation source, for example to open a filter as you move from breath to a sung tone.",
         inputs: &[
             ("audio", "The sound to listen to. A stereo sound is heard as the average of its two sides."),
-            ("threshold", "The gate's level, in dB. Notes only play above it. The gate closes again 6 dB below it, so it doesn't flicker at the edge."),
-            ("clarity", "How pitched the sound must be to play, from 0 to 1. Raise it if noise or breath play notes; lower it if a rough or breathy voice drops out."),
+            (
+                "threshold",
+                "The gate's level, in dB. Notes only play above it. The gate closes again 6 dB below it, so it doesn't flicker at the edge.",
+            ),
+            (
+                "clarity",
+                "How pitched the sound must be to play, from 0 to 1. Raise it if noise or breath play notes; lower it if a rough or breathy voice drops out.",
+            ),
             ("hold", "How long a note keeps sounding after the sound stops being loud and pitched, in seconds."),
-            ("settle", "In notes mode, how long the sound must stay on a new semitone before it becomes a new note, in seconds."),
-            ("sensitivity", "With transients on, how small a rise in level starts a new note, from 0 to 1. At 0 only sharp attacks do; at 1, even gentle ones do."),
+            (
+                "settle",
+                "In notes mode, how long the sound must stay on a new semitone before it becomes a new note, in seconds.",
+            ),
+            (
+                "sensitivity",
+                "With transients on, how small a rise in level starts a new note, from 0 to 1. At 0 only sharp attacks do; at 1, even gentle ones do.",
+            ),
         ],
         outputs: &[
-            ("pitch", "The note's pitch, in semitones from the A at 440 Hz, as the sequencers give it. Connect it to a note module's pitch in."),
+            (
+                "pitch",
+                "The note's pitch, in semitones from the A at 440 Hz, as the sequencers give it. Connect it to a note module's pitch in.",
+            ),
             ("gate", "The note's number while it sounds, and 0 between notes. Connect it to a note module's gate in."),
             ("velocity", "How loud the sound was when the note began, from 0 at the threshold to 1 at 0 dB."),
             ("clarity", "How pitched the sound is right now, from 0 to 1."),
         ],
         settings: &[
-            ("mode", "Continuous plays one note per phrase that follows the sound's pitch exactly. Notes snaps to semitones, with each new semitone a new note."),
-            ("transients", "On by default. A sudden rise in level starts a new note, even on the same pitch. When off, only a change of pitch or a gap starts one."),
-            ("lowest", "The lowest pitch it listens for, in Hz. Lower values take longer to respond, so set it just below the lowest note you will sing or play."),
+            (
+                "mode",
+                "Continuous plays one note per phrase that follows the sound's pitch exactly. Notes snaps to semitones, with each new semitone a new note.",
+            ),
+            (
+                "transients",
+                "On by default. A sudden rise in level starts a new note, even on the same pitch. When off, only a change of pitch or a gap starts one.",
+            ),
+            (
+                "lowest",
+                "The lowest pitch it listens for, in Hz. Lower values take longer to respond, so set it just below the lowest note you will sing or play.",
+            ),
             ("highest", "The highest pitch it listens for, in Hz."),
         ],
     },
@@ -4040,14 +5307,26 @@ static ABOUT: &[About] = &[
         text: "It is the 2-pole filter of the Oberheim SEM, from Vadim Filatov's OB-Xd by way of Surge XT: a state variable filter whose resonance is pulled by a diode pair, so it rounds off rather than whistles. Pushed takes the resonance a little further, so that at full it sings by itself.\n\nOne filter gives low pass, band pass, high pass and notch at 12 dB an octave, and it can morph smoothly from low pass through notch to high pass, as the OB-Xd's own filter does. Surge's synth never reaches that morph; it is here as an input you can sweep.\n\nThe OB-Xd 24 dB is its 4-pole sibling, and the Xpander is that 4-pole read more ways.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
             ("resonance", RESONANCE),
-            ("multimode", "With the response at morph, from 0 to 1: low pass at 0, a notch at the middle, and high pass at 1, sliding smoothly between them."),
+            (
+                "multimode",
+                "With the response at morph, from 0 to 1: low pass at 0, a notch at the middle, and high pass at 1, sliding smoothly between them.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass: low pass, band pass, high pass, or notch, each 12 dB an octave; or morph, which slides from low pass through notch to high pass by the multimode input."),
-            ("pushed", "Pushes the resonance a little past where it would stop, so that at full resonance the filter sings on by itself as a sine at its cutoff. Surge's Pushed subtype."),
+            (
+                "response",
+                "Which frequencies pass: low pass, band pass, high pass, or notch, each 12 dB an octave; or morph, which slides from low pass through notch to high pass by the multimode input.",
+            ),
+            (
+                "pushed",
+                "Pushes the resonance a little past where it would stop, so that at full resonance the filter sings on by itself as a sine at its cutoff. Surge's Pushed subtype.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -4056,46 +5335,94 @@ static ABOUT: &[About] = &[
         text: "Four stages in a loop like a ladder, the first softly limited, give it a full, round resonance: it is the 4-pole filter of Vadim Filatov's OB-Xd, as Surge XT has it. You can hear it at 6, 12, 18 or 24 dB an octave, or 24 dB legacy, the slope Surge 1 had; or morph smoothly between the slopes, which Surge's code has but its synth never reaches.\n\nThe Xpander is the same filter with its stages mixed into high passes, band passes, notches and a phaser; the OB-Xd 12 dB is the gentler 2-pole.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
             ("resonance", RESONANCE),
-            ("pole morph", "With the slope at morph, from 0 to 1: 6 dB an octave at 0, 12 at a third, 18 at two thirds, and 24 at 1, sliding smoothly between them."),
+            (
+                "pole morph",
+                "With the slope at morph, from 0 to 1: 6 dB an octave at 0, 12 at a third, 18 at two thirds, and 24 at 1, sliding smoothly between them.",
+            ),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("slope", "How steeply the filter falls above its cutoff: 6, 12, 18, or 24 dB an octave. 24 dB legacy is the slope Surge 1 had, a mix of the last two stages. Morph slides between the slopes by the pole morph input."),
+            (
+                "slope",
+                "How steeply the filter falls above its cutoff: 6, 12, 18, or 24 dB an octave. 24 dB legacy is the slope Surge 1 had, a mix of the last two stages. Morph slides between the slopes by the pole morph input.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
     About {
         name: "filters/surge xt/xpander",
         text: "It is the OB-Xd 4-pole filter read as the Oberheim Xpander reads its own: the input and its four stages mixed in fifteen ways, so that one filter is a low pass, high pass, band pass, notch or phaser, all sharing the same resonance. Four of the modes put a gentle low pass after a high pass, notch or phaser, to take the edge off the top.\n\nIts low passes are the OB-Xd 24 dB's; reach for this one when a low pass alone doesn't give you the voice you want.",
-        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
+            ("resonance", RESONANCE),
+        ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("mode", "How the stages are mixed. Low pass of 6 to 24 dB an octave; high pass of 6 to 18 dB; band pass of 12 or 24 dB; a notch; a phaser, which shifts the phase and passes everything, and with resonance makes a peak; and high pass, notch, or phaser with a gentle low pass after them, to take the edge off the top."),
+            (
+                "mode",
+                "How the stages are mixed. Low pass of 6 to 24 dB an octave; high pass of 6 to 18 dB; band pass of 12 or 24 dB; a notch; a phaser, which shifts the phase and passes everything, and with resonance makes a peak; and high pass, notch, or phaser with a gentle low pass after them, to take the edge off the top.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
     About {
         name: "filters/surge xt/cutoff warp",
         text: "The louder the sound, the further its cutoff is pushed: it is one to four resonant filters in a row, each with a saturator in its feedback, Jatin Chowdhury's cutoff warp filter from Surge XT. A loud note bends the filter as it plays; quiet, it is a clean filter.\n\nIts sibling, the resonance warp, saturates in a different place and takes the resonance away instead. This one also offers OJD, a pedal's lopsided saturation curve, with a louder resonance.",
-        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
+            ("resonance", RESONANCE),
+        ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
-            ("stages", "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and more of the warp."),
-            ("saturator", "The curve in the feedback. Tanh is smooth; soft clip is smooth too but flattens sooner; OJD is a pedal's curve, clean in the middle and lopsided, with a louder resonance."),
+            (
+                "response",
+                "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings.",
+            ),
+            (
+                "stages",
+                "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and more of the warp.",
+            ),
+            (
+                "saturator",
+                "The curve in the feedback. Tanh is smooth; soft clip is smooth too but flattens sooner; OJD is a pedal's curve, clean in the middle and lopsided, with a louder resonance.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
     About {
         name: "filters/surge xt/resonance warp",
         text: "The louder the sound, the more its resonance is eaten away: it is one to four resonant filters in a row, each saturated inside, Jatin Chowdhury's resonance warp filter from Surge XT. Quiet notes ring and loud ones stay round and thick; the cutoff warp, its sibling, moves the cutoff instead.",
-        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
+            ("resonance", RESONANCE),
+        ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings."),
-            ("stages", "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and saturates again."),
+            (
+                "response",
+                "Which frequencies pass: low pass, high pass, notch, band pass, or allpass, which passes everything but shifts its phase, and with resonance rings.",
+            ),
+            (
+                "stages",
+                "How many filters are in the row, from 1 to 4. Each adds 12 dB an octave to the slope and saturates again.",
+            ),
             ("saturator", "The curve inside: tanh is smooth, and soft clip flattens sooner and harder."),
             ("key tracking", FILTER_TRACKING),
         ],
@@ -4103,11 +5430,24 @@ static ABOUT: &[About] = &[
     About {
         name: "filters/surge xt/tri-pole",
         text: "It chains three one-pole stages, each a low or high pass, with a saturating resonance stage in the middle, and feeds the last back to the first: Jatin Chowdhury's emulation of Ian Fritz's Threeler, from Surge XT. Each stage saturates as an analog OTA does, and they are not matched, as real OTAs are not.\n\nIts four modes are the low and high passes in different orders, and you can take it after any of the three stages, for slopes of 6 to 18 dB an octave.\n\nA quirk, faithful to Surge: with a low pass first and last, the loop sings quietly by itself even without resonance, a few hundred hertz, which you may hear under a high note.",
-        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
+            ("resonance", RESONANCE),
+        ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("mode", "Whether each of the three stages is a low pass or a high pass, in order: low low low is a dark low pass, high high high a thin high pass, and the two mixed are band passes of different characters."),
-            ("output", "Which stage the sound is taken from: the first is the gentlest slope, 6 dB an octave, and the third the steepest, 18."),
+            (
+                "mode",
+                "Whether each of the three stages is a low pass or a high pass, in order: low low low is a dark low pass, high high high a thin high pass, and the two mixed are band passes of different characters.",
+            ),
+            (
+                "output",
+                "Which stage the sound is taken from: the first is the gentlest slope, 6 dB an octave, and the third the steepest, 18.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -4116,25 +5456,47 @@ static ABOUT: &[About] = &[
         text: "It is Andrew Simper's state variable filter as Surge XT's Fast SVF has it: clean, light and precise, its resonance smooth up to a sharp peak but never singing by itself. It is the plainest filter of the Surge set, linear and well-behaved.\n\nBesides Surge's six responses, it has a bell, a low shelf and a high shelf with a gain, which Surge's code has but its synth never offers. That makes it a handy EQ band too. The cascade SVF is two of these in a resonant loop, steeper and able to drive. CalmSynth's own state variable filter is the same design worked out every sample, and its resonance can ring on by itself; reach for this one for a Surge patch.",
         inputs: &[
             ("audio", FILTERED),
-            ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
             ("resonance", RESONANCE),
             ("gain", "For the bell and shelves, how much they boost or cut, in dB."),
         ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass:\nLow pass, high pass, band pass and notch: 12 dB an octave.\nPeak: low pass less high pass, a peak at the cutoff.\nAllpass: passes everything, but shifts its phase.\nBell, low shelf and high shelf: boost or cut by the gain.\nSurge itself offers the first six."),
+            (
+                "response",
+                "Which frequencies pass:\nLow pass, high pass, band pass and notch: 12 dB an octave.\nPeak: low pass less high pass, a peak at the cutoff.\nAllpass: passes everything, but shifts its phase.\nBell, low shelf and high shelf: boost or cut by the gain.\nSurge itself offers the first six.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
     About {
         name: "filters/surge xt/cascade svf",
         text: "It puts two state variable filters in a row with one resonance looped around both, 24 dB an octave, its resonance full and even: Surge XT's Cascade SVF. Driven, the loop saturates, so the resonance grows thick and can sing by itself at full. For the low pass, it can compensate the bass that resonance would otherwise take away.\n\nIt is the steeper, drivable sibling of the Fast SVF, which is a single clean 12 dB stage.",
-        inputs: &[("audio", FILTERED), ("cutoff", "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts."), ("resonance", RESONANCE)],
+        inputs: &[
+            ("audio", FILTERED),
+            (
+                "cutoff",
+                "The cutoff, in semitones from the A at 440 Hz, as Surge XT sets it: 0 is 440 Hz and 12 an octave up. What is connected to it adds semitones, so an envelope sweeps it by a musical interval wherever it starts.",
+            ),
+            ("resonance", RESONANCE),
+        ],
         outputs: &[("audio", FILTERED_OUT)],
         settings: &[
-            ("response", "Which frequencies pass: low pass, high pass, band pass, notch, peak, or allpass, which passes everything but shifts its phase."),
-            ("driven", "Puts a saturator in the resonance loop, so loud sound is rounded and full resonance sings by itself."),
-            ("compensated", "For the low pass only, lifts the sound as the resonance rises, so the bass is not lost as it would otherwise be."),
+            (
+                "response",
+                "Which frequencies pass: low pass, high pass, band pass, notch, peak, or allpass, which passes everything but shifts its phase.",
+            ),
+            (
+                "driven",
+                "Puts a saturator in the resonance loop, so loud sound is rounded and full resonance sings by itself.",
+            ),
+            (
+                "compensated",
+                "For the low pass only, lifts the sound as the resonance rises, so the bass is not lost as it would otherwise be.",
+            ),
             ("key tracking", FILTER_TRACKING),
         ],
     },
@@ -4684,7 +6046,10 @@ static ABOUT: &[About] = &[
             ("amount", "How far towards the target the pitch is moved, from 0 to 1."),
             ("retune speed", "How long the correction takes to arrive, in seconds. 0 snaps at once."),
             ("transpose", "Semitones added after the correction."),
-            ("clarity", "How pitched the sound must be to be corrected, from 0 to 1. Lower it if a breathy voice is left uncorrected; raise it if noise is being moved."),
+            (
+                "clarity",
+                "How pitched the sound must be to be corrected, from 0 to 1. Lower it if a breathy voice is left uncorrected; raise it if noise is being moved.",
+            ),
             ("mix", "How much of the corrected voice against the voice as it came, from 0 to 1, both delayed alike."),
         ],
         outputs: &[
@@ -4695,8 +6060,14 @@ static ABOUT: &[About] = &[
         settings: &[
             ("target", "Scale corrects to the nearest note of the key and scale. Input corrects to the target input."),
             ("key", "The key the scale starts from."),
-            ("scale", "Which notes it corrects to: chromatic (every semitone), major, natural minor, harmonic minor, major pentatonic, or minor pentatonic. The note it is on is kept until the voice is more than 0.6 of a semitone from it."),
-            ("lowest", "The lowest pitch it listens for, in Hz. The delay is 2 divided by this, so set it just below the bottom of the voice."),
+            (
+                "scale",
+                "Which notes it corrects to: chromatic (every semitone), major, natural minor, harmonic minor, major pentatonic, or minor pentatonic. The note it is on is kept until the voice is more than 0.6 of a semitone from it.",
+            ),
+            (
+                "lowest",
+                "The lowest pitch it listens for, in Hz. The delay is 2 divided by this, so set it just below the bottom of the voice.",
+            ),
             ("highest", "The highest pitch it listens for, in Hz."),
         ],
     },
@@ -4707,13 +6078,25 @@ static ABOUT: &[About] = &[
             ("audio", "The sound to change."),
             ("reference", "The sound whose tone it is brought towards."),
             ("amount", "How far the sound is brought towards the reference, from 0, not at all, to 1, all the way."),
-            ("smoothing", "How long the levels take to follow changes, in seconds. Short values follow every syllable; long ones match the average tone."),
+            (
+                "smoothing",
+                "How long the levels take to follow changes, in seconds. Short values follow every syllable; long ones match the average tone.",
+            ),
             ("width", "In bins mode, how wide a band each frequency is compared over, in octaves."),
-            ("detail", "In cepstral mode, how fine the spectral outline is: how many cepstral coefficients are kept. 10 to 20 gives the broad tone; 30 to 60 follows formants."),
+            (
+                "detail",
+                "In cepstral mode, how fine the spectral outline is: how many cepstral coefficients are kept. 10 to 20 gives the broad tone; 30 to 60 follows formants.",
+            ),
             ("boost", "The most any frequency is turned up, in dB."),
             ("cut", "The most any frequency is turned down, in dB."),
-            ("freeze", "While this gate is open, the reference's spectrum is held as it was, so the sound keeps being matched to that moment."),
-            ("mix", "How much of the matched sound against the sound as it came, from 0 to 1. The dry sound is delayed by the same amount, so they stay in time."),
+            (
+                "freeze",
+                "While this gate is open, the reference's spectrum is held as it was, so the sound keeps being matched to that moment.",
+            ),
+            (
+                "mix",
+                "How much of the matched sound against the sound as it came, from 0 to 1. The dry sound is delayed by the same amount, so they stay in time.",
+            ),
             ("attack", "With follow on, how quickly the level rises to follow the reference, in seconds."),
             ("hold", "With follow on, how long a peak is held before the level falls, in seconds."),
             ("release", "With follow on, how quickly the level falls to follow the reference, in seconds."),
@@ -4723,8 +6106,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The sound, matched.")],
         settings: &[
-            ("mode", "Bins compares the spectra bin by bin, smoothed over the width. Cepstral compares their spectral envelopes, so the sound keeps its own harmonics."),
-            ("follow", "Off by default. When on, the result's level follows the reference's level, with the attack, hold, and release."),
+            (
+                "mode",
+                "Bins compares the spectra bin by bin, smoothed over the width. Cepstral compares their spectral envelopes, so the sound keeps its own harmonics.",
+            ),
+            (
+                "follow",
+                "Off by default. When on, the result's level follows the reference's level, with the attack, hold, and release.",
+            ),
         ],
     },
     About {
@@ -5702,158 +7091,524 @@ static ABOUT: &[About] = &[
         text: "It was originally an Instrument Kit; we all like those. But you notice a large physics engine conspicuously attached to the side, and I seem to have misplaced some of the covers on the wires.\n\nObject-based Kit (trademark registered nowhere, and in 0 other countries) simulates modal resonators in a room: bars, tines, plates, rods, balls, shells, bowls and boxes of steel, glass, oak, rubber and more, struck or thrown by the notes. The nature of the simulated room and objects can be adjusted drastically and in detail.\n\nIt also includes gravity, a room of any size whose floor, walls and ceiling are each a material of their own or open, adjustable mics (a spaced pair, a coincident pair, or ORTF), and an Editor Panel, on Alt+E. Editor Panel can show you the status of the objects in the room, and keeps a log of object and wall collisions for debugging a patch. Objects hit as hard as they are moving fast, with no upper limit, and struck past their strength they fail as their material does: metal dents out of tune, glass shatters, wood cracks.\n\nThere are two reasons not to use this over the Instrument Kit: it is much more demanding on CPU and memory, and the UX can be very daunting. Also, per-voice modulation is only partially supported, because the physics engine is run once globally: a per-voice modulator reaches it as the newest note's value.",
         inputs: &[
             ("level", "The volume of everything the microphones hear, in dB."),
-            ("width", "How wide the room is, east to west, in metres. Objects and the listener are placed in metres from its south-west corner at the floor."),
+            (
+                "width",
+                "How wide the room is, east to west, in metres. Objects and the listener are placed in metres from its south-west corner at the floor.",
+            ),
             ("depth", "How deep the room is, south to north, in metres."),
             ("height", "How high the ceiling is, in metres."),
             ("listener x", "Where the pair of microphones stands, east from the west wall, in metres."),
-            ("listener y", "Where the pair stands, north from the south wall, in metres. Objects at a larger y are in front of it while it faces north."),
+            (
+                "listener y",
+                "Where the pair stands, north from the south wall, in metres. Objects at a larger y are in front of it while it faces north.",
+            ),
             ("listener z", "How high the pair is, in metres: 1.2 is a seated head."),
-            ("listener facing", "Which way the pair faces, in degrees from north: 90 is east. What is to its left is heard on the left."),
-            ("microphone spacing", "How far apart a spaced pair is, in metres. Wider is a wider stereo image with a hole in the middle; 0 is mono."),
-            ("reflections", "How loud the first echoes off the room's surfaces are, in dB, beside how the surfaces themselves would have them. -60 is a room with no walls to the ear."),
+            (
+                "listener facing",
+                "Which way the pair faces, in degrees from north: 90 is east. What is to its left is heard on the left.",
+            ),
+            (
+                "microphone spacing",
+                "How far apart a spaced pair is, in metres. Wider is a wider stereo image with a hole in the middle; 0 is mono.",
+            ),
+            (
+                "reflections",
+                "How loud the first echoes off the room's surfaces are, in dB, beside how the surfaces themselves would have them. -60 is a room with no walls to the ear.",
+            ),
             ("reverb", "How loud the room's tail is, in dB, beside what its size and surfaces give."),
-            ("gravity", "How fast things fall, in metres a second squared: 9.81 is the Earth's, 1.6 the Moon's, and below 0 things fall upward."),
-            ("heaviest", "The heaviest a thrown or struck-away object may be made, in kilograms: one that would be heavier, tuned low or sized big, is made smaller, keeping a tuned pitch. 40 to begin with, a few bowling balls; much heavier, and it bends the floor further than it should."),
-            ("floor pitch", "Semitones on the floor's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the floor."),
-            ("floor decay", "How long the floor's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("floor level", "How loud the floor rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("ceiling pitch", "Semitones on the ceiling's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the ceiling."),
-            ("ceiling decay", "How long the ceiling's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("ceiling level", "How loud the ceiling rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("north wall pitch", "Semitones on the north wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the north wall."),
-            ("north wall decay", "How long the north wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("north wall level", "How loud the north wall rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("east wall pitch", "Semitones on the east wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the east wall."),
-            ("east wall decay", "How long the east wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("east wall level", "How loud the east wall rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("south wall pitch", "Semitones on the south wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the south wall."),
-            ("south wall decay", "How long the south wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("south wall level", "How loud the south wall rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("west wall pitch", "Semitones on the west wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the west wall."),
-            ("west wall decay", "How long the west wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds."),
-            ("west wall level", "How loud the west wall rings, in dB, beside what it does to what hits it, which this does not change."),
-            ("distance falloff", "How much quieter things are further from the listener. At 100 percent, as in air, 6 dB quieter each time the distance doubles; at 0, everything is as loud as at a metre, near or far, though still heard to be near or far by its delay and its reflections and reverb. For playing the kit evenly wherever its notes land."),
-            ("doppler", "How far a moving thing's pitch bends as it goes by. At 1, as in air: a ball at 40 metres a second passing the listener swoops from about two semitones up to two down. At 2 twice as far, at 0 not at all. Changes of motion bend by this much, as a fly-by or a bounce; a thing coming steadily closer settles back to its own pitch over about 0.3 seconds, so that the room keeps its size."),
-            ("repair", "A gate that mends every object: each time it rises past 0.5, dents, cracks, and broken pieces are forgotten and every object sounds as it was made."),
-            ("variation", "How much each note differs from the last of its key, as a hand's do: at 1, by up to a tenth of its speed and a tenth of the way along where it strikes, beside everything else the room draws by chance; at 0, every note of a key is as the last, so a pattern sounds the same every time round."),
-            ("object # x", "Where the object stands, east from the west wall, in metres. For one for each key, where middle C's stands; the other keys go east and west of it by the spacing. Moved, it goes there smoothly, and what it meets feels it move: modulate a placed shell's x with an envelope and the beads inside it are shaken."),
+            (
+                "gravity",
+                "How fast things fall, in metres a second squared: 9.81 is the Earth's, 1.6 the Moon's, and below 0 things fall upward.",
+            ),
+            (
+                "heaviest",
+                "The heaviest a thrown or struck-away object may be made, in kilograms: one that would be heavier, tuned low or sized big, is made smaller, keeping a tuned pitch. 40 to begin with, a few bowling balls; much heavier, and it bends the floor further than it should.",
+            ),
+            (
+                "floor pitch",
+                "Semitones on the floor's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the floor.",
+            ),
+            (
+                "floor decay",
+                "How long the floor's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "floor level",
+                "How loud the floor rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "ceiling pitch",
+                "Semitones on the ceiling's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the ceiling.",
+            ),
+            (
+                "ceiling decay",
+                "How long the ceiling's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "ceiling level",
+                "How loud the ceiling rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "north wall pitch",
+                "Semitones on the north wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the north wall.",
+            ),
+            (
+                "north wall decay",
+                "How long the north wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "north wall level",
+                "How loud the north wall rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "east wall pitch",
+                "Semitones on the east wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the east wall.",
+            ),
+            (
+                "east wall decay",
+                "How long the east wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "east wall level",
+                "How loud the east wall rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "south wall pitch",
+                "Semitones on the south wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the south wall.",
+            ),
+            (
+                "south wall decay",
+                "How long the south wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "south wall level",
+                "How loud the south wall rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "west wall pitch",
+                "Semitones on the west wall's modes: on its own pitch, or on A 440 where it is tuned. A macro here plays the west wall.",
+            ),
+            (
+                "west wall decay",
+                "How long the west wall's lowest mode rings, in seconds, its higher modes falling as its material's do; at 0, as its material does, damped ten times by the building that holds it, or a wall would boom for seconds.",
+            ),
+            (
+                "west wall level",
+                "How loud the west wall rings, in dB, beside what it does to what hits it, which this does not change.",
+            ),
+            (
+                "distance falloff",
+                "How much quieter things are further from the listener. At 100 percent, as in air, 6 dB quieter each time the distance doubles; at 0, everything is as loud as at a metre, near or far, though still heard to be near or far by its delay and its reflections and reverb. For playing the kit evenly wherever its notes land.",
+            ),
+            (
+                "doppler",
+                "How far a moving thing's pitch bends as it goes by. At 1, as in air: a ball at 40 metres a second passing the listener swoops from about two semitones up to two down. At 2 twice as far, at 0 not at all. Changes of motion bend by this much, as a fly-by or a bounce; a thing coming steadily closer settles back to its own pitch over about 0.3 seconds, so that the room keeps its size.",
+            ),
+            (
+                "repair",
+                "A gate that mends every object: each time it rises past 0.5, dents, cracks, and broken pieces are forgotten and every object sounds as it was made.",
+            ),
+            (
+                "variation",
+                "How much each note differs from the last of its key, as a hand's do: at 1, by up to a tenth of its speed and a tenth of the way along where it strikes, beside everything else the room draws by chance; at 0, every note of a key is as the last, so a pattern sounds the same every time round.",
+            ),
+            (
+                "object # x",
+                "Where the object stands, east from the west wall, in metres. For one for each key, where middle C's stands; the other keys go east and west of it by the spacing. Moved, it goes there smoothly, and what it meets feels it move: modulate a placed shell's x with an envelope and the beads inside it are shaken.",
+            ),
             ("object # y", "Where the object stands, north from the south wall, in metres."),
             ("object # z", "How high the object is, in metres from the floor."),
-            ("object # size", "How big the object is, in centimetres: a bar's or tine's length, a ball's, shell's, or tube's width, a plate's side. Bigger is lower: a bar twice as long sounds two octaves lower. Not used while it is tuned."),
-            ("object # thickness", "How thick the object is, in centimetres: a bar's, a plate's, a shell's or tube's wall, a rod's diameter. Thicker is higher and stiffer (a closed shell only a little, ringing by its whole skin), and a thin object glides further when it is struck hard."),
-            ("object # pitch", "Moves every mode of the object, in semitones. Tuned, the lowest mode is the key's pitch moved by this; untuned, the pitch its size gives moved by this."),
-            ("object # level", "How loud the object is heard, in dB, without changing how it moves or how hard it strikes back."),
-            ("object # decay", "How long the lowest mode rings, in seconds, until it has faded by 60 dB. 0 is the material's own: steel rings for many seconds, wood for a fraction of one."),
+            (
+                "object # size",
+                "How big the object is, in centimetres: a bar's or tine's length, a ball's, shell's, or tube's width, a plate's side. Bigger is lower: a bar twice as long sounds two octaves lower. Not used while it is tuned.",
+            ),
+            (
+                "object # thickness",
+                "How thick the object is, in centimetres: a bar's, a plate's, a shell's or tube's wall, a rod's diameter. Thicker is higher and stiffer (a closed shell only a little, ringing by its whole skin), and a thin object glides further when it is struck hard.",
+            ),
+            (
+                "object # pitch",
+                "Moves every mode of the object, in semitones. Tuned, the lowest mode is the key's pitch moved by this; untuned, the pitch its size gives moved by this.",
+            ),
+            (
+                "object # level",
+                "How loud the object is heard, in dB, without changing how it moves or how hard it strikes back.",
+            ),
+            (
+                "object # decay",
+                "How long the lowest mode rings, in seconds, until it has faded by 60 dB. 0 is the material's own: steel rings for many seconds, wood for a fraction of one.",
+            ),
             ("object # top decay", "How long the sound around 4 kHz rings, in seconds. 0 is the material's own."),
-            ("object # spacing", "For one for each key, how far apart the keys' objects are, in centimetres, east to west. Below 0, the high keys are to the west."),
-            ("object # strength", "How hard a blow it takes before it fails, as the speed of the blow in metres a second. 0 is the material's own: glass 3, oak 6, steel 12. Rubber and felt never fail."),
-            ("object # glide", "How far the object's pitch rises while it moves a long way, in semitones: a hard hit starts sharp and falls to pitch as it dies, as a drum or a gong does. A plate, a shell, or a box glides so far at a movement as large as its thickness, as it stretches when it bends; a bar, a tine, or a rod only at a movement as large as its length, so it wants far more glide for the same rise. Below 0 it starts flat and rises. Every mode glides the same way, each a little apart, and no further than an octave."),
-            ("object # wobble", "How far a blow at 3 metres a second sets the object's pitch wobbling, in semitones, as a thunder sheet or a flexed saw does: harder blows wobble more, and the wobble dies away with the sound."),
-            ("object # wobble rate", "How fast the wobble goes, in hertz, or with wobble quickening, how fast it goes once it has settled."),
-            ("object # drive", "How far the object stiffens as it moves a long way, so that a hard blow fills in upward and rounds toward a square, as a thin metal bowl or a cymbal dropped or struck hard does: what acoustics calls brassiness, gentle and around the blow, fading as the sound does. It is a spring in the object, so it gives back what it takes and grows with the blow, unlike a clipper after it. At 1, a movement as large as its thickness (a plate, a shell, a box) or its length (a bar, a tine, a rod) stiffens it as much again as its lowest mode's own spring, and it stiffens at most about four and a half times that. 0 for none."),
-            ("object # mouth elevation", "For a bowl, which way its mouth faces as it is made, in degrees up from level: 90 mouth up, -90 mouth down, as a bowl turned over, a lid, or a coconut's half set down to clop. A bowl meets things by its rim and its dome, rocks, tips, and rolls round on its rim; the air in it rings, lower as its rim closes on what its mouth faces. A bowl struck with leads with its mouth."),
-            ("object # count", "For an object inside an object, how many of it there are, from 0 to 16, each worked as a body of its own: beads you can hear one by one."),
-            ("object # grains", "For an object inside an object, how many grains of it there are besides, up to 5000, worked together as a cloud: rice, seeds, sand, or shot, the hiss of a shaker, which no 16 beads make. Shaken, the cloud is thrown from wall to wall and the grains are stirred, ringing their container by chance as they strike it and clicking among themselves; at rest they are silent, and falling freely too, and landing they chick. Their size, material, and roundness are the object's; too many for what holds them, they are made smaller."),
-            ("object # solidity", "For a ball, how solid it is, from 0, a skin as thin as can be, to 1, solid through: its wall that share of its radius. Solid, a small ball rings far above hearing and is heard by its knock, a click as long as its blow, brighter the smaller and faster it is and the harder what it meets: a steel ball a centimetre across on oak clicks up to some 12 kHz, and five centimetres up to some 3; what is softer, the oak or the ball, sets it, and the ball's own material is heard in how it bounces; hollowed, it rings as a closed shell does, by its whole skin, lower the thinner its wall, and is lighter, and its skin gives as it is struck. A hollow ball can hold an object inside it."),
-            ("object # end", "For a tube, the share of its mass in a solid end, from 0 to 0.9: a casing's base, a shotgun shell's brass head. It is heavier for it, its wall ringing as before, and its end takes that share of every blow without giving: a thin open tube dents and rings and hardly leaves the floor, and with a heavy end it bounces."),
-            ("object # roundness", "How round it is, from 1, a sphere that rolls, to 0, a grain that will not. A marble rolls round the inside of a bowl for seconds; seeds, rice, and the beads of a shaker tumble and slide to a stop. Less round, it is slowed by its friction as it rolls."),
-            ("object # rim gap", "For a bowl, how far its rim stays open on average however hard it is pressed, in millimetres, as a rough rim never mates with what it meets: a coconut's half a few millimetres, a lid on a stove nearly none. The air in the bowl leaks out through it, so a pressed bowl closes and its air sounds no lower than so open. 0 seals."),
-            ("object # mouth direction", "For a bowl, which way its mouth leans, in degrees from north toward east, where it does not face straight up or down."),
-            ("object # wobble quickening", "In semitones, how deep the wobble is when it goes at half its wobble rate: deeper, it goes slower, so a hard blow sets it swinging slowly, and it quickens to its wobble rate as it dies away. 0 keeps it at its rate."),
-            ("object # bend", "Bends the object, in semitones: every mode rises, and the upper modes fade as the bend traps the sound, so a bent plate sings nearly as a sine, as a flexatone or a musical saw does."),
-            ("object # rattle", "How likely each mode is to be caught short when the object is struck past its strength, from 0 to 1: as a rattling or cracked part does, random modes stop ringing a moment after the blow."),
-            ("object # coupling", "How fast pairs of modes trade their sound, in hertz: one fades as the other swells and back, as a cymbal's or a gong's do. 0 is none."),
-            ("object # spin", "How long a thrown object spins on its edge once it comes to rest, in seconds, ticking faster and faster as it settles, as a coin or a lid spun on the floor does, then stopping dead. 0 is none."),
-            ("object # density", "What its material's density is multiplied by: at 0.1, steel as light as balsa, rattling about like a ping-pong ball but ringing as steel. Lighter, it is quicker to stop and start; an untuned object rings higher for it, and a tuned one is made bigger to keep its pitch."),
-            ("object # stiffness", "What its material's stiffness is multiplied by: stiffer, an untuned object rings higher, and every blow on it is shorter and brighter; softer, lower and duller, its blows longer."),
-            ("object # bounce", "What every blow it is in keeps of the speed is multiplied by, the lesser of the two materials' to begin with, held to all of it: at 1.5, a rubber ball on oak bounces about twice as high."),
-            ("object # friction", "What its material's friction is multiplied by: how much a glancing blow turns it, and how far it slides before it rolls."),
-            ("object # knock", "How loud the object's knock is, in dB, beside its level: what its sudden stops give out as a whole, the sharp tick of a hard ball landing on a hard floor, apart from the ringing of its modes."),
-            ("object # shards", "How many pieces each mode it loses becomes, from 1 to 8, each a little apart in pitch and in the way it flies: 4 is a shattering four times as full. A blow breaks off at most 32, and each takes a place among the most objects, which may want raising."),
-            ("object # audio", "The sound put into the object, which its sound setting says what to do with: carry, open by its hits, or shake its modes with."),
-            ("object # mode # level", "How loud this mode of the object is heard, as a multiplier: 0 silences it. Connect an envelope or an LFO to shape one mode alone. It changes what is heard, not how the mode moves."),
+            (
+                "object # spacing",
+                "For one for each key, how far apart the keys' objects are, in centimetres, east to west. Below 0, the high keys are to the west.",
+            ),
+            (
+                "object # strength",
+                "How hard a blow it takes before it fails, as the speed of the blow in metres a second. 0 is the material's own: glass 3, oak 6, steel 12. Rubber and felt never fail.",
+            ),
+            (
+                "object # glide",
+                "How far the object's pitch rises while it moves a long way, in semitones: a hard hit starts sharp and falls to pitch as it dies, as a drum or a gong does. A plate, a shell, or a box glides so far at a movement as large as its thickness, as it stretches when it bends; a bar, a tine, or a rod only at a movement as large as its length, so it wants far more glide for the same rise. Below 0 it starts flat and rises. Every mode glides the same way, each a little apart, and no further than an octave.",
+            ),
+            (
+                "object # wobble",
+                "How far a blow at 3 metres a second sets the object's pitch wobbling, in semitones, as a thunder sheet or a flexed saw does: harder blows wobble more, and the wobble dies away with the sound.",
+            ),
+            (
+                "object # wobble rate",
+                "How fast the wobble goes, in hertz, or with wobble quickening, how fast it goes once it has settled.",
+            ),
+            (
+                "object # drive",
+                "How far the object stiffens as it moves a long way, so that a hard blow fills in upward and rounds toward a square, as a thin metal bowl or a cymbal dropped or struck hard does: what acoustics calls brassiness, gentle and around the blow, fading as the sound does. It is a spring in the object, so it gives back what it takes and grows with the blow, unlike a clipper after it. At 1, a movement as large as its thickness (a plate, a shell, a box) or its length (a bar, a tine, a rod) stiffens it as much again as its lowest mode's own spring, and it stiffens at most about four and a half times that. 0 for none.",
+            ),
+            (
+                "object # mouth elevation",
+                "For a bowl, which way its mouth faces as it is made, in degrees up from level: 90 mouth up, -90 mouth down, as a bowl turned over, a lid, or a coconut's half set down to clop. A bowl meets things by its rim and its dome, rocks, tips, and rolls round on its rim; the air in it rings, lower as its rim closes on what its mouth faces. A bowl struck with leads with its mouth.",
+            ),
+            (
+                "object # count",
+                "For an object inside an object, how many of it there are, from 0 to 16, each worked as a body of its own: beads you can hear one by one.",
+            ),
+            (
+                "object # grains",
+                "For an object inside an object, how many grains of it there are besides, up to 5000, worked together as a cloud: rice, seeds, sand, or shot, the hiss of a shaker, which no 16 beads make. Shaken, the cloud is thrown from wall to wall and the grains are stirred, ringing their container by chance as they strike it and clicking among themselves; at rest they are silent, and falling freely too, and landing they chick. Their size, material, and roundness are the object's; too many for what holds them, they are made smaller.",
+            ),
+            (
+                "object # solidity",
+                "For a ball, how solid it is, from 0, a skin as thin as can be, to 1, solid through: its wall that share of its radius. Solid, a small ball rings far above hearing and is heard by its knock, a click as long as its blow, brighter the smaller and faster it is and the harder what it meets: a steel ball a centimetre across on oak clicks up to some 12 kHz, and five centimetres up to some 3; what is softer, the oak or the ball, sets it, and the ball's own material is heard in how it bounces; hollowed, it rings as a closed shell does, by its whole skin, lower the thinner its wall, and is lighter, and its skin gives as it is struck. A hollow ball can hold an object inside it.",
+            ),
+            (
+                "object # end",
+                "For a tube, the share of its mass in a solid end, from 0 to 0.9: a casing's base, a shotgun shell's brass head. It is heavier for it, its wall ringing as before, and its end takes that share of every blow without giving: a thin open tube dents and rings and hardly leaves the floor, and with a heavy end it bounces.",
+            ),
+            (
+                "object # roundness",
+                "How round it is, from 1, a sphere that rolls, to 0, a grain that will not. A marble rolls round the inside of a bowl for seconds; seeds, rice, and the beads of a shaker tumble and slide to a stop. Less round, it is slowed by its friction as it rolls.",
+            ),
+            (
+                "object # rim gap",
+                "For a bowl, how far its rim stays open on average however hard it is pressed, in millimetres, as a rough rim never mates with what it meets: a coconut's half a few millimetres, a lid on a stove nearly none. The air in the bowl leaks out through it, so a pressed bowl closes and its air sounds no lower than so open. 0 seals.",
+            ),
+            (
+                "object # mouth direction",
+                "For a bowl, which way its mouth leans, in degrees from north toward east, where it does not face straight up or down.",
+            ),
+            (
+                "object # wobble quickening",
+                "In semitones, how deep the wobble is when it goes at half its wobble rate: deeper, it goes slower, so a hard blow sets it swinging slowly, and it quickens to its wobble rate as it dies away. 0 keeps it at its rate.",
+            ),
+            (
+                "object # bend",
+                "Bends the object, in semitones: every mode rises, and the upper modes fade as the bend traps the sound, so a bent plate sings nearly as a sine, as a flexatone or a musical saw does.",
+            ),
+            (
+                "object # rattle",
+                "How likely each mode is to be caught short when the object is struck past its strength, from 0 to 1: as a rattling or cracked part does, random modes stop ringing a moment after the blow.",
+            ),
+            (
+                "object # coupling",
+                "How fast pairs of modes trade their sound, in hertz: one fades as the other swells and back, as a cymbal's or a gong's do. 0 is none.",
+            ),
+            (
+                "object # spin",
+                "How long a thrown object spins on its edge once it comes to rest, in seconds, ticking faster and faster as it settles, as a coin or a lid spun on the floor does, then stopping dead. 0 is none.",
+            ),
+            (
+                "object # density",
+                "What its material's density is multiplied by: at 0.1, steel as light as balsa, rattling about like a ping-pong ball but ringing as steel. Lighter, it is quicker to stop and start; an untuned object rings higher for it, and a tuned one is made bigger to keep its pitch.",
+            ),
+            (
+                "object # stiffness",
+                "What its material's stiffness is multiplied by: stiffer, an untuned object rings higher, and every blow on it is shorter and brighter; softer, lower and duller, its blows longer.",
+            ),
+            (
+                "object # bounce",
+                "What every blow it is in keeps of the speed is multiplied by, the lesser of the two materials' to begin with, held to all of it: at 1.5, a rubber ball on oak bounces about twice as high.",
+            ),
+            (
+                "object # friction",
+                "What its material's friction is multiplied by: how much a glancing blow turns it, and how far it slides before it rolls.",
+            ),
+            (
+                "object # knock",
+                "How loud the object's knock is, in dB, beside its level: what its sudden stops give out as a whole, the sharp tick of a hard ball landing on a hard floor, apart from the ringing of its modes.",
+            ),
+            (
+                "object # shards",
+                "How many pieces each mode it loses becomes, from 1 to 8, each a little apart in pitch and in the way it flies: 4 is a shattering four times as full. A blow breaks off at most 32, and each takes a place among the most objects, which may want raising.",
+            ),
+            (
+                "object # audio",
+                "The sound put into the object, which its sound setting says what to do with: carry, open by its hits, or shake its modes with.",
+            ),
+            (
+                "object # mode # level",
+                "How loud this mode of the object is heard, as a multiplier: 0 silences it. Connect an envelope or an LFO to shape one mode alone. It changes what is heard, not how the mode moves.",
+            ),
             ("object # mode # pitch", "Moves this mode of the object alone, in semitones."),
-            ("launcher # slowest", "How fast the launcher strikes or throws for the softest note, in metres a second. A hand on a marimba is about 1 to 5; there is no limit."),
-            ("launcher # fastest", "How fast it strikes or throws for the hardest note, in metres a second. Notes between go between by their velocity, evenly in ratio: from 0.5 to 50, half velocity is 5."),
-            ("launcher # distance", "How far from the object the striker starts, in metres. 0 strikes at once, already moving; further away, it flies there and arrives that much later, and falls on the way if gravity has time to act. For a throw that starts short of what it hits, how far short."),
-            ("launcher # strike point", "Where along the object it strikes, from 0 to 1. Modes with a still point there are not heard; near the end of a bar every mode sounds, in the middle the odd ones drop out. Only a bar, a tine, a rod, a plate, or a box has such places: every mode of a ball, a shell, a tube, or a bowl is met wherever it is struck, as each is a pair turned a quarter of a wave from each other around it."),
-            ("launcher # striker size", "How big the striker is, in centimetres: a ball's width, or a stick's length. A bigger ball is heavier and duller."),
-            ("launcher # striker mass", "How heavy the striker is, in grams. 0 is what its size and material make it. A heavy striker at the same speed is louder and darker; a light one at a high speed, sharp and bright. Where the striker is an object, the mass of the hand holding it, added behind it while it is held: a coconut's half held in a hand strikes with a few hundred grams behind it."),
-            ("launcher # lifting", "How fast the hand lifts the striker away once it has struck, in metres a second. The striker stops where it struck and rings on; what this changes is the air: a bowl struck with lets the air back in between its rim and what it struck as fast as it is lifted. The air drawn in through the widening slit and the air the bowl sweeps as it rises all but cancel outside, so two coconut halves pulled apart are near silent at any speed, a whoosh at most, as real ones are."),
+            (
+                "launcher # slowest",
+                "How fast the launcher strikes or throws for the softest note, in metres a second. A hand on a marimba is about 1 to 5; there is no limit.",
+            ),
+            (
+                "launcher # fastest",
+                "How fast it strikes or throws for the hardest note, in metres a second. Notes between go between by their velocity, evenly in ratio: from 0.5 to 50, half velocity is 5.",
+            ),
+            (
+                "launcher # distance",
+                "How far from the object the striker starts, in metres. 0 strikes at once, already moving; further away, it flies there and arrives that much later, and falls on the way if gravity has time to act. For a throw that starts short of what it hits, how far short.",
+            ),
+            (
+                "launcher # strike point",
+                "Where along the object it strikes, from 0 to 1. Modes with a still point there are not heard; near the end of a bar every mode sounds, in the middle the odd ones drop out. Only a bar, a tine, a rod, a plate, or a box has such places: every mode of a ball, a shell, a tube, or a bowl is met wherever it is struck, as each is a pair turned a quarter of a wave from each other around it.",
+            ),
+            (
+                "launcher # striker size",
+                "How big the striker is, in centimetres: a ball's width, or a stick's length. A bigger ball is heavier and duller.",
+            ),
+            (
+                "launcher # striker mass",
+                "How heavy the striker is, in grams. 0 is what its size and material make it. A heavy striker at the same speed is louder and darker; a light one at a high speed, sharp and bright. Where the striker is an object, the mass of the hand holding it, added behind it while it is held: a coconut's half held in a hand strikes with a few hundred grams behind it.",
+            ),
+            (
+                "launcher # lifting",
+                "How fast the hand lifts the striker away once it has struck, in metres a second. The striker stops where it struck and rings on; what this changes is the air: a bowl struck with lets the air back in between its rim and what it struck as fast as it is lifted. The air drawn in through the widening slit and the air the bowl sweeps as it rises all but cancel outside, so two coconut halves pulled apart are near silent at any speed, a whoosh at most, as real ones are.",
+            ),
             ("launcher # stroke", "How far a holding hand moves what it holds, in centimetres: an egg shaker a few."),
-            ("launcher # hand rate", "How many strokes a second a hand makes: a holding hand on and on, each way one, or a rolling hand, each a strike. With tempo sync on, 8 at 120 beats a minute are sixteenths, and follow the tempo."),
-            ("launcher # pressure", "How hard a rubbing hand presses its stick on what it rubs, in newtons: ten or so for a singing bowl. Harder, it comes up sooner and sings louder; lighter, it slips and never sings."),
-            ("launcher # grip play", "How loosely a holding hand holds, in millimetres: how far what it holds slides along the stroke, half each way, before it knocks against the hand, by the striker material. 0 holds it firmly, and it only follows. Only what is loose or launched slides: a placed object goes with the hand however it is held. A centimetre or so, and a shaker clacks against the fingers at every turn: with a hard material, a shaker and castanets at once."),
-            ("launcher # x", "Where a thrown object starts, east from the west wall, in metres; or, struck, where a launched-only object is made to be struck away."),
-            ("launcher # y", "Where a thrown or struck launched-only object starts, north from the south wall, in metres."),
+            (
+                "launcher # hand rate",
+                "How many strokes a second a hand makes: a holding hand on and on, each way one, or a rolling hand, each a strike. With tempo sync on, 8 at 120 beats a minute are sixteenths, and follow the tempo.",
+            ),
+            (
+                "launcher # pressure",
+                "How hard a rubbing hand presses its stick on what it rubs, in newtons: ten or so for a singing bowl. Harder, it comes up sooner and sings louder; lighter, it slips and never sings.",
+            ),
+            (
+                "launcher # grip play",
+                "How loosely a holding hand holds, in millimetres: how far what it holds slides along the stroke, half each way, before it knocks against the hand, by the striker material. 0 holds it firmly, and it only follows. Only what is loose or launched slides: a placed object goes with the hand however it is held. A centimetre or so, and a shaker clacks against the fingers at every turn: with a hard material, a shaker and castanets at once.",
+            ),
+            (
+                "launcher # x",
+                "Where a thrown object starts, east from the west wall, in metres; or, struck, where a launched-only object is made to be struck away.",
+            ),
+            (
+                "launcher # y",
+                "Where a thrown or struck launched-only object starts, north from the south wall, in metres.",
+            ),
             ("launcher # z", "How high a thrown or struck launched-only object starts, in metres."),
-            ("launcher # direction", "For a strike, which side the striker comes from, and for a throw, which way it is thrown, in degrees from north: 90 is east."),
-            ("launcher # elevation", "For a strike, how far above the object the striker comes from, and for a throw, how far upward it is thrown, in degrees: 90 is straight down onto it, or straight up; 0 is level."),
-            ("launcher # spread", "How far each note's direction and elevation stray at random, in degrees, so that no two throws land alike."),
-            ("launcher # topspin", "How fast what it throws, or its striker, turns as it goes, in turns a second: its top forward with topspin, so that it dips in the air and kicks on as it bounces; below 0, backspin, so that it floats and bounces back. A ping-pong ball takes 50 or more; a steel ball hardly curves for any."),
-            ("launcher # sidespin", "Turns a second about the upright, clockwise seen from above, curving it right in the air and kicking it sideways off what it meets; below 0, left."),
+            (
+                "launcher # direction",
+                "For a strike, which side the striker comes from, and for a throw, which way it is thrown, in degrees from north: 90 is east.",
+            ),
+            (
+                "launcher # elevation",
+                "For a strike, how far above the object the striker comes from, and for a throw, how far upward it is thrown, in degrees: 90 is straight down onto it, or straight up; 0 is level.",
+            ),
+            (
+                "launcher # spread",
+                "How far each note's direction and elevation stray at random, in degrees, so that no two throws land alike.",
+            ),
+            (
+                "launcher # topspin",
+                "How fast what it throws, or its striker, turns as it goes, in turns a second: its top forward with topspin, so that it dips in the air and kicks on as it bounces; below 0, backspin, so that it floats and bounces back. A ping-pong ball takes 50 or more; a steel ball hardly curves for any.",
+            ),
+            (
+                "launcher # sidespin",
+                "Turns a second about the upright, clockwise seen from above, curving it right in the air and kicking it sideways off what it meets; below 0, left.",
+            ),
         ],
         outputs: &[
             ("audio", "What the pair of microphones hears, left and right."),
-            ("object # damage", "How broken the object is at its worst, from 0 whole to 1 all gone: its modes lost, deadened, and put out of tune, any one alone breaking it as much. For a key's object, its worst key; for one launched only, the worst of it about the room. Held until it is repaired."),
-            ("object # hit", "1 for a millisecond whenever the object hits or is hit, 0 otherwise: for an envelope's or an oscillator's retrigger. The kit plays for all voices, so every voice hears it."),
-            ("object # hit speed", "How fast the object's last hit was, in metres a second, held until the next: for how hard a retriggered envelope sounds."),
+            (
+                "object # damage",
+                "How broken the object is at its worst, from 0 whole to 1 all gone: its modes lost, deadened, and put out of tune, any one alone breaking it as much. For a key's object, its worst key; for one launched only, the worst of it about the room. Held until it is repaired.",
+            ),
+            (
+                "object # hit",
+                "1 for a millisecond whenever the object hits or is hit, 0 otherwise: for an envelope's or an oscillator's retrigger. The kit plays for all voices, so every voice hears it.",
+            ),
+            (
+                "object # hit speed",
+                "How fast the object's last hit was, in metres a second, held until the next: for how hard a retriggered envelope sounds.",
+            ),
             ("object # broke", "1 for a millisecond whenever the object dents, cracks, or shatters."),
             ("object # shards", "1 for a millisecond whenever pieces come off the object."),
             ("floor hit", "1 for a millisecond whenever something hits the floor."),
-            ("floor hit speed", "How fast the last thing to hit the floor was going, in metres a second, held until the next."),
+            (
+                "floor hit speed",
+                "How fast the last thing to hit the floor was going, in metres a second, held until the next.",
+            ),
             ("ceiling hit", "1 for a millisecond whenever something hits the ceiling."),
-            ("ceiling hit speed", "How fast the last thing to hit the ceiling was going, in metres a second, held until the next."),
+            (
+                "ceiling hit speed",
+                "How fast the last thing to hit the ceiling was going, in metres a second, held until the next.",
+            ),
             ("north wall hit", "1 for a millisecond whenever something hits the north wall."),
-            ("north wall hit speed", "How fast the last thing to hit the north wall was going, in metres a second, held until the next."),
+            (
+                "north wall hit speed",
+                "How fast the last thing to hit the north wall was going, in metres a second, held until the next.",
+            ),
             ("east wall hit", "1 for a millisecond whenever something hits the east wall."),
-            ("east wall hit speed", "How fast the last thing to hit the east wall was going, in metres a second, held until the next."),
+            (
+                "east wall hit speed",
+                "How fast the last thing to hit the east wall was going, in metres a second, held until the next.",
+            ),
             ("south wall hit", "1 for a millisecond whenever something hits the south wall."),
-            ("south wall hit speed", "How fast the last thing to hit the south wall was going, in metres a second, held until the next."),
+            (
+                "south wall hit speed",
+                "How fast the last thing to hit the south wall was going, in metres a second, held until the next.",
+            ),
             ("west wall hit", "1 for a millisecond whenever something hits the west wall."),
-            ("west wall hit speed", "How fast the last thing to hit the west wall was going, in metres a second, held until the next."),
+            (
+                "west wall hit speed",
+                "How fast the last thing to hit the west wall was going, in metres a second, held until the next.",
+            ),
         ],
         settings: &[
-            ("floor", "What the floor is made of, which says how things bounce on it, how it thuds, and how much of the sound it takes. Open is no floor at all: what falls, falls forever. A new kit is a studio: an oak floor under walls and a ceiling of acoustic panels, which take nearly all the sound that meets them; foam takes the highs and lets the low mids ring a while."),
-            ("floor tuned", "On, the floor's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
+            (
+                "floor",
+                "What the floor is made of, which says how things bounce on it, how it thuds, and how much of the sound it takes. Open is no floor at all: what falls, falls forever. A new kit is a studio: an oak floor under walls and a ceiling of acoustic panels, which take nearly all the sound that meets them; foam takes the highs and lets the low mids ring a while.",
+            ),
+            (
+                "floor tuned",
+                "On, the floor's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
             ("ceiling", "What the ceiling is made of, or open for none, so that what is thrown high enough flies out."),
-            ("ceiling tuned", "On, the ceiling's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
-            ("north wall", "What the wall in front of a listener facing north is made of, or open. Through a closed wall, what is outside is heard muffled, a heavy wall letting only the bass through."),
-            ("north wall tuned", "On, the north wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
+            (
+                "ceiling tuned",
+                "On, the ceiling's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
+            (
+                "north wall",
+                "What the wall in front of a listener facing north is made of, or open. Through a closed wall, what is outside is heard muffled, a heavy wall letting only the bass through.",
+            ),
+            (
+                "north wall tuned",
+                "On, the north wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
             ("east wall", "What the wall to the right is made of, or open."),
-            ("east wall tuned", "On, the east wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
+            (
+                "east wall tuned",
+                "On, the east wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
             ("south wall", "What the wall behind is made of, or open."),
-            ("south wall tuned", "On, the south wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
+            (
+                "south wall tuned",
+                "On, the south wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
             ("west wall", "What the wall to the left is made of, or open."),
-            ("west wall tuned", "On, the west wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does."),
-            ("microphones", "How the pair of microphones is set. Spaced is two microphones apart, wide and airy. Coincident is two directional microphones at one point, angled apart, which keeps its sound in mono. ORTF is between the two, the way many stereo recordings are made."),
-            ("postprocessing", "What is done to what the microphones hear, as a recording engineer does to a hard hit. None is the sound as the room gives it, every peak as it is. Peaks limited holds the loudest of it to -1 dB of full scale, looking a millisecond ahead so that nothing gets past, which makes the kit a millisecond late: a click shorter than that adds next to nothing to how loud it is heard, so taking its peak down is hardly heard, and the hardest blows sound extreme without being loud. Set the level so that ordinary hits sit well under it. Highs softened also takes the highs down from 16 kHz, as a microphone does, which takes the edge off the clicks of hard blows on steel and glass. A new kit limits and softens; a patch saved before there was a choice does neither."),
-            ("most objects", "How many things can be in the room at once, the surfaces among them. A thrown object, a striker, and every broken piece each take one, and when the room is full the quietest goes."),
-            ("object #", "What the object is to the room. Off is nothing. Placed stands it in the room once. Loose puts it there once too, but free: it hangs where it is put, as on a shelf no one can see, until something strikes it, and then flies, bounces, and rolls away, and comes home as its returns setting says. One for each key gives every key its own, each where the spacing puts it, struck by the launchers that strike it. Launched only is never in the room until a launcher throws it, or strikes with it. Inside an object is so many of it, its count, inside another object, a shell or a ball: beads in an egg shaker, scattered within, falling, rattling, and settling as it is moved. Inside a placed object they are there from the start; inside one launched only, they are made with it each time it is thrown or struck with, a rattle thrown about the room, and go with it. Too big for so many to fit, they are made smaller until they do, and the controller says how big."),
-            ("object # shape", "What shape it is:\nBall: solid, or hollow by its solidity.\nShell: hollow and closed, a hollow ball whose thin wall is its thickness. It rings high, by its whole skin: an egg shaker, a ping-pong ball.\nTube: open, twice as long as it is across. It rings low, as a ring does, by its wall bending into an oval: a can, a jar, a casing, a shotgun shell's hull. Its end can be solid.\nBowl: half a shell, open at its rim: a bowl, a bell, a lid, or a coconut's half. It faces a way, rocks and tips on what it lands on, and has air in it that rings.\nBar: free at both ends, as a marimba's.\nTine: held at one end, as a kalimba's or an electric piano's.\nRod: a round bar.\nPlate: flat, clangorous like a gong.\nBox: a piece of furniture whose panels ring.\nFormula: puts the modes where you say."),
-            ("object # material", "What it is made of, which sets its pitch for its size, how long it rings, how it bounces, how hard it strikes, and how it fails."),
-            ("object # modes", "How many modes it rings by, from the lowest up. More is richer and costs a little more."),
-            ("object # tuned", "On, its lowest mode is at the key that strikes it, or at A 440 for a placed one, and its size follows, though a thrown one is held to 40 kg and to half the room's least measure. Off, its size sets its pitch."),
-            ("object # loudness", "As it is, it is as loud as it would be: a big bell louder than a small one, a heavy ball than a light one, a low key than a high one. Even, it is as loud whatever its size, material, and pitch, every key alike to within a few dB: a blow at 3 metres a second, by its own weight where it is thrown and by a 3 cm rubber ball where it is struck, peaks at -12 dB at a metre before its level and the kit's. It still rings as it would, and a harder blow is still louder. What it lands on is not made even: a heavy ball still rings the floor."),
-            ("object # in", "For an object inside an object, which object it is in: that object's placed body holds them, and moving it, by its x, y, and z, shakes them about."),
-            ("object # returns", "For a loose object, where it goes once struck away:\nOnce at rest: home, once it has come to rest.\nAt the next note: home as the next note is played, so each note finds it where it was put.\nStays: where it ends up, until it leaves the room, which sends it home."),
-            ("object # preset", "Sets what the object is at once: its shape, material, modes, and tuning, and its size, thickness, solidity, roundness, end, and density, as the thing named is; and for what fills another object, its beads and grains. Bars and a tine tuned to the keys; a singing bowl, a coconut's half, a tin can, a glass jar, an egg shaker, a wooden block; a ball bearing, a marble, ping-pong and tennis balls, mallet heads of felt and rubber; the empty casing of a 9 mm round and of a twelve-gauge shotgun shell; and shaker beads, rice, dried seeds, steel shot, and sand. Anything it sets may be changed after; none leaves the object as it is."),
-            ("object # presence", "Whether it is heard, and what it meets. Heard is as anything is. Silent meets everything and gives out nothing: a wall, a shelf, or a striker no one hears, its hits still told at its outputs. Invisible gives out nothing and meets only what is inside it: a cupped hand holding beads near the microphones, or a box keeping a rattle from rolling away."),
-            ("object # when shattered", "Shattered whole, what becomes of what is inside it. Lets go: it is gone, and what was inside falls free about the room until it is repaired. Holds on: it goes on holding it, a shell no one can hear, its beads still rattling in it as it is moved."),
-            ("object # breaks", "How it gives way past its strength. As its material is steel and brass denting, glass shattering, wood cracking, rubber never. Dents put its modes out of tune for good; cracks make it deader and now and then shed a piece; shatters breaks pieces off it, and past twice its strength breaks it all into pieces. Repair mends any of them."),
-            ("object # sound", "What the object sounds by. Its modes is its own ringing. The input from where it is gives out its audio input in place of its ringing, from wherever it is, so a thrown object carries the sound past you, Doppler, echoes and all. The input by its hits gives out its audio input only as loud as its own ringing would be, so each blow opens the sound and it dies as the ringing would. The input through its modes shakes its modes with its audio input where it is struck, and they are heard, as a resonator sounds what is played through it."),
-            ("object # ratio formula", "For the formula shape, where each mode is, as a multiple of the lowest, a formula of n, the mode's number from 1."),
-            ("object # level formula", "How loud each mode is heard, a formula of n, the mode's number from 1: 1 / n makes the upper modes quieter."),
-            ("launcher #", "What the launcher does with each note between its keys. Off is nothing. Strike sends a striker at an object. Throw throws an object into the room."),
+            (
+                "west wall tuned",
+                "On, the west wall's lowest mode is at A 440, its pitch moving it from there; off, it rings as a plate of its material and the room's size does.",
+            ),
+            (
+                "microphones",
+                "How the pair of microphones is set. Spaced is two microphones apart, wide and airy. Coincident is two directional microphones at one point, angled apart, which keeps its sound in mono. ORTF is between the two, the way many stereo recordings are made.",
+            ),
+            (
+                "postprocessing",
+                "What is done to what the microphones hear, as a recording engineer does to a hard hit. None is the sound as the room gives it, every peak as it is. Peaks limited holds the loudest of it to -1 dB of full scale, looking a millisecond ahead so that nothing gets past, which makes the kit a millisecond late: a click shorter than that adds next to nothing to how loud it is heard, so taking its peak down is hardly heard, and the hardest blows sound extreme without being loud. Set the level so that ordinary hits sit well under it. Highs softened also takes the highs down from 16 kHz, as a microphone does, which takes the edge off the clicks of hard blows on steel and glass. A new kit limits and softens; a patch saved before there was a choice does neither.",
+            ),
+            (
+                "most objects",
+                "How many things can be in the room at once, the surfaces among them. A thrown object, a striker, and every broken piece each take one, and when the room is full the quietest goes.",
+            ),
+            (
+                "object #",
+                "What the object is to the room. Off is nothing. Placed stands it in the room once. Loose puts it there once too, but free: it hangs where it is put, as on a shelf no one can see, until something strikes it, and then flies, bounces, and rolls away, and comes home as its returns setting says. One for each key gives every key its own, each where the spacing puts it, struck by the launchers that strike it. Launched only is never in the room until a launcher throws it, or strikes with it. Inside an object is so many of it, its count, inside another object, a shell or a ball: beads in an egg shaker, scattered within, falling, rattling, and settling as it is moved. Inside a placed object they are there from the start; inside one launched only, they are made with it each time it is thrown or struck with, a rattle thrown about the room, and go with it. Too big for so many to fit, they are made smaller until they do, and the controller says how big.",
+            ),
+            (
+                "object # shape",
+                "What shape it is:\nBall: solid, or hollow by its solidity.\nShell: hollow and closed, a hollow ball whose thin wall is its thickness. It rings high, by its whole skin: an egg shaker, a ping-pong ball.\nTube: open, twice as long as it is across. It rings low, as a ring does, by its wall bending into an oval: a can, a jar, a casing, a shotgun shell's hull. Its end can be solid.\nBowl: half a shell, open at its rim: a bowl, a bell, a lid, or a coconut's half. It faces a way, rocks and tips on what it lands on, and has air in it that rings.\nBar: free at both ends, as a marimba's.\nTine: held at one end, as a kalimba's or an electric piano's.\nRod: a round bar.\nPlate: flat, clangorous like a gong.\nBox: a piece of furniture whose panels ring.\nFormula: puts the modes where you say.",
+            ),
+            (
+                "object # material",
+                "What it is made of, which sets its pitch for its size, how long it rings, how it bounces, how hard it strikes, and how it fails.",
+            ),
+            (
+                "object # modes",
+                "How many modes it rings by, from the lowest up. More is richer and costs a little more.",
+            ),
+            (
+                "object # tuned",
+                "On, its lowest mode is at the key that strikes it, or at A 440 for a placed one, and its size follows, though a thrown one is held to 40 kg and to half the room's least measure. Off, its size sets its pitch.",
+            ),
+            (
+                "object # loudness",
+                "As it is, it is as loud as it would be: a big bell louder than a small one, a heavy ball than a light one, a low key than a high one. Even, it is as loud whatever its size, material, and pitch, every key alike to within a few dB: a blow at 3 metres a second, by its own weight where it is thrown and by a 3 cm rubber ball where it is struck, peaks at -12 dB at a metre before its level and the kit's. It still rings as it would, and a harder blow is still louder. What it lands on is not made even: a heavy ball still rings the floor.",
+            ),
+            (
+                "object # in",
+                "For an object inside an object, which object it is in: that object's placed body holds them, and moving it, by its x, y, and z, shakes them about.",
+            ),
+            (
+                "object # returns",
+                "For a loose object, where it goes once struck away:\nOnce at rest: home, once it has come to rest.\nAt the next note: home as the next note is played, so each note finds it where it was put.\nStays: where it ends up, until it leaves the room, which sends it home.",
+            ),
+            (
+                "object # preset",
+                "Sets what the object is at once: its shape, material, modes, and tuning, and its size, thickness, solidity, roundness, end, and density, as the thing named is; and for what fills another object, its beads and grains. Bars and a tine tuned to the keys; a singing bowl, a coconut's half, a tin can, a glass jar, an egg shaker, a wooden block; a ball bearing, a marble, ping-pong and tennis balls, mallet heads of felt and rubber; the empty casing of a 9 mm round and of a twelve-gauge shotgun shell; and shaker beads, rice, dried seeds, steel shot, and sand. Anything it sets may be changed after; none leaves the object as it is.",
+            ),
+            (
+                "object # presence",
+                "Whether it is heard, and what it meets. Heard is as anything is. Silent meets everything and gives out nothing: a wall, a shelf, or a striker no one hears, its hits still told at its outputs. Invisible gives out nothing and meets only what is inside it: a cupped hand holding beads near the microphones, or a box keeping a rattle from rolling away.",
+            ),
+            (
+                "object # when shattered",
+                "Shattered whole, what becomes of what is inside it. Lets go: it is gone, and what was inside falls free about the room until it is repaired. Holds on: it goes on holding it, a shell no one can hear, its beads still rattling in it as it is moved.",
+            ),
+            (
+                "object # breaks",
+                "How it gives way past its strength. As its material is steel and brass denting, glass shattering, wood cracking, rubber never. Dents put its modes out of tune for good; cracks make it deader and now and then shed a piece; shatters breaks pieces off it, and past twice its strength breaks it all into pieces. Repair mends any of them.",
+            ),
+            (
+                "object # sound",
+                "What the object sounds by. Its modes is its own ringing. The input from where it is gives out its audio input in place of its ringing, from wherever it is, so a thrown object carries the sound past you, Doppler, echoes and all. The input by its hits gives out its audio input only as loud as its own ringing would be, so each blow opens the sound and it dies as the ringing would. The input through its modes shakes its modes with its audio input where it is struck, and they are heard, as a resonator sounds what is played through it.",
+            ),
+            (
+                "object # ratio formula",
+                "For the formula shape, where each mode is, as a multiple of the lowest, a formula of n, the mode's number from 1.",
+            ),
+            (
+                "object # level formula",
+                "How loud each mode is heard, a formula of n, the mode's number from 1: 1 / n makes the upper modes quieter.",
+            ),
+            (
+                "launcher #",
+                "What the launcher does with each note between its keys. Off is nothing. Strike sends a striker at an object. Throw throws an object into the room.",
+            ),
             ("launcher # lowest key", "The lowest key the launcher answers to."),
             ("launcher # highest key", "The highest key the launcher answers to."),
-            ("launcher # object", "Which object it strikes, or throws. A placed object is struck where it stands, one for each key at its key's place; a launched-only object is made at the launcher's place, at rest, and struck away, as a hammer hits a ball, flying from the side the striker comes from. Aimed at an object that is off, it does nothing, and the player is told so; it is left aimed there."),
-            ("launcher # striker", "What strikes. Ball is a ball of the striker material. Stick is a stick of it, struck by its tip, which rings at a pitch of its own as a wooden stick does. An object strikes with that object, as its own settings make it."),
-            ("launcher # striker material", "What a ball or a stick is made of: felt and rubber are soft and round, wood knocks, steel and glass click and ring."),
-            ("launcher # throw starts", "Where a thrown object begins. At its place is the launcher's x, y, and z, from which it flies to whatever it meets. Short of what it hits puts it the distance short of the first surface or placed object it would meet going straight that way, so that at a distance of 0 it hits at once, already moving: a ball bounced off the floor the moment its key goes down."),
-            ("launcher # hand", "What the hand does once the striker meets the object. Lifts takes it away. Presses holds it on until the key is let go, damping the object, as a dead stroke does. Lets fall lets it go, to bounce on the object and roll off. Holds takes hold of the object itself, with no striker, and moves it as its motion says while the key is held: an egg shaker shaken. Rubs presses a stick of the striker material on the object and draws it along while the key is held, round a bowl's or a shell's rim, or in place on anything else, at the speed the velocity gives: its friction, sticking and slipping, sets the object singing at its own pitch, coming up over a second or two, as a singing bowl does, best slow and pressed firmly; too fast or too light, it never comes up. Damps rests a hand on the object while the key is held, making no sound, and its ringing dies twenty times as fast: a hand on a cymbal, a palm on a bar. Rolls strikes again and again while the key is held, at the hand rate, its strokes by turns a little either side of the strike point and a little apart in time and force, as two sticks do: a tremolo, a roll. The striker material is then the hand's, which what it holds knocks against where the grip has play."),
-            ("launcher # striker sound", "Whether the striker, a ball or a stick, is heard: silent, only what it strikes is, as with a mallet whose own knock you do not want."),
-            ("launcher # motion", "How a holding hand moves what it holds, along the launcher's direction and elevation. There and back: a stroke out as the key goes down, at the speed the velocity gives between the slowest and the fastest, and back as it comes up, so a shaker is played stroke by stroke. On and on: back and forth at the hand rate for as long as the key is held, the stroke the velocity's share of its whole; let go, it finishes the way it was going and comes home."),
+            (
+                "launcher # object",
+                "Which object it strikes, or throws. A placed object is struck where it stands, one for each key at its key's place; a launched-only object is made at the launcher's place, at rest, and struck away, as a hammer hits a ball, flying from the side the striker comes from. Aimed at an object that is off, it does nothing, and the player is told so; it is left aimed there.",
+            ),
+            (
+                "launcher # striker",
+                "What strikes. Ball is a ball of the striker material. Stick is a stick of it, struck by its tip, which rings at a pitch of its own as a wooden stick does. An object strikes with that object, as its own settings make it.",
+            ),
+            (
+                "launcher # striker material",
+                "What a ball or a stick is made of: felt and rubber are soft and round, wood knocks, steel and glass click and ring.",
+            ),
+            (
+                "launcher # throw starts",
+                "Where a thrown object begins. At its place is the launcher's x, y, and z, from which it flies to whatever it meets. Short of what it hits puts it the distance short of the first surface or placed object it would meet going straight that way, so that at a distance of 0 it hits at once, already moving: a ball bounced off the floor the moment its key goes down.",
+            ),
+            (
+                "launcher # hand",
+                "What the hand does once the striker meets the object. Lifts takes it away. Presses holds it on until the key is let go, damping the object, as a dead stroke does. Lets fall lets it go, to bounce on the object and roll off. Holds takes hold of the object itself, with no striker, and moves it as its motion says while the key is held: an egg shaker shaken. Rubs presses a stick of the striker material on the object and draws it along while the key is held, round a bowl's or a shell's rim, or in place on anything else, at the speed the velocity gives: its friction, sticking and slipping, sets the object singing at its own pitch, coming up over a second or two, as a singing bowl does, best slow and pressed firmly; too fast or too light, it never comes up. Damps rests a hand on the object while the key is held, making no sound, and its ringing dies twenty times as fast: a hand on a cymbal, a palm on a bar. Rolls strikes again and again while the key is held, at the hand rate, its strokes by turns a little either side of the strike point and a little apart in time and force, as two sticks do: a tremolo, a roll. The striker material is then the hand's, which what it holds knocks against where the grip has play.",
+            ),
+            (
+                "launcher # striker sound",
+                "Whether the striker, a ball or a stick, is heard: silent, only what it strikes is, as with a mallet whose own knock you do not want.",
+            ),
+            (
+                "launcher # motion",
+                "How a holding hand moves what it holds, along the launcher's direction and elevation. There and back: a stroke out as the key goes down, at the speed the velocity gives between the slowest and the fastest, and back as it comes up, so a shaker is played stroke by stroke. On and on: back and forth at the hand rate for as long as the key is held, the stroke the velocity's share of its whole; let go, it finishes the way it was going and comes home.",
+            ),
         ],
     },
     About {
@@ -6122,8 +7877,14 @@ static ABOUT: &[About] = &[
         text: "It ring modulates two sounds, or combines them in any of the other modes of Surge XT's combinator, which sits between two of a scene's oscillators. Ring modulation multiplies the two sounds, giving their sum and difference frequencies: the clangorous, bell-like sound of a ring modulator.\n\nThe other modes build their result from minimums, maximums, sums, and differences instead, harsher and buzzier mixtures. Continuous XOR is like an exclusive or of the two signs, and the gradient modes are Surge's scale-invariant linear modulations: turn both sounds up by half and the result goes up by half, where a ring modulator's product would more than double. It works at twice the sample rate, so the new frequencies don't fold back. Use it to recreate a Surge patch's Ring Modulation 1x2 or 2x3.",
         inputs: &[
             ("audio 1", "The first sound: Surge's oscillator 1 for ring 1x2, or 2 for ring 2x3."),
-            ("audio 2", "The second sound: Surge's oscillator 2 for ring 1x2, or 3 for ring 2x3. Apart from ring modulation, the modes treat the two differently."),
-            ("level", "How loud the result is, as a multiplier, 0 to 1: Surge's ring modulation volume cubed, so 1 is 0 dB."),
+            (
+                "audio 2",
+                "The second sound: Surge's oscillator 2 for ring 1x2, or 3 for ring 2x3. Apart from ring modulation, the modes treat the two differently.",
+            ),
+            (
+                "level",
+                "How loud the result is, as a multiplier, 0 to 1: Surge's ring modulation volume cubed, so 1 is 0 dB.",
+            ),
         ],
         outputs: &[("audio", "The two sounds combined.")],
         settings: &[(
@@ -6140,8 +7901,14 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The noise.")],
         settings: &[
-            ("generator", "Legacy, Surge's noise from before version 1.4, or tilt, its newer one, whose colour is a smooth slope. Legacy to begin with, as Surge's default is."),
-            ("stereo", "On, each side is a noise of its own, as Surge's stereo noise in its Wide filter configuration; off, both sides are the same. In stereo the tilt noise fades in over the first hundredth of a second, as Surge's does. Off to begin with."),
+            (
+                "generator",
+                "Legacy, Surge's noise from before version 1.4, or tilt, its newer one, whose colour is a smooth slope. Legacy to begin with, as Surge's default is.",
+            ),
+            (
+                "stereo",
+                "On, each side is a noise of its own, as Surge's stereo noise in its Wide filter configuration; off, both sides are the same. In stereo the tilt noise fades in over the first hundredth of a second, as Surge's does. Off to begin with.",
+            ),
         ],
     },
     About {
@@ -6149,16 +7916,25 @@ static ABOUT: &[About] = &[
         text: "It takes away rumble and mud below its frequency with one to four gentle high passes, one after another, for 12 to 48 dB an octave. It is Surge XT's scene high pass, the low cut on a scene's output after its voices are summed.\n\nIt runs once on the whole summed sound, not once per voice, as Surge's does. Use it to recreate a Surge patch's Highpass, or as a simple low cut.",
         inputs: &[
             ("audio", "The sound to be cut."),
-            ("frequency", "Where the cut begins, in hertz, from 6.88 to 1046.5 as Surge's Highpass. Each high pass is 8 dB down there."),
+            (
+                "frequency",
+                "Where the cut begins, in hertz, from 6.88 to 1046.5 as Surge's Highpass. Each high pass is 8 dB down there.",
+            ),
         ],
         outputs: &[("audio", "The sound without its lows.")],
-        settings: &[("slope", "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.")],
+        settings: &[(
+            "slope",
+            "How steeply the lows fall away: 12, 24, 36, or 48 dB an octave, one high pass more for each step, as Surge's slope menu.",
+        )],
     },
     About {
         name: "distortion/surge xt/hard clip",
         text: "It holds every sample within a limit, and does nothing else to the sound: Surge XT's hard clip, from the end of a scene and of the whole synth. At +18 dBFS it only catches what has gone far too loud; at 0 dBFS it clips anything above full level flat.\n\nIt isn't oversampled or antialiased, which is the point: it clips exactly as Surge does, where the distortion's hard clipper is smoothed. That makes it right for recreating a Surge patch, or as a plain safety clip.",
         inputs: &[("audio", "The sound to be held within the limit.")],
         outputs: &[("audio", "The sound, clipped.")],
-        settings: &[("level", "Where it clips: +18 dBFS, a level of 8, as Surge's scenes and master do by default, or 0 dBFS, a level of 1.")],
+        settings: &[(
+            "level",
+            "Where it clips: +18 dBFS, a level of 8, as Surge's scenes and master do by default, or 0 dBFS, a level of 1.",
+        )],
     },
 ];

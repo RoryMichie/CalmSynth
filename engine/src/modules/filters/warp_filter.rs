@@ -65,7 +65,8 @@ impl WarpFilter {
             warp: self.warp,
             response: [LowPass, HighPass, Notch, BandPass, AllPass][self.response.min(4)],
             stages: self.stages.clamp(1, 4),
-            saturator: [Saturator::Tanh, Saturator::SoftClip, Saturator::Ojd][self.saturator.min(self.saturators().len() - 1)],
+            saturator: [Saturator::Tanh, Saturator::SoftClip, Saturator::Ojd]
+                [self.saturator.min(self.saturators().len() - 1)],
         }
     }
 }

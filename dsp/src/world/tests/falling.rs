@@ -221,7 +221,13 @@ fn a_tuned_floor_rings_at_a_440_and_given_a_decay_rings_on_after_a_ball_lands() 
 }
 
 fn bounced(speed: f64) -> f64 {
-    let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.02, ..Template::default() };
+    let ball = Template {
+        role: Role::Launched,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.02,
+        ..Template::default()
+    };
     let mut world = on_oak(&[(0, ball)]);
     world.set_gravity(0.0);
     world.launch(dropped(0, [2.5, 2.0, 0.02], speed, [0.0; 3]));
@@ -263,8 +269,23 @@ fn a_ping_pong_ball_falls_no_faster_than_the_air_lets_it_and_a_steel_ball_nearly
         }
         most
     };
-    let ping = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Plastic, size: 0.04, solidity: 0.02, modes: 2, ..Template::default() };
-    let steel = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.04, modes: 2, ..Template::default() };
+    let ping = Template {
+        role: Role::Launched,
+        shape: Shape::Ball,
+        material: Material::Plastic,
+        size: 0.04,
+        solidity: 0.02,
+        modes: 2,
+        ..Template::default()
+    };
+    let steel = Template {
+        role: Role::Launched,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.04,
+        modes: 2,
+        ..Template::default()
+    };
     // Two seconds in a vacuum is 19.6 m/s.
     let (ping, steel) = (fastest(ping), fastest(steel));
     assert!(ping < 10.0, "a ping-pong ball at {ping} m/s");

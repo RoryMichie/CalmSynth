@@ -1258,7 +1258,8 @@ mod tests {
 
     #[test]
     fn commands_after_commands_have_a_line_made() {
-        let tutorial = parse("Do this.\n\n```calmsynth\nset waves1 pitch 12\n```\n\n```calmsynth\nset waves1 pitch 7\n```\n");
+        let tutorial =
+            parse("Do this.\n\n```calmsynth\nset waves1 pitch 12\n```\n\n```calmsynth\nset waves1 pitch 7\n```\n");
         assert_eq!(tutorial.lines[1].text, "Step 2.");
         assert_eq!(tutorial.lines[1].step, Some(2));
     }

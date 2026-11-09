@@ -19,8 +19,8 @@
 //! Tested below: the response at the corner, well below it, and well above it for each slope;
 //! testing/tests/kinds.rs holds the module the same whatever the host's blocks.
 
-use super::blocks::SurgeBiquad;
 use super::BLOCK;
+use super::blocks::SurgeBiquad;
 
 /// The most stages, Surge's n_hpBQ.
 pub const STAGES: usize = 4;
@@ -105,7 +105,7 @@ mod tests {
 
     /// At Q 0.4 one stage is 20 log10(0.4) = -7.96 dB at its corner, and each stage multiplies;
     /// three octaves below, each stage has fallen past 30 dB; at twenty times the corner each is
-/// within 0.06 dB of nothing (an RBJ high pass at Q 0.4 is still -0.046 dB there).
+    /// within 0.06 dB of nothing (an RBJ high pass at Q 0.4 is still -0.046 dB there).
     #[test]
     fn the_slope_sets_the_stages() {
         for slope in 0..STAGES {

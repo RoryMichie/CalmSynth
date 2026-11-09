@@ -134,7 +134,10 @@ fn a_formula_reads_a_second_table_another_modules_or_a_files() {
         phase: None,
         with: None,
     };
-    assert_eq!(change(&mut document, module, none), Err("the formula reads a second table, and none was chosen".into()));
+    assert_eq!(
+        change(&mut document, module, none),
+        Err("the formula reads a second table, and none was chosen".into())
+    );
 }
 
 #[test]

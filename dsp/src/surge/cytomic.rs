@@ -165,7 +165,11 @@ impl Unit for CascadeState {
         let res = f64::from(controls.resonance);
         let g = (std::f64::consts::PI * (freq * sr_inv).clamp(5.0 * sr_inv, 0.49)).tan();
         let r = f64::from(R_MAX)
-            * if setup.driven { res.clamp(0.0, 1.0) * DRIVEN_RESONANCE_MAX } else { res.clamp(0.0, LINEAR_RESONANCE_MAX) };
+            * if setup.driven {
+                res.clamp(0.0, 1.0) * DRIVEN_RESONANCE_MAX
+            } else {
+                res.clamp(0.0, LINEAR_RESONANCE_MAX)
+            };
         let q = g / (1.0 + g);
         let q4 = q * q * q * q;
         c[CQ] = q as f32;
@@ -283,7 +287,12 @@ mod tests {
                     let amp = 2.0;
                     let measured = gain::<SvfState>(mode, controls(resonance, amp), f, 0.5);
                     let designed = svf_design(mode, f64::from(resonance), f64::from(amp), f);
-                    assert!(close(measured, designed, 0.1), "{mode:?} {resonance} at {f}: {} against {}", db(measured), db(designed));
+                    assert!(
+                        close(measured, designed, 0.1),
+                        "{mode:?} {resonance} at {f}: {} against {}",
+                        db(measured),
+                        db(designed)
+                    );
                 }
             }
         }
@@ -317,21 +326,45 @@ mod tests {
                 for f in [20.0, 1000.0, 2000.0] {
                     let measured = gain::<CascadeState>(setup, controls(resonance, 0.0), f, 0.5);
                     let designed = cascade_design(mode, 4.0 * f64::from(resonance), f);
-                    assert!(close(measured, designed, 0.1), "{mode:?} {resonance} at {f}: {} against {}", db(measured), db(designed));
+                    assert!(
+                        close(measured, designed, 0.1),
+                        "{mode:?} {resonance} at {f}: {} against {}",
+                        db(measured),
+                        db(designed)
+                    );
                 }
             }
         }
         // The notch is nothing at the cutoff and 1 far away; the peak rises there with resonance.
-        let notch = |f| gain::<CascadeState>(CascadeSetup { mode: Notch, driven: false, compensated: false }, controls(0.3, 0.0), f, 0.5);
+        let notch = |f| {
+            gain::<CascadeState>(
+                CascadeSetup { mode: Notch, driven: false, compensated: false },
+                controls(0.3, 0.0),
+                f,
+                0.5,
+            )
+        };
         assert!(notch(1000.0) < 0.01 && (notch(20.0) - 1.0).abs() < 0.02, "{} {}", notch(1000.0), notch(20.0));
-        let peak = |resonance| gain::<CascadeState>(CascadeSetup { mode: Peak, driven: false, compensated: false }, controls(resonance, 0.0), 1000.0, 0.1);
+        let peak = |resonance| {
+            gain::<CascadeState>(
+                CascadeSetup { mode: Peak, driven: false, compensated: false },
+                controls(resonance, 0.0),
+                1000.0,
+                0.1,
+            )
+        };
         assert!(peak(0.9) > 3.0 * peak(0.3), "{} {}", peak(0.9), peak(0.3));
     }
 
     #[test]
     fn compensation_holds_the_low_pass_passband() {
         let lp = |compensated, resonance| {
-            gain::<CascadeState>(CascadeSetup { mode: CascadeMode::LowPass, driven: false, compensated }, controls(resonance, 0.0), 20.0, 0.5)
+            gain::<CascadeState>(
+                CascadeSetup { mode: CascadeMode::LowPass, driven: false, compensated },
+                controls(resonance, 0.0),
+                20.0,
+                0.5,
+            )
         };
         // Uncompensated the passband is 1 / (1 + r); compensated it is 1.
         assert!((lp(false, 0.5) - 1.0 / 3.0).abs() < 0.01, "{}", lp(false, 0.5));

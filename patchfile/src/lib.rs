@@ -1047,7 +1047,9 @@ pub fn compile_code(
     spectrum: Option<&str>,
 ) -> Result<calmsynth_engine::settings::CompiledCode, String> {
     use calmsynth_engine::modules::{CodeUnit, VariableKind, VariableType};
-    use calmsynth_wavetables::code::{Curve, Declared, Distribution, Edge, Element, Kind, Measuring, Rounding, Type, Unit};
+    use calmsynth_wavetables::code::{
+        Curve, Declared, Distribution, Edge, Element, Kind, Measuring, Rounding, Type, Unit,
+    };
     let unit = |unit: CodeUnit| match unit {
         CodeUnit::None => Unit::None,
         CodeUnit::Hz => Unit::Hz,
@@ -1125,8 +1127,13 @@ pub fn compile_code(
                 VariableType::Integrated => Type::Integrated { leak: variable.seconds as f32 },
                 VariableType::Differentiated => Type::Differentiated,
                 VariableType::Measured => Type::Measured {
-                    measuring: [Measuring::Mean, Measuring::Rms, Measuring::Minimum, Measuring::Maximum, Measuring::Peak]
-                        [variable.statistic.min(4)],
+                    measuring: [
+                        Measuring::Mean,
+                        Measuring::Rms,
+                        Measuring::Minimum,
+                        Measuring::Maximum,
+                        Measuring::Peak,
+                    ][variable.statistic.min(4)],
                     length: variable.length,
                     seconds: variable.seconds as f32,
                 },
@@ -1149,8 +1156,7 @@ pub fn compile_code(
                 },
             };
             let declared = Declared::typed(&variable.name, kind, ty).in_unit(unit(variable.unit));
-            let declared =
-                if variable.watched && !variable.ty.unwatched() { declared.watched() } else { declared };
+            let declared = if variable.watched && !variable.ty.unwatched() { declared.watched() } else { declared };
             let declared = if kind == Kind::Input { declared.given(unit(variable.given)) } else { declared };
             if variable.ty == VariableType::Array {
                 let values = variable
@@ -1183,8 +1189,9 @@ pub fn compile_code(
             }
         })
         .collect();
-    let (code, mut conversions) = calmsynth_wavetables::code::compile_using(text.unwrap_or(&source.text), &declared, &source.library)
-        .map_err(|error| error.to_string())?;
+    let (code, mut conversions) =
+        calmsynth_wavetables::code::compile_using(text.unwrap_or(&source.text), &declared, &source.library)
+            .map_err(|error| error.to_string())?;
     let spectrum_text = spectrum.unwrap_or(&source.spectrum);
     let spectrum = if spectrum_text.trim().is_empty() {
         None

@@ -8,7 +8,9 @@
 
 use calmsynth_editing::flows::make_flow;
 use calmsynth_engine::gestures;
-use calmsynth_engine::modules::{Distortion, DistortionShape, Filter, Gain, Oscillator, Oversampling, Shape, SummedVoices};
+use calmsynth_engine::modules::{
+    Distortion, DistortionShape, Filter, Gain, Oscillator, Oversampling, Shape, SummedVoices,
+};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, Played, Serial, Side, Voicing};
 use calmsynth_render::{render, render_split};
@@ -64,7 +66,11 @@ fn level(samples: &[f32], frequency: f64) -> f64 {
 }
 
 /// A sine at `frequency`, for all voices, through `chain` (made of the document) into the output.
-fn sine_through(frequency: f64, chain: impl Fn(&mut Document) -> (ModuleId, ModuleId, Vec<ModuleId>), zoned: Option<&str>) -> Vec<f32> {
+fn sine_through(
+    frequency: f64,
+    chain: impl Fn(&mut Document) -> (ModuleId, ModuleId, Vec<ModuleId>),
+    zoned: Option<&str>,
+) -> Vec<f32> {
     let mut document = Document::new();
     let sine = document.add(Oscillator::hertz(frequency));
     let (first, last, within) = chain(&mut document);
@@ -249,7 +255,8 @@ fn zones_play_the_same_bits_in_any_blocks_among_shards_and_as_the_reference() {
 fn a_zone_turned_off_plays_as_no_zone_to_the_bit() {
     let mut document = busy();
     let played = playing();
-    let flows: Vec<ModuleId> = document.modules().filter(|(_, spec)| spec.name() == "flows/flow").map(|(id, _)| id).collect();
+    let flows: Vec<ModuleId> =
+        document.modules().filter(|(_, spec)| spec.name() == "flows/flow").map(|(id, _)| id).collect();
     for &flow in &flows {
         oversample(&mut document, flow, "off");
     }
@@ -301,14 +308,19 @@ fn the_oversampling_is_saved_and_loaded_and_a_patch_without_it_is_as_the_flow_ar
     let saved = calmsynth_patchfile::save(&document, None);
     let loaded = calmsynth_patchfile::load(&saved).unwrap();
     let factors = |document: &Document| {
-        let mut factors: Vec<(String, usize)> =
-            document.modules().map(|(id, _)| (document.name(id).unwrap().to_string(), document.zone_factor(id))).collect();
+        let mut factors: Vec<(String, usize)> = document
+            .modules()
+            .map(|(id, _)| (document.name(id).unwrap().to_string(), document.zone_factor(id)))
+            .collect();
         factors.sort();
         factors
     };
     assert_eq!(factors(&loaded), factors(&document));
     let played = playing();
-    assert_same_bits(&render(&loaded, CONFIG, &[4000], &played).both(), &render(&document, CONFIG, &[4000], &played).both());
+    assert_same_bits(
+        &render(&loaded, CONFIG, &[4000], &played).both(),
+        &render(&document, CONFIG, &[4000], &played).both(),
+    );
     // A flow saved before there was oversampling has none in its settings.
     let mut value: serde_json::Value = serde_json::to_value(&saved).unwrap();
     let mut taken = 0;
@@ -371,7 +383,8 @@ fn alone(spec: std::sync::Arc<dyn calmsynth_engine::ModuleSpec>, zoned: Option<&
     let saw = document.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
     let sum = document.add(SummedVoices { amplitude: 0.5 });
     let output = document.output();
-    let audio: Vec<usize> = spec.inputs().iter().enumerate().filter(|(_, input)| input.audio).map(|(port, _)| port).collect();
+    let audio: Vec<usize> =
+        spec.inputs().iter().enumerate().filter(|(_, input)| input.audio).map(|(port, _)| port).collect();
     let made = document.add_named(spec, "it".into());
     for port in audio {
         document.connect(saw.port(0), made.port(port)).unwrap();

@@ -137,7 +137,11 @@ struct Line {
 
 impl Line {
     fn new(half: usize) -> Self {
-        Self { lag: vec![0; half].into_boxed_slice(), offset: vec![0.0; half].into_boxed_slice(), was: vec![false; half].into_boxed_slice() }
+        Self {
+            lag: vec![0; half].into_boxed_slice(),
+            offset: vec![0.0; half].into_boxed_slice(),
+            was: vec![false; half].into_boxed_slice(),
+        }
     }
 
     fn memory(half: usize) -> usize {
@@ -151,7 +155,13 @@ impl Line {
 
     /// The slot given again, `wanted` its time in frames by its frequency smoothed: the partial
     /// as kept, its whole frames back, and the phase it is told; none where nothing sounds.
-    fn again(&mut self, ring: &Ring<'_>, slot: usize, seconds: f32, wanted: impl Fn(f32) -> f32) -> Option<(Kept, usize, f32)> {
+    fn again(
+        &mut self,
+        ring: &Ring<'_>,
+        slot: usize,
+        seconds: f32,
+        wanted: impl Fn(f32) -> f32,
+    ) -> Option<(Kept, usize, f32)> {
         // Its time in frames by the frequency it gives, smoothed, or begun, by what it was
         // given: given again from the whole frames, the rest made up as a turn of its phase.
         let begun = !self.was[slot];
@@ -243,7 +253,11 @@ impl ModuleSpec for OtherSpectralDelay {
 
     fn settings(&self) -> Vec<Setting> {
         vec![
-            Setting { category: "", name: "longest", value: SettingValue::Number { value: self.longest, unit: "seconds" } },
+            Setting {
+                category: "",
+                name: "longest",
+                value: SettingValue::Number { value: self.longest, unit: "seconds" },
+            },
             Setting { category: "", name: "transients", value: SettingValue::Switch(self.transients) },
             Setting { category: "", name: "transients echoed", value: SettingValue::Switch(self.echoed) },
             Setting { category: "", name: "dry at the time", value: SettingValue::Switch(self.dry_at_time) },
@@ -266,13 +280,27 @@ impl ModuleSpec for OtherSpectralDelay {
         let gated = self.transients;
         vec![
             Input::partials("partials"),
-            Input::parameter("time", 0.1, Combines::Adds).unit("seconds").range(0.0, self.longest as f32).depth(-0.05, 0.05),
+            Input::parameter("time", 0.1, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, self.longest as f32)
+                .depth(-0.05, 0.05),
             Input { signal: Signal::Mono, ..Input::frequency("pivot", 1000.0) }.range(20.0, 20_000.0).pitched(),
-            Input::parameter("slope", 0.02, Combines::Adds).unit("seconds an octave").range(-1.0, 1.0).depth(-0.01, 0.01),
+            Input::parameter("slope", 0.02, Combines::Adds)
+                .unit("seconds an octave")
+                .range(-1.0, 1.0)
+                .depth(-0.01, 0.01),
             Input::parameter("curve", 1.0, Combines::Adds).range(0.25, 4.0).depth(-0.1, 0.1),
             Input::parameter("sensitivity", 0.7, Combines::Adds).range(0.0, 1.0).depth(-0.1, 0.1).used(gated),
-            Input::parameter("hold", 0.03, Combines::Adds).unit("seconds").range(0.0, 1.0).depth(-0.01, 0.01).used(gated),
-            Input::parameter("release", 0.05, Combines::Adds).unit("seconds").range(0.001, 2.0).depth(-0.01, 0.01).used(gated),
+            Input::parameter("hold", 0.03, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 1.0)
+                .depth(-0.01, 0.01)
+                .used(gated),
+            Input::parameter("release", 0.05, Combines::Adds)
+                .unit("seconds")
+                .range(0.001, 2.0)
+                .depth(-0.01, 0.01)
+                .used(gated),
         ]
     }
 
@@ -341,7 +369,8 @@ impl OtherDelayUnit {
 impl Unit for OtherDelayUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
         let heard = context.list();
-        let [time, pivot, slope, curve, sensitivity, hold, release] = [0, 1, 2, 3, 4, 5, 6].map(|at| context.values[at]);
+        let [time, pivot, slope, curve, sensitivity, hold, release] =
+            [0, 1, 2, 3, 4, 5, 6].map(|at| context.values[at]);
         let seconds = context.seconds;
         let frames_a_second = 1.0 / seconds;
         let longest = (self.frames - 2) as f32;
@@ -384,14 +413,25 @@ impl Unit for OtherDelayUnit {
                 Kept::default()
             } else {
                 let smooth = if last == 0.0 { p.frequency } else { last + (p.frequency - last) * follow };
-                Kept { frequency: p.frequency, amplitude: p.amplitude * share, pan: p.pan, phase: p.phase, number: p.number, smooth }
+                Kept {
+                    frequency: p.frequency,
+                    amplitude: p.amplitude * share,
+                    pan: p.pan,
+                    phase: p.phase,
+                    number: p.number,
+                    smooth,
+                }
             };
         }
         self.heard[self.at] = share;
 
         // The dry at the time, the delay at the pivot, and the gate heard there with it.
         let at_time = (time.max(0.0) * frames_a_second).clamp(0.0, longest);
-        let gate = if self.dry_at_time { self.gates[(self.at + self.frames - at_time as usize) % self.frames] } else { self.gate };
+        let gate = if self.dry_at_time {
+            self.gates[(self.at + self.frames - at_time as usize) % self.frames]
+        } else {
+            self.gate
+        };
         let quarter = std::f32::consts::FRAC_PI_2 * gate;
         let (dry, wet) = if self.transients {
             (quarter.sin(), quarter.cos())
@@ -408,7 +448,13 @@ impl Unit for OtherDelayUnit {
             let delayed = match self.delayed.again(&ring, slot, seconds, wanted) {
                 Some((e, _, phase)) => {
                     top = slot + 1;
-                    Partial { frequency: e.frequency, amplitude: e.amplitude * wet.max(WHISPER), pan: e.pan, phase, number: e.number.max(1.0) }
+                    Partial {
+                        frequency: e.frequency,
+                        amplitude: e.amplitude * wet.max(WHISPER),
+                        pan: e.pan,
+                        phase,
+                        number: e.number.max(1.0),
+                    }
                 }
                 None => Partial::default(),
             };
@@ -419,7 +465,13 @@ impl Unit for OtherDelayUnit {
                         dry_top = slot + 1;
                         // As it came: kept at the share the delay heard it at.
                         let came = e.amplitude / self.heard[(self.at + self.frames - lag) % self.frames];
-                        Partial { frequency: e.frequency, amplitude: came * dry.max(WHISPER), pan: e.pan, phase, number: e.number.max(1.0) }
+                        Partial {
+                            frequency: e.frequency,
+                            amplitude: came * dry.max(WHISPER),
+                            pan: e.pan,
+                            phase,
+                            number: e.number.max(1.0),
+                        }
                     }
                     None => Partial::default(),
                 }

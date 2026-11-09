@@ -327,7 +327,8 @@ mod tests {
     fn low_low_low_falls_six_db_an_octave_more_a_stage() {
         // Between 4 and 8 kHz, well past the cutoff, each one-pole falls near 6 dB an octave.
         let fall = |output| {
-            db(tone(TriPoleMode::LowLowLow, output, 0.0, 4000.0, 0.05)) - db(tone(TriPoleMode::LowLowLow, output, 0.0, 8000.0, 0.05))
+            db(tone(TriPoleMode::LowLowLow, output, 0.0, 4000.0, 0.05))
+                - db(tone(TriPoleMode::LowLowLow, output, 0.0, 8000.0, 0.05))
         };
         let falls: Vec<f64> = (1..=3).map(fall).collect();
         assert!((falls[0] - 6.0).abs() < 1.5, "{falls:?}");
@@ -337,7 +338,10 @@ mod tests {
 
     #[test]
     fn high_high_high_rises_six_db_an_octave_a_stage_below_the_cutoff() {
-        let rise = |output| db(at(TriPoleMode::HighHighHigh, output, 0.0, 200.0)) - db(at(TriPoleMode::HighHighHigh, output, 0.0, 100.0));
+        let rise = |output| {
+            db(at(TriPoleMode::HighHighHigh, output, 0.0, 200.0))
+                - db(at(TriPoleMode::HighHighHigh, output, 0.0, 100.0))
+        };
         let rises: Vec<f64> = (1..=3).map(rise).collect();
         assert!((rises[0] - 6.0).abs() < 1.5, "{rises:?}");
         assert!((rises[1] - 12.0).abs() < 2.0, "{rises:?}");

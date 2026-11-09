@@ -107,7 +107,13 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Before(sum.port(0)))).unwrap();
     assert_eq!(
         wiring(&here),
-        ["filter1:0 voice sum:0", "voice sum:0 master:0", "waves1:0 voice sum:0", "waves2:0 filter1:0", "waves3:0 filter1:0",]
+        [
+            "filter1:0 voice sum:0",
+            "voice sum:0 master:0",
+            "waves1:0 voice sum:0",
+            "waves2:0 filter1:0",
+            "waves3:0 filter1:0",
+        ]
     );
 }
 

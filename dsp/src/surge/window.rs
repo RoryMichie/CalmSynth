@@ -615,11 +615,12 @@ mod tests {
     fn a_grain_is_the_window_times_the_frame() {
         let wave = sine_table(1024);
         let note = note_of(220.0);
-        let made: Vec<f32> = run(&wave, Setup { retrigger: true, ..Setup::default() }, Controls::default(), note, 96_000)
-            .iter()
-            .skip(48_000)
-            .map(|s| s[0])
-            .collect();
+        let made: Vec<f32> =
+            run(&wave, Setup { retrigger: true, ..Setup::default() }, Controls::default(), note, 96_000)
+                .iter()
+                .skip(48_000)
+                .map(|s| s[0])
+                .collect();
         let rate = 2.0 * RATE;
         let first = level(&made, 220.0, rate);
         assert!(first > 0.05, "fundamental {first}");

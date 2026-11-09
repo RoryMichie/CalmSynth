@@ -839,9 +839,7 @@ pub fn shape(shape: Shape, s: &mut State, x: f32, drive: f32) -> f32 {
         Add15 => additive(s, &[0.0, 0.5, 0.0, 0.0, 0.0, 0.5], 0.66, false, x, drive),
         Add12345 => additive(s, &[0.0, 0.2, 0.2, 0.2, 0.2, 0.2], 0.66, true, x, drive),
         AddSaw3 => additive(s, &[0.0, -SAW3_FAC, SAW3_FAC * 0.5, -SAW3_FAC * 0.25], -0.66, true, x, drive),
-        AddSquare3 => {
-            additive(s, &[0.0, SQR3_FAC, 0.0, -SQR3_FAC * 0.25, 0.0, SQR3_FAC / 16.0], 0.66, false, x, drive)
-        }
+        AddSquare3 => additive(s, &[0.0, SQR3_FAC, 0.0, -SQR3_FAC * 0.25, 0.0, SQR3_FAC / 16.0], 0.66, false, x, drive),
         Fuzz => table_eval(s, &t.fuzz, false, true, x, drive),
         FuzzSoft => table_eval(s, &t.fuzz, true, true, x, drive),
         FuzzHeavy => table_eval(s, &t.fuzz_heavy, false, true, x, drive),

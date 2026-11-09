@@ -1075,11 +1075,13 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
         }
         Action::Code { what: CodeArg::Load { module, file } } => {
             let id = show::find_module(&session.patch(), &module)?.id;
-            let text = std::fs::read_to_string(&file).map_err(|error| format!("could not read {}: {error}", file.display()))?;
+            let text = std::fs::read_to_string(&file)
+                .map_err(|error| format!("could not read {}: {error}", file.display()))?;
             let ccm = calmsynth_patchfile::ccm::parse(&text)?;
             let beside = std::fs::canonicalize(&file).ok().and_then(|f| f.parent().map(std::path::Path::to_path_buf));
             let library_folder = code_folder();
-            let folders: Vec<&std::path::Path> = beside.iter().chain(library_folder.iter()).map(std::path::PathBuf::as_path).collect();
+            let folders: Vec<&std::path::Path> =
+                beside.iter().chain(library_folder.iter()).map(std::path::PathBuf::as_path).collect();
             let library = calmsynth_patchfile::read_library(&format!("{}\n{}", ccm.code, ccm.spectrum), &folders)
                 .into_iter()
                 .map(|(name, text)| calmsynth_protocol::CodeFile { name, text })
@@ -1504,9 +1506,7 @@ fn build(session: &mut FileSession, steps: &[calmsynth_steps::Step]) -> Result<(
                     names = session
                         .current()
                         .modules()
-                        .filter_map(|(id, _)| {
-                            session.current().name(id).map(|name| (name.to_lowercase(), id.number()))
-                        })
+                        .filter_map(|(id, _)| session.current().name(id).map(|name| (name.to_lowercase(), id.number())))
                         .collect();
                 }
             }
@@ -2372,10 +2372,9 @@ pub(crate) fn edit(session: &mut dyn Session, action: Action) -> Result<bool, St
                 _ => return Err("give --from or --to".into()),
             }
         }
-        Action::SwapConnections { a, b } => Command::SwapConnections {
-            a: show::connection_named(&patch, &a)?,
-            b: show::connection_named(&patch, &b)?,
-        },
+        Action::SwapConnections { a, b } => {
+            Command::SwapConnections { a: show::connection_named(&patch, &a)?, b: show::connection_named(&patch, &b)? }
+        }
         Action::SplitPoint { module: name, point, across } => {
             Command::SplitPoint { module: module(&name)?.id, point, across }
         }
@@ -2941,7 +2940,8 @@ mod tests {
             let batch = folder.join("batch.txt");
             std::fs::write(&batch, made.batch.join("\n")).unwrap();
             let mut read = FileSession::new(&folder.join("read.calmsynth"), calmsynth_editing::saw_patch());
-            on_session(&mut read, Action::Batch { file: batch }).unwrap_or_else(|e| panic!("{}: {e}", preset.display()));
+            on_session(&mut read, Action::Batch { file: batch })
+                .unwrap_or_else(|e| panic!("{}: {e}", preset.display()));
             assert_eq!(built.text(), read.text(), "{}", preset.display());
         }
         let _ = std::fs::remove_dir_all(&folder);

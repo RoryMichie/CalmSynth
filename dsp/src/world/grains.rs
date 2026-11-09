@@ -26,7 +26,6 @@ pub const MOST_GRAINS: f32 = 5000.0;
 /// on it, pressing it by its weight, as it does every sample at rest, and stirs nothing.
 const RESTING: f64 = 0.02;
 
-
 /// Grains, as a cloud in a body that holds them.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Grains {
@@ -271,7 +270,9 @@ impl World {
         }
         // Each a grain's click: a small sphere stopped, (1 + e) / 2 of its speed, heard by its
         // jerk as a body's knock is, as many together as add in power.
-        let stopped = ((1.0 + g.among) / 2.0 * speed * happened.sqrt() + (1.0 + g.wall) * g.arriving_at * arrived.sqrt()) * g.gauss();
+        let stopped = ((1.0 + g.among) / 2.0 * speed * happened.sqrt()
+            + (1.0 + g.wall) * g.arriving_at * arrived.sqrt())
+            * g.gauss();
         let held = g.heard + g.compact * (stopped * rate - g.heard);
         let jerk = (held - g.heard) * rate;
         g.heard = held;

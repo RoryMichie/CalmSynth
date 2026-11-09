@@ -836,14 +836,9 @@ fn bonsai(b: &mut Builder, fx: &Fx) {
     fx.t(b, 2, "bass distort", Conv::Line(1.0, 0.0));
     fx.choice(b, kind, "bias filter", fx.i(3).clamp(0, 1));
     fx.choice(b, kind, "saturation type", fx.i(4).clamp(0, 3));
-    for (k, input) in [
-        (5, "saturation"),
-        (6, "noise sensitivity"),
-        (7, "noise gain"),
-        (8, "dull"),
-        (9, "output gain"),
-        (10, "mix"),
-    ] {
+    for (k, input) in
+        [(5, "saturation"), (6, "noise sensitivity"), (7, "noise gain"), (8, "dull"), (9, "output gain"), (10, "mix")]
+    {
         fx.t(b, k, input, Conv::Line(1.0, 0.0));
     }
 }
@@ -894,7 +889,7 @@ const AIRWINDOWS_ORDERS: [i32; 77] = [
     200, 210, // Noise, Voice Of The Starship
     220, 420, 240, 250, 260, // Bright Ambience, Hombre, Melt, Pocket Verbs, Star Child
     270, 280, 290, 300, 310, 320, 330, 340, 350, 360, 390, 395, // Apicolypse .. Unbox
-    415, -1, // De-Bess, NoOp (was DeEss)
+    415, -1,  // De-Bess, NoOp (was DeEss)
     380, // Single-Ended Triode
     461, 462, // Iron Oxide, To Tape
     400, // Air

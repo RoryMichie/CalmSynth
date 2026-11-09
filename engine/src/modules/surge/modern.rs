@@ -174,7 +174,11 @@ impl ModuleSpec for SurgeModern {
                 value: SettingValue::Choice { chosen: character_choice(self.character), options: CHARACTERS },
             },
             switch("retrigger", self.retrigger),
-            Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } },
+            Setting {
+                category: "",
+                name: "key tracking",
+                value: SettingValue::Number { value: self.tracking, unit: "" },
+            },
         ]
     }
 
@@ -201,7 +205,8 @@ impl ModuleSpec for SurgeModern {
         let mut changed = *self;
         match name {
             "third wave" => {
-                changed.multitype = [Multitype::Triangle, Multitype::Square, Multitype::Sine][change.choice(THIRD_WAVES)?]
+                changed.multitype =
+                    [Multitype::Triangle, Multitype::Square, Multitype::Sine][change.choice(THIRD_WAVES)?]
             }
             "sub" => changed.sub = change.switch()?,
             "sub two octaves down" => changed.sub_two_down = change.switch()?,
@@ -227,9 +232,15 @@ impl ModuleSpec for SurgeModern {
 
     fn own_inputs(&self) -> Vec<Input> {
         let detune = if self.absolute {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("hertz").range(0.0, 192.0).nudged_by(0.5)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("hertz")
+                .range(0.0, 192.0)
+                .nudged_by(0.5)
         } else {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("cents").range(0.0, 1200.0).nudged_by(1.0)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("cents")
+                .range(0.0, 1200.0)
+                .nudged_by(1.0)
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
@@ -237,7 +248,11 @@ impl ModuleSpec for SurgeModern {
             Input::parameter("pulse", self.pulse, Combines::Adds).range(-1.0, 1.0).used(self.pulse_on),
             Input::parameter("third", self.third, Combines::Adds).range(-1.0, 1.0).used(self.third_on),
             Input::parameter("width", self.width, Combines::Adds).used(self.pulse_on),
-            Input::parameter("sync", self.sync, Combines::Adds).unit("semitones").range(0.0, 60.0).depth(0.0, 12.0).nudged_by(1.0),
+            Input::parameter("sync", self.sync, Combines::Adds)
+                .unit("semitones")
+                .range(0.0, 60.0)
+                .depth(0.0, 12.0)
+                .nudged_by(1.0),
             detune.used(self.voices > 1 && !self.sub_only()),
             Input::parameter("drift", self.drift, Combines::Adds),
             Input::mono_audio("FM"),

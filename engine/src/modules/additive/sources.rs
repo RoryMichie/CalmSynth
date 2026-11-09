@@ -87,7 +87,8 @@ impl Frames {
                 let bin = spectrum[at + 1];
                 amplitude[frame * TABLE_HARMONICS + at] = 2.0 * bin.abs() / calmsynth_dsp::wavetable::FRAME as f32;
                 phase[frame * TABLE_HARMONICS + at] =
-                    (libm::atan2(f64::from(bin.im), f64::from(bin.re)) / std::f64::consts::TAU + 0.25).rem_euclid(1.0) as f32;
+                    (libm::atan2(f64::from(bin.im), f64::from(bin.re)) / std::f64::consts::TAU + 0.25).rem_euclid(1.0)
+                        as f32;
             }
         }
         Self { count, amplitude, phase }
@@ -198,7 +199,9 @@ impl ModuleSpec for WavetablePartials {
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
-        std::mem::size_of::<WavetableUnit>() + std::mem::size_of::<Frames>() + 2 * std::mem::size_of::<usize>()
+        std::mem::size_of::<WavetableUnit>()
+            + std::mem::size_of::<Frames>()
+            + 2 * std::mem::size_of::<usize>()
             + Frames::memory(self.table.frames())
     }
 }
@@ -302,9 +305,17 @@ impl ModuleSpec for ModePartials {
             Setting {
                 category: "",
                 name: "modes",
-                value: SettingValue::Whole { value: self.modes as i64, least: 1, most: calmsynth_dsp::modal::MOST_MODES as i64 },
+                value: SettingValue::Whole {
+                    value: self.modes as i64,
+                    least: 1,
+                    most: calmsynth_dsp::modal::MOST_MODES as i64,
+                },
             },
-            Setting { category: "", name: "aspect", value: SettingValue::Number { value: f64::from(self.aspect), unit: "" } },
+            Setting {
+                category: "",
+                name: "aspect",
+                value: SettingValue::Number { value: f64::from(self.aspect), unit: "" },
+            },
         ]
     }
 

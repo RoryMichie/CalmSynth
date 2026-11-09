@@ -290,7 +290,12 @@ fn insert_before_an_output_takes_every_connection_leaving_it() {
     let new = gestures::insert(&mut patch, Insert::Leaving(osc.port(0)), Arc::new(Gain { amplitude: 0.5 })).unwrap();
     assert_eq!(
         sorted(wiring(&patch)),
-        sorted(vec![(gain, 0, output, 0), (new, 0, gain, Gain::AUDIO), (new, 0, output, 0), (osc, 0, new, Gain::AUDIO)])
+        sorted(vec![
+            (gain, 0, output, 0),
+            (new, 0, gain, Gain::AUDIO),
+            (new, 0, output, 0),
+            (osc, 0, new, Gain::AUDIO)
+        ])
     );
 }
 
@@ -558,8 +563,7 @@ fn a_duplicate_sounds_as_the_original_does() {
     let render = |patch: &Document| {
         let played =
             [calmsynth_engine::Event { at: 0, played: calmsynth_engine::Played::Pressed { key: 60, velocity: 0.7 } }];
-        calmsynth_render::render(patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 100], &played)
-            .left
+        calmsynth_render::render(patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 100], &played).left
     };
     let once = render(&patch);
     let copy = gestures::duplicate(&mut patch, osc).unwrap();
@@ -671,8 +675,7 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played)
-            .left
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played).left
     };
     let (one, three) = (peak(&render_notes(&[60])), peak(&render_notes(&[60, 64, 67])));
     // Through the board the three notes' partials add as they draw it: 2.3 times one note's
@@ -697,8 +700,7 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
             })
             .collect();
         played.sort_by_key(|event| event.at);
-        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played)
-            .left
+        calmsynth_render::render(&patch, calmsynth_engine::EngineConfig::at(48_000.0), &[64; 400], &played).left
     };
     assert_eq!(through, render_notes(&[60, 64, 67]));
 }
@@ -865,8 +867,12 @@ fn moving_a_modulation_keeps_its_range_in_the_same_unit_and_starts_afresh_in_ano
     let modulation = modulation_into(&patch, osc.port(Oscillator::PITCH));
     patch.set_rest(modulation.port(Modulation::MAXIMUM), 7.0).unwrap();
     let shown = patch.connections().find(|(_, c)| c.from.module == modulation).map(|(id, _)| id).unwrap();
-    gestures::move_connection(&mut patch, shown, gestures::NewEnd::To(osc2.port(Oscillator::PITCH), Default::default()))
-        .unwrap();
+    gestures::move_connection(
+        &mut patch,
+        shown,
+        gestures::NewEnd::To(osc2.port(Oscillator::PITCH), Default::default()),
+    )
+    .unwrap();
     assert_eq!(modulation_into(&patch, osc2.port(Oscillator::PITCH)), modulation);
     assert_eq!(patch.rest(modulation.port(Modulation::MAXIMUM)), Some(7.0));
     // To an amplitude, another unit, a modulation is made afresh.

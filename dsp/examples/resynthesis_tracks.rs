@@ -8,7 +8,8 @@ use calmsynth_dsp::resynthesis::{Analysis, Layout, Settings};
 
 fn main() {
     let path = std::env::args().nth(1).expect("a WAV file");
-    let layout = std::env::args().nth(2).map_or(Layout::Four, |c| Layout::Octaves { cycles: c.parse().expect("cycles") });
+    let layout =
+        std::env::args().nth(2).map_or(Layout::Four, |c| Layout::Octaves { cycles: c.parse().expect("cycles") });
     let sample = read_wav_sample(&std::fs::read(&path).expect("the file")).expect("a WAV");
     let channels: Vec<&[f32]> = sample.channels.iter().map(Vec::as_slice).collect();
     let started = std::time::Instant::now();
@@ -45,9 +46,10 @@ fn main() {
         .map(|band| band.amplitude.iter().map(|&a| 0.5 * f64::from(a).powi(2)).sum::<f64>() * band.hop)
         .sum::<f64>()
         / analysis.seconds;
-    let noise_power: f64 = analysis.noise.iter().flat_map(|step| step.iter()).map(|p| 0.5 * f64::from(p[0] + p[1])).sum::<f64>()
-        * calmsynth_dsp::resynthesis::NOISE_STEP
-        / analysis.seconds;
+    let noise_power: f64 =
+        analysis.noise.iter().flat_map(|step| step.iter()).map(|p| 0.5 * f64::from(p[0] + p[1])).sum::<f64>()
+            * calmsynth_dsp::resynthesis::NOISE_STEP
+            / analysis.seconds;
     println!(
         "power: tracks {:.1} percent, noise {:.1} percent",
         100.0 * tracks_power / (tracks_power + noise_power),
@@ -75,8 +77,14 @@ fn main() {
     let total: f64 = energy.iter().sum();
     let seconds_of = |t: usize| (last[t] - first[t].1 + 1) as f64 * analysis.bands[first[t].0].hop;
     for (low, high) in [(0.0, 0.01), (0.01, 0.05), (0.05, 0.25), (0.25, f64::INFINITY)] {
-        let (count, e) = (0..n).filter(|&t| (low..high).contains(&seconds_of(t))).fold((0, 0.0), |(c, e), t| (c + 1, e + energy[t]));
-        println!("tracks lasting {:.0} to {} ms: {count}, {:.1} percent of the energy", low * 1000.0, if high.is_finite() { format!("{:.0}", high * 1000.0) } else { "more".into() }, 100.0 * e / total);
+        let (count, e) =
+            (0..n).filter(|&t| (low..high).contains(&seconds_of(t))).fold((0, 0.0), |(c, e), t| (c + 1, e + energy[t]));
+        println!(
+            "tracks lasting {:.0} to {} ms: {count}, {:.1} percent of the energy",
+            low * 1000.0,
+            if high.is_finite() { format!("{:.0}", high * 1000.0) } else { "more".into() },
+            100.0 * e / total
+        );
     }
     // Breaks: a track ending at a moment, and another of its band beginning at the next within 3 percent.
     let mut starting = std::collections::HashMap::<(usize, usize), Vec<usize>>::new();
@@ -92,5 +100,9 @@ fn main() {
             }
         }
     }
-    println!("breaks: {breaks}, {:.1} percent of the tracks, their energy {:.1} percent", 100.0 * breaks as f64 / n as f64, 100.0 * broken / total);
+    println!(
+        "breaks: {breaks}, {:.1} percent of the tracks, their energy {:.1} percent",
+        100.0 * breaks as f64 / n as f64,
+        100.0 * broken / total
+    );
 }

@@ -61,7 +61,8 @@ impl Default for Whipcrack {
 
 impl PartialEq for Whipcrack {
     fn eq(&self, other: &Self) -> bool {
-        (self.time, self.low, self.high, self.curve, self.band) == (other.time, other.low, other.high, other.curve, other.band)
+        (self.time, self.low, self.high, self.curve, self.band)
+            == (other.time, other.low, other.high, other.curve, other.band)
     }
 }
 
@@ -139,7 +140,11 @@ impl ModuleSpec for Whipcrack {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::audio("audio"),
-            Input::parameter("sweep", 0.0, Combines::Adds).unit("dB").range(-60.0, 12.0).depth(-6.0, 6.0).nudged_by(1.0),
+            Input::parameter("sweep", 0.0, Combines::Adds)
+                .unit("dB")
+                .range(-60.0, 12.0)
+                .depth(-6.0, 6.0)
+                .nudged_by(1.0),
             Input::parameter("dry", 0.0, Combines::Adds).unit("dB").range(-60.0, 12.0).depth(-6.0, 6.0).nudged_by(1.0),
         ]
     }
@@ -159,7 +164,8 @@ impl ModuleSpec for Whipcrack {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let state = self.impulse(config.sample_rate).state_memory();
-        Each::<WhipcrackVoice>::memory(voices) + voices * (state + (self.delay(config.sample_rate) + 1) * size_of::<[f32; 2]>())
+        Each::<WhipcrackVoice>::memory(voices)
+            + voices * (state + (self.delay(config.sample_rate) + 1) * size_of::<[f32; 2]>())
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {

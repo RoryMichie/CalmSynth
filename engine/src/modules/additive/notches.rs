@@ -74,7 +74,8 @@ impl Shape for NotchesShape {
     type State = NotchesState;
 
     fn inputs(&self) -> Vec<Input> {
-        let hertz = |name, rest| Input { signal: Signal::Mono, ..Input::frequency(name, rest) }.range(20.0, 20_000.0).pitched();
+        let hertz =
+            |name, rest| Input { signal: Signal::Mono, ..Input::frequency(name, rest) }.range(20.0, 20_000.0).pitched();
         vec![
             match self.spacing {
                 Spacing::Octaves => {

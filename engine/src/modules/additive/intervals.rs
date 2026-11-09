@@ -79,7 +79,12 @@ pub struct Intervals {
 
 impl Default for Intervals {
     fn default() -> Self {
-        Self { mode: IntervalMode::Chord, intervals: IntervalList::parse("0, 7, 12").expect("a list"), choose: Choose::default(), skip_unheard: true }
+        Self {
+            mode: IntervalMode::Chord,
+            intervals: IntervalList::parse("0, 7, 12").expect("a list"),
+            choose: Choose::default(),
+            skip_unheard: true,
+        }
     }
 }
 
@@ -151,7 +156,11 @@ impl ModuleSpec for Intervals {
                     options: MODE_NAMES,
                 },
             },
-            Setting { category: "", name: "intervals", value: SettingValue::Text { text: self.intervals.text.clone() } },
+            Setting {
+                category: "",
+                name: "intervals",
+                value: SettingValue::Text { text: self.intervals.text.clone() },
+            },
             Setting { category: "", name: "skip unheard", value: SettingValue::Switch(self.skip_unheard) },
         ];
         settings.extend(self.choose.settings());
@@ -181,7 +190,11 @@ impl ModuleSpec for Intervals {
         let mut inputs = vec![
             Input::partials("partials"),
             Input::parameter("level", 0.5, Combines::Multiplies).range(0.0, 2.0),
-            Input::parameter("density", 20.0, Combines::Adds).unit("Hz").range(0.0, 400.0).depth(-5.0, 5.0).used(particles),
+            Input::parameter("density", 20.0, Combines::Adds)
+                .unit("Hz")
+                .range(0.0, 400.0)
+                .depth(-5.0, 5.0)
+                .used(particles),
             Input::parameter("duration", 0.08, Combines::Adds)
                 .unit("seconds")
                 .range(0.005, 2.0)
@@ -282,7 +295,8 @@ impl IntervalsUnit {
 
     fn particles(&mut self, context: &Context<'_>, out: &mut List) {
         let heard = context.list();
-        let [level, density, duration, spread, dry, from, to, edge] = [0, 1, 2, 3, 4, 5, 6, 7].map(|at| context.values[at]);
+        let [level, density, duration, spread, dry, from, to, edge] =
+            [0, 1, 2, 3, 4, 5, 6, 7].map(|at| context.values[at]);
         if self.fresh {
             self.fresh = false;
             self.seed = u64::from(context.note.random.to_bits()) << 32 | u64::from(context.note.random_2.to_bits());

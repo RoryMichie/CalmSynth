@@ -783,7 +783,12 @@ fn requests() {
         "request-move-connection",
         request(
             6,
-            Command::MoveConnection { connection: 3, from: None, to: Some(End { module: 2, port: 1 }), side: Side::Left },
+            Command::MoveConnection {
+                connection: 3,
+                from: None,
+                to: Some(End { module: 2, port: 1 }),
+                side: Side::Left,
+            },
         ),
     );
     check("request-swap-connections", request(6, Command::SwapConnections { a: 3, b: 4 }));
@@ -809,7 +814,10 @@ fn requests() {
         ("text", SettingChange::Text { text: "Cutoff, from 0 to 10.".into() }),
         (
             "code",
-            SettingChange::Code { text: "phase = frac(phase + 440 / sr)\ny = sin(tau * phase)".into(), library: Vec::new() },
+            SettingChange::Code {
+                text: "phase = frac(phase + 440 / sr)\ny = sin(tau * phase)".into(),
+                library: Vec::new(),
+            },
         ),
         (
             "code-using",
@@ -974,7 +982,10 @@ fn requests() {
     check("request-set-macro", request(21, Command::SetMacro { number: 2, value: 0.75 }));
     check(
         "request-set-folders",
-        request(21, Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None, code: None }),
+        request(
+            21,
+            Command::SetFolders { wavetables: Some("C:\\Users\\Rory\\Wavetables".into()), samples: None, code: None },
+        ),
     );
     check(
         "request-set-folders-code",
@@ -985,9 +996,15 @@ fn requests() {
     );
     check(
         "request-load-code",
-        request(22, Command::LoadCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into(), library: Vec::new() }),
+        request(
+            22,
+            Command::LoadCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into(), library: Vec::new() },
+        ),
     );
-    check("request-save-code", request(23, Command::SaveCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into() }));
+    check(
+        "request-save-code",
+        request(23, Command::SaveCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into() }),
+    );
 }
 
 /// What passes between the controller and a client, which the controller's tests read too.

@@ -157,7 +157,11 @@ impl ModuleSpec for SurgeWavetable {
             Setting { category: "", name: "detune in hertz", value: SettingValue::Switch(self.absolute) },
             Setting { category: "", name: "wide", value: SettingValue::Switch(self.wide) },
             Setting { category: "", name: "retrigger", value: SettingValue::Switch(self.retrigger) },
-            Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } },
+            Setting {
+                category: "",
+                name: "key tracking",
+                value: SettingValue::Number { value: self.tracking, unit: "" },
+            },
         ]
     }
 
@@ -210,16 +214,26 @@ impl ModuleSpec for SurgeWavetable {
 
     fn own_inputs(&self) -> Vec<Input> {
         let detune = if self.absolute {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("hertz").range(0.0, 192.0).nudged_by(0.5)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("hertz")
+                .range(0.0, 192.0)
+                .nudged_by(0.5)
         } else {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("cents").range(0.0, 1200.0).nudged_by(1.0)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("cents")
+                .range(0.0, 1200.0)
+                .nudged_by(1.0)
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
             Input::parameter("morph", self.morph, Combines::Adds).used(self.surge_table.frames > 1),
             Input::parameter("skew vertical", self.skew_vertical, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("saturate", self.saturate, Combines::Adds),
-            Input::parameter("formant", self.formant, Combines::Adds).unit("semitones").range(0.0, 60.0).depth(0.0, 12.0).nudged_by(1.0),
+            Input::parameter("formant", self.formant, Combines::Adds)
+                .unit("semitones")
+                .range(0.0, 60.0)
+                .depth(0.0, 12.0)
+                .nudged_by(1.0),
             Input::parameter("skew horizontal", self.skew_horizontal, Combines::Adds).range(-1.0, 1.0),
             detune.used(self.voices > 1),
             Input::parameter("drift", self.drift, Combines::Adds),

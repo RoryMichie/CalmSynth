@@ -1033,7 +1033,10 @@ mod tests {
         assert_eq!(reply.error, None);
         assert_ne!(phase(&editing), was);
         assert!(
-            module_called(&editing.patch(), "waves1").inputs.iter().any(|i| i.name == "pitch" && i.pinned && i.randomized)
+            module_called(&editing.patch(), "waves1")
+                .inputs
+                .iter()
+                .any(|i| i.name == "pitch" && i.pinned && i.randomized)
         );
         // An edit since is kept.
         ask(&mut editing, protocol::Command::Rename { module: saw, name: "lead".into() });

@@ -69,13 +69,14 @@ pub fn is_slow(edit: &TableEdit) -> bool {
 fn second_table(document: &Document, second: &protocol::SecondTable) -> Result<Table, String> {
     match second {
         protocol::SecondTable::Module { module } => {
-            let (table, _) = table_of(document, ModuleId::from_number(*module))
-                .map_err(|why| format!("the second table: {why}"))?;
+            let (table, _) =
+                table_of(document, ModuleId::from_number(*module)).map_err(|why| format!("the second table: {why}"))?;
             Ok(Table::from_wavetable(&table))
         }
         protocol::SecondTable::File { path } => {
             let bytes = std::fs::read(path).map_err(|error| format!("could not read the second table: {error}"))?;
-            let table = Wavetable::from_file_bytes(&bytes, None).map_err(|error| format!("the second table: {error}"))?;
+            let table =
+                Wavetable::from_file_bytes(&bytes, None).map_err(|error| format!("the second table: {error}"))?;
             Ok(Table::from_wavetable(&table))
         }
     }
@@ -116,7 +117,9 @@ pub fn made_table(
                     if phase.is_some() {
                         return Err("a wave formula has no phase formula beside it".into());
                     }
-                    table.wave_formula_with(first, last, &read(formula, About::Wave)?, second.as_ref()).map_err(words)?;
+                    table
+                        .wave_formula_with(first, last, &read(formula, About::Wave)?, second.as_ref())
+                        .map_err(words)?;
                 }
                 TableAbout::Harmonics => {
                     let amplitude = read(formula, About::Harmonics)?;

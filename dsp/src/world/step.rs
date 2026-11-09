@@ -111,11 +111,8 @@ impl World {
             // by Hertz's alone, a hard blow on a soft mallet rang faster than its steps, and a
             // tine plucked so gained what it was not given.
             let (hardening, depth) = contact.hardening;
-            let harder = if hardening > 0.0 {
-                (deep / depth).powf(hardening).min(1e4) * (1.5 + hardening) / 1.5
-            } else {
-                1.0
-            };
+            let harder =
+                if hardening > 0.0 { (deep / depth).powf(hardening).min(1e4) * (1.5 + hardening) / 1.5 } else { 1.0 };
             let ringing = |stiffness: f64| (1.5 * stiffness * harder * deep.sqrt() / contact.mass).sqrt();
             // Softened as it goes only where even its steps could not hold it: a spring softened
             // while it is pressed gives back less than it took, which took a tenth of a hard

@@ -172,7 +172,10 @@ impl Session for FileSession {
     fn apply_saying(&mut self, command: Command) -> Result<(Option<u32>, Vec<String>), String> {
         if !matches!(
             command,
-            Command::InsertFrom { .. } | Command::ReplaceFrom { .. } | Command::ImportMidiClip { .. } | Command::LoadCode { .. }
+            Command::InsertFrom { .. }
+                | Command::ReplaceFrom { .. }
+                | Command::ImportMidiClip { .. }
+                | Command::LoadCode { .. }
         ) {
             return self.apply(command).map(|made| (made, Vec::new()));
         }

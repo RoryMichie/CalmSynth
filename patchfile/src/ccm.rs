@@ -89,7 +89,10 @@ pub fn parse(text: &str) -> Result<Ccm, String> {
         if let Some(version) = lower.strip_prefix("calmsynth code") {
             let version: u32 = version.trim().parse().map_err(|_| at(number, "the version is a whole number"))?;
             if version > VERSION {
-                return Err(at(number, format!("this is a file of version {version}, newer than this CalmSynth reads")));
+                return Err(at(
+                    number,
+                    format!("this is a file of version {version}, newer than this CalmSynth reads"),
+                ));
             }
             continue;
         }
@@ -127,7 +130,8 @@ pub fn parse(text: &str) -> Result<Ccm, String> {
             ccm.variables.push(Declaration { line: number, kind: (*kind).into(), name: name.into(), items: list });
             continue;
         }
-        if let Some(setting) = MODULE_SETTINGS.iter().filter(|s| lower.starts_with(&format!("{s} "))).max_by_key(|s| s.len())
+        if let Some(setting) =
+            MODULE_SETTINGS.iter().filter(|s| lower.starts_with(&format!("{s} "))).max_by_key(|s| s.len())
         {
             ccm.module.push(((*setting).into(), pragma[setting.len()..].trim().into(), number));
             continue;
@@ -267,7 +271,8 @@ pub fn write(spec: &dyn ModuleSpec, rest: impl Fn(&str) -> Option<f32>) -> Resul
     let unused = spec.unused_settings();
     let count = source.variables.len();
     let fresh: Arc<dyn ModuleSpec> = Arc::new(CodeModule::default());
-    let fresh = fresh.with_setting("variables", &SettingChange::Whole(count.max(1) as i64)).map_err(|e| e.to_string())?;
+    let fresh =
+        fresh.with_setting("variables", &SettingChange::Whole(count.max(1) as i64)).map_err(|e| e.to_string())?;
     let fresh_settings = fresh.settings();
     let said = |name: &str| settings.iter().find(|s| s.name == name).map(|s| words(&s.value));
     let fresh_said = |name: &str| fresh_settings.iter().find(|s| s.name == name).map(|s| words(&s.value));
@@ -299,7 +304,8 @@ pub fn write(spec: &dyn ModuleSpec, rest: impl Fn(&str) -> Option<f32>) -> Resul
             {
                 continue;
             }
-            let default = if part == "given in" { Some(unit.clone()) } else { fresh_said(&format!("variable 1 {part}")) };
+            let default =
+                if part == "given in" { Some(unit.clone()) } else { fresh_said(&format!("variable 1 {part}")) };
             if let Some(now) = said(&name(part))
                 && Some(&now) != default.as_ref()
             {

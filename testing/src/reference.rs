@@ -2112,10 +2112,27 @@ struct Played_ {
 enum Work {
     Played(Played),
     /// A cable's note begins on `lane`: its pitch, number, and pressure, taken up as it is heard.
-    Cable { lane: usize, pitch: f64, number: u32, pressure: f32 },
-    Take { voice: usize, key: u8, fresh: bool },
-    Start { key: u8, velocity: f32 },
-    Begin { key: u8, velocity: f32, glider: Glider, slot: Option<usize> },
+    Cable {
+        lane: usize,
+        pitch: f64,
+        number: u32,
+        pressure: f32,
+    },
+    Take {
+        voice: usize,
+        key: u8,
+        fresh: bool,
+    },
+    Start {
+        key: u8,
+        velocity: f32,
+    },
+    Begin {
+        key: u8,
+        velocity: f32,
+        glider: Glider,
+        slot: Option<usize>,
+    },
 }
 
 impl From<ChordMove> for Work {

@@ -576,11 +576,8 @@ impl Air {
                 let between = sub(source, *at);
                 let distance = length(between).max(0.25);
                 let tap = 2 * path + mic;
-                let pattern = if aim == &[0.0; 3] {
-                    1.0
-                } else {
-                    0.5 * (1.0 + dot(unit(between, [0.0, 1.0, 0.0]), *aim))
-                };
+                let pattern =
+                    if aim == &[0.0; 3] { 1.0 } else { 0.5 * (1.0 + dot(unit(between, [0.0, 1.0, 0.0]), *aim)) };
                 let samples = distance / SOUND * self.rate;
                 if samples >= longest {
                     gains[tap] = 0.0;
@@ -635,7 +632,8 @@ impl Air {
         for tap in 0..TAPS {
             gains[tap] *= near;
             let delay = delays[tap];
-            let followed = if fresh { delay } else { paths.followed[tap] + (delay - paths.followed[tap]) * self.follow };
+            let followed =
+                if fresh { delay } else { paths.followed[tap] + (delay - paths.followed[tap]) * self.follow };
             paths.followed[tap] = followed;
             settled &= (delay - followed).abs() < 0.01;
             delays[tap] = (delay + (self.doppler as f32 - 1.0) * (delay - followed)).clamp(0.0, longest as f32);

@@ -477,7 +477,8 @@ impl Alias {
         for u in 0..self.setup.voices {
             let lfodrift = c.drift * self.drift_lfo[u].next(&mut self.random);
             let note = pitch + lfodrift + ud * self.unison_offsets[u];
-            let hertz = (NOTE_ZERO_HERTZ * note_to_pitch(note) as f64 + (abs_off * self.unison_offsets[u]) as f64).max(1.0);
+            let hertz =
+                (NOTE_ZERO_HERTZ * note_to_pitch(note) as f64 + (abs_off * self.unison_offsets[u]) as f64).max(1.0);
             self.increments[u] = wrap_u32(hertz * self.rate_os_inv * 4_294_967_296.0);
         }
     }
@@ -682,5 +683,4 @@ mod tests {
         let made = run(setup, Controls::default(), 60.0, 4_000);
         assert!(made.iter().any(|&x| (x - first).abs() > 0.01));
     }
-
 }

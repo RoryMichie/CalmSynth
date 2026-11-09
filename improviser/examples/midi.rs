@@ -76,7 +76,10 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         let name = args[i].trim_start_matches("--").to_string();
-        if matches!(name.as_str(), "heard" | "no-echoes" | "no-keys" | "no-cadences" | "no-lines" | "no-voice-leading" | "no-phrases") {
+        if matches!(
+            name.as_str(),
+            "heard" | "no-echoes" | "no-keys" | "no-cadences" | "no-lines" | "no-voice-leading" | "no-phrases"
+        ) {
             flags.insert(name, "true".into());
             i += 1;
         } else {

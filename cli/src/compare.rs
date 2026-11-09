@@ -322,26 +322,23 @@ pub fn said(c: &Comparison, rate: u32) -> Vec<Said> {
     if !p.harmonics.is_empty() && !t.harmonics.is_empty() {
         said.push(Said::list(
             "harmonics, dB from each one's first, the patch less the target",
-            p.harmonics
-                .iter()
-                .zip(&t.harmonics)
-                .enumerate()
-                .map(|(n, (a, b))| {
-                    // A level under the analyser's floor is the window's leakage: said as that, and
-                    // no difference is made of it.
-                    let under = |levels: &analysis::Report, level: f64| {
-                        levels.harmonic_floor.get(n).is_some_and(|&floor| analysis::under_floor(level, floor))
-                    };
-                    let said = |level: f64, under: bool| if under { "under the floor".to_string() } else { format!("{level:.1}") };
-                    let (pu, tu) = (under(p, *a), under(t, *b));
-                    if pu && tu {
-                        format!("{} both under the analyser's floor", n + 2)
-                    } else if pu || tu {
-                        format!("{} ({} against {})", n + 2, said(*a, pu), said(*b, tu))
-                    } else {
-                        format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)
-                    }
-                }),
+            p.harmonics.iter().zip(&t.harmonics).enumerate().map(|(n, (a, b))| {
+                // A level under the analyser's floor is the window's leakage: said as that, and
+                // no difference is made of it.
+                let under = |levels: &analysis::Report, level: f64| {
+                    levels.harmonic_floor.get(n).is_some_and(|&floor| analysis::under_floor(level, floor))
+                };
+                let said =
+                    |level: f64, under: bool| if under { "under the floor".to_string() } else { format!("{level:.1}") };
+                let (pu, tu) = (under(p, *a), under(t, *b));
+                if pu && tu {
+                    format!("{} both under the analyser's floor", n + 2)
+                } else if pu || tu {
+                    format!("{} ({} against {})", n + 2, said(*a, pu), said(*b, tu))
+                } else {
+                    format!("{} {} ({:.1} against {:.1})", n + 2, signed(a - b), a, b)
+                }
+            }),
         ));
     }
     said.push(Said::leaf(format!(
@@ -425,7 +422,14 @@ mod tests {
             no_align: false,
             no_level: false,
             out: None,
-            options: analysis::Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 8, png: None },
+            options: analysis::Options {
+                json: false,
+                tree: false,
+                linear: false,
+                resolution: Default::default(),
+                harmonics: 8,
+                png: None,
+            },
         }
     }
 

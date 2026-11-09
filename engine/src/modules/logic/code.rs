@@ -744,7 +744,11 @@ impl ModuleSpec for CodeModule {
                     options: options::CODE_RESETS,
                 },
             },
-            Setting { category: "", name: Self::LIBRARY, value: SettingValue::Text { text: library_text(&self.library) } },
+            Setting {
+                category: "",
+                name: Self::LIBRARY,
+                value: SettingValue::Text { text: library_text(&self.library) },
+            },
         ];
         for (k, variable) in self.variables.iter().enumerate() {
             let category = Self::category(k);
@@ -775,7 +779,10 @@ impl ModuleSpec for CodeModule {
                 },
             );
             push("time", SettingValue::Number { value: variable.seconds, unit: "seconds" });
-            push("release", SettingValue::Number { value: variable.release.unwrap_or(variable.seconds), unit: "seconds" });
+            push(
+                "release",
+                SettingValue::Number { value: variable.release.unwrap_or(variable.seconds), unit: "seconds" },
+            );
             push("low", SettingValue::Number { value: variable.low, unit: "" });
             push("high", SettingValue::Number { value: variable.high, unit: "" });
             push("curve", SettingValue::Choice { chosen: variable.curve, options: options::CODE_CURVES });

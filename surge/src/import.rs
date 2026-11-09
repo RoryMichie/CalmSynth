@@ -45,7 +45,8 @@ impl Places {
                 roots.push(folder.join("SurgeXTData"));
             }
         }
-        let program_data = std::env::var_os("PROGRAMDATA").map(PathBuf::from).unwrap_or_else(|| "C:\\ProgramData".into());
+        let program_data =
+            std::env::var_os("PROGRAMDATA").map(PathBuf::from).unwrap_or_else(|| "C:\\ProgramData".into());
         roots.push(program_data.join("Surge XT"));
         roots.push(PathBuf::from(r"C:\CalmComputersCentral\repos\surge\resources\data"));
         let mut tables = Vec::new();
@@ -349,7 +350,11 @@ impl Builder<'_> {
         let patch = self.patch;
         let name = if patch.name.is_empty() { "Surge XT patch".to_string() } else { patch.name.clone() };
         self.step(Step::Name(name.clone()));
-        let author = if patch.author.is_empty() { "from Surge XT".to_string() } else { format!("{} (from Surge XT)", patch.author) };
+        let author = if patch.author.is_empty() {
+            "from Surge XT".to_string()
+        } else {
+            format!("{} (from Surge XT)", patch.author)
+        };
         self.step(Step::Author(author));
         self.say(format!("\"{name}\", a Surge XT patch of revision {}.", patch.revision));
         // The saw patch's oscillator goes; the voice sum stays, unheard, as every patch has one.
@@ -367,7 +372,7 @@ impl Builder<'_> {
         }
         let mode = self.p("scenemode").value.i();
         match mode {
-            3 =>self.say("Scene mode Channel Split: both scenes play every channel."),
+            3 => self.say("Scene mode Channel Split: both scenes play every channel."),
             _ => {}
         }
         let mut outs = Vec::new();
@@ -586,7 +591,12 @@ impl Builder<'_> {
                 }
             }
             if f == 0 || !sv.param("f2_link_resonance").value.b() {
-                self.target(&n(&format!("filter{}_resonance", f + 1)), block, &format!("resonance {}", f + 1), Conv::Line(1.0, 0.0));
+                self.target(
+                    &n(&format!("filter{}_resonance", f + 1)),
+                    block,
+                    &format!("resonance {}", f + 1),
+                    Conv::Line(1.0, 0.0),
+                );
             }
             // Key tracking routed: the block's own is a setting, so what the routings add is a
             // modulation from the note's pitch into the cutoff, resting at nothing, whose ends
@@ -716,7 +726,12 @@ impl Builder<'_> {
             let mut any = false;
             for (s, out) in outs {
                 let level = patch.scene(*s).param(&format!("send_fx_{}", k + 1));
-                if level.value.f() == 0.0 && !patch.routings.iter().any(|r| r.target == index(&format!("{}_send_fx_{}", if *s == 0 { 'a' } else { 'b' }, k + 1))) {
+                if level.value.f() == 0.0
+                    && !patch
+                        .routings
+                        .iter()
+                        .any(|r| r.target == index(&format!("{}_send_fx_{}", if *s == 0 { 'a' } else { 'b' }, k + 1)))
+                {
                     continue;
                 }
                 any = true;
@@ -732,7 +747,8 @@ impl Builder<'_> {
                 self.step(Step::Remove(send.clone()));
                 continue;
             }
-            let last = effects::slot(self, slot, &(send.clone(), "audio".into())).unwrap_or((send.clone(), "audio".into()));
+            let last =
+                effects::slot(self, slot, &(send.clone(), "audio".into())).unwrap_or((send.clone(), "audio".into()));
             let ret = format!("Return {}", k + 1);
             self.add("gain", &ret, None);
             self.voicing(&ret, false);

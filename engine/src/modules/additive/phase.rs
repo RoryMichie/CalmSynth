@@ -134,7 +134,11 @@ impl Shape for PhaseShape {
         p.phase = match self.phasing {
             Phasing::Zero => 0.0,
             Phasing::Alternate => {
-                if (n as i64) % 2 == 0 { 0.5 } else { 0.0 }
+                if (n as i64) % 2 == 0 {
+                    0.5
+                } else {
+                    0.0
+                }
             }
             Phasing::Random => drawn(state.seed ^ (n as u64).wrapping_mul(0xA24B_AED4_963E_E407)),
             Phasing::Schroeder => state.phases[at],

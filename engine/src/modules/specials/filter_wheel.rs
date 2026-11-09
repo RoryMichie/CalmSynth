@@ -60,8 +60,8 @@ use calmsynth_dsp::svf::{Svf, fast_tan};
 
 use crate::document::EditError;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::modules::filters::{tracked, tracking_setting};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -187,11 +187,7 @@ impl ModuleSpec for FilterWheel {
             Setting {
                 category: "",
                 name: "filters",
-                value: SettingValue::Whole {
-                    value: self.filters as i64,
-                    least: 2,
-                    most: Self::MOST_FILTERS as i64,
-                },
+                value: SettingValue::Whole { value: self.filters as i64, least: 2, most: Self::MOST_FILTERS as i64 },
             },
             tracking_setting(self.tracking),
         ]

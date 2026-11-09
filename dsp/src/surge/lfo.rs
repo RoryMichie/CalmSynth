@@ -49,9 +49,9 @@
 //! envelope's stages and their timing, the trigger modes, the step sequencer's steps, loop,
 //! shuffle, and triggers, and the MSEG played as the LFO plays it.
 
+use super::BLOCK;
 use super::common::Random;
 use super::mseg::{EditMode, EvaluatorState, Mseg};
-use super::BLOCK;
 
 /// The step sequencer's steps.
 pub const STEPS: usize = 16;
@@ -491,8 +491,7 @@ impl Lfo {
     fn shuffle(&mut self, c: &Controls) {
         let shuffle = c.shuffle.clamp(-1.99, 1.99);
         self.shuffle_id = (self.shuffle_id + 1) & 1;
-        self.ratemult =
-            if self.shuffle_id != 0 { 1.0 / (1.0 - 0.5 * shuffle) } else { 1.0 / (1.0 + 0.5 * shuffle) };
+        self.ratemult = if self.shuffle_id != 0 { 1.0 / (1.0 - 0.5 * shuffle) } else { 1.0 / (1.0 + 0.5 * shuffle) };
     }
 
     #[inline]
@@ -632,11 +631,7 @@ impl Lfo {
             self.init_phase_from_start_phase(c, ms);
         }
         let mut block = Block::default();
-        let frate = if setup.rate_off {
-            0.0
-        } else {
-            envelope_rate(-libm::log2f(c.rate.max(1e-9)), self.sample_rate)
-        };
+        let frate = if setup.rate_off { 0.0 } else { envelope_rate(-libm::log2f(c.rate.max(1e-9)), self.sample_rate) };
         self.phase += frate * self.ratemult;
         if frate == 0.0 && self.phase == 0.0 && shape == Shape::StepSequencer {
             self.phase = 0.001;
@@ -767,7 +762,11 @@ impl Lfo {
                             env + self.noise(1.0 - df.abs()) * 0.2
                         } else {
                             let quant = df * 24.0;
-                            if quant > 1.0 { (libm::round(f64::from(env * quant)) / f64::from(quant)) as f32 } else { env }
+                            if quant > 1.0 {
+                                (libm::round(f64::from(env * quant)) / f64::from(quant)) as f32
+                            } else {
+                                env
+                            }
                         };
                         if env != 0.0 {
                             v /= env;
@@ -880,7 +879,9 @@ impl Lfo {
                     (f64::from(bend2(x, df)) / (1.0 - ((f64::from(df) + 1.0 / 4.5) / 1.6))) as f32
                 }
             }
-            DeformType::Three => (f64::from(bend3(x, df)) / (1.0 + 0.5 * f64::from(df.abs())) - 0.06 * f64::from(df)) as f32,
+            DeformType::Three => {
+                (f64::from(bend3(x, df)) / (1.0 + 0.5 * f64::from(df.abs())) - 0.06 * f64::from(df)) as f32
+            }
         }
     }
 
@@ -1038,7 +1039,8 @@ mod tests {
         assert!((standing(Shape::Ramp, DeformType::Two, 0.3, a) - scaled as f32).abs() < 1e-5);
         let a = 0.4f32;
         let y = f64::from(x) + 0.25;
-        let y = y + 4.5 * 0.4 * (y * std::f64::consts::TAU).sin() / std::f64::consts::TAU - (0.25 + 0.4 / std::f64::consts::TAU);
+        let y = y + 4.5 * 0.4 * (y * std::f64::consts::TAU).sin() / std::f64::consts::TAU
+            - (0.25 + 0.4 / std::f64::consts::TAU);
         let three = y / (1.0 + 0.5 * 0.4) - 0.06 * 0.4;
         assert!((standing(Shape::Ramp, DeformType::Three, 0.3, a) - three as f32).abs() < 1e-5);
     }
@@ -1317,7 +1319,14 @@ mod tests {
     #[test]
     fn nothing_that_is_not_a_number_poisons_it() {
         let nan = f32::NAN;
-        let c = Controls { rate: nan, phase: nan, deform: nan, attack: nan, amplitude: f32::INFINITY, ..Controls::default() };
+        let c = Controls {
+            rate: nan,
+            phase: nan,
+            deform: nan,
+            attack: nan,
+            amplitude: f32::INFINITY,
+            ..Controls::default()
+        };
         for shape in Shape::ALL {
             let setup = Setup { shape, ..Setup::default() };
             let out = run(setup, c, &sequence(), &mseg(), 50);

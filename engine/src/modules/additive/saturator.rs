@@ -47,9 +47,9 @@ use std::sync::Arc;
 use calmsynth_dsp::fft::{Complex, ComplexFft, Direction};
 use calmsynth_dsp::shaper::Shape;
 
+use super::choose::{Choose, Mode};
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
-use super::choose::{Choose, Mode};
 use crate::modules::distortion::{SHAPES, takes_amount};
 use crate::partials::{Context, List, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -219,7 +219,8 @@ impl Unit for SaturatorUnit {
         } else {
             // The lowest chosen within 40 dB of the loudest chosen; with none, nothing to do.
             let chosen = |at: usize| sounding(at) && weight(at) >= 0.5;
-            let loudest = (0..heard.len).filter(|&at| chosen(at)).map(|at| heard.amplitude[at].abs()).fold(0.0, f32::max);
+            let loudest =
+                (0..heard.len).filter(|&at| chosen(at)).map(|at| heard.amplitude[at].abs()).fold(0.0, f32::max);
             let lowest = (0..heard.len)
                 .filter(|&at| chosen(at) && heard.amplitude[at].abs() >= FUNDAMENTAL_FLOOR * loudest)
                 .map(|at| heard.frequency[at])
@@ -269,7 +270,11 @@ impl Unit for SaturatorUnit {
                 continue;
             }
             let w = weight(at).clamp(0.0, 1.0);
-            let placed = if w > 0.0 { (p.frequency > 0.0).then(|| harmonic(p.frequency, fundamental, round)).flatten() } else { None };
+            let placed = if w > 0.0 {
+                (p.frequency > 0.0).then(|| harmonic(p.frequency, fundamental, round)).flatten()
+            } else {
+                None
+            };
             match placed {
                 Some(h) if h < half => {
                     let turn = std::f32::consts::TAU * (p.phase - 0.25);

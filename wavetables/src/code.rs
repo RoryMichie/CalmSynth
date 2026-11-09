@@ -132,56 +132,101 @@ pub enum Type {
     /// Its last so many samples, read as `v[n-k]`.
     History(u32),
     /// Its last so many samples, read as a history is or at a place that moves.
-    Delay { length: u32, interpolation: Interpolation },
+    Delay {
+        length: u32,
+        interpolation: Interpolation,
+    },
     /// A state of so many rows of so many columns, read and written at any place, beginning
     /// as the declaration's values say, row by row: one column for an array of one row, read
     /// `a[k]`, and more for one of rows and columns, read `m[i, j]`. Read between its places
     /// by its interpolation, and each place given a value as `element` gives one.
-    Array { length: u32, columns: u32, interpolation: Interpolation, element: Element },
+    Array {
+        length: u32,
+        columns: u32,
+        interpolation: Interpolation,
+        element: Element,
+    },
     /// A state or an output kept within 0 to 1.
     Phase,
     /// What is assigned to it, or what comes in, glided to over a time, in seconds: rising
     /// over `seconds` and falling over `release`.
-    Smoothed { seconds: f32, release: f32 },
+    Smoothed {
+        seconds: f32,
+        release: f32,
+    },
     /// Kept within `low` to `high` as it is assigned, or as it comes in: held at the ends,
     /// wrapping round from one to the other, or folded back from them.
-    Clamped { low: f32, high: f32 },
-    Wrapped { low: f32, high: f32 },
-    Folded { low: f32, high: f32 },
+    Clamped {
+        low: f32,
+        high: f32,
+    },
+    Wrapped {
+        low: f32,
+        high: f32,
+    },
+    Folded {
+        low: f32,
+        high: f32,
+    },
     /// Bent smoothly towards `limit` and its negative, by a curve.
-    Saturated { curve: Curve, limit: f32 },
+    Saturated {
+        curve: Curve,
+        limit: f32,
+    },
     /// A whole number, rounded as it is assigned, and wrapped from 0 to `modulo` where that is
     /// not 0.
-    Whole { rounding: Rounding, modulo: u32 },
+    Whole {
+        rounding: Rounding,
+        modulo: u32,
+    },
     /// Moving towards what is assigned to it at most `rise` up and `fall` down a second, in
     /// its own unit.
-    Slewed { rise: f32, fall: f32 },
+    Slewed {
+        rise: f32,
+        fall: f32,
+    },
     /// Falling away towards 0 by itself, 63 percent of the way in `seconds`, from whatever is
     /// assigned to it.
-    Decaying { seconds: f32 },
+    Decaying {
+        seconds: f32,
+    },
     /// Counting up by itself, in seconds, or in samples where that is its unit; assigning it 0
     /// begins it again.
     Timer,
     /// Assigned a rate, and read as all of it so far: what is assigned, so much a second,
     /// added up a sample at a time, leaking away 63 percent in `leak` seconds where that is
     /// not 0.
-    Integrated { leak: f32 },
+    Integrated {
+        leak: f32,
+    },
     /// Assigned a value, and read as how fast it changes, a second, from one sample to the
     /// next.
     Differentiated,
     /// An input read as 1 at the sample it crosses its threshold, going up, down, or either,
     /// and 0 otherwise.
-    Trigger { edge: Edge, threshold: f32 },
+    Trigger {
+        edge: Edge,
+        threshold: f32,
+    },
     /// A state or an output of noise, drawn afresh each sample, read only; a walk wanders
     /// within its low and high at most `speed` a second.
-    Noise { distribution: Distribution, low: f32, high: f32, speed: f32 },
+    Noise {
+        distribution: Distribution,
+        low: f32,
+        high: f32,
+        speed: f32,
+    },
     /// A state of two parts, read and given as a complex number: `z`, and its parts `z.re` and
     /// `z.im`, each a state of its own.
     Complex,
     /// A state or an output assigned once a sample, and read as what it measures of what it
     /// has been assigned: of the last `length` samples, or a peak falling away 63 percent in
     /// `seconds`.
-    Measured { measuring: Measuring, length: u32, seconds: f32 },
+    Measured {
+        measuring: Measuring,
+        length: u32,
+        seconds: f32,
+    },
 }
 
 /// What a measured value measures.
@@ -291,7 +336,11 @@ impl Type {
     fn shapes(self) -> bool {
         matches!(
             self,
-            Self::Clamped { .. } | Self::Wrapped { .. } | Self::Folded { .. } | Self::Saturated { .. } | Self::Whole { .. }
+            Self::Clamped { .. }
+                | Self::Wrapped { .. }
+                | Self::Folded { .. }
+                | Self::Saturated { .. }
+                | Self::Whole { .. }
         )
     }
 }
@@ -522,7 +571,10 @@ pub fn uses(text: &str) -> Vec<(usize, String)> {
 /// The files `text` uses, and those they use in turn, each once, in the order they are first
 /// named; and, for a name `library` does not hold, the line of `text` it is named on and the
 /// name, or where a file names it, that file's name.
-pub fn used_files(text: &str, library: &[(String, String)]) -> Result<Vec<String>, (Option<usize>, String, Option<String>)> {
+pub fn used_files(
+    text: &str,
+    library: &[(String, String)],
+) -> Result<Vec<String>, (Option<usize>, String, Option<String>)> {
     let mut found: Vec<String> = Vec::new();
     let mut waiting: Vec<(Option<usize>, String, Option<String>)> =
         uses(text).into_iter().map(|(line, name)| (Some(line), name, None)).collect();
@@ -568,8 +620,7 @@ fn compile_inner(
 ) -> Result<(Code, Vec<String>), CodeError> {
     let declared = check_declared(declared)?;
     // A complex state is two, its parts.
-    let complex: HashSet<String> =
-        declared.iter().filter(|d| d.ty == Type::Complex).map(|d| d.name.clone()).collect();
+    let complex: HashSet<String> = declared.iter().filter(|d| d.ty == Type::Complex).map(|d| d.name.clone()).collect();
     let declared: Vec<Declared> = declared
         .into_iter()
         .flat_map(|d| {
@@ -613,7 +664,9 @@ fn compile_inner(
             if functions.contains_key(&function) || names.contains(&function) {
                 return Err(CodeError {
                     line: Some(defined.line),
-                    words: format!("{function} is defined here and in the code that uses {name}, or another file it uses"),
+                    words: format!(
+                        "{function} is defined here and in the code that uses {name}, or another file it uses"
+                    ),
                 });
             }
             functions.insert(function, defined);
@@ -792,7 +845,9 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
         }
         if d.ty == Type::Complex {
             if d.kind != Kind::State {
-                return refuse(format!("{name} is complex, which only a state can be; give its parts to outputs, as y = {name}.re"));
+                return refuse(format!(
+                    "{name} is complex, which only a state can be; give its parts to outputs, as y = {name}.re"
+                ));
             }
             if d.watched {
                 return refuse(format!("{name} is complex, which the inspector does not watch yet"));
@@ -848,9 +903,14 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
             return refuse(format!("{name} is slewed, and its rise and fall are to be 0 or more"));
         }
         if d.ty == Type::Timer && !matches!(d.unit, Unit::None | Unit::Seconds | Unit::Samples) {
-            return refuse(format!("{name} is a timer, which counts seconds or samples, and cannot be in {}", d.unit.words()));
+            return refuse(format!(
+                "{name} is a timer, which counts seconds or samples, and cannot be in {}",
+                d.unit.words()
+            ));
         }
-        if matches!(d.ty, Type::Integrated { .. } | Type::Differentiated) && matches!(d.unit, Unit::Db | Unit::Semitones) {
+        if matches!(d.ty, Type::Integrated { .. } | Type::Differentiated)
+            && matches!(d.unit, Unit::Db | Unit::Semitones)
+        {
             return refuse(format!(
                 "{name} is {}, which only a linear value can be, and cannot be in {}",
                 if d.ty == Type::Differentiated { "differentiated" } else { "integrated" },
@@ -872,7 +932,9 @@ fn check_declared(declared: &[Declared]) -> Result<Vec<Declared>, CodeError> {
                 element
                 && !(low < high)
             {
-                return refuse(format!("{name}'s places are kept from {low} to {high}, and its low is to be under its high"));
+                return refuse(format!(
+                    "{name}'s places are kept from {low} to {high}, and its low is to be under its high"
+                ));
             }
             if d.watched {
                 return refuse(format!("{name} is an array, which the inspector does not watch yet"));
@@ -1446,7 +1508,9 @@ impl<'a> Complexify<'a> {
     /// Whether anything complex is anywhere in a node.
     fn holds_complex(&self, node: &Node) -> bool {
         match node {
-            Node::Named(name, back) => self.complex.contains(name) || back.as_deref().is_some_and(|b| self.holds_complex(b)),
+            Node::Named(name, back) => {
+                self.complex.contains(name) || back.as_deref().is_some_and(|b| self.holds_complex(b))
+            }
             Node::Number(_) | Node::Variable(_) => false,
             Node::Negated(inner) | Node::Not(inner) => self.holds_complex(inner),
             Node::Joined(_, left, right) | Node::Places(left, right) => {
@@ -1512,7 +1576,9 @@ impl<'a> Complexify<'a> {
                     let err = |words: String| CodeError { line: Some(line), words };
                     if index.is_none() && self.complex.contains(name) {
                         let value = match how {
-                            Some(sign) => Node::Joined(*sign, Box::new(Node::Named(name.clone(), None)), Box::new(value.clone())),
+                            Some(sign) => {
+                                Node::Joined(*sign, Box::new(Node::Named(name.clone(), None)), Box::new(value.clone()))
+                            }
                             None => value.clone(),
                         };
                         let (re, im) = self.pair(&value, &mut out, line)?;
@@ -1520,8 +1586,20 @@ impl<'a> Complexify<'a> {
                         // as each may read the other: z = complex(z.im, z.re).
                         let re = self.fresh(re, &mut out, line);
                         let im = self.fresh(im, &mut out, line);
-                        out.push(Statement::Assign { line, name: format!("{name}.re"), index: None, how: None, value: re });
-                        out.push(Statement::Assign { line, name: format!("{name}.im"), index: None, how: None, value: im });
+                        out.push(Statement::Assign {
+                            line,
+                            name: format!("{name}.re"),
+                            index: None,
+                            how: None,
+                            value: re,
+                        });
+                        out.push(Statement::Assign {
+                            line,
+                            name: format!("{name}.im"),
+                            index: None,
+                            how: None,
+                            value: im,
+                        });
                         continue;
                     }
                     if self.is_complex(value) {
@@ -1539,7 +1617,13 @@ impl<'a> Complexify<'a> {
                 }
                 Statement::For { line, name, from, to, body } => {
                     let body = self.each(body)?;
-                    out.push(Statement::For { line: *line, name: name.clone(), from: from.clone(), to: to.clone(), body });
+                    out.push(Statement::For {
+                        line: *line,
+                        name: name.clone(),
+                        from: from.clone(),
+                        to: to.clone(),
+                        body,
+                    });
                 }
                 Statement::Forget(names) => {
                     let mut all = names.clone();
@@ -1603,11 +1687,8 @@ impl<'a> Complexify<'a> {
             }
             Node::Call(Function::Abs, values) if self.is_complex(&values[0]) => {
                 let (re, im) = self.pair(&values[0], out, line)?;
-                let squares = joined(
-                    Sign::Add,
-                    joined(Sign::Multiply, re.clone(), re),
-                    joined(Sign::Multiply, im.clone(), im),
-                );
+                let squares =
+                    joined(Sign::Add, joined(Sign::Multiply, re.clone(), re), joined(Sign::Multiply, im.clone(), im));
                 call(Function::Sqrt, vec![squares])
             }
             node if self.is_complex(node) => {
@@ -1633,7 +1714,9 @@ impl<'a> Complexify<'a> {
                 }
                 Node::Call(*function, given)
             }
-            Node::Calls(name, _) => return Err(err(format!("{name} gives a complex number, where a real one is wanted"))),
+            Node::Calls(name, _) => {
+                return Err(err(format!("{name} gives a complex number, where a real one is wanted")));
+            }
             other => other.clone(),
         })
     }
@@ -1678,14 +1761,19 @@ impl<'a> Complexify<'a> {
                     joined(Sign::Multiply, d.clone(), d.clone()),
                 );
                 let size = self.step(size, out, line);
-                let re = joined(Sign::Add, joined(Sign::Multiply, a.clone(), c.clone()), joined(Sign::Multiply, b.clone(), d.clone()));
+                let re = joined(
+                    Sign::Add,
+                    joined(Sign::Multiply, a.clone(), c.clone()),
+                    joined(Sign::Multiply, b.clone(), d.clone()),
+                );
                 let im = joined(Sign::Subtract, joined(Sign::Multiply, b, c), joined(Sign::Multiply, a, d));
                 (joined(Sign::Divide, re, size.clone()), joined(Sign::Divide, im, size))
             }
             Node::Joined(Sign::Power, base, exponent) => {
-                let times = constant(exponent)
-                    .filter(|e| e.fract() == 0.0 && (1.0..=16.0).contains(e))
-                    .ok_or_else(|| err("a complex number is raised only to a whole power from 1 to 16 written in the code".into()))?;
+                let times =
+                    constant(exponent).filter(|e| e.fract() == 0.0 && (1.0..=16.0).contains(e)).ok_or_else(|| {
+                        err("a complex number is raised only to a whole power from 1 to 16 written in the code".into())
+                    })?;
                 let base = self.pair(base, out, line)?;
                 let mut power = base.clone();
                 for _ in 1..times as usize {
@@ -1753,7 +1841,11 @@ impl<'a> Complexify<'a> {
 
     /// (a + bi)(c + di) = (ac - bd) + (ad + bc) i, of parts that are names or numbers.
     fn times(&self, (a, b): (Node, Node), (c, d): (Node, Node)) -> (Node, Node) {
-        let re = joined(Sign::Subtract, joined(Sign::Multiply, a.clone(), c.clone()), joined(Sign::Multiply, b.clone(), d.clone()));
+        let re = joined(
+            Sign::Subtract,
+            joined(Sign::Multiply, a.clone(), c.clone()),
+            joined(Sign::Multiply, b.clone(), d.clone()),
+        );
         let im = joined(Sign::Add, joined(Sign::Multiply, a, d), joined(Sign::Multiply, b, c));
         (re, im)
     }
@@ -2116,7 +2208,15 @@ impl Lowering<'_> {
 
     /// The register of row `row` + `down` and column `column` + `along` as one place, each
     /// whole and wrapped within its own: row * columns + column.
-    fn flat_place(&mut self, row: u16, column: u16, rows: u32, columns: u32, down: u32, along: u32) -> Result<u16, FormulaError> {
+    fn flat_place(
+        &mut self,
+        row: u16,
+        column: u16,
+        rows: u32,
+        columns: u32,
+        down: u32,
+        along: u32,
+    ) -> Result<u16, FormulaError> {
         let whole = |l: &mut Self, at: u16, by: u32, count: u32| -> Result<u16, FormulaError> {
             let at = l.put(Op::One(One::Floor, at))?;
             let at = if by > 0 {
@@ -2532,7 +2632,9 @@ impl Emitter for Lowering<'_> {
             return self.array_read(name, index);
         }
         if let Some(Node::Places(..)) = back.as_deref() {
-            return Err(self.err(format!("{name} is not an array of rows and columns, and is read in brackets of one number")));
+            return Err(
+                self.err(format!("{name} is not an array of rows and columns, and is read in brackets of one number"))
+            );
         }
         let delay = self.declared.iter().find(|d| &d.name == name).and_then(|d| match d.ty {
             Type::Delay { interpolation, .. } => Some(interpolation),
@@ -2869,7 +2971,8 @@ mod tests {
 
     #[test]
     fn an_array_is_read_between_its_places_and_by_rows_and_columns() {
-        let ramp = Type::Array { length: 4, columns: 1, interpolation: Interpolation::Linear, element: Element::Number };
+        let ramp =
+            Type::Array { length: 4, columns: 1, interpolation: Interpolation::Linear, element: Element::Number };
         let d = [
             Declared::new("x", Kind::Input, 0),
             Declared::typed("a", Kind::State, ramp).beginning(vec![0.0, 1.0, 4.0, 9.0]),
@@ -2879,7 +2982,8 @@ mod tests {
         let got = run(&compile("y = a[x]", &d).unwrap(), &[1.5, 3.5, -0.25, 2.0], 32);
         close(&got, &[2.5, 4.5, 2.25, 4.0]);
         // Of rows and columns: 2 rows of 3, each index wrapping within its own.
-        let grid = Type::Array { length: 2, columns: 3, interpolation: Interpolation::Linear, element: Element::Number };
+        let grid =
+            Type::Array { length: 2, columns: 3, interpolation: Interpolation::Linear, element: Element::Number };
         let d = [
             Declared::new("x", Kind::Input, 0),
             Declared::typed("m", Kind::State, grid).beginning(vec![1.0, 2.0, 3.0, 10.0, 20.0, 30.0]),
@@ -2906,7 +3010,11 @@ mod tests {
         let of = |element: Element| {
             let d = [
                 Declared::new("x", Kind::Input, 0),
-                Declared::typed("a", Kind::State, Type::Array { length: 2, columns: 1, interpolation: Interpolation::None, element }),
+                Declared::typed(
+                    "a",
+                    Kind::State,
+                    Type::Array { length: 2, columns: 1, interpolation: Interpolation::None, element },
+                ),
                 Declared::new("y", Kind::Output, 0),
             ];
             run(&compile("a[1] = x\ny = a[1]", &d).unwrap(), &[1.25, 1.25, -2.0], 32)
@@ -2916,10 +3024,13 @@ mod tests {
         close(&of(Element::Whole { rounding: Rounding::Down, modulo: 0 }), &[1.0, 1.0, -2.0]);
         close(&of(Element::Slewed { rise: 48000.0, fall: 48000.0 }), &[1.0, 1.25, 0.25]);
         let c = 1.0 - (-1.0f32).exp();
-        close(&of(Element::Smoothed { seconds: 1.0 / RATE, release: 1.0 / RATE }), &[1.25 * c, 1.25 * c + (1.25 - 1.25 * c) * c, {
-            let b = 1.25 * c + (1.25 - 1.25 * c) * c;
-            b + (-2.0 - b) * c
-        }]);
+        close(
+            &of(Element::Smoothed { seconds: 1.0 / RATE, release: 1.0 / RATE }),
+            &[1.25 * c, 1.25 * c + (1.25 - 1.25 * c) * c, {
+                let b = 1.25 * c + (1.25 - 1.25 * c) * c;
+                b + (-2.0 - b) * c
+            }],
+        );
     }
 
     #[test]
@@ -2984,7 +3095,10 @@ mod tests {
             Declared::typed("z", Kind::State, Type::Complex),
             Declared::new("y", Kind::Output, 0),
         ];
-        assert_eq!(refused("y = z", &d), "line 1: y is a real number, and z is complex; give y its re, im, abs, or arg");
+        assert_eq!(
+            refused("y = z", &d),
+            "line 1: y is a real number, and z is complex; give y its re, im, abs, or arg"
+        );
         assert_eq!(refused("y = sin(z) + 1", &d), "line 1: z is complex: read z.re, z.im, abs(z), or arg(z)");
         assert_eq!(
             refused("y = sin(z * 2) + 1", &d),
@@ -2995,9 +3109,14 @@ mod tests {
             "line 1: a complex number is raised only to a whole power from 1 to 16 written in the code"
         );
         assert_eq!(refused("z = cis(1, 2)", &d), "line 1: cis takes 1 value, and 2 were given");
-        assert_eq!(refused("fn cis(a)\n return a\nend", &d), "line 1: cis cannot be a function's name: it is the language's own");
+        assert_eq!(
+            refused("fn cis(a)\n return a\nend", &d),
+            "line 1: cis cannot be a function's name: it is the language's own"
+        );
         // A function may make and take complex numbers.
-        assert!(compile("fn turn(v, w)\n return v * cis(w)\nend\nz = turn(z, 0.1) + x\ny = abs(turn(z, 1))", &d).is_ok());
+        assert!(
+            compile("fn turn(v, w)\n return v * cis(w)\nend\nz = turn(z, 0.1) + x\ny = abs(turn(z, 1))", &d).is_ok()
+        );
         assert_eq!(
             refused("y = 1", &[Declared::typed("z", Kind::Output, Type::Complex)]),
             "z is complex, which only a state can be; give its parts to outputs, as y = z.re"
@@ -3112,8 +3231,10 @@ mod tests {
             .collect();
         assert_eq!(run(&code, &[0.0; 50], 32), expected);
         // A smoothed input glides to what comes in.
-        let declared =
-            [Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001, release: 0.001 }), Declared::new("y", Kind::Output, 0)];
+        let declared = [
+            Declared::typed("x", Kind::Input, Type::Smoothed { seconds: 0.001, release: 0.001 }),
+            Declared::new("y", Kind::Output, 0),
+        ];
         let code = compile("y = x", &declared).unwrap();
         let mut s = 0.0f32;
         let expected: Vec<f32> = (0..50)
@@ -3148,37 +3269,32 @@ mod tests {
         close(&ramp(Type::Clamped { low: -1.0, high: 1.0 }), &[-1.0, -0.5, 0.25, 1.0, 1.0, 1.0, 1.0]);
         close(&ramp(Type::Wrapped { low: -1.0, high: 1.0 }), &[0.5, -0.5, 0.25, -1.0, -0.25, 0.5, -0.75]);
         close(&ramp(Type::Folded { low: -1.0, high: 1.0 }), &[-0.5, -0.5, 0.25, 1.0, 0.25, -0.5, -0.75]);
-        close(
-            &ramp(Type::Whole { rounding: Rounding::Nearest, modulo: 0 }),
-            &[-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0],
-        );
-        close(
-            &ramp(Type::Whole { rounding: Rounding::TowardsZero, modulo: 3 }),
-            &[2.0, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0],
-        );
-        close(
-            &ramp(Type::Saturated { curve: Curve::Hard, limit: 0.5 }),
-            &[-0.5, -0.5, 0.25, 0.5, 0.5, 0.5, 0.5],
-        );
+        close(&ramp(Type::Whole { rounding: Rounding::Nearest, modulo: 0 }), &[-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 3.0]);
+        close(&ramp(Type::Whole { rounding: Rounding::TowardsZero, modulo: 3 }), &[2.0, 0.0, 0.0, 1.0, 1.0, 2.0, 0.0]);
+        close(&ramp(Type::Saturated { curve: Curve::Hard, limit: 0.5 }), &[-0.5, -0.5, 0.25, 0.5, 0.5, 0.5, 0.5]);
         let cubic = ramp(Type::Saturated { curve: Curve::Cubic, limit: 1.0 });
         close(&cubic, &[-1.0, -0.6875, 0.3671875, 1.0, 1.0, 1.0, 1.0]);
         let tanh = ramp(Type::Saturated { curve: Curve::Tanh, limit: 2.0 });
         assert!((tanh[2] - 2.0 * (0.125f32).tanh()).abs() < 1e-6);
         // An input is given its shape as it comes in.
-        let d = [Declared::typed("x", Kind::Input, Type::Clamped { low: 0.0, high: 0.5 }), Declared::new("y", Kind::Output, 0)];
+        let d = [
+            Declared::typed("x", Kind::Input, Type::Clamped { low: 0.0, high: 0.5 }),
+            Declared::new("y", Kind::Output, 0),
+        ];
         assert_eq!(run(&compile("y = x * 2", &d).unwrap(), &[0.75, -1.0], 32), [1.0, 0.0]);
     }
 
     #[test]
     fn a_value_slews_glides_decays_counts_adds_up_and_is_differentiated() {
-        let one = |ty: Type, text: &str, n: usize| {
-            played(text, &[Declared::typed("y", Kind::Output, ty)], n)
-        };
+        let one = |ty: Type, text: &str, n: usize| played(text, &[Declared::typed("y", Kind::Output, ty)], n);
         // A slew of 4800 a second rises 0.1 a sample at 48 kHz, and falls 0.05 at 2400.
         let up = one(Type::Slewed { rise: 4800.0, fall: 2400.0 }, "y = 1", 12);
         close(&up[..3], &[0.1, 0.2, 0.3]);
         assert_eq!(up[11], 1.0);
-        let d = [Declared::new("x", Kind::Input, 0), Declared::typed("y", Kind::Output, Type::Slewed { rise: 4800.0, fall: 2400.0 })];
+        let d = [
+            Declared::new("x", Kind::Input, 0),
+            Declared::typed("y", Kind::Output, Type::Slewed { rise: 4800.0, fall: 2400.0 }),
+        ];
         close(&run(&compile("y = x", &d).unwrap(), &[1.0, 1.0, -1.0, -1.0], 32), &[0.1, 0.2, 0.15, 0.1]);
         // Smoothed rising over one time and falling over another.
         let d = [
@@ -3191,7 +3307,10 @@ mod tests {
         // Decaying from 1, 63 percent of the way to 0 in a hundred samples.
         let decay = played(
             "y = max(y, if(t == 0, 1, 0)); t = 1",
-            &[Declared::typed("y", Kind::Output, Type::Decaying { seconds: 100.0 / RATE }), Declared::new("t", Kind::State, 1)],
+            &[
+                Declared::typed("y", Kind::Output, Type::Decaying { seconds: 100.0 / RATE }),
+                Declared::new("t", Kind::State, 1),
+            ],
             101,
         );
         assert!((decay[100] - (-1.0f32).exp()).abs() < 1e-4, "{}", decay[100]);
@@ -3234,7 +3353,10 @@ mod tests {
         let counted = run(&compile("y += g", &d).unwrap(), &[0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0], 3);
         assert_eq!(counted, [0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 3.0]);
         assert_eq!(
-            refused("y = 1", &[Declared::typed("t", Kind::State, Type::Trigger { edge: Edge::Rising, threshold: 0.5 })]),
+            refused(
+                "y = 1",
+                &[Declared::typed("t", Kind::State, Type::Trigger { edge: Edge::Rising, threshold: 0.5 })]
+            ),
             "t is a trigger, which only an input can be"
         );
     }
@@ -3242,14 +3364,19 @@ mod tests {
     #[test]
     fn noise_is_as_loud_as_rand_and_pink_and_brown_are_duller() {
         let noise = |distribution: Distribution| {
-            let d = [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -0.5, high: 0.5, speed: 4800.0 })];
+            let d =
+                [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -0.5, high: 0.5, speed: 4800.0 })];
             played("z = 0", &d, 200_000)
         };
         let rms = |v: &[f32]| (v.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
         // How much it moves from sample to sample, for its size: white sqrt(2), the duller less.
         let rough = |v: &[f32]| rms(&v.windows(2).map(|w| w[1] - w[0]).collect::<Vec<f32>>()) / rms(v);
-        let (white, gauss, pink, brown) =
-            (noise(Distribution::Uniform), noise(Distribution::Gaussian), noise(Distribution::Pink), noise(Distribution::Brown));
+        let (white, gauss, pink, brown) = (
+            noise(Distribution::Uniform),
+            noise(Distribution::Gaussian),
+            noise(Distribution::Pink),
+            noise(Distribution::Brown),
+        );
         for (name, v) in [("white", &white), ("gaussian", &gauss), ("pink", &pink), ("brown", &brown)] {
             assert!((rms(v) - 0.57735).abs() < 0.03, "{name}: RMS {}", rms(v));
         }
@@ -3264,7 +3391,14 @@ mod tests {
         assert!(walk.iter().all(|v| (-0.5..=0.5).contains(v)));
         assert!(walk.windows(2).all(|w| (w[1] - w[0]).abs() <= 0.1 + 1e-6));
         assert_eq!(
-            refused("y = 1", &[Declared::typed("y", Kind::Output, Type::Noise { distribution: Distribution::Pink, low: 0.0, high: 1.0, speed: 1.0 })]),
+            refused(
+                "y = 1",
+                &[Declared::typed(
+                    "y",
+                    Kind::Output,
+                    Type::Noise { distribution: Distribution::Pink, low: 0.0, high: 1.0, speed: 1.0 }
+                )]
+            ),
             "line 1: y is noise, drawn afresh each sample, and is read only"
         );
     }
@@ -3314,7 +3448,8 @@ mod tests {
         );
         assert_eq!(
             compiles("turns += f"),
-            Err("line 1: turns is integrated: it is given a value with = alone, as the rate it is read as the sum of".into())
+            Err("line 1: turns is integrated: it is given a value with = alone, as the rate it is read as the sum of"
+                .into())
         );
         assert_eq!(
             refused("y = 1", &[Declared::typed("x", Kind::Input, Type::Timer)]),
@@ -3626,7 +3761,10 @@ mod tests {
         let text = "#! use shapes\ny = double_square(x) + square(1)";
         let code = compile_using(text, &x_and_y(0, 1), &library).unwrap().0;
         assert_eq!(run(&code, &[3.0], 32), [19.0]);
-        assert_eq!(uses("#!use a, b/c\n# not #! use d\n  #! use E"), [(1, "a".into()), (1, "b/c".into()), (3, "e".into())]);
+        assert_eq!(
+            uses("#!use a, b/c\n# not #! use d\n  #! use E"),
+            [(1, "a".into()), (1, "b/c".into()), (3, "e".into())]
+        );
         assert_eq!(used_files(text, &library), Ok(vec!["shapes".to_string(), "maths/square".to_string()]));
     }
 
@@ -3704,7 +3842,8 @@ mod tests {
     #[ignore]
     fn survey_noise_loudness() {
         for distribution in [Distribution::Uniform, Distribution::Gaussian, Distribution::Pink, Distribution::Brown] {
-            let d = [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -1.0, high: 1.0, speed: 1.0 })];
+            let d =
+                [Declared::typed("y", Kind::Output, Type::Noise { distribution, low: -1.0, high: 1.0, speed: 1.0 })];
             let out = played("z = 0", &d, 10_000_000);
             let rms = (out.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / out.len() as f64).sqrt();
             println!("{distribution:?}: RMS {rms:.6}, scale to rand's {:.6}", (1.0 / 3f64.sqrt()) / rms);

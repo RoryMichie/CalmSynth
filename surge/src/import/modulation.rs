@@ -73,7 +73,11 @@ pub(super) fn routings(b: &mut Builder) {
     retriggers(b);
     for r in &all {
         let spec = &specs()[r.target];
-        let label = format!("{} to {}", MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"), spec.name);
+        let label = format!(
+            "{} to {}",
+            MOD_SOURCES.get(r.source as usize).copied().unwrap_or("?").trim_start_matches("ms_"),
+            spec.name
+        );
         let Some(targets) = b.targets.get(&r.target).cloned() else {
             // A parameter of a part not made: an effect off, a filter off, an oscillator unheard.
             if !unmade.contains(&spec.name) {
@@ -86,7 +90,9 @@ pub(super) fn routings(b: &mut Builder) {
             continue;
         }
         if matches!(r.list, RoutingList::Voice(_)) && scene_only(&spec.name) {
-            b.say(format!("Routing {label}: a voice's source on what Surge works out once for the scene, unheard there, left out."));
+            b.say(format!(
+                "Routing {label}: a voice's source on what Surge works out once for the scene, unheard there, left out."
+            ));
             continue;
         }
         let Some(source) = source(b, r) else {
@@ -149,7 +155,12 @@ pub(super) fn routings(b: &mut Builder) {
                     let added = match t.hold {
                         Some((lo, hi)) => format!(
                             "(min(max({} + ({} + {} * x), {}), {}) - {})",
-                            number(v0), number(a), number(c), number(lo), number(hi), number(v0)
+                            number(v0),
+                            number(a),
+                            number(c),
+                            number(lo),
+                            number(hi),
+                            number(v0)
                         ),
                         None => format!("({} + {} * x)", number(a), number(c)),
                     };
@@ -365,7 +376,8 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
             let m = made?;
             let sv = patch.scene(s);
             let sp = sv.param("pitch");
-            let shift = sp.value.f() as f64 * if sp.extend_range { 12.0 } else { 1.0 } + 12.0 * sv.param("octave").value.i() as f64;
+            let shift = sp.value.f() as f64 * if sp.extend_range { 12.0 } else { 1.0 }
+                + 12.0 * sv.param("octave").value.i() as f64;
             let root = sv.param("ktrkroot").value.i() as f64;
             let at = |p: f64| (p + 69.0 + shift - root) / 12.0;
             Some(Source {
@@ -390,7 +402,8 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
                 Some((name, _)) => name.clone(),
                 None => {
                     let label = patch.macros[m].label.trim();
-                    let stem = if label.is_empty() || label == "-" { format!("Macro {}", m + 1) } else { label.to_string() };
+                    let stem =
+                        if label.is_empty() || label == "-" { format!("Macro {}", m + 1) } else { label.to_string() };
                     let name = b.fresh(&stem);
                     b.add("macro", &name, None);
                     b.setting(&name, "macro", &(m + 1).to_string());
@@ -448,7 +461,15 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
                 }
             };
             let surge_lo = if r.source == 33 { -1.0 } else { 0.0 };
-            Some(Source { module: name.clone(), output: "step".into(), lo: 0.0, hi: 1.0, surge_lo, surge_hi: 1.0, label: name })
+            Some(Source {
+                module: name.clone(),
+                output: "step".into(),
+                lo: 0.0,
+                hi: 1.0,
+                surge_lo,
+                surge_hi: 1.0,
+                label: name,
+            })
         }
         35 => Some(controller(b, 2, "Breath")),
         36 => Some(controller(b, 11, "Expression")),

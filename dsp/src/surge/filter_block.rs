@@ -67,12 +67,12 @@
 //! filter 2 heard only through the feedback, Dual's balance, Ring's product, Stereo's and Wide's
 //! sides), the feedback's soft clip, the lines across a block, and a filter heard in each place.
 
+use super::BLOCK_OS;
 use super::comb::softclip;
 use super::filter_types::{FilterUnit, Model};
 use super::filter_unit::Controls as UnitControls;
 use super::scene_waveshaper::SceneWaveshaper;
 use super::waveshapers::Shape;
-use super::BLOCK_OS;
 
 /// Surge's filter configurations, in its order (`filter_config`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,19 +88,12 @@ pub enum Configuration {
 }
 
 impl Configuration {
-    pub const ALL: [Configuration; 8] = [
-        Self::Serial1,
-        Self::Serial2,
-        Self::Serial3,
-        Self::Dual1,
-        Self::Dual2,
-        Self::Stereo,
-        Self::Ring,
-        Self::Wide,
-    ];
+    pub const ALL: [Configuration; 8] =
+        [Self::Serial1, Self::Serial2, Self::Serial3, Self::Dual1, Self::Dual2, Self::Stereo, Self::Ring, Self::Wide];
 
     /// Surge's names, `fbc_names`.
-    pub const NAMES: [&'static str; 8] = ["Serial 1", "Serial 2", "Serial 3", "Dual 1", "Dual 2", "Stereo", "Ring", "Wide"];
+    pub const NAMES: [&'static str; 8] =
+        ["Serial 1", "Serial 2", "Serial 3", "Dual 1", "Dual 2", "Stereo", "Ring", "Wide"];
 
     /// Whether its waveshaper's input is smoothed by a one-pole, as Surge's is in all but Stereo
     /// and Wide.
@@ -574,7 +567,8 @@ mod tests {
 
     #[test]
     fn serial_1_with_nothing_on_is_the_sum_of_its_two_sounds() {
-        let out = run(setup(Configuration::Serial1), Controls::default(), 256, |k| (sine(300.0, k), 0.5 * sine(700.0, k)));
+        let out =
+            run(setup(Configuration::Serial1), Controls::default(), 256, |k| (sine(300.0, k), 0.5 * sine(700.0, k)));
         for (k, [l, r]) in out.iter().enumerate() {
             let want = HALF * (sine(300.0, k) + 0.5 * sine(700.0, k));
             assert!((l - want).abs() < 1e-6 && (r - want).abs() < 1e-6, "{k}: {l} {r} {want}");
@@ -601,9 +595,13 @@ mod tests {
     fn duals_balance_moves_between_its_two_paths() {
         for configuration in [Configuration::Dual1, Configuration::Dual2] {
             let at = |balance| {
-                run(setup(configuration), Controls { balance, ..Controls::default() }, 128, |k| (sine(300.0, k), sine(900.0, k)))
+                run(setup(configuration), Controls { balance, ..Controls::default() }, 128, |k| {
+                    (sine(300.0, k), sine(900.0, k))
+                })
             };
-            for (k, ([l1, _], ([l2, _], [l0, _]))) in at(-1.0).iter().zip(at(1.0).iter().zip(at(0.0).iter())).enumerate() {
+            for (k, ([l1, _], ([l2, _], [l0, _]))) in
+                at(-1.0).iter().zip(at(1.0).iter().zip(at(0.0).iter())).enumerate()
+            {
                 assert!((l1 - HALF * sine(300.0, k)).abs() < 1e-6);
                 assert!((l2 - HALF * sine(900.0, k)).abs() < 1e-6);
                 assert!((l0 - HALF * 0.5 * (sine(300.0, k) + sine(900.0, k))).abs() < 1e-6);
@@ -643,7 +641,8 @@ mod tests {
     /// Serial 2's feedback: with both filters off and Mix2 1 the loop is x = DL + softclip(FB x).
     #[test]
     fn serial_2_feeds_back_through_the_soft_clip() {
-        let out = run(setup(Configuration::Serial2), Controls { feedback: 0.9, ..Controls::default() }, 6, |_| (0.4, 0.0));
+        let out =
+            run(setup(Configuration::Serial2), Controls { feedback: 0.9, ..Controls::default() }, 6, |_| (0.4, 0.0));
         let mut fb = 0.0f32;
         for [l, _] in out {
             let want = 0.4 + softclip(0.9 * fb);
@@ -677,7 +676,9 @@ mod tests {
             let mut controls = Controls { balance: -1.0, width: 0.0, ..Controls::default() };
             controls.cutoff = [[200.0; 2]; 2];
             let energy = |s| {
-                run(s, controls, 9600, |k| (sine(5000.0, k), if configuration == Configuration::Ring { 1.0 } else { 0.0 }))[4800..]
+                run(s, controls, 9600, |k| {
+                    (sine(5000.0, k), if configuration == Configuration::Ring { 1.0 } else { 0.0 })
+                })[4800..]
                     .iter()
                     .map(|[l, _]| l * l)
                     .sum::<f32>()
@@ -692,7 +693,9 @@ mod tests {
     #[test]
     fn the_waveshaper_is_heard() {
         let hard = Setup { shape: Shape::Hard, ..setup(Configuration::Dual1) };
-        let out = run(hard, Controls { drive: 100.0, balance: -1.0, ..Controls::default() }, 2048, |k| (0.2 * sine(300.0, k), 0.0));
+        let out = run(hard, Controls { drive: 100.0, balance: -1.0, ..Controls::default() }, 2048, |k| {
+            (0.2 * sine(300.0, k), 0.0)
+        });
         let peak = out[1024..].iter().map(|[l, _]| l.abs()).fold(0.0f32, f32::max);
         assert!(peak <= HALF + 1e-6 && peak > 0.9 * HALF, "{peak}");
     }

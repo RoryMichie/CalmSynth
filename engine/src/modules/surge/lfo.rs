@@ -426,7 +426,8 @@ impl ModuleSpec for SurgeLfo {
         match name {
             "shape" => changed.setup.shape = Shape::ALL[change.choice(SHAPES)?],
             "deform type" => {
-                changed.setup.deform = [DeformType::One, DeformType::Two, DeformType::Three][change.choice(DEFORM_TYPES)?]
+                changed.setup.deform =
+                    [DeformType::One, DeformType::Two, DeformType::Three][change.choice(DEFORM_TYPES)?]
             }
             "trigger mode" => {
                 changed.setup.trigmode =
@@ -577,7 +578,9 @@ impl ModuleSpec for SurgeLfo {
                 .unit("Hz")
                 .range(1.0 / 128.0, 512.0)
                 .used(!self.setup.rate_off && shape != Shape::Envelope),
-            Input::parameter("phase", c.phase, Combines::Adds).range(0.0, 1.0).used(phase_used && shape != Shape::Envelope),
+            Input::parameter("phase", c.phase, Combines::Adds)
+                .range(0.0, 1.0)
+                .used(phase_used && shape != Shape::Envelope),
             Input::parameter("shuffle", c.shuffle, Combines::Adds).range(-1.0, 1.0).used(stepped),
             Input::parameter("amplitude", c.amplitude, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("deform", c.deform, Combines::Adds).range(-1.0, 1.0).used(waves),
@@ -833,7 +836,8 @@ impl Module for LfoModule {
                         line.set_target(value);
                     }
                     state.held = values3;
-                    state.triggers = [f32::from(u8::from(block.retrigger_feg)), f32::from(u8::from(block.retrigger_aeg))];
+                    state.triggers =
+                        [f32::from(u8::from(block.retrigger_feg)), f32::from(u8::from(block.retrigger_aeg))];
                 }
                 let state = &mut self.states[voice];
                 for o in 0..3 {

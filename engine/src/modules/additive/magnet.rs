@@ -173,7 +173,10 @@ impl ModuleSpec for Magnet {
         let mut inputs = vec![
             Input::partials("partials"),
             Input::parameter("strength", 1.0, Combines::Adds).range(0.0, 1.0),
-            Input::parameter("reach", UNBOUNDED, Combines::Adds).unit("semitones").range(0.0, UNBOUNDED).depth(-1.0, 1.0),
+            Input::parameter("reach", UNBOUNDED, Combines::Adds)
+                .unit("semitones")
+                .range(0.0, UNBOUNDED)
+                .depth(-1.0, 1.0),
         ];
         inputs.extend(self.choose.inputs());
         inputs

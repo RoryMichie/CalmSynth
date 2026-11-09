@@ -209,7 +209,11 @@ fn osc(b: &mut Builder, s: usize, made: &SceneMade, o: usize, wide: bool, fm_rou
     let name = made.name(&format!("Osc {}", o + 1));
     let type_name = OSC_TYPES.get(kind as usize).copied().unwrap_or("?");
     let Some((key, has_character, has_wide)) = kind_of(kind) else {
-        let why = if kind == 4 { "has no port (the host's audio input is another design in CalmSynth)" } else { "is not known" };
+        let why = if kind == 4 {
+            "has no port (the host's audio input is another design in CalmSynth)"
+        } else {
+            "is not known"
+        };
         b.say(format!("{name}: Surge's {type_name} oscillator {why}; left out."));
         return None;
     };
@@ -296,7 +300,11 @@ fn sine(b: &mut Builder, p: &dyn Fn(usize) -> String, name: &str) {
     let shape = b.p(&p(0)).value.i().clamp(0, 31) as usize;
     b.setting(name, "shape", &option("sine oscillator", &[], "shape", shape));
     let feedback = b.p(&p(1));
-    b.setting(name, "feedback type", &option("sine oscillator", &[], "feedback type", usize::from(feedback.deform_type != 0)));
+    b.setting(
+        name,
+        "feedback type",
+        &option("sine oscillator", &[], "feedback type", usize::from(feedback.deform_type != 0)),
+    );
     b.target(&p(1), name, "feedback", Conv::Line(ext(feedback, 4.0), 0.0));
     let behaviour = b.p(&p(2)).value.i().clamp(0, 1) as usize;
     b.setting(name, "behaviour", &option("sine oscillator", &[], "behaviour", behaviour));
@@ -500,7 +508,10 @@ fn alias(b: &mut Builder, s: usize, o: usize, p: &dyn Fn(usize) -> String, name:
     let shape = b.p(&p(0)).value.i().clamp(0, 17) as usize;
     b.setting(name, "shape", &option("alias oscillator", &[], "shape", shape));
     match shape {
-        5..=7 => b.say(format!("{name}: its {} wave reads Surge's memory, and plays as Alias Mem.", option("alias oscillator", &[], "shape", shape))),
+        5..=7 => b.say(format!(
+            "{name}: its {} wave reads Surge's memory, and plays as Alias Mem.",
+            option("alias oscillator", &[], "shape", shape)
+        )),
         9 => b.say(format!("{name}: its Audio In wave hears nothing, the host's input not being brought in.")),
         _ => {}
     }
@@ -525,7 +536,10 @@ fn table(b: &mut Builder, s: usize, o: usize, name: &str) {
     if let Some(t) = &od.wavetable {
         if t.built {
             if t.flags & WTF_IS_SAMPLE != 0 {
-                b.say(format!("{name}: its table is a sample, played here as a wavetable of its {} frames.", t.n_tables));
+                b.say(format!(
+                    "{name}: its table is a sample, played here as a wavetable of its {} frames.",
+                    t.n_tables
+                ));
             }
             let bytes = wt_bytes(t);
             match calmsynth_dsp::wavetable::Wavetable::from_file_bytes(&bytes, None) {
@@ -589,7 +603,9 @@ fn wt_bytes(t: &Wavetable) -> Vec<u8> {
 }
 
 fn is_table(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("wt") || e.eq_ignore_ascii_case("wav"))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("wt") || e.eq_ignore_ascii_case("wav"))
 }
 
 /// Every table under a folder, sorted, depth first.
@@ -621,9 +637,8 @@ fn find_table(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
     for folder in folders {
         let mut found = Vec::new();
         tables_under(folder, &mut found);
-        if let Some(path) = found
-            .into_iter()
-            .find(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == bare))
+        if let Some(path) =
+            found.into_iter().find(|p| p.file_stem().is_some_and(|s| s.to_string_lossy().to_lowercase() == bare))
         {
             return Some(path);
         }

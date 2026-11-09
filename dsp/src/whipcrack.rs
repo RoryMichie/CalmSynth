@@ -53,7 +53,15 @@ pub fn response(rate: f64, time: f64, low: f64, high: f64, curve: f64, band: boo
         if !band {
             return 1.0;
         }
-        let beyond = if f <= 0.0 { f64::INFINITY } else if f < low { (low / f).log2() } else if f > high { (f / high).log2() } else { 0.0 };
+        let beyond = if f <= 0.0 {
+            f64::INFINITY
+        } else if f < low {
+            (low / f).log2()
+        } else if f > high {
+            (f / high).log2()
+        } else {
+            0.0
+        };
         if beyond >= EDGE { 0.0 } else { 0.5 + 0.5 * libm::cos(std::f64::consts::PI * beyond / EDGE) }
     };
     let step = rate / n as f64;
@@ -82,7 +90,11 @@ pub fn response(rate: f64, time: f64, low: f64, high: f64, curve: f64, band: boo
     (0..taps)
         .map(|t| {
             let from_end = taps - t;
-            let w = if from_end < fade { 0.5 - 0.5 * libm::cos(std::f64::consts::PI * from_end as f64 / fade as f64) } else { 1.0 };
+            let w = if from_end < fade {
+                0.5 - 0.5 * libm::cos(std::f64::consts::PI * from_end as f64 / fade as f64)
+            } else {
+                1.0
+            };
             (f64::from(spectrum[t].re) / n as f64 * w) as f32
         })
         .collect()
@@ -128,7 +140,9 @@ mod tests {
         let energy: f64 = h.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
         assert!((energy - 1.0).abs() < 0.02, "{energy}");
         // 50 Hz to 12.8 kHz is eight octaves; lead 0.02 s, so each octave 0.035 s later.
-        for (f, expected) in [(400.0, 0.02 + 0.28 * 3.0 / 8.0), (1600.0, 0.02 + 0.28 * 5.0 / 8.0), (6400.0, 0.02 + 0.28 * 7.0 / 8.0)] {
+        for (f, expected) in
+            [(400.0, 0.02 + 0.28 * 3.0 / 8.0), (1600.0, 0.02 + 0.28 * 5.0 / 8.0), (6400.0, 0.02 + 0.28 * 7.0 / 8.0)]
+        {
             let at = arrives(&h, rate, f);
             assert!((at - expected).abs() < 0.004, "{f} Hz at {at}, not {expected}");
         }

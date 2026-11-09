@@ -145,7 +145,8 @@ impl World {
     /// Forgets every dent and break, and puts every placed and keyed body back as it was made.
     pub fn repair(&mut self) {
         self.damage.fill(Damage::NONE);
-        for body in self.bodies.iter_mut().filter(|b| b.live && (b.loose || matches!(b.kind, Kind::Placed | Kind::Key))) {
+        for body in self.bodies.iter_mut().filter(|b| b.live && (b.loose || matches!(b.kind, Kind::Placed | Kind::Key)))
+        {
             body.damage = Damage::NONE;
             body.still = false;
             body.gone = false;

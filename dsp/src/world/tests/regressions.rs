@@ -353,8 +353,6 @@ fn a_ringing_shell_hops_on_the_floor_by_its_ringing_and_gains_nothing() {
     assert!(landings.windows(2).all(|w| w[1] < w[0]), "{landings:?}");
 }
 
-
-
 #[test]
 fn coupled_modes_trade_their_sound_at_the_coupling_s_rate() {
     // Andrew Gillespie: a plate coupled at 0 to 10 Hz rang the same. Each pair's energy goes

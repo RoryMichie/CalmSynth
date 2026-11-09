@@ -51,9 +51,9 @@
 //! rising, by the correlation of neighbouring samples), the tilt noise's slope across the octaves,
 //! the shelf stage against the SVF's equations, mono's two sides the same and stereo's apart.
 
+use super::BLOCK_OS;
 use super::common::{Lipol, Random};
 use super::fx_tone::db_to_linear;
-use super::BLOCK_OS;
 
 /// Which of Surge's generators: the noise colour's deform bit 2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -277,7 +277,8 @@ impl SceneNoise {
             noise[1][i] = self.draw();
         }
         let slope = (colour * 6.0).clamp(-6.0, 6.0) / 2.0;
-        self.filters = [TiltFilter::new(self.rate_inv, &noise[0], slope), TiltFilter::new(self.rate_inv, &noise[1], slope)];
+        self.filters =
+            [TiltFilter::new(self.rate_inv, &noise[0], slope), TiltFilter::new(self.rate_inv, &noise[1], slope)];
     }
 
     /// Whether the next sample begins a block of 64, when [`Self::begin_block`] is due.
@@ -391,7 +392,8 @@ mod tests {
     /// held for two samples at twice the rate.
     #[test]
     fn the_legacy_colour_sets_the_correlation() {
-        let left = |colour: f32| run(Generator::Legacy, false, colour, 200_000).iter().map(|s| s[0]).collect::<Vec<_>>();
+        let left =
+            |colour: f32| run(Generator::Legacy, false, colour, 200_000).iter().map(|s| s[0]).collect::<Vec<_>>();
         let white = left(0.0);
         assert!(white.chunks(2).all(|c| c[0] == c[1]));
         assert!(neighbours(&white).abs() < 0.02, "{}", neighbours(&white));
@@ -431,7 +433,8 @@ mod tests {
     #[test]
     fn the_tilt_colour_sets_the_slope() {
         let db = |colour: f32, low: f64| {
-            let x: Vec<f32> = run(Generator::Tilt, false, colour, 6 * 8192 + 64).iter().skip(64).map(|s| s[0]).collect();
+            let x: Vec<f32> =
+                run(Generator::Tilt, false, colour, 6 * 8192 + 64).iter().skip(64).map(|s| s[0]).collect();
             10.0 * octave_power(&x, low).log10()
         };
         let slope = |colour: f32| db(colour, 2_000.0) - db(colour, 500.0);

@@ -182,7 +182,8 @@ impl Shape {
             // How it goes with the size just here, in logarithms, Newton's step by it.
             let nearby = self.lowest(size * 1.001, thickness, material);
             let slope = (nearby / at).ln() / 1.001f64.ln();
-            let step = if slope.is_finite() && slope < -0.1 { (hertz / at).ln() / slope } else { -(hertz / at).ln() * power };
+            let step =
+                if slope.is_finite() && slope < -0.1 { (hertz / at).ln() / slope } else { -(hertz / at).ln() * power };
             size = (size * step.clamp(-2.0, 2.0).exp()).clamp(1e-4, 100.0);
         }
         size

@@ -92,7 +92,8 @@ impl Gripping {
                 let u = (self.along / self.lasting).clamp(0.0, 1.0);
                 let pi = std::f64::consts::PI;
                 let share = self.from + (self.to - self.from) * (1.0 - (pi * u).cos()) / 2.0;
-                let rate = if u < 1.0 { (self.to - self.from) * pi / (2.0 * self.lasting) * (pi * u).sin() } else { 0.0 };
+                let rate =
+                    if u < 1.0 { (self.to - self.from) * pi / (2.0 * self.lasting) * (pi * u).sin() } else { 0.0 };
                 let done = !self.holding && u >= 1.0 && self.to == 0.0;
                 (share * stroke, rate * stroke, done)
             }
@@ -146,7 +147,14 @@ impl Gripping {
 impl World {
     /// Takes hold of body `target` for a launch whose hand holds: struck again while held, the
     /// hand goes out again from where it is.
-    pub(super) fn take_hold(&mut self, target: usize, launch: &Launch, direction: [f64; 3], material: Material, point: f32) {
+    pub(super) fn take_hold(
+        &mut self,
+        target: usize,
+        launch: &Launch,
+        direction: [f64; 3],
+        material: Material,
+        point: f32,
+    ) {
         let speed = if launch.speed.is_finite() { launch.speed.clamp(0.01, 1000.0) } else { 1.0 };
         let grip = Grip {
             stroke: if launch.grip.stroke.is_finite() { launch.grip.stroke.clamp(0.0, 2.0) } else { 0.0 },
@@ -333,7 +341,13 @@ impl World {
         body.knock += change * dot(toward, body.toward) / dt;
         body.struck_by_blow(&phi, (mass * change) as f32, tau, UNRUNG);
         if speed >= TOLD_HIT {
-            self.happened(Happening { kind: HappeningKind::Hit, one: self.code(k), other: 0, speed: speed as f32, key: None });
+            self.happened(Happening {
+                kind: HappeningKind::Hit,
+                one: self.code(k),
+                other: 0,
+                speed: speed as f32,
+                key: None,
+            });
         }
     }
 }

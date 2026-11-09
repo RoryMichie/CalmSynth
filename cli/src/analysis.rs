@@ -707,7 +707,10 @@ pub fn said(report: &Report) -> Vec<Said> {
         None => "pitch: none".into(),
     }));
     if !report.harmonics.is_empty() {
-        said.push(Said::list("harmonics, dB from the first", harmonics_said(&report.harmonics, &report.harmonic_floor)));
+        said.push(Said::list(
+            "harmonics, dB from the first",
+            harmonics_said(&report.harmonics, &report.harmonic_floor),
+        ));
     }
     let s = &report.spectrum;
     said.push(Said::leaf(format!(
@@ -763,7 +766,10 @@ pub fn analyze_file(path: &Path, options: &Options) -> Result<(), String> {
 /// What a rendering came to, briefly: its level, its latency, and what its probes said.
 pub fn summary(rendered: &Rendered, patch: &calmsynth_protocol::Patch) {
     let sound = Sound { rate: rendered.rate, left: rendered.left.clone(), right: rendered.right.clone() };
-    let report = analyze(&sound, &Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 0, png: None });
+    let report = analyze(
+        &sound,
+        &Options { json: false, tree: false, linear: false, resolution: Default::default(), harmonics: 0, png: None },
+    );
     for line in &lines(&report)[..2] {
         println!("{line}");
     }
@@ -868,11 +874,14 @@ mod tests {
         // A third harmonic 100 dB down is heard, and only it.
         let quiet = analyze(&tone(261.6256, &[1.0, 0.0, 1e-5], 2.2, 0.1), &options());
         assert!((quiet.harmonics[1] + 100.0).abs() < 0.5, "{:?}", quiet.harmonics);
-        assert_eq!(harmonics_said(&quiet.harmonics, &quiet.harmonic_floor), [
-            "2 under the analyser's floor",
-            &format!("3 {:.1}", quiet.harmonics[1]),
-            "4 to 8 under the analyser's floor"
-        ]);
+        assert_eq!(
+            harmonics_said(&quiet.harmonics, &quiet.harmonic_floor),
+            [
+                "2 under the analyser's floor",
+                &format!("3 {:.1}", quiet.harmonics[1]),
+                "4 to 8 under the analyser's floor"
+            ]
+        );
     }
 
     #[test]

@@ -40,10 +40,10 @@ use clack_extensions::params::{
 };
 use clack_extensions::state::{PluginState, PluginStateImpl};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
-use clack_plugin::events::event_types::{NoteExpressionType, ParamValueEvent, TransportEvent, TransportFlags};
 use clack_plugin::entry::prelude::{
     EntryFactories, EntryLoadError, HostInfo, PluginFactoryImpl, PluginFactoryWrapper, PluginInstance,
 };
+use clack_plugin::events::event_types::{NoteExpressionType, ParamValueEvent, TransportEvent, TransportFlags};
 use clack_plugin::events::spaces::CoreEventSpace;
 use clack_plugin::events::{Match, Pckn};
 use clack_plugin::prelude::*;
@@ -373,48 +373,48 @@ impl clack_plugin::entry::Entry for CalmSynthEntry {
 }
 
 impl CalmSynth {
-fn new_shared(host: HostSharedHandle, effect: bool) -> Result<Instance, PluginError> {
-    // SAFETY: the host outlives the plugin instance, as CLAP has it, and the link, the only
-    // other thread that uses the handle, is joined when the main thread's side is dropped,
-    // before the instance goes; so the handle is never used past the host's lifetime, which
-    // the 'static only stands in for.
-    let host_for_link: HostSharedHandle<'static> = unsafe { std::mem::transmute(host) };
-    Ok(Instance {
-        link: Arc::new(Shared {
-            editing: Mutex::new(None),
-            stopping: AtomicBool::new(false),
-            instance: instance_name(),
-            loaded: Mutex::new(None),
-            running: Running::default(),
-            readings: Mutex::new(None),
-            unsound: Mutex::new(None),
-            velocity_add: Arc::new(AtomicI32::new(0)),
-            safety: Default::default(),
-            tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
-            host: Some(host_for_link),
-            params: Arc::new(Params::default()),
-            from_host: Mutex::new(None),
-            effect,
-        }),
-        macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
-        job: AtomicPtr::new(std::ptr::null_mut()),
-        thread_pool: host.get_extension::<HostThreadPool>(),
-        host_latency: host.get_extension::<HostLatency>(),
-        host: [host.name(), host.version()]
-            .into_iter()
-            .flatten()
-            .map(|part| part.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(" "),
-    })
-}
+    fn new_shared(host: HostSharedHandle, effect: bool) -> Result<Instance, PluginError> {
+        // SAFETY: the host outlives the plugin instance, as CLAP has it, and the link, the only
+        // other thread that uses the handle, is joined when the main thread's side is dropped,
+        // before the instance goes; so the handle is never used past the host's lifetime, which
+        // the 'static only stands in for.
+        let host_for_link: HostSharedHandle<'static> = unsafe { std::mem::transmute(host) };
+        Ok(Instance {
+            link: Arc::new(Shared {
+                editing: Mutex::new(None),
+                stopping: AtomicBool::new(false),
+                instance: instance_name(),
+                loaded: Mutex::new(None),
+                running: Running::default(),
+                readings: Mutex::new(None),
+                unsound: Mutex::new(None),
+                velocity_add: Arc::new(AtomicI32::new(0)),
+                safety: Default::default(),
+                tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
+                host: Some(host_for_link),
+                params: Arc::new(Params::default()),
+                from_host: Mutex::new(None),
+                effect,
+            }),
+            macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
+            job: AtomicPtr::new(std::ptr::null_mut()),
+            thread_pool: host.get_extension::<HostThreadPool>(),
+            host_latency: host.get_extension::<HostLatency>(),
+            host: [host.name(), host.version()]
+                .into_iter()
+                .flatten()
+                .map(|part| part.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" "),
+        })
+    }
 
-fn new_main_thread<'a>(
-    host: HostMainThreadHandle<'a>,
-    shared: &'a Instance,
-) -> Result<MainThread<'a>, PluginError> {
-    Ok(MainThread { host, instance: shared, link: None, latency: 0 })
-}
+    fn new_main_thread<'a>(
+        host: HostMainThreadHandle<'a>,
+        shared: &'a Instance,
+    ) -> Result<MainThread<'a>, PluginError> {
+        Ok(MainThread { host, instance: shared, link: None, latency: 0 })
+    }
 }
 
 /// The plugin on the host's main thread.

@@ -202,7 +202,10 @@ fn the_kits_outputs_pulse_as_glass_is_struck_and_shatters_and_its_damage_holds_u
     assert!(*broken.last().unwrap() > 0.5, "{}", broken.last().unwrap());
     // Until it is mended (the module a placeholder, replaced by the kit).
     let repair = calmsynth_engine::End { module: ModuleId::from_number(0), port: port::REPAIR };
-    let mended = heard(damage, &[hard[0], hard[1], Event { at: seconds(1.0), played: Played::Rest { input: repair, value: 1.0 } }]);
+    let mended = heard(
+        damage,
+        &[hard[0], hard[1], Event { at: seconds(1.0), played: Played::Rest { input: repair, value: 1.0 } }],
+    );
     assert_eq!(*mended.last().unwrap(), 0.0);
 }
 
@@ -358,8 +361,8 @@ fn every_patch_of_the_kit_loads_and_plays_a_hard_note_within_full_scale() {
 fn postprocessed_the_hardest_blow_is_held_under_full_scale_and_the_kit_is_a_millisecond_late() {
     // Rory: extreme settings auditorily extreme without actually being loud. Glass struck at
     // 40 m/s with steel peaks far over full scale as the room gives it.
-    use calmsynth_engine::modules::objects::Postprocessing;
     use calmsynth_engine::ModuleSpec;
+    use calmsynth_engine::modules::objects::Postprocessing;
     let struck = |postprocessing: Postprocessing| {
         let kit = glass()
             .with_postprocessing(postprocessing)
@@ -416,9 +419,18 @@ fn fed(sound: &str) -> Document {
     let kit = ObjectKit::new()
         .with_postprocessing(calmsynth_engine::modules::objects::Postprocessing::None)
         .with_object(0, Role::Placed, Shape::Bar, Material::Oak, 8, false)
-        .with_launcher(0, LauncherSettings { mode: LaunchMode::Strike, highest: 59, material: Material::Rubber, ..LauncherSettings::OFF });
+        .with_launcher(
+            0,
+            LauncherSettings {
+                mode: LaunchMode::Strike,
+                highest: 59,
+                material: Material::Rubber,
+                ..LauncherSettings::OFF
+            },
+        );
     let chosen = sounds.iter().position(|s| *s == sound).unwrap();
-    let kit = calmsynth_engine::ModuleSpec::with_setting(&kit, "object 1 sound", &SettingChange::Choice(chosen)).unwrap();
+    let kit =
+        calmsynth_engine::ModuleSpec::with_setting(&kit, "object 1 sound", &SettingChange::Choice(chosen)).unwrap();
     let mut patch = Document::new();
     let kit = patch.add_named(kit, "objects".into());
     let sine = patch.add(Oscillator::ratio(1.0));
@@ -457,9 +469,9 @@ fn an_object_sounds_by_its_input_from_where_it_is_by_its_hits_or_through_its_mod
 fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
     // Rory: presets, with the empty casings of a nine-millimetre bullet and a twelve-gauge
     // shotgun shell among them.
+    use calmsynth_engine::ModuleSpec;
     use calmsynth_engine::modules::presets::{PRESET_NAMES, PRESETS};
     use calmsynth_engine::settings::SettingChange;
-    use calmsynth_engine::ModuleSpec;
     let casing = PRESET_NAMES.iter().position(|&name| name == "9 mm casing").unwrap();
     let change = SettingChange::Choice(casing);
     let kit = ObjectKit::new();
@@ -467,7 +479,10 @@ fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
     let rest = |port: usize| set.inputs()[port].rest;
     let at = |field: usize| port::of_object(1, field);
     let p = PRESETS[casing];
-    assert_eq!((rest(at(port::SIZE)), rest(at(port::THICKNESS)), rest(at(port::DENSITY))), (p.size, p.thickness, p.density));
+    assert_eq!(
+        (rest(at(port::SIZE)), rest(at(port::THICKNESS)), rest(at(port::DENSITY))),
+        (p.size, p.thickness, p.density)
+    );
     let settings = set.settings();
     let said = |name: &str| settings.iter().find(|s| s.name == name).map(|s| format!("{:?}", s.value)).unwrap();
     assert!(said("object 2 material").contains("Choice") && said("object 2 preset").contains(&casing.to_string()));
@@ -486,9 +501,9 @@ fn a_preset_sets_what_an_object_is_and_the_patch_forgets_what_it_had() {
 fn what_is_changed_after_a_preset_is_kept_when_the_patch_is_saved_and_loaded() {
     // Andrew Gillespie: the preset was set again as the patch loaded, after what it sets, and a
     // casing made steel was brass again in the file.
+    use calmsynth_engine::ModuleSpec;
     use calmsynth_engine::modules::presets::PRESET_NAMES;
     use calmsynth_engine::settings::SettingChange;
-    use calmsynth_engine::ModuleSpec;
     let casing = PRESET_NAMES.iter().position(|&name| name == "9 mm casing").unwrap();
     let kit = ObjectKit::new();
     let mut spec = kit.with_setting("object 1 preset", &SettingChange::Choice(casing)).unwrap();
@@ -498,7 +513,11 @@ fn what_is_changed_after_a_preset_is_kept_when_the_patch_is_saved_and_loaded() {
     }
     spec = spec.with_setting("object 1 modes", &SettingChange::Whole(5)).unwrap();
     let said = |spec: &dyn ModuleSpec| -> Vec<String> {
-        spec.settings().iter().filter(|s| s.name.starts_with("object 1 ")).map(|s| format!("{} {:?}", s.name, s.value)).collect()
+        spec.settings()
+            .iter()
+            .filter(|s| s.name.starts_with("object 1 "))
+            .map(|s| format!("{} {:?}", s.name, s.value))
+            .collect()
     };
     let before = said(spec.as_ref());
     let mut patch = Document::new();
@@ -515,7 +534,12 @@ fn at_no_variation_a_key_played_again_sounds_as_it_did_and_at_full_it_differs() 
     // The same key twice, two seconds apart, its oak bar silent between.
     let twice = |variation: f32| {
         let (patch, _) = patch_of(ObjectKit::new().resting(port::VARIATION, variation));
-        let played = [pressed(0, 60, 0.8), released(seconds(0.2), 60), pressed(seconds(2.0), 60, 0.8), released(seconds(2.2), 60)];
+        let played = [
+            pressed(0, 60, 0.8),
+            released(seconds(0.2), 60),
+            pressed(seconds(2.0), 60, 0.8),
+            released(seconds(2.2), 60),
+        ];
         let heard = render(&patch, CONFIG, &[seconds(3.0)], &played).left;
         let (first, second) = (&heard[..seconds(0.5)], &heard[seconds(2.0)..seconds(2.5)]);
         let loudest = first.iter().fold(0.0f32, |m, x| m.max(x.abs()));

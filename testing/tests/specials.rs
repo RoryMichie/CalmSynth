@@ -2,8 +2,8 @@
 //! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold.
 
 use calmsynth_engine::modules::{
-    Constant, Delay, FilterWheel, InterleaverSmoothing, Math, MathOperator, Noise, NoiseColour, NoteSignals, SampleInterleaver,
-    WheelKind, Whipcrack,
+    Constant, Delay, FilterWheel, InterleaverSmoothing, Math, MathOperator, Noise, NoiseColour, NoteSignals,
+    SampleInterleaver, WheelKind, Whipcrack,
 };
 use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
 use calmsynth_render::render;
@@ -107,7 +107,8 @@ fn the_filter_wheels_weights_sum_to_one_so_a_wheel_of_notches_at_nothing_passes_
     // weights summing to 1 at every place.
     let still = wheeled(FilterWheel { kind: WheelKind::Notch, frequency: 0.0, rate: 0.0, ..FilterWheel::default() });
     for filters in 2..=FilterWheel::MOST_FILTERS {
-        let wheel = FilterWheel { kind: WheelKind::Notch, frequency: 0.0, filters, rate: 3.0, ..FilterWheel::default() };
+        let wheel =
+            FilterWheel { kind: WheelKind::Notch, frequency: 0.0, filters, rate: 3.0, ..FilterWheel::default() };
         let turning = wheeled(wheel);
         let most = still.iter().zip(&turning).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
         assert!(most < 1e-5, "{filters} filters: {most}");
@@ -119,7 +120,8 @@ fn the_filter_wheel_wraps_without_a_click() {
     // A wheel of resonant low passes turning fast: no sample steps further from the one before
     // than the sound through the same wheel held still does, each of its 2 filters wrapping 12
     // times a second.
-    let wheel = FilterWheel { kind: WheelKind::LowPass, frequency: 300.0, span: 2.0, resonance: 0.8, ..FilterWheel::default() };
+    let wheel =
+        FilterWheel { kind: WheelKind::LowPass, frequency: 300.0, span: 2.0, resonance: 0.8, ..FilterWheel::default() };
     let steps = |out: &[f32]| out.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0f32, f32::max);
     let still = steps(&wheeled(FilterWheel { rate: 0.0, ..wheel }));
     let turning = steps(&wheeled(FilterWheel { rate: 24.0, ..wheel }));
@@ -132,7 +134,8 @@ fn every_kind_of_filter_wheel_turns_finite_and_heard() {
     for kind in [LowPass, BandPass, HighPass, Notch, Peak, Comb, NegativeComb, Vowel] {
         for filters in [2, FilterWheel::MOST_FILTERS] {
             let span = if kind == Vowel { 8.0 } else { 4.0 };
-            let out = wheeled(FilterWheel { kind, filters, span, rate: -3.0, resonance: 1.0, ..FilterWheel::default() });
+            let out =
+                wheeled(FilterWheel { kind, filters, span, rate: -3.0, resonance: 1.0, ..FilterWheel::default() });
             let rms = (out.iter().map(|&x| x * x).sum::<f32>() / out.len() as f32).sqrt();
             assert!(out.iter().all(|s| s.is_finite()) && rms > 0.01 && rms < 10.0, "{kind:?} {filters}: {rms}");
         }

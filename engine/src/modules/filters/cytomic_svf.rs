@@ -128,9 +128,7 @@ impl ModuleSpec for FastSvfFilter {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mode = self.mode();
-        Each::build(numbering.count, || {
-            UnitVoice::new(Model::FastSvf(mode), Some(amplitude_of), config)
-        })
+        Each::build(numbering.count, || UnitVoice::new(Model::FastSvf(mode), Some(amplitude_of), config))
     }
 }
 

@@ -8,41 +8,47 @@ use std::sync::{Arc, OnceLock};
 use calmsynth_dsp::wavetable::Wavetable;
 
 use crate::module::ModuleSpec;
-use crate::modules::{
-    CodeModule,
-    Alternator, AlternatorOrder, Arpeggiator, BinauralPan, Bow, Breath, BufferGlitch, ChamberlinFilter, Chorus, Comb,
-    CombReverbFilter, Comparator, Compressor, Constant, Control, Convolver, Counter, Crusher, DcBlocker, Delay,
-    DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, Distortion, DistortionShape, DryWet, Echo,
-    Envelope, EnvelopeMode, EqBand, EqResponse, FeedbackCombFilter, Filter, FilterTable, Flanger, FlipFlop, Flow,
-    FmKit, Follower, Formant, FrameInterpolation, FrequencyShifter, Function, Gain, GranularOscillator, Granulator,
-    HallReverb, Imager, InstrumentKit, Korg35, Ladder, Logic, LogicOperator, LoopedLowPassFilter, Lorenz, Macro,
-    Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit, MidiController, MidiNotes, Modulation, Morph, Mseg,
-    Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator, Oversampling, Pan, PhaseInverter, Phaser, Pickup,
-    PitchDetector, PitchShifter, PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind,
-    Retrigger, Reverb, Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter,
-    ShaperTable, SpectralCompressor, SpectralMatch, Autotune, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
-    StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
-    ThreeBandCompressor, HostInputSignals, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
-    SampleInterleaver, FilterWheel, Whipcrack, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
-    SurgeTwist,
-};
-use crate::modules::SurgeFilter;
 use crate::modules::LegacyLadder;
-use crate::modules::VintageLadder;
 use crate::modules::SurgeComb;
-use crate::modules::SurgeString;
+use crate::modules::SurgeFilter;
 use crate::modules::SurgeSampleAndHold;
-use crate::modules::{ObxdFilter, ObxdPoles};
-use crate::modules::WarpFilter;
+use crate::modules::SurgeString;
 use crate::modules::TriPoleFilter;
+use crate::modules::VintageLadder;
+use crate::modules::WarpFilter;
+use crate::modules::{
+    Alternator, AlternatorOrder, Arpeggiator, Autotune, BinauralPan, Bow, Breath, BufferGlitch, ChamberlinFilter,
+    Chorus, CodeModule, Comb, CombReverbFilter, Comparator, Compressor, Constant, Control, Convolver, Counter, Crusher,
+    DcBlocker, Delay, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, Distortion, DistortionShape,
+    DryWet, Echo, Envelope, EnvelopeMode, EqBand, EqResponse, FeedbackCombFilter, Filter, FilterTable, FilterWheel,
+    Flanger, FlipFlop, Flow, FmKit, Follower, Formant, FrameInterpolation, FrequencyShifter, Function, Gain,
+    GranularOscillator, Granulator, HallReverb, HostInputSignals, Imager, InstrumentKit, Korg35, Ladder, Logic,
+    LogicOperator, LoopedLowPassFilter, Lorenz, Macro, Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit,
+    MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator,
+    Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb, PolySequencer,
+    ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb, Reverb1, Reverb2,
+    RingModulator, SampleAndHold, SampleInterleaver, SaturatingLadderFilter, ScreamFilter, ShaperTable,
+    SpectralCompressor, SpectralMatch, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
+    StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SurgeClassic,
+    SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeLfo, SurgeSampleHold, SurgeSine, SurgeTwist, SurgeWavetable,
+    SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter,
+    WavetableOscillator, Whipcrack, Width,
+};
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
+use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
-use crate::modules::{SurgeEq, SurgeGraphicEq, SurgeConditioner, SurgeDistortion, SurgeWaveshaperEffect, SurgeExciter, SurgeNeuron, SurgeTreemonster};
 use crate::modules::SurgeBonsai;
-use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
-use crate::modules::{Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase, Resynthesis};
-use crate::modules::{ExcitableMorph, Magnet, NotHarmonic, OtherSpectralDelay, Saturator, SpectralDelay, SyncPartials};
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
+use crate::modules::{ExcitableMorph, Magnet, NotHarmonic, OtherSpectralDelay, Saturator, SpectralDelay, SyncPartials};
+use crate::modules::{
+    Flutter, Imprint, Intervals, Lag, Loudest, Operators, PartialCompressor, PartialFollower, PartialStack, Phase,
+    Resynthesis,
+};
+use crate::modules::{ModePartials, PartialMix, PartialMorph, Sidebands, WavetablePartials};
+use crate::modules::{
+    SurgeConditioner, SurgeDistortion, SurgeEq, SurgeExciter, SurgeGraphicEq, SurgeNeuron, SurgeTreemonster,
+    SurgeWaveshaperEffect,
+};
 use crate::settings::{SettingChange, SettingValue};
 
 /// A kind of module, by two names (Rory, 5 November 2026): its shortname, which says what it is
@@ -139,12 +145,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::Sampler::empty()),
         },
-        Kind {
-            key: "oscillators/mseg",
-            title: "MSEG",
-            insertable: true,
-            make: || Arc::new(Mseg::triangle()),
-        },
+        Kind { key: "oscillators/mseg", title: "MSEG", insertable: true, make: || Arc::new(Mseg::triangle()) },
         Kind {
             key: "oscillators/noise",
             title: "noise",
@@ -229,12 +230,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::SurgeNoise::default()),
         },
-        Kind {
-            key: "kits/classic fm",
-            title: "classic FM",
-            insertable: true,
-            make: || Arc::new(FmKit::stack(2)),
-        },
+        Kind { key: "kits/classic fm", title: "classic FM", insertable: true, make: || Arc::new(FmKit::stack(2)) },
         Kind {
             key: "kits/instrument",
             title: "instrument",
@@ -247,36 +243,16 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::ObjectKit::new()),
         },
-        Kind {
-            key: "physical/bow",
-            title: "bow",
-            insertable: true,
-            make: || Arc::new(Bow::default()),
-        },
-        Kind {
-            key: "physical/breath",
-            title: "breath",
-            insertable: true,
-            make: || Arc::new(Breath::default()),
-        },
-        Kind {
-            key: "physical/mallet",
-            title: "mallet",
-            insertable: true,
-            make: || Arc::new(Mallet::default()),
-        },
+        Kind { key: "physical/bow", title: "bow", insertable: true, make: || Arc::new(Bow::default()) },
+        Kind { key: "physical/breath", title: "breath", insertable: true, make: || Arc::new(Breath::default()) },
+        Kind { key: "physical/mallet", title: "mallet", insertable: true, make: || Arc::new(Mallet::default()) },
         Kind {
             key: "physical/string",
             title: "string",
             insertable: true,
             make: || Arc::new(StringResonator::default()),
         },
-        Kind {
-            key: "physical/tube",
-            title: "tube",
-            insertable: true,
-            make: || Arc::new(Tube::default()),
-        },
+        Kind { key: "physical/tube", title: "tube", insertable: true, make: || Arc::new(Tube::default()) },
         Kind {
             key: "physical/resonator",
             title: "resonator",
@@ -301,48 +277,13 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Resynthesis::default()),
         },
-        Kind {
-            key: "additive/sync",
-            title: "sync",
-            insertable: true,
-            make: || Arc::new(SyncPartials::default()),
-        },
-        Kind {
-            key: "additive/modes",
-            title: "modes",
-            insertable: true,
-            make: || Arc::new(ModePartials::default()),
-        },
-        Kind {
-            key: "additive/fm synth",
-            title: "FM synth",
-            insertable: true,
-            make: || Arc::new(Operators::default()),
-        },
-        Kind {
-            key: "additive/level",
-            title: "level",
-            insertable: true,
-            make: || Arc::new(Level::default()),
-        },
-        Kind {
-            key: "additive/tilt",
-            title: "tilt",
-            insertable: true,
-            make: || Arc::new(Tilt::default()),
-        },
-        Kind {
-            key: "additive/filter",
-            title: "filter",
-            insertable: true,
-            make: || Arc::new(PartialFilter::default()),
-        },
-        Kind {
-            key: "additive/notches",
-            title: "notches",
-            insertable: true,
-            make: || Arc::new(Notches::default()),
-        },
+        Kind { key: "additive/sync", title: "sync", insertable: true, make: || Arc::new(SyncPartials::default()) },
+        Kind { key: "additive/modes", title: "modes", insertable: true, make: || Arc::new(ModePartials::default()) },
+        Kind { key: "additive/fm synth", title: "FM synth", insertable: true, make: || Arc::new(Operators::default()) },
+        Kind { key: "additive/level", title: "level", insertable: true, make: || Arc::new(Level::default()) },
+        Kind { key: "additive/tilt", title: "tilt", insertable: true, make: || Arc::new(Tilt::default()) },
+        Kind { key: "additive/filter", title: "filter", insertable: true, make: || Arc::new(PartialFilter::default()) },
+        Kind { key: "additive/notches", title: "notches", insertable: true, make: || Arc::new(Notches::default()) },
         Kind {
             key: "additive/inharmonicity",
             title: "inharmonicity",
@@ -355,30 +296,10 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Envelopes::default()),
         },
-        Kind {
-            key: "additive/spread",
-            title: "spread",
-            insertable: true,
-            make: || Arc::new(Spread::default()),
-        },
-        Kind {
-            key: "additive/flutter",
-            title: "flutter",
-            insertable: true,
-            make: || Arc::new(Flutter::default()),
-        },
-        Kind {
-            key: "additive/phase",
-            title: "phase",
-            insertable: true,
-            make: || Arc::new(Phase::default()),
-        },
-        Kind {
-            key: "additive/loudest",
-            title: "loudest",
-            insertable: true,
-            make: || Arc::new(Loudest::default()),
-        },
+        Kind { key: "additive/spread", title: "spread", insertable: true, make: || Arc::new(Spread::default()) },
+        Kind { key: "additive/flutter", title: "flutter", insertable: true, make: || Arc::new(Flutter::default()) },
+        Kind { key: "additive/phase", title: "phase", insertable: true, make: || Arc::new(Phase::default()) },
+        Kind { key: "additive/loudest", title: "loudest", insertable: true, make: || Arc::new(Loudest::default()) },
         Kind {
             key: "additive/saturator",
             title: "saturator",
@@ -403,90 +324,45 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(OtherSpectralDelay::default()),
         },
-        Kind {
-            key: "additive/magnet",
-            title: "magnet",
-            insertable: true,
-            make: || Arc::new(Magnet::default()),
-        },
-        Kind {
-            key: "additive/lag",
-            title: "lag",
-            insertable: true,
-            make: || Arc::new(Lag::default()),
-        },
+        Kind { key: "additive/magnet", title: "magnet", insertable: true, make: || Arc::new(Magnet::default()) },
+        Kind { key: "additive/lag", title: "lag", insertable: true, make: || Arc::new(Lag::default()) },
         Kind {
             key: "additive/compressor",
             title: "compressor",
             insertable: true,
             make: || Arc::new(PartialCompressor::default()),
         },
-        Kind {
-            key: "additive/stack",
-            title: "stack",
-            insertable: true,
-            make: || Arc::new(PartialStack::default()),
-        },
+        Kind { key: "additive/stack", title: "stack", insertable: true, make: || Arc::new(PartialStack::default()) },
         Kind {
             key: "additive/intervals",
             title: "intervals",
             insertable: true,
             make: || Arc::new(Intervals::default()),
         },
-        Kind {
-            key: "additive/fm",
-            title: "FM",
-            insertable: true,
-            make: || Arc::new(Sidebands::default()),
-        },
-        Kind {
-            key: "additive/mix",
-            title: "mix",
-            insertable: true,
-            make: || Arc::new(PartialMix),
-        },
-        Kind {
-            key: "additive/morph",
-            title: "morph",
-            insertable: true,
-            make: || Arc::new(PartialMorph::default()),
-        },
+        Kind { key: "additive/fm", title: "FM", insertable: true, make: || Arc::new(Sidebands::default()) },
+        Kind { key: "additive/mix", title: "mix", insertable: true, make: || Arc::new(PartialMix) },
+        Kind { key: "additive/morph", title: "morph", insertable: true, make: || Arc::new(PartialMorph::default()) },
         Kind {
             key: "additive/auto morph",
             title: "auto morph",
             insertable: true,
             make: || Arc::new(ExcitableMorph::default()),
         },
-        Kind {
-            key: "additive/vocoder",
-            title: "vocoder",
-            insertable: true,
-            make: || Arc::new(Imprint::default()),
-        },
+        Kind { key: "additive/vocoder", title: "vocoder", insertable: true, make: || Arc::new(Imprint::default()) },
         Kind {
             key: "additive/follower",
             title: "follower",
             insertable: true,
             make: || Arc::new(PartialFollower::default()),
         },
-        Kind {
-            key: "additive/render",
-            title: "render",
-            insertable: true,
-            make: || Arc::new(Render::default()),
-        },
+        Kind { key: "additive/render", title: "render", insertable: true, make: || Arc::new(Render::default()) },
         Kind {
             key: "filters/state variable",
             title: "state variable",
             insertable: true,
             make: || Arc::new(Filter::low_pass(1000.0)),
         },
-        Kind {
-            key: "filters/ladder",
-            title: "ladder",
-            insertable: true,
-            make: || Arc::new(Ladder::low_pass(1000.0)),
-        },
+        Kind { key: "filters/ladder", title: "ladder", insertable: true, make: || Arc::new(Ladder::low_pass(1000.0)) },
         Kind {
             key: "filters/eq band",
             title: "EQ band",
@@ -529,12 +405,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(StaticPhaser::default()),
         },
-        Kind {
-            key: "filters/comb",
-            title: "comb",
-            insertable: true,
-            make: || Arc::new(Comb::default()),
-        },
+        Kind { key: "filters/comb", title: "comb", insertable: true, make: || Arc::new(Comb::default()) },
         Kind {
             key: "filters/surge xt/filter",
             title: "filter",
@@ -553,12 +424,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::SurgeLowCut::default()),
         },
-        Kind {
-            key: "filters/surge xt/comb",
-            title: "comb",
-            insertable: true,
-            make: || Arc::new(SurgeComb::default()),
-        },
+        Kind { key: "filters/surge xt/comb", title: "comb", insertable: true, make: || Arc::new(SurgeComb::default()) },
         Kind {
             key: "filters/surge xt/sample and hold",
             title: "sample and hold",
@@ -720,12 +586,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Crusher { bits: 8.0, mix: 1.0 }),
         },
-        Kind {
-            key: "distortion/pickup",
-            title: "pickup",
-            insertable: true,
-            make: || Arc::new(Pickup::default()),
-        },
+        Kind { key: "distortion/pickup", title: "pickup", insertable: true, make: || Arc::new(Pickup::default()) },
         Kind {
             key: "distortion/shaper table",
             title: "shaper table",
@@ -756,48 +617,18 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::SurgeHardClip::default()),
         },
-        Kind {
-            key: "effects/reverb",
-            title: "reverb",
-            insertable: true,
-            make: || Arc::new(Reverb::default()),
-        },
+        Kind { key: "effects/reverb", title: "reverb", insertable: true, make: || Arc::new(Reverb::default()) },
         Kind {
             key: "effects/delay",
             title: "delay",
             insertable: true,
             make: || Arc::new(Delay { time: 0.25, longest: 1.0 }),
         },
-        Kind {
-            key: "effects/echo",
-            title: "echo",
-            insertable: true,
-            make: || Arc::new(Echo::default()),
-        },
-        Kind {
-            key: "effects/supertap",
-            title: "supertap",
-            insertable: true,
-            make: || Arc::new(Supertap::default()),
-        },
-        Kind {
-            key: "effects/chorus",
-            title: "chorus",
-            insertable: true,
-            make: || Arc::new(Chorus::default()),
-        },
-        Kind {
-            key: "effects/flanger",
-            title: "flanger",
-            insertable: true,
-            make: || Arc::new(Flanger::default()),
-        },
-        Kind {
-            key: "effects/phaser",
-            title: "phaser",
-            insertable: true,
-            make: || Arc::new(Phaser::default()),
-        },
+        Kind { key: "effects/echo", title: "echo", insertable: true, make: || Arc::new(Echo::default()) },
+        Kind { key: "effects/supertap", title: "supertap", insertable: true, make: || Arc::new(Supertap::default()) },
+        Kind { key: "effects/chorus", title: "chorus", insertable: true, make: || Arc::new(Chorus::default()) },
+        Kind { key: "effects/flanger", title: "flanger", insertable: true, make: || Arc::new(Flanger::default()) },
+        Kind { key: "effects/phaser", title: "phaser", insertable: true, make: || Arc::new(Phaser::default()) },
         Kind {
             key: "effects/compressor",
             title: "compressor",
@@ -822,12 +653,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(SpectralMatch::default()),
         },
-        Kind {
-            key: "effects/autotune",
-            title: "autotune",
-            insertable: true,
-            make: || Arc::new(Autotune::default()),
-        },
+        Kind { key: "effects/autotune", title: "autotune", insertable: true, make: || Arc::new(Autotune::default()) },
         Kind {
             key: "effects/pitch shifter",
             title: "pitch shifter",
@@ -846,12 +672,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(RingModulator::default()),
         },
-        Kind {
-            key: "effects/convolver",
-            title: "convolver",
-            insertable: true,
-            make: || Arc::new(Convolver::empty()),
-        },
+        Kind { key: "effects/convolver", title: "convolver", insertable: true, make: || Arc::new(Convolver::empty()) },
         Kind {
             key: "effects/granulator",
             title: "granulator",
@@ -864,18 +685,8 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(BufferGlitch::default()),
         },
-        Kind {
-            key: "effects/tape",
-            title: "tape",
-            insertable: true,
-            make: || Arc::new(TapeMachine::default()),
-        },
-        Kind {
-            key: "effects/vocoder",
-            title: "vocoder",
-            insertable: true,
-            make: || Arc::new(Vocoder::default()),
-        },
+        Kind { key: "effects/tape", title: "tape", insertable: true, make: || Arc::new(TapeMachine::default()) },
+        Kind { key: "effects/vocoder", title: "vocoder", insertable: true, make: || Arc::new(Vocoder::default()) },
         Kind {
             key: "effects/surge xt/classic reverb",
             title: "classic reverb",
@@ -984,12 +795,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(crate::modules::SurgeConvolution::empty()),
         },
-        Kind {
-            key: "effects/surge xt/eq",
-            title: "EQ",
-            insertable: true,
-            make: || Arc::new(SurgeEq::default()),
-        },
+        Kind { key: "effects/surge xt/eq", title: "EQ", insertable: true, make: || Arc::new(SurgeEq::default()) },
         Kind {
             key: "effects/surge xt/graphic eq",
             title: "graphic EQ",
@@ -1074,18 +880,8 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(UnisonEffect::default()),
         },
-        Kind {
-            key: "mixing/gain",
-            title: "gain",
-            insertable: true,
-            make: || Arc::new(Gain { amplitude: 1.0 }),
-        },
-        Kind {
-            key: "mixing/pan",
-            title: "pan",
-            insertable: true,
-            make: || Arc::new(Pan { pan: 0.0 }),
-        },
+        Kind { key: "mixing/gain", title: "gain", insertable: true, make: || Arc::new(Gain { amplitude: 1.0 }) },
+        Kind { key: "mixing/pan", title: "pan", insertable: true, make: || Arc::new(Pan { pan: 0.0 }) },
         Kind {
             key: "mixing/binaural pan",
             title: "binaural pan",
@@ -1098,12 +894,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Width { width: 1.0, mono_below: 0.0 }),
         },
-        Kind {
-            key: "mixing/imager",
-            title: "imager",
-            insertable: true,
-            make: || Arc::new(Imager::default()),
-        },
+        Kind { key: "mixing/imager", title: "imager", insertable: true, make: || Arc::new(Imager::default()) },
         Kind {
             key: "mixing/dry wet",
             title: "dry wet",
@@ -1116,12 +907,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(MidSideSplit),
         },
-        Kind {
-            key: "mixing/mid side join",
-            title: "mid side join",
-            insertable: true,
-            make: || Arc::new(MidSideJoin),
-        },
+        Kind { key: "mixing/mid side join", title: "mid side join", insertable: true, make: || Arc::new(MidSideJoin) },
         Kind {
             key: "mixing/phase inverter",
             title: "phase inverter",
@@ -1176,12 +962,7 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Constant::default()),
         },
-        Kind {
-            key: "modulators/macro",
-            title: "macro",
-            insertable: true,
-            make: || Arc::new(Macro::new(0)),
-        },
+        Kind { key: "modulators/macro", title: "macro", insertable: true, make: || Arc::new(Macro::new(0)) },
         Kind {
             key: "modulators/midi controller",
             title: "MIDI controller",
@@ -1200,24 +981,14 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Alternator { steps: 2, order: AlternatorOrder::InTurn }),
         },
-        Kind {
-            key: "modulators/lorenz",
-            title: "Lorenz",
-            insertable: true,
-            make: || Arc::new(Lorenz { speed: 1.0 }),
-        },
+        Kind { key: "modulators/lorenz", title: "Lorenz", insertable: true, make: || Arc::new(Lorenz { speed: 1.0 }) },
         Kind {
             key: "modulators/dx7 lfo",
             title: "DX7 LFO",
             insertable: true,
             make: || Arc::new(crate::modules::dx7::Dx7Lfo),
         },
-        Kind {
-            key: "modulators/surge xt/lfo",
-            title: "LFO",
-            insertable: true,
-            make: || Arc::new(SurgeLfo::default()),
-        },
+        Kind { key: "modulators/surge xt/lfo", title: "LFO", insertable: true, make: || Arc::new(SurgeLfo::default()) },
         Kind {
             key: "modulators/surge xt/envelope",
             title: "envelope",
@@ -1242,30 +1013,10 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Math { operator: MathOperator::Min }),
         },
-        Kind {
-            key: "logic/function",
-            title: "function",
-            insertable: true,
-            make: || Arc::new(Function::identity()),
-        },
-        Kind {
-            key: "logic/code",
-            title: "code",
-            insertable: true,
-            make: || Arc::new(CodeModule::default()),
-        },
-        Kind {
-            key: "logic/map",
-            title: "map",
-            insertable: true,
-            make: || Arc::new(Map::new()),
-        },
-        Kind {
-            key: "logic/counter",
-            title: "counter",
-            insertable: true,
-            make: || Arc::new(Counter { count: 2 }),
-        },
+        Kind { key: "logic/function", title: "function", insertable: true, make: || Arc::new(Function::identity()) },
+        Kind { key: "logic/code", title: "code", insertable: true, make: || Arc::new(CodeModule::default()) },
+        Kind { key: "logic/map", title: "map", insertable: true, make: || Arc::new(Map::new()) },
+        Kind { key: "logic/counter", title: "counter", insertable: true, make: || Arc::new(Counter { count: 2 }) },
         Kind {
             key: "logic/flip-flop",
             title: "flip-flop",
@@ -1302,42 +1053,12 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(PitchDetector::default()),
         },
-        Kind {
-            key: "notes/stack",
-            title: "stack",
-            insertable: true,
-            make: || Arc::new(Stack::default()),
-        },
-        Kind {
-            key: "notes/transport",
-            title: "transport",
-            insertable: true,
-            make: || Arc::new(TransportSignals),
-        },
-        Kind {
-            key: "flows/flow",
-            title: "flow",
-            insertable: true,
-            make: || Arc::new(Flow::default()),
-        },
-        Kind {
-            key: "flows/control",
-            title: "control",
-            insertable: true,
-            make: || Arc::new(Control::default()),
-        },
-        Kind {
-            key: "flows/morph",
-            title: "morph",
-            insertable: true,
-            make: || Arc::new(Morph::default()),
-        },
-        Kind {
-            key: "debugging/probe",
-            title: "probe",
-            insertable: true,
-            make: || Arc::new(Probe::default()),
-        },
+        Kind { key: "notes/stack", title: "stack", insertable: true, make: || Arc::new(Stack::default()) },
+        Kind { key: "notes/transport", title: "transport", insertable: true, make: || Arc::new(TransportSignals) },
+        Kind { key: "flows/flow", title: "flow", insertable: true, make: || Arc::new(Flow::default()) },
+        Kind { key: "flows/control", title: "control", insertable: true, make: || Arc::new(Control::default()) },
+        Kind { key: "flows/morph", title: "morph", insertable: true, make: || Arc::new(Morph::default()) },
+        Kind { key: "debugging/probe", title: "probe", insertable: true, make: || Arc::new(Probe::default()) },
         Kind {
             key: "rory's specials/filter wheel",
             title: "filter wheel",
@@ -1356,18 +1077,8 @@ pub fn kinds() -> &'static [Kind] {
             insertable: true,
             make: || Arc::new(Whipcrack::default()),
         },
-        Kind {
-            key: "MIDI notes",
-            title: "MIDI notes",
-            insertable: false,
-            make: || Arc::new(MidiNotes),
-        },
-        Kind {
-            key: "note",
-            title: "note",
-            insertable: false,
-            make: || Arc::new(NoteSignals::default()),
-        },
+        Kind { key: "MIDI notes", title: "MIDI notes", insertable: false, make: || Arc::new(MidiNotes) },
+        Kind { key: "note", title: "note", insertable: false, make: || Arc::new(NoteSignals::default()) },
         Kind {
             key: "summed voices",
             title: "summed voices",
@@ -1601,22 +1312,94 @@ pub fn shortcuts() -> &'static [Shortcut] {
         to("low pass 6 dB", STATE_VARIABLE, "filters/state variable", &[("response", "low pass 6 dB")]),
         to("high pass 6 dB", STATE_VARIABLE, "filters/state variable", &[("response", "high pass 6 dB")]),
         under("Chamberlin low pass", "low pass", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low pass")]),
-        under("Chamberlin band pass", "band pass", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "band pass")]),
-        under("Chamberlin high pass", "high pass", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "high pass")]),
+        under(
+            "Chamberlin band pass",
+            "band pass",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "band pass")],
+        ),
+        under(
+            "Chamberlin high pass",
+            "high pass",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "high pass")],
+        ),
         under("Chamberlin notch", "notch", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "notch")]),
         under("Chamberlin peak", "peak", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "peak")]),
-        under("Chamberlin low pass 6 dB", "low pass 6 dB", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low pass 6 dB")]),
-        under("Chamberlin high pass 6 dB", "high pass 6 dB", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "high pass 6 dB")]),
-        under("Chamberlin low band high", "low band high", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low band high")]),
-        under("Chamberlin low peak high", "low peak high", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low peak high")]),
-        under("Chamberlin low notch high", "low notch high", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low notch high")]),
-        under("Chamberlin band peak notch", "band peak notch", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "band peak notch")]),
+        under(
+            "Chamberlin low pass 6 dB",
+            "low pass 6 dB",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low pass 6 dB")],
+        ),
+        under(
+            "Chamberlin high pass 6 dB",
+            "high pass 6 dB",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "high pass 6 dB")],
+        ),
+        under(
+            "Chamberlin low band high",
+            "low band high",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low band high")],
+        ),
+        under(
+            "Chamberlin low peak high",
+            "low peak high",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low peak high")],
+        ),
+        under(
+            "Chamberlin low notch high",
+            "low notch high",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low notch high")],
+        ),
+        under(
+            "Chamberlin band peak notch",
+            "band peak notch",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "band peak notch")],
+        ),
         under("Chamberlin add bass", "add bass", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "add bass")]),
-        under("Chamberlin low shelf", "low shelf", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low shelf")]),
+        under(
+            "Chamberlin low shelf",
+            "low shelf",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low shelf")],
+        ),
         under("Chamberlin bell", "bell", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "bell")]),
-        under("Chamberlin high shelf", "high shelf", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "high shelf")]),
-        under("Chamberlin low shelf 6 dB", "low shelf 6 dB", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "low shelf 6 dB")]),
-        under("Chamberlin high shelf 6 dB", "high shelf 6 dB", CHAMBERLIN, "filters/serum/chamberlin", &[("response", "high shelf 6 dB")]),
+        under(
+            "Chamberlin high shelf",
+            "high shelf",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "high shelf")],
+        ),
+        under(
+            "Chamberlin low shelf 6 dB",
+            "low shelf 6 dB",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "low shelf 6 dB")],
+        ),
+        under(
+            "Chamberlin high shelf 6 dB",
+            "high shelf 6 dB",
+            CHAMBERLIN,
+            "filters/serum/chamberlin",
+            &[("response", "high shelf 6 dB")],
+        ),
         under("ladder low pass 24 dB", "low pass 24 dB", LADDER, "filters/ladder", &[("response", "low pass 24 dB")]),
         under("ladder low pass 12 dB", "low pass 12 dB", LADDER, "filters/ladder", &[("response", "low pass 12 dB")]),
         under("ladder band pass", "band pass", LADDER, "filters/ladder", &[("response", "band pass")]),
@@ -1649,7 +1432,13 @@ pub fn shortcuts() -> &'static [Shortcut] {
         under("Nimbus granularizer", "granularizer", NIMBUS, "effects/surge xt/nimbus", &[("mode", "granularizer")]),
         under("Nimbus pitch shifter", "pitch shifter", NIMBUS, "effects/surge xt/nimbus", &[("mode", "pitch shifter")]),
         under("Nimbus looping delay", "looping delay", NIMBUS, "effects/surge xt/nimbus", &[("mode", "looping delay")]),
-        under("Nimbus spectral madness", "spectral madness", NIMBUS, "effects/surge xt/nimbus", &[("mode", "spectral madness")]),
+        under(
+            "Nimbus spectral madness",
+            "spectral madness",
+            NIMBUS,
+            "effects/surge xt/nimbus",
+            &[("mode", "spectral madness")],
+        ),
         to("soft clipper", DISTORTION, "distortion/distortion", &[("shape", "soft")]),
         to("hard clipper", DISTORTION, "distortion/distortion", &[("shape", "hard")]),
         to("wavefolder", DISTORTION, "distortion/distortion", &[("shape", "fold")]),

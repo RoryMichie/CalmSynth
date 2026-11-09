@@ -246,7 +246,10 @@ impl ModuleSpec for Harmonics {
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, _: usize) -> usize {
-        std::mem::size_of::<HarmonicsUnit>() + std::mem::size_of::<Laws>() + Laws::MEMORY + 2 * std::mem::size_of::<usize>()
+        std::mem::size_of::<HarmonicsUnit>()
+            + std::mem::size_of::<Laws>()
+            + Laws::MEMORY
+            + 2 * std::mem::size_of::<usize>()
     }
 }
 
@@ -276,7 +279,8 @@ fn pulse(n: usize, width: f32) -> (f32, f32) {
 
 impl Unit for HarmonicsUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let (hertz, level, width) = (context.values[Harmonics::PITCH], context.values[Harmonics::LEVEL], context.values[Harmonics::WIDTH]);
+        let (hertz, level, width) =
+            (context.values[Harmonics::PITCH], context.values[Harmonics::LEVEL], context.values[Harmonics::WIDTH]);
         let laws = &*self.laws;
         let count = self.partials.min(out.capacity());
         for at in 0..count {

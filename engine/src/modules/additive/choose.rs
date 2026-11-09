@@ -63,7 +63,9 @@ impl Numbers {
                 ["odd"] => (1..=MOST).step_by(2).for_each(&mut set),
                 ["even"] => (2..=MOST).step_by(2).for_each(&mut set),
                 ["primes"] => (2..=MOST).filter(|&n| is_prime(n)).for_each(&mut set),
-                ["every", step] => (1..=MOST).step_by(step.parse::<usize>().ok().filter(|&s| s > 0)?).for_each(&mut set),
+                ["every", step] => {
+                    (1..=MOST).step_by(step.parse::<usize>().ok().filter(|&s| s > 0)?).for_each(&mut set)
+                }
                 ["every", step, "from", first] => {
                     let step = step.parse::<usize>().ok().filter(|&s| s > 0)?;
                     (first.parse::<usize>().ok()?.max(1)..=MOST).step_by(step).for_each(&mut set)
@@ -125,7 +127,11 @@ impl Choose {
         vec![
             hertz("from", 1000.0),
             hertz("to", 20_000.0),
-            Input::parameter("edge", 0.25, Combines::Adds).unit("octaves").range(0.0, 4.0).used(used).in_category(CATEGORY),
+            Input::parameter("edge", 0.25, Combines::Adds)
+                .unit("octaves")
+                .range(0.0, 4.0)
+                .used(used)
+                .in_category(CATEGORY),
         ]
     }
 
@@ -139,7 +145,11 @@ impl Choose {
                     options: MODE_NAMES,
                 },
             },
-            Setting { category: CATEGORY, name: "numbers", value: SettingValue::Text { text: self.numbers.text.clone() } },
+            Setting {
+                category: CATEGORY,
+                name: "numbers",
+                value: SettingValue::Text { text: self.numbers.text.clone() },
+            },
             Setting { category: CATEGORY, name: "invert", value: SettingValue::Switch(self.invert) },
         ]
     }

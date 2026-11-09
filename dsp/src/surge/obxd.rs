@@ -305,7 +305,9 @@ mod tests {
 
     #[test]
     fn the_two_pole_morph_passes_through_the_notch() {
-        let at = |extra: f32, f: f64| gain::<ObxdState>(Obxd::TwoPole(TwoPoleMode::Morph, false), controls(0.0, extra), f, 0.01);
+        let at = |extra: f32, f: f64| {
+            gain::<ObxdState>(Obxd::TwoPole(TwoPoleMode::Morph, false), controls(0.0, extra), f, 0.01)
+        };
         assert!(close(at(0.0, 20.0), 0.74), "{}", at(0.0, 20.0));
         assert!(close(at(0.5, 1000.0), 0.0), "{}", at(0.5, 1000.0));
         assert!(at(1.0, 20.0) < 0.01, "{}", at(1.0, 20.0));
@@ -314,7 +316,8 @@ mod tests {
     #[test]
     fn each_four_pole_mix_is_its_design_without_resonance() {
         use FourPoleMode::*;
-        for mode in [Lp6, Lp12, Lp18, Lp24, Lp24Broken, Hp1, Hp2, Hp3, Bp2, Bp4, N2, Ph3, Hp2Lp1, Hp3Lp1, N2Lp1, Ph3Lp1] {
+        for mode in [Lp6, Lp12, Lp18, Lp24, Lp24Broken, Hp1, Hp2, Hp3, Bp2, Bp4, N2, Ph3, Hp2Lp1, Hp3Lp1, N2Lp1, Ph3Lp1]
+        {
             for f in [20.0, 1000.0, 2000.0] {
                 let measured = gain::<ObxdState>(Obxd::FourPole(mode), controls(0.0, 0.0), f, 0.01);
                 let designed = four_pole_design(mode, f);
@@ -325,7 +328,8 @@ mod tests {
 
     #[test]
     fn the_four_pole_morph_goes_from_six_to_twenty_four_db() {
-        let at = |extra: f32| gain::<ObxdState>(Obxd::FourPole(FourPoleMode::Morph), controls(0.0, extra), 2000.0, 0.01);
+        let at =
+            |extra: f32| gain::<ObxdState>(Obxd::FourPole(FourPoleMode::Morph), controls(0.0, extra), 2000.0, 0.01);
         for (extra, mode) in [(0.0, FourPoleMode::Lp6), (1.0 / 3.0, FourPoleMode::Lp12), (1.0, FourPoleMode::Lp24)] {
             assert!(close(at(extra), four_pole_design(mode, 2000.0)), "{extra}: {}", db(at(extra)));
         }
@@ -340,7 +344,9 @@ mod tests {
         }
         // The 2-pole's resonance is the state variable filter's: R = 1 - resonance, so at 0.5 the
         // peak at the cutoff is 1 / (2R) = 1, against 0.5 without.
-        let lp = |resonance: f32| gain::<ObxdState>(Obxd::TwoPole(TwoPoleMode::LowPass, false), controls(resonance, 0.0), 1000.0, 0.01);
+        let lp = |resonance: f32| {
+            gain::<ObxdState>(Obxd::TwoPole(TwoPoleMode::LowPass, false), controls(resonance, 0.0), 1000.0, 0.01)
+        };
         assert!((db(lp(0.5)) - db(0.74)).abs() < 0.3, "{}", db(lp(0.5)));
     }
 

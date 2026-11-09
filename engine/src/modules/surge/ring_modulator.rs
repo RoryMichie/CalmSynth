@@ -26,8 +26,8 @@ use super::fx_ports::{audible, mix};
 use super::sine::SINE_SHAPES;
 use crate::document::EditError;
 use crate::module::{
-    Combines, EngineConfig, Each, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -166,7 +166,8 @@ impl Voice for RingVoice {
         let sound = inputs.stereo(R::AUDIO);
         let carrier = inputs.stereo(R::CARRIER);
         let [frequency, detune, bias, linear, low, high, mix] =
-            [R::FREQUENCY, R::DETUNE, R::BIAS, R::LINEAR, R::LOW_CUT, R::HIGH_CUT, R::MIX].map(|port| inputs.mono(port));
+            [R::FREQUENCY, R::DETUNE, R::BIAS, R::LINEAR, R::LOW_CUT, R::HIGH_CUT, R::MIX]
+                .map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
             let c = Controls {

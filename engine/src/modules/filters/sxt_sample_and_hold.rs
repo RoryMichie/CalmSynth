@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-
 use calmsynth_dsp::surge::filter_types::Model;
 
 use super::surge_unit::{AUDIO, CUTOFF, RESONANCE, UnitVoice, unit_inputs};

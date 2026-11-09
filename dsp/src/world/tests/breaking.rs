@@ -175,7 +175,10 @@ fn a_gentle_tap_rings_as_bright_as_its_blow_is_short() {
         (8..plate.modes).map(energy).sum::<f64>() / all.max(1e-30)
     };
     let (plastic, steel) = (upper(Material::Plastic), upper(Material::Steel));
-    assert!(steel > 1.5 * plastic, "the upper half of its modes holds {steel} of a steel tap, {plastic} of a plastic one");
+    assert!(
+        steel > 1.5 * plastic,
+        "the upper half of its modes holds {steel} of a steel tap, {plastic} of a plastic one"
+    );
 }
 
 #[test]

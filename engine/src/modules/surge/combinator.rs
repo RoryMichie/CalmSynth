@@ -168,10 +168,8 @@ impl Voice for CombinatorVoice {
                 if self.combinator.at_block_start() {
                     self.combinator.begin_block(level[at]);
                 }
-                let [l, r] = self.combinator.next(
-                    [raised[0][0][k], raised[0][1][k]],
-                    [raised[1][0][k], raised[1][1][k]],
-                );
+                let [l, r] =
+                    self.combinator.next([raised[0][0][k], raised[0][1][k]], [raised[1][0][k], raised[1][1][k]]);
                 high[0][k] = l;
                 high[1][k] = r;
             }

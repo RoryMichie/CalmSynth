@@ -133,7 +133,8 @@ pub fn setting_value(value: &SettingValue) -> String {
         SettingValue::Text { text } => format!("\"{text}\""),
         SettingValue::Code { text, problem, conversions } => {
             let lines: Vec<String> = text.lines().map(|line| format!("    {line}")).collect();
-            let problem = problem.as_ref().map_or(String::new(), |problem| format!("\n    (does not compile: {problem})"));
+            let problem =
+                problem.as_ref().map_or(String::new(), |problem| format!("\n    (does not compile: {problem})"));
             let conversions: String = conversions.iter().map(|c| format!("\n    (converted, {c})")).collect();
             format!("code:\n{}{problem}{conversions}", lines.join("\n"))
         }

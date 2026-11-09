@@ -1259,7 +1259,8 @@ fn the_uneven_bridge_draws_each_partial_off_at_its_own_rate_and_keeps_the_tuning
     tuned.set_rest(kit.port(InstrumentKit::TREBLE_PROMPT_DECAY), rests.prompt_decay.1).unwrap();
     let in_tune = pitches(&tuned);
     tuned.set_rest(kit.port(InstrumentKit::BRIDGE_UNEVENNESS), 0.8).unwrap();
-    let off: Vec<f64> = in_tune.iter().zip(pitches(&tuned)).map(|(even, uneven)| 1200.0 * (uneven / even).log2()).collect();
+    let off: Vec<f64> =
+        in_tune.iter().zip(pitches(&tuned)).map(|(even, uneven)| 1200.0 * (uneven / even).log2()).collect();
     for (cents, key) in off.iter().zip([36, 43, 48, 55, 60, 67, 72, 79, 84, 91, 96]) {
         assert!(cents.abs() < 1.0, "key {key}: {cents:.2} cents from the even bridge's, of {off:.2?}");
     }

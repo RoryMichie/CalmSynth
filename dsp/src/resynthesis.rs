@@ -215,7 +215,9 @@ const LOUDEST_REACH: usize = 4;
 pub enum Layout {
     Four,
     /// Octaves, each window so many cycles of its band's lowest frequency.
-    Octaves { cycles: f64 },
+    Octaves {
+        cycles: f64,
+    },
 }
 
 /// What an analysis is made with.
@@ -309,7 +311,15 @@ impl Band {
     /// Moment `k`'s peaks; none outside.
     pub fn at(&self, k: isize) -> Moment<'_> {
         if k < 0 || k as usize + 1 >= self.starts.len() {
-            return Moment { track: &[], frequency: &[], amplitude: &[], pan: &[], offset: &[], phase: &[], delay: &[] };
+            return Moment {
+                track: &[],
+                frequency: &[],
+                amplitude: &[],
+                pan: &[],
+                offset: &[],
+                phase: &[],
+                delay: &[],
+            };
         }
         let k = k as usize;
         let range = self.starts[k] as usize..self.starts[k + 1] as usize;
@@ -396,7 +406,8 @@ impl Cut {
             let (low, high) = noise_edges(band);
             (low * high).sqrt()
         };
-        let inside: Vec<usize> = (0..NOISE_BANDS).filter(|&b| (self.lowest..self.highest).contains(&middle(b))).collect();
+        let inside: Vec<usize> =
+            (0..NOISE_BANDS).filter(|&b| (self.lowest..self.highest).contains(&middle(b))).collect();
         match (inside.first(), inside.last()) {
             (Some(&from), Some(&to)) => (from, to + 1),
             _ => (0, 0),
@@ -481,9 +492,14 @@ impl Analysis {
 
         // Every band's moments, in pieces, taken by the threads as they come free.
         const PIECE: usize = 256;
-        let tasks: Vec<(usize, usize)> =
-            (0..cuts.len()).flat_map(|band| (0..moments[band].div_ceil(PIECE)).map(move |piece| (band, piece))).collect();
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(5).max(1).min(tasks.len().max(1));
+        let tasks: Vec<(usize, usize)> = (0..cuts.len())
+            .flat_map(|band| (0..moments[band].div_ceil(PIECE)).map(move |piece| (band, piece)))
+            .collect();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .saturating_sub(5)
+            .max(1)
+            .min(tasks.len().max(1));
         let next = AtomicUsize::new(0);
         let mut found: Vec<Vec<Vec<Peak>>> = moments.iter().map(|&m| vec![Vec::new(); m]).collect();
         let mut noise: Vec<Vec<Vec<[f32; 2]>>> = moments.iter().map(|&m| vec![Vec::new(); m]).collect();
@@ -497,16 +513,19 @@ impl Analysis {
                         loop {
                             let task = next.fetch_add(1, Ordering::Relaxed);
                             let Some(&(band, piece)) = tasks.get(task) else { break };
-                            let looker = lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate, settings.sine_test));
+                            let looker =
+                                lookers[band].get_or_insert_with(|| Looker::new(cuts[band], rate, settings.sine_test));
                             let range = piece * PIECE..((piece + 1) * PIECE).min(moments[band]);
-                            let peaks: Vec<(Vec<Peak>, Vec<[f32; 2]>)> =
-                                range.clone().map(|k| {
+                            let peaks: Vec<(Vec<Peak>, Vec<[f32; 2]>)> = range
+                                .clone()
+                                .map(|k| {
                                     if settings.bins {
                                         (looker.bins(left, right, k * hops[band], stereo), Vec::new())
                                     } else {
                                         looker.peaks(left, right, k * hops[band], hops[band])
                                     }
-                                }).collect();
+                                })
+                                .collect();
                             done.push((band, range.start, peaks));
                         }
                         done
@@ -576,8 +595,11 @@ impl Analysis {
             return analysis;
         }
         for (band, moments) in found.iter().enumerate() {
-            let attacks =
-                Attacks { onsets: &analysis.onsets, hop: hops[band] as f64 / rate, window: cuts[band].window as f64 / rate };
+            let attacks = Attacks {
+                onsets: &analysis.onsets,
+                hop: hops[band] as f64 / rate,
+                window: cuts[band].window as f64 / rate,
+            };
             let (mut joined, rejected) = join(moments, analysis.tracks, &attacks);
             // A peak that was no sine and went on with no track gives its power to the noise.
             let (from, to) = cuts[band].noise();
@@ -596,10 +618,12 @@ impl Analysis {
         }
         // The noise every step, each critical band read between its analysis band's moments.
         let owners: Vec<Option<(usize, usize)>> = (0..NOISE_BANDS)
-            .map(|b| cuts.iter().enumerate().find_map(|(band, cut)| {
-                let (from, to) = cut.noise();
-                (from..to).contains(&b).then_some((band, b - from))
-            }))
+            .map(|b| {
+                cuts.iter().enumerate().find_map(|(band, cut)| {
+                    let (from, to) = cut.noise();
+                    (from..to).contains(&b).then_some((band, b - from))
+                })
+            })
             .collect();
         let noise_steps = (analysis.seconds / NOISE_STEP).ceil() as usize + 1;
         analysis.noise = (0..noise_steps)
@@ -760,7 +784,8 @@ impl Looker {
                 if frequency <= 0.0 {
                     continue;
                 }
-                let phase = (f64::from(x.im).atan2(f64::from(x.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
+                let phase =
+                    (f64::from(x.im).atan2(f64::from(x.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
                 let (l, r) = match (stereo, side) {
                     (false, _) => (level, level),
                     (true, 0) => (level, 0.0),
@@ -768,7 +793,17 @@ impl Looker {
                 };
                 // Its offset its reassigned time, kept as its delay; a bin is heard at its moment.
                 let offset = (time / self.rate) as f32;
-                peaks.push(Peak { frequency, left: l, right: r, offset, phase, bin, at: k, sine: true, side: side as u8 });
+                peaks.push(Peak {
+                    frequency,
+                    left: l,
+                    right: r,
+                    offset,
+                    phase,
+                    bin,
+                    at: k,
+                    sine: true,
+                    side: side as u8,
+                });
             }
         }
         peaks
@@ -783,7 +818,11 @@ impl Looker {
         for (data, window) in self.data.iter_mut().zip(&self.windows) {
             for (j, value) in data.iter_mut().enumerate() {
                 let at = start + j as isize;
-                let (l, r) = if at >= 0 && (at as usize) < left.len() { (left[at as usize], right[at as usize]) } else { (0.0, 0.0) };
+                let (l, r) = if at >= 0 && (at as usize) < left.len() {
+                    (left[at as usize], right[at as usize])
+                } else {
+                    (0.0, 0.0)
+                };
                 *value = Complex::new(l * window[j], r * window[j]);
             }
             self.fft.run(data);
@@ -830,7 +869,9 @@ impl Looker {
             let sine = [k - 1, k + 1].iter().all(|&j| {
                 self.sine_test >= NO_SINE_TEST
                     || (k as f32 + 0.5) * bin < SINE_TEST_ABOVE
-                    || self.reassigned(j).is_some_and(|(beside, _)| (j as f64 + beside - (k as f64 + shift)).abs() <= self.sine_test)
+                    || self
+                        .reassigned(j)
+                        .is_some_and(|(beside, _)| (j as f64 + beside - (k as f64 + shift)).abs() <= self.sine_test)
             });
             let shift = shift.clamp(-1.0, 1.0) as f32;
             let offset = (time / self.rate) as f32;
@@ -844,8 +885,10 @@ impl Looker {
             let (l, r) = (level(0), level(1));
             // Its phase at the moment, from its louder side: arg X(k) + pi k a cosine's.
             let louder = &self.sides[usize::from(r > l)][0][k];
-            let phase = (f64::from(louder.im).atan2(f64::from(louder.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
-            let peak = Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine, side: 0 };
+            let phase =
+                (f64::from(louder.im).atan2(f64::from(louder.re)) / TAU + 0.5 * k as f64 + 0.25).rem_euclid(1.0) as f32;
+            let peak =
+                Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine, side: 0 };
             if offset > ahead {
                 ahead_of.push(peak);
             } else {
@@ -858,7 +901,8 @@ impl Looker {
             .map(|at| {
                 let p = peaks[at];
                 let reach = SIDELOBE_BINS * p.bin;
-                let near = |q: &Peak| (q.frequency - p.frequency).abs() <= reach && q.amplitude() > louder * p.amplitude();
+                let near =
+                    |q: &Peak| (q.frequency - p.frequency).abs() <= reach && q.amplitude() > louder * p.amplitude();
                 !peaks[..at].iter().rev().take_while(|q| p.frequency - q.frequency <= reach).any(near)
                     && !peaks[at + 1..].iter().take_while(|q| q.frequency - p.frequency <= reach).any(near)
             })
@@ -1004,8 +1048,14 @@ impl Attacks<'_> {
             }
             for k in k_onset..k0 {
                 let back = (k0 - k) as f64 * self.hop;
-                let phase = (f64::from(first_peak.phase) - f64::from(first_peak.frequency) * back).rem_euclid(1.0) as f32;
-                moments[k].push(Kept { offset: if k == k_onset { offset } else { 0.0 }, phase, peak: None, ..first_peak });
+                let phase =
+                    (f64::from(first_peak.phase) - f64::from(first_peak.frequency) * back).rem_euclid(1.0) as f32;
+                moments[k].push(Kept {
+                    offset: if k == k_onset { offset } else { 0.0 },
+                    phase,
+                    peak: None,
+                    ..first_peak
+                });
             }
         }
     }
@@ -1409,8 +1459,11 @@ mod noise_and_phase {
     #[test]
     fn a_sine_in_noise_is_a_partial_and_the_noise_beside_it() {
         let noise = white(0.05, 1.0);
-        let wave: Vec<f32> =
-            noise.iter().enumerate().map(|(n, x)| x + 0.5 * (std::f64::consts::TAU * 1000.0 * n as f64 / RATE).sin() as f32).collect();
+        let wave: Vec<f32> = noise
+            .iter()
+            .enumerate()
+            .map(|(n, x)| x + 0.5 * (std::f64::consts::TAU * 1000.0 * n as f64 / RATE).sin() as f32)
+            .collect();
         let analysis = Analysis::of(&[&wave], RATE, &Settings::default());
         let band = analysis.bands.iter().find(|b| b.lowest <= 1000.0 && b.window > 0 && b.lowest >= 800.0).unwrap();
         let moment = band.at((0.5 / band.hop) as isize);
@@ -1468,10 +1521,12 @@ mod bins {
         let right: Vec<f32> = (0..48_000)
             .map(|n| {
                 let t = n as f64 / RATE;
-                [190.0, 200.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+                [190.0, 200.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>()
+                    as f32
             })
             .collect();
-        let analysis = Analysis::of(&[&left, &right], RATE, &Settings { bins: true, floor: 120.0, ..Settings::default() });
+        let analysis =
+            Analysis::of(&[&left, &right], RATE, &Settings { bins: true, floor: 120.0, ..Settings::default() });
         let longest = analysis.bands.iter().map(|b| b.hop).fold(0.0, f64::max);
         let (mut worst_left, mut worst_right) = (0.0f64, 0.0f64);
         for k in 2..6 {

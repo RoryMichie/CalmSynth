@@ -1180,8 +1180,12 @@ impl Document {
     /// hears or gives partials.
     pub fn with_partials(&self) -> Option<Document> {
         use crate::partials::{Chain, Member};
-        let members: Vec<ModuleId> =
-            self.modules.iter().filter(|(_, placed)| crate::partials::carries(&*placed.spec)).map(|(&id, _)| id).collect();
+        let members: Vec<ModuleId> = self
+            .modules
+            .iter()
+            .filter(|(_, placed)| crate::partials::carries(&*placed.spec))
+            .map(|(&id, _)| id)
+            .collect();
         if members.is_empty() {
             return None;
         }
@@ -1243,7 +1247,11 @@ impl Document {
                     .iter()
                     .copied()
                     .filter(|id| !order.contains(id))
-                    .find(|&id| joins.iter().all(|c| c.to.module != id || order.contains(&c.from.module) || !found.contains(&c.from.module)))
+                    .find(|&id| {
+                        joins.iter().all(|c| {
+                            c.to.module != id || order.contains(&c.from.module) || !found.contains(&c.from.module)
+                        })
+                    })
                     .unwrap_or_else(|| *found.iter().find(|id| !order.contains(id)).expect("one left"));
                 order.push(next);
             }
@@ -1276,7 +1284,8 @@ impl Document {
                     }
                 })
                 .collect();
-            let voicing = if order.iter().any(|id| per_voice.contains(id)) { Voicing::PerVoice } else { Voicing::Global };
+            let voicing =
+                if order.iter().any(|id| per_voice.contains(id)) { Voicing::PerVoice } else { Voicing::Global };
             let chain = Chain::new(chain_members, voicing);
             let hidden = ModuleId(CHAINED | order.iter().min().expect("a chain has a member").0);
             // What makes the chain, as a number: its members and their generations, what feeds
@@ -1340,7 +1349,8 @@ impl Document {
             if !from_member && !to_member {
                 continue;
             }
-            if from_member && crate::partials::gives(&*self.modules[&connection.from.module].spec, connection.from.port) {
+            if from_member && crate::partials::gives(&*self.modules[&connection.from.module].spec, connection.from.port)
+            {
                 continue;
             }
             let from = if from_member { end_of(connection.from, true) } else { Some(connection.from) };
@@ -1378,9 +1388,10 @@ impl Document {
             }
             let source = &self.modules[&connection.from.module];
             let target = &self.modules[&connection.to.module];
-            let (Some(output), Some(input)) =
-                (source.spec.outputs().get(connection.from.port).copied(), target.spec.inputs().get(connection.to.port).copied())
-            else {
+            let (Some(output), Some(input)) = (
+                source.spec.outputs().get(connection.from.port).copied(),
+                target.spec.inputs().get(connection.to.port).copied(),
+            ) else {
                 continue;
             };
             use crate::zones::Way;
@@ -1404,7 +1415,11 @@ impl Document {
                 Placed {
                     generation: crossing.generation(),
                     spec: crate::zones::crossing(crossing),
-                    voicing: if settled.contains_key(&connection.to.module) { Voicing::Follow } else { Voicing::Global },
+                    voicing: if settled.contains_key(&connection.to.module) {
+                        Voicing::Follow
+                    } else {
+                        Voicing::Global
+                    },
                     name: format!("{} {}", crate::zones::CROSSING, id.0),
                     muted: source.muted,
                     soloed: source.soloed,

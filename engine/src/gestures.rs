@@ -756,7 +756,10 @@ pub enum NewEnd {
 
 /// Runs a gesture on the patch, and puts the patch back as it was where the gesture is refused,
 /// so that a refusal part of the way through leaves nothing half done.
-fn whole(document: &mut Document, gesture: impl FnOnce(&mut Document) -> Result<(), EditError>) -> Result<(), EditError> {
+fn whole(
+    document: &mut Document,
+    gesture: impl FnOnce(&mut Document) -> Result<(), EditError>,
+) -> Result<(), EditError> {
     let was = document.clone();
     let done = gesture(document);
     if done.is_err() {
@@ -770,7 +773,11 @@ fn whole(document: &mut Document, gesture: impl FnOnce(&mut Document) -> Result<
 /// connections is a feedback path the player did not ask for, a sample late, so a swap or a move
 /// that would make one makes nothing (Rory, 5 November 2026). `kept` are the connections, old or
 /// made, that stand for one that was delayed, and are put back delayed.
-fn no_new_loops(document: &mut Document, delayed_before: &BTreeSet<ConnectionId>, kept: &[ConnectionId]) -> Result<(), EditError> {
+fn no_new_loops(
+    document: &mut Document,
+    delayed_before: &BTreeSet<ConnectionId>,
+    kept: &[ConnectionId],
+) -> Result<(), EditError> {
     for &id in kept {
         document.set_delayed(id, true)?;
     }
@@ -898,10 +905,9 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
     whole(document, |document| {
         let delayed = delayed_now(document);
         let arriving: Vec<(ConnectionId, crate::Connection)> = match input {
-            Some(input) => document
-                .connections()
-                .filter(|(_, c)| c.to == input && !through_modulation(document, c))
-                .collect(),
+            Some(input) => {
+                document.connections().filter(|(_, c)| c.to == input && !through_modulation(document, c)).collect()
+            }
             None => Vec::new(),
         };
         let leaving: Vec<(ConnectionId, crate::Connection)> =
@@ -975,13 +981,15 @@ fn as_shown(document: &Document, id: ConnectionId) -> Result<ConnectionId, EditE
 
 /// What a connection's source is, as the tree shows it: a modulation's own connection from its
 /// modulator, with the modulation, or else the connection itself.
-fn source_of(document: &Document, id: ConnectionId) -> Result<(ConnectionId, crate::Connection, Option<ModuleId>), EditError> {
+fn source_of(
+    document: &Document,
+    id: ConnectionId,
+) -> Result<(ConnectionId, crate::Connection, Option<ModuleId>), EditError> {
     let connection = document.connection(id).ok_or(EditError::NoSuchConnection)?;
     let modulation = connection.from.module;
     if connection.from.port == 0 && spec(document, modulation)?.is_modulation() {
         let signal = modulation.port(crate::modules::Modulation::SIGNAL);
-        let (id, heard) =
-            document.connections().find(|(_, c)| c.to == signal).ok_or(EditError::NoSuchConnection)?;
+        let (id, heard) = document.connections().find(|(_, c)| c.to == signal).ok_or(EditError::NoSuchConnection)?;
         return Ok((id, heard, Some(modulation)));
     }
     Ok((id, connection, None))

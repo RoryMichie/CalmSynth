@@ -39,8 +39,8 @@ fn plain(s: &str) -> String {
     s.replace('"', "'")
 }
 
-pub use calmsynth_steps::{Step, number};
 use calmsynth_steps::n;
+pub use calmsynth_steps::{Step, number};
 
 /// Whether a part Serum has off is kept, muted or bypassed, for the player to turn on: where a
 /// slot moves any of its parameters, or any is changed from Serum's init, as a designer leaves an

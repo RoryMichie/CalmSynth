@@ -39,7 +39,20 @@ const fn thing(
     size: f32,
     thickness: f32,
 ) -> Preset {
-    Preset { name, shape, material, modes, tuned, size, thickness, solidity: 1.0, roundness: 1.0, density: 1.0, end: 0.0, inside: None }
+    Preset {
+        name,
+        shape,
+        material,
+        modes,
+        tuned,
+        size,
+        thickness,
+        solidity: 1.0,
+        roundness: 1.0,
+        density: 1.0,
+        end: 0.0,
+        inside: None,
+    }
 }
 
 /// Everything an object can be set to, the first none, leaving it as it is.
@@ -70,13 +83,37 @@ pub const PRESETS: [Preset; 25] = [
     // at E flat 6 (Rory: from D 6 to F sharp 6), its brass head some 0.65 of it. Each a tube,
     // which rolls one way and tumbles the other, landing on its end as often as its end weighs.
     Preset { end: 0.6, roundness: 0.4, ..thing("9 mm casing", Shape::Tube, Material::Brass, 6, false, 1.0, 0.03) },
-    Preset { end: 0.65, roundness: 0.4, ..thing("12-gauge shell", Shape::Tube, Material::Plastic, 6, false, 2.0, 0.062) },
+    Preset {
+        end: 0.65,
+        roundness: 0.4,
+        ..thing("12-gauge shell", Shape::Tube, Material::Plastic, 6, false, 2.0, 0.062)
+    },
     // What fills another object: its beads, or its grains.
-    Preset { roundness: 0.25, inside: Some((5.0, 0.0)), ..thing("shaker beads", Shape::Ball, Material::Plastic, 3, false, 0.4, 0.4) },
-    Preset { roundness: 0.2, inside: Some((0.0, 300.0)), ..thing("rice", Shape::Ball, Material::Plastic, 1, false, 0.3, 0.3) },
-    Preset { roundness: 0.6, inside: Some((0.0, 80.0)), ..thing("dried seeds", Shape::Ball, Material::Oak, 1, false, 0.6, 0.6) },
-    Preset { roundness: 0.9, inside: Some((0.0, 200.0)), ..thing("steel shot", Shape::Ball, Material::Steel, 1, false, 0.2, 0.2) },
-    Preset { roundness: 0.4, inside: Some((0.0, 3000.0)), ..thing("sand", Shape::Ball, Material::Glass, 1, false, 0.05, 0.05) },
+    Preset {
+        roundness: 0.25,
+        inside: Some((5.0, 0.0)),
+        ..thing("shaker beads", Shape::Ball, Material::Plastic, 3, false, 0.4, 0.4)
+    },
+    Preset {
+        roundness: 0.2,
+        inside: Some((0.0, 300.0)),
+        ..thing("rice", Shape::Ball, Material::Plastic, 1, false, 0.3, 0.3)
+    },
+    Preset {
+        roundness: 0.6,
+        inside: Some((0.0, 80.0)),
+        ..thing("dried seeds", Shape::Ball, Material::Oak, 1, false, 0.6, 0.6)
+    },
+    Preset {
+        roundness: 0.9,
+        inside: Some((0.0, 200.0)),
+        ..thing("steel shot", Shape::Ball, Material::Steel, 1, false, 0.2, 0.2)
+    },
+    Preset {
+        roundness: 0.4,
+        inside: Some((0.0, 3000.0)),
+        ..thing("sand", Shape::Ball, Material::Glass, 1, false, 0.05, 0.05)
+    },
     thing("rubber ball", Shape::Ball, Material::Rubber, 4, false, 6.0, 6.0),
 ];
 

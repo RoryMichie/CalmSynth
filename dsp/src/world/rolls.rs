@@ -40,7 +40,14 @@ impl Rolling {
             note: 0,
             spin: [0.0; 3],
             lifting: 0.0,
-            grip: Grip { motion: Motion::ThereAndBack, stroke: 0.0, rate: 0.0, play: 0.0, velocity: 0.0, pressure: 0.0 },
+            grip: Grip {
+                motion: Motion::ThereAndBack,
+                stroke: 0.0,
+                rate: 0.0,
+                play: 0.0,
+                velocity: 0.0,
+                pressure: 0.0,
+            },
             striker_silent: false,
         },
         next: 0.0,
@@ -64,7 +71,8 @@ impl World {
             .position(|r| r.live && (r.launch.voice, r.launch.note) == note)
             .or_else(|| self.rolls.iter().position(|r| !r.live));
         if let (Some(slot), true) = (slot, rate > 0.0) {
-            self.rolls[slot] = Rolling { live: true, launch: stroke, next: self.now as f64 + self.rate / rate, strokes: 1 };
+            self.rolls[slot] =
+                Rolling { live: true, launch: stroke, next: self.now as f64 + self.rate / rate, strokes: 1 };
         }
         self.launch(stroke);
     }

@@ -5,7 +5,14 @@ use super::*;
 /// What is heard over a second, from half a second on, its changes, of a 4 cm steel ball set down rolling on
 /// an oak floor at `speed`, the room's tail off.
 fn rolled(speed: f64) -> f64 {
-    let ball = Template { role: Role::Launched, shape: Shape::Ball, material: Material::Steel, size: 0.04, modes: 4, ..Template::default() };
+    let ball = Template {
+        role: Role::Launched,
+        shape: Shape::Ball,
+        material: Material::Steel,
+        size: 0.04,
+        modes: 4,
+        ..Template::default()
+    };
     let mut world = on_oak(&[(0, ball)]);
     world.set_air_levels(1.0, 0.0);
     world.launch(Launch {

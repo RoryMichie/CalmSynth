@@ -39,7 +39,9 @@ use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex};
 
 use calmsynth_dsp::pitch;
-use calmsynth_dsp::resynthesis::{Analysis, Band, CROSSOVER, Layout, Moment, NOISE_BANDS, Settings as Analysing, noise_edges};
+use calmsynth_dsp::resynthesis::{
+    Analysis, Band, CROSSOVER, Layout, Moment, NOISE_BANDS, Settings as Analysing, noise_edges,
+};
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
@@ -236,14 +238,22 @@ impl ModuleSpec for Resynthesis {
             },
             Setting { category: "", name: "loop", value: SettingValue::Switch(self.looped) },
             Setting { category: "", name: "root key", value: SettingValue::Key { value: self.root } },
-            Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } },
+            Setting {
+                category: "",
+                name: "key tracking",
+                value: SettingValue::Number { value: self.tracking, unit: "" },
+            },
             Setting {
                 category: "",
                 name: "noise density",
                 value: SettingValue::Whole { value: self.noise_density as i64, least: 0, most: MOST_DENSITY as i64 },
             },
             Setting { category: "", name: "attacks", value: SettingValue::Switch(self.attacks) },
-            Setting { category: "", name: "attack", value: SettingValue::Number { value: self.attack, unit: "seconds" } },
+            Setting {
+                category: "",
+                name: "attack",
+                value: SettingValue::Number { value: self.attack, unit: "seconds" },
+            },
             Setting { category: "", name: "floor", value: SettingValue::Number { value: self.floor, unit: "dB" } },
             Setting {
                 category: "",
@@ -251,8 +261,16 @@ impl ModuleSpec for Resynthesis {
                 value: SettingValue::Choice { chosen: usize::from(self.octaves), options: BAND_LAYOUTS },
             },
             Setting { category: "", name: "cycles", value: SettingValue::Number { value: self.cycles, unit: "" } },
-            Setting { category: "", name: "model", value: SettingValue::Choice { chosen: usize::from(self.bins), options: MODELS } },
-            Setting { category: "", name: "sine test", value: SettingValue::Number { value: self.sine_test, unit: "bins" } },
+            Setting {
+                category: "",
+                name: "model",
+                value: SettingValue::Choice { chosen: usize::from(self.bins), options: MODELS },
+            },
+            Setting {
+                category: "",
+                name: "sine test",
+                value: SettingValue::Number { value: self.sine_test, unit: "bins" },
+            },
             Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
         ]
     }
@@ -448,7 +466,13 @@ struct Gradient {
 
 impl Gradient {
     fn new(tracks: usize) -> Self {
-        Self { moment: None, time: 0.0, phase: vec![0.0; tracks], level: vec![0.0; tracks], found: vec![isize::MIN; tracks] }
+        Self {
+            moment: None,
+            time: 0.0,
+            phase: vec![0.0; tracks],
+            level: vec![0.0; tracks],
+            found: vec![isize::MIN; tracks],
+        }
     }
 }
 
@@ -519,7 +543,9 @@ fn at_attack(moment: &Moment<'_>, at: usize, ratio: f64) -> f64 {
 fn across(moment: &Moment<'_>, from: usize, to: usize, ratio: f64) -> f64 {
     let delay = |at: usize| moment.delay.get(at).copied().map_or(0.0, f64::from);
     let apart = f64::from(moment.frequency[to]) - f64::from(moment.frequency[from]);
-    f64::from(moment.phase[to]) - f64::from(moment.phase[from]) - (ratio - 1.0) * apart * 0.5 * (delay(from) + delay(to))
+    f64::from(moment.phase[to])
+        - f64::from(moment.phase[from])
+        - (ratio - 1.0) * apart * 0.5 * (delay(from) + delay(to))
 }
 
 /// The band below a band of bins, as its gradient stands, which the bins it shares with it across
@@ -610,7 +636,11 @@ fn step(
     }
     // Attacks begin their regions.
     for j in 0..n {
-        let neighbour = |k: usize| k < n && next.track[k].abs_diff(next.track[j]) == 1 && (next.track[k] - first) / bins == (next.track[j] - first) / bins;
+        let neighbour = |k: usize| {
+            k < n
+                && next.track[k].abs_diff(next.track[j]) == 1
+                && (next.track[k] - first) / bins == (next.track[j] - first) / bins
+        };
         let louder = |k: usize| neighbour(k) && next.amplitude[k] > next.amplitude[j];
         if !done[j] && risen[j] && !louder(j.wrapping_sub(1)) && !louder(j + 1) {
             phase[j] = if at_onset { at_attack(&next, j, ratio) } else { from_start(&next, j, ratio, when) };
@@ -659,7 +689,11 @@ fn step(
             let j = place as usize;
             let side = (next.track[j] - first) / bins;
             for k in [j.wrapping_sub(1), j + 1] {
-                if k < n && !done[k] && next.track[k].abs_diff(next.track[j]) == 1 && (next.track[k] - first) / bins == side {
+                if k < n
+                    && !done[k]
+                    && next.track[k].abs_diff(next.track[j]) == 1
+                    && (next.track[k] - first) / bins == side
+                {
                     phase[k] = phase[j] + across(&next, j, k, ratio);
                     done[k] = true;
                     left -= 1;
@@ -769,7 +803,8 @@ impl ResynthesisUnit {
                 // The phase at a peak's own time: its moment's, moved by its frequency.
                 let phase_at = |(time, m, at): (f64, usize, usize)| {
                     let moment = &moments[m];
-                    let phase = f64::from(moment.phase[at]) + f64::from(moment.frequency[at]) * f64::from(moment.offset[at]);
+                    let phase =
+                        f64::from(moment.phase[at]) + f64::from(moment.frequency[at]) * f64::from(moment.offset[at]);
                     (time, phase.rem_euclid(1.0) as f32)
                 };
                 let (when, phase) = match (before, after) {
@@ -794,7 +829,15 @@ impl ResynthesisUnit {
                     }
                     (Some(b), None) => {
                         let (f, a, p) = peak(b);
-                        Heard { track, frequency: f, amplitude: a * (1.0 - ((s - b.0) / fade) as f32).max(0.0), pan: p, when, phase, target }
+                        Heard {
+                            track,
+                            frequency: f,
+                            amplitude: a * (1.0 - ((s - b.0) / fade) as f32).max(0.0),
+                            pan: p,
+                            when,
+                            phase,
+                            target,
+                        }
                     }
                     (None, Some(a)) => {
                         let (f, amplitude, p) = peak(a);
@@ -929,8 +972,21 @@ impl ResynthesisUnit {
                         // An onset this moment's window hears.
                         let reach = 0.5 * band.window as f64 / self.rate;
                         let onsets = &analysis.onsets;
-                        let at_onset = onsets.get(onsets.partition_point(|&o| o <= when - reach)).is_some_and(|&o| o < when + reach);
-                        step(band, first, bins, m, &mut this[0], &mut self.scratch, f64::from(ratio), seconds, below, at_onset);
+                        let at_onset = onsets
+                            .get(onsets.partition_point(|&o| o <= when - reach))
+                            .is_some_and(|&o| o < when + reach);
+                        step(
+                            band,
+                            first,
+                            bins,
+                            m,
+                            &mut this[0],
+                            &mut self.scratch,
+                            f64::from(ratio),
+                            seconds,
+                            below,
+                            at_onset,
+                        );
                         self.gradient[b].time = time;
                     }
                 }
@@ -1049,7 +1105,8 @@ impl Unit for ResynthesisUnit {
                 // the time ahead, at no less than a quarter of the speed; so attacks keep their
                 // snap and the whole keeps the speed's time.
                 let speed = f64::from(speed);
-                let pace = if self.ahead > 0.0 { (speed - self.ahead / CATCH_UP).clamp(0.25 * speed, speed) } else { speed };
+                let pace =
+                    if self.ahead > 0.0 { (speed - self.ahead / CATCH_UP).clamp(0.25 * speed, speed) } else { speed };
                 self.ahead = (self.ahead - (speed - pace) * step).max(0.0);
                 let to = at + pace * step;
                 self.attacking = 0.0;
@@ -1072,8 +1129,10 @@ impl Unit for ResynthesisUnit {
         let ratio = hertz / self.reference;
         // Bins follow the recording's phases where the playing does, at its own speed and pitch;
         // elsewhere each keeps its phase by the locking.
-        let follows = !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
-        let gradient = self.analysis.bins && !follows && self.locking == Locking::Gradient && !self.by_position && speed > 1e-3;
+        let follows =
+            !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
+        let gradient =
+            self.analysis.bins && !follows && self.locking == Locking::Gradient && !self.by_position && speed > 1e-3;
         if gradient {
             self.integrate(at, attacking_at, context.time as f64, ratio, speed);
         }
@@ -1129,7 +1188,10 @@ impl Unit for ResynthesisUnit {
             let frequency = f64::from(h.frequency * ratio);
             let (meets, phase) = match self.gradient_phase(h.track).filter(|_| gradient) {
                 Some((phase, time)) => (time + 1.0, phase),
-                None => (context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0, f64::from(h.phase)),
+                None => (
+                    context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0,
+                    f64::from(h.phase),
+                ),
             };
             self.phases[free] = (phase - frequency * meets / self.rate).rem_euclid(1.0) as f32;
             // Where the render will start it: its frequency times its clock, plus that.
@@ -1193,7 +1255,11 @@ impl Unit for ResynthesisUnit {
                         match (peak != place, peak_slot != u32::MAX, self.heard[peak].target) {
                             (true, true, Some((_, peak_phase))) => {
                                 let peak_frequency = f64::from(self.heard[peak].frequency * ratio);
-                                Some(self.cycles[peak_slot as usize] + peak_frequency * ahead + f64::from(phase - peak_phase))
+                                Some(
+                                    self.cycles[peak_slot as usize]
+                                        + peak_frequency * ahead
+                                        + f64::from(phase - peak_phase),
+                                )
                             }
                             _ => None,
                         }
@@ -1219,7 +1285,8 @@ impl Unit for ResynthesisUnit {
         for &slot in &self.slot_of {
             if slot != u32::MAX {
                 let slot = slot as usize;
-                self.cycles[slot] = (self.cycles[slot] + f64::from(out.frequency[slot]) * frame_seconds).rem_euclid(1.0);
+                self.cycles[slot] =
+                    (self.cycles[slot] + f64::from(out.frequency[slot]) * frame_seconds).rem_euclid(1.0);
             }
         }
         out.len = top;
@@ -1263,7 +1330,13 @@ impl Unit for ResynthesisUnit {
             let frequency = low * (high / low).powf(place) * ratio;
             let [left, right] = powers[band].map(|p| (2.0 * p.max(0.0) / n as f32).sqrt() * gain);
             let amplitude = left.max(right);
-            let pan = if amplitude <= 0.0 { 0.0 } else if left >= right { right / left - 1.0 } else { 1.0 - left / right };
+            let pan = if amplitude <= 0.0 {
+                0.0
+            } else if left >= right {
+                right / left - 1.0
+            } else {
+                1.0 - left / right
+            };
             let slot = base + at;
             out.frequency[slot] = frequency;
             out.amplitude[slot] = amplitude;

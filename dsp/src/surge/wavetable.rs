@@ -370,8 +370,7 @@ impl SurgeWavetable {
 
         let mut detune = (self.controls.drift * self.drift_lfo[voice].val()) as f64;
         if self.setup.voices > 1 {
-            detune += (self.controls.detune
-                * (self.unison.detune_bias() * voice as f32 + self.unison.detune_offset()))
+            detune += (self.controls.detune * (self.unison.detune_bias() * voice as f32 + self.unison.detune_offset()))
                 as f64;
         }
         let detune = detune as f32;
@@ -549,7 +548,13 @@ mod tests {
     fn the_formant_keeps_the_pitch() {
         let table = saw_and_square(256);
         let note = note_of(220.0);
-        let made = run(&table, Setup { retrigger: true, ..Setup::default() }, Controls { formant: 12.0, ..Controls::default() }, note, 96_000);
+        let made = run(
+            &table,
+            Setup { retrigger: true, ..Setup::default() },
+            Controls { formant: 12.0, ..Controls::default() },
+            note,
+            96_000,
+        );
         let made = &made[48_000..];
         let rate = 2.0 * RATE;
         assert!(level(made, 220.0, rate) > 0.1);

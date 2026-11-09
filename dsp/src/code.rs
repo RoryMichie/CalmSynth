@@ -938,7 +938,10 @@ mod tests {
                 for cut in [1, 5, 32] {
                     let got = run_in(&code, &x, cut);
                     for (k, (g, e)) in got.iter().zip(&expected).enumerate() {
-                        assert!((g - e).abs() <= 1e-5 * e.abs().max(1.0), "{statistic:?} of {length}, sample {k}: {g} for {e}");
+                        assert!(
+                            (g - e).abs() <= 1e-5 * e.abs().max(1.0),
+                            "{statistic:?} of {length}, sample {k}: {g} for {e}"
+                        );
                     }
                 }
             }

@@ -741,7 +741,15 @@ fn a_mono_voice_moved_by_an_ending_onto_a_channel_begun_again_is_not_taken_for_i
     let mut patch = Document::new();
     let note = patch.add(NoteSignals::default());
     patch.set_polyphony(Polyphony::MonoGlide).unwrap();
-    patch.set_glide(Glide { by: GlideBy::Rate, time: 0.0035321134622355514, rate: 3830.9282961154904, halfway: 0.5, always: false }).unwrap();
+    patch
+        .set_glide(Glide {
+            by: GlideBy::Rate,
+            time: 0.0035321134622355514,
+            rate: 3830.9282961154904,
+            halfway: 0.5,
+            always: false,
+        })
+        .unwrap();
     let sequencer = patch.add(PolySequencer {
         notes: vec![
             SequencedNote::new(0.125, 0.09375, 7),
@@ -764,9 +772,25 @@ fn a_mono_voice_moved_by_an_ending_onto_a_channel_begun_again_is_not_taken_for_i
     patch.connect(heard.port(0), pan.port(0)).unwrap();
     patch.connect(pan.port(0), output.port(0)).unwrap();
     let played = [
-        Event { at: 53, played: Played::Position { beats: 6.821717996466604, bar_start: 3.1373658907870756, bar_length: 6.0603294798205285, playing: true } },
+        Event {
+            at: 53,
+            played: Played::Position {
+                beats: 6.821717996466604,
+                bar_start: 3.1373658907870756,
+                bar_length: 6.0603294798205285,
+                playing: true,
+            },
+        },
         Event { at: 63, played: Played::Pressed { key: 61, velocity: 0.26443234 } },
-        Event { at: 315, played: Played::Position { beats: 3.797488681300439, bar_start: 3.3651017750041037, bar_length: 1.917051515721292, playing: true } },
+        Event {
+            at: 315,
+            played: Played::Position {
+                beats: 3.797488681300439,
+                bar_start: 3.3651017750041037,
+                bar_length: 1.917051515721292,
+                playing: true,
+            },
+        },
     ];
     let engine = calmsynth_render::render_as_planned(&patch, CONFIG, &[64; 7], &played).both();
     let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 448, &played).concat();

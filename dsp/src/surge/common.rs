@@ -231,8 +231,7 @@ mod tests {
     #[test]
     fn unison_spreads_from_one_side_to_the_other() {
         let unison = Unison::new(3);
-        let detunes: Vec<f32> =
-            (0..3).map(|v| unison.detune_bias() * v as f32 + unison.detune_offset()).collect();
+        let detunes: Vec<f32> = (0..3).map(|v| unison.detune_bias() * v as f32 + unison.detune_offset()).collect();
         assert_eq!(detunes, vec![-1.0, 0.0, 1.0]);
         assert_eq!(Unison::new(1).pan(0), (1.0, 1.0));
         let (l, r) = Unison::new(2).pan(0);

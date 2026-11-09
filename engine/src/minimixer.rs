@@ -93,7 +93,8 @@ impl AutoGain {
 /// The kinds that work out their own static auto gain from their curve: the shapers. Where the
 /// minimixer is in use, the module hears the input's gain and gives its makeup by hidden
 /// connections ([`Shape::reckons`]).
-const RECKONING: &[&str] = &["distortion/distortion", "distortion/shaper table", "distortion/pickup", "distortion/bit crusher"];
+const RECKONING: &[&str] =
+    &["distortion/distortion", "distortion/shaper table", "distortion/pickup", "distortion/bit crusher"];
 
 /// What a minimixer input does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

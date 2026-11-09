@@ -221,7 +221,8 @@ fn steady() -> Sound {
 /// The sound resynthesized by `model`, at `semitones` from its root.
 fn resynthesized(source: &[f32], model: &str, semitones: i32, speed: f32) -> Vec<f32> {
     let audio = Arc::new(SampleAudio::new(vec![source.to_vec(), source.to_vec()], RATE, Some(60), None));
-    let mut resynthesis = Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() });
+    let mut resynthesis =
+        Resynthesis::with(audio, SampleReference { name: "test".into(), ..SampleReference::default() });
     match model {
         "sines" => {}
         "free" => {
@@ -247,7 +248,12 @@ fn resynthesized(source: &[f32], model: &str, semitones: i32, speed: f32) -> Vec
     patch.connect(source_module.port(0), renderer.port(Render::PARTIALS)).unwrap();
     patch.connect(renderer.port(0), output.port(0)).unwrap();
     let key = (60 + semitones) as u8;
-    let heard = render(&patch, EngineConfig::at(RATE), &[source.len()], &[Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } }]);
+    let heard = render(
+        &patch,
+        EngineConfig::at(RATE),
+        &[source.len()],
+        &[Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } }],
+    );
     heard.left
 }
 
@@ -285,7 +291,9 @@ fn spectral(truth: &[f32], made: &[f32]) -> (f64, f64, String) {
         }
         fft.run(&mut a);
         fft.run(&mut b);
-        let powers = |x: &[Complex]| -> Vec<f64> { x[..half].iter().map(|c| f64::from(c.re).powi(2) + f64::from(c.im).powi(2)).collect() };
+        let powers = |x: &[Complex]| -> Vec<f64> {
+            x[..half].iter().map(|c| f64::from(c.re).powi(2) + f64::from(c.im).powi(2)).collect()
+        };
         let (qa, qb) = (powers(&a), powers(&b));
         let gate = db(qa[low..high].iter().copied().fold(0.0, f64::max)) - 70.0;
         for k in low..high {
@@ -320,7 +328,11 @@ fn spectral(truth: &[f32], made: &[f32]) -> (f64, f64, String) {
                 weight += pa[k];
             }
             let octave = (low / 50.0f64).log2() as usize;
-            format!("{low:.0} {:.2} ({:.1} dB)", sum / weight.max(1e-30), fine_by[octave] / count_by[octave].max(1) as f64)
+            format!(
+                "{low:.0} {:.2} ({:.1} dB)",
+                sum / weight.max(1e-30),
+                fine_by[octave] / count_by[octave].max(1) as f64
+            )
         })
         .collect();
     (sum / weight.max(1e-30), fine / count.max(1) as f64, octaves.join(", "))
@@ -398,8 +410,12 @@ fn write_wav(path: &std::path::Path, samples: &[f32]) {
 }
 
 fn main() {
-    let (mut shifts, mut sounds, mut models, mut out) =
-        (vec![0, -7, 4, 12], vec!["steady", "knock", "pluck", "bell", "pulse", "buzz", "chord"], vec!["sines", "free", "peaks", "gradient"], None);
+    let (mut shifts, mut sounds, mut models, mut out) = (
+        vec![0, -7, 4, 12],
+        vec!["steady", "knock", "pluck", "bell", "pulse", "buzz", "chord"],
+        vec!["sines", "free", "peaks", "gradient"],
+        None,
+    );
     let mut owned = Vec::new();
     let mut verbose = false;
     let mut speed = 1.0f32;
@@ -423,7 +439,9 @@ fn main() {
     if let Some(folder) = &out {
         std::fs::create_dir_all(folder).expect("the folder");
     }
-    for sound in [steady(), knock(), pluck(), bell(), pulse(), buzz(), chord()].into_iter().filter(|s| sounds.contains(&s.name)) {
+    for sound in
+        [steady(), knock(), pluck(), bell(), pulse(), buzz(), chord()].into_iter().filter(|s| sounds.contains(&s.name))
+    {
         let source = sound.at(1.0, highest);
         for &semitones in &shifts {
             let ratio = 2f64.powf(f64::from(semitones) / 12.0);

@@ -306,8 +306,12 @@ impl Model {
             fut::RESONANCEWARP_BP => warp(Warp::Resonance, WarpResponse::BandPass),
             fut::RESONANCEWARP_AP => warp(Warp::Resonance, WarpResponse::AllPass),
             fut::TRIPOLE => Some(Model::TriPole(TriPoleSetup {
-                mode: [TriPoleMode::LowLowLow, TriPoleMode::LowHighLow, TriPoleMode::HighLowHigh, TriPoleMode::HighHighHigh]
-                    [subtype % 4],
+                mode: [
+                    TriPoleMode::LowLowLow,
+                    TriPoleMode::LowHighLow,
+                    TriPoleMode::HighLowHigh,
+                    TriPoleMode::HighHighHigh,
+                ][subtype % 4],
                 output: subtype / 4 + 1,
             })),
             fut::CYTOMIC_SVF => Some(Model::FastSvf(

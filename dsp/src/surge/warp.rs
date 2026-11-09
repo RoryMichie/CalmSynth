@@ -30,7 +30,9 @@
 //! design (raised to the stages, with the makeup) at DC, the cutoff, and an octave past it;
 //! resonance raising the peak as q says; loud sound bending each as its saturator does.
 
-use super::filter_unit::{COEFFICIENTS, Coefficients, Controls, Unit, fast_cos, fast_sin, fast_tanh_clamped, soft_clip};
+use super::filter_unit::{
+    COEFFICIENTS, Coefficients, Controls, Unit, fast_cos, fast_sin, fast_tanh_clamped, soft_clip,
+};
 
 /// Which of the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,8 +89,9 @@ const B2: usize = 4;
 const MAKEUP: usize = 5;
 
 /// Surge's low and high pass makeups by subtype, "tweaked by hand and ear".
-const NORMS: [f32; 12] =
-    [1.53273, 1.33407, 1.08197, 0.958219, 1.27374, 0.932342, 0.761765, 0.665462, 0.776856, 0.597575, 0.496207, 0.471714];
+const NORMS: [f32; 12] = [
+    1.53273, 1.33407, 1.08197, 0.958219, 1.27374, 0.932342, 0.761765, 0.665462, 0.776856, 0.597575, 0.496207, 0.471714,
+];
 
 /// The OJD pedal's shaper, as Surge's `ojd_waveshaper_ps` has it.
 #[inline]
@@ -214,8 +217,13 @@ mod tests {
     use super::*;
 
     const CUTOFF: f32 = 1000.0;
-    const RESPONSES: [WarpResponse; 5] =
-        [WarpResponse::LowPass, WarpResponse::HighPass, WarpResponse::Notch, WarpResponse::BandPass, WarpResponse::AllPass];
+    const RESPONSES: [WarpResponse; 5] = [
+        WarpResponse::LowPass,
+        WarpResponse::HighPass,
+        WarpResponse::Notch,
+        WarpResponse::BandPass,
+        WarpResponse::AllPass,
+    ];
 
     fn controls(resonance: f32) -> Controls {
         Controls { hertz: CUTOFF, resonance, extra: 0.0 }
@@ -244,7 +252,8 @@ mod tests {
                         for f in [20.0, 1000.0, 2000.0] {
                             let measured = gain::<WarpState>(setup, controls(0.3), f, 1e-3);
                             let designed = design(setup, 0.3, f);
-                            let close = (db(measured) - db(designed)).abs() < 0.3 || (designed < 1e-4 && measured < 3e-4);
+                            let close =
+                                (db(measured) - db(designed)).abs() < 0.3 || (designed < 1e-4 && measured < 3e-4);
                             assert!(close, "{setup:?} at {f}: {} against {}", db(measured), db(designed));
                         }
                     }
@@ -292,7 +301,8 @@ mod tests {
     fn loud_sound_bends_each_as_its_saturator_does() {
         // The resonance warp's saturated states eat the resonance: a loud sine at the cutoff of a
         // resonant low pass is far quieter, against itself, than a quiet one.
-        let setup = WarpSetup { warp: Warp::Resonance, response: WarpResponse::LowPass, stages: 1, saturator: Saturator::Tanh };
+        let setup =
+            WarpSetup { warp: Warp::Resonance, response: WarpResponse::LowPass, stages: 1, saturator: Saturator::Tanh };
         let quiet = gain::<WarpState>(setup, controls(0.8), 1000.0, 1e-3);
         let loud = gain::<WarpState>(setup, controls(0.8), 1000.0, 1.0);
         assert!(loud < quiet * 0.5, "{loud} {quiet}");

@@ -27,8 +27,6 @@
 //! as a processor has. They are summed lane by lane, the lanes in a fixed order, and the blocks
 //! only up to the last that sounds.
 
-
-
 use crate::oscillator::{phase_of_cycles, sin_of_phase};
 
 /// The sine and cosine of so many cycles, by the oscillators' own sine, within 2e-7 of libm's
@@ -87,7 +85,8 @@ impl Bank {
     /// Bytes [`Bank::new`] allocates for so many partials.
     pub fn memory(partials: usize) -> usize {
         let blocks = partials.div_ceil(WIDTH);
-        blocks * std::mem::size_of::<Block>() + blocks * WIDTH * (std::mem::size_of::<f32>() + std::mem::size_of::<f64>())
+        blocks * std::mem::size_of::<Block>()
+            + blocks * WIDTH * (std::mem::size_of::<f32>() + std::mem::size_of::<f64>())
     }
 
     /// How many partials it holds.

@@ -1170,28 +1170,28 @@ fn finite3(a: [f64; 3], otherwise: [f64; 3]) -> [f64; 3] {
 }
 
 mod body;
-mod grains;
-mod grip;
-mod loose;
-mod rolls;
-mod rub;
 mod breaking;
 mod contacts;
+mod grains;
+mod grip;
 mod inside;
+mod loose;
 mod making;
 mod queries;
+mod rolls;
+mod rub;
 mod setup;
 mod step;
 mod tuning;
 
-pub use grains::MOST_GRAINS;
 use grains::Grains;
+pub use grains::MOST_GRAINS;
+use grip::Gripping;
 pub use grip::MOST_GRIPS;
 pub use rolls::MOST_ROLLS;
+use rolls::Rolling;
 pub use rub::MOST_RUBS;
 use rub::Rubbing;
-use rolls::Rolling;
-use grip::Gripping;
 
 #[cfg(test)]
 mod tests;

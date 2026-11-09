@@ -24,7 +24,8 @@ fn the_counting_allocator_counts() {
 /// oversampled 4 times.
 fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
     use calmsynth_engine::settings::{SettingChange, SettingValue};
-    let mut spec: std::sync::Arc<dyn ModuleSpec> = std::sync::Arc::new(calmsynth_engine::modules::CodeModule::default());
+    let mut spec: std::sync::Arc<dyn ModuleSpec> =
+        std::sync::Arc::new(calmsynth_engine::modules::CodeModule::default());
     for (name, change) in [
         ("variables", SettingChange::Whole(5)),
         ("variable 5 type", SettingChange::Choice(5)),
@@ -38,7 +39,13 @@ fn code_compiled() -> std::sync::Arc<dyn ModuleSpec> {
         ("oversampling", SettingChange::Choice(2)),
         ("window", SettingChange::Choice(0)),
         ("spectrum", SettingChange::Code { text: "mag = mag * 0.5 + mags[bin + 1] * 0".into(), compiled: None }),
-        ("code", SettingChange::Code { text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x\nv5[x] = x".into(), compiled: None }),
+        (
+            "code",
+            SettingChange::Code {
+                text: "v3 = x\ny = v3[n - 100.5] + y[n-3]\nv4 = x\nv5[x] = x".into(),
+                compiled: None,
+            },
+        ),
     ] {
         spec = spec.with_setting(name, &change).unwrap();
     }

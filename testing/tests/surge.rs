@@ -17,7 +17,11 @@ fn into_block(block: calmsynth_engine::modules::SurgeFilterBlock) -> (Document, 
 }
 
 /// The block whole and in odd blocks is the same to the bit, finite, and heard.
-fn block_plays_alike(block: calmsynth_engine::modules::SurgeFilterBlock, played: &[Event], what: &str) -> (Vec<f32>, Vec<f32>) {
+fn block_plays_alike(
+    block: calmsynth_engine::modules::SurgeFilterBlock,
+    played: &[Event],
+    what: &str,
+) -> (Vec<f32>, Vec<f32>) {
     let (patch, _) = into_block(block);
     let whole = render(&patch, CONFIG, &[24_000], played);
     let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 500, 23_403], played);
@@ -109,7 +113,13 @@ fn the_string_oscillator_is_the_same_whatever_the_blocks() {
     for string in [
         S::default(),
         S { exciter: Exciter::ConstantPinkNoise, two_x: true, key_track: true, compensate: true, ..S::default() },
-        S { exciter: Exciter::BurstSweep, interpolation: Interpolation::Linear, absolute: true, detune: 3.0, ..S::default() },
+        S {
+            exciter: Exciter::BurstSweep,
+            interpolation: Interpolation::Linear,
+            absolute: true,
+            detune: 3.0,
+            ..S::default()
+        },
     ] {
         let (patch, module) = alone(string);
         plays_alike(
@@ -136,7 +146,8 @@ fn the_string_oscillator_is_the_same_whatever_the_blocks() {
 fn the_string_oscillators_audio_in_drives_the_strings() {
     use calmsynth_dsp::surge::string::Exciter;
     use calmsynth_engine::modules::SurgeString as S;
-    let silent = render(&alone(S { exciter: Exciter::AudioIn, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
+    let silent =
+        render(&alone(S { exciter: Exciter::AudioIn, ..S::default() }).0, CONFIG, &[24_000], &[pressed(0, 57)]).left;
     assert!(rms(&silent[2_000..]) < 1e-6, "{}", rms(&silent[2_000..]));
     let driven = with_fm(S { exciter: Exciter::AudioIn, ..S::default() }, S::AUDIO_IN);
     assert!(rms(&driven[2_000..]) > 1e-2, "{}", rms(&driven[2_000..]));
@@ -223,7 +234,8 @@ fn every_shape_is_the_same_whatever_the_blocks() {
         let spec =
             lfo_with(&[("shape", SettingChange::Choice(shape)), ("scene LFO", SettingChange::Switch(shape % 2 == 1))]);
         let (patch, module) = lfo_alone(spec, SurgeLfo::LFO);
-        let mut played: Vec<Event> = (0..16).map(|k| moved(0, module, SurgeLfo::step(k), (k as f32 / 8.0) - 1.0)).collect();
+        let mut played: Vec<Event> =
+            (0..16).map(|k| moved(0, module, SurgeLfo::step(k), (k as f32 / 8.0) - 1.0)).collect();
         played.extend([pressed(0, 60), moved(5_000, module, SurgeLfo::RATE, 9.0), released(40_000, 60)]);
         plays_alike(&patch, &played);
     }
@@ -271,9 +283,10 @@ fn splitting_and_removing_mseg_segments_keeps_their_rests() {
     assert_eq!(inputs.len(), SurgeLfo::level(4));
 }
 
-
-use calmsynth_engine::modules::{Oscillator, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeWaveshaper, SurgeWavetable};
 use calmsynth_engine::modules::{LegacyLadder, SurgeComb, SurgeFilter, SurgeSampleAndHold, VintageLadder};
+use calmsynth_engine::modules::{
+    Oscillator, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeWaveshaper, SurgeWavetable,
+};
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleId, ModuleSpec, Played};
 use calmsynth_render::render;
 
@@ -348,7 +361,8 @@ fn the_classic_oscillators_fm_input_is_heard() {
         patch.connect(modulator.port(0), module.port(SurgeClassic::FM)).unwrap();
         render(&patch, CONFIG, &[24_000], &played).left
     };
-    let plain = render(&alone(SurgeClassic { retrigger: true, ..SurgeClassic::default() }).0, CONFIG, &[24_000], &played).left;
+    let plain =
+        render(&alone(SurgeClassic { retrigger: true, ..SurgeClassic::default() }).0, CONFIG, &[24_000], &played).left;
     assert_eq!(make(0.0), plain);
     let bent = make(0.5);
     let difference: f64 = bent.iter().zip(&plain).map(|(a, b)| f64::from(a - b).abs()).sum();
@@ -370,8 +384,15 @@ fn difference(a: &[f32], b: &[f32]) -> f64 {
 #[test]
 fn the_sine_oscillator_is_the_same_whatever_the_blocks() {
     use calmsynth_engine::modules::SurgeSine as S;
-    let (patch, module) =
-        alone(S { wide: true, voices: 4, retrigger: true, shape: 5, low_cut_on: true, high_cut_on: true, ..S::default() });
+    let (patch, module) = alone(S {
+        wide: true,
+        voices: 4,
+        retrigger: true,
+        shape: 5,
+        low_cut_on: true,
+        high_cut_on: true,
+        ..S::default()
+    });
     let (left, right) = plays_alike(
         &patch,
         &[
@@ -514,7 +535,8 @@ fn the_sxt_filter_is_the_same_whatever_the_blocks() {
 #[test]
 fn the_legacy_ladder_is_the_same_whatever_the_blocks() {
     for subtype in 0..4 {
-        let (patch, module) = through(LegacyLadder { subtype, cutoff: 10.0, resonance: 0.3, ..LegacyLadder::default() });
+        let (patch, module) =
+            through(LegacyLadder { subtype, cutoff: 10.0, resonance: 0.3, ..LegacyLadder::default() });
         plays_alike(&patch, &filter_moves(module, LegacyLadder::CUTOFF, LegacyLadder::RESONANCE));
     }
 }
@@ -660,7 +682,9 @@ fn the_alias_oscillators_audio_in_is_heard() {
     let source = patch.add(Oscillator::ratio(1.37));
     patch.connect(source.port(0), module.port(SurgeAlias::AUDIO_IN)).unwrap();
     let fed = render(&patch, CONFIG, &[24_000], &played).left;
-    let spread = |x: &[f32]| x[12_000..].iter().fold(f32::MIN, |a, &b| a.max(b)) - x[12_000..].iter().fold(f32::MAX, |a, &b| a.min(b));
+    let spread = |x: &[f32]| {
+        x[12_000..].iter().fold(f32::MIN, |a, &b| a.max(b)) - x[12_000..].iter().fold(f32::MAX, |a, &b| a.min(b))
+    };
     assert!(spread(&quiet) < 1e-3, "{}", spread(&quiet));
     assert!(spread(&fed) > 0.1, "{}", spread(&fed));
 }
@@ -937,7 +961,10 @@ fn twists_controls_are_labelled_by_their_engine() {
     assert_eq!(names, ["harmonics", "timbre", "morph", "aux mix"]);
     let labels: Vec<_> = waveforms.iter().map(|(_, label, _)| *label).collect();
     assert_eq!(labels, ["detune", "square shape", "saw shape", "sync mix"]);
-    assert_eq!(labelled(5, 1).iter().map(|(_, label, _)| *label).collect::<Vec<_>>(), ["bank", "morph X", "morph Y", "lo-fi pan"]);
+    assert_eq!(
+        labelled(5, 1).iter().map(|(_, label, _)| *label).collect::<Vec<_>>(),
+        ["bank", "morph X", "morph Y", "lo-fi pan"]
+    );
     for engine in 0..16 {
         let controls = labelled(engine, 0);
         assert!(controls.iter().all(|(name, label, about)| name.len() > 0 && label.len() > 0 && about.len() > 40));

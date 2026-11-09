@@ -122,7 +122,11 @@ impl Shape for FilterShape {
                     options: RESPONSE_NAMES,
                 },
             },
-            Setting { category: "", name: "stages", value: SettingValue::Whole { value: self.stages as i64, least: 1, most: 8 } },
+            Setting {
+                category: "",
+                name: "stages",
+                value: SettingValue::Whole { value: self.stages as i64, least: 1, most: 8 },
+            },
         ]
     }
 

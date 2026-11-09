@@ -108,7 +108,8 @@ impl ExcitableUnit {
         }
         let loudest = levels.iter().fold(0.0f32, |a, &b| a.max(b));
         for level in levels.iter_mut() {
-            *level = if *level > 0.0 && loudest > 0.0 { (10.0 * libm::log10f(*level / loudest)).max(FLOOR) } else { FLOOR };
+            *level =
+                if *level > 0.0 && loudest > 0.0 { (10.0 * libm::log10f(*level / loudest)).max(FLOOR) } else { FLOOR };
         }
     }
 
@@ -149,7 +150,10 @@ impl ModuleSpec for ExcitableMorph {
             Input::partials("least excited"),
             Input::partials("most excited"),
             Input::partials("probe"),
-            Input::parameter("smoothing", 0.02, crate::module::Combines::Adds).unit("seconds").range(0.0, 2.0).depth(-0.01, 0.01),
+            Input::parameter("smoothing", 0.02, crate::module::Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 2.0)
+                .depth(-0.01, 0.01),
         ]
     }
 

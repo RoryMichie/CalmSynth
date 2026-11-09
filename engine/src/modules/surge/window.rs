@@ -162,7 +162,11 @@ impl ModuleSpec for SurgeWindow {
                 name: "frame size",
                 value: SettingValue::Choice { chosen: frame_choice, options: FRAME_SIZES },
             },
-            Setting { category: "", name: "window", value: SettingValue::Choice { chosen: self.window, options: WINDOWS } },
+            Setting {
+                category: "",
+                name: "window",
+                value: SettingValue::Choice { chosen: self.window, options: WINDOWS },
+            },
             Setting { category: "", name: "continuous morph", value: SettingValue::Switch(self.continuous) },
             Setting { category: "", name: "low cut on", value: SettingValue::Switch(self.low_cut_on) },
             Setting { category: "", name: "high cut on", value: SettingValue::Switch(self.high_cut_on) },
@@ -174,7 +178,11 @@ impl ModuleSpec for SurgeWindow {
             Setting { category: "", name: "detune in hertz", value: SettingValue::Switch(self.absolute) },
             Setting { category: "", name: "wide", value: SettingValue::Switch(self.wide) },
             Setting { category: "", name: "retrigger", value: SettingValue::Switch(self.retrigger) },
-            Setting { category: "", name: "key tracking", value: SettingValue::Number { value: self.tracking, unit: "" } },
+            Setting {
+                category: "",
+                name: "key tracking",
+                value: SettingValue::Number { value: self.tracking, unit: "" },
+            },
         ]
     }
 
@@ -229,15 +237,18 @@ impl ModuleSpec for SurgeWindow {
 
     fn own_inputs(&self) -> Vec<Input> {
         let detune = if self.absolute {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("hertz").range(0.0, 192.0).nudged_by(0.5)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("hertz")
+                .range(0.0, 192.0)
+                .nudged_by(0.5)
         } else {
-            Input::parameter("unison detune", self.detune, Combines::Adds).unit("cents").range(0.0, 1200.0).nudged_by(1.0)
+            Input::parameter("unison detune", self.detune, Combines::Adds)
+                .unit("cents")
+                .range(0.0, 1200.0)
+                .nudged_by(1.0)
         };
         let cut = |name, value| {
-            Input::parameter(name, value, Combines::Adds)
-                .unit("hertz")
-                .range(LEAST_CUT, MOST_CUT)
-                .nudged_by(10.0)
+            Input::parameter(name, value, Combines::Adds).unit("hertz").range(LEAST_CUT, MOST_CUT).nudged_by(10.0)
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),

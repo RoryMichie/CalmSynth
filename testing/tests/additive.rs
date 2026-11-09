@@ -184,8 +184,8 @@ fn a_chain_is_per_voice_where_any_member_is() {
 // Shapers: each heard through a source and the render.
 
 use calmsynth_engine::modules::{
-    Choose, ChooseMode, Envelopes, Level, NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, Placing,
-    Spread, SpreadShape, Stretch, Tilt,
+    Choose, ChooseMode, Envelopes, Level, NotchSpacing, Notches, NotchesShape, Numbers, PartialFilter, Placing, Spread,
+    SpreadShape, Stretch, Tilt,
 };
 use calmsynth_engine::{ModuleId, ModuleSpec};
 use std::sync::Arc;
@@ -296,7 +296,8 @@ fn notches_cut_where_the_comb_has_them() {
     // harmonics of 220, the even between them, and no fade.
     let notches = Notches::new(NotchesShape { spacing: NotchSpacing::Hertz });
     // Ports: partials, spacing, position, rate, depth, sharpness, lowest, highest, fade.
-    let [left, _] = harmonic_levels(8, vec![Arc::new(notches)], &[(0, 1, 440.0), (0, 6, 20.0), (0, 7, 20_000.0), (0, 8, 0.0)]);
+    let [left, _] =
+        harmonic_levels(8, vec![Arc::new(notches)], &[(0, 1, 440.0), (0, 6, 20.0), (0, 7, 20_000.0), (0, 8, 0.0)]);
     let share = |n: usize| left[n - 1] / saw(n);
     for n in [1, 3, 5] {
         assert!(share(n) < 0.01, "harmonic {n}: {}", share(n));
@@ -366,14 +367,18 @@ fn every_shaper_in_a_chain_is_the_same_in_any_blocks_and_as_the_reference() {
 
 #[test]
 fn envelopes_hold_the_voice_through_the_release_and_then_let_it_go() {
-    let (mut patch, ids) =
-        through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Envelopes::default())]);
+    let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Envelopes::default())]);
     // A sustain of 1, a release of 0.6 s at 220 Hz, and a ratio of 1.
     for (port, rest) in [(3, 1.0), (4, 0.6), (5, 220.0), (6, 1.0)] {
         patch.set_rest(ids[0].port(port), rest).unwrap();
     }
     let released = 12_000;
-    let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57), Event { at: released, played: Played::Released { key: 57 } }]);
+    let heard = render(
+        &patch,
+        CONFIG,
+        &[96_000],
+        &[pressed(0, 57), Event { at: released, played: Played::Released { key: 57 } }],
+    );
     // 0.3 s after the key, half the release: 30 dB down, still sounding.
     let at = released + 14_400;
     let db = 20.0 * level(&heard.left[at - 1200..at + 1200], 220.0).log10();
@@ -609,7 +614,8 @@ fn formulas_place_and_level_the_partials() {
         ("level formula", FormulaAbout::ModeLevel, table(&|n| 1.0 / (n * n)), "1/n^2"),
     ] {
         let _ = about;
-        let changed = patch.module(source).unwrap().with_setting(name, &SettingChange::Formula(made, text.into())).unwrap();
+        let changed =
+            patch.module(source).unwrap().with_setting(name, &SettingChange::Formula(made, text.into())).unwrap();
         patch.replace(source, changed).unwrap();
     }
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
@@ -662,7 +668,8 @@ fn a_string_struck_in_the_middle_has_no_even_modes() {
     let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
     let tail = &heard.left[24_000..];
     for n in 1..=8 {
-        let expected = ((std::f64::consts::PI * n as f64 * 0.5).sin() * (std::f64::consts::PI * n as f64 * 0.3).sin()).abs();
+        let expected =
+            ((std::f64::consts::PI * n as f64 * 0.5).sin() * (std::f64::consts::PI * n as f64 * 0.3).sin()).abs();
         assert!((level(tail, 220.0 * n as f64) - expected).abs() < 3e-3, "mode {n}");
     }
 }
@@ -750,12 +757,16 @@ fn flutter_moves_each_partial_s_level_within_its_depth_and_alone() {
     patch.set_rest(ids[0].port(1), 6.0).unwrap();
     patch.set_rest(ids[0].port(3), 8.0).unwrap();
     let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57)]);
-    let one: Vec<f64> = levels_over_time(&heard.left[4800..], 220.0).iter().map(|db| db - 20.0 * saw(1).log10()).collect();
-    let two: Vec<f64> = levels_over_time(&heard.left[4800..], 440.0).iter().map(|db| db - 20.0 * saw(2).log10()).collect();
+    let one: Vec<f64> =
+        levels_over_time(&heard.left[4800..], 220.0).iter().map(|db| db - 20.0 * saw(1).log10()).collect();
+    let two: Vec<f64> =
+        levels_over_time(&heard.left[4800..], 440.0).iter().map(|db| db - 20.0 * saw(2).log10()).collect();
     for db in one.iter().chain(&two) {
         assert!(db.abs() < 6.5, "{db} dB from where it rests");
     }
-    let span = |levels: &[f64]| levels.iter().cloned().fold(f64::MIN, f64::max) - levels.iter().cloned().fold(f64::MAX, f64::min);
+    let span = |levels: &[f64]| {
+        levels.iter().cloned().fold(f64::MIN, f64::max) - levels.iter().cloned().fold(f64::MAX, f64::min)
+    };
     assert!(span(&one) > 3.0 && span(&two) > 3.0, "{} and {}", span(&one), span(&two));
     // Each its own path: the two not moving together.
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
@@ -859,17 +870,18 @@ fn the_render_s_phase_moves_the_wave() {
     let renderer = patch.modules().find(|(_, spec)| spec.name() == "additive/render").unwrap().0;
     patch.set_rest(renderer.port(2), 0.25).unwrap();
     let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]).left;
-    let out = worst(&heard, |c, _| saw(1) * (c + std::f64::consts::FRAC_PI_2).sin() - saw(2) * (2.0 * c + std::f64::consts::PI).sin(), 1.0);
+    let out = worst(
+        &heard,
+        |c, _| saw(1) * (c + std::f64::consts::FRAC_PI_2).sin() - saw(2) * (2.0 * c + std::f64::consts::PI).sin(),
+        1.0,
+    );
     assert!(out < 2e-3, "out by {out}");
 }
 
 #[test]
 fn the_new_modules_are_the_same_in_any_blocks_and_as_the_reference() {
-    let between: Vec<Arc<dyn ModuleSpec>> = vec![
-        Arc::new(Flutter::default()),
-        Arc::new(PartialCompressor::default()),
-        Arc::new(PartialStack::default()),
-    ];
+    let between: Vec<Arc<dyn ModuleSpec>> =
+        vec![Arc::new(Flutter::default()), Arc::new(PartialCompressor::default()), Arc::new(PartialStack::default())];
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Square, 60), between);
     let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
     patch.replace(source, Arc::new(Operators::default())).unwrap();
@@ -919,7 +931,8 @@ fn particles_come_and_go_at_their_intervals_only() {
     let fifth = 220.0 * 2f64.powf(7.0 / 12.0);
     // Particles at the fifth and the octave, on and off; nothing at a fourth, where none may be.
     let over = levels_over_time(tail, fifth);
-    let (loudest, quietest) = (over.iter().cloned().fold(f64::MIN, f64::max), over.iter().cloned().fold(f64::MAX, f64::min));
+    let (loudest, quietest) =
+        (over.iter().cloned().fold(f64::MIN, f64::max), over.iter().cloned().fold(f64::MAX, f64::min));
     assert!(loudest - quietest > 12.0, "the fifth from {quietest} to {loudest} dB");
     assert!(level(tail, 440.0) > 0.02);
     assert!(level(tail, 220.0 * 2f64.powf(5.0 / 12.0)) < 2e-3);
@@ -968,7 +981,9 @@ mod resynthesis {
                 for (side, channel) in channels.iter_mut().enumerate() {
                     let sum: f64 = sines
                         .iter()
-                        .map(|&(hertz, l, r)| f64::from(if side == 0 { l } else { r }) * (std::f64::consts::TAU * hertz * t).sin())
+                        .map(|&(hertz, l, r)| {
+                            f64::from(if side == 0 { l } else { r }) * (std::f64::consts::TAU * hertz * t).sin()
+                        })
                         .sum();
                     channel.push(sum as f32);
                 }
@@ -1152,7 +1167,8 @@ mod resynthesis {
         let right: Vec<f32> = (0..48_000)
             .map(|n| {
                 let t = n as f64 / RATE;
-                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>()
+                    as f32
             })
             .collect();
         let audio = Arc::new(SampleAudio::new(vec![left.clone(), right.clone()], RATE, Some(60), None));
@@ -1239,13 +1255,16 @@ mod resynthesis {
                 if (0.2..0.3).contains(&t) {
                     return 0.0;
                 }
-                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>() as f32
+                [110.0, 440.0, 795.0, 3300.0].iter().map(|f| 0.2 * (std::f64::consts::TAU * f * t).sin()).sum::<f64>()
+                    as f32
             })
             .collect();
         let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], RATE, Some(60), None));
         for reuse in [false, true] {
-            let mut spec: Arc<dyn ModuleSpec> =
-                Arc::new(Resynthesis::with(audio.clone(), SampleReference { name: "test".into(), ..SampleReference::default() }));
+            let mut spec: Arc<dyn ModuleSpec> = Arc::new(Resynthesis::with(
+                audio.clone(),
+                SampleReference { name: "test".into(), ..SampleReference::default() },
+            ));
             spec = spec.with_setting("model", &SettingChange::Choice(1)).unwrap();
             let mut patch = Document::new();
             let source = patch.add_named(spec, "resynthesis".into());
@@ -1276,7 +1295,8 @@ mod resynthesis {
             // One voice, so the second note is played by the voice that played the first.
             patch.set_voices(1).unwrap();
             let again = 40_000;
-            let released = calmsynth_engine::Event { at: again, played: calmsynth_engine::Played::Released { key: 60 } };
+            let released =
+                calmsynth_engine::Event { at: again, played: calmsynth_engine::Played::Released { key: 60 } };
             let played = [pressed(0, 60), released, pressed(again, 60)];
             let heard = render(&patch, CONFIG, &[80_000], &played).left;
             // From a tenth of a second in, the first note's sines faded and the envelope steady.
@@ -1344,8 +1364,11 @@ fn a_stack_skips_partials_none_of_whose_copies_can_sound() {
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 1024), vec![stack]);
         let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
         let table: Arc<[f32]> = (1..=1024).map(|n| (1025 - n) as f32).collect();
-        let falling =
-            patch.module(source).unwrap().with_setting("ratio formula", &SettingChange::Formula(table, "1025 - n".into())).unwrap();
+        let falling = patch
+            .module(source)
+            .unwrap()
+            .with_setting("ratio formula", &SettingChange::Formula(table, "1025 - n".into()))
+            .unwrap();
         patch.replace(source, falling).unwrap();
         patch.set_rest(ids[0].port(PartialStack::DETUNE), 0.0).unwrap();
         let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 48)]);
@@ -1358,9 +1381,9 @@ fn a_stack_skips_partials_none_of_whose_copies_can_sound() {
 mod phase_loudest_lag {
     use std::sync::Arc;
 
+    use calmsynth_engine::ModuleSpec;
     use calmsynth_engine::modules::{HarmonicShape, Harmonics, Lag, Loudest, Phase};
     use calmsynth_engine::settings::SettingChange;
-    use calmsynth_engine::ModuleSpec;
     use calmsynth_render::render;
     use calmsynth_testing::assert_same_bits;
     use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -1369,14 +1392,18 @@ mod phase_loudest_lag {
 
     /// The peak of 64 harmonics of one level at A3 with every phase set so, after the first frames.
     fn peak(phasing: &str) -> f32 {
-        let phase = Phase::default().with_setting("phasing", &SettingChange::Choice(match phasing {
-            "zero" => 0,
-            _ => 3,
-        }));
+        let phase = Phase::default().with_setting(
+            "phasing",
+            &SettingChange::Choice(match phasing {
+                "zero" => 0,
+                _ => 3,
+            }),
+        );
         let (mut patch, _) = through(Harmonics::of(HarmonicShape::Formula, 64), vec![phase.unwrap()]);
         let source = patch.modules().find(|(_, spec)| spec.name() == "additive/harmonics").unwrap().0;
         let flat: Arc<[f32]> = vec![0.05; 1024].into();
-        let flat = patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(flat, "0.05".into()));
+        let flat =
+            patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(flat, "0.05".into()));
         patch.replace(source, flat.unwrap()).unwrap();
         let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
         heard.left[4800..].iter().fold(0.0f32, |a, &b| a.max(b.abs()))
@@ -1445,9 +1472,9 @@ mod phase_loudest_lag {
 mod magnet {
     use std::sync::Arc;
 
+    use calmsynth_engine::ModuleSpec;
     use calmsynth_engine::modules::{HarmonicShape, Harmonics, Magnet};
     use calmsynth_engine::settings::SettingChange;
-    use calmsynth_engine::ModuleSpec;
     use calmsynth_render::render;
     use calmsynth_testing::assert_same_bits;
     use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -1522,7 +1549,10 @@ mod excitable {
         let source = patch.add(Harmonics::of(HarmonicShape::Formula, levels.len()));
         let mut table = vec![0.0; 1024];
         table[..levels.len()].copy_from_slice(levels);
-        let changed = patch.module(source).unwrap().with_setting("level formula", &SettingChange::Formula(table.into(), "test".into()));
+        let changed = patch
+            .module(source)
+            .unwrap()
+            .with_setting("level formula", &SettingChange::Formula(table.into(), "test".into()));
         patch.replace(source, changed.unwrap()).unwrap();
         source
     }
@@ -1536,7 +1566,12 @@ mod excitable {
         let b = patch.add(Harmonics::of(HarmonicShape::Square, 8));
         let least = levels(&mut patch, &[1.0]);
         let most = levels(&mut patch, &[1.0, 1.0]);
-        for (from, to) in [(a, ExcitableMorph::A), (b, ExcitableMorph::B), (least, ExcitableMorph::LEAST), (most, ExcitableMorph::MOST)] {
+        for (from, to) in [
+            (a, ExcitableMorph::A),
+            (b, ExcitableMorph::B),
+            (least, ExcitableMorph::LEAST),
+            (most, ExcitableMorph::MOST),
+        ] {
             patch.connect(from.port(0), morph.port(to)).unwrap();
         }
         if let Some(second) = second {
@@ -1724,7 +1759,8 @@ mod sync_and_saturator {
         let wave: Vec<f32> = (0..48_000)
             .map(|n| {
                 let t = n as f64 / 48_000.0;
-                (0.4 * (std::f64::consts::TAU * 55.0 * t).sin() + 0.2 * (std::f64::consts::TAU * 1000.0 * t).sin()) as f32
+                (0.4 * (std::f64::consts::TAU * 55.0 * t).sin() + 0.2 * (std::f64::consts::TAU * 1000.0 * t).sin())
+                    as f32
             })
             .collect();
         let audio = Arc::new(SampleAudio::new(vec![wave.clone(), wave], 48_000.0, Some(60), None));
@@ -1797,9 +1833,12 @@ mod spectral_delay {
         for (port, rest) in [(3, 1.0), (4, 0.01), (5, 220.0), (6, 1.0)] {
             patch.set_rest(ids[0].port(port), rest).unwrap();
         }
-        for (port, rest) in
-            [(SpectralDelay::TIME, time), (SpectralDelay::TILT, tilt), (SpectralDelay::FEEDBACK, feedback), (SpectralDelay::MIX, mix)]
-        {
+        for (port, rest) in [
+            (SpectralDelay::TIME, time),
+            (SpectralDelay::TILT, tilt),
+            (SpectralDelay::FEEDBACK, feedback),
+            (SpectralDelay::MIX, mix),
+        ] {
             patch.set_rest(ids[1].port(port), rest).unwrap();
         }
         let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
@@ -1814,8 +1853,12 @@ mod spectral_delay {
     #[test]
     fn a_partial_echoes_after_its_time_and_again_at_the_feedback() {
         let heard = echoed(0.3, 0.0, 0.5);
-        let (gap, first, between, second) = (at(&heard, 0.15, 0.25), at(&heard, 0.32, 0.38), at(&heard, 0.45, 0.55), at(&heard, 0.62, 0.68));
-        assert!(gap < 1e-3 && (first - 1.0).abs() < 0.01 && between < 1e-3 && (second - 0.5).abs() < 0.01, "{gap} {first} {between} {second}");
+        let (gap, first, between, second) =
+            (at(&heard, 0.15, 0.25), at(&heard, 0.32, 0.38), at(&heard, 0.45, 0.55), at(&heard, 0.62, 0.68));
+        assert!(
+            gap < 1e-3 && (first - 1.0).abs() < 0.01 && between < 1e-3 && (second - 0.5).abs() < 0.01,
+            "{gap} {first} {between} {second}"
+        );
     }
 
     #[test]
@@ -1834,8 +1877,12 @@ mod spectral_delay {
         assert!(now < 1e-4 && (then - 1.0).abs() < 0.01 && again < 1e-3, "{now} {then} {again}");
         // A tilt of 1: the echo at 220 Hz at 0.11 s, before the sound at 0.5.
         let heard = echoed_with(at_time, 0.5, 1.0, 0.0, 1.0);
-        let (now, echo, between, sound) = (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.45), at(&heard, 0.52, 0.58));
-        assert!(now < 1e-4 && (echo - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01, "{now} {echo} {between} {sound}");
+        let (now, echo, between, sound) =
+            (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.45), at(&heard, 0.52, 0.58));
+        assert!(
+            now < 1e-4 && (echo - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01,
+            "{now} {echo} {between} {sound}"
+        );
     }
 
     #[test]
@@ -1843,7 +1890,12 @@ mod spectral_delay {
         // A sine with no envelope, which gives on for as long as it is asked: once its key is up
         // the delay hears no more of it, echoes what came before, and lets the voice go.
         let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(SpectralDelay::default())]);
-        for (port, rest) in [(SpectralDelay::TIME, 0.3), (SpectralDelay::TILT, 0.0), (SpectralDelay::FEEDBACK, 0.0), (SpectralDelay::MIX, 1.0)] {
+        for (port, rest) in [
+            (SpectralDelay::TIME, 0.3),
+            (SpectralDelay::TILT, 0.0),
+            (SpectralDelay::FEEDBACK, 0.0),
+            (SpectralDelay::MIX, 1.0),
+        ] {
             patch.set_rest(ids[0].port(port), rest).unwrap();
         }
         let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
@@ -1856,7 +1908,8 @@ mod spectral_delay {
     #[test]
     fn the_spectral_delay_is_the_same_bits_in_any_blocks_and_as_the_reference() {
         for dry_at_time in [false, true] {
-            let modules: Vec<Arc<dyn ModuleSpec>> = vec![Arc::new(SpectralDelay { dry_at_time, ..SpectralDelay::default() })];
+            let modules: Vec<Arc<dyn ModuleSpec>> =
+                vec![Arc::new(SpectralDelay { dry_at_time, ..SpectralDelay::default() })];
             let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Saw, 32), modules);
             patch.set_rest(ids[0].port(SpectralDelay::TIME), 0.03).unwrap();
             let played = [pressed(0, 57), pressed(3000, 62)];
@@ -1906,7 +1959,11 @@ mod other_spectral_delay {
 
     #[test]
     fn a_partial_sounds_only_after_its_time() {
-        let heard = delayed(OtherSpectralDelay::default(), &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)], 0.1);
+        let heard = delayed(
+            OtherSpectralDelay::default(),
+            &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)],
+            0.1,
+        );
         let (before, after, gone) = (at(&heard, 0.02, 0.25), at(&heard, 0.32, 0.38), at(&heard, 0.45, 0.6));
         assert!(before < 1e-4 && (after - 1.0).abs() < 0.01 && gone < 1e-3, "{before} {after} {gone}");
     }
@@ -1918,7 +1975,11 @@ mod other_spectral_delay {
         let heard = delayed(OtherSpectralDelay::default(), &rests, 0.1);
         assert!((at(&heard, 0.1, 0.17) - 1.0).abs() < 0.01 && at(&heard, 0.25, 0.4) < 1e-3);
         // Bent by a curve of 2, 2.18 octaves count as 4.77: no less than 0.
-        let heard = delayed(OtherSpectralDelay::default(), &[(OtherSpectralDelay::CURVE, 2.0), (OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.1)], 0.1);
+        let heard = delayed(
+            OtherSpectralDelay::default(),
+            &[(OtherSpectralDelay::CURVE, 2.0), (OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.1)],
+            0.1,
+        );
         assert!((at(&heard, 0.02, 0.08) - 1.0).abs() < 0.01, "{}", at(&heard, 0.02, 0.08));
     }
 
@@ -1979,21 +2040,31 @@ mod other_spectral_delay {
     fn dry_at_the_time_the_sound_comes_at_the_time_and_sooner_partials_lead_up_to_it() {
         // Pivot at 20 kHz, 0.03 s an octave: 220 Hz, 6.5 octaves below, at 0.105 s; the sound at 0.3.
         let at_time = OtherSpectralDelay { dry_at_time: true, ..OtherSpectralDelay::default() };
-        let rests = [(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::PIVOT, 20_000.0), (OtherSpectralDelay::SLOPE, 0.03)];
+        let rests =
+            [(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::PIVOT, 20_000.0), (OtherSpectralDelay::SLOPE, 0.03)];
         let heard = delayed(at_time, &rests, 0.1);
-        let (now, early, between, sound) = (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.19), at(&heard, 0.22, 0.28), at(&heard, 0.32, 0.38));
-        assert!(now < 1e-4 && (early - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01, "{now} {early} {between} {sound}");
+        let (now, early, between, sound) =
+            (at(&heard, 0.02, 0.08), at(&heard, 0.12, 0.19), at(&heard, 0.22, 0.28), at(&heard, 0.32, 0.38));
+        assert!(
+            now < 1e-4 && (early - 1.0).abs() < 0.01 && between < 1e-3 && (sound - 1.0).abs() < 0.01,
+            "{now} {early} {between} {sound}"
+        );
         // With transients, the attack lands at the time, the delayed partial falling away for it,
         // and the gate closes behind it.
         let gated = OtherSpectralDelay { transients: true, ..at_time };
         let heard = delayed(gated, &rests, 0.6);
-        let (now, early, attack, later) = (at(&heard, 0.0, 0.02), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.32), at(&heard, 0.45, 0.55));
-        assert!(now < 1e-4 && (early - 1.0).abs() < 0.01 && (attack - 1.0).abs() < 0.1 && (later - 1.0).abs() < 0.02, "{now} {early} {attack} {later}");
+        let (now, early, attack, later) =
+            (at(&heard, 0.0, 0.02), at(&heard, 0.12, 0.2), at(&heard, 0.3, 0.32), at(&heard, 0.45, 0.55));
+        assert!(
+            now < 1e-4 && (early - 1.0).abs() < 0.01 && (attack - 1.0).abs() < 0.1 && (later - 1.0).abs() < 0.02,
+            "{now} {early} {attack} {later}"
+        );
     }
 
     #[test]
     fn a_source_giving_on_after_its_key_lets_the_voice_go_after_the_longest() {
-        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(OtherSpectralDelay::default())]);
+        let (mut patch, ids) =
+            through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(OtherSpectralDelay::default())]);
         patch.set_rest(ids[0].port(OtherSpectralDelay::TIME), 0.3).unwrap();
         patch.set_rest(ids[0].port(OtherSpectralDelay::SLOPE), 0.0).unwrap();
         let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
@@ -2025,9 +2096,9 @@ mod other_spectral_delay {
 mod not_harmonic {
     use std::sync::Arc;
 
+    use calmsynth_engine::ModuleSpec;
     use calmsynth_engine::modules::{HarmonicShape, Harmonics, NotHarmonic};
     use calmsynth_engine::settings::SettingChange;
-    use calmsynth_engine::ModuleSpec;
     use calmsynth_render::render;
     use calmsynth_testing::assert_same_bits;
     use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -2052,7 +2123,8 @@ mod not_harmonic {
         patch.set_rest(ids[0].port(NotHarmonic::SEMITONES), -1.0).unwrap();
         let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left[4800..].to_vec();
         let minor = 1100.0 * 2f64.powf(-1.0 / 12.0);
-        let (third, moved, gone, fifth) = (level(&was, 1100.0), level(&heard, minor), level(&heard, 1100.0), level(&heard, 660.0));
+        let (third, moved, gone, fifth) =
+            (level(&was, 1100.0), level(&heard, minor), level(&heard, 1100.0), level(&heard, 660.0));
         assert!(third > 0.05 && (moved - third).abs() < 3e-3 && gone < 1e-3, "{third} {moved} {gone}");
         assert!((fifth - level(&was, 660.0)).abs() < 3e-3, "the rest as it was");
     }
@@ -2090,7 +2162,9 @@ fn the_intervals_dry_level_sets_the_chosen_partials_as_they_came() {
     patch.set_rest(ids[0].port(Intervals::LEVEL), 0.5).unwrap();
     patch.set_rest(ids[0].port(Intervals::DRY), 0.25).unwrap();
     let tail = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left[9600..].to_vec();
-    assert!((level(&tail, 220.0) - 0.25).abs() < 3e-3 && (level(&tail, 220.0 * 2f64.powf(7.0 / 12.0)) - 0.5).abs() < 3e-3);
+    assert!(
+        (level(&tail, 220.0) - 0.25).abs() < 3e-3 && (level(&tail, 220.0 * 2f64.powf(7.0 / 12.0)) - 0.5).abs() < 3e-3
+    );
     // Particles: at a dry of 0, only the particles.
     let intervals = Intervals { mode: IntervalMode::Particles, ..Intervals::default() }
         .with_setting("intervals", &calmsynth_engine::settings::SettingChange::Text("7, 12".into()))
@@ -2146,11 +2220,25 @@ mod release_through_delays {
         // The release, 0.3 s on, falling and not cut where the key came up 0.3 s before (Rory, 8
         // November 2026: "a harsh click ... when I release a voice", the delay hearing nothing
         // once the key was up, as an envelope modulating the source is outside the chain).
-        let other = released(Arc::new(OtherSpectralDelay::default()), &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)]);
+        let other = released(
+            Arc::new(OtherSpectralDelay::default()),
+            &[(OtherSpectralDelay::TIME, 0.3), (OtherSpectralDelay::SLOPE, 0.0)],
+        );
         let (held, falling, later) = (at(&other, 0.7, 0.8), at(&other, 0.8, 0.85), at(&other, 0.9, 1.0));
-        assert!((held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held && later > 0.05 && later < falling, "{held} {falling} {later}");
+        assert!(
+            (held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held && later > 0.05 && later < falling,
+            "{held} {falling} {later}"
+        );
         // The first delay's partials as they come, falling too, where they were cut at the key.
-        let first = released(Arc::new(SpectralDelay::default()), &[(SpectralDelay::TIME, 0.3), (SpectralDelay::TILT, 0.0), (SpectralDelay::FEEDBACK, 0.0), (SpectralDelay::MIX, 0.0)]);
+        let first = released(
+            Arc::new(SpectralDelay::default()),
+            &[
+                (SpectralDelay::TIME, 0.3),
+                (SpectralDelay::TILT, 0.0),
+                (SpectralDelay::FEEDBACK, 0.0),
+                (SpectralDelay::MIX, 0.0),
+            ],
+        );
         let (held, falling) = (at(&first, 0.4, 0.5), at(&first, 0.5, 0.55));
         assert!((held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held, "{held} {falling}");
     }

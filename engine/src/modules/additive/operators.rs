@@ -46,7 +46,8 @@ pub enum Algorithm {
     AllCarriers,
 }
 
-const ALGORITHMS: [Algorithm; 4] = [Algorithm::Stack, Algorithm::Pairs, Algorithm::ThreeIntoOne, Algorithm::AllCarriers];
+const ALGORITHMS: [Algorithm; 4] =
+    [Algorithm::Stack, Algorithm::Pairs, Algorithm::ThreeIntoOne, Algorithm::AllCarriers];
 const ALGORITHM_NAMES: &[&str] = &["stack", "pairs", "three into one", "all carriers"];
 const HARMONICS: [usize; 5] = [64, 128, 256, 512, 1024];
 const HARMONIC_NAMES: &[&str] = &["64", "128", "256", "512", "1024"];

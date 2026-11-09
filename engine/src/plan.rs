@@ -1058,7 +1058,8 @@ impl Handover {
     /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
     /// input.
     pub(crate) fn set_rest(&mut self, input: End, value: f32) -> bool {
-        let input = self.plan.aliases.iter().find(|(at, _)| *at == (input.module, input.port)).map_or(input, |&(_, to)| to);
+        let input =
+            self.plan.aliases.iter().find(|(at, _)| *at == (input.module, input.port)).map_or(input, |&(_, to)| to);
         let Some(port) = self.plan.slots.iter().find_map(|slot| {
             (slot.module == input.module)
                 .then(|| slot.document_ports.iter().position(|&index| index == Some(input.port)))
@@ -2989,11 +2990,8 @@ impl Tap {
     /// same factor.
     #[inline]
     fn reach(&self, (channel, count): (usize, usize)) -> (usize, Option<usize>) {
-        let (base, to) = if self.phases == 1 {
-            (self.channels, count)
-        } else {
-            (self.channels / self.phases, count / self.phases)
-        };
+        let (base, to) =
+            if self.phases == 1 { (self.channels, count) } else { (self.channels / self.phases, count / self.phases) };
         let (at, channel) = if self.phases == 1 { (0, channel) } else { (channel / to * base, channel % to) };
         match (base, to) {
             (1, _) => (at, None),
@@ -3477,7 +3475,14 @@ impl Planner {
                 body_of[module][half as usize] = Some(bodies.len());
                 let mut ports = body_ports(*spec, half, mixer);
                 crate::zones::widen(&mut ports, factors[module]);
-                bodies.push(Body { module, half, per_voice: voiced, group: module_group[module], ports, mixer: mixer_spec });
+                bodies.push(Body {
+                    module,
+                    half,
+                    per_voice: voiced,
+                    group: module_group[module],
+                    ports,
+                    mixer: mixer_spec,
+                });
             };
             if let Some(mixer) = mixer.filter(|mixer| mixer.before()) {
                 let (port, _) = mixer.input.expect("before only with an input for sound");
@@ -4062,7 +4067,15 @@ impl Planner {
                 }
                 rings_now.insert(connection.key, now);
                 let base = ports[port].base;
-                fed_by[slot_of[from]].push(Feed { tap, channels, side: connection.side, base, ring: first, across, by_note });
+                fed_by[slot_of[from]].push(Feed {
+                    tap,
+                    channels,
+                    side: connection.side,
+                    base,
+                    ring: first,
+                    across,
+                    by_note,
+                });
                 first
             });
             if let Some(by_note) = by_note {

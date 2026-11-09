@@ -58,7 +58,11 @@ fn marbles_shaken(roundness: f32, seconds: usize) {
     run(&mut world, seconds * 48000);
     let marbles: Vec<&Body> = world.bodies.iter().filter(|b| b.live && b.within.is_some()).collect();
     assert_eq!(marbles.len(), 4);
-    assert!(marbles.iter().all(|b| b.asleep), "roundness {roundness}: {:?}", marbles.iter().map(|b| length(b.speed)).collect::<Vec<_>>());
+    assert!(
+        marbles.iter().all(|b| b.asleep),
+        "roundness {roundness}: {:?}",
+        marbles.iter().map(|b| length(b.speed)).collect::<Vec<_>>()
+    );
 }
 
 #[test]

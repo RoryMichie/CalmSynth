@@ -21,8 +21,8 @@ use std::sync::Arc;
 
 use crate::ModuleId;
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Signal, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 
 /// The most partials a list may hold: the most a render may be set to (docs/engine/partials.md,
@@ -292,12 +292,8 @@ pub struct Chain {
 impl Chain {
     pub fn new(members: Vec<Member>, voicing: Voicing) -> Self {
         let shape = Arc::new(Shape::of(&members));
-        let capacity = members
-            .iter()
-            .filter_map(|member| member.spec.partials_capacity())
-            .max()
-            .unwrap_or(DEFAULT)
-            .clamp(1, MOST);
+        let capacity =
+            members.iter().filter_map(|member| member.spec.partials_capacity()).max().unwrap_or(DEFAULT).clamp(1, MOST);
         Self { members, voicing, capacity, shape }
     }
 
@@ -351,8 +347,7 @@ impl ModuleSpec for Chain {
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
         let capacity = self.capacity;
-        let units: usize =
-            self.members.iter().map(|member| member.spec.partial_unit_memory(config, capacity)).sum();
+        let units: usize = self.members.iter().map(|member| member.spec.partial_unit_memory(config, capacity)).sum();
         let lists = (self.members.len() + 2 + self.shape.merges) * List::memory(capacity);
         let scratch = (self.shape.inputs + self.shape.most_out) * std::mem::size_of::<f32>();
         let boxes = self.members.len() * (std::mem::size_of::<Box<dyn Unit>>() + std::mem::size_of::<List>());
@@ -592,7 +587,7 @@ impl Voice for SilentVoice {
 
 #[cfg(test)]
 mod tests {
-    use super::{List, DEFAULT, Partial};
+    use super::{DEFAULT, List, Partial};
 
     /// A list of `len` partials, each numbered from `first`.
     fn numbered(first: usize, len: usize) -> List {

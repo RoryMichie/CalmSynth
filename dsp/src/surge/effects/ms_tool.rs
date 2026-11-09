@@ -26,8 +26,8 @@
 //! Tested below: the matrix's identity at rest, the mid and side gains, and the balance.
 
 use super::super::blocks::SurgeBiquad;
-use super::super::fx::{BLOCK, BlockLine, omega_of};
 use super::super::db_to_linear;
+use super::super::fx::{BLOCK, BlockLine, omega_of};
 
 /// Where Surge's audible frequencies end, -60 and 70 semitones from 440 Hz.
 pub const LOWEST: f32 = 13.75;

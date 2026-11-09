@@ -123,7 +123,9 @@ impl ModuleSpec for Lag {
     }
 
     fn partial_unit_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
-        std::mem::size_of::<LagUnit>() + capacity * (std::mem::size_of::<Partial>() + std::mem::size_of::<f32>()) + self.choose.memory()
+        std::mem::size_of::<LagUnit>()
+            + capacity * (std::mem::size_of::<Partial>() + std::mem::size_of::<f32>())
+            + self.choose.memory()
     }
 }
 

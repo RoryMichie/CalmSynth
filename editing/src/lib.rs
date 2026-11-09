@@ -554,7 +554,9 @@ fn edit_waiting(
         }
         Command::RemoveModule { module: id } => done(gestures::remove_module(document, module(id))),
         Command::SwapModules { a, b } => done(gestures::swap_modules(document, module(a), module(b))),
-        Command::MoveModule { module: id, place } => done(gestures::move_module(document, module(id), insert_at(place))),
+        Command::MoveModule { module: id, place } => {
+            done(gestures::move_module(document, module(id), insert_at(place)))
+        }
         Command::MoveConnection { connection, from, to, side } => {
             let end = match (from, to) {
                 (Some(from), None) => gestures::NewEnd::From(engine_end(from)),
@@ -563,11 +565,9 @@ fn edit_waiting(
             };
             done(gestures::move_connection(document, ConnectionId::from_number(connection), end))
         }
-        Command::SwapConnections { a, b } => done(gestures::swap_connections(
-            document,
-            ConnectionId::from_number(a),
-            ConnectionId::from_number(b),
-        )),
+        Command::SwapConnections { a, b } => {
+            done(gestures::swap_connections(document, ConnectionId::from_number(a), ConnectionId::from_number(b)))
+        }
         Command::SaveFlow { module: id, path } => flows::save_flow(document, module(id), &path).map(|()| None),
         command @ (Command::InsertFlow { .. } | Command::UpdateFlow { .. }) => {
             edit_saying(document, command, surroundings).map(|edited| edited.made)
@@ -627,9 +627,7 @@ fn edit_waiting(
                 if let Some(first) = title.get(..1) {
                     title.replace_range(..1, &first.to_uppercase());
                 }
-                return Err(format!(
-                    "{title} has no sound input; insert it before an input, beside, or free instead."
-                ));
+                return Err(format!("{title} has no sound input; insert it before an input, beside, or free instead."));
             }
             if let Some(flow) = flow
                 && !document.is_flow(module(flow))
@@ -924,7 +922,6 @@ fn compile_waiting(document: &mut Document) -> Result<(), String> {
     Ok(())
 }
 
-
 /// A code module's library once code is sent with `sent`: each file sent, over the module's of
 /// that name, and the module's others; of them, those `text` or `other`, the module's other
 /// code, uses, and those they use in turn, in the order first named.
@@ -934,7 +931,8 @@ pub fn merged_library(
     text: &str,
     other: &str,
 ) -> Vec<(String, String)> {
-    let mut all: Vec<(String, String)> = sent.iter().map(|file| (file.name.to_lowercase(), file.text.clone())).collect();
+    let mut all: Vec<(String, String)> =
+        sent.iter().map(|file| (file.name.to_lowercase(), file.text.clone())).collect();
     for (name, held) in held {
         if !all.iter().any(|(n, _)| n == &name.to_lowercase()) {
             all.push((name.to_lowercase(), held.clone()));
@@ -959,7 +957,6 @@ pub fn merged_library(
     wanted.extend(used(other));
     all.into_iter().filter(|(name, _)| wanted.contains(name)).collect()
 }
-
 
 /// Writes a code module to a .ccm file, where each of its inputs rests as the patch has it.
 pub fn save_code(document: &Document, module: ModuleId, path: &str) -> Result<(), String> {

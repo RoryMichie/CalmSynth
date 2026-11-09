@@ -22,8 +22,8 @@ use calmsynth_dsp::surge::effects::frequency_shifter::{Controls, FrequencyShifte
 use super::fx_ports::mix;
 use crate::document::EditError;
 use crate::module::{
-    Combines, EngineConfig, Each, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
-    VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
 };
 use crate::settings::{Setting, SettingChange};
 
@@ -116,13 +116,8 @@ impl Voice for ShifterVoice {
             [S::SHIFT, S::RIGHT, S::DELAY, S::FEEDBACK, S::MIX].map(|port| inputs.mono(port));
         let [left, right_out] = outputs.stereo(0);
         for at in 0..sound[0].len() {
-            let c = Controls {
-                shift: shift[at],
-                right: right[at],
-                delay: delay[at],
-                feedback: feedback[at],
-                mix: mix[at],
-            };
+            let c =
+                Controls { shift: shift[at], right: right[at], delay: delay[at], feedback: feedback[at], mix: mix[at] };
             let [l, r] = self.shifter.next([sound[0][at], sound[1][at]], &c);
             left[at] = l;
             right_out[at] = r;

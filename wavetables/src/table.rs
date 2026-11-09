@@ -837,7 +837,9 @@ mod tests {
         assert!(close(table.harmonic(3, 3).0, 1.0 / 3.0, 1e-6));
 
         // Its frames by number, and its phases.
-        table.harmonic_formula_with(0, 0, &harmonics("amp2(h, 2)"), Some(&harmonics("phase2(h, 2)")), Some(&second)).unwrap();
+        table
+            .harmonic_formula_with(0, 0, &harmonics("amp2(h, 2)"), Some(&harmonics("phase2(h, 2)")), Some(&second))
+            .unwrap();
         assert!(close(table.harmonic(0, 2).0, 0.5, 1e-6));
         assert_eq!(table.harmonic(0, 2).1, second.harmonic(1, 2).1);
 
