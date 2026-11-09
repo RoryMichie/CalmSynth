@@ -30,14 +30,15 @@ never copied beside this one. The same goes for `Lightspeed.Files`,
 
 - `dotnet build` - builds the program and, because
   `Lightspeed.Core` is a project reference, whatever of Lightspeed it
-  needs. A Debug build also copies the program into Lightspeed's
-  `programs-dev\`, which a Debug Lightspeed shell scans ahead of the
-  user's installed programs: build here, then run Lightspeed, and the
-  program is there.
+  needs. A Debug build also packs the program, with the plugin and
+  the command line from `target\release`, into Lightspeed's
+  `artifacts\dev\`, which a Debug Lightspeed shell installs from at
+  startup and while it runs: build here, and the program is there.
 - `dotnet test` - the whole suite, headless, in a few seconds.
   `SRUI_RECORD=1 dotnet test` re-records every scenario file a run
   touches, for re-approving an intentional speech change as a diff.
-- `dotnet publish CalmSynth` - packs a signed
+- `dotnet publish CalmSynth` - builds the plugin and the command line
+  with cargo, then packs them with the controller into a signed
   `artifacts\calmsynth-<version>.lsi` in the Lightspeed checkout.
   Packing needs
   the machine's signing key (Lightspeed's `Tools\Pack keygen`, once);

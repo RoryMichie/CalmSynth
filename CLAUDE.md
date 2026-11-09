@@ -17,7 +17,7 @@ Lastly, the reason I ask you avoid textual analysis is that it can be token-inef
 - The CLAP plugin: `.\build-clap.ps1`, which writes build\CalmSynth.clap.
 - The command line: `cargo build --release -p calmsynth-cli`, which writes target\release\calmsynth.exe.
 - Every Airwindows effect comes from airwin2rack, a git submodule at airwin/airwin2rack, built from C++ by airwin/build.rs (MSVC, which is here): after a fresh clone or pull, `git submodule update --init`. Chris's new effects come with `git submodule update --remote airwin/airwin2rack`.
-- The controller: `dotnet build` in controller\. A Debug build copies it into Lightspeed's programs-dev folder, so the next Lightspeed launch picks it up.
+- The controller: `dotnet build` in controller\. A Debug build packs it, with the plugin and the command line from target\release, into Lightspeed's artifacts\dev, which a running Debug shell installs within seconds; the shell then points the CLAP folder's CalmSynth junction at the new plugin (docs/plugin/clap.md, section 13).
 - Rust tests: run the tests of what you changed, `cargo test -p <crate>` or one file, `cargo test -p calmsynth-testing --test <file>`; docs/testing.md says what each file covers. The whole suite, `cargo test --workspace`, takes about five minutes--not good for every change, but reasonable for after a run of them.
 - The book: `.\book\build.ps1`, which writes book\build; with -Publish it also mirrors it into the website's books\calmsynth, to be committed there. `mdbook serve book` previews it.
 - Controller tests: `dotnet test` in controller\, about a second. While Lightspeed is running it holds the Debug build open, so use `dotnet test -c Release`.

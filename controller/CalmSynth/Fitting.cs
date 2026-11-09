@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -279,13 +279,17 @@ internal static class Fitting
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    /// <summary>The command line: where the player said it is, on the
+    /// <summary>The command line: where the player said it is, beside
+    /// the controller (a package carries the one built with it), on the
     /// path, or built in the knowledge base's checkout; null where it is in
     /// none.</summary>
     public static string? FindCommandLine(string? said)
     {
         if (said is { Length: > 0 } && File.Exists(said))
             return said;
+        if (Path.GetDirectoryName(typeof(Fitting).Assembly.Location) is { Length: > 0 } own
+            && Path.Combine(own, "calmsynth.exe") is var carried && File.Exists(carried))
+            return carried;
         foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
             if (folder.Length == 0)

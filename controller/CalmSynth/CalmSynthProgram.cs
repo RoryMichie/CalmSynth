@@ -15,7 +15,7 @@ public sealed class CalmSynthEntry : IProgramEntry
 {
     /// <inheritdoc/>
     public IEnumerable<ProgramDefinition> Programs(ProgramServices services) =>
-        new[] { CalmSynthProgram.Create(services.Index) };
+        new[] { CalmSynthProgram.Create(services.Index, services.ProgramsRoot) };
 }
 
 public static class CalmSynthProgram
@@ -28,10 +28,32 @@ public static class CalmSynthProgram
     public static ProgramDefinition Create(FileIndexService index) =>
         Create(() => new Link(Framing.SocketPath), index, () => new ClientLink(Framing.ClientSocketPath));
 
+    /// <summary>The registration as the shell loads it from an install:
+    /// its first tick puts the plugin the install carries in the CLAP
+    /// folder (<see cref="PluginLink"/>). Ticked by the generation the
+    /// shell registered, so a version that loaded and was refused never
+    /// moves it; a new generation is a new assembly, with its own
+    /// <c>_linked</c>, so an update or a rollback moves it on its first
+    /// tick.</summary>
+    public static ProgramDefinition Create(FileIndexService index, string programsRoot) =>
+        Create(() => new Link(Framing.SocketPath), index, () => new ClientLink(Framing.ClientSocketPath),
+            capabilities: [new Capability.Ticks(shell =>
+            {
+                if (_linked)
+                    return;
+                _linked = true;
+                var install = Path.GetDirectoryName(typeof(CalmSynthProgram).Assembly.Location) ?? "";
+                if (PluginLink.Point(programsRoot, install, PluginLink.ClapFolder) is { } trouble)
+                    shell.Announce(trouble);
+            })]);
+
+    private static bool _linked;
+
     internal static ProgramDefinition Create(
         Func<ILink> link, FileIndexService? index = null, Func<IClientLink>? clients = null,
-        Func<string, Srui.Audio.DecodedAudio>? decode = null) => new()
+        Func<string, Srui.Audio.DecodedAudio>? decode = null, IReadOnlyList<Capability>? capabilities = null) => new()
     {
+        Capabilities = capabilities ?? [],
         Name = ProgramName,
         Tagline = "The interface to CalmSynth, a patch tree for every instance that connects",
         SettingsKey = "calmsynth",

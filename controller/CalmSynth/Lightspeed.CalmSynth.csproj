@@ -54,6 +54,35 @@
     <EmbeddedResource Include="snippets.json" LogicalName="snippets.json" />
   </ItemGroup>
 
+  <!-- The plugin and the command line travel in the package, signed with
+       it, so an install is always a plugin and a controller that speak
+       the same protocol. The plugin is clap\CalmSynth.clap, the folder
+       PluginLink points the CLAP folder's junction at; calmsynth.exe sits
+       beside the assembly, where Fitting.FindCommandLine looks first.
+       A publish builds both with cargo first (quick when nothing
+       changed), so a package never carries a stale plugin. A Debug
+       build takes what target\release has, which build-clap.ps1 and
+       cargo leave there, and warns when it has nothing. Added inside a
+       target, so the files cargo has only just made are seen. -->
+  <PropertyGroup>
+    <CalmSynthNatives>$(MSBuildThisFileDirectory)..\..\target\release\</CalmSynthNatives>
+  </PropertyGroup>
+
+  <Target Name="BuildCalmSynthNatives" BeforeTargets="BeforeBuild" Condition="'$(_IsPublishing)' == 'true'">
+    <Exec Command="cargo build --release -p calmsynth-plugin -p calmsynth-cli" WorkingDirectory="$(MSBuildThisFileDirectory)..\.." />
+  </Target>
+
+  <Target Name="AddCalmSynthNatives" BeforeTargets="AssignTargetPaths">
+    <Warning Condition="!Exists('$(CalmSynthNatives)calmsynth_plugin.dll') Or !Exists('$(CalmSynthNatives)calmsynth.exe')"
+             Text="target\release has no plugin or command line to carry: run build-clap.ps1 and cargo build --release -p calmsynth-cli." />
+    <ItemGroup>
+      <None Include="$(CalmSynthNatives)calmsynth_plugin.dll" Condition="Exists('$(CalmSynthNatives)calmsynth_plugin.dll')"
+            Link="clap\CalmSynth.clap" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <None Include="$(CalmSynthNatives)calmsynth.exe" Condition="Exists('$(CalmSynthNatives)calmsynth.exe')"
+            Link="calmsynth.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <!-- Conditioned so a missing checkout reaches Directory.Build.props'
        error, which names the variable, rather than an import failure. -->
   <Import Project="$(LightspeedRoot)build\Program.targets"
