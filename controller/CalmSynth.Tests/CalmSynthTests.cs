@@ -1066,6 +1066,12 @@ public sealed partial class PatchTreeTests
         ui.Expect("chorus");
         ui.Press("left");
         ui.Expect("favourites (1)");
+        // Both are the tree's commands, so the palette reaches them from the dialog.
+        ui.Press("right");
+        ui.Press("ctrl+shift+p");
+        ui.Type("toggle favourite");
+        ui.Press("enter");
+        ui.Expect("Removed from favourites.", "tree view chorus");
     }
 
     [Fact]

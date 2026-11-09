@@ -1,3 +1,4 @@
+using Lightspeed.Core;
 using Srui;
 
 namespace Lightspeed.CalmSynth;
@@ -138,18 +139,24 @@ internal sealed class KindBrowser
 /// lines and enters it, and on a kind goes to the first tag after the kinds
 /// beside it (Rory, 9 November 2026), so that tags far down a long list are
 /// a key away; Left out of a tag forgets its lines, as does every move away
-/// from it, so that only the way to the cursor is ever made.</summary>
-internal sealed class KindTreeView : TreeView<KindNode>
+/// from it, so that only the way to the cursor is ever made. It carries
+/// the dialog's commands, so the palette finds them and they can be
+/// rebound.</summary>
+internal sealed class KindTreeView : TreeView<KindNode>, ICommandOwner
 {
     private readonly KindBrowser _browser;
+
+    public CommandSet Commands { get; }
 
     /// <summary>The cursor moved, by the player or by entering a tag.</summary>
     public event Action? Moved;
 
-    public KindTreeView(IWidgetContainer parent, string name, List<KindNode> roots, KindBrowser browser)
+    public KindTreeView(IWidgetContainer parent, string name, List<KindNode> roots, KindBrowser browser,
+        CommandBindings? bindings)
         : base(parent, name, roots, activateItems: true, showsExpansion: false)
     {
         _browser = browser;
+        Commands = new CommandSet(bindings, "CalmSynth modules");
         TypeaheadScope = Scope;
     }
 
@@ -263,6 +270,8 @@ internal sealed class KindTreeView : TreeView<KindNode>
 
     protected override bool OnInput(in InputEvent input)
     {
+        if (Commands.TryHandle(input))
+            return true;
         if (input.Kind == InputKind.MoveRight && SelectedNode is { } node)
         {
             if (node.Branch is not null)
@@ -287,4 +296,7 @@ internal sealed class KindTreeView : TreeView<KindNode>
             Moved?.Invoke();
         return handled;
     }
+
+    public override bool ReservesKey(KeyCombo combo) =>
+        Commands.Reserves(combo) || base.ReservesKey(combo);
 }

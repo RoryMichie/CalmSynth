@@ -2445,7 +2445,7 @@ internal sealed partial class PatchView(
         if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
             roots.Add(new KindNode("My flows", null,
                 [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
-        var tree = new KindTreeView(dialog, "", roots, browser);
+        var tree = new KindTreeView(dialog, "", roots, browser, bindings);
         // Tab reaches what the line under the cursor is, with its details, a fact to a line.
         var about = new EditBox(dialog, null, "", multiline: true) { ReadOnly = true };
         void Moved() => about.Text = KindBrowser.About(tree.SelectedNode).Replace("\r\n", "\n").Replace("\n", "\r\n");
@@ -2544,41 +2544,54 @@ internal sealed partial class PatchView(
                     Describe(path, shown);
             });
         // Ctrl+D makes the kind under the cursor a favourite, or not, kept for every instance.
-        tree.BindKey(KeyCombo.WithCtrl(Key.Char('d')), KeyPhase.Press, () =>
+        // Both are the tree's commands, so the palette lists them and they can be rebound.
+        tree.Commands.Add(new Lightspeed.Core.Command
         {
-            if (tree.SelectedNode?.Kind is not { } kind)
+            Name = "Toggle favourite",
+            Category = "Modules",
+            Binding = KeyCombo.WithCtrl(Key.Char('d')),
+            Execute = () =>
             {
-                app.Announce("Only a module can be a favourite.");
-                return;
-            }
-            var now = KindLists.ToggleFavourite(kind.Key);
-            browser.Reload(KindLists.Load());
-            app.Announce(now ? "Added to favourites." : "Removed from favourites.");
+                if (tree.SelectedNode?.Kind is not { } kind)
+                {
+                    app.Announce("Only a module can be a favourite.");
+                    return;
+                }
+                var now = KindLists.ToggleFavourite(kind.Key);
+                browser.Reload(KindLists.Load());
+                app.Announce(now ? "Added to favourites." : "Removed from favourites.");
+            },
         });
         // Ctrl+F searches the kinds beside the cursor, or every kind at the top, by their titles,
         // descriptions, and tags; what it finds is a tag of its own, entered at once.
-        tree.BindKey(KeyCombo.WithCtrl(Key.Char('f')), KeyPhase.Press, () =>
+        tree.Commands.Add(new Lightspeed.Core.Command
         {
-            var parent = tree.SelectedNode?.Parent;
-            if (parent is not null && parent.Branch is null)
-                parent = null;
-            AskText("Search", "", text =>
+            Name = "Search modules",
+            Category = "Modules",
+            Binding = KeyCombo.WithCtrl(Key.Char('f')),
+            Execute = () =>
             {
-                if (browser.Search(parent?.Branch, text) is not { } found)
+                var parent = tree.SelectedNode?.Parent;
+                if (parent is not null && parent.Branch is null)
+                    parent = null;
+                AskText("Search", "", text =>
                 {
-                    app.Announce("Nothing found.");
-                    return;
-                }
-                if (parent is null)
-                    tree.SetRoots([found, .. tree.Roots]);
-                else
-                {
-                    var at = parent.Children.FindIndex(node => node.Branch is not null);
-                    parent.Children.Insert(at < 0 ? parent.Children.Count : at, found);
-                    tree.Refresh();
-                }
-                tree.Enter(found);
-            });
+                    if (browser.Search(parent?.Branch, text) is not { } found)
+                    {
+                        app.Announce("Nothing found.");
+                        return;
+                    }
+                    if (parent is null)
+                        tree.SetRoots([found, .. tree.Roots]);
+                    else
+                    {
+                        var at = parent.Children.FindIndex(node => node.Branch is not null);
+                        parent.Children.Insert(at < 0 ? parent.Children.Count : at, found);
+                        tree.Refresh();
+                    }
+                    tree.Enter(found);
+                });
+            },
         });
         tree.Focus();
         dialog.AnnounceOpened();
