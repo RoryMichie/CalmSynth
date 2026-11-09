@@ -355,6 +355,65 @@ pub struct Input {
     /// What it is, where that changes with a setting, in place of what engine/src/about.rs says
     /// of it by its name. Empty for that.
     pub about: &'static str,
+    /// How a host's lane from 0 to 1 is the input's value, where it is not a straight line over
+    /// [`Input::automation_range`]: an Airwindows effect's parameter along the plugin's own knob,
+    /// so that a lane draws as the plugin's does (Rory, 10 November 2026).
+    pub lane: Option<&'static Lane>,
+}
+
+/// A host's lane from 0 to 1 as an input's value along a curve of its own: the value at each of
+/// evenly spaced places, read between them in straight lines, or where `stepped` as the nearest
+/// place's. The places only rise or only fall, or are steps each in one run.
+#[derive(Debug, PartialEq)]
+pub struct Lane {
+    pub places: Vec<f32>,
+    pub stepped: bool,
+}
+
+impl Lane {
+    /// The input's value at `along`, 0 to 1.
+    pub fn units(&self, along: f32) -> f32 {
+        let along = if along.is_finite() { along.clamp(0.0, 1.0) } else { 0.0 };
+        let last = self.places.len() - 1;
+        let at = along * last as f32;
+        if self.stepped || last == 0 {
+            return self.places[(at.round() as usize).min(last)];
+        }
+        let below = (at.floor() as usize).min(last - 1);
+        self.places[below] + (self.places[below + 1] - self.places[below]) * (at - below as f32)
+    }
+
+    /// Where on the lane, 0 to 1, the input's `value` is: between the places about it, or the
+    /// middle of those at it or, stepped, nearest it.
+    pub fn along(&self, value: f32) -> f32 {
+        let last = self.places.len() - 1;
+        if last == 0 {
+            return 0.0;
+        }
+        let place = |k: f32| k / last as f32;
+        let middle = |of: &mut dyn Iterator<Item = usize>| {
+            let all: Vec<usize> = of.collect();
+            all.first().map(|&first| place((first + all[all.len() - 1]) as f32 / 2.0))
+        };
+        if self.stepped {
+            let nearest = self.places.iter().map(|&p| (p - value).abs()).fold(f32::INFINITY, f32::min);
+            return middle(&mut (0..=last).filter(|&k| (self.places[k] - value).abs() == nearest)).unwrap_or(0.0);
+        }
+        let sign = if self.places[last] >= self.places[0] { 1.0 } else { -1.0 };
+        let (value, at) = (sign * value, |k: usize| sign * self.places[k]);
+        if let Some(at_it) = middle(&mut (0..=last).filter(|&k| at(k) == value)) {
+            return at_it;
+        }
+        if value < at(0) {
+            return 0.0;
+        }
+        if value > at(last) {
+            return 1.0;
+        }
+        let above = (0..=last).find(|&k| at(k) > value).expect("below the last");
+        let below = above - 1;
+        place(below as f32 + (value - at(below)) / (at(above) - at(below)))
+    }
 }
 
 /// Where Randomize draws an input's rest from (docs/engine/randomize.md, section 3): from
@@ -397,6 +456,7 @@ impl Input {
             pitched: false,
             label: "",
             about: "",
+            lane: None,
         }
     }
 
@@ -441,6 +501,7 @@ impl Input {
             pitched: false,
             label: "",
             about: "",
+            lane: None,
         }
     }
 

@@ -28,11 +28,11 @@
 //! atomics, as the macros are.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::settings::SettingValue;
-use calmsynth_engine::{Document, End, MACROS, ModuleId};
+use calmsynth_engine::{Document, End, Lane, MACROS, ModuleId};
 use calmsynth_protocol as protocol;
 use serde::{Deserialize, Serialize};
 
@@ -135,12 +135,18 @@ pub struct Slot {
     pub port: Option<usize>,
     /// Where the part rests as its kind declares it, from 0 to 1.
     pub default: f32,
+    /// Its own curve from 0 to 1, where it is not a straight line from lowest to highest: an
+    /// Airwindows effect's parameter along the plugin's knob (`Input::lane`).
+    pub lane: Option<&'static Lane>,
 }
 
 impl Slot {
     /// The value in the part's units at `x` from 0 to 1.
     pub fn units(&self, x: f32) -> f32 {
-        let value = self.lowest + x.clamp(0.0, 1.0) * (self.highest - self.lowest);
+        let value = match self.lane {
+            Some(lane) => lane.units(x),
+            None => self.lowest + x.clamp(0.0, 1.0) * (self.highest - self.lowest),
+        };
         match self.text {
             Text::Number { .. } => value,
             _ => value.round(),
@@ -149,6 +155,9 @@ impl Slot {
 
     /// Where `value`, in the part's units, is from 0 to 1.
     pub fn along(&self, value: f32) -> f32 {
+        if let Some(lane) = self.lane {
+            return lane.along(value);
+        }
         if self.highest <= self.lowest {
             return 0.0;
         }
@@ -294,6 +303,8 @@ pub struct Params {
     targets: Box<[AtomicU64]>,
     /// Each slot's lowest and highest, for the audio thread, as the bits of two f32s.
     ranges: Box<[AtomicU64]>,
+    /// Each slot's lane, for the audio thread: null for a straight line over its range.
+    lanes: Box<[AtomicPtr<Lane>]>,
     /// Whether the host must be told that names or hiddenness changed, or that values did other
     /// than by its own hand.
     pub info_changed: AtomicBool,
@@ -321,6 +332,7 @@ impl Default for Params {
             values: (0..POOL).map(|_| AtomicU32::new(0.0f32.to_bits())).collect(),
             targets: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
             ranges: (0..POOL).map(|_| AtomicU64::new(0)).collect(),
+            lanes: (0..POOL).map(|_| AtomicPtr::new(std::ptr::null_mut())).collect(),
             info_changed: AtomicBool::new(false),
             values_changed: AtomicBool::new(false),
             restart_wanted: AtomicBool::new(false),
@@ -409,17 +421,27 @@ impl Params {
         let port = (target & 0xFFFF_FFFF) as usize;
         let range = self.ranges[slot].load(Ordering::Relaxed);
         let (lowest, highest) = (f32::from_bits((range >> 32) as u32), f32::from_bits(range as u32));
-        Some((module.port(port), lowest + x.clamp(0.0, 1.0) * (highest - lowest)))
+        let lane = self.lanes[slot].load(Ordering::Relaxed);
+        // SAFETY: a lane is 'static (`Input::lane`), and is never written through.
+        let value = match unsafe { lane.as_ref() } {
+            Some(lane) => lane.units(x),
+            None => lowest + x.clamp(0.0, 1.0) * (highest - lowest),
+        };
+        Some((module.port(port), value))
     }
 
     fn publish_target(&self, slot: usize, entry: Option<&Slot>) {
-        let (target, range) = match entry {
-            Some(Slot { module, port: Some(port), lowest, highest, .. }) => (
+        let (target, range, lane) = match entry {
+            Some(Slot { module, port: Some(port), lowest, highest, lane, .. }) => (
                 TARGET_SET | (u64::from(module.number()) << 32) | *port as u64,
                 (u64::from(lowest.to_bits()) << 32) | u64::from(highest.to_bits()),
+                lane.map_or(std::ptr::null_mut(), |lane| std::ptr::from_ref(lane).cast_mut()),
             ),
-            _ => (0, 0),
+            _ => (0, 0, std::ptr::null_mut()),
         };
+        // The lane before the target, so the audio thread never reads a new target by an old
+        // lane's curve for long; a block at most hears the two apart.
+        self.lanes[slot].store(lane, Ordering::Relaxed);
         self.targets[slot].store(target, Ordering::Relaxed);
         self.ranges[slot].store(range, Ordering::Relaxed);
     }
@@ -499,7 +521,8 @@ impl Params {
             if was.as_ref().map(|was| &was.text) != Some(&now.text) {
                 self.values_changed.store(true, Ordering::Relaxed);
             }
-            if was.as_ref().map(|was| (was.port, was.lowest, was.highest)) != Some((now.port, now.lowest, now.highest))
+            if was.as_ref().map(|was| (was.port, was.lowest, was.highest, was.lane))
+                != Some((now.port, now.lowest, now.highest, now.lane))
             {
                 self.publish_target(slot, Some(now));
             }
@@ -607,6 +630,7 @@ impl Params {
                 text: Text::Number { unit: "" },
                 port: None,
                 default: 0.0,
+                lane: None,
             });
             table.next = (slot + 1) % POOL;
         }
@@ -757,6 +781,8 @@ fn module_slots(
             },
             port: Some(port),
             default: 0.0,
+            // A modulation's minimum and maximum move by the input's units in straight lines.
+            lane: if is_modulation { None } else { input.lane },
         };
         slot.default = slot.along(input.rest);
         let value = slot.along(document.rest_set(id.port(port)).unwrap_or(input.rest));
@@ -809,6 +835,7 @@ fn module_slots(
             text,
             port: None,
             default: 0.0,
+            lane: None,
         };
         let value = slot.along(value);
         slots.push(Wanted { module: id, part: slot.part.clone(), slot, value });
@@ -847,6 +874,7 @@ fn control_slot(document: &Document, flow: ModuleId, control: ModuleId) -> Optio
         text,
         port: Some(0),
         default: 0.0,
+        lane: input.lane,
     };
     slot.default = slot.along(input.rest);
     let value = slot.along(document.rest_set(control.port(0)).unwrap_or(input.rest));
@@ -992,6 +1020,34 @@ mod tests {
         assert_eq!((tone.module, tone.part.clone()), (ladder, Part::Rest("cutoff".into())));
         named(&table, "Mini filter Q");
         named(&table, "Mini filter response");
+    }
+
+    /// An Airwindows effect of the library is automated along the plugin's own knob (Rory, 10
+    /// November 2026), so a lane draws as the plugin's does and one drawn while the parameter was
+    /// the knob means what it did: Distortion's mode is floor(knob * 4.999), Drive from 0.2 to
+    /// 0.4 and not where a straight line over five options would put it, and its input is the
+    /// knob's -12 to 12 dB.
+    #[test]
+    fn a_library_effect_is_automated_along_the_plugin_s_knob() {
+        let mut document = Document::new();
+        let kind = calmsynth_engine::kinds::by_key("Distortion (Airwindows)").unwrap();
+        let distortion = document.add_named((kind.make)(), "dist".into());
+        let params = Params::default();
+        assert!(params.reconcile(&document));
+        let table = params.table.lock().unwrap();
+        let (slot, mode) = named(&table, "dist mode");
+        assert!(mode.lane.is_some());
+        assert_eq!(mode.text(0.15), "Density");
+        assert_eq!(mode.text(0.3), "Drive");
+        assert_eq!(mode.text(0.95), "Dyno");
+        assert!((0.2..0.4).contains(&mode.from_text("Drive").unwrap()));
+        let port = mode.port.unwrap();
+        assert_eq!(params.rest_target(slot, 0.3), Some((distortion.port(port), 1.0)));
+        let (slot, input) = named(&table, "dist input");
+        assert_eq!(input.text(0.75), "6 dB");
+        assert!((input.along(6.0) - 0.75).abs() < 1e-5);
+        let (_, at) = params.rest_target(slot, 0.25).unwrap();
+        assert!((at + 6.0).abs() < 1e-4);
     }
 
     #[test]

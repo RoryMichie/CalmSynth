@@ -31,8 +31,8 @@ use calmsynth_airwin::{Effect, Instance, effects};
 
 use crate::about::About;
 use crate::module::{
-    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
-    Voicing,
+    Combines, Each, EngineConfig, Input, Lane, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs,
+    VoiceOutputs, Voicing,
 };
 
 /// The most parameters an effect may have.
@@ -60,6 +60,8 @@ struct Listed {
     inputs: Vec<&'static str>,
     /// Each parameter's units, as the plugin shows it.
     scales: Vec<Scale>,
+    /// Each parameter's lane for the host.
+    lanes: Vec<Option<&'static Lane>>,
 }
 
 /// How many places of a knob from 0 to 1 its display is read at: every 0.005.
@@ -246,10 +248,22 @@ impl Scale {
         }
     }
 
-    /// The input for the parameter called `name`, resting where a knob at `default` is.
-    fn input(&self, name: &'static str, default: f32) -> Input {
+    /// The host's lane for it: the plugin's knob, so a lane draws as the plugin's does and one
+    /// drawn before its units were the knob means what it did; none for the knob itself.
+    fn lane(&self) -> Option<&'static Lane> {
+        if *self == Scale::Plain {
+            return None;
+        }
+        let places = (0..PLACES).map(|k| self.shown(k as f32 / (PLACES - 1) as f32)).collect();
+        let stepped = matches!(self, Scale::Steps { .. } | Scale::Choice { .. });
+        Some(Box::leak(Box::new(Lane { places, stepped })))
+    }
+
+    /// The input for the parameter called `name`, resting where a knob at `default` is, its lane
+    /// `lane`.
+    fn input(&self, name: &'static str, default: f32, lane: Option<&'static Lane>) -> Input {
         let rest = self.shown(default);
-        let plain = Input::parameter(name, rest, Combines::Adds);
+        let plain = Input { lane, ..Input::parameter(name, rest, Combines::Adds) };
         match self {
             Scale::Plain => plain.range(0.0, 1.0),
             Scale::Linear { unit, .. } | Scale::Curve { unit, .. } => {
@@ -355,7 +369,9 @@ fn listed() -> &'static [Listed] {
                     }
                     inputs.push(leak(unique));
                 }
-                Listed { shortname: leak(shortname), stem: leak(stem), inputs, scales: read_scales(effect) }
+                let scales = read_scales(effect);
+                let lanes = scales.iter().map(Scale::lane).collect();
+                Listed { shortname: leak(shortname), stem: leak(stem), inputs, scales, lanes }
             })
             .collect()
     })
@@ -500,8 +516,10 @@ impl ModuleSpec for Library {
     fn own_inputs(&self) -> Vec<Input> {
         let mut inputs = vec![Input::audio("audio")];
         let listed = self.listed();
-        for ((parameter, &name), scale) in self.effect().parameters.iter().zip(&listed.inputs).zip(&listed.scales) {
-            inputs.push(scale.input(name, parameter.default));
+        for (((parameter, &name), scale), &lane) in
+            self.effect().parameters.iter().zip(&listed.inputs).zip(&listed.scales).zip(&listed.lanes)
+        {
+            inputs.push(scale.input(name, parameter.default, lane));
         }
         inputs
     }

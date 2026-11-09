@@ -212,7 +212,7 @@ fn a_library_effect_s_parameters_are_in_what_the_plugin_shows() {
 /// Every library parameter's knob, at each of its 201 places read, shown in its units and set
 /// from them again, is the knob it was, or in the same step or option: so a patch from before its
 /// units, its rests turned into them, sets every effect as it did (patchfile/src/migrate.rs, the
-/// step to format 11).
+/// step to format 11); and the host's lane for it is that knob.
 #[test]
 fn every_library_parameter_shown_and_set_again_is_where_its_knob_was() {
     use calmsynth_engine::modules::airwindows::library::{Scale, scale};
@@ -239,6 +239,15 @@ fn every_library_parameter_shown_and_set_again_is_where_its_knob_was() {
                     _ => (again - knob).abs() < 1e-4,
                 };
                 assert!(same, "{} {}: knob {knob} shown {} set {again}", kind.key, input.name, scale.shown(knob));
+                // The host's lane is the knob: a lane drawn before the units means what it did.
+                if let Some(lane) = input.lane {
+                    let near = |a: f32, b: f32| (a - b).abs() <= 1e-5 * (1.0 + b.abs());
+                    let shown = scale.shown(knob);
+                    assert!(near(lane.units(knob), shown), "{} {}: {knob}", kind.key, input.name);
+                    assert!(near(scale.shown(lane.along(shown)), shown), "{} {}: {knob}", kind.key, input.name);
+                } else {
+                    assert_eq!(*scale, Scale::Plain);
+                }
             }
             let (lowest, highest) = input.automation_range();
             assert!(lowest <= input.rest && input.rest <= highest, "{} {}", kind.key, input.name);
