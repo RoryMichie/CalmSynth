@@ -4676,6 +4676,33 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "effects/spectral match",
+        text: "Brings a sound towards the tone of a reference sound, frame by frame. Connect the sound to change to audio, and the sound whose tone you want to the reference. Where the reference is louder at a frequency, the sound is turned up there; where it is quieter, the sound is turned down. The sound keeps its own phases, so it stays itself and only its tone changes.\n\nIt has two modes. Bins compares the two spectra directly, each smoothed over the width in octaves. A narrow width copies the reference's every peak onto the sound, close to a vocoder; a wide one copies only its broad tone. Cepstral compares the two spectral envelopes, the smooth outline of formants and tone colour without the individual harmonics. The sound keeps its own harmonics and pitch and takes on the reference's formants. Detail sets how fine that outline is: low values give a broad tilt, higher values follow individual formants.\n\nMatching can only reshape what the sound already has. If the sound has nothing at 8 kHz, it cannot gain the reference's sibilance there. The three noise bands add band-passed noise into the sound before matching, which gives the match something to shape. The match then lets the noise through only where and when the reference has energy there. Each band starts at -150 dB, which is silent.\n\nWith follow on, the result's level also follows the reference's level, quickly, using the attack, hold, and release. The spectral matching works in frames of about 40 ms and smooths over time, so follow adds back the fast level detail of the reference.\n\nWith nothing at the reference, the sound is turned down by the cut. The sound comes out 2047 samples late at 44.1 or 48 kHz, about 43 ms, which the host is told about.",
+        inputs: &[
+            ("audio", "The sound to change."),
+            ("reference", "The sound whose tone it is brought towards."),
+            ("amount", "How far the sound is brought towards the reference, from 0, not at all, to 1, all the way."),
+            ("smoothing", "How long the levels take to follow changes, in seconds. Short values follow every syllable; long ones match the average tone."),
+            ("width", "In bins mode, how wide a band each frequency is compared over, in octaves."),
+            ("detail", "In cepstral mode, how fine the spectral outline is: how many cepstral coefficients are kept. 10 to 20 gives the broad tone; 30 to 60 follows formants."),
+            ("boost", "The most any frequency is turned up, in dB."),
+            ("cut", "The most any frequency is turned down, in dB."),
+            ("freeze", "While this gate is open, the reference's spectrum is held as it was, so the sound keeps being matched to that moment."),
+            ("mix", "How much of the matched sound against the sound as it came, from 0 to 1. The dry sound is delayed by the same amount, so they stay in time."),
+            ("attack", "With follow on, how quickly the level rises to follow the reference, in seconds."),
+            ("hold", "With follow on, how long a peak is held before the level falls, in seconds."),
+            ("release", "With follow on, how quickly the level falls to follow the reference, in seconds."),
+            ("noise # frequency", "The centre of noise band #, in Hz."),
+            ("noise # width", "How wide noise band # is, in octaves."),
+            ("noise # gain", "How loud noise band # is, in dB. At -150 dB it is silent."),
+        ],
+        outputs: &[("audio", "The sound, matched.")],
+        settings: &[
+            ("mode", "Bins compares the spectra bin by bin, smoothed over the width. Cepstral compares their spectral envelopes, so the sound keeps its own harmonics."),
+            ("follow", "Off by default. When on, the result's level follows the reference's level, with the attack, hold, and release."),
+        ],
+    },
+    About {
         name: "effects/spectral compressor",
         text: "A compressor on every frequency at once: the sound is split into thousands of narrow bands, and each is compressed on its own, turned down where it is loud and up where it is quiet. Pushed hard, it evens any sound toward pink noise: it tames resonances, brings up quiet harmonics, and turns anything into a roaring wash. With a sidechain, it can give the sound another sound's tone colour, or duck it only at the frequencies where the sidechain is loud. It adds latency, which the host is told about. Based on Robbert van der Helm's Spectral Compressor.\n\nIt is also a spectral gate, with no module of its own needed: an upward ratio of 1, a downward ratio of 500, the knees, attack, release and slope at 0, and a mix of -1 cut every frequency under the threshold to nothing. The window changes the sound most: 2048 and above is clean, under 512 gritty. Set just under a sound's quiet partials, it gives the lo-fi sparkle of modern keys.",
         inputs: &[

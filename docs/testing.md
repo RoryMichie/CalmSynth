@@ -72,6 +72,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * rendering.rs: a patch rendered to a file as an instance renders it.
 * rests.rs: rests set while playing.
 * unsound.rs: a module whose state is not a number is found, told of once a second, and built anew with the rings at its ports (docs/engine/state.md, section 7).
+* spectral_match.rs: the spectral match (engine/src/modules/effects/spectral_match.rs), the sound as it came at no mix and as late as the host is told, white noise brought to a darker reference's tilt in bins and cepstral modes, a band of noise mixed in where set and silent unless set, the follower carrying the reference's level, and the same in any blocks and split. The core's own tests are in dsp/src/spectral_match.rs.
 * safety.rs: the engine's safety turned on, a patch too loud held to full scale and told of by its own peak; off, as the tests leave it, the patch's own sound (docs/engine/safety.md).
 * sampler.rs: the sampler.
 * saving.rs: any patch saved and loaded is the same file and the same sound.

@@ -68,6 +68,7 @@ pub mod shaper;
 pub mod shaper_table;
 pub mod spectral;
 pub mod spectral_compressor;
+pub mod spectral_match;
 pub mod spectrum;
 pub mod spread_phaser;
 pub mod spring;
